@@ -10,26 +10,30 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import {
-  ClipboardList,
-  Search,
-  ShoppingCart,
-  Printer,
-  Calendar,
-  User,
-  Stethoscope,
-  Plus,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  Trash2,
-  Tag,
-} from 'lucide-react';
+  FaFilePrescription,
+  FaUserDoctor,
+  FaHospitalUser,
+  FaCashRegister,
+  FaPrint,
+  FaTags,
+  FaClock,
+  FaCircleCheck,
+  FaTriangleExclamation,
+  FaPlus,
+  FaTrashCan,
+  FaMagnifyingGlass,
+  FaCalendarDays,
+  FaXmark,
+  FaNotesMedical,
+  FaCheck,
+} from 'react-icons/fa6';
 
 export function PharmacyPrescriptionsPage() {
   const t = useT();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
@@ -54,6 +58,7 @@ export function PharmacyPrescriptionsPage() {
     }));
     setLabelModalItems(labelItems);
   };
+
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -137,15 +142,15 @@ export function PharmacyPrescriptionsPage() {
   const handleCreatePrescription = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patientName.trim()) {
-      alert(t('Please enter patient name.'));
+      toast.error(t('Please enter patient name.'));
       return;
     }
     if (!doctorName.trim()) {
-      alert(t('Please enter prescriber doctor name.'));
+      toast.error(t('Please enter prescriber doctor name.'));
       return;
     }
     if (items.length === 0) {
-      alert(t('Please add at least one medication to the prescription.'));
+      toast.error(t('Please add at least one medication to the prescription.'));
       return;
     }
 
@@ -163,6 +168,7 @@ export function PharmacyPrescriptionsPage() {
         items,
       });
 
+      toast.success(t('E-Prescription issued successfully'));
       setIsCreateModalOpen(false);
       // Reset form
       setPatientName('');
@@ -175,7 +181,7 @@ export function PharmacyPrescriptionsPage() {
       setItems([]);
       refetch();
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || t('Failed to create prescription.'));
+      toast.error(err?.response?.data?.message || err?.message || t('Failed to create prescription.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -185,28 +191,28 @@ export function PharmacyPrescriptionsPage() {
     switch (status) {
       case 'PENDING':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-            <Clock className="h-3 w-3" />
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+            <FaClock className="h-2.5 w-2.5" />
             {t('Pending Dispense')}
           </span>
         );
       case 'PARTIALLY_DISPENSED':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-            <AlertCircle className="h-3 w-3" />
+          <span className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-[10px] font-extrabold text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+            <FaTriangleExclamation className="h-2.5 w-2.5" />
             {t('Partially Dispensed')}
           </span>
         );
       case 'COMPLETED':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-            <CheckCircle2 className="h-3 w-3" />
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <FaCircleCheck className="h-2.5 w-2.5" />
             {t('Completed / Dispensed')}
           </span>
         );
       case 'CANCELLED':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-gray-50 px-2.5 py-0.5 text-[11px] font-bold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-gray-50 px-2.5 py-0.5 text-[10px] font-extrabold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
             {t('Cancelled')}
           </span>
         );
@@ -216,77 +222,143 @@ export function PharmacyPrescriptionsPage() {
   };
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      {/* Top Banner Navigation Header */}
+    <div className="space-y-4">
+      {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* Page Title & Quick Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground">
-            <ClipboardList className="h-6 w-6 text-primary" />
-            {t('Doctor E-Prescriptions & Clinical Notes')}
-          </h2>
-          <p className="text-xs text-muted">
-            {t('Receive outpatient doctor prescriptions, audit clinical drug orders, and dispense in 1-click at POS')}
-          </p>
+      {/* Top Banner Header & Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20">
+            <FaFilePrescription className="h-6 w-6" />
+          </div>
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight text-foreground sm:text-lg">
+              {t('Doctor E-Prescriptions & Clinical Rx Queue')}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted leading-relaxed">
+              {t(
+                'Receive doctor prescriptions, audit clinical drug orders, print thermal bottle labels, and dispense in 1-click at POS.'
+              )}
+            </p>
+          </div>
         </div>
 
-        <Button onClick={() => setIsCreateModalOpen(true)} className="gap-2 shadow-sm font-semibold">
-          <Plus className="h-4 w-4" />
-          {t('Issue New E-Prescription')}
-        </Button>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-xs">
-          <span className="text-xs font-medium text-muted">{t('Total Prescriptions')}</span>
-          <div className="mt-1 text-2xl font-black text-foreground">{totalPrescriptions}</div>
-        </div>
-
-        <div className="rounded-xl border border-amber-300/60 bg-amber-50/40 p-4 shadow-xs dark:bg-amber-950/20">
-          <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-            {t('Pending Dispense at POS')}
-          </span>
-          <div className="mt-1 text-2xl font-black text-amber-700 dark:text-amber-400">{pendingCount}</div>
-        </div>
-
-        <div className="rounded-xl border border-blue-300/60 bg-blue-50/40 p-4 shadow-xs dark:bg-blue-950/20">
-          <span className="text-xs font-semibold text-blue-800 dark:text-blue-300">
-            {t('Partially Dispensed')}
-          </span>
-          <div className="mt-1 text-2xl font-black text-blue-700 dark:text-blue-400">{partialCount}</div>
-        </div>
-
-        <div className="rounded-xl border border-emerald-300/60 bg-emerald-50/40 p-4 shadow-xs dark:bg-emerald-950/20">
-          <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-            {t('Completed Dispensing')}
-          </span>
-          <div className="mt-1 text-2xl font-black text-emerald-700 dark:text-emerald-400">{completedCount}</div>
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="h-8 rounded-xl text-xs font-bold gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+          >
+            <FaPlus className="h-3 w-3" />
+            <span>{t('Issue New E-Prescription')}</span>
+          </Button>
         </div>
       </div>
 
-      {/* Search and Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3 shadow-xs">
-        <div className="relative min-w-[280px] flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
+      {/* Modern Flaticon KPI Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {/* Card 1: Total Prescriptions */}
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-muted uppercase tracking-wider">
+              {t('Total Prescriptions')}
+            </span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
+              <FaFilePrescription className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
+            {totalPrescriptions}
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+            <span>{t('OPD & clinical electronic orders')}</span>
+          </div>
+        </div>
+
+        {/* Card 2: Pending at POS */}
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-muted uppercase tracking-wider">
+              {t('Pending Dispense')}
+            </span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800/50 dark:text-amber-300 shadow-2xs">
+              <FaClock className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-2xl font-black tracking-tight text-amber-600 dark:text-amber-400">
+            {pendingCount}
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300 font-semibold">
+            <span>{t('Awaiting POS counter fulfillment')}</span>
+          </div>
+        </div>
+
+        {/* Card 3: Partially Dispensed */}
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-muted uppercase tracking-wider">
+              {t('Partially Dispensed')}
+            </span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 dark:bg-indigo-950/50 dark:border-indigo-800/50 dark:text-indigo-300 shadow-2xs">
+              <FaTriangleExclamation className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-2xl font-black tracking-tight text-indigo-600 dark:text-indigo-400">
+            {partialCount}
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+            <span>{t('Multi-course refill remaining')}</span>
+          </div>
+        </div>
+
+        {/* Card 4: Completed */}
+        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-muted uppercase tracking-wider">
+              {t('Completed Dispense')}
+            </span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
+              <FaCircleCheck className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-2 text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+            {completedCount}
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+            <span>{t('Fully checked out and receipted')}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Search and Status Filters */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-2xs">
+        <div className="relative flex-1 sm:w-80">
+          <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted pointer-events-none" />
           <Input
             placeholder={t('Search by Rx #, patient name, MRN, phone, doctor, or diagnosis...')}
-            className="pl-9 text-xs"
+            className="pl-9 text-xs h-8 rounded-xl"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2.5 top-2 text-muted hover:text-foreground"
+            >
+              <FaXmark className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-surface-muted/50 p-1 text-xs">
+        <div className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-1 text-xs">
           {(['ALL', 'PENDING', 'PARTIALLY_DISPENSED', 'COMPLETED'] as const).map((status) => (
             <button
               key={status}
               onClick={() => setSelectedStatus(status)}
-              className={`rounded-md px-3 py-1 font-semibold transition-all ${
+              className={`rounded-lg px-3 py-1 font-bold text-xs transition cursor-pointer ${
                 selectedStatus === status
-                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  ? 'bg-primary text-primary-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -303,10 +375,10 @@ export function PharmacyPrescriptionsPage() {
       </div>
 
       {/* Prescriptions Table */}
-      <div className="rounded-xl border border-border bg-surface shadow-xs overflow-hidden">
+      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-2xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-surface-muted/60 text-muted uppercase tracking-wider font-semibold">
+            <thead className="border-b border-border bg-surface-muted/60 text-muted uppercase tracking-wider text-[11px] font-bold">
               <tr>
                 <th className="py-3 px-4">{t('Rx Number & Date')}</th>
                 <th className="py-3 px-4">{t('Patient Information')}</th>
@@ -317,55 +389,64 @@ export function PharmacyPrescriptionsPage() {
                 <th className="py-3 px-4 text-right">{t('Action')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-border/60">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-muted">
-                    {t('Loading electronic prescriptions...')}
+                  <td colSpan={7} className="py-16 text-center text-muted">
+                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    <p className="mt-2 text-xs font-semibold">{t('Loading electronic prescriptions...')}</p>
                   </td>
                 </tr>
               ) : prescriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-muted">
-                    <ClipboardList className="mx-auto h-8 w-8 text-muted/40 mb-2" />
-                    <p className="font-semibold text-foreground">{t('No E-Prescriptions found')}</p>
-                    <p className="text-xs">{t('Click "Issue New E-Prescription" to create one or adjust your filters.')}</p>
+                  <td colSpan={7} className="py-16 text-center text-muted">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 mb-2">
+                      <FaFilePrescription className="h-6 w-6" />
+                    </div>
+                    <p className="font-bold text-sm text-foreground">{t('No E-Prescriptions found')}</p>
+                    <p className="text-xs text-muted max-w-sm mx-auto">
+                      {t('Click "Issue New E-Prescription" to create one or adjust your filter criteria.')}
+                    </p>
+                    <Button onClick={() => setIsCreateModalOpen(true)} className="mt-3 h-8 text-xs font-bold gap-1.5 rounded-xl">
+                      <FaPlus className="h-3 w-3" />
+                      {t('Issue Prescription')}
+                    </Button>
                   </td>
                 </tr>
               ) : (
                 prescriptions.map((rx) => (
-                  <tr key={rx.id} className="hover:bg-surface-muted/30 transition-colors">
+                  <tr key={rx.id} className="hover:bg-surface-muted/40 transition">
                     <td className="py-3 px-4">
-                      <div className="font-mono font-bold text-primary">{rx.prescriptionNumber}</div>
+                      <div className="font-mono font-black text-primary text-xs">{rx.prescriptionNumber}</div>
                       <div className="text-[11px] text-muted flex items-center gap-1 mt-0.5">
-                        <Calendar className="h-3 w-3" />
+                        <FaCalendarDays className="h-2.5 w-2.5 text-muted" />
                         {new Date(rx.createdAt).toLocaleDateString()}
                       </div>
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-bold text-foreground flex items-center gap-1.5">
-                        <User className="h-3.5 w-3.5 text-muted" />
+                      <div className="font-extrabold text-foreground flex items-center gap-1.5">
+                        <FaHospitalUser className="h-3 w-3 text-muted" />
                         {rx.patientName}
                       </div>
                       <div className="text-[11px] text-muted">
-                        {rx.patientMrn && <span className="font-mono mr-2">MRN: {rx.patientMrn}</span>}
+                        {rx.patientMrn && <span className="font-mono mr-2 font-bold text-foreground">MRN: {rx.patientMrn}</span>}
                         {rx.patientPhone && <span>Tel: {rx.patientPhone}</span>}
                       </div>
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-foreground flex items-center gap-1.5">
-                        <Stethoscope className="h-3.5 w-3.5 text-muted" />
+                      <div className="font-bold text-foreground flex items-center gap-1.5">
+                        <FaUserDoctor className="h-3 w-3 text-muted" />
                         {rx.doctorName}
                       </div>
                       {rx.doctorNmc && (
-                        <div className="text-[11px] text-muted font-mono">NMC: {rx.doctorNmc}</div>
+                        <div className="text-[11px] text-muted font-mono font-semibold">NMC: {rx.doctorNmc}</div>
                       )}
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-medium text-foreground">{rx.diagnosis || 'General Clinical'}</div>
+                      <div className="font-semibold text-foreground">{rx.diagnosis || 'General Clinical'}</div>
                       <div className="text-[11px] text-muted">{rx.department || 'OPD'}</div>
                     </td>
 
@@ -374,13 +455,13 @@ export function PharmacyPrescriptionsPage() {
                         {rx.items.slice(0, 3).map((item, idx) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-foreground"
+                            className="inline-flex items-center rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-foreground"
                           >
                             {item.itemName} ({item.quantityPrescribed} {item.unitType})
                           </span>
                         ))}
                         {rx.items.length > 3 && (
-                          <span className="text-[10px] text-muted font-bold">
+                          <span className="text-[10px] text-muted font-bold self-center">
                             +{rx.items.length - 3} {t('more')}
                           </span>
                         )}
@@ -394,10 +475,10 @@ export function PharmacyPrescriptionsPage() {
                         {rx.status !== 'COMPLETED' && (
                           <Button
                             size="sm"
-                            className="h-7 gap-1 px-2.5 text-xs font-semibold shadow-xs"
+                            className="h-7 gap-1 px-2.5 text-xs font-bold rounded-xl shadow-xs cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 text-white hover:from-emerald-700 hover:to-teal-700 active:scale-95"
                             onClick={() => navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(rx.prescriptionNumber)}`)}
                           >
-                            <ShoppingCart className="h-3.5 w-3.5" />
+                            <FaCashRegister className="h-3 w-3" />
                             {t('Dispense')}
                           </Button>
                         )}
@@ -405,10 +486,10 @@ export function PharmacyPrescriptionsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          className="h-7 gap-1 px-2 text-xs"
+                          className="h-7 gap-1 px-2 text-xs font-bold rounded-xl cursor-pointer"
                           onClick={() => setActivePrescription(rx)}
                         >
-                          <FileText className="h-3.5 w-3.5" />
+                          <FaNotesMedical className="h-3 w-3 text-primary" />
                           {t('View Rx')}
                         </Button>
                       </div>
@@ -432,19 +513,19 @@ export function PharmacyPrescriptionsPage() {
           <div className="space-y-4">
             <div className="max-h-[72vh] overflow-y-auto rounded-xl border border-border/80 bg-white p-6 text-gray-950 font-sans shadow-sm [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
               {/* Header Letterhead */}
-              <div className="border-b-2 border-primary pb-3 flex justify-between items-start">
+              <div className="border-b-2 border-black pb-3 flex justify-between items-start">
                 <div>
-                  <h3 className="text-base font-black text-primary tracking-wide uppercase">
+                  <h3 className="text-base font-black text-black tracking-wide uppercase">
                     LIMS CLINICAL HOSPITAL & RESEARCH CENTER
                   </h3>
                   <p className="text-xs text-gray-600">Hospital Road, Kathmandu, Nepal · Tel: 01-4455660</p>
-                  <p className="text-xs font-semibold text-gray-800">Department: {activePrescription.department}</p>
+                  <p className="text-xs font-bold text-gray-800">Department: {activePrescription.department}</p>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-bold text-red-700 font-mono">
+                  <div className="text-xs font-black text-red-700 font-mono">
                     Rx #: {activePrescription.prescriptionNumber}
                   </div>
-                  <div className="text-xs text-gray-600">
+                  <div className="text-xs text-gray-600 font-semibold">
                     Date: {new Date(activePrescription.createdAt).toLocaleDateString()}
                   </div>
                   <div className="mt-1">{getStatusBadge(activePrescription.status)}</div>
@@ -456,26 +537,26 @@ export function PharmacyPrescriptionsPage() {
                 <div>
                   <div className="text-gray-500 font-semibold">{t('Patient Details')}:</div>
                   <div className="font-black text-gray-900 text-sm">{activePrescription.patientName}</div>
-                  {activePrescription.patientMrn && <div>MRN: <span className="font-mono">{activePrescription.patientMrn}</span></div>}
+                  {activePrescription.patientMrn && <div>MRN: <span className="font-mono font-bold">{activePrescription.patientMrn}</span></div>}
                   {activePrescription.patientPhone && <div>Phone: {activePrescription.patientPhone}</div>}
                 </div>
                 <div>
                   <div className="text-gray-500 font-semibold">{t('Prescribing Physician')}:</div>
                   <div className="font-bold text-gray-900">{activePrescription.doctorName}</div>
-                  {activePrescription.doctorNmc && <div>NMC Reg: <span className="font-mono">{activePrescription.doctorNmc}</span></div>}
+                  {activePrescription.doctorNmc && <div>NMC Reg: <span className="font-mono font-bold">{activePrescription.doctorNmc}</span></div>}
                   {activePrescription.diagnosis && <div>Diagnosis: <span className="font-semibold text-gray-800">{activePrescription.diagnosis}</span></div>}
                 </div>
               </div>
 
               {/* Medications Table */}
               <div className="py-4">
-                <div className="text-sm font-black text-primary flex items-center gap-1 mb-2">
+                <div className="text-sm font-black text-black flex items-center gap-1 mb-2">
                   <span className="text-xl font-serif">℞</span> {t('Prescribed Medicines')}
                 </div>
-                <table className="w-full text-left text-xs border border-gray-200">
-                  <thead className="bg-gray-100 font-bold border-b border-gray-200">
+                <table className="w-full text-left text-xs border border-gray-300">
+                  <thead className="bg-gray-100 font-bold border-b border-gray-300">
                     <tr>
-                      <th className="p-2">#</th>
+                      <th className="p-2 w-8">#</th>
                       <th className="p-2">{t('Medicine & Generic')}</th>
                       <th className="p-2">{t('Dosage')}</th>
                       <th className="p-2">{t('Frequency')}</th>
@@ -487,15 +568,15 @@ export function PharmacyPrescriptionsPage() {
                   <tbody className="divide-y divide-gray-200">
                     {activePrescription.items.map((item, idx) => (
                       <tr key={idx} className="hover:bg-gray-50">
-                        <td className="p-2 text-gray-500">{idx + 1}</td>
+                        <td className="p-2 text-gray-500 font-bold">{idx + 1}</td>
                         <td className="p-2">
                           <div className="font-bold text-gray-900">{item.itemName}</div>
                           {item.genericName && <div className="text-[10px] text-gray-500 italic">{item.genericName}</div>}
                         </td>
-                        <td className="p-2 font-medium">{item.dosage}</td>
-                        <td className="p-2 font-mono">{item.frequency || 'N/A'}</td>
-                        <td className="p-2 text-center">{item.durationDays} days</td>
-                        <td className="p-2 text-center font-bold">
+                        <td className="p-2 font-semibold">{item.dosage}</td>
+                        <td className="p-2 font-mono font-bold">{item.frequency || 'N/A'}</td>
+                        <td className="p-2 text-center font-medium">{item.durationDays} days</td>
+                        <td className="p-2 text-center font-black">
                           {item.quantityPrescribed} {item.unitType}
                         </td>
                         <td className="p-2 text-gray-700 italic">{item.instructions || 'As advised'}</td>
@@ -512,37 +593,45 @@ export function PharmacyPrescriptionsPage() {
                 </div>
                 <div className="text-center">
                   <div className="w-40 border-t border-gray-900 pt-1 font-bold">{activePrescription.doctorName}</div>
-                  <div className="text-[10px] text-gray-500">Authorized Doctor Signature</div>
+                  <div className="text-[10px] text-gray-500 font-medium">Authorized Doctor Signature</div>
                 </div>
               </div>
             </div>
 
             {/* Modal Actions */}
-            <div className="flex gap-3 pt-1">
+            <div className="flex gap-2 pt-1 border-t border-border">
               {activePrescription.status !== 'COMPLETED' && (
                 <Button
-                  className="flex-1 py-2 text-xs font-semibold"
+                  className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 text-white"
                   onClick={() => {
                     navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(activePrescription.prescriptionNumber)}`);
                   }}
                 >
-                  <ShoppingCart className="mr-1.5 h-4 w-4" />
+                  <FaCashRegister className="h-3 w-3" />
                   {t('Dispense at POS Counter')}
                 </Button>
               )}
-              <Button variant="secondary" className="flex-1 py-2 text-xs font-semibold" onClick={() => window.print()}>
-                <Printer className="mr-1.5 h-4 w-4" />
+              <Button
+                variant="secondary"
+                className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                onClick={() => window.print()}
+              >
+                <FaPrint className="h-3 w-3 text-muted" />
                 {t('Print Rx Slip')}
               </Button>
               <Button
                 variant="secondary"
-                className="flex-1 py-2 text-xs font-semibold"
+                className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
                 onClick={() => handlePrintPrescriptionLabels(activePrescription)}
               >
-                <Tag className="mr-1.5 h-4 w-4 text-primary" />
+                <FaTags className="h-3 w-3 text-primary" />
                 {t('Print Labels')}
               </Button>
-              <Button variant="secondary" className="py-2 text-xs" onClick={() => setActivePrescription(null)}>
+              <Button
+                variant="secondary"
+                className="h-8 text-xs font-bold rounded-xl cursor-pointer"
+                onClick={() => setActivePrescription(null)}
+              >
                 {t('Close')}
               </Button>
             </div>
@@ -560,212 +649,217 @@ export function PharmacyPrescriptionsPage() {
         >
           <form onSubmit={handleCreatePrescription} className="space-y-4 text-xs">
             {/* Patient & Doctor Form Header */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-border bg-surface-muted/30 p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border bg-surface-muted/30 p-3.5">
               <div>
-                <label className="text-muted block mb-1 font-semibold">{t('Patient Full Name *')}</label>
+                <label className="text-foreground block mb-1 font-bold">{t('Patient Full Name *')}</label>
                 <Input
                   required
                   placeholder="e.g. Ramesh Thapa"
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
-                  className="text-xs"
+                  className="text-xs h-8 rounded-xl"
                 />
               </div>
 
               <div>
-                <label className="text-muted block mb-1 font-semibold">{t('Patient Phone / MRN')}</label>
+                <label className="text-foreground block mb-1 font-bold">{t('Patient Phone / MRN')}</label>
                 <div className="grid grid-cols-2 gap-2">
                   <Input
                     placeholder="Mobile 98xxxxxxxx"
                     value={patientPhone}
                     onChange={(e) => setPatientPhone(e.target.value)}
-                    className="text-xs"
+                    className="text-xs h-8 rounded-xl"
                   />
                   <Input
                     placeholder="MRN #"
                     value={patientMrn}
                     onChange={(e) => setPatientMrn(e.target.value)}
-                    className="text-xs"
+                    className="text-xs h-8 rounded-xl"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-muted block mb-1 font-semibold">{t('Prescribing Doctor Name *')}</label>
+                <label className="text-foreground block mb-1 font-bold">{t('Prescribing Doctor Name *')}</label>
                 <Input
                   required
                   placeholder="e.g. Dr. Rajesh Shrestha"
                   value={doctorName}
                   onChange={(e) => setDoctorName(e.target.value)}
-                  className="text-xs"
+                  className="text-xs h-8 rounded-xl"
                 />
               </div>
 
               <div>
-                <label className="text-muted block mb-1 font-semibold">{t('Doctor NMC Reg & Dept')}</label>
+                <label className="text-foreground block mb-1 font-bold">{t('Doctor NMC Reg & Dept')}</label>
                 <div className="grid grid-cols-2 gap-2">
                   <Input
                     placeholder="NMC-18292"
                     value={doctorNmc}
                     onChange={(e) => setDoctorNmc(e.target.value)}
-                    className="text-xs"
+                    className="text-xs h-8 rounded-xl font-mono"
                   />
                   <Input
                     placeholder="Department"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
-                    className="text-xs"
+                    className="text-xs h-8 rounded-xl"
                   />
                 </div>
               </div>
 
               <div className="sm:col-span-2">
-                <label className="text-muted block mb-1 font-semibold">{t('Diagnosis / Clinical Summary')}</label>
+                <label className="text-foreground block mb-1 font-bold">{t('Diagnosis / Clinical Summary')}</label>
                 <Input
                   placeholder="e.g. Acute upper respiratory infection, mild hypertension"
                   value={diagnosis}
                   onChange={(e) => setDiagnosis(e.target.value)}
-                  className="text-xs"
+                  className="text-xs h-8 rounded-xl"
                 />
               </div>
             </div>
 
             {/* Medication Items Adder */}
-            <div className="rounded-lg border border-dashed border-border p-3 space-y-3 bg-surface-muted/20">
-              <h4 className="font-bold text-foreground flex items-center gap-1.5">
-                <Plus className="h-4 w-4 text-primary" />
+            <div className="rounded-xl border border-dashed border-border p-3.5 space-y-3 bg-surface-muted/20">
+              <h4 className="font-extrabold text-foreground flex items-center gap-1.5">
+                <FaPlus className="h-3 w-3 text-primary" />
                 {t('Add Medicine to Prescription')}
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                 <div className="sm:col-span-4">
-                  <label className="text-muted block mb-1 font-semibold">{t('Select Drug')}</label>
+                  <label className="text-muted block mb-1 font-bold">{t('Select Drug')}</label>
                   <select
-                    className="w-full rounded-md border border-border bg-surface p-2 text-xs"
+                    className="w-full rounded-xl border border-border bg-surface p-2 text-xs"
                     value={selectedItemId}
                     onChange={(e) => setSelectedItemId(e.target.value ? Number(e.target.value) : '')}
                   >
                     <option value="">{t('-- Choose Medication --')}</option>
                     {(medicinesPage?.content || []).map((med) => (
                       <option key={med.id} value={med.id}>
-                        {med.name} ({med.genericName || 'No Generic'})
+                        {med.name} ({med.dosageForm} {med.strength || ''}) - Stock: {med.totalStockUnits}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="text-muted block mb-1 font-semibold">{t('Dosage')}</label>
+                  <label className="text-muted block mb-1 font-bold">{t('Dosage')}</label>
                   <Input
                     value={tempDosage}
                     onChange={(e) => setTempDosage(e.target.value)}
-                    className="text-xs"
                     placeholder="1 Tab"
+                    className="text-xs h-8 rounded-xl"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="text-muted block mb-1 font-semibold">{t('Frequency')}</label>
-                  <Input
+                  <label className="text-muted block mb-1 font-bold">{t('Frequency')}</label>
+                  <select
+                    className="w-full rounded-xl border border-border bg-surface p-1.5 text-xs"
                     value={tempFrequency}
                     onChange={(e) => setTempFrequency(e.target.value)}
-                    className="text-xs"
-                    placeholder="1-0-1"
-                  />
+                  >
+                    <option value="1-0-1">1-0-1 (BD)</option>
+                    <option value="1-1-1">1-1-1 (TDS)</option>
+                    <option value="1-0-0">1-0-0 (Morning)</option>
+                    <option value="0-0-1">0-0-1 (Night)</option>
+                    <option value="SOS">SOS (As needed)</option>
+                    <option value="STAT">STAT (Immediately)</option>
+                  </select>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="text-muted block mb-1 font-semibold">{t('Duration (d)')}</label>
+                  <label className="text-muted block mb-1 font-bold">{t('Days')}</label>
                   <Input
                     type="number"
-                    min={1}
+                    min="1"
                     value={tempDuration}
-                    onChange={(e) => setTempDuration(parseInt(e.target.value) || 1)}
-                    className="text-xs"
+                    onChange={(e) => setTempDuration(Number(e.target.value))}
+                    className="text-xs h-8 rounded-xl"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="text-muted block mb-1 font-semibold">{t('Qty & Unit')}</label>
+                  <label className="text-muted block mb-1 font-bold">{t('Total Qty')}</label>
                   <div className="flex gap-1">
                     <Input
                       type="number"
-                      min={1}
+                      min="1"
                       value={tempQty}
-                      onChange={(e) => setTempQty(parseInt(e.target.value) || 1)}
-                      className="text-xs w-14"
+                      onChange={(e) => setTempQty(Number(e.target.value))}
+                      className="text-xs h-8 rounded-xl"
                     />
                     <select
-                      className="rounded-md border border-border bg-surface p-1 text-[11px]"
                       value={tempUnitType}
-                      onChange={(e: any) => setTempUnitType(e.target.value)}
+                      onChange={(e) => setTempUnitType(e.target.value as 'PACK' | 'UNIT')}
+                      className="rounded-xl border border-border bg-surface text-[10px] font-bold"
                     >
-                      <option value="UNIT">Tab</option>
+                      <option value="UNIT">Tab/Unit</option>
                       <option value="PACK">Pack</option>
                     </select>
                   </div>
                 </div>
 
-                <div className="sm:col-span-9">
-                  <label className="text-muted block mb-1 font-semibold">{t('Instructions')}</label>
+                <div className="sm:col-span-10">
+                  <label className="text-muted block mb-1 font-bold">{t('Doctor Instructions / Advice')}</label>
                   <Input
                     value={tempInstructions}
                     onChange={(e) => setTempInstructions(e.target.value)}
-                    className="text-xs"
-                    placeholder="After meals, with warm water"
+                    placeholder="After food with warm water"
+                    className="text-xs h-8 rounded-xl"
                   />
                 </div>
 
-                <div className="sm:col-span-3 flex items-end">
+                <div className="sm:col-span-2 flex items-end">
                   <Button
                     type="button"
                     variant="secondary"
-                    className="w-full text-xs font-semibold"
+                    className="w-full h-8 text-xs font-bold gap-1 rounded-xl"
                     onClick={handleAddItemToPrescription}
                     disabled={!selectedItemId}
                   >
-                    <Plus className="mr-1 h-3.5 w-3.5" />
-                    {t('Add Drug')}
+                    <FaPlus className="h-3 w-3" />
+                    {t('Add')}
                   </Button>
                 </div>
               </div>
 
-              {/* Items List */}
+              {/* Items List Table */}
               {items.length > 0 && (
-                <div className="rounded border border-border bg-surface overflow-hidden">
+                <div className="mt-3 rounded-xl border border-border bg-surface overflow-hidden">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-surface-muted border-b border-border text-muted">
+                    <thead className="border-b border-border bg-surface-muted/50 text-muted uppercase text-[10px] font-bold">
                       <tr>
                         <th className="p-2">{t('Drug')}</th>
                         <th className="p-2">{t('Dosage')}</th>
-                        <th className="p-2">{t('Freq')}</th>
-                        <th className="p-2">{t('Days')}</th>
+                        <th className="p-2">{t('Frequency')}</th>
+                        <th className="p-2">{t('Duration')}</th>
                         <th className="p-2">{t('Qty')}</th>
                         <th className="p-2">{t('Instructions')}</th>
                         <th className="p-2 text-right">{t('Action')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border">
-                      {items.map((it, idx) => {
-                        const med = (medicinesPage?.content || []).find((m) => m.id === it.itemId);
+                    <tbody className="divide-y divide-border/60">
+                      {items.map((item, idx) => {
+                        const medicine = (medicinesPage?.content || []).find((m) => m.id === item.itemId);
                         return (
-                          <tr key={idx}>
-                            <td className="p-2 font-bold">{med ? med.name : `Item #${it.itemId}`}</td>
-                            <td className="p-2">{it.dosage}</td>
-                            <td className="p-2 font-mono">{it.frequency}</td>
-                            <td className="p-2">{it.durationDays}d</td>
-                            <td className="p-2 font-bold">
-                              {it.quantityPrescribed} {it.unitType}
-                            </td>
-                            <td className="p-2 text-muted italic">{it.instructions}</td>
+                          <tr key={idx} className="hover:bg-surface-muted/30">
+                            <td className="p-2 font-bold text-foreground">{medicine?.name || `Item #${item.itemId}`}</td>
+                            <td className="p-2">{item.dosage}</td>
+                            <td className="p-2 font-mono">{item.frequency}</td>
+                            <td className="p-2">{item.durationDays} days</td>
+                            <td className="p-2 font-extrabold">{item.quantityPrescribed} {item.unitType}</td>
+                            <td className="p-2 italic text-muted">{item.instructions || '—'}</td>
                             <td className="p-2 text-right">
                               <Button
                                 type="button"
-                                variant="secondary"
-                                className="h-6 w-6 p-0 text-red-600 hover:bg-red-50"
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 w-6 p-0 text-danger hover:bg-red-50 dark:hover:bg-red-950/40"
                                 onClick={() => handleRemoveItem(idx)}
                               >
-                                <Trash2 className="h-3 w-3" />
+                                <FaTrashCan className="h-3 w-3" />
                               </Button>
                             </td>
                           </tr>
@@ -777,24 +871,35 @@ export function PharmacyPrescriptionsPage() {
               )}
             </div>
 
-            {/* Actions */}
-            <div className="flex justify-end gap-3 pt-2">
-              <Button type="button" variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
+            <div>
+              <label className="text-muted block mb-1 font-bold">{t('Additional Clinical Notes / Follow-up')}</label>
+              <Input
+                placeholder="Follow-up after 5 days with CBC test report..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="text-xs h-8 rounded-xl"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button type="button" variant="secondary" onClick={() => setIsCreateModalOpen(false)} className="h-8 text-xs font-bold rounded-xl">
                 {t('Cancel')}
               </Button>
-              <Button type="submit" disabled={isSubmitting || items.length === 0} className="font-semibold">
-                {isSubmitting ? t('Submitting...') : t('Save & Issue E-Prescription')}
+              <Button type="submit" disabled={isSubmitting} className="h-8 text-xs font-bold rounded-xl gap-1.5">
+                <FaCheck className="h-3 w-3" />
+                {isSubmitting ? t('Submitting...') : t('Save & Issue Prescription')}
               </Button>
             </div>
           </form>
         </Modal>
       )}
 
-      {/* Bedside Thermal Medication Label Generator Modal */}
+      {/* Thermal Label Modal */}
       {labelModalItems && (
         <PharmacyThermalLabelModal
-          open={Boolean(labelModalItems)}
+          open={!!labelModalItems}
           onClose={() => setLabelModalItems(null)}
+          defaultSize="100x50"
           initialItems={labelModalItems}
         />
       )}
