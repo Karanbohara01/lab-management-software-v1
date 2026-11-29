@@ -47,6 +47,7 @@ public class PharmacyController {
     private final np.com.lims.pharmacy.service.PharmacyRefillService refillService;
     private final np.com.lims.pharmacy.service.PharmacyReorderService reorderService;
     private final np.com.lims.pharmacy.service.PharmacyWardIndentService wardIndentService;
+    private final np.com.lims.pharmacy.service.PharmacyStockTransferService stockTransferService;
 
     public PharmacyController(PharmacyItemService itemService,
                               PharmacyBatchService batchService,
@@ -61,7 +62,8 @@ public class PharmacyController {
                               np.com.lims.pharmacy.service.PharmacySafetyService safetyService,
                               np.com.lims.pharmacy.service.PharmacyRefillService refillService,
                               np.com.lims.pharmacy.service.PharmacyReorderService reorderService,
-                              np.com.lims.pharmacy.service.PharmacyWardIndentService wardIndentService) {
+                              np.com.lims.pharmacy.service.PharmacyWardIndentService wardIndentService,
+                              np.com.lims.pharmacy.service.PharmacyStockTransferService stockTransferService) {
         this.itemService = itemService;
         this.batchService = batchService;
         this.wholesalerService = wholesalerService;
@@ -76,6 +78,7 @@ public class PharmacyController {
         this.refillService = refillService;
         this.reorderService = reorderService;
         this.wardIndentService = wardIndentService;
+        this.stockTransferService = stockTransferService;
     }
 
     // --- Statistics ---
@@ -420,5 +423,66 @@ public class PharmacyController {
     @GetMapping("/ward-indents/summary")
     public WardIndentSummaryDto getWardIndentSummary() {
         return wardIndentService.getSummary();
+    }
+
+    // Satellite Dispensaries & Stock Transfers (STO)
+    @GetMapping("/stores")
+    public List<PharmacyStoreDto> listStores() {
+        return stockTransferService.listStores();
+    }
+
+    @PostMapping("/stock-transfers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public StockTransferDto createStockTransfer(@Valid @RequestBody CreateStockTransferRequest req) {
+        return stockTransferService.createTransfer(req);
+    }
+
+    @GetMapping("/stock-transfers")
+    public Page<StockTransferDto> listStockTransfers(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long sourceStoreId,
+            @RequestParam(required = false) Long destStoreId,
+            @RequestParam(required = false) String query,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return stockTransferService.searchTransfers(status, sourceStoreId, destStoreId, query, pageable);
+    }
+
+    @GetMapping("/stock-transfers/{id}")
+    public StockTransferDto getStockTransfer(@PathVariable Long id) {
+        return stockTransferService.getTransferById(id);
+    }
+
+    @PostMapping("/stock-transfers/{id}/dispatch")
+    public StockTransferDto dispatchStockTransfer(@PathVariable Long id,
+                                                  @RequestBody(required = false) DispatchStockTransferRequest req,
+                                                  java.security.Principal principal) {
+        String username = (req != null && req.dispatchedBy() != null)
+                ? req.dispatchedBy()
+                : (principal != null ? principal.getName() : "Central Dispatch Pharmacist");
+        DispatchStockTransferRequest payload = new DispatchStockTransferRequest(
+                username,
+                req != null ? req.notes() : null,
+                req != null ? req.items() : null
+        );
+        return stockTransferService.dispatchTransfer(id, payload);
+    }
+
+    @PostMapping("/stock-transfers/{id}/receive")
+    public StockTransferDto receiveStockTransfer(@PathVariable Long id,
+                                                 @RequestBody(required = false) ReceiveStockTransferRequest req,
+                                                 java.security.Principal principal) {
+        String username = (req != null && req.receivedBy() != null)
+                ? req.receivedBy()
+                : (principal != null ? principal.getName() : "Satellite In-Charge");
+        ReceiveStockTransferRequest payload = new ReceiveStockTransferRequest(
+                username,
+                req != null ? req.notes() : null
+        );
+        return stockTransferService.receiveTransfer(id, payload);
+    }
+
+    @GetMapping("/stock-transfers/summary")
+    public StockTransferSummaryDto getStockTransferSummary() {
+        return stockTransferService.getSummary();
     }
 }

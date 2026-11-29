@@ -7,6 +7,7 @@ import {
   FaBedPulse,
   FaCapsules,
   FaTruckRampBox,
+  FaRightLeft,
   FaBoxesPacking,
   FaBuilding,
   FaHourglassHalf,
@@ -64,6 +65,11 @@ export function PharmacyHeader() {
       to: '/app/pharmacy/purchases',
       label: t('Purchases & Inward (GRN)'),
       icon: FaTruckRampBox,
+    },
+    {
+      to: '/app/pharmacy/transfers',
+      label: t('Satellite & Transfers'),
+      icon: FaRightLeft,
     },
     {
       to: '/app/pharmacy/reorder',

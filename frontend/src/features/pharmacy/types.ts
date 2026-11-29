@@ -931,3 +931,99 @@ export interface WardIndentSummary {
   dispensedTodayCount: number;
   totalWardBillingToday: number;
 }
+
+
+// Satellite Dispensaries & Inter-Store Stock Transfers (STO)
+export interface PharmacyStore {
+  id: number;
+  storeCode: string;
+  storeName: string;
+  storeType: 'MAIN_STORE' | 'SATELLITE' | 'WARD_CABINET';
+  locationDescription?: string;
+  inChargePerson?: string;
+  contactNumber?: string;
+  isActive: boolean;
+}
+
+export type StockTransferType = 'REPLENISHMENT' | 'EMERGENCY_ISSUE' | 'RETURN_TO_MAIN' | 'WARD_SUPPLY';
+export type StockTransferStatus = 'REQUESTED' | 'APPROVED' | 'DISPATCHED_IN_TRANSIT' | 'RECEIVED' | 'REJECTED';
+
+export interface StockTransferItem {
+  id: number;
+  itemId: number;
+  itemName: string;
+  genericName?: string;
+  requestedQty: number;
+  dispatchedQty: number;
+  receivedQty: number;
+  batchNumber?: string;
+  expiryDate?: string;
+  unitCost: number;
+  totalCost: number;
+  remarks?: string;
+}
+
+export interface StockTransfer {
+  id: number;
+  transferNumber: string;
+  sourceStoreId: number;
+  sourceStoreName: string;
+  sourceStoreCode: string;
+  destinationStoreId: number;
+  destinationStoreName: string;
+  destinationStoreCode: string;
+  transferType: StockTransferType;
+  status: StockTransferStatus;
+  urgency: 'STAT_EMERGENCY' | 'URGENT' | 'ROUTINE';
+  totalItemsCount: number;
+  totalTransferCost: number;
+  requestedBy?: string;
+  dispatchedBy?: string;
+  dispatchedAt?: string;
+  receivedBy?: string;
+  receivedAt?: string;
+  notes?: string;
+  createdAt: string;
+  items: StockTransferItem[];
+}
+
+export interface CreateStockTransferItemRequest {
+  itemId: number;
+  requestedQty: number;
+  remarks?: string;
+}
+
+export interface CreateStockTransferRequest {
+  sourceStoreId: number;
+  destinationStoreId: number;
+  transferType?: StockTransferType;
+  urgency?: 'STAT_EMERGENCY' | 'URGENT' | 'ROUTINE';
+  requestedBy?: string;
+  notes?: string;
+  items: CreateStockTransferItemRequest[];
+}
+
+export interface DispatchStockTransferItemRequest {
+  itemId: number;
+  dispatchedQty?: number;
+  batchNumber?: string;
+  remarks?: string;
+}
+
+export interface DispatchStockTransferRequest {
+  dispatchedBy?: string;
+  notes?: string;
+  items?: DispatchStockTransferItemRequest[];
+}
+
+export interface ReceiveStockTransferRequest {
+  receivedBy?: string;
+  notes?: string;
+}
+
+export interface StockTransferSummary {
+  requestedCount: number;
+  inTransitCount: number;
+  receivedCount: number;
+  activeStoresCount: number;
+}

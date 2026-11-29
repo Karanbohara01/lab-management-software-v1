@@ -698,4 +698,96 @@ public final class PharmacyDtos {
             long dispensedTodayCount,
             BigDecimal totalWardBillingToday
     ) {}
+
+    // Satellite Stores & Stock Transfers (STO)
+    public record PharmacyStoreDto(
+            Long id,
+            String storeCode,
+            String storeName,
+            String storeType,
+            String locationDescription,
+            String inChargePerson,
+            String contactNumber,
+            Boolean isActive
+    ) {}
+
+    public record CreateStockTransferItemRequest(
+            Long itemId,
+            Integer requestedQty,
+            String remarks
+    ) {}
+
+    public record CreateStockTransferRequest(
+            Long sourceStoreId,
+            Long destinationStoreId,
+            String transferType,
+            String urgency,
+            String requestedBy,
+            String notes,
+            List<CreateStockTransferItemRequest> items
+    ) {}
+
+    public record DispatchStockTransferItemRequest(
+            Long itemId,
+            Integer dispatchedQty,
+            String batchNumber,
+            String remarks
+    ) {}
+
+    public record DispatchStockTransferRequest(
+            String dispatchedBy,
+            String notes,
+            List<DispatchStockTransferItemRequest> items
+    ) {}
+
+    public record ReceiveStockTransferRequest(
+            String receivedBy,
+            String notes
+    ) {}
+
+    public record StockTransferItemDto(
+            Long id,
+            Long itemId,
+            String itemName,
+            String genericName,
+            Integer requestedQty,
+            Integer dispatchedQty,
+            Integer receivedQty,
+            String batchNumber,
+            String expiryDate,
+            BigDecimal unitCost,
+            BigDecimal totalCost,
+            String remarks
+    ) {}
+
+    public record StockTransferDto(
+            Long id,
+            String transferNumber,
+            Long sourceStoreId,
+            String sourceStoreName,
+            String sourceStoreCode,
+            Long destinationStoreId,
+            String destinationStoreName,
+            String destinationStoreCode,
+            String transferType,
+            String status,
+            String urgency,
+            Integer totalItemsCount,
+            BigDecimal totalTransferCost,
+            String requestedBy,
+            String dispatchedBy,
+            java.time.Instant dispatchedAt,
+            String receivedBy,
+            java.time.Instant receivedAt,
+            String notes,
+            java.time.Instant createdAt,
+            List<StockTransferItemDto> items
+    ) {}
+
+    public record StockTransferSummaryDto(
+            long requestedCount,
+            long inTransitCount,
+            long receivedCount,
+            long activeStoresCount
+    ) {}
 }

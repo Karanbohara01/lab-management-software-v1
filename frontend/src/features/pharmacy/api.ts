@@ -155,4 +155,24 @@ export const pharmacyApi = {
     summary: () =>
       httpClient.get<import('./types').WardIndentSummary>('/pharmacy/ward-indents/summary').then((r) => r.data),
   },
+
+  stores: {
+    list: () =>
+      httpClient.get<import('./types').PharmacyStore[]>('/pharmacy/stores').then((r) => r.data),
+  },
+
+  stockTransfers: {
+    list: (params?: { status?: string; sourceStoreId?: number; destStoreId?: number; query?: string; page?: number; size?: number }) =>
+      httpClient.get<PageResponse<import('./types').StockTransfer>>('/pharmacy/stock-transfers', { params }).then((r) => r.data),
+    get: (id: number) =>
+      httpClient.get<import('./types').StockTransfer>(`/pharmacy/stock-transfers/${id}`).then((r) => r.data),
+    create: (payload: import('./types').CreateStockTransferRequest) =>
+      httpClient.post<import('./types').StockTransfer>('/pharmacy/stock-transfers', payload).then((r) => r.data),
+    dispatch: (id: number, payload?: import('./types').DispatchStockTransferRequest) =>
+      httpClient.post<import('./types').StockTransfer>(`/pharmacy/stock-transfers/${id}/dispatch`, payload || {}).then((r) => r.data),
+    receive: (id: number, payload?: import('./types').ReceiveStockTransferRequest) =>
+      httpClient.post<import('./types').StockTransfer>(`/pharmacy/stock-transfers/${id}/receive`, payload || {}).then((r) => r.data),
+    summary: () =>
+      httpClient.get<import('./types').StockTransferSummary>('/pharmacy/stock-transfers/summary').then((r) => r.data),
+  },
 };
