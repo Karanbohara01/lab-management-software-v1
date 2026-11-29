@@ -218,14 +218,20 @@
   #pharmacy-po-print,
   #pharmacy-po-print *,
   #pharmacy-label-print,
-  #pharmacy-label-print * {
+  #pharmacy-label-print *,
+  #pharmacy-dda-register-print,
+  #pharmacy-dda-register-print *,
+  #pharmacy-dda-slip-print,
+  #pharmacy-dda-slip-print * {
     visibility: visible !important;
   }
   #report-print,
   #patient-print,
   #pharmacy-receipt-print,
   #pharmacy-po-print,
-  #pharmacy-label-print {
+  #pharmacy-label-print,
+  #pharmacy-dda-register-print,
+  #pharmacy-dda-slip-print {
     display: block !important;
     position: absolute;
     inset: 0;
@@ -246,7 +252,11 @@
   #pharmacy-po-print,
   #pharmacy-po-print *,
   #pharmacy-label-print,
-  #pharmacy-label-print * {
+  #pharmacy-label-print *,
+  #pharmacy-dda-register-print,
+  #pharmacy-dda-register-print *,
+  #pharmacy-dda-slip-print,
+  #pharmacy-dda-slip-print * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -258,12 +268,14 @@
      break mid-panel, but never mid-row, and never separates a column header from its data. */
   #report-print thead,
   #pharmacy-receipt-print thead,
-  #pharmacy-po-print thead {
+  #pharmacy-po-print thead,
+  #pharmacy-dda-register-print thead {
     display: table-header-group;
   }
   #report-print tr,
   #pharmacy-receipt-print tr,
-  #pharmacy-po-print tr {
+  #pharmacy-po-print tr,
+  #pharmacy-dda-register-print tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }

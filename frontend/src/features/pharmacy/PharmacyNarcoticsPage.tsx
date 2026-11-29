@@ -4,6 +4,8 @@ import { pharmacyApi } from './api';
 import type { NarcoticLog, PharmacyItem, PharmacyBatch } from './types';
 import { PharmacyHeader } from './PharmacyHeader';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
+import { PharmacyDdaRegisterPrint } from './PharmacyDdaRegisterPrint';
+import { PharmacyDdaSlipPrint } from './PharmacyDdaSlipPrint';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -60,6 +62,7 @@ export function PharmacyNarcoticsPage() {
   const [pharmacistName, setPharmacistName] = useState('Senior Registered Pharmacist');
   const [pharmacistNpcNumber, setPharmacistNpcNumber] = useState('NPC-7842');
   const [remarks, setRemarks] = useState('');
+  const [activePrintDocument, setActivePrintDocument] = useState<'REGISTER' | 'SLIP'>('REGISTER');
 
   // Queries
   const { data: logsPage, refetch } = useQuery(
@@ -157,6 +160,20 @@ export function PharmacyNarcoticsPage() {
     setThermalModalOpen(true);
   };
 
+  const handlePrintRegister = () => {
+    setActivePrintDocument('REGISTER');
+    setTimeout(() => {
+      window.print();
+    }, 120);
+  };
+
+  const handlePrintSlip = () => {
+    setActivePrintDocument('SLIP');
+    setTimeout(() => {
+      window.print();
+    }, 120);
+  };
+
   return (
     <div className="space-y-4">
       {/* Shared Pharmacy Sub-Navigation */}
@@ -186,8 +203,8 @@ export function PharmacyNarcoticsPage() {
         <div className="flex items-center gap-2">
           <Button
             variant="secondary"
-            onClick={() => window.print()}
-            className="h-8 rounded-xl border-red-300 bg-white text-xs font-bold text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200"
+            onClick={handlePrintRegister}
+            className="h-8 rounded-xl border-red-300 bg-white text-xs font-bold text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200 cursor-pointer active:scale-95"
           >
             <FaPrint className="mr-1.5 h-3 w-3 text-red-600" />
             {t('Print DDA Inspection Register')}
@@ -718,30 +735,26 @@ export function PharmacyNarcoticsPage() {
           open={true}
           onClose={() => setSelectedLog(null)}
           title={t('Controlled Drug Dispense Certificate')}
-          size="md"
+          size="lg"
         >
-          <div className="space-y-4 p-4 font-mono text-xs border rounded-xl bg-white text-black shadow-xs">
-            <div className="border-b border-black/20 pb-3 text-center">
-              <h3 className="font-black text-sm tracking-tight uppercase">HOSPITAL PHARMACY NARCOTIC RECORD</h3>
-              <p className="text-[10px] text-neutral-600 font-bold">Under Drug Act 2035 & DDA Nepal Statutory Regulations</p>
+          <div className="space-y-4">
+            <div className="max-h-[65vh] overflow-y-auto rounded-xl border border-border bg-neutral-50 p-2 dark:bg-neutral-900/50">
+              <PharmacyDdaSlipPrint log={selectedLog} isPrintDocument={false} />
             </div>
 
-            <div className="space-y-1.5 text-xs">
-              <div><strong>Drug:</strong> {selectedLog.itemName} ({selectedLog.genericName || 'N/A'})</div>
-              <div><strong>Batch:</strong> {selectedLog.batchNumber} (Bal Units: {selectedLog.balanceStockUnits})</div>
-              <div><strong>Dispensed:</strong> {selectedLog.dispensedQuantity} {selectedLog.unitType}</div>
-              <div><strong>Patient:</strong> {selectedLog.patientName}</div>
-              <div><strong>Buyer / KYC:</strong> {selectedLog.buyerName} ({selectedLog.buyerIdType}: {selectedLog.buyerIdNumber || 'N/A'})</div>
-              <div><strong>Prescribed By:</strong> {selectedLog.doctorName} (NMC: {selectedLog.doctorNmcNumber})</div>
-              <div><strong>Dispensing Pharmacist:</strong> {selectedLog.pharmacistName} (NPC: {selectedLog.pharmacistNpcNumber || 'N/A'})</div>
-            </div>
-
-            <div className="flex gap-2 pt-3 border-t border-black/20" data-print-hide>
-              <Button variant="secondary" className="flex-1 h-8 text-xs font-bold" onClick={() => window.print()}>
-                <FaPrint className="mr-1.5 h-3 w-3" />
-                {t('Print Slip')}
+            <div className="flex gap-2 pt-1 border-t border-border" data-print-hide>
+              <Button
+                variant="secondary"
+                className="flex-1 h-8 text-xs font-bold gap-1.5 cursor-pointer"
+                onClick={handlePrintSlip}
+              >
+                <FaPrint className="h-3 w-3 text-red-600" />
+                {t('Print Official Slip')}
               </Button>
-              <Button className="flex-1 h-8 text-xs font-bold" onClick={() => setSelectedLog(null)}>
+              <Button
+                className="flex-1 h-8 text-xs font-bold cursor-pointer"
+                onClick={() => setSelectedLog(null)}
+              >
                 {t('Close')}
               </Button>
             </div>
@@ -757,6 +770,20 @@ export function PharmacyNarcoticsPage() {
           defaultSize="100x50"
           initialItems={labelItems}
         />
+      )}
+
+      {/* Dedicated Printable Inspection Register Document */}
+      {activePrintDocument === 'REGISTER' && (
+        <div className="hidden print:block">
+          <PharmacyDdaRegisterPrint logs={logsPage?.content || []} />
+        </div>
+      )}
+
+      {/* Dedicated Printable Individual Slip Document */}
+      {activePrintDocument === 'SLIP' && selectedLog && (
+        <div className="hidden print:block">
+          <PharmacyDdaSlipPrint log={selectedLog} isPrintDocument={true} />
+        </div>
       )}
     </div>
   );
