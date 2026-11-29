@@ -46,6 +46,7 @@ public class PharmacyController {
     private final np.com.lims.pharmacy.service.PharmacySafetyService safetyService;
     private final np.com.lims.pharmacy.service.PharmacyRefillService refillService;
     private final np.com.lims.pharmacy.service.PharmacyReorderService reorderService;
+    private final np.com.lims.pharmacy.service.PharmacyWardIndentService wardIndentService;
 
     public PharmacyController(PharmacyItemService itemService,
                               PharmacyBatchService batchService,
@@ -59,7 +60,8 @@ public class PharmacyController {
                               np.com.lims.pharmacy.service.PharmacyPrescriptionService prescriptionService,
                               np.com.lims.pharmacy.service.PharmacySafetyService safetyService,
                               np.com.lims.pharmacy.service.PharmacyRefillService refillService,
-                              np.com.lims.pharmacy.service.PharmacyReorderService reorderService) {
+                              np.com.lims.pharmacy.service.PharmacyReorderService reorderService,
+                              np.com.lims.pharmacy.service.PharmacyWardIndentService wardIndentService) {
         this.itemService = itemService;
         this.batchService = batchService;
         this.wholesalerService = wholesalerService;
@@ -73,6 +75,7 @@ public class PharmacyController {
         this.safetyService = safetyService;
         this.refillService = refillService;
         this.reorderService = reorderService;
+        this.wardIndentService = wardIndentService;
     }
 
     // --- Statistics ---
@@ -369,5 +372,53 @@ public class PharmacyController {
     @PatchMapping("/purchase-orders/{id}/status")
     public PurchaseOrderDto updatePurchaseOrderStatus(@PathVariable Long id, @RequestParam String status) {
         return reorderService.updateStatus(id, status);
+    }
+
+    // Inpatient (IPD) Ward Drug Requisitions & Indenting
+    @PostMapping("/ward-indents")
+    @ResponseStatus(HttpStatus.CREATED)
+    public WardIndentDto createWardIndent(@Valid @RequestBody CreateWardIndentRequest req) {
+        return wardIndentService.createIndent(req);
+    }
+
+    @GetMapping("/ward-indents")
+    public Page<WardIndentDto> listWardIndents(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String wardName,
+            @RequestParam(required = false) String urgency,
+            @RequestParam(required = false) String query,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return wardIndentService.searchIndents(status, wardName, urgency, query, pageable);
+    }
+
+    @GetMapping("/ward-indents/{id}")
+    public WardIndentDto getWardIndent(@PathVariable Long id) {
+        return wardIndentService.getIndentById(id);
+    }
+
+    @PostMapping("/ward-indents/{id}/fulfill")
+    public WardIndentDto fulfillWardIndent(@PathVariable Long id,
+                                           @RequestBody(required = false) FulfillWardIndentRequest req,
+                                           java.security.Principal principal) {
+        String username = (req != null && req.dispensedBy() != null)
+                ? req.dispensedBy()
+                : (principal != null ? principal.getName() : "Central Pharmacist");
+        FulfillWardIndentRequest payload = new FulfillWardIndentRequest(
+                username,
+                req != null ? req.notes() : null,
+                req != null ? req.items() : null
+        );
+        return wardIndentService.fulfillIndent(id, payload);
+    }
+
+    @PostMapping("/ward-indents/{id}/cancel")
+    public WardIndentDto cancelWardIndent(@PathVariable Long id,
+                                          @RequestParam(required = false) String reason) {
+        return wardIndentService.cancelIndent(id, reason);
+    }
+
+    @GetMapping("/ward-indents/summary")
+    public WardIndentSummaryDto getWardIndentSummary() {
+        return wardIndentService.getSummary();
     }
 }

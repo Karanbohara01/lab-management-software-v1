@@ -140,4 +140,19 @@ export const pharmacyApi = {
     updateStatus: (id: number, status: string) =>
       httpClient.patch<import('./types').PurchaseOrder>(`/pharmacy/purchase-orders/${id}/status`, null, { params: { status } }).then((r) => r.data),
   },
+
+  wardIndents: {
+    list: (params?: { status?: string; wardName?: string; urgency?: string; query?: string; page?: number; size?: number }) =>
+      httpClient.get<PageResponse<import('./types').WardIndent>>('/pharmacy/ward-indents', { params }).then((r) => r.data),
+    get: (id: number) =>
+      httpClient.get<import('./types').WardIndent>(`/pharmacy/ward-indents/${id}`).then((r) => r.data),
+    create: (payload: import('./types').CreateWardIndentRequest) =>
+      httpClient.post<import('./types').WardIndent>('/pharmacy/ward-indents', payload).then((r) => r.data),
+    fulfill: (id: number, payload?: import('./types').FulfillWardIndentRequest) =>
+      httpClient.post<import('./types').WardIndent>(`/pharmacy/ward-indents/${id}/fulfill`, payload || {}).then((r) => r.data),
+    cancel: (id: number, reason?: string) =>
+      httpClient.post<import('./types').WardIndent>(`/pharmacy/ward-indents/${id}/cancel`, null, { params: { reason } }).then((r) => r.data),
+    summary: () =>
+      httpClient.get<import('./types').WardIndentSummary>('/pharmacy/ward-indents/summary').then((r) => r.data),
+  },
 };

@@ -120,6 +120,7 @@ export const router = createBrowserRouter([
       route('pharmacy/pos', lazyPage(() => import('@/features/pharmacy/PharmacyPosPage'), 'PharmacyPosPage')),
       route('pharmacy/sales', lazyPage(() => import('@/features/pharmacy/PharmacySalesPage'), 'PharmacySalesPage')),
       route('pharmacy/prescriptions', lazyPage(() => import('@/features/pharmacy/PharmacyPrescriptionsPage'), 'PharmacyPrescriptionsPage')),
+      route('pharmacy/ward-indents', lazyPage(() => import('@/features/pharmacy/PharmacyWardIndentsPage'), 'PharmacyWardIndentsPage')),
       route('pharmacy/medicines', lazyPage(() => import('@/features/pharmacy/PharmacyMedicinesPage'), 'PharmacyMedicinesPage')),
       route('pharmacy/purchases', lazyPage(() => import('@/features/pharmacy/PharmacyPurchasesPage'), 'PharmacyPurchasesPage')),
       route('pharmacy/reorder', lazyPage(() => import('@/features/pharmacy/PharmacyReorderPage'), 'PharmacyReorderPage')),

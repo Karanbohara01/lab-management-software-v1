@@ -4,6 +4,7 @@ import {
   FaCashRegister,
   FaFileInvoiceDollar,
   FaFilePrescription,
+  FaBedPulse,
   FaCapsules,
   FaTruckRampBox,
   FaBoxesPacking,
@@ -48,6 +49,11 @@ export function PharmacyHeader() {
       to: '/app/pharmacy/prescriptions',
       label: t('Doctor Rx (E-Prescriptions)'),
       icon: FaFilePrescription,
+    },
+    {
+      to: '/app/pharmacy/ward-indents',
+      label: t('Ward Indents & IPD'),
+      icon: FaBedPulse,
     },
     {
       to: '/app/pharmacy/medicines',

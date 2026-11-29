@@ -625,4 +625,77 @@ public final class PharmacyDtos {
             java.time.Instant createdAt,
             List<PurchaseOrderItemDto> items
     ) {}
+
+    // Inpatient (IPD) Ward Indents & Requisitions
+    public record CreateWardIndentItemRequest(
+            Long itemId,
+            Integer requestedQty,
+            String dosageInstruction,
+            String route
+    ) {}
+
+    public record CreateWardIndentRequest(
+            String wardName,
+            String bedNumber,
+            String patientName,
+            String patientMrn,
+            String urgency,
+            String requestedBy,
+            String doctorName,
+            String clinicalNotes,
+            List<CreateWardIndentItemRequest> items
+    ) {}
+
+    public record FulfillWardIndentItemRequest(
+            Long itemId,
+            Integer dispensedQty,
+            String batchNumber
+    ) {}
+
+    public record FulfillWardIndentRequest(
+            String dispensedBy,
+            String notes,
+            List<FulfillWardIndentItemRequest> items
+    ) {}
+
+    public record WardIndentItemDto(
+            Long id,
+            Long itemId,
+            String itemName,
+            String genericName,
+            Integer requestedQty,
+            Integer dispensedQty,
+            String dosageInstruction,
+            String route,
+            String batchNumber,
+            BigDecimal unitPrice,
+            BigDecimal totalPrice
+    ) {}
+
+    public record WardIndentDto(
+            Long id,
+            String indentNumber,
+            String wardName,
+            String bedNumber,
+            String patientName,
+            String patientMrn,
+            String urgency,
+            String status,
+            String requestedBy,
+            String doctorName,
+            String clinicalNotes,
+            BigDecimal totalCostAmount,
+            BigDecimal totalBillAmount,
+            java.time.Instant dispensedAt,
+            String dispensedBy,
+            java.time.Instant createdAt,
+            List<WardIndentItemDto> items
+    ) {}
+
+    public record WardIndentSummaryDto(
+            long pendingCount,
+            long statUrgentCount,
+            long dispensedTodayCount,
+            BigDecimal totalWardBillingToday
+    ) {}
 }

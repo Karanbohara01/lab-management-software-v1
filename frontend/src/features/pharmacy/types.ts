@@ -610,6 +610,7 @@ export interface PurchaseOrder {
 
 
 
+
 export interface RecordNarcoticLogRequest {
   itemId: number;
   batchId: number;
@@ -852,3 +853,81 @@ export interface PurchaseOrder {
 
 
 
+
+
+
+// Inpatient (IPD) Ward Drug Requisitions & Nurse Indents
+export type WardUrgency = 'STAT_EMERGENCY' | 'URGENT' | 'ROUTINE';
+export type WardIndentStatus = 'PENDING' | 'IN_PROGRESS' | 'DISPENSED' | 'CANCELLED';
+
+export interface WardIndentItem {
+  id: number;
+  itemId: number;
+  itemName: string;
+  genericName?: string;
+  requestedQty: number;
+  dispensedQty: number;
+  dosageInstruction?: string;
+  route?: string;
+  batchNumber?: string;
+  unitPrice: number;
+  totalPrice: number;
+}
+
+export interface WardIndent {
+  id: number;
+  indentNumber: string;
+  wardName: string;
+  bedNumber?: string;
+  patientName: string;
+  patientMrn?: string;
+  urgency: WardUrgency;
+  status: WardIndentStatus;
+  requestedBy?: string;
+  doctorName?: string;
+  clinicalNotes?: string;
+  totalCostAmount: number;
+  totalBillAmount: number;
+  dispensedAt?: string;
+  dispensedBy?: string;
+  createdAt: string;
+  items: WardIndentItem[];
+}
+
+export interface CreateWardIndentItemRequest {
+  itemId: number;
+  requestedQty: number;
+  dosageInstruction?: string;
+  route?: string;
+}
+
+export interface CreateWardIndentRequest {
+  wardName: string;
+  bedNumber?: string;
+  patientName: string;
+  patientMrn?: string;
+  urgency?: WardUrgency;
+  requestedBy?: string;
+  doctorName?: string;
+  clinicalNotes?: string;
+  items: CreateWardIndentItemRequest[];
+}
+
+export interface FulfillWardIndentItemRequest {
+  itemId: number;
+  dispensedQty?: number;
+  batchNumber?: string;
+}
+
+export interface FulfillWardIndentRequest {
+  dispensedBy?: string;
+  notes?: string;
+  items?: FulfillWardIndentItemRequest[];
+}
+
+export interface WardIndentSummary {
+  pendingCount: number;
+  statUrgentCount: number;
+  dispensedTodayCount: number;
+  totalWardBillingToday: number;
+}
