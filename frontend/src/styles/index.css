@@ -219,6 +219,8 @@
   #pharmacy-po-print *,
   #pharmacy-label-print,
   #pharmacy-label-print *,
+  #pharmacy-grn-print,
+  #pharmacy-grn-print *,
   #pharmacy-dda-register-print,
   #pharmacy-dda-register-print *,
   #pharmacy-dda-slip-print,
@@ -253,6 +255,8 @@
   #pharmacy-po-print *,
   #pharmacy-label-print,
   #pharmacy-label-print *,
+  #pharmacy-grn-print,
+  #pharmacy-grn-print *,
   #pharmacy-dda-register-print,
   #pharmacy-dda-register-print *,
   #pharmacy-dda-slip-print,
@@ -269,12 +273,14 @@
   #report-print thead,
   #pharmacy-receipt-print thead,
   #pharmacy-po-print thead,
+  #pharmacy-grn-print thead,
   #pharmacy-dda-register-print thead {
     display: table-header-group;
   }
   #report-print tr,
   #pharmacy-receipt-print tr,
   #pharmacy-po-print tr,
+  #pharmacy-grn-print tr,
   #pharmacy-dda-register-print tr {
     break-inside: avoid;
     page-break-inside: avoid;
