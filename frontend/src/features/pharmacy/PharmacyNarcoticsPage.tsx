@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { NarcoticLog, PharmacyItem, PharmacyBatch } from './types';
@@ -161,23 +162,29 @@ export function PharmacyNarcoticsPage() {
   };
 
   const handlePrintRegister = () => {
-    setActivePrintDocument('REGISTER');
+    flushSync(() => {
+      setActivePrintDocument('REGISTER');
+    });
     setTimeout(() => {
       window.print();
-    }, 120);
+    }, 50);
   };
 
   const handlePrintSlip = () => {
-    setActivePrintDocument('SLIP');
+    flushSync(() => {
+      setActivePrintDocument('SLIP');
+    });
     setTimeout(() => {
       window.print();
-    }, 120);
+    }, 50);
   };
 
   return (
     <div className="space-y-4">
-      {/* Shared Pharmacy Sub-Navigation */}
-      <PharmacyHeader />
+      {/* Interactive Screen UI (Hidden during window.print()) */}
+      <div data-print-hide className="space-y-4">
+        {/* Shared Pharmacy Sub-Navigation */}
+        <PharmacyHeader />
 
       {/* Top DDA Compliance Hero Alert Banner */}
       <div
@@ -470,6 +477,7 @@ export function PharmacyNarcoticsPage() {
           </table>
         </div>
       </div>
+    </div>
 
       {/* Record Controlled Dispense Modal */}
       {isModalOpen && (
@@ -774,15 +782,15 @@ export function PharmacyNarcoticsPage() {
 
       {/* Dedicated Printable Inspection Register Document */}
       {activePrintDocument === 'REGISTER' && (
-        <div className="hidden print:block">
-          <PharmacyDdaRegisterPrint logs={logsPage?.content || []} />
+        <div id="pharmacy-dda-register-print" className="hidden print:block">
+          <PharmacyDdaRegisterPrint logs={logsPage?.content || []} isPrintDocument={false} />
         </div>
       )}
 
       {/* Dedicated Printable Individual Slip Document */}
       {activePrintDocument === 'SLIP' && selectedLog && (
-        <div className="hidden print:block">
-          <PharmacyDdaSlipPrint log={selectedLog} isPrintDocument={true} />
+        <div id="pharmacy-dda-slip-print" className="hidden print:block">
+          <PharmacyDdaSlipPrint log={selectedLog} isPrintDocument={false} />
         </div>
       )}
     </div>

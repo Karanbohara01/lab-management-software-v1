@@ -36,6 +36,7 @@ export function PharmacyDdaRegisterPrint({
       {...(isPrintDocument ? { id: 'pharmacy-dda-register-print' } : {})}
       className="mx-auto w-full bg-white p-6 font-sans text-xs leading-tight text-black print:m-0 print:p-2"
     >
+      <style>{'@media print { @page { size: landscape; margin: 8mm; } }'}</style>
       {/* Official Government & Hospital Letterhead */}
       <div className="border-b-2 border-black pb-3 text-center">
         <div className="text-[10px] font-black uppercase tracking-widest text-neutral-700">

@@ -201,10 +201,14 @@
     margin: 12mm;
   }
   html,
-  body {
+  body,
+  #root {
     overflow: visible !important;
     height: auto !important;
     background: #fff !important;
+  }
+  .print\:block {
+    display: block !important;
   }
   body * {
     visibility: hidden;
@@ -234,11 +238,14 @@
   #pharmacy-receipt-print,
   #pharmacy-po-print,
   #pharmacy-label-print,
+  #pharmacy-grn-print,
+  #pharmacy-debit-note-print,
   #pharmacy-dda-register-print,
   #pharmacy-dda-slip-print {
     display: block !important;
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
     margin: 0;
     padding: 0;
     width: 100%;
