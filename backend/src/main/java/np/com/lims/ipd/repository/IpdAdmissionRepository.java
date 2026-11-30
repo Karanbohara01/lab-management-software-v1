@@ -15,11 +15,11 @@ import java.util.Optional;
 public interface IpdAdmissionRepository extends JpaRepository<IpdAdmission, Long> {
     Optional<IpdAdmission> findByAdmissionNumber(String admissionNumber);
     List<IpdAdmission> findByStatus(String status);
-    List<IpdAdmission> findByWardIdAndStatus(Long wardId, String status);
+    List<IpdAdmission> findByWard_IdAndStatus(Long wardId, String status);
 
     @Query("SELECT a FROM IpdAdmission a WHERE " +
            "(:status IS NULL OR a.status = :status) AND " +
-           "(:wardId IS NULL OR a.wardId = :wardId) AND " +
+           "(:wardId IS NULL OR a.ward.id = :wardId) AND " +
            "(:search IS NULL OR LOWER(a.patientName) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
            " LOWER(a.admissionNumber) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
            " LOWER(a.patientMrn) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
@@ -32,3 +32,4 @@ public interface IpdAdmissionRepository extends JpaRepository<IpdAdmission, Long
 
     long countByStatus(String status);
 }
+

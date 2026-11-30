@@ -2,11 +2,9 @@ import { FaHeartPulse } from 'react-icons/fa6';
 
 export interface WristbandData {
   patientName: string;
-  patientCode: string;
-  ipdNumber: string;
-  gender: string;
-  age?: number | string;
-  bloodGroup?: string;
+  patientMrn: string;
+  admissionNumber: string;
+  ageGender: string;
   wardName: string;
   bedNumber: string;
   doctorName?: string;
@@ -65,7 +63,7 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
                 <span className="text-[11px] font-black tracking-wider uppercase">LIMS INPATIENT WRISTBAND</span>
               </div>
               <span className="text-[10px] font-bold px-1.5 py-0.5 bg-neutral-900 text-white rounded">
-                {data.ipdNumber}
+                {data.admissionNumber}
               </span>
             </div>
 
@@ -75,15 +73,12 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
                 <h2 className="text-base font-extrabold uppercase tracking-tight text-neutral-950">
                   {data.patientName}
                 </h2>
-                <span className="text-xs font-bold px-1.5 py-0.5 bg-red-100 text-red-800 rounded border border-red-300">
-                  {data.bloodGroup || 'O+'}
-                </span>
               </div>
 
               <div className="flex items-center gap-3 text-[11px] font-semibold text-neutral-700">
-                <span>MRN: <strong className="text-neutral-950">{data.patientCode || 'N/A'}</strong></span>
+                <span>MRN: <strong className="text-neutral-950">{data.patientMrn || 'N/A'}</strong></span>
                 <span>•</span>
-                <span>Age/Sex: <strong className="text-neutral-950">{data.age ?? 'N/A'}Y / {data.gender}</strong></span>
+                <span>Age/Sex: <strong className="text-neutral-950">{data.ageGender || 'N/A'}</strong></span>
               </div>
             </div>
 

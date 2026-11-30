@@ -1,15 +1,14 @@
 import { FaHospital, FaNotesMedical, FaTriangleExclamation, FaCalendarCheck } from 'react-icons/fa6';
-import type { IpdAdmissionDetail } from './types';
+import type { IpdAdmission, IpdDischargeSummary } from './types';
 
 interface IpdDischargeSummaryPrintProps {
-  admission: IpdAdmissionDetail | null;
+  admission: IpdAdmission | null;
+  summary: IpdDischargeSummary | null;
   onClose: () => void;
 }
 
-export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSummaryPrintProps) {
-  if (!admission || !admission.dischargeSummary) return null;
-
-  const summary = admission.dischargeSummary;
+export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDischargeSummaryPrintProps) {
+  if (!admission || !summary) return null;
 
   const handlePrint = () => {
     window.print();
@@ -82,12 +81,12 @@ export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSum
             </div>
             <div>
               <span className="text-neutral-500 block text-[9px] uppercase font-bold">IPD Number / MRN</span>
-              <span className="font-bold text-neutral-900">{admission.ipdNumber} / {admission.patientCode}</span>
+              <span className="font-bold text-neutral-900">{admission.admissionNumber} / {admission.patientMrn}</span>
             </div>
             <div>
-              <span className="text-neutral-500 block text-[9px] uppercase font-bold">Age / Gender / Blood</span>
+              <span className="text-neutral-500 block text-[9px] uppercase font-bold">Age / Gender</span>
               <span className="font-bold text-neutral-900">
-                {admission.age}Y / {admission.gender} {admission.bloodGroup ? `(${admission.bloodGroup})` : ''}
+                {admission.patientAgeGender || '-'}
               </span>
             </div>
             <div>
@@ -97,17 +96,17 @@ export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSum
 
             <div>
               <span className="text-neutral-500 block text-[9px] uppercase font-bold">Date of Admission</span>
-              <span className="font-semibold text-neutral-900">{new Date(admission.admittedAt).toLocaleDateString()}</span>
+              <span className="font-semibold text-neutral-900">{new Date(admission.admissionDate).toLocaleDateString()}</span>
             </div>
             <div>
               <span className="text-neutral-500 block text-[9px] uppercase font-bold">Date of Discharge</span>
               <span className="font-semibold text-neutral-900">
-                {summary.dischargedAt ? new Date(summary.dischargedAt).toLocaleDateString() : 'Today'}
+                {summary.dischargeDate ? new Date(summary.dischargeDate).toLocaleDateString() : 'Today'}
               </span>
             </div>
             <div>
               <span className="text-neutral-500 block text-[9px] uppercase font-bold">Length of Stay</span>
-              <span className="font-semibold text-neutral-900">{admission.lengthOfStayDays} Days</span>
+              <span className="font-semibold text-neutral-900">{admission.losDays} Days</span>
             </div>
             <div>
               <span className="text-neutral-500 block text-[9px] uppercase font-bold">Attending Consultant</span>
@@ -122,11 +121,16 @@ export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSum
                 <FaNotesMedical /> Final Diagnosis
               </h4>
               <p className="font-bold text-sm text-neutral-950">
-                {summary.finalDiagnosis || admission.provisionalDiagnosis || 'Clinical diagnosis pending final summary'}
+                {summary.finalDiagnosis || admission.admittingDiagnosis || 'Clinical diagnosis pending final summary'}
               </p>
-              {summary.secondaryDiagnosis && (
+              {summary.icd10Code && (
                 <p className="text-[11px] text-neutral-600 mt-1">
-                  <strong>Co-morbidities / Secondary Diagnosis:</strong> {summary.secondaryDiagnosis}
+                  <strong>ICD-10 Code:</strong> {summary.icd10Code}
+                </p>
+              )}
+              {summary.clinicalSummary && (
+                <p className="text-[11px] text-neutral-700 mt-1.5 whitespace-pre-line">
+                  <strong>Clinical Summary:</strong> {summary.clinicalSummary}
                 </p>
               )}
             </div>
@@ -165,20 +169,15 @@ export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSum
               </div>
             </div>
 
-            {/* Advice & Restrictions */}
+            {/* Condition & Warning Signs */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="border border-neutral-200 rounded-lg p-3">
                 <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-800 mb-1">
-                  Dietary & Lifestyle Advice
+                  Condition at Discharge
                 </h4>
                 <p className="text-[11px] text-neutral-700">
-                  {summary.dietaryAdvice || 'Normal diet, adequate hydration unless contraindicated.'}
+                  {summary.conditionAtDischarge || 'Hemodynamically stable, afebrile, ambulatory.'}
                 </p>
-                {summary.activityRestrictions && (
-                  <p className="text-[11px] text-neutral-700 mt-1.5">
-                    <strong>Activity Restrictions:</strong> {summary.activityRestrictions}
-                  </p>
-                )}
               </div>
 
               <div className="border border-red-200 bg-red-50/40 rounded-lg p-3">
@@ -186,7 +185,7 @@ export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSum
                   <FaTriangleExclamation /> Warning Signs / Red Flags
                 </h4>
                 <p className="text-[11px] text-red-900 font-medium">
-                  {summary.emergencyRedFlags ||
+                  {summary.warningSigns ||
                     'Seek immediate emergency medical attention in case of high persistent fever, chest pain, sudden breathlessness, severe wound pain, or active bleeding.'}
                 </p>
               </div>
@@ -196,18 +195,16 @@ export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSum
             <div className="border border-teal-200 bg-teal-50/30 rounded-lg p-3 flex items-start justify-between">
               <div>
                 <h4 className="text-[11px] font-bold uppercase tracking-wider text-teal-900 flex items-center gap-1.5 mb-1">
-                  <FaCalendarCheck /> Follow-up Appointment
+                  <FaCalendarCheck /> Follow-up Instructions
                 </h4>
                 <p className="text-[11px] text-neutral-800">
                   {summary.followUpInstructions || 'Review in OPD with laboratory reports.'}
                 </p>
               </div>
-              {summary.followUpDate && (
+              {summary.dischargeNumber && (
                 <div className="text-right">
-                  <span className="text-[9px] uppercase font-bold text-neutral-500 block">Scheduled Date</span>
-                  <span className="text-sm font-black text-teal-900">
-                    {new Date(summary.followUpDate).toLocaleDateString()}
-                  </span>
+                  <span className="text-[9px] uppercase font-bold text-neutral-500 block">Discharge No.</span>
+                  <span className="text-xs font-black text-teal-900 font-mono">{summary.dischargeNumber}</span>
                 </div>
               )}
             </div>
@@ -217,8 +214,8 @@ export function IpdDischargeSummaryPrint({ admission, onClose }: IpdDischargeSum
           <div className="pt-8 border-t border-neutral-300 mt-8 grid grid-cols-3 gap-4 text-center text-[10px]">
             <div>
               <div className="h-10 border-b border-neutral-400 mb-1"></div>
-              <p className="font-bold text-neutral-900">Resident / Medical Officer</p>
-              <p className="text-neutral-500">Prepared by: {summary.preparedBy || 'Doctor'}</p>
+              <p className="font-bold text-neutral-900">Verified By Physician</p>
+              <p className="text-neutral-500">{summary.verifiedByDoctor || 'Doctor'}</p>
             </div>
             <div>
               <div className="h-10 border-b border-neutral-400 mb-1"></div>

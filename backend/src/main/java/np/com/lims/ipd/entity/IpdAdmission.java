@@ -107,21 +107,6 @@ public class IpdAdmission extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
-    @OneToMany(mappedBy = "admission", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<IpdVitalSign> vitals = new ArrayList<>();
-
-    @OneToMany(mappedBy = "admission", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<IpdClinicalNote> clinicalNotes = new ArrayList<>();
-
-    @OneToMany(mappedBy = "admission", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<IpdMedicationAdmin> medications = new ArrayList<>();
-
-    @OneToMany(mappedBy = "admission", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<IpdCharge> charges = new ArrayList<>();
-
-    @OneToOne(mappedBy = "admission", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private IpdDischargeSummary dischargeSummary;
-
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
@@ -339,45 +324,5 @@ public class IpdAdmission extends BaseEntity {
 
     public void setNotes(String notes) {
         this.notes = notes;
-    }
-
-    public List<IpdVitalSign> getVitals() {
-        return vitals;
-    }
-
-    public void setVitals(List<IpdVitalSign> vitals) {
-        this.vitals = vitals;
-    }
-
-    public List<IpdClinicalNote> getClinicalNotes() {
-        return clinicalNotes;
-    }
-
-    public void setClinicalNotes(List<IpdClinicalNote> clinicalNotes) {
-        this.clinicalNotes = clinicalNotes;
-    }
-
-    public List<IpdMedicationAdmin> getMedications() {
-        return medications;
-    }
-
-    public void setMedications(List<IpdMedicationAdmin> medications) {
-        this.medications = medications;
-    }
-
-    public List<IpdCharge> getCharges() {
-        return charges;
-    }
-
-    public void setCharges(List<IpdCharge> charges) {
-        this.charges = charges;
-    }
-
-    public IpdDischargeSummary getDischargeSummary() {
-        return dischargeSummary;
-    }
-
-    public void setDischargeSummary(IpdDischargeSummary dischargeSummary) {
-        this.dischargeSummary = dischargeSummary;
     }
 }

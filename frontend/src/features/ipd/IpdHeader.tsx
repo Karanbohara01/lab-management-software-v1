@@ -36,14 +36,14 @@ export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
       to: '/app/ipd/admissions',
       label: t('Admitted Roster'),
       icon: FaHospitalUser,
-      badge: stats ? `${stats.activeAdmissions}` : undefined,
+      badge: stats ? `${stats.activeAdmissionsCount}` : undefined,
       badgeTone: 'primary',
     },
     {
       to: '/app/ipd/discharge',
       label: t('Discharge Clearances'),
       icon: FaFileWaveform,
-      badge: stats?.pendingDischarges ? `${stats.pendingDischarges}` : undefined,
+      badge: undefined,
       badgeTone: 'warning',
     },
     {
@@ -98,7 +98,7 @@ export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
               <span className="text-neutral-300">|</span>
               <span className="flex items-center gap-1.5 text-rose-600">
                 <FaHeartPulse className="text-xs animate-bounce" />
-                {t('Critical Care')}: <strong className="font-bold">{stats.criticalPatients}</strong>
+                {t('Critical ICU')}: <strong className="font-bold">{stats.criticalIcuBeds}</strong>
               </span>
             </div>
           )}

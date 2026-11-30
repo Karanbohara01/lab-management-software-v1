@@ -1,356 +1,316 @@
-export type WardType =
-  | 'GENERAL_MALE'
-  | 'GENERAL_FEMALE'
+export type WardCategory =
   | 'ICU'
   | 'CCU'
   | 'NICU'
-  | 'PEDIATRIC'
-  | 'POST_OPERATIVE'
-  | 'MATERNITY'
+  | 'GENERAL_MALE'
+  | 'GENERAL_FEMALE'
+  | 'SEMI_PRIVATE'
   | 'DELUXE_CABIN'
+  | 'POST_OP'
   | 'EMERGENCY_OBSERVATION';
 
-export type BedType = 'STANDARD' | 'ICU_ELECTRIC' | 'VENTILATOR' | 'DELUXE' | 'ISOLATION';
+export type BedStatus = 'VACANT' | 'OCCUPIED' | 'CLEANING_MAINTENANCE' | 'RESERVED';
 
-export type BedStatus = 'VACANT' | 'OCCUPIED' | 'MAINTENANCE' | 'CLEANING' | 'RESERVED';
+export type BedType = 'STANDARD' | 'FOWLER' | 'ICU_VENTILATOR' | 'OXYGEN_ATTACHED' | 'ELECTRIC_CABIN';
 
-export type AdmissionStatus = 'ADMITTED' | 'TRANSFERRED' | 'PENDING_DISCHARGE' | 'DISCHARGED' | 'ABSCONDED' | 'DECEASED';
+export type TriageLevel = 'ROUTINE' | 'URGENT' | 'CRITICAL';
 
-export type TriageCategory = 'RED' | 'ORANGE' | 'YELLOW' | 'GREEN' | 'BLUE';
+export type AdmissionStatus =
+  | 'ADMITTED'
+  | 'TRANSFERRED'
+  | 'DISCHARGED'
+  | 'DISCHARGED_ON_REQUEST_LAMA'
+  | 'ABSCONDED'
+  | 'DECEASED';
 
-export type NoteType = 'DOCTOR_ROUND' | 'NURSE_NOTE' | 'CONSULTATION' | 'POST_OP' | 'CRITICAL_EVENT';
+export type NoteType = 'DOCTOR_ROUND' | 'CONSULTANT_REVIEW' | 'NURSE_NOTE' | 'ANESTHESIA_NOTE';
 
-export type MedicationRoute = 'ORAL' | 'IV' | 'IM' | 'SC' | 'INHALATION' | 'TOPICAL' | 'RECTAL';
+export type MedicationRoute = 'ORAL' | 'IV_INFUSION' | 'IV_BOLUS' | 'IM' | 'SC' | 'TOPICAL' | 'NEBULIZATION';
+
+export type MedicationFrequency = 'OD' | 'BD' | 'TDS' | 'QID' | 'SOS' | 'STAT';
 
 export type AdminStatus = 'SCHEDULED' | 'GIVEN' | 'WITHHELD' | 'REFUSED' | 'MISSED';
 
-export type ChargeType = 'BED_TARIFF' | 'NURSING_FEE' | 'DOCTOR_VISIT' | 'MEDICATION' | 'PROCEDURE' | 'LABORATORY' | 'RADIOLOGY' | 'DEPOSIT' | 'OTHER';
+export type ChargeType =
+  | 'BED_CHARGE'
+  | 'NURSING_CARE'
+  | 'DOCTOR_VISIT'
+  | 'OXYGEN_THERAPY'
+  | 'PROCEDURE_EQUIPMENT'
+  | 'MEDICATION'
+  | 'LAB_TEST'
+  | 'RADIOLOGY_SCAN';
 
-export type DischargeType = 'ROUTINE' | 'LAMA' | 'TRANSFERRED_OUT' | 'DEATH' | 'HOME_CARE';
+export type DischargeType = 'PLANNED_RECOVERY' | 'LAMA' | 'DOR' | 'REFERRED_HIGHER_CENTER' | 'DEATH';
+
+// ---- Responses (mirror IpdDtos.java; Instant = ISO string, BigDecimal = number) ----
+
+export interface IpdWard {
+  id: number;
+  code: string;
+  name: string;
+  category: WardCategory;
+  floorNumber?: string | null;
+  inChargeNurse?: string | null;
+  contactExt?: string | null;
+  totalBeds: number;
+  isActive: boolean;
+  vacantBedsCount: number;
+  occupiedBedsCount: number;
+}
 
 export interface IpdBed {
   id: number;
   wardId: number;
   wardName: string;
   bedNumber: string;
+  roomNumber?: string | null;
   bedType: BedType;
-  status: BedStatus;
   dailyRate: number;
-  hasOxygen: boolean;
-  hasVentilator: boolean;
-  hasMonitor: boolean;
-  notes?: string;
-  isActive: boolean;
-  patientName?: string;
-  ipdNumber?: string;
-  admissionId?: number;
-}
-
-export interface IpdWard {
-  id: number;
-  wardCode: string;
-  wardName: string;
-  wardType: WardType;
-  floor: string;
-  building?: string;
-  totalBeds: number;
-  occupiedBeds: number;
-  vacantBeds: number;
-  maintenanceBeds: number;
-  chargePerDay: number;
-  nurseInCharge?: string;
-  description?: string;
-  isActive: boolean;
-  beds: IpdBed[];
+  status: BedStatus;
+  currentAdmissionId?: number | null;
+  patientName?: string | null;
+  patientMrn?: string | null;
+  patientAgeGender?: string | null;
+  admittingDoctorName?: string | null;
+  admissionDate?: string | null;
 }
 
 export interface IpdStats {
   totalBeds: number;
   occupiedBeds: number;
   vacantBeds: number;
-  maintenanceBeds: number;
-  reservedBeds: number;
+  cleaningBeds: number;
+  criticalIcuBeds: number;
   occupancyRate: number;
-  activeAdmissions: number;
-  pendingDischarges: number;
-  admissionsToday: number;
-  dischargesToday: number;
-  criticalPatients: number;
+  activeAdmissionsCount: number;
 }
 
-export interface IpdAdmissionListItem {
+export interface IpdAdmission {
   id: number;
-  ipdNumber: string;
-  patientId: number;
+  admissionNumber: string;
+  patientId?: number | null;
   patientName: string;
-  patientCode: string;
-  gender: string;
-  age: number;
+  patientMrn?: string | null;
+  patientPhone?: string | null;
+  patientAgeGender?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  relationship?: string | null;
+  attendingDoctorId?: number | null;
+  attendingDoctorName: string;
+  departmentId?: number | null;
+  departmentName?: string | null;
+  admittingDiagnosis: string;
+  initialVitals?: string | null;
+  triageLevel: TriageLevel;
   wardId: number;
   wardName: string;
   bedId: number;
   bedNumber: string;
-  attendingDoctorName: string;
-  admittedAt: string;
-  dischargedAt?: string;
+  roomNumber?: string | null;
+  admissionDate: string;
+  dischargeDate?: string | null;
+  initialDepositAmount: number;
+  runningChargesTotal: number;
   status: AdmissionStatus;
-  triageCategory: TriageCategory;
-  admissionType: string;
-  provisionalDiagnosis?: string;
-  totalCharges: number;
-  totalPaid: number;
-  netBalance: number;
-  lengthOfStayDays: number;
-}
-
-export interface IpdBedTransfer {
-  id: number;
-  fromWardName: string;
-  fromBedNumber: string;
-  toWardName: string;
-  toBedNumber: string;
-  transferredAt: string;
-  transferReason?: string;
-  authorizedBy: string;
+  dischargeType?: string | null;
+  notes?: string | null;
+  losDays: number;
 }
 
 export interface IpdClinicalNote {
   id: number;
+  admissionId: number;
   noteType: NoteType;
+  doctorName: string;
+  subjective?: string | null;
+  objective?: string | null;
+  assessment?: string | null;
+  plan?: string | null;
+  isConfidential: boolean;
   recordedAt: string;
-  authorName: string;
-  authorRole: string;
-  subjective?: string;
-  objective?: string;
-  assessment?: string;
-  plan?: string;
-  generalNote?: string;
-  isCritical: boolean;
 }
 
 export interface IpdVitalSign {
   id: number;
-  recordedAt: string;
-  recordedBy: string;
-  temperatureCelsius?: number;
-  heartRate?: number;
-  respiratoryRate?: number;
-  bloodPressureSystolic?: number;
-  bloodPressureDiastolic?: number;
-  oxygenSaturation?: number;
-  bloodGlucoseMgDl?: number;
-  consciousnessGcs?: number;
-  painScore?: number;
-  intakeFluidMl?: number;
-  outputUrineMl?: number;
-  drainOutputMl?: number;
-  notes?: string;
+  admissionId: number;
+  temperatureC?: number | null;
+  pulseBpm?: number | null;
+  bpSystolic?: number | null;
+  bpDiastolic?: number | null;
+  spo2Percent?: number | null;
+  respiratoryRate?: number | null;
+  bloodGlucoseMgdl?: number | null;
+  painScore?: number | null;
+  gcsScore?: number | null;
+  ivIntakeMl?: number | null;
+  oralIntakeMl?: number | null;
+  urineOutputMl?: number | null;
+  drainOutputMl?: number | null;
   isAbnormal: boolean;
+  recordedBy: string;
+  recordedAt: string;
 }
 
 export interface IpdMedicationAdmin {
   id: number;
+  admissionId: number;
   medicationName: string;
-  dosage: string;
+  dose: string;
   route: MedicationRoute;
-  frequency: string;
-  scheduledTime: string;
-  administeredTime?: string;
+  frequency: MedicationFrequency;
+  scheduledTime?: string | null;
+  administeredTime?: string | null;
   status: AdminStatus;
-  administeredBy?: string;
-  prescribedBy?: string;
-  notes?: string;
-  instructions?: string;
+  administeredBy?: string | null;
+  notes?: string | null;
 }
 
 export interface IpdCharge {
   id: number;
+  admissionId: number;
   chargeType: ChargeType;
-  itemDescription: string;
+  description: string;
   quantity: number;
   unitPrice: number;
   totalAmount: number;
   chargeDate: string;
-  billedBy: string;
-  isPaid: boolean;
+  isBilled: boolean;
 }
 
 export interface IpdDischargeSummary {
   id: number;
   admissionId: number;
+  dischargeNumber: string;
+  dischargeDate?: string | null;
   dischargeType: DischargeType;
-  dischargedAt: string;
-  hospitalCourse?: string;
-  finalDiagnosis?: string;
-  secondaryDiagnosis?: string;
-  proceduresPerformed?: string;
-  dischargeCondition?: string;
-  dischargeMedications?: string;
-  dietaryAdvice?: string;
-  activityRestrictions?: string;
-  followUpDate?: string;
-  followUpInstructions?: string;
-  emergencyRedFlags?: string;
-  preparedBy: string;
+  finalDiagnosis: string;
+  icd10Code?: string | null;
+  clinicalSummary: string;
+  hospitalCourse: string;
+  proceduresPerformed?: string | null;
+  conditionAtDischarge: string;
+  labInvestigationsSummary?: string | null;
+  radiologySummary?: string | null;
+  dischargeMedications?: string | null;
+  followUpInstructions?: string | null;
+  warningSigns?: string | null;
+  verifiedByDoctor: string;
+  verifiedAt?: string | null;
 }
 
-export interface IpdAdmissionDetail {
-  id: number;
-  ipdNumber: string;
-  patientId: number;
-  patientName: string;
-  patientCode: string;
-  gender: string;
-  age: number;
-  phone?: string;
-  bloodGroup?: string;
-  wardId: number;
-  wardName: string;
-  bedId: number;
-  bedNumber: string;
-  admittingDoctorName?: string;
-  attendingDoctorName?: string;
-  admittedAt: string;
-  dischargedAt?: string;
-  status: AdmissionStatus;
-  triageCategory: TriageCategory;
-  admissionType: string;
-  provisionalDiagnosis?: string;
-  chiefComplaints?: string;
-  emergencyContactName?: string;
-  emergencyContactPhone?: string;
-  emergencyContactRelation?: string;
-  advanceDeposit: number;
-  totalCharges: number;
-  totalPaid: number;
-  netBalance: number;
-  insuranceProvider?: string;
-  insurancePolicyNumber?: string;
-  admissionNotes?: string;
-  lengthOfStayDays: number;
-  transfers: IpdBedTransfer[];
-  notes: IpdClinicalNote[];
-  vitals: IpdVitalSign[];
-  mars: IpdMedicationAdmin[];
-  charges: IpdCharge[];
-  dischargeSummary?: IpdDischargeSummary;
+// ---- Requests ----
+
+export interface WardRequest {
+  code: string;
+  name: string;
+  category: WardCategory;
+  floorNumber?: string;
+  inChargeNurse?: string;
+  contactExt?: string;
+  totalBeds?: number;
 }
 
-// Request Types
-export interface CreateWardRequest {
-  wardCode: string;
-  wardName: string;
-  wardType: WardType;
-  floor: string;
-  building?: string;
-  totalBeds: number;
-  chargePerDay: number;
-  nurseInCharge?: string;
-  description?: string;
-}
-
-export interface CreateBedRequest {
+export interface BedRequest {
   wardId: number;
   bedNumber: string;
-  bedType: BedType;
-  dailyRate?: number;
-  hasOxygen?: boolean;
-  hasVentilator?: boolean;
-  hasMonitor?: boolean;
-  notes?: string;
-}
-
-export interface UpdateBedStatusRequest {
-  status: BedStatus;
-  notes?: string;
-}
-
-export interface AdmitPatientRequest {
-  patientId: number;
-  bedId: number;
-  admittingDoctorId?: number;
-  attendingDoctorId?: number;
-  admittedAt?: string;
-  admissionType: string;
-  triageCategory: TriageCategory;
-  provisionalDiagnosis?: string;
-  chiefComplaints?: string;
-  emergencyContactName?: string;
-  emergencyContactPhone?: string;
-  emergencyContactRelation?: string;
-  advanceDeposit?: number;
-  insuranceProvider?: string;
-  insurancePolicyNumber?: string;
-  admissionNotes?: string;
+  roomNumber?: string;
+  bedType?: BedType;
+  dailyRate: number;
+  status?: BedStatus;
 }
 
 export interface BedTransferRequest {
+  admissionId: number;
+  toWardId: number;
   toBedId: number;
-  transferReason?: string;
+  transferReason: string;
+  transferredBy: string;
 }
 
-export interface CreateClinicalNoteRequest {
-  noteType: NoteType;
-  authorRole: string;
+export interface AdmissionCreateRequest {
+  patientId?: number;
+  patientName: string;
+  patientMrn?: string;
+  patientPhone?: string;
+  patientAgeGender?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  relationship?: string;
+  attendingDoctorId?: number;
+  attendingDoctorName: string;
+  departmentId?: number;
+  departmentName?: string;
+  admittingDiagnosis: string;
+  initialVitals?: string;
+  triageLevel?: TriageLevel;
+  wardId: number;
+  bedId: number;
+  initialDepositAmount?: number;
+  notes?: string;
+}
+
+export interface ClinicalNoteRequest {
+  noteType?: NoteType;
+  doctorName: string;
   subjective?: string;
   objective?: string;
-  assessment?: string;
-  plan?: string;
-  generalNote?: string;
-  isCritical?: boolean;
+  assessment: string;
+  plan: string;
+  isConfidential?: boolean;
 }
 
-export interface RecordVitalsRequest {
-  recordedAt?: string;
-  temperatureCelsius?: number;
-  heartRate?: number;
+export interface VitalSignRequest {
+  temperatureC?: number;
+  pulseBpm?: number;
+  bpSystolic?: number;
+  bpDiastolic?: number;
+  spo2Percent?: number;
   respiratoryRate?: number;
-  bloodPressureSystolic?: number;
-  bloodPressureDiastolic?: number;
-  oxygenSaturation?: number;
-  bloodGlucoseMgDl?: number;
-  consciousnessGcs?: number;
+  bloodGlucoseMgdl?: number;
   painScore?: number;
-  intakeFluidMl?: number;
-  outputUrineMl?: number;
+  gcsScore?: number;
+  ivIntakeMl?: number;
+  oralIntakeMl?: number;
+  urineOutputMl?: number;
   drainOutputMl?: number;
-  notes?: string;
   isAbnormal?: boolean;
+  recordedBy: string;
 }
 
-export interface ScheduleMedicationRequest {
+export interface MedicationAdminRequest {
   medicationName: string;
-  dosage: string;
-  route: MedicationRoute;
-  frequency: string;
+  dose: string;
+  route?: MedicationRoute;
+  frequency?: MedicationFrequency;
   scheduledTime?: string;
-  instructions?: string;
-}
-
-export interface AdministerMedicationRequest {
-  status: AdminStatus;
+  administeredTime?: string;
+  status?: AdminStatus;
+  administeredBy?: string;
   notes?: string;
 }
 
-export interface AddChargeRequest {
+export interface ChargeRequest {
   chargeType: ChargeType;
-  itemDescription: string;
-  quantity: number;
+  description: string;
+  quantity?: number;
   unitPrice: number;
+  totalAmount?: number;
 }
 
 export interface DischargeSummaryRequest {
   dischargeType: DischargeType;
-  dischargedAt?: string;
-  hospitalCourse?: string;
-  finalDiagnosis?: string;
-  secondaryDiagnosis?: string;
+  finalDiagnosis: string;
+  icd10Code?: string;
+  clinicalSummary: string;
+  hospitalCourse: string;
   proceduresPerformed?: string;
-  dischargeCondition?: string;
+  conditionAtDischarge: string;
+  labInvestigationsSummary?: string;
+  radiologySummary?: string;
   dischargeMedications?: string;
-  dietaryAdvice?: string;
-  activityRestrictions?: string;
-  followUpDate?: string;
   followUpInstructions?: string;
-  emergencyRedFlags?: string;
+  warningSigns?: string;
+  verifiedByDoctor: string;
 }

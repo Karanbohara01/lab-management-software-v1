@@ -7,11 +7,12 @@ import { ipdApi } from './api';
 import { IpdHeader } from './IpdHeader';
 import type {
   IpdWard,
+  IpdBed,
   IpdStats,
-  WardType,
+  WardCategory,
   BedType,
-  CreateWardRequest,
-  CreateBedRequest,
+  WardRequest,
+  BedRequest,
 } from './types';
 
 export function IpdWardsPage() {
@@ -19,43 +20,41 @@ export function IpdWardsPage() {
 
   const [stats, setStats] = useState<IpdStats | null>(null);
   const [wards, setWards] = useState<IpdWard[]>([]);
+  const [beds, setBeds] = useState<IpdBed[]>([]);
 
   // Modals
   const [isWardModalOpen, setIsWardModalOpen] = useState(false);
   const [isBedModalOpen, setIsBedModalOpen] = useState(false);
 
   // Create Ward Form
-  const [wardForm, setWardForm] = useState<CreateWardRequest>({
-    wardCode: '',
-    wardName: '',
-    wardType: 'GENERAL_MALE',
-    floor: '1st Floor',
-    building: 'Main Hospital Block',
+  const [wardForm, setWardForm] = useState<WardRequest>({
+    code: '',
+    name: '',
+    category: 'GENERAL_MALE',
+    floorNumber: '1st Floor',
+    inChargeNurse: '',
+    contactExt: '',
     totalBeds: 6,
-    chargePerDay: 1500,
-    nurseInCharge: '',
-    description: '',
   });
 
   // Create Bed Form
-  const [bedForm, setBedForm] = useState<CreateBedRequest>({
+  const [bedForm, setBedForm] = useState<BedRequest>({
     wardId: 0,
     bedNumber: '',
     bedType: 'STANDARD',
     dailyRate: 1500,
-    hasOxygen: true,
-    hasVentilator: false,
-    hasMonitor: false,
   });
 
   const loadData = async () => {
     try {
-      const [statsData, wardsData] = await Promise.all([
+      const [statsData, wardsData, bedsData] = await Promise.all([
         ipdApi.stats(),
         ipdApi.wards.list(),
+        ipdApi.beds.list(),
       ]);
       setStats(statsData);
       setWards(wardsData);
+      setBeds(bedsData);
     } catch (err) {
       console.error('Failed to load wards:', err);
     }
@@ -71,15 +70,13 @@ export function IpdWardsPage() {
       await ipdApi.wards.create(wardForm);
       setIsWardModalOpen(false);
       setWardForm({
-        wardCode: '',
-        wardName: '',
-        wardType: 'GENERAL_MALE',
-        floor: '1st Floor',
-        building: 'Main Hospital Block',
+        code: '',
+        name: '',
+        category: 'GENERAL_MALE',
+        floorNumber: '1st Floor',
+        inChargeNurse: '',
+        contactExt: '',
         totalBeds: 6,
-        chargePerDay: 1500,
-        nurseInCharge: '',
-        description: '',
       });
       await loadData();
       alert('Ward created successfully!');
@@ -89,15 +86,12 @@ export function IpdWardsPage() {
     }
   };
 
-  const handleOpenBedModal = (wardId: number, defaultRate: number) => {
+  const handleOpenBedModal = (wardId: number) => {
     setBedForm({
       wardId,
       bedNumber: '',
       bedType: 'STANDARD',
-      dailyRate: defaultRate,
-      hasOxygen: true,
-      hasVentilator: false,
-      hasMonitor: false,
+      dailyRate: 1500,
     });
     setIsBedModalOpen(true);
   };
@@ -146,24 +140,25 @@ export function IpdWardsPage() {
               <div className="px-5 py-4 bg-neutral-50/80 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span className="px-2.5 py-1 rounded-md text-xs font-black bg-teal-100 text-teal-800 uppercase">
-                    {ward.wardCode}
+                    {ward.code}
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-neutral-900">{ward.wardName}</h3>
+                    <h3 className="text-sm font-bold text-neutral-900">{ward.name}</h3>
                     <p className="text-xs text-neutral-500">
-                      {ward.floor} • {ward.building} • Daily Tariff:{' '}
-                      <strong className="text-neutral-900 font-mono">NPR {ward.chargePerDay.toLocaleString()}</strong>
-                      {ward.nurseInCharge && <span> • In-Charge: {ward.nurseInCharge}</span>}
+                      {ward.category.replace(/_/g, ' ')}
+                      {ward.floorNumber ? ` • ${ward.floorNumber}` : ''}
+                      {ward.contactExt ? ` • Ext ${ward.contactExt}` : ''}
+                      {ward.inChargeNurse && <span> • In-Charge: {ward.inChargeNurse}</span>}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
                   <span className="text-xs font-bold text-neutral-600">
-                    {ward.occupiedBeds} / {ward.totalBeds} Beds Occupied
+                    {ward.occupiedBedsCount} / {ward.totalBeds} Beds Occupied
                   </span>
                   <button
-                    onClick={() => handleOpenBedModal(ward.id, ward.chargePerDay)}
+                    onClick={() => handleOpenBedModal(ward.id)}
                     className="px-3 py-1.5 rounded-lg border border-teal-600 text-teal-700 hover:bg-teal-50 font-bold text-xs cursor-pointer flex items-center gap-1"
                   >
                     <FaPlus className="text-[10px]" /> {t('Add Bed')}
@@ -174,7 +169,7 @@ export function IpdWardsPage() {
               {/* Beds Table */}
               <div className="p-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-                  {ward.beds.map((b) => (
+                  {beds.filter((b) => b.wardId === ward.id).map((b) => (
                     <div
                       key={b.id}
                       className="p-3 rounded-xl border border-neutral-200 bg-neutral-50/50 flex flex-col justify-between space-y-2 text-xs"
@@ -190,17 +185,15 @@ export function IpdWardsPage() {
                               : 'bg-amber-100 text-amber-800'
                           }`}
                         >
-                          {b.status}
+                          {b.status.replace(/_/g, ' ')}
                         </span>
                       </div>
                       <div className="text-[10px] text-neutral-500 space-y-0.5">
-                        <p>{b.bedType}</p>
+                        <p>
+                          {b.bedType.replace(/_/g, ' ')}
+                          {b.roomNumber ? ` • Rm ${b.roomNumber}` : ''}
+                        </p>
                         <p className="font-mono">NPR {b.dailyRate}/day</p>
-                      </div>
-                      <div className="flex items-center gap-1 text-[9px] font-bold text-neutral-600">
-                        {b.hasOxygen && <span className="text-sky-700">O₂</span>}
-                        {b.hasVentilator && <span className="text-purple-700">VENT</span>}
-                        {b.hasMonitor && <span className="text-teal-700">MON</span>}
                       </div>
                     </div>
                   ))}
@@ -227,8 +220,8 @@ export function IpdWardsPage() {
                     type="text"
                     required
                     placeholder="e.g. ICU-A / SURG-M"
-                    value={wardForm.wardCode}
-                    onChange={(e) => setWardForm({ ...wardForm, wardCode: e.target.value })}
+                    value={wardForm.code}
+                    onChange={(e) => setWardForm({ ...wardForm, code: e.target.value })}
                     className="w-full p-2 rounded-lg border border-neutral-300"
                   />
                 </div>
@@ -238,8 +231,8 @@ export function IpdWardsPage() {
                     type="text"
                     required
                     placeholder="e.g. Intensive Care Unit"
-                    value={wardForm.wardName}
-                    onChange={(e) => setWardForm({ ...wardForm, wardName: e.target.value })}
+                    value={wardForm.name}
+                    onChange={(e) => setWardForm({ ...wardForm, name: e.target.value })}
                     className="w-full p-2 rounded-lg border border-neutral-300"
                   />
                 </div>
@@ -247,10 +240,10 @@ export function IpdWardsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Ward Type')}</label>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Ward Category')}</label>
                   <select
-                    value={wardForm.wardType}
-                    onChange={(e) => setWardForm({ ...wardForm, wardType: e.target.value as WardType })}
+                    value={wardForm.category}
+                    onChange={(e) => setWardForm({ ...wardForm, category: e.target.value as WardCategory })}
                     className="w-full p-2 rounded-lg border border-neutral-300 font-semibold"
                   >
                     <option value="GENERAL_MALE">General Male Ward</option>
@@ -258,20 +251,19 @@ export function IpdWardsPage() {
                     <option value="ICU">Intensive Care Unit (ICU)</option>
                     <option value="CCU">Coronary Care Unit (CCU)</option>
                     <option value="NICU">Neonatal ICU (NICU)</option>
-                    <option value="PEDIATRIC">Pediatric Ward</option>
-                    <option value="POST_OPERATIVE">Post-Operative Recovery</option>
+                    <option value="POST_OP">Post-Operative Recovery</option>
+                    <option value="SEMI_PRIVATE">Semi-Private Room</option>
                     <option value="DELUXE_CABIN">Deluxe Private Cabin</option>
                     <option value="EMERGENCY_OBSERVATION">Emergency Observation</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Daily Tariff (NPR)')} *</label>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Total Beds')}</label>
                   <input
                     type="number"
                     min="0"
-                    required
-                    value={wardForm.chargePerDay}
-                    onChange={(e) => setWardForm({ ...wardForm, chargePerDay: Number(e.target.value) })}
+                    value={wardForm.totalBeds ?? 0}
+                    onChange={(e) => setWardForm({ ...wardForm, totalBeds: Number(e.target.value) })}
                     className="w-full p-2 rounded-lg border border-neutral-300 font-bold"
                   />
                 </div>
@@ -282,8 +274,8 @@ export function IpdWardsPage() {
                   <label className="block font-bold text-neutral-700 mb-1">{t('Floor / Level')}</label>
                   <input
                     type="text"
-                    value={wardForm.floor}
-                    onChange={(e) => setWardForm({ ...wardForm, floor: e.target.value })}
+                    value={wardForm.floorNumber || ''}
+                    onChange={(e) => setWardForm({ ...wardForm, floorNumber: e.target.value })}
                     className="w-full p-2 rounded-lg border border-neutral-300"
                   />
                 </div>
@@ -292,8 +284,8 @@ export function IpdWardsPage() {
                   <input
                     type="text"
                     placeholder="Sr. Nurse Name"
-                    value={wardForm.nurseInCharge || ''}
-                    onChange={(e) => setWardForm({ ...wardForm, nurseInCharge: e.target.value })}
+                    value={wardForm.inChargeNurse || ''}
+                    onChange={(e) => setWardForm({ ...wardForm, inChargeNurse: e.target.value })}
                     className="w-full p-2 rounded-lg border border-neutral-300"
                   />
                 </div>
@@ -349,10 +341,10 @@ export function IpdWardsPage() {
                     className="w-full p-2 rounded-lg border border-neutral-300 font-semibold"
                   >
                     <option value="STANDARD">Standard Ward Bed</option>
-                    <option value="ICU_ELECTRIC">ICU Electric Motorized</option>
-                    <option value="VENTILATOR">Ventilator Bed</option>
-                    <option value="DELUXE">Deluxe Cabin Bed</option>
-                    <option value="ISOLATION">Isolation Negative Pressure</option>
+                    <option value="FOWLER">Fowler Bed</option>
+                    <option value="ICU_VENTILATOR">ICU Ventilator Bed</option>
+                    <option value="OXYGEN_ATTACHED">Oxygen Attached Bed</option>
+                    <option value="ELECTRIC_CABIN">Electric Cabin Bed</option>
                   </select>
                 </div>
                 <div>
@@ -365,37 +357,6 @@ export function IpdWardsPage() {
                     className="w-full p-2 rounded-lg border border-neutral-300 font-bold"
                   />
                 </div>
-              </div>
-
-              <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2">
-                <span className="font-bold text-neutral-700 block mb-1">Equipment Available:</span>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={bedForm.hasOxygen || false}
-                    onChange={(e) => setBedForm({ ...bedForm, hasOxygen: e.target.checked })}
-                    className="rounded text-teal-600"
-                  />
-                  <span>Piped Medical Oxygen (O₂)</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={bedForm.hasVentilator || false}
-                    onChange={(e) => setBedForm({ ...bedForm, hasVentilator: e.target.checked })}
-                    className="rounded text-teal-600"
-                  />
-                  <span>Mechanical Ventilator</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={bedForm.hasMonitor || false}
-                    onChange={(e) => setBedForm({ ...bedForm, hasMonitor: e.target.checked })}
-                    className="rounded text-teal-600"
-                  />
-                  <span>Multi-parameter Cardiac Monitor</span>
-                </label>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">

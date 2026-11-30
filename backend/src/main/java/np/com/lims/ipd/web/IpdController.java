@@ -1,174 +1,172 @@
 package np.com.lims.ipd.web;
 
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import np.com.lims.common.api.PageResponse;
 import np.com.lims.ipd.dto.IpdDtos.*;
 import np.com.lims.ipd.service.IpdService;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.Principal;
 import java.util.List;
 
 @RestController
 @RequestMapping("/ipd")
-@RequiredArgsConstructor
 public class IpdController {
 
-    private final IpdService ipdService;
+    private final IpdService service;
 
-    // --- Stats & Telemetry ---
-    @GetMapping("/stats")
-    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
-    public IpdStatsResponse getDashboardStats() {
-        return ipdService.getDashboardStats();
+    public IpdController(IpdService service) {
+        this.service = service;
     }
 
-    // --- Wards & Beds Census ---
+    @GetMapping("/stats")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public IpdStatsResponse stats() {
+        return service.getStats();
+    }
+
+    // Wards & beds
     @GetMapping("/wards")
     @PreAuthorize("hasAuthority('PERM_IPD_READ')")
-    public List<WardResponse> getAllWardsWithBeds() {
-        return ipdService.getAllWardsWithBeds();
+    public List<WardResponse> wards() {
+        return service.getWards();
     }
 
     @PostMapping("/wards")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
-    public WardResponse createWard(@Valid @RequestBody CreateWardRequest req) {
-        return ipdService.createWard(req);
+    public WardResponse createWard(@Valid @RequestBody WardRequest req) {
+        return service.createWard(req);
+    }
+
+    @GetMapping("/beds")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<BedResponse> beds(@RequestParam(required = false) Long wardId) {
+        return service.getBeds(wardId);
     }
 
     @PostMapping("/beds")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
-    public BedResponse createBed(@Valid @RequestBody CreateBedRequest req) {
-        return ipdService.createBed(req);
+    public BedResponse createBed(@Valid @RequestBody BedRequest req) {
+        return service.createBed(req);
     }
 
-    @PatchMapping("/beds/{bedId}/status")
+    @PatchMapping("/beds/{id}/status")
     @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
-    public BedResponse updateBedStatus(@PathVariable Long bedId, @Valid @RequestBody UpdateBedStatusRequest req) {
-        return ipdService.updateBedStatus(bedId, req);
+    public BedResponse bedStatus(@PathVariable Long id, @RequestParam String status) {
+        return service.updateBedStatus(id, status);
     }
 
-    // --- Admissions ---
+    // Admissions
     @GetMapping("/admissions")
     @PreAuthorize("hasAuthority('PERM_IPD_READ')")
-    public PageResponse<AdmissionListResponse> searchAdmissions(
+    public PageResponse<AdmissionResponse> admissions(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long wardId,
             @RequestParam(required = false) String search,
             @PageableDefault(size = 20) Pageable pageable) {
-        Page<AdmissionListResponse> page = ipdService.searchAdmissions(status, wardId, search, pageable);
-        return PageResponse.from(page);
+        return PageResponse.from(service.searchAdmissions(status, wardId, search, pageable));
     }
 
     @GetMapping("/admissions/{id}")
     @PreAuthorize("hasAuthority('PERM_IPD_READ')")
-    public AdmissionDetailResponse getAdmissionDetail(@PathVariable Long id) {
-        return ipdService.getAdmissionDetail(id);
+    public AdmissionResponse admission(@PathVariable Long id) {
+        return service.getAdmission(id);
     }
 
     @PostMapping("/admissions")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_IPD_ADMIT')")
-    public AdmissionDetailResponse admitPatient(@Valid @RequestBody AdmitPatientRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "ADMIN";
-        return ipdService.admitPatient(req, username);
+    public AdmissionResponse admit(@Valid @RequestBody AdmissionCreateRequest req) {
+        return service.admit(req);
     }
 
-    // --- Bed Transfers ---
-    @PostMapping("/admissions/{id}/transfers")
+    @PostMapping("/transfers")
     @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
-    public BedTransferResponse transferBed(@PathVariable Long id, @Valid @RequestBody BedTransferRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "ADMIN";
-        return ipdService.transferBed(id, req, username);
+    public AdmissionResponse transfer(@Valid @RequestBody BedTransferRequest req) {
+        return service.transfer(req);
     }
 
-    // --- Clinical Notes (SOAP) ---
+    // Clinical
+    @GetMapping("/admissions/{id}/notes")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<ClinicalNoteResponse> notes(@PathVariable Long id) {
+        return service.getNotes(id);
+    }
+
     @PostMapping("/admissions/{id}/notes")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
-    public ClinicalNoteResponse addClinicalNote(@PathVariable Long id, @Valid @RequestBody CreateClinicalNoteRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "DOCTOR";
-        return ipdService.addClinicalNote(id, req, username);
-    }
-
-    @GetMapping("/admissions/{id}/notes")
-    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
-    public List<ClinicalNoteResponse> getClinicalNotes(@PathVariable Long id) {
-        return ipdService.getClinicalNotes(id);
-    }
-
-    // --- Vitals & I/O Chart ---
-    @PostMapping("/admissions/{id}/vitals")
-    @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
-    public VitalSignResponse recordVitals(@PathVariable Long id, @Valid @RequestBody RecordVitalsRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "NURSE";
-        return ipdService.recordVitals(id, req, username);
+    public ClinicalNoteResponse addNote(@PathVariable Long id, @Valid @RequestBody ClinicalNoteRequest req) {
+        return service.addNote(id, req);
     }
 
     @GetMapping("/admissions/{id}/vitals")
-    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
-    public List<VitalSignResponse> getVitals(@PathVariable Long id) {
-        return ipdService.getVitals(id);
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<VitalSignResponse> vitals(@PathVariable Long id) {
+        return service.getVitals(id);
     }
 
-    // --- Medication Administration Record (MAR) ---
-    @PostMapping("/admissions/{id}/medications")
+    @PostMapping("/admissions/{id}/vitals")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
-    public MedicationAdminResponse scheduleMedication(@PathVariable Long id, @Valid @RequestBody ScheduleMedicationRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "DOCTOR";
-        return ipdService.scheduleMedication(id, req, username);
-    }
-
-    @PatchMapping("/medications/{adminId}/administer")
-    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
-    public MedicationAdminResponse recordAdministration(@PathVariable Long adminId, @Valid @RequestBody AdministerMedicationRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "NURSE";
-        return ipdService.recordAdministration(adminId, req, username);
+    public VitalSignResponse addVital(@PathVariable Long id, @Valid @RequestBody VitalSignRequest req) {
+        return service.addVital(id, req);
     }
 
     @GetMapping("/admissions/{id}/medications")
-    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
-    public List<MedicationAdminResponse> getMar(@PathVariable Long id) {
-        return ipdService.getMar(id);
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<MedicationAdminResponse> medications(@PathVariable Long id) {
+        return service.getMedications(id);
     }
 
-    // --- Inpatient Charges & Folio ---
+    @PostMapping("/admissions/{id}/medications")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
+    public MedicationAdminResponse schedule(@PathVariable Long id, @Valid @RequestBody MedicationAdminRequest req) {
+        return service.scheduleMedication(id, req);
+    }
+
+    @PatchMapping("/medications/{medId}/administer")
+    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
+    public MedicationAdminResponse administer(@PathVariable Long medId, @RequestBody MedicationAdminRequest req) {
+        return service.administerMedication(medId, req);
+    }
+
+    // Billing
+    @GetMapping("/admissions/{id}/charges")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<ChargeResponse> charges(@PathVariable Long id) {
+        return service.getCharges(id);
+    }
+
     @PostMapping("/admissions/{id}/charges")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
-    public ChargeResponse addCharge(@PathVariable Long id, @Valid @RequestBody AddChargeRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "BILLING";
-        return ipdService.addCharge(id, req, username);
+    public ChargeResponse addCharge(@PathVariable Long id, @Valid @RequestBody ChargeRequest req) {
+        return service.addCharge(id, req);
     }
 
-    @GetMapping("/admissions/{id}/charges")
-    @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
-    public List<ChargeResponse> getCharges(@PathVariable Long id) {
-        return ipdService.getCharges(id);
+    // Discharge
+    @GetMapping("/admissions/{id}/discharge-summary")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public DischargeSummaryResponse dischargeSummary(@PathVariable Long id) {
+        return service.getDischargeSummary(id);
     }
 
-    // --- Discharge & Summary ---
     @PostMapping("/admissions/{id}/discharge-summary")
     @PreAuthorize("hasAuthority('PERM_IPD_DISCHARGE')")
-    public DischargeSummaryResponse createOrUpdateDischargeSummary(@PathVariable Long id, @Valid @RequestBody DischargeSummaryRequest req, Principal principal) {
-        String username = principal != null ? principal.getName() : "DOCTOR";
-        return ipdService.createOrUpdateDischargeSummary(id, req, username);
+    public DischargeSummaryResponse saveDischargeSummary(@PathVariable Long id, @Valid @RequestBody DischargeSummaryRequest req) {
+        return service.saveDischargeSummary(id, req);
     }
 
-    @PostMapping("/admissions/{id}/finalize-discharge")
+    @PostMapping("/admissions/{id}/discharge")
     @PreAuthorize("hasAuthority('PERM_IPD_DISCHARGE')")
-    public AdmissionDetailResponse finalizeDischarge(@PathVariable Long id, Principal principal) {
-        String username = principal != null ? principal.getName() : "ADMIN";
-        return ipdService.finalizeDischarge(id, username);
+    public AdmissionResponse discharge(@PathVariable Long id) {
+        return service.finalizeDischarge(id);
     }
 }

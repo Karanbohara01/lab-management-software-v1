@@ -12,6 +12,7 @@ import {
   FaWrench,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { useAuth } from '@/features/auth/useAuth';
 import { ipdApi } from './api';
 import { patientsApi } from '@/features/patients/api';
 import { doctorsApi } from '@/features/doctors/api';
@@ -22,8 +23,8 @@ import type {
   IpdBed,
   IpdStats,
   BedStatus,
-  TriageCategory,
-  AdmitPatientRequest,
+  TriageLevel,
+  AdmissionCreateRequest,
   BedTransferRequest,
 } from './types';
 import type { PatientListItem } from '@/features/patients/types';
@@ -32,10 +33,13 @@ import type { Doctor } from '@/features/doctors/types';
 export function IpdBedCensusPage() {
   const t = useT();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const currentUserName = user?.fullName || user?.username || 'Staff';
 
   // Core Data
   const [stats, setStats] = useState<IpdStats | null>(null);
   const [wards, setWards] = useState<IpdWard[]>([]);
+  const [beds, setBeds] = useState<IpdBed[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -47,7 +51,6 @@ export function IpdBedCensusPage() {
   const [isAdmitModalOpen, setIsAdmitModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [selectedBedForTransfer, setSelectedBedForTransfer] = useState<IpdBed | null>(null);
-
   const [wristbandData, setWristbandData] = useState<WristbandData | null>(null);
 
   // Patients & Doctors for Dropdowns
@@ -55,37 +58,47 @@ export function IpdBedCensusPage() {
   const [doctorsList, setDoctorsList] = useState<Doctor[]>([]);
 
   // Admit Form State
-  const [admitForm, setAdmitForm] = useState<AdmitPatientRequest>({
-    patientId: 0,
-    bedId: 0,
-    admittingDoctorId: undefined,
-    attendingDoctorId: undefined,
-    admissionType: 'EMERGENCY',
-    triageCategory: 'YELLOW',
-    provisionalDiagnosis: '',
-    chiefComplaints: '',
+  const [admitForm, setAdmitForm] = useState<AdmissionCreateRequest>({
+    patientId: undefined,
+    patientName: '',
+    patientMrn: '',
+    patientPhone: '',
+    patientAgeGender: '',
     emergencyContactName: '',
     emergencyContactPhone: '',
-    emergencyContactRelation: '',
-    advanceDeposit: 5000,
+    relationship: '',
+    attendingDoctorId: undefined,
+    attendingDoctorName: '',
+    admittingDiagnosis: '',
+    initialVitals: '',
+    triageLevel: 'ROUTINE',
+    wardId: 0,
+    bedId: 0,
+    initialDepositAmount: 5000,
+    notes: '',
   });
 
   // Transfer Form State
   const [transferForm, setTransferForm] = useState<BedTransferRequest>({
+    admissionId: 0,
+    toWardId: 0,
     toBedId: 0,
     transferReason: '',
+    transferredBy: currentUserName,
   });
 
   // Load Data
   const loadCensus = async () => {
     try {
       setLoading(true);
-      const [statsData, wardsData] = await Promise.all([
+      const [statsData, wardsData, bedsData] = await Promise.all([
         ipdApi.stats(),
         ipdApi.wards.list(),
+        ipdApi.beds.list(),
       ]);
       setStats(statsData);
       setWards(wardsData);
+      setBeds(bedsData);
     } catch (err) {
       console.error('Failed to load IPD census:', err);
     } finally {
@@ -95,83 +108,124 @@ export function IpdBedCensusPage() {
 
   useEffect(() => {
     loadCensus();
-    doctorsApi.list({ size: 100, activeOnly: true }).then((res) => {
-      setDoctorsList(res.content || []);
-    }).catch(console.error);
+    doctorsApi
+      .list({ size: 100, activeOnly: true })
+      .then((res) => setDoctorsList(res.content || []))
+      .catch(console.error);
 
-    patientsApi.list({ size: 100, activeOnly: true }).then((res) => {
-      setPatientsList(res.content || []);
-    }).catch(console.error);
+    patientsApi
+      .list({ size: 100, activeOnly: true })
+      .then((res) => setPatientsList(res.content || []))
+      .catch(console.error);
   }, []);
 
-  // Filtered Wards & Beds
+  // Group beds by ward + apply filters
   const filteredWards = useMemo(() => {
     return wards
-      .filter((w) => {
-        if (selectedWardFilter === 'ALL') return true;
-        return w.id.toString() === selectedWardFilter;
-      })
+      .filter((w) => selectedWardFilter === 'ALL' || w.id.toString() === selectedWardFilter)
       .map((w) => {
-        const filteredBeds = w.beds.filter((b) => {
-          if (selectedStatusFilter !== 'ALL' && b.status !== selectedStatusFilter) {
-            return false;
-          }
+        const wardBeds = beds.filter((b) => {
+          if (b.wardId !== w.id) return false;
+          if (selectedStatusFilter !== 'ALL' && b.status !== selectedStatusFilter) return false;
           if (searchQuery.trim()) {
-            const query = searchQuery.toLowerCase();
-            const matchBed = b.bedNumber.toLowerCase().includes(query);
-            const matchPatient = b.patientName ? b.patientName.toLowerCase().includes(query) : false;
-            const matchIpd = b.ipdNumber ? b.ipdNumber.toLowerCase().includes(query) : false;
-            return matchBed || matchPatient || matchIpd;
+            const q = searchQuery.toLowerCase();
+            const matchBed = b.bedNumber.toLowerCase().includes(q);
+            const matchPatient = b.patientName ? b.patientName.toLowerCase().includes(q) : false;
+            const matchMrn = b.patientMrn ? b.patientMrn.toLowerCase().includes(q) : false;
+            return matchBed || matchPatient || matchMrn;
           }
           return true;
         });
-
-        return {
-          ...w,
-          beds: filteredBeds,
-        };
+        return { ward: w, beds: wardBeds };
       })
-      .filter((w) => w.beds.length > 0 || selectedStatusFilter === 'ALL');
-  }, [wards, selectedWardFilter, selectedStatusFilter, searchQuery]);
+      .filter(({ beds: wb }) => wb.length > 0 || selectedStatusFilter === 'ALL');
+  }, [wards, beds, selectedWardFilter, selectedStatusFilter, searchQuery]);
 
   // Vacant Beds for Dropdown
-  const vacantBeds = useMemo(() => {
-    const list: { bed: IpdBed; wardName: string }[] = [];
-    wards.forEach((w) => {
-      w.beds.forEach((b) => {
-        if (b.status === 'VACANT') {
-          list.push({ bed: b, wardName: w.wardName });
-        }
-      });
-    });
-    return list;
-  }, [wards]);
+  const vacantBeds = useMemo(() => beds.filter((b) => b.status === 'VACANT'), [beds]);
 
   // Handlers
   const handleOpenAdmitModal = (bed?: IpdBed) => {
-    if (bed) {
-      setAdmitForm((prev) => ({ ...prev, bedId: bed.id }));
-    } else {
-      setAdmitForm((prev) => ({
-        ...prev,
-        bedId: vacantBeds[0]?.bed.id ?? 0,
-      }));
-    }
+    const targetBed = bed || vacantBeds[0];
+    setAdmitForm({
+      patientId: undefined,
+      patientName: '',
+      patientMrn: '',
+      patientPhone: '',
+      patientAgeGender: '',
+      emergencyContactName: '',
+      emergencyContactPhone: '',
+      relationship: '',
+      attendingDoctorId: doctorsList[0]?.id,
+      attendingDoctorName: doctorsList[0]?.fullName || '',
+      admittingDiagnosis: '',
+      initialVitals: '',
+      triageLevel: 'ROUTINE',
+      wardId: targetBed ? targetBed.wardId : 0,
+      bedId: targetBed ? targetBed.id : 0,
+      initialDepositAmount: 5000,
+      notes: '',
+    });
     setIsAdmitModalOpen(true);
   };
 
+  const handleSelectPatient = (patientIdStr: string) => {
+    if (!patientIdStr) {
+      setAdmitForm((prev) => ({ ...prev, patientId: undefined }));
+      return;
+    }
+    const id = Number(patientIdStr);
+    const p = patientsList.find((x) => x.id === id);
+    if (p) {
+      const ageGender = `${p.ageYears ?? '?'}Y / ${p.gender}`;
+      setAdmitForm((prev) => ({
+        ...prev,
+        patientId: p.id,
+        patientName: p.fullName,
+        patientMrn: p.mrn || '',
+        patientPhone: p.phone || '',
+        patientAgeGender: ageGender,
+      }));
+    }
+  };
+
+  const handleSelectDoctor = (doctorIdStr: string) => {
+    const id = doctorIdStr ? Number(doctorIdStr) : undefined;
+    const d = doctorsList.find((x) => x.id === id);
+    setAdmitForm((prev) => ({
+      ...prev,
+      attendingDoctorId: id,
+      attendingDoctorName: d ? d.fullName : prev.attendingDoctorName,
+    }));
+  };
+
+  const handleSelectBedForAdmit = (bedIdStr: string) => {
+    const bedId = Number(bedIdStr);
+    const b = vacantBeds.find((x) => x.id === bedId);
+    setAdmitForm((prev) => ({
+      ...prev,
+      bedId,
+      wardId: b ? b.wardId : 0,
+    }));
+  };
+
   const handleOpenTransferModal = (bed: IpdBed) => {
+    if (!bed.currentAdmissionId) return;
     setSelectedBedForTransfer(bed);
+    const firstVacant = vacantBeds[0];
     setTransferForm({
-      toBedId: vacantBeds[0]?.bed.id ?? 0,
+      admissionId: bed.currentAdmissionId,
+      toWardId: firstVacant ? firstVacant.wardId : 0,
+      toBedId: firstVacant ? firstVacant.id : 0,
       transferReason: '',
+      transferredBy: currentUserName,
     });
     setIsTransferModalOpen(true);
   };
 
   const handleBedStatusChange = async (bedId: number, status: BedStatus) => {
     try {
-      await ipdApi.beds.updateStatus(bedId, { status });
+      await ipdApi.beds.updateStatus(bedId, status);
       await loadCensus();
     } catch (err) {
       console.error('Failed to change bed status:', err);
@@ -181,15 +235,18 @@ export function IpdBedCensusPage() {
 
   const handleSubmitAdmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!admitForm.patientId) {
-      alert('Please select a patient to admit.');
+    if (!admitForm.patientName.trim()) {
+      alert('Please select or enter a patient name.');
       return;
     }
-    if (!admitForm.bedId) {
-      alert('Please select an available bed.');
+    if (!admitForm.attendingDoctorName.trim()) {
+      alert('Please select or enter an attending doctor.');
       return;
     }
-
+    if (!admitForm.bedId || !admitForm.wardId) {
+      alert('Please select a vacant bed.');
+      return;
+    }
     try {
       await ipdApi.admissions.admit(admitForm);
       setIsAdmitModalOpen(false);
@@ -203,14 +260,12 @@ export function IpdBedCensusPage() {
 
   const handleSubmitTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBedForTransfer || !selectedBedForTransfer.admissionId) return;
-    if (!transferForm.toBedId) {
+    if (!transferForm.toBedId || !transferForm.toWardId) {
       alert('Please select a destination bed.');
       return;
     }
-
     try {
-      await ipdApi.admissions.transfer(selectedBedForTransfer.admissionId, transferForm);
+      await ipdApi.transfers.create(transferForm);
       setIsTransferModalOpen(false);
       await loadCensus();
       alert('Bed transfer completed successfully!');
@@ -221,17 +276,16 @@ export function IpdBedCensusPage() {
   };
 
   const handleOpenWristband = (bed: IpdBed) => {
-    if (!bed.admissionId || !bed.patientName || !bed.ipdNumber) return;
+    if (!bed.currentAdmissionId || !bed.patientName) return;
     setWristbandData({
       patientName: bed.patientName,
-      patientCode: 'MRN-' + bed.admissionId,
-      ipdNumber: bed.ipdNumber,
-      gender: 'MALE',
-      age: 42,
-      bloodGroup: 'B+',
+      patientMrn: bed.patientMrn || `ADM-${bed.currentAdmissionId}`,
+      admissionNumber: `IPD-${bed.currentAdmissionId}`,
+      ageGender: bed.patientAgeGender || 'N/A',
       wardName: bed.wardName,
       bedNumber: bed.bedNumber,
-      admittedAt: new Date().toISOString(),
+      doctorName: bed.admittingDoctorName || undefined,
+      admittedAt: bed.admissionDate || new Date().toISOString(),
     });
   };
 
@@ -278,7 +332,7 @@ export function IpdBedCensusPage() {
                 Cleaning / Maint.
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-amber-900">{stats.maintenanceBeds}</span>
+                <span className="text-2xl font-black text-amber-900">{stats.cleaningBeds}</span>
                 <span className="text-xs text-amber-700 font-semibold">Beds</span>
               </div>
             </div>
@@ -288,18 +342,18 @@ export function IpdBedCensusPage() {
                 Active Admissions
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-teal-900">{stats.activeAdmissions}</span>
+                <span className="text-2xl font-black text-teal-900">{stats.activeAdmissionsCount}</span>
                 <span className="text-xs text-teal-700 font-semibold">Patients</span>
               </div>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-purple-200 bg-purple-50/30 shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 block">
-                Pending Discharge
+                Critical / ICU
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-purple-900">{stats.pendingDischarges}</span>
-                <span className="text-xs text-purple-700 font-semibold">Clearances</span>
+                <span className="text-2xl font-black text-purple-900">{stats.criticalIcuBeds}</span>
+                <span className="text-xs text-purple-700 font-semibold">Occupied</span>
               </div>
             </div>
           </div>
@@ -308,19 +362,17 @@ export function IpdBedCensusPage() {
         {/* Filters & Search Toolbar */}
         <div className="bg-white p-4 rounded-xl border border-neutral-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap flex-1">
-            {/* Search */}
             <div className="relative min-w-[240px] flex-1 max-w-sm">
               <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-xs" />
               <input
                 type="text"
-                placeholder={t('Search bed #, patient name, IPD #...')}
+                placeholder={t('Search bed #, patient name, MRN...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
               />
             </div>
 
-            {/* Ward Selector */}
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-neutral-500">{t('Ward')}:</span>
               <select
@@ -331,13 +383,12 @@ export function IpdBedCensusPage() {
                 <option value="ALL">{t('All Wards')}</option>
                 {wards.map((w) => (
                   <option key={w.id} value={w.id.toString()}>
-                    {w.wardName} ({w.occupiedBeds}/{w.totalBeds})
+                    {w.name} ({w.occupiedBedsCount}/{w.totalBeds})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Status Filter */}
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-neutral-500">{t('Status')}:</span>
               <select
@@ -348,13 +399,12 @@ export function IpdBedCensusPage() {
                 <option value="ALL">{t('All Statuses')}</option>
                 <option value="VACANT">{t('Vacant Available')}</option>
                 <option value="OCCUPIED">{t('Occupied')}</option>
-                <option value="CLEANING">{t('Cleaning')}</option>
-                <option value="MAINTENANCE">{t('Maintenance')}</option>
+                <option value="CLEANING_MAINTENANCE">{t('Cleaning / Maintenance')}</option>
+                <option value="RESERVED">{t('Reserved')}</option>
               </select>
             </div>
           </div>
 
-          {/* Color Legend Indicators */}
           <div className="flex items-center gap-4 text-xs font-medium text-neutral-600 flex-wrap">
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-emerald-500 shadow-xs" />
@@ -388,8 +438,8 @@ export function IpdBedCensusPage() {
           </div>
         ) : (
           <div className="space-y-6">
-            {filteredWards.map((ward) => {
-              const occRate = ward.totalBeds > 0 ? Math.round((ward.occupiedBeds / ward.totalBeds) * 100) : 0;
+            {filteredWards.map(({ ward, beds: wardBeds }) => {
+              const occRate = ward.totalBeds > 0 ? Math.round((ward.occupiedBedsCount / ward.totalBeds) * 100) : 0;
 
               return (
                 <div
@@ -400,18 +450,20 @@ export function IpdBedCensusPage() {
                   <div className="px-5 py-3.5 bg-neutral-50/80 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span className="px-2.5 py-1 rounded-lg text-xs font-black tracking-wider bg-teal-100 text-teal-800 border border-teal-200 uppercase">
-                        {ward.wardCode}
+                        {ward.code}
                       </span>
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-bold text-neutral-900">{ward.wardName}</h3>
+                          <h3 className="text-sm font-bold text-neutral-900">{ward.name}</h3>
                           <span className="text-[11px] text-neutral-500 font-medium">
-                            • {ward.floor} {ward.building ? `(${ward.building})` : ''}
+                            • {ward.category.replace(/_/g, ' ')}
+                            {ward.floorNumber ? ` • ${ward.floorNumber}` : ''}
                           </span>
                         </div>
-                        {ward.nurseInCharge && (
+                        {ward.inChargeNurse && (
                           <p className="text-[11px] text-neutral-500">
-                            {t('Nurse-in-Charge')}: <strong className="text-neutral-700">{ward.nurseInCharge}</strong>
+                            {t('Nurse-in-Charge')}: <strong className="text-neutral-700">{ward.inChargeNurse}</strong>
+                            {ward.contactExt ? ` (Ext ${ward.contactExt})` : ''}
                           </p>
                         )}
                       </div>
@@ -421,7 +473,7 @@ export function IpdBedCensusPage() {
                     <div className="flex items-center gap-4">
                       <div className="text-right">
                         <span className="text-xs font-bold text-neutral-900">
-                          {ward.occupiedBeds} / {ward.totalBeds} {t('Beds Occupied')}
+                          {ward.occupiedBedsCount} / {ward.totalBeds} {t('Beds Occupied')}
                         </span>
                         <div className="w-32 h-2 bg-neutral-200 rounded-full overflow-hidden mt-1">
                           <div
@@ -440,9 +492,10 @@ export function IpdBedCensusPage() {
 
                   {/* Bed Tiles Grid */}
                   <div className="p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                    {ward.beds.map((bed) => {
+                    {wardBeds.map((bed) => {
                       const isOccupied = bed.status === 'OCCUPIED';
                       const isVacant = bed.status === 'VACANT';
+                      const isReserved = bed.status === 'RESERVED';
 
                       return (
                         <div
@@ -452,11 +505,12 @@ export function IpdBedCensusPage() {
                               ? 'bg-rose-50/40 border-rose-300'
                               : isVacant
                               ? 'bg-emerald-50/40 border-emerald-300'
+                              : isReserved
+                              ? 'bg-sky-50/40 border-sky-300'
                               : 'bg-amber-50/40 border-amber-300'
                           }`}
                         >
                           <div>
-                            {/* Bed Top Meta */}
                             <div className="flex items-start justify-between gap-1 mb-2">
                               <div className="flex items-center gap-1.5">
                                 <FaBed
@@ -465,6 +519,8 @@ export function IpdBedCensusPage() {
                                       ? 'text-rose-600'
                                       : isVacant
                                       ? 'text-emerald-600'
+                                      : isReserved
+                                      ? 'text-sky-600'
                                       : 'text-amber-600'
                                   }`}
                                 />
@@ -478,58 +534,60 @@ export function IpdBedCensusPage() {
                                     ? 'bg-rose-100 text-rose-800 border border-rose-200'
                                     : isVacant
                                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    : isReserved
+                                    ? 'bg-sky-100 text-sky-800 border border-sky-200'
                                     : 'bg-amber-100 text-amber-800 border border-amber-200'
                                 }`}
                               >
-                                {bed.status}
+                                {bed.status.replace(/_/g, ' ')}
                               </span>
                             </div>
 
-                            {/* Bed Type & Equipment Badges */}
                             <div className="flex items-center gap-1.5 flex-wrap mb-3 text-[10px]">
                               <span className="px-1.5 py-0.5 rounded bg-white/80 border border-neutral-200 font-semibold text-neutral-600">
-                                {bed.bedType}
+                                {bed.bedType.replace(/_/g, ' ')}
                               </span>
-                              {bed.hasOxygen && (
-                                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">
-                                  O₂
+                              {bed.roomNumber && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/80 border border-neutral-200 font-semibold text-neutral-600">
+                                  Rm {bed.roomNumber}
                                 </span>
                               )}
-                              {bed.hasVentilator && (
-                                <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-bold">
-                                  VENT
-                                </span>
-                              )}
-                              {bed.hasMonitor && (
-                                <span className="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-bold">
-                                  MON
-                                </span>
-                              )}
+                              <span className="px-1.5 py-0.5 rounded bg-neutral-100 font-mono font-bold text-neutral-700">
+                                NPR {bed.dailyRate}/d
+                              </span>
                             </div>
 
-                            {/* Occupant Detail */}
                             {isOccupied && bed.patientName ? (
-                              <div className="p-2.5 rounded-lg bg-white/90 border border-rose-200/80 mb-3 space-y-1">
+                              <div className="p-2.5 rounded-lg bg-white/90 border border-rose-200/80 mb-3 space-y-0.5">
                                 <p className="text-xs font-bold text-neutral-950 uppercase truncate">
                                   {bed.patientName}
                                 </p>
                                 <p className="text-[10px] text-neutral-600 font-mono">
-                                  {bed.ipdNumber}
+                                  {bed.patientMrn || `ADM-${bed.currentAdmissionId}`}
+                                  {bed.patientAgeGender ? ` • ${bed.patientAgeGender}` : ''}
                                 </p>
+                                {bed.admittingDoctorName && (
+                                  <p className="text-[10px] text-neutral-500 truncate">
+                                    {bed.admittingDoctorName}
+                                  </p>
+                                )}
                               </div>
                             ) : (
                               <div className="p-2.5 rounded-lg bg-white/50 border border-dashed border-neutral-300 text-center mb-3 text-[11px] text-neutral-500">
-                                {isVacant ? t('Available for Admission') : t('Bed Under Cleaning/Maint.')}
+                                {isVacant
+                                  ? t('Available for Admission')
+                                  : isReserved
+                                  ? t('Bed Reserved')
+                                  : t('Bed Under Cleaning/Maint.')}
                               </div>
                             )}
                           </div>
 
-                          {/* Action Buttons */}
                           <div className="pt-2 border-t border-neutral-200/60 flex items-center gap-1.5 flex-wrap">
-                            {isOccupied && bed.admissionId ? (
+                            {isOccupied && bed.currentAdmissionId ? (
                               <>
                                 <button
-                                  onClick={() => navigate(`/app/ipd/patient/${bed.admissionId}`)}
+                                  onClick={() => navigate(`/app/ipd/patient/${bed.currentAdmissionId}`)}
                                   className="flex-1 py-1 px-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold shadow-xs text-center cursor-pointer"
                                 >
                                   {t('Workstation')}
@@ -558,8 +616,8 @@ export function IpdBedCensusPage() {
                                   {t('Admit Here')}
                                 </button>
                                 <button
-                                  onClick={() => handleBedStatusChange(bed.id, 'MAINTENANCE')}
-                                  title={t('Mark for Maintenance')}
+                                  onClick={() => handleBedStatusChange(bed.id, 'CLEANING_MAINTENANCE')}
+                                  title={t('Mark Cleaning / Maintenance')}
                                   className="p-1.5 rounded-lg bg-white hover:bg-neutral-100 text-neutral-600 border border-neutral-200 text-xs cursor-pointer"
                                 >
                                   <FaWrench />
@@ -596,7 +654,7 @@ export function IpdBedCensusPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-neutral-900">{t('Admit Inpatient')}</h3>
-                  <p className="text-xs text-neutral-500">{t('Allocate bed, assign doctor and triage status')}</p>
+                  <p className="text-xs text-neutral-500">{t('Allocate bed, assign doctor and triage level')}</p>
                 </div>
               </div>
               <button
@@ -609,16 +667,14 @@ export function IpdBedCensusPage() {
 
             <form onSubmit={handleSubmitAdmit} className="space-y-4 pt-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Patient Selector */}
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Select Patient')} *</label>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Select Registered Patient')}</label>
                   <select
-                    value={admitForm.patientId}
-                    onChange={(e) => setAdmitForm({ ...admitForm, patientId: Number(e.target.value) })}
+                    value={admitForm.patientId || ''}
+                    onChange={(e) => handleSelectPatient(e.target.value)}
                     className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
-                    required
                   >
-                    <option value="">{t('-- Choose Registered Patient --')}</option>
+                    <option value="">{t('-- Choose Patient (or type below) --')}</option>
                     {patientsList.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.fullName} ({p.mrn || 'ID:' + p.id})
@@ -627,19 +683,18 @@ export function IpdBedCensusPage() {
                   </select>
                 </div>
 
-                {/* Bed Allocation */}
                 <div>
                   <label className="block font-bold text-neutral-700 mb-1">{t('Allocate Bed')} *</label>
                   <select
-                    value={admitForm.bedId}
-                    onChange={(e) => setAdmitForm({ ...admitForm, bedId: Number(e.target.value) })}
+                    value={admitForm.bedId || ''}
+                    onChange={(e) => handleSelectBedForAdmit(e.target.value)}
                     className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
                     required
                   >
                     <option value="">{t('-- Select Vacant Bed --')}</option>
-                    {vacantBeds.map(({ bed, wardName }) => (
+                    {vacantBeds.map((bed) => (
                       <option key={bed.id} value={bed.id}>
-                        {wardName} - {bed.bedNumber} ({bed.bedType})
+                        {bed.wardName} - {bed.bedNumber} ({bed.bedType.replace(/_/g, ' ')})
                       </option>
                     ))}
                   </select>
@@ -647,46 +702,59 @@ export function IpdBedCensusPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {/* Admission Type */}
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Admission Type')}</label>
-                  <select
-                    value={admitForm.admissionType}
-                    onChange={(e) => setAdmitForm({ ...admitForm, admissionType: e.target.value })}
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Patient Name')} *</label>
+                  <input
+                    type="text"
+                    required
+                    value={admitForm.patientName}
+                    onChange={(e) => setAdmitForm({ ...admitForm, patientName: e.target.value })}
                     className="w-full p-2 rounded-lg border border-neutral-300"
-                  >
-                    <option value="EMERGENCY">{t('Emergency')}</option>
-                    <option value="ELECTIVE">{t('Elective / Planned')}</option>
-                    <option value="TRANSFER">{t('Inter-hospital Transfer')}</option>
-                    <option value="DAY_CARE">{t('Day Care Surgery')}</option>
-                  </select>
+                  />
                 </div>
-
-                {/* Triage Priority */}
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Triage Priority')}</label>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('MRN')}</label>
+                  <input
+                    type="text"
+                    value={admitForm.patientMrn || ''}
+                    onChange={(e) => setAdmitForm({ ...admitForm, patientMrn: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-neutral-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Age / Gender')}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 42Y / MALE"
+                    value={admitForm.patientAgeGender || ''}
+                    onChange={(e) => setAdmitForm({ ...admitForm, patientAgeGender: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-neutral-300"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Triage Level')}</label>
                   <select
-                    value={admitForm.triageCategory}
-                    onChange={(e) => setAdmitForm({ ...admitForm, triageCategory: e.target.value as TriageCategory })}
+                    value={admitForm.triageLevel || 'ROUTINE'}
+                    onChange={(e) => setAdmitForm({ ...admitForm, triageLevel: e.target.value as TriageLevel })}
                     className="w-full p-2 rounded-lg border border-neutral-300 font-semibold"
                   >
-                    <option value="RED">🔴 {t('RED - Resuscitation / Immediate')}</option>
-                    <option value="ORANGE">🟠 {t('ORANGE - Emergent < 15 min')}</option>
-                    <option value="YELLOW">🟡 {t('YELLOW - Urgent < 60 min')}</option>
-                    <option value="GREEN">🟢 {t('GREEN - Standard Inpatient')}</option>
-                    <option value="BLUE">🔵 {t('BLUE - Non-urgent')}</option>
+                    <option value="CRITICAL">{t('CRITICAL - Immediate')}</option>
+                    <option value="URGENT">{t('URGENT - Priority')}</option>
+                    <option value="ROUTINE">{t('ROUTINE - Standard')}</option>
                   </select>
                 </div>
 
-                {/* Attending Doctor */}
                 <div>
                   <label className="block font-bold text-neutral-700 mb-1">{t('Attending Doctor')}</label>
                   <select
                     value={admitForm.attendingDoctorId || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, attendingDoctorId: e.target.value ? Number(e.target.value) : undefined })}
+                    onChange={(e) => handleSelectDoctor(e.target.value)}
                     className="w-full p-2 rounded-lg border border-neutral-300"
                   >
-                    <option value="">{t('-- Select Attending Doctor --')}</option>
+                    <option value="">{t('-- Select Doctor --')}</option>
                     {doctorsList.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.fullName} ({d.specialization || 'General'})
@@ -694,34 +762,44 @@ export function IpdBedCensusPage() {
                     ))}
                   </select>
                 </div>
+
+                <div>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Doctor Name')} *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Dr. Full Name"
+                    value={admitForm.attendingDoctorName}
+                    onChange={(e) => setAdmitForm({ ...admitForm, attendingDoctorName: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-neutral-300"
+                  />
+                </div>
               </div>
 
-              {/* Provisional Diagnosis & Chief Complaints */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Provisional Diagnosis')} *</label>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Admitting Diagnosis')} *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Acute Appendicitis / COPD Exacerbation"
-                    value={admitForm.provisionalDiagnosis || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, provisionalDiagnosis: e.target.value })}
+                    value={admitForm.admittingDiagnosis}
+                    onChange={(e) => setAdmitForm({ ...admitForm, admittingDiagnosis: e.target.value })}
                     className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Chief Complaints')}</label>
+                  <label className="block font-bold text-neutral-700 mb-1">{t('Initial Vitals')}</label>
                   <input
                     type="text"
-                    placeholder="e.g. Severe RLQ abdominal pain x 2 days, vomiting"
-                    value={admitForm.chiefComplaints || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, chiefComplaints: e.target.value })}
+                    placeholder="e.g. BP 120/80, HR 82, SpO2 98%, T 37.2C"
+                    value={admitForm.initialVitals || ''}
+                    onChange={(e) => setAdmitForm({ ...admitForm, initialVitals: e.target.value })}
                     className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
 
-              {/* Emergency Contact & Deposit */}
               <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-neutral-700 mb-1">{t('Emergency Contact Name')}</label>
@@ -748,8 +826,8 @@ export function IpdBedCensusPage() {
                   <input
                     type="number"
                     min="0"
-                    value={admitForm.advanceDeposit || 0}
-                    onChange={(e) => setAdmitForm({ ...admitForm, advanceDeposit: Number(e.target.value) })}
+                    value={admitForm.initialDepositAmount || 0}
+                    onChange={(e) => setAdmitForm({ ...admitForm, initialDepositAmount: Number(e.target.value) })}
                     className="w-full p-1.5 rounded-lg border border-neutral-300 bg-white font-bold"
                   />
                 </div>
@@ -791,33 +869,50 @@ export function IpdBedCensusPage() {
 
             <form onSubmit={handleSubmitTransfer} className="space-y-4 pt-4 text-xs">
               <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-200 space-y-1">
-                <p className="text-neutral-500">{t('Patient')}: <strong className="text-neutral-900 uppercase">{selectedBedForTransfer.patientName}</strong></p>
-                <p className="text-neutral-500">{t('Current Bed')}: <strong className="text-rose-700">{selectedBedForTransfer.wardName} - {selectedBedForTransfer.bedNumber}</strong></p>
+                <p className="text-neutral-500">
+                  {t('Patient')}:{' '}
+                  <strong className="text-neutral-900 uppercase">{selectedBedForTransfer.patientName}</strong>
+                </p>
+                <p className="text-neutral-500">
+                  {t('Current Bed')}:{' '}
+                  <strong className="text-rose-700">
+                    {selectedBedForTransfer.wardName} - {selectedBedForTransfer.bedNumber}
+                  </strong>
+                </p>
               </div>
 
               <div>
                 <label className="block font-bold text-neutral-700 mb-1">{t('Destination Bed')} *</label>
                 <select
-                  value={transferForm.toBedId}
-                  onChange={(e) => setTransferForm({ ...transferForm, toBedId: Number(e.target.value) })}
+                  value={transferForm.toBedId || ''}
+                  onChange={(e) => {
+                    const id = Number(e.target.value);
+                    const b = vacantBeds.find((x) => x.id === id);
+                    setTransferForm({
+                      ...transferForm,
+                      toBedId: id,
+                      toWardId: b ? b.wardId : 0,
+                    });
+                  }}
                   className="w-full p-2 rounded-lg border border-neutral-300"
                   required
                 >
                   <option value="">{t('-- Choose Vacant Destination Bed --')}</option>
-                  {vacantBeds.map(({ bed, wardName }) => (
+                  {vacantBeds.map((bed) => (
                     <option key={bed.id} value={bed.id}>
-                      {wardName} - {bed.bedNumber} ({bed.bedType})
+                      {bed.wardName} - {bed.bedNumber} ({bed.bedType.replace(/_/g, ' ')})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block font-bold text-neutral-700 mb-1">{t('Clinical Transfer Reason')}</label>
+                <label className="block font-bold text-neutral-700 mb-1">{t('Clinical Transfer Reason')} *</label>
                 <textarea
                   rows={2}
+                  required
                   placeholder="e.g. Stepped down from ICU to General Ward following stabilization"
-                  value={transferForm.transferReason || ''}
+                  value={transferForm.transferReason}
                   onChange={(e) => setTransferForm({ ...transferForm, transferReason: e.target.value })}
                   className="w-full p-2 rounded-lg border border-neutral-300"
                 />

@@ -1,839 +1,458 @@
 package np.com.lims.ipd.service;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import np.com.lims.common.exception.ResourceNotFoundException;
+import np.com.lims.common.exception.ApiException;
 import np.com.lims.ipd.dto.IpdDtos.*;
 import np.com.lims.ipd.entity.*;
 import np.com.lims.ipd.repository.*;
-import np.com.lims.patient.entity.Patient;
-import np.com.lims.patient.repository.PatientRepository;
-import np.com.lims.user.entity.User;
-import np.com.lims.user.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
-import java.util.*;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.Year;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
-@Slf4j
+@Transactional
 public class IpdService {
+
+    private static final Set<String> CRITICAL_CATEGORIES = Set.of("ICU", "CCU", "NICU");
 
     private final IpdWardRepository wardRepository;
     private final IpdBedRepository bedRepository;
     private final IpdAdmissionRepository admissionRepository;
-    private final IpdBedTransferRepository bedTransferRepository;
-    private final IpdClinicalNoteRepository clinicalNoteRepository;
-    private final IpdVitalSignRepository vitalSignRepository;
-    private final IpdMedicationAdminRepository medicationAdminRepository;
+    private final IpdBedTransferRepository transferRepository;
+    private final IpdClinicalNoteRepository noteRepository;
+    private final IpdVitalSignRepository vitalRepository;
+    private final IpdMedicationAdminRepository medicationRepository;
     private final IpdChargeRepository chargeRepository;
-    private final IpdDischargeSummaryRepository dischargeSummaryRepository;
-    private final PatientRepository patientRepository;
-    private final UserRepository userRepository;
+    private final IpdDischargeSummaryRepository dischargeRepository;
 
-    // =========================================================================
-    // STATS & DASHBOARD
-    // =========================================================================
+    public IpdService(IpdWardRepository wardRepository,
+                      IpdBedRepository bedRepository,
+                      IpdAdmissionRepository admissionRepository,
+                      IpdBedTransferRepository transferRepository,
+                      IpdClinicalNoteRepository noteRepository,
+                      IpdVitalSignRepository vitalRepository,
+                      IpdMedicationAdminRepository medicationRepository,
+                      IpdChargeRepository chargeRepository,
+                      IpdDischargeSummaryRepository dischargeRepository) {
+        this.wardRepository = wardRepository;
+        this.bedRepository = bedRepository;
+        this.admissionRepository = admissionRepository;
+        this.transferRepository = transferRepository;
+        this.noteRepository = noteRepository;
+        this.vitalRepository = vitalRepository;
+        this.medicationRepository = medicationRepository;
+        this.chargeRepository = chargeRepository;
+        this.dischargeRepository = dischargeRepository;
+    }
+
+    // ---------------------------------------------------------------- stats
     @Transactional(readOnly = true)
-    public IpdStatsResponse getDashboardStats() {
-        long totalBeds = bedRepository.count();
-        long occupiedBeds = bedRepository.countByStatus(BedStatus.OCCUPIED);
-        long vacantBeds = bedRepository.countByStatus(BedStatus.VACANT);
-        long maintenanceBeds = bedRepository.countByStatus(BedStatus.MAINTENANCE) + bedRepository.countByStatus(BedStatus.CLEANING);
-        long reservedBeds = bedRepository.countByStatus(BedStatus.RESERVED);
-
-        double occupancyRate = totalBeds > 0 ? ((double) occupiedBeds / totalBeds) * 100.0 : 0.0;
-
-        long activeAdmissions = admissionRepository.countByStatus(AdmissionStatus.ADMITTED);
-        long pendingDischarges = admissionRepository.countByStatus(AdmissionStatus.PENDING_DISCHARGE);
-
-        LocalDateTime startOfDay = LocalDateTime.now().truncatedTo(ChronoUnit.DAYS);
-        LocalDateTime endOfDay = startOfDay.plusDays(1);
-
-        long admissionsToday = admissionRepository.countByAdmittedAtBetween(startOfDay, endOfDay);
-        long dischargesToday = admissionRepository.countByDischargedAtBetween(startOfDay, endOfDay);
-
-        // Critical beds: ICU, CCU, NICU
-        List<IpdWard> criticalWards = wardRepository.findByWardTypeIn(List.of(WardType.ICU, WardType.CCU, WardType.NICU));
-        List<Long> criticalWardIds = criticalWards.stream().map(IpdWard::getId).collect(Collectors.toList());
-        long criticalPatients = criticalWardIds.isEmpty() ? 0 : bedRepository.countByWardIdInAndStatus(criticalWardIds, BedStatus.OCCUPIED);
-
-        return new IpdStatsResponse(
-                totalBeds,
-                occupiedBeds,
-                vacantBeds,
-                maintenanceBeds,
-                reservedBeds,
-                Math.round(occupancyRate * 10.0) / 10.0,
-                activeAdmissions,
-                pendingDischarges,
-                admissionsToday,
-                dischargesToday,
-                criticalPatients
-        );
+    public IpdStatsResponse getStats() {
+        List<IpdBed> beds = bedRepository.findByIsActiveTrueOrderByBedNumberAsc();
+        long total = beds.size();
+        long occupied = beds.stream().filter(b -> "OCCUPIED".equals(b.getStatus())).count();
+        long vacant = beds.stream().filter(b -> "VACANT".equals(b.getStatus())).count();
+        long cleaning = beds.stream().filter(b -> "CLEANING_MAINTENANCE".equals(b.getStatus())).count();
+        long critical = beds.stream()
+                .filter(b -> "OCCUPIED".equals(b.getStatus()))
+                .filter(b -> b.getWard() != null && CRITICAL_CATEGORIES.contains(b.getWard().getCategory()))
+                .count();
+        double rate = total == 0 ? 0 : Math.round(occupied * 1000.0 / total) / 10.0;
+        return new IpdStatsResponse(total, occupied, vacant, cleaning, critical, rate,
+                admissionRepository.countByStatus("ADMITTED"));
     }
 
-    // =========================================================================
-    // WARDS & BEDS
-    // =========================================================================
+    // ---------------------------------------------------------------- wards
     @Transactional(readOnly = true)
-    public List<WardResponse> getAllWardsWithBeds() {
-        List<IpdWard> wards = wardRepository.findAll();
-        return wards.stream().map(ward -> {
-            List<IpdBed> beds = bedRepository.findByWardIdOrderByBedNumberAsc(ward.getId());
-            List<BedResponse> bedResponses = beds.stream()
-                    .map(this::mapBedToResponse)
-                    .collect(Collectors.toList());
-            return mapWardToResponse(ward, bedResponses);
-        }).collect(Collectors.toList());
+    public List<WardResponse> getWards() {
+        return wardRepository.findByIsActiveTrueOrderByNameAsc().stream().map(this::toWardResponse).collect(Collectors.toList());
     }
 
-    @Transactional
-    public WardResponse createWard(CreateWardRequest req) {
-        IpdWard ward = IpdWard.builder()
-                .wardCode(req.wardCode().trim().toUpperCase())
-                .wardName(req.wardName().trim())
-                .wardType(req.wardType())
-                .floor(req.floor())
-                .building(req.building())
-                .totalBeds(req.totalBeds() != null ? req.totalBeds() : 0)
-                .chargePerDay(req.chargePerDay() != null ? req.chargePerDay() : BigDecimal.ZERO)
-                .nurseInCharge(req.nurseInCharge())
-                .description(req.description())
-                .isActive(true)
-                .build();
-        ward = wardRepository.save(ward);
-        return mapWardToResponse(ward, Collections.emptyList());
+    public WardResponse createWard(WardRequest req) {
+        IpdWard w = new IpdWard();
+        w.setCode(req.code().trim().toUpperCase());
+        w.setName(req.name().trim());
+        w.setCategory(req.category());
+        w.setFloorNumber(req.floorNumber());
+        w.setInChargeNurse(req.inChargeNurse());
+        w.setContactExt(req.contactExt());
+        w.setTotalBeds(req.totalBeds() != null ? req.totalBeds() : 0);
+        w.setIsActive(true);
+        return toWardResponse(wardRepository.save(w));
     }
 
-    @Transactional
-    public BedResponse createBed(CreateBedRequest req) {
+    // ----------------------------------------------------------------- beds
+    @Transactional(readOnly = true)
+    public List<BedResponse> getBeds(Long wardId) {
+        List<IpdBed> beds = wardId == null
+                ? bedRepository.findByIsActiveTrueOrderByBedNumberAsc()
+                : bedRepository.findByWardIdAndIsActiveTrueOrderByBedNumberAsc(wardId);
+        return beds.stream().map(this::toBedResponse).collect(Collectors.toList());
+    }
+
+    public BedResponse createBed(BedRequest req) {
         IpdWard ward = wardRepository.findById(req.wardId())
-                .orElseThrow(() -> new ResourceNotFoundException("Ward not found with ID: " + req.wardId()));
-
-        IpdBed bed = IpdBed.builder()
-                .ward(ward)
-                .bedNumber(req.bedNumber().trim().toUpperCase())
-                .bedType(req.bedType() != null ? req.bedType() : BedType.STANDARD)
-                .status(BedStatus.VACANT)
-                .dailyRate(req.dailyRate() != null ? req.dailyRate() : ward.getChargePerDay())
-                .hasOxygen(req.hasOxygen() != null && req.hasOxygen())
-                .hasVentilator(req.hasVentilator() != null && req.hasVentilator())
-                .hasMonitor(req.hasMonitor() != null && req.hasMonitor())
-                .notes(req.notes())
-                .isActive(true)
-                .build();
-        bed = bedRepository.save(bed);
-        return mapBedToResponse(bed);
+                .orElseThrow(() -> ApiException.notFound("Ward", req.wardId()));
+        IpdBed bed = new IpdBed();
+        bed.setWard(ward);
+        bed.setBedNumber(req.bedNumber().trim().toUpperCase());
+        bed.setRoomNumber(req.roomNumber());
+        bed.setBedType(req.bedType() != null ? req.bedType() : "STANDARD");
+        bed.setDailyRate(req.dailyRate());
+        bed.setStatus(req.status() != null ? req.status() : "VACANT");
+        bed.setIsActive(true);
+        return toBedResponse(bedRepository.save(bed));
     }
 
-    @Transactional
-    public BedResponse updateBedStatus(Long bedId, UpdateBedStatusRequest req) {
-        IpdBed bed = bedRepository.findById(bedId)
-                .orElseThrow(() -> new ResourceNotFoundException("Bed not found with ID: " + bedId));
-
-        bed.setStatus(req.status());
-        if (req.notes() != null) {
-            bed.setNotes(req.notes());
+    public BedResponse updateBedStatus(Long bedId, String status) {
+        IpdBed bed = bedRepository.findById(bedId).orElseThrow(() -> ApiException.notFound("Bed", bedId));
+        if ("OCCUPIED".equals(bed.getStatus()) && !"OCCUPIED".equals(status)) {
+            throw ApiException.invalidTransition("Bed is occupied; discharge or transfer the patient first.");
         }
-        bed = bedRepository.save(bed);
-        return mapBedToResponse(bed);
+        bed.setStatus(status);
+        return toBedResponse(bedRepository.save(bed));
     }
 
-    // =========================================================================
-    // ADMISSIONS
-    // =========================================================================
+    // ----------------------------------------------------------- admissions
     @Transactional(readOnly = true)
-    public Page<AdmissionListResponse> searchAdmissions(String statusStr, Long wardId, String search, Pageable pageable) {
-        AdmissionStatus status = null;
-        if (statusStr != null && !statusStr.isBlank() && !statusStr.equalsIgnoreCase("ALL")) {
-            try {
-                status = AdmissionStatus.valueOf(statusStr.toUpperCase());
-            } catch (IllegalArgumentException ignored) {}
-        }
-        Page<IpdAdmission> admissions = admissionRepository.searchAdmissions(status, wardId, search, pageable);
-        return admissions.map(this::mapAdmissionToListResponse);
+    public Page<AdmissionResponse> searchAdmissions(String status, Long wardId, String search, Pageable pageable) {
+        String s = (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)) ? null : status.toUpperCase();
+        String q = (search == null || search.isBlank()) ? null : search.trim();
+        return admissionRepository.searchAdmissions(s, wardId, q, pageable).map(this::toAdmissionResponse);
     }
 
     @Transactional(readOnly = true)
-    public AdmissionDetailResponse getAdmissionDetail(Long admissionId) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("IPD Admission not found: " + admissionId));
-
-        // Get related sub-records
-        List<BedTransferResponse> transfers = bedTransferRepository.findByAdmissionIdOrderByTransferredAtDesc(admissionId)
-                .stream().map(this::mapTransferToResponse).collect(Collectors.toList());
-
-        List<ClinicalNoteResponse> notes = clinicalNoteRepository.findByAdmissionIdOrderByRecordedAtDesc(admissionId)
-                .stream().map(this::mapNoteToResponse).collect(Collectors.toList());
-
-        List<VitalSignResponse> vitals = vitalSignRepository.findByAdmissionIdOrderByRecordedAtDesc(admissionId)
-                .stream().map(this::mapVitalToResponse).collect(Collectors.toList());
-
-        List<MedicationAdminResponse> mars = medicationAdminRepository.findByAdmissionIdOrderByScheduledTimeDesc(admissionId)
-                .stream().map(this::mapMarToResponse).collect(Collectors.toList());
-
-        List<ChargeResponse> charges = chargeRepository.findByAdmissionIdOrderByChargeDateDesc(admissionId)
-                .stream().map(this::mapChargeToResponse).collect(Collectors.toList());
-
-        DischargeSummaryResponse discharge = dischargeSummaryRepository.findByAdmissionId(admissionId)
-                .map(this::mapDischargeToResponse).orElse(null);
-
-        return mapAdmissionToDetailResponse(admission, transfers, notes, vitals, mars, charges, discharge);
+    public AdmissionResponse getAdmission(Long id) {
+        return toAdmissionResponse(findAdmission(id));
     }
 
-    @Transactional
-    public AdmissionDetailResponse admitPatient(AdmitPatientRequest req, String currentUsername) {
-        Patient patient = patientRepository.findById(req.patientId())
-                .orElseThrow(() -> new ResourceNotFoundException("Patient not found: " + req.patientId()));
-
-        IpdBed bed = bedRepository.findById(req.bedId())
-                .orElseThrow(() -> new ResourceNotFoundException("Bed not found: " + req.bedId()));
-
-        if (bed.getStatus() == BedStatus.OCCUPIED) {
-            throw new IllegalStateException("Bed " + bed.getBedNumber() + " is already occupied.");
+    public AdmissionResponse admit(AdmissionCreateRequest req) {
+        IpdBed bed = bedRepository.findById(req.bedId()).orElseThrow(() -> ApiException.notFound("Bed", req.bedId()));
+        if (!"VACANT".equals(bed.getStatus())) {
+            throw ApiException.conflict("Bed " + bed.getBedNumber() + " is not vacant.");
         }
+        IpdWard ward = wardRepository.findById(req.wardId()).orElseThrow(() -> ApiException.notFound("Ward", req.wardId()));
 
-        User admittingDoctor = null;
-        if (req.admittingDoctorId() != null) {
-            admittingDoctor = userRepository.findById(req.admittingDoctorId()).orElse(null);
-        }
+        IpdAdmission a = new IpdAdmission();
+        a.setAdmissionNumber(String.format("IPD-%d-%05d", Year.now().getValue(), admissionRepository.count() + 1));
+        a.setPatientId(req.patientId());
+        a.setPatientName(req.patientName());
+        a.setPatientMrn(req.patientMrn());
+        a.setPatientPhone(req.patientPhone());
+        a.setPatientAgeGender(req.patientAgeGender());
+        a.setEmergencyContactName(req.emergencyContactName());
+        a.setEmergencyContactPhone(req.emergencyContactPhone());
+        a.setRelationship(req.relationship());
+        a.setAttendingDoctorId(req.attendingDoctorId());
+        a.setAttendingDoctorName(req.attendingDoctorName());
+        a.setDepartmentId(req.departmentId());
+        a.setDepartmentName(req.departmentName());
+        a.setAdmittingDiagnosis(req.admittingDiagnosis());
+        a.setInitialVitals(req.initialVitals());
+        a.setTriageLevel(req.triageLevel() != null ? req.triageLevel() : "ROUTINE");
+        a.setWard(ward);
+        a.setBed(bed);
+        a.setAdmissionDate(Instant.now());
+        BigDecimal deposit = req.initialDepositAmount() != null ? req.initialDepositAmount() : BigDecimal.ZERO;
+        a.setInitialDepositAmount(deposit);
+        a.setRunningChargesTotal(BigDecimal.ZERO);
+        a.setStatus("ADMITTED");
+        a.setNotes(req.notes());
+        a = admissionRepository.save(a);
 
-        User attendingDoctor = null;
-        if (req.attendingDoctorId() != null) {
-            attendingDoctor = userRepository.findById(req.attendingDoctorId()).orElse(admittingDoctor);
-        }
-
-        // Generate IPD Number: IPD-YYYYMM-XXXX
-        String ipdNumber = "IPD-" + System.currentTimeMillis() % 10000000;
-
-        IpdAdmission admission = IpdAdmission.builder()
-                .ipdNumber(ipdNumber)
-                .patient(patient)
-                .bed(bed)
-                .ward(bed.getWard())
-                .admittingDoctor(admittingDoctor)
-                .attendingDoctor(attendingDoctor)
-                .admittedAt(req.admittedAt() != null ? req.admittedAt() : LocalDateTime.now())
-                .admissionType(req.admissionType() != null ? req.admissionType() : "EMERGENCY")
-                .triageCategory(req.triageCategory() != null ? req.triageCategory() : TriageCategory.YELLOW)
-                .status(AdmissionStatus.ADMITTED)
-                .provisionalDiagnosis(req.provisionalDiagnosis())
-                .chiefComplaints(req.chiefComplaints())
-                .emergencyContactName(req.emergencyContactName())
-                .emergencyContactPhone(req.emergencyContactPhone())
-                .emergencyContactRelation(req.emergencyContactRelation())
-                .advanceDeposit(req.advanceDeposit() != null ? req.advanceDeposit() : BigDecimal.ZERO)
-                .totalCharges(BigDecimal.ZERO)
-                .totalPaid(req.advanceDeposit() != null ? req.advanceDeposit() : BigDecimal.ZERO)
-                .insuranceProvider(req.insuranceProvider())
-                .insurancePolicyNumber(req.insurancePolicyNumber())
-                .admissionNotes(req.admissionNotes())
-                .build();
-
-        admission = admissionRepository.save(admission);
-
-        // Mark Bed as OCCUPIED
-        bed.setStatus(BedStatus.OCCUPIED);
-        bed.setCurrentAdmission(admission);
+        bed.setStatus("OCCUPIED");
+        bed.setCurrentAdmissionId(a.getId());
         bedRepository.save(bed);
 
-        // If advance deposit is paid, add as initial credit charge
-        if (req.advanceDeposit() != null && req.advanceDeposit().compareTo(BigDecimal.ZERO) > 0) {
-            IpdCharge depositCharge = IpdCharge.builder()
-                    .admission(admission)
-                    .chargeType(ChargeType.DEPOSIT)
-                    .itemDescription("Initial Admission Advance Deposit (" + ipdNumber + ")")
-                    .quantity(1)
-                    .unitPrice(req.advanceDeposit())
-                    .totalAmount(req.advanceDeposit())
-                    .chargeDate(LocalDateTime.now())
-                    .billedBy(currentUsername)
-                    .isPaid(true)
-                    .build();
-            chargeRepository.save(depositCharge);
+        // Day-1 bed tariff
+        if (bed.getDailyRate() != null && bed.getDailyRate().signum() > 0) {
+            addChargeInternal(a, "BED_CHARGE", ward.getName() + " - Bed " + bed.getBedNumber() + " (Day 1)",
+                    BigDecimal.ONE, bed.getDailyRate());
         }
-
-        // Also add first day Bed Tariff charge
-        BigDecimal bedDailyRate = bed.getDailyRate() != null ? bed.getDailyRate() : bed.getWard().getChargePerDay();
-        if (bedDailyRate != null && bedDailyRate.compareTo(BigDecimal.ZERO) > 0) {
-            IpdCharge bedCharge = IpdCharge.builder()
-                    .admission(admission)
-                    .chargeType(ChargeType.BED_TARIFF)
-                    .itemDescription(bed.getWard().getWardName() + " - Bed " + bed.getBedNumber() + " Day 1 Tariff")
-                    .quantity(1)
-                    .unitPrice(bedDailyRate)
-                    .totalAmount(bedDailyRate)
-                    .chargeDate(LocalDateTime.now())
-                    .billedBy("SYSTEM")
-                    .isPaid(false)
-                    .build();
-            chargeRepository.save(bedCharge);
-            admission.setTotalCharges(admission.getTotalCharges().add(bedDailyRate));
-            admissionRepository.save(admission);
-        }
-
-        log.info("Patient {} successfully admitted with IPD number {}", patient.getFullName(), ipdNumber);
-        return getAdmissionDetail(admission.getId());
+        return toAdmissionResponse(a);
     }
 
-    // =========================================================================
-    // BED TRANSFERS
-    // =========================================================================
-    @Transactional
-    public BedTransferResponse transferBed(Long admissionId, BedTransferRequest req, String currentUsername) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found: " + admissionId));
-
-        IpdBed oldBed = admission.getBed();
-        IpdWard oldWard = admission.getWard();
-
-        IpdBed newBed = bedRepository.findById(req.toBedId())
-                .orElseThrow(() -> new ResourceNotFoundException("Destination Bed not found: " + req.toBedId()));
-
-        if (newBed.getStatus() == BedStatus.OCCUPIED) {
-            throw new IllegalStateException("Destination bed " + newBed.getBedNumber() + " is currently occupied.");
+    public AdmissionResponse transfer(BedTransferRequest req) {
+        IpdAdmission a = findAdmission(req.admissionId());
+        if (!"ADMITTED".equals(a.getStatus())) {
+            throw ApiException.invalidTransition("Only currently admitted patients can be transferred.");
         }
-
-        // Free old bed
-        if (oldBed != null) {
-            oldBed.setStatus(BedStatus.CLEANING);
-            oldBed.setCurrentAdmission(null);
-            bedRepository.save(oldBed);
+        IpdBed toBed = bedRepository.findById(req.toBedId()).orElseThrow(() -> ApiException.notFound("Bed", req.toBedId()));
+        IpdWard toWard = wardRepository.findById(req.toWardId()).orElseThrow(() -> ApiException.notFound("Ward", req.toWardId()));
+        if (!"VACANT".equals(toBed.getStatus())) {
+            throw ApiException.conflict("Destination bed " + toBed.getBedNumber() + " is not vacant.");
         }
+        IpdBed fromBed = a.getBed();
+        IpdWard fromWard = a.getWard();
 
-        // Occupy new bed
-        newBed.setStatus(BedStatus.OCCUPIED);
-        newBed.setCurrentAdmission(admission);
-        bedRepository.save(newBed);
+        if (fromBed != null) {
+            fromBed.setStatus("CLEANING_MAINTENANCE");
+            fromBed.setCurrentAdmissionId(null);
+            bedRepository.save(fromBed);
+        }
+        toBed.setStatus("OCCUPIED");
+        toBed.setCurrentAdmissionId(a.getId());
+        bedRepository.save(toBed);
 
-        // Update Admission
-        admission.setBed(newBed);
-        admission.setWard(newBed.getWard());
-        admissionRepository.save(admission);
+        a.setBed(toBed);
+        a.setWard(toWard);
+        admissionRepository.save(a);
 
-        // Record Transfer
-        IpdBedTransfer transfer = IpdBedTransfer.builder()
-                .admission(admission)
-                .fromWard(oldWard)
-                .fromBed(oldBed)
-                .toWard(newBed.getWard())
-                .toBed(newBed)
-                .transferredAt(LocalDateTime.now())
-                .transferReason(req.transferReason())
-                .authorizedBy(currentUsername)
-                .build();
-        transfer = bedTransferRepository.save(transfer);
-
-        log.info("Patient {} transferred from bed {} to bed {}", admission.getPatient().getFullName(),
-                oldBed != null ? oldBed.getBedNumber() : "None", newBed.getBedNumber());
-
-        return mapTransferToResponse(transfer);
+        IpdBedTransfer t = new IpdBedTransfer();
+        t.setAdmission(a);
+        t.setFromWard(fromWard);
+        t.setFromBed(fromBed);
+        t.setToWard(toWard);
+        t.setToBed(toBed);
+        t.setTransferReason(req.transferReason());
+        t.setTransferredBy(req.transferredBy());
+        t.setTransferredAt(Instant.now());
+        transferRepository.save(t);
+        return toAdmissionResponse(a);
     }
 
-    // =========================================================================
-    // CLINICAL NOTES (SOAP)
-    // =========================================================================
-    @Transactional
-    public ClinicalNoteResponse addClinicalNote(Long admissionId, CreateClinicalNoteRequest req, String currentUsername) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found: " + admissionId));
-
-        IpdClinicalNote note = IpdClinicalNote.builder()
-                .admission(admission)
-                .noteType(req.noteType() != null ? req.noteType() : NoteType.DOCTOR_ROUND)
-                .recordedAt(LocalDateTime.now())
-                .authorName(currentUsername)
-                .authorRole(req.authorRole() != null ? req.authorRole() : "Attending Doctor")
-                .subjective(req.subjective())
-                .objective(req.objective())
-                .assessment(req.assessment())
-                .plan(req.plan())
-                .generalNote(req.generalNote())
-                .isCritical(req.isCritical() != null && req.isCritical())
-                .build();
-
-        note = clinicalNoteRepository.save(note);
-        return mapNoteToResponse(note);
-    }
-
+    // ------------------------------------------------------- clinical notes
     @Transactional(readOnly = true)
-    public List<ClinicalNoteResponse> getClinicalNotes(Long admissionId) {
-        return clinicalNoteRepository.findByAdmissionIdOrderByRecordedAtDesc(admissionId)
-                .stream().map(this::mapNoteToResponse).collect(Collectors.toList());
+    public List<ClinicalNoteResponse> getNotes(Long admissionId) {
+        return noteRepository.findByAdmissionIdOrderByRecordedAtDesc(admissionId).stream().map(this::toNoteResponse).collect(Collectors.toList());
     }
 
-    // =========================================================================
-    // VITALS & INTAKE / OUTPUT
-    // =========================================================================
-    @Transactional
-    public VitalSignResponse recordVitals(Long admissionId, RecordVitalsRequest req, String currentUsername) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found: " + admissionId));
-
-        // Evaluate abnormal alert automatically
-        boolean abnormal = req.isAbnormal() != null && req.isAbnormal();
-        if (req.oxygenSaturation() != null && req.oxygenSaturation() < 94) abnormal = true;
-        if (req.temperatureCelsius() != null && (req.temperatureCelsius().compareTo(new BigDecimal("38.0")) >= 0 || req.temperatureCelsius().compareTo(new BigDecimal("35.5")) <= 0)) abnormal = true;
-        if (req.heartRate() != null && (req.heartRate() > 110 || req.heartRate() < 50)) abnormal = true;
-        if (req.bloodPressureSystolic() != null && (req.bloodPressureSystolic() > 160 || req.bloodPressureSystolic() < 90)) abnormal = true;
-
-        IpdVitalSign vital = IpdVitalSign.builder()
-                .admission(admission)
-                .recordedAt(req.recordedAt() != null ? req.recordedAt() : LocalDateTime.now())
-                .recordedBy(currentUsername)
-                .temperatureCelsius(req.temperatureCelsius())
-                .heartRate(req.heartRate())
-                .respiratoryRate(req.respiratoryRate())
-                .bloodPressureSystolic(req.bloodPressureSystolic())
-                .bloodPressureDiastolic(req.bloodPressureDiastolic())
-                .oxygenSaturation(req.oxygenSaturation())
-                .bloodGlucoseMgDl(req.bloodGlucoseMgDl())
-                .consciousnessGcs(req.consciousnessGcs())
-                .painScore(req.painScore())
-                .intakeFluidMl(req.intakeFluidMl())
-                .outputUrineMl(req.outputUrineMl())
-                .drainOutputMl(req.drainOutputMl())
-                .notes(req.notes())
-                .isAbnormal(abnormal)
-                .build();
-
-        vital = vitalSignRepository.save(vital);
-        return mapVitalToResponse(vital);
+    public ClinicalNoteResponse addNote(Long admissionId, ClinicalNoteRequest req) {
+        findAdmission(admissionId);
+        IpdClinicalNote n = new IpdClinicalNote();
+        n.setAdmissionId(admissionId);
+        n.setNoteType(req.noteType() != null ? req.noteType() : "DOCTOR_ROUND");
+        n.setDoctorName(req.doctorName());
+        n.setSubjective(req.subjective());
+        n.setObjective(req.objective());
+        n.setAssessment(req.assessment());
+        n.setPlan(req.plan());
+        n.setIsConfidential(Boolean.TRUE.equals(req.isConfidential()));
+        n.setRecordedAt(Instant.now());
+        return toNoteResponse(noteRepository.save(n));
     }
 
+    // --------------------------------------------------------------- vitals
     @Transactional(readOnly = true)
     public List<VitalSignResponse> getVitals(Long admissionId) {
-        return vitalSignRepository.findByAdmissionIdOrderByRecordedAtDesc(admissionId)
-                .stream().map(this::mapVitalToResponse).collect(Collectors.toList());
+        return vitalRepository.findByAdmissionIdOrderByRecordedAtDesc(admissionId).stream().map(this::toVitalResponse).collect(Collectors.toList());
     }
 
-    // =========================================================================
-    // MEDICATION ADMINISTRATION RECORD (MAR)
-    // =========================================================================
-    @Transactional
-    public MedicationAdminResponse scheduleMedication(Long admissionId, ScheduleMedicationRequest req, String currentUsername) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found: " + admissionId));
-
-        IpdMedicationAdmin mar = IpdMedicationAdmin.builder()
-                .admission(admission)
-                .medicationName(req.medicationName().trim())
-                .dosage(req.dosage().trim())
-                .route(req.route() != null ? req.route() : MedicationRoute.ORAL)
-                .frequency(req.frequency() != null ? req.frequency() : "BID")
-                .scheduledTime(req.scheduledTime() != null ? req.scheduledTime() : LocalDateTime.now().plusHours(1))
-                .status(AdminStatus.SCHEDULED)
-                .prescribedBy(currentUsername)
-                .instructions(req.instructions())
-                .build();
-
-        mar = medicationAdminRepository.save(mar);
-        return mapMarToResponse(mar);
+    public VitalSignResponse addVital(Long admissionId, VitalSignRequest req) {
+        findAdmission(admissionId);
+        IpdVitalSign v = new IpdVitalSign();
+        v.setAdmissionId(admissionId);
+        v.setTemperatureC(req.temperatureC());
+        v.setPulseBpm(req.pulseBpm());
+        v.setBpSystolic(req.bpSystolic());
+        v.setBpDiastolic(req.bpDiastolic());
+        v.setSpo2Percent(req.spo2Percent());
+        v.setRespiratoryRate(req.respiratoryRate());
+        v.setBloodGlucoseMgdl(req.bloodGlucoseMgdl());
+        v.setPainScore(req.painScore() != null ? req.painScore() : 0);
+        v.setGcsScore(req.gcsScore() != null ? req.gcsScore() : 15);
+        v.setIvIntakeMl(req.ivIntakeMl() != null ? req.ivIntakeMl() : 0);
+        v.setOralIntakeMl(req.oralIntakeMl() != null ? req.oralIntakeMl() : 0);
+        v.setUrineOutputMl(req.urineOutputMl() != null ? req.urineOutputMl() : 0);
+        v.setDrainOutputMl(req.drainOutputMl() != null ? req.drainOutputMl() : 0);
+        v.setIsAbnormal(Boolean.TRUE.equals(req.isAbnormal()) || isAbnormal(req));
+        v.setRecordedBy(req.recordedBy());
+        v.setRecordedAt(Instant.now());
+        return toVitalResponse(vitalRepository.save(v));
     }
 
-    @Transactional
-    public MedicationAdminResponse recordAdministration(Long adminId, AdministerMedicationRequest req, String currentUsername) {
-        IpdMedicationAdmin mar = medicationAdminRepository.findById(adminId)
-                .orElseThrow(() -> new ResourceNotFoundException("MAR record not found: " + adminId));
-
-        mar.setStatus(req.status());
-        mar.setAdministeredTime(LocalDateTime.now());
-        mar.setAdministeredBy(currentUsername);
-        mar.setNotes(req.notes());
-
-        mar = medicationAdminRepository.save(mar);
-        return mapMarToResponse(mar);
+    private boolean isAbnormal(VitalSignRequest r) {
+        if (r.spo2Percent() != null && r.spo2Percent() < 94) return true;
+        if (r.temperatureC() != null && (r.temperatureC().compareTo(new BigDecimal("38.0")) >= 0
+                || r.temperatureC().compareTo(new BigDecimal("35.5")) <= 0)) return true;
+        if (r.pulseBpm() != null && (r.pulseBpm() > 110 || r.pulseBpm() < 50)) return true;
+        if (r.bpSystolic() != null && (r.bpSystolic() > 160 || r.bpSystolic() < 90)) return true;
+        if (r.respiratoryRate() != null && (r.respiratoryRate() > 24 || r.respiratoryRate() < 10)) return true;
+        return r.gcsScore() != null && r.gcsScore() < 13;
     }
 
+    // ------------------------------------------------------------------ MAR
     @Transactional(readOnly = true)
-    public List<MedicationAdminResponse> getMar(Long admissionId) {
-        return medicationAdminRepository.findByAdmissionIdOrderByScheduledTimeDesc(admissionId)
-                .stream().map(this::mapMarToResponse).collect(Collectors.toList());
+    public List<MedicationAdminResponse> getMedications(Long admissionId) {
+        return medicationRepository.findByAdmissionIdOrderByScheduledTimeDesc(admissionId).stream().map(this::toMedicationResponse).collect(Collectors.toList());
     }
 
-    // =========================================================================
-    // INPATIENT CHARGES & FOLIO
-    // =========================================================================
-    @Transactional
-    public ChargeResponse addCharge(Long admissionId, AddChargeRequest req, String currentUsername) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found: " + admissionId));
-
-        int qty = req.quantity() != null && req.quantity() > 0 ? req.quantity() : 1;
-        BigDecimal unitPrice = req.unitPrice() != null ? req.unitPrice() : BigDecimal.ZERO;
-        BigDecimal totalAmount = unitPrice.multiply(BigDecimal.valueOf(qty));
-
-        IpdCharge charge = IpdCharge.builder()
-                .admission(admission)
-                .chargeType(req.chargeType() != null ? req.chargeType() : ChargeType.OTHER)
-                .itemDescription(req.itemDescription().trim())
-                .quantity(qty)
-                .unitPrice(unitPrice)
-                .totalAmount(totalAmount)
-                .chargeDate(LocalDateTime.now())
-                .billedBy(currentUsername)
-                .isPaid(false)
-                .build();
-
-        charge = chargeRepository.save(charge);
-
-        if (req.chargeType() != ChargeType.DEPOSIT) {
-            admission.setTotalCharges(admission.getTotalCharges().add(totalAmount));
-            admissionRepository.save(admission);
-        }
-
-        return mapChargeToResponse(charge);
+    public MedicationAdminResponse scheduleMedication(Long admissionId, MedicationAdminRequest req) {
+        findAdmission(admissionId);
+        IpdMedicationAdmin m = new IpdMedicationAdmin();
+        m.setAdmissionId(admissionId);
+        m.setMedicationName(req.medicationName());
+        m.setDose(req.dose());
+        m.setRoute(req.route() != null ? req.route() : "IV_BOLUS");
+        m.setFrequency(req.frequency() != null ? req.frequency() : "TDS");
+        m.setScheduledTime(req.scheduledTime() != null ? req.scheduledTime() : Instant.now().plus(Duration.ofHours(1)));
+        m.setStatus("SCHEDULED");
+        m.setNotes(req.notes());
+        return toMedicationResponse(medicationRepository.save(m));
     }
 
+    public MedicationAdminResponse administerMedication(Long medId, MedicationAdminRequest req) {
+        IpdMedicationAdmin m = medicationRepository.findById(medId).orElseThrow(() -> ApiException.notFound("Medication record", medId));
+        m.setStatus(req.status() != null ? req.status() : "GIVEN");
+        m.setAdministeredTime(req.administeredTime() != null ? req.administeredTime() : Instant.now());
+        m.setAdministeredBy(req.administeredBy());
+        if (req.notes() != null) m.setNotes(req.notes());
+        return toMedicationResponse(medicationRepository.save(m));
+    }
+
+    // -------------------------------------------------------------- charges
     @Transactional(readOnly = true)
     public List<ChargeResponse> getCharges(Long admissionId) {
-        return chargeRepository.findByAdmissionIdOrderByChargeDateDesc(admissionId)
-                .stream().map(this::mapChargeToResponse).collect(Collectors.toList());
+        return chargeRepository.findByAdmissionIdOrderByChargeDateDesc(admissionId).stream().map(this::toChargeResponse).collect(Collectors.toList());
     }
 
-    // =========================================================================
-    // DISCHARGE & SUMMARY
-    // =========================================================================
-    @Transactional
-    public DischargeSummaryResponse createOrUpdateDischargeSummary(Long admissionId, DischargeSummaryRequest req, String currentUsername) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found: " + admissionId));
+    public ChargeResponse addCharge(Long admissionId, ChargeRequest req) {
+        IpdAdmission a = findAdmission(admissionId);
+        BigDecimal qty = req.quantity() != null ? req.quantity() : BigDecimal.ONE;
+        return toChargeResponse(addChargeInternal(a, req.chargeType(), req.description(), qty, req.unitPrice()));
+    }
 
-        IpdDischargeSummary summary = dischargeSummaryRepository.findByAdmissionId(admissionId)
-                .orElse(IpdDischargeSummary.builder().admission(admission).build());
+    private IpdCharge addChargeInternal(IpdAdmission a, String type, String description, BigDecimal qty, BigDecimal unit) {
+        IpdCharge c = new IpdCharge();
+        c.setAdmissionId(a.getId());
+        c.setChargeType(type);
+        c.setDescription(description);
+        c.setQuantity(qty);
+        c.setUnitPrice(unit);
+        c.setTotalAmount(unit.multiply(qty));
+        c.setChargeDate(Instant.now());
+        c.setIsBilled(false);
+        c = chargeRepository.save(c);
+        a.setRunningChargesTotal(a.getRunningChargesTotal().add(c.getTotalAmount()));
+        admissionRepository.save(a);
+        return c;
+    }
 
-        summary.setDischargeType(req.dischargeType() != null ? req.dischargeType() : DischargeType.ROUTINE);
-        summary.setDischargedAt(req.dischargedAt() != null ? req.dischargedAt() : LocalDateTime.now());
-        summary.setHospitalCourse(req.hospitalCourse());
-        summary.setFinalDiagnosis(req.finalDiagnosis());
-        summary.setSecondaryDiagnosis(req.secondaryDiagnosis());
-        summary.setProceduresPerformed(req.proceduresPerformed());
-        summary.setDischargeCondition(req.dischargeCondition());
-        summary.setDischargeMedications(req.dischargeMedications());
-        summary.setDietaryAdvice(req.dietaryAdvice());
-        summary.setActivityRestrictions(req.activityRestrictions());
-        summary.setFollowUpDate(req.followUpDate());
-        summary.setFollowUpInstructions(req.followUpInstructions());
-        summary.setEmergencyRedFlags(req.emergencyRedFlags());
-        summary.setPreparedBy(currentUsername);
+    // ------------------------------------------------------------ discharge
+    @Transactional(readOnly = true)
+    public DischargeSummaryResponse getDischargeSummary(Long admissionId) {
+        return dischargeRepository.findByAdmissionId(admissionId).map(this::toDischargeResponse).orElse(null);
+    }
 
-        summary = dischargeSummaryRepository.save(summary);
+    public DischargeSummaryResponse saveDischargeSummary(Long admissionId, DischargeSummaryRequest req) {
+        IpdAdmission a = findAdmission(admissionId);
+        IpdDischargeSummary d = dischargeRepository.findByAdmissionId(admissionId).orElseGet(() -> {
+            IpdDischargeSummary n = new IpdDischargeSummary();
+            n.setAdmissionId(admissionId);
+            n.setDischargeNumber(a.getAdmissionNumber().replace("IPD", "DC"));
+            return n;
+        });
+        d.setDischargeType(req.dischargeType());
+        d.setFinalDiagnosis(req.finalDiagnosis());
+        d.setIcd10Code(req.icd10Code());
+        d.setClinicalSummary(req.clinicalSummary());
+        d.setHospitalCourse(req.hospitalCourse());
+        d.setProceduresPerformed(req.proceduresPerformed());
+        d.setConditionAtDischarge(req.conditionAtDischarge());
+        d.setLabInvestigationsSummary(req.labInvestigationsSummary());
+        d.setRadiologySummary(req.radiologySummary());
+        d.setDischargeMedications(req.dischargeMedications());
+        d.setFollowUpInstructions(req.followUpInstructions());
+        d.setWarningSigns(req.warningSigns());
+        d.setVerifiedByDoctor(req.verifiedByDoctor());
+        d.setVerifiedAt(Instant.now());
+        d.setDischargeDate(Instant.now());
+        return toDischargeResponse(dischargeRepository.save(d));
+    }
 
-        // Update admission status
-        if (admission.getStatus() != AdmissionStatus.DISCHARGED) {
-            admission.setStatus(AdmissionStatus.PENDING_DISCHARGE);
-            admissionRepository.save(admission);
+    /** Finalizes the stay: requires a saved summary, frees the bed for cleaning. */
+    public AdmissionResponse finalizeDischarge(Long admissionId) {
+        IpdAdmission a = findAdmission(admissionId);
+        IpdDischargeSummary d = dischargeRepository.findByAdmissionId(admissionId)
+                .orElseThrow(() -> ApiException.badRequest("Save a discharge summary before discharging the patient."));
+        if ("DISCHARGED".equals(a.getStatus())) {
+            return toAdmissionResponse(a);
         }
-
-        return mapDischargeToResponse(summary);
-    }
-
-    @Transactional
-    public AdmissionDetailResponse finalizeDischarge(Long admissionId, String currentUsername) {
-        IpdAdmission admission = admissionRepository.findById(admissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Admission not found: " + admissionId));
-
-        admission.setStatus(AdmissionStatus.DISCHARGED);
-        admission.setDischargedAt(LocalDateTime.now());
-        admissionRepository.save(admission);
-
-        // Free bed and mark for cleaning
-        IpdBed bed = admission.getBed();
+        a.setStatus("DISCHARGED");
+        a.setDischargeDate(Instant.now());
+        a.setDischargeType(d.getDischargeType());
+        admissionRepository.save(a);
+        IpdBed bed = a.getBed();
         if (bed != null) {
-            bed.setStatus(BedStatus.CLEANING);
-            bed.setCurrentAdmission(null);
+            bed.setStatus("CLEANING_MAINTENANCE");
+            bed.setCurrentAdmissionId(null);
             bedRepository.save(bed);
         }
-
-        log.info("Admission {} successfully marked DISCHARGED by {}", admission.getIpdNumber(), currentUsername);
-        return getAdmissionDetail(admissionId);
+        return toAdmissionResponse(a);
     }
 
-    // =========================================================================
-    // MAPPERS
-    // =========================================================================
-    private WardResponse mapWardToResponse(IpdWard w, List<BedResponse> beds) {
-        long occupied = beds.stream().filter(b -> b.status() == BedStatus.OCCUPIED).count();
-        long vacant = beds.stream().filter(b -> b.status() == BedStatus.VACANT).count();
-        long maintenance = beds.stream().filter(b -> b.status() == BedStatus.MAINTENANCE || b.status() == BedStatus.CLEANING).count();
-
-        return new WardResponse(
-                w.getId(),
-                w.getWardCode(),
-                w.getWardName(),
-                w.getWardType(),
-                w.getFloor(),
-                w.getBuilding(),
-                w.getTotalBeds(),
-                occupied,
-                vacant,
-                maintenance,
-                w.getChargePerDay(),
-                w.getNurseInCharge(),
-                w.getDescription(),
-                w.getIsActive(),
-                beds
-        );
+    // -------------------------------------------------------------- helpers
+    private IpdAdmission findAdmission(Long id) {
+        return admissionRepository.findById(id).orElseThrow(() -> ApiException.notFound("IPD admission", id));
     }
 
-    private BedResponse mapBedToResponse(IpdBed b) {
-        String patientName = null;
-        String ipdNumber = null;
-        Long admissionId = null;
-
-        if (b.getCurrentAdmission() != null) {
-            admissionId = b.getCurrentAdmission().getId();
-            ipdNumber = b.getCurrentAdmission().getIpdNumber();
-            if (b.getCurrentAdmission().getPatient() != null) {
-                patientName = b.getCurrentAdmission().getPatient().getFullName();
-            }
-        }
-
-        return new BedResponse(
-                b.getId(),
-                b.getWard().getId(),
-                b.getWard().getWardName(),
-                b.getBedNumber(),
-                b.getBedType(),
-                b.getStatus(),
-                b.getDailyRate(),
-                b.getHasOxygen(),
-                b.getHasVentilator(),
-                b.getHasMonitor(),
-                b.getNotes(),
-                b.getIsActive(),
-                patientName,
-                ipdNumber,
-                admissionId
-        );
+    private WardResponse toWardResponse(IpdWard w) {
+        List<IpdBed> beds = bedRepository.findByWardIdAndIsActiveTrueOrderByBedNumberAsc(w.getId());
+        long vacant = beds.stream().filter(b -> "VACANT".equals(b.getStatus())).count();
+        long occupied = beds.stream().filter(b -> "OCCUPIED".equals(b.getStatus())).count();
+        return new WardResponse(w.getId(), w.getCode(), w.getName(), w.getCategory(), w.getFloorNumber(),
+                w.getInChargeNurse(), w.getContactExt(), beds.size(), w.getIsActive(), vacant, occupied);
     }
 
-    private AdmissionListResponse mapAdmissionToListResponse(IpdAdmission a) {
-        String patientName = a.getPatient() != null ? a.getPatient().getFullName() : "Unknown";
-        String patientCode = a.getPatient() != null ? a.getPatient().getMrn() : "";
-        String gender = a.getPatient() != null && a.getPatient().getGender() != null ? a.getPatient().getGender().name() : "";
-        Integer age = a.getPatient() != null ? a.getPatient().ageYears() : null;
-
-        String wardName = a.getWard() != null ? a.getWard().getWardName() : "";
-        String bedNumber = a.getBed() != null ? a.getBed().getBedNumber() : "";
-        String doctorName = a.getAttendingDoctor() != null ? a.getAttendingDoctor().getFullName() : (a.getAdmittingDoctor() != null ? a.getAdmittingDoctor().getFullName() : "N/A");
-
-        long lengthOfStayDays = 0;
-        if (a.getAdmittedAt() != null) {
-            LocalDateTime end = a.getDischargedAt() != null ? a.getDischargedAt() : LocalDateTime.now();
-            lengthOfStayDays = ChronoUnit.DAYS.between(a.getAdmittedAt(), end);
-            if (lengthOfStayDays == 0) lengthOfStayDays = 1;
-        }
-
-        BigDecimal netBalance = a.getTotalCharges().subtract(a.getTotalPaid());
-
-        return new AdmissionListResponse(
-                a.getId(),
-                a.getIpdNumber(),
-                a.getPatient() != null ? a.getPatient().getId() : null,
-                patientName,
-                patientCode,
-                gender,
-                age,
-                a.getWard() != null ? a.getWard().getId() : null,
-                wardName,
-                a.getBed() != null ? a.getBed().getId() : null,
-                bedNumber,
-                doctorName,
-                a.getAdmittedAt(),
-                a.getDischargedAt(),
-                a.getStatus(),
-                a.getTriageCategory(),
-                a.getAdmissionType(),
-                a.getProvisionalDiagnosis(),
-                a.getTotalCharges(),
-                a.getTotalPaid(),
-                netBalance,
-                lengthOfStayDays
-        );
+    private BedResponse toBedResponse(IpdBed b) {
+        IpdAdmission a = b.getCurrentAdmissionId() != null
+                ? admissionRepository.findById(b.getCurrentAdmissionId()).orElse(null) : null;
+        return new BedResponse(b.getId(), b.getWard().getId(), b.getWard().getName(), b.getBedNumber(),
+                b.getRoomNumber(), b.getBedType(), b.getDailyRate(), b.getStatus(), b.getCurrentAdmissionId(),
+                a != null ? a.getPatientName() : null, a != null ? a.getPatientMrn() : null,
+                a != null ? a.getPatientAgeGender() : null, a != null ? a.getAttendingDoctorName() : null,
+                a != null ? a.getAdmissionDate() : null);
     }
 
-    private AdmissionDetailResponse mapAdmissionToDetailResponse(
-            IpdAdmission a,
-            List<BedTransferResponse> transfers,
-            List<ClinicalNoteResponse> notes,
-            List<VitalSignResponse> vitals,
-            List<MedicationAdminResponse> mars,
-            List<ChargeResponse> charges,
-            DischargeSummaryResponse discharge
-    ) {
-        String patientName = a.getPatient() != null ? a.getPatient().getFullName() : "Unknown";
-        String patientCode = a.getPatient() != null ? a.getPatient().getMrn() : "";
-        String gender = a.getPatient() != null && a.getPatient().getGender() != null ? a.getPatient().getGender().name() : "";
-        Integer age = a.getPatient() != null ? a.getPatient().ageYears() : null;
-        String phone = a.getPatient() != null ? a.getPatient().getPhone() : "";
-        String bloodGroup = a.getPatient() != null && a.getPatient().getBloodGroup() != null ? a.getPatient().getBloodGroup().name() : "";
-
-        String wardName = a.getWard() != null ? a.getWard().getWardName() : "";
-        String bedNumber = a.getBed() != null ? a.getBed().getBedNumber() : "";
-        String admittingDoc = a.getAdmittingDoctor() != null ? a.getAdmittingDoctor().getFullName() : null;
-        String attendingDoc = a.getAttendingDoctor() != null ? a.getAttendingDoctor().getFullName() : null;
-
-        long lengthOfStayDays = 0;
-        if (a.getAdmittedAt() != null) {
-            LocalDateTime end = a.getDischargedAt() != null ? a.getDischargedAt() : LocalDateTime.now();
-            lengthOfStayDays = ChronoUnit.DAYS.between(a.getAdmittedAt(), end);
-            if (lengthOfStayDays == 0) lengthOfStayDays = 1;
-        }
-
-        BigDecimal netBalance = a.getTotalCharges().subtract(a.getTotalPaid());
-
-        return new AdmissionDetailResponse(
-                a.getId(),
-                a.getIpdNumber(),
-                a.getPatient() != null ? a.getPatient().getId() : null,
-                patientName,
-                patientCode,
-                gender,
-                age,
-                phone,
-                bloodGroup,
-                a.getWard() != null ? a.getWard().getId() : null,
-                wardName,
-                a.getBed() != null ? a.getBed().getId() : null,
-                bedNumber,
-                admittingDoc,
-                attendingDoc,
-                a.getAdmittedAt(),
-                a.getDischargedAt(),
-                a.getStatus(),
-                a.getTriageCategory(),
-                a.getAdmissionType(),
-                a.getProvisionalDiagnosis(),
-                a.getChiefComplaints(),
-                a.getEmergencyContactName(),
-                a.getEmergencyContactPhone(),
-                a.getEmergencyContactRelation(),
-                a.getAdvanceDeposit(),
-                a.getTotalCharges(),
-                a.getTotalPaid(),
-                netBalance,
-                a.getInsuranceProvider(),
-                a.getInsurancePolicyNumber(),
-                a.getAdmissionNotes(),
-                lengthOfStayDays,
-                transfers,
-                notes,
-                vitals,
-                mars,
-                charges,
-                discharge
-        );
+    private AdmissionResponse toAdmissionResponse(IpdAdmission a) {
+        Instant end = a.getDischargeDate() != null ? a.getDischargeDate() : Instant.now();
+        long los = Math.max(1, Duration.between(a.getAdmissionDate(), end).toDays() + 1);
+        return new AdmissionResponse(a.getId(), a.getAdmissionNumber(), a.getPatientId(), a.getPatientName(),
+                a.getPatientMrn(), a.getPatientPhone(), a.getPatientAgeGender(), a.getEmergencyContactName(),
+                a.getEmergencyContactPhone(), a.getRelationship(), a.getAttendingDoctorId(), a.getAttendingDoctorName(),
+                a.getDepartmentId(), a.getDepartmentName(), a.getAdmittingDiagnosis(), a.getInitialVitals(),
+                a.getTriageLevel(), a.getWard().getId(), a.getWard().getName(), a.getBed().getId(),
+                a.getBed().getBedNumber(), a.getBed().getRoomNumber(), a.getAdmissionDate(), a.getDischargeDate(),
+                a.getInitialDepositAmount(), a.getRunningChargesTotal(), a.getStatus(), a.getDischargeType(),
+                a.getNotes(), los);
     }
 
-    private BedTransferResponse mapTransferToResponse(IpdBedTransfer t) {
-        return new BedTransferResponse(
-                t.getId(),
-                t.getFromWard() != null ? t.getFromWard().getWardName() : "",
-                t.getFromBed() != null ? t.getFromBed().getBedNumber() : "",
-                t.getToWard() != null ? t.getToWard().getWardName() : "",
-                t.getToBed() != null ? t.getToBed().getBedNumber() : "",
-                t.getTransferredAt(),
-                t.getTransferReason(),
-                t.getAuthorizedBy()
-        );
+    private ClinicalNoteResponse toNoteResponse(IpdClinicalNote n) {
+        return new ClinicalNoteResponse(n.getId(), n.getAdmissionId(), n.getNoteType(), n.getDoctorName(),
+                n.getSubjective(), n.getObjective(), n.getAssessment(), n.getPlan(), n.getIsConfidential(), n.getRecordedAt());
     }
 
-    private ClinicalNoteResponse mapNoteToResponse(IpdClinicalNote n) {
-        return new ClinicalNoteResponse(
-                n.getId(),
-                n.getNoteType(),
-                n.getRecordedAt(),
-                n.getAuthorName(),
-                n.getAuthorRole(),
-                n.getSubjective(),
-                n.getObjective(),
-                n.getAssessment(),
-                n.getPlan(),
-                n.getGeneralNote(),
-                n.getIsCritical()
-        );
+    private VitalSignResponse toVitalResponse(IpdVitalSign v) {
+        return new VitalSignResponse(v.getId(), v.getAdmissionId(), v.getTemperatureC(), v.getPulseBpm(),
+                v.getBpSystolic(), v.getBpDiastolic(), v.getSpo2Percent(), v.getRespiratoryRate(),
+                v.getBloodGlucoseMgdl(), v.getPainScore(), v.getGcsScore(), v.getIvIntakeMl(), v.getOralIntakeMl(),
+                v.getUrineOutputMl(), v.getDrainOutputMl(), v.getIsAbnormal(), v.getRecordedBy(), v.getRecordedAt());
     }
 
-    private VitalSignResponse mapVitalToResponse(IpdVitalSign v) {
-        return new VitalSignResponse(
-                v.getId(),
-                v.getRecordedAt(),
-                v.getRecordedBy(),
-                v.getTemperatureCelsius(),
-                v.getHeartRate(),
-                v.getRespiratoryRate(),
-                v.getBloodPressureSystolic(),
-                v.getBloodPressureDiastolic(),
-                v.getOxygenSaturation(),
-                v.getBloodGlucoseMgDl(),
-                v.getConsciousnessGcs(),
-                v.getPainScore(),
-                v.getIntakeFluidMl(),
-                v.getOutputUrineMl(),
-                v.getDrainOutputMl(),
-                v.getNotes(),
-                v.getIsAbnormal()
-        );
+    private MedicationAdminResponse toMedicationResponse(IpdMedicationAdmin m) {
+        return new MedicationAdminResponse(m.getId(), m.getAdmissionId(), m.getMedicationName(), m.getDose(),
+                m.getRoute(), m.getFrequency(), m.getScheduledTime(), m.getAdministeredTime(), m.getStatus(),
+                m.getAdministeredBy(), m.getNotes());
     }
 
-    private MedicationAdminResponse mapMarToResponse(IpdMedicationAdmin m) {
-        return new MedicationAdminResponse(
-                m.getId(),
-                m.getMedicationName(),
-                m.getDosage(),
-                m.getRoute(),
-                m.getFrequency(),
-                m.getScheduledTime(),
-                m.getAdministeredTime(),
-                m.getStatus(),
-                m.getAdministeredBy(),
-                m.getPrescribedBy(),
-                m.getNotes(),
-                m.getInstructions()
-        );
+    private ChargeResponse toChargeResponse(IpdCharge c) {
+        return new ChargeResponse(c.getId(), c.getAdmissionId(), c.getChargeType(), c.getDescription(),
+                c.getQuantity(), c.getUnitPrice(), c.getTotalAmount(), c.getChargeDate(), c.getIsBilled());
     }
 
-    private ChargeResponse mapChargeToResponse(IpdCharge c) {
-        return new ChargeResponse(
-                c.getId(),
-                c.getChargeType(),
-                c.getItemDescription(),
-                c.getQuantity(),
-                c.getUnitPrice(),
-                c.getTotalAmount(),
-                c.getChargeDate(),
-                c.getBilledBy(),
-                c.getIsPaid()
-        );
-    }
-
-    private DischargeSummaryResponse mapDischargeToResponse(IpdDischargeSummary d) {
-        return new DischargeSummaryResponse(
-                d.getId(),
-                d.getAdmission().getId(),
-                d.getDischargeType(),
-                d.getDischargedAt(),
-                d.getHospitalCourse(),
-                d.getFinalDiagnosis(),
-                d.getSecondaryDiagnosis(),
-                d.getProceduresPerformed(),
-                d.getDischargeCondition(),
-                d.getDischargeMedications(),
-                d.getDietaryAdvice(),
-                d.getActivityRestrictions(),
-                d.getFollowUpDate(),
-                d.getFollowUpInstructions(),
-                d.getEmergencyRedFlags(),
-                d.getPreparedBy()
-        );
+    private DischargeSummaryResponse toDischargeResponse(IpdDischargeSummary d) {
+        return new DischargeSummaryResponse(d.getId(), d.getAdmissionId(), d.getDischargeNumber(), d.getDischargeDate(),
+                d.getDischargeType(), d.getFinalDiagnosis(), d.getIcd10Code(), d.getClinicalSummary(),
+                d.getHospitalCourse(), d.getProceduresPerformed(), d.getConditionAtDischarge(),
+                d.getLabInvestigationsSummary(), d.getRadiologySummary(), d.getDischargeMedications(),
+                d.getFollowUpInstructions(), d.getWarningSigns(), d.getVerifiedByDoctor(), d.getVerifiedAt());
     }
 }
