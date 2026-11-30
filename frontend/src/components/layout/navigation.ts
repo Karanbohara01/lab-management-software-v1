@@ -98,6 +98,16 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    heading: 'Radiology & Imaging',
+    items: [
+      { label: 'Worklist Queue', to: '/app/radiology', icon: FcTodoList, anyPermission: [] },
+      { label: 'PACS & DICOM Studies', to: '/app/radiology/studies', icon: FcEditImage, anyPermission: [] },
+      { label: 'Reporting Workstation', to: '/app/radiology/reporting', icon: FcDocument, anyPermission: [] },
+      { label: 'Clinical Templates', to: '/app/radiology/templates', icon: FcTemplate, anyPermission: [] },
+      { label: 'Formulary & Machines', to: '/app/radiology/catalog', icon: FcInspection, anyPermission: [] },
+    ],
+  },
+  {
     heading: 'Pharmacy',
     items: [
       { label: 'Counter POS', to: '/app/pharmacy/pos', icon: FcShop, anyPermission: [] },

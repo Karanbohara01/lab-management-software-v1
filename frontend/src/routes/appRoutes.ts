@@ -47,6 +47,12 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/results/:id': { title: 'Result', parent: '/app/results' },
   '/app/reports': { title: 'Reports' },
   '/app/reports/:id': { title: 'Report', parent: '/app/reports' },
+
+  '/app/radiology': { title: 'Radiology & Medical Imaging' },
+  '/app/radiology/studies': { title: 'PACS & DICOM Studies', parent: '/app/radiology' },
+  '/app/radiology/reporting': { title: 'Radiology Reporting Workstation', parent: '/app/radiology' },
+  '/app/radiology/templates': { title: 'Clinical Reporting Templates', parent: '/app/radiology' },
+  '/app/radiology/catalog': { title: 'Procedures & Modalities', parent: '/app/radiology' },
   '/app/qc': { title: 'Quality control' },
 
   '/app/invoices': { title: 'Invoices' },

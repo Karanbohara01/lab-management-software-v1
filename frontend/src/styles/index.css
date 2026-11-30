@@ -241,7 +241,9 @@
   #pharmacy-grn-print,
   #pharmacy-debit-note-print,
   #pharmacy-dda-register-print,
-  #pharmacy-dda-slip-print {
+  #pharmacy-dda-slip-print,
+  #radiology-report-print,
+  #radiology-film-label-print {
     display: block !important;
     position: absolute;
     top: 0;
@@ -271,7 +273,11 @@
   #pharmacy-dda-register-print,
   #pharmacy-dda-register-print *,
   #pharmacy-dda-slip-print,
-  #pharmacy-dda-slip-print * {
+  #pharmacy-dda-slip-print *,
+  #radiology-report-print,
+  #radiology-report-print *,
+  #radiology-film-label-print,
+  #radiology-film-label-print * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

@@ -98,6 +98,12 @@ export const router = createBrowserRouter([
       route('reports', lazyPage(() => import('@/features/reports/ReportsPage'), 'ReportsPage'), [P.REPORT_READ]),
       route('reports/:id', lazyPage(() => import('@/features/reports/ReportViewPage'), 'ReportViewPage'), [P.REPORT_READ]),
 
+      route('radiology', lazyPage(() => import('@/features/radiology/RadiologyQueuePage'), 'RadiologyQueuePage')),
+      route('radiology/studies', lazyPage(() => import('@/features/radiology/RadiologyStudiesPage'), 'RadiologyStudiesPage')),
+      route('radiology/reporting', lazyPage(() => import('@/features/radiology/RadiologyReportingPage'), 'RadiologyReportingPage')),
+      route('radiology/templates', lazyPage(() => import('@/features/radiology/RadiologyTemplatesPage'), 'RadiologyTemplatesPage')),
+      route('radiology/catalog', lazyPage(() => import('@/features/radiology/RadiologyCatalogPage'), 'RadiologyCatalogPage')),
+
       route('invoices', lazyPage(() => import('@/features/billing/InvoicesPage'), 'InvoicesPage'), [P.INVOICE_READ]),
       route('invoices/:id', lazyPage(() => import('@/features/billing/InvoiceDetailPage'), 'InvoiceDetailPage'), [P.INVOICE_READ]),
       route('refunds', lazyPage(() => import('@/features/billing/RefundsPage'), 'RefundsPage'), [P.PAYMENT_READ]),
