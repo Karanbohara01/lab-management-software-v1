@@ -230,7 +230,11 @@
   #pharmacy-dda-register-print,
   #pharmacy-dda-register-print *,
   #pharmacy-dda-slip-print,
-  #pharmacy-dda-slip-print * {
+  #pharmacy-dda-slip-print *,
+  #ipd-wristband-print,
+  #ipd-wristband-print *,
+  #ipd-discharge-summary-print,
+  #ipd-discharge-summary-print * {
     visibility: visible !important;
   }
   #report-print,
@@ -243,7 +247,9 @@
   #pharmacy-dda-register-print,
   #pharmacy-dda-slip-print,
   #radiology-report-print,
-  #radiology-film-label-print {
+  #radiology-film-label-print,
+  #ipd-wristband-print,
+  #ipd-discharge-summary-print {
     display: block !important;
     position: absolute;
     top: 0;
@@ -277,7 +283,11 @@
   #radiology-report-print,
   #radiology-report-print *,
   #radiology-film-label-print,
-  #radiology-film-label-print * {
+  #radiology-film-label-print *,
+  #ipd-wristband-print,
+  #ipd-wristband-print *,
+  #ipd-discharge-summary-print,
+  #ipd-discharge-summary-print * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

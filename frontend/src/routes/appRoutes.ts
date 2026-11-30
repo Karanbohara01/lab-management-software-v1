@@ -53,6 +53,12 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/radiology/reporting': { title: 'Radiology Reporting Workstation', parent: '/app/radiology' },
   '/app/radiology/templates': { title: 'Clinical Reporting Templates', parent: '/app/radiology' },
   '/app/radiology/catalog': { title: 'Procedures & Modalities', parent: '/app/radiology' },
+
+  '/app/ipd': { title: 'Inpatient Department (IPD)' },
+  '/app/ipd/admissions': { title: 'Admitted Inpatients Roster', parent: '/app/ipd' },
+  '/app/ipd/patient/:admissionId': { title: 'Inpatient Clinical Workstation', parent: '/app/ipd' },
+  '/app/ipd/discharge': { title: 'Discharge Clearances & Summaries', parent: '/app/ipd' },
+  '/app/ipd/wards': { title: 'Hospital Wards & Bed Tariffs', parent: '/app/ipd' },
   '/app/qc': { title: 'Quality control' },
 
   '/app/invoices': { title: 'Invoices' },
