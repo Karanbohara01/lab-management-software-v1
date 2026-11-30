@@ -16,12 +16,12 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-neutral-200 my-8">
+      <div className="bg-surface text-foreground rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-border my-8">
         {/* Modal Action Bar */}
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-200" data-print-hide>
+        <div className="flex items-center justify-between pb-4 border-b border-border" data-print-hide>
           <div>
-            <h3 className="text-base font-bold text-neutral-900">Official Inpatient Discharge Card</h3>
-            <p className="text-xs text-neutral-500">A4 Hospital Letterhead Clinical Summary & Prescription</p>
+            <h3 className="text-base font-bold text-foreground">Official Inpatient Discharge Card</h3>
+            <p className="text-xs text-muted-foreground">A4 Hospital Letterhead Clinical Summary & Prescription</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -32,7 +32,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
             </button>
             <button
               onClick={onClose}
-              className="px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-medium rounded-lg cursor-pointer"
+              className="px-3 py-2 bg-surface-muted hover:bg-surface-muted/80 text-foreground text-xs font-medium rounded-lg cursor-pointer"
             >
               Close
             </button>

@@ -18,6 +18,7 @@ import { patientsApi } from '@/features/patients/api';
 import { doctorsApi } from '@/features/doctors/api';
 import { IpdHeader } from './IpdHeader';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
+import { IPD_INPUT_CLASS, IPD_SELECT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
 import type {
   IpdWard,
   IpdBed,
@@ -290,69 +291,69 @@ export function IpdBedCensusPage() {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50/50 flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
       <IpdHeader stats={stats} onAdmitClick={() => handleOpenAdmitModal()} />
 
       <main className="flex-1 p-4 lg:p-6 space-y-6">
         {/* KPI Cards Row */}
         {stats && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-white p-4 rounded-xl border border-neutral-200 shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 block">
+            <div className="bg-surface p-4 rounded-xl border border-border shadow-xs">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
                 Total Capacity
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-neutral-900">{stats.totalBeds}</span>
-                <span className="text-xs text-neutral-500 font-medium">Beds</span>
+                <span className="text-2xl font-black text-foreground">{stats.totalBeds}</span>
+                <span className="text-xs text-muted-foreground font-medium">Beds</span>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-rose-200 bg-rose-50/30 shadow-xs">
+            <div className="bg-surface p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/30 shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700 block">
                 Occupied Beds
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-rose-900">{stats.occupiedBeds}</span>
+                <span className="text-2xl font-black text-rose-700 dark:text-rose-300">{stats.occupiedBeds}</span>
                 <span className="text-xs font-bold text-rose-700">({stats.occupancyRate}%)</span>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-emerald-200 bg-emerald-50/30 shadow-xs">
+            <div className="bg-surface p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/30 shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block">
                 Vacant Available
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-emerald-900">{stats.vacantBeds}</span>
+                <span className="text-2xl font-black text-emerald-700 dark:text-emerald-300">{stats.vacantBeds}</span>
                 <span className="text-xs text-emerald-700 font-semibold">Ready</span>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/30 shadow-xs">
+            <div className="bg-surface p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/30 shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 block">
                 Cleaning / Maint.
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-amber-900">{stats.cleaningBeds}</span>
+                <span className="text-2xl font-black text-amber-700 dark:text-amber-300">{stats.cleaningBeds}</span>
                 <span className="text-xs text-amber-700 font-semibold">Beds</span>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-teal-200 bg-teal-50/30 shadow-xs">
+            <div className="bg-surface p-4 rounded-xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/30 shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700 block">
                 Active Admissions
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-teal-900">{stats.activeAdmissionsCount}</span>
+                <span className="text-2xl font-black text-teal-700 dark:text-teal-300">{stats.activeAdmissionsCount}</span>
                 <span className="text-xs text-teal-700 font-semibold">Patients</span>
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-xl border border-purple-200 bg-purple-50/30 shadow-xs">
+            <div className="bg-surface p-4 rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/40 dark:bg-purple-950/30 shadow-xs">
               <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 block">
                 Critical / ICU
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-purple-900">{stats.criticalIcuBeds}</span>
+                <span className="text-2xl font-black text-purple-700 dark:text-purple-300">{stats.criticalIcuBeds}</span>
                 <span className="text-xs text-purple-700 font-semibold">Occupied</span>
               </div>
             </div>
@@ -360,25 +361,25 @@ export function IpdBedCensusPage() {
         )}
 
         {/* Filters & Search Toolbar */}
-        <div className="bg-white p-4 rounded-xl border border-neutral-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-surface p-4 rounded-xl border border-border shadow-xs flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap flex-1">
             <div className="relative min-w-[240px] flex-1 max-w-sm">
-              <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-xs" />
+              <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-xs" />
               <input
                 type="text"
                 placeholder={t('Search bed #, patient name, MRN...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
+                className="w-full h-9 pl-9 pr-3 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
               />
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-neutral-500">{t('Ward')}:</span>
+              <span className="text-xs font-semibold text-muted-foreground">{t('Ward')}:</span>
               <select
                 value={selectedWardFilter}
                 onChange={(e) => setSelectedWardFilter(e.target.value)}
-                className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-300 bg-white focus:outline-none focus:border-teal-500"
+                className="h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-teal-500"
               >
                 <option value="ALL">{t('All Wards')}</option>
                 {wards.map((w) => (
@@ -390,11 +391,11 @@ export function IpdBedCensusPage() {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-neutral-500">{t('Status')}:</span>
+              <span className="text-xs font-semibold text-muted-foreground">{t('Status')}:</span>
               <select
                 value={selectedStatusFilter}
                 onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-300 bg-white focus:outline-none focus:border-teal-500"
+                className="h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-teal-500"
               >
                 <option value="ALL">{t('All Statuses')}</option>
                 <option value="VACANT">{t('Vacant Available')}</option>
@@ -405,7 +406,7 @@ export function IpdBedCensusPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-xs font-medium text-neutral-600 flex-wrap">
+          <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground flex-wrap">
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-emerald-500 shadow-xs" />
               {t('Vacant')}
@@ -427,13 +428,13 @@ export function IpdBedCensusPage() {
 
         {/* Wards Matrix Grid */}
         {loading ? (
-          <div className="p-12 text-center text-neutral-500 text-sm">
+          <div className="p-12 text-center text-muted-foreground text-sm">
             <div className="w-8 h-8 border-3 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
             {t('Loading ward census matrix...')}
           </div>
         ) : filteredWards.length === 0 ? (
-          <div className="p-12 bg-white rounded-xl border border-neutral-200 text-center text-neutral-500">
-            <FaBedPulse className="text-4xl text-neutral-300 mx-auto mb-2" />
+          <div className="p-12 bg-surface rounded-xl border border-border text-center text-muted-foreground">
+            <FaBedPulse className="text-4xl text-border mx-auto mb-2" />
             <p className="text-sm font-semibold">{t('No beds found matching your filters.')}</p>
           </div>
         ) : (
@@ -444,25 +445,25 @@ export function IpdBedCensusPage() {
               return (
                 <div
                   key={ward.id}
-                  className="bg-white rounded-2xl border border-neutral-200 shadow-xs overflow-hidden"
+                  className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden"
                 >
                   {/* Ward Header */}
-                  <div className="px-5 py-3.5 bg-neutral-50/80 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="px-5 py-3.5 bg-surface-muted/80 border-b border-border flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <span className="px-2.5 py-1 rounded-lg text-xs font-black tracking-wider bg-teal-100 text-teal-800 border border-teal-200 uppercase">
+                      <span className="px-2.5 py-1 rounded-lg text-xs font-black tracking-wider bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-200 uppercase">
                         {ward.code}
                       </span>
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-bold text-neutral-900">{ward.name}</h3>
-                          <span className="text-[11px] text-neutral-500 font-medium">
+                          <h3 className="text-sm font-bold text-foreground">{ward.name}</h3>
+                          <span className="text-[11px] text-muted-foreground font-medium">
                             • {ward.category.replace(/_/g, ' ')}
                             {ward.floorNumber ? ` • ${ward.floorNumber}` : ''}
                           </span>
                         </div>
                         {ward.inChargeNurse && (
-                          <p className="text-[11px] text-neutral-500">
-                            {t('Nurse-in-Charge')}: <strong className="text-neutral-700">{ward.inChargeNurse}</strong>
+                          <p className="text-[11px] text-muted-foreground">
+                            {t('Nurse-in-Charge')}: <strong className="text-foreground/90">{ward.inChargeNurse}</strong>
                             {ward.contactExt ? ` (Ext ${ward.contactExt})` : ''}
                           </p>
                         )}
@@ -472,10 +473,10 @@ export function IpdBedCensusPage() {
                     {/* Ward Occupancy Progress */}
                     <div className="flex items-center gap-4">
                       <div className="text-right">
-                        <span className="text-xs font-bold text-neutral-900">
+                        <span className="text-xs font-bold text-foreground">
                           {ward.occupiedBedsCount} / {ward.totalBeds} {t('Beds Occupied')}
                         </span>
-                        <div className="w-32 h-2 bg-neutral-200 rounded-full overflow-hidden mt-1">
+                        <div className="w-32 h-2 bg-surface-muted rounded-full overflow-hidden mt-1">
                           <div
                             className={`h-full rounded-full transition-all ${
                               occRate > 85 ? 'bg-rose-500' : occRate > 50 ? 'bg-amber-500' : 'bg-emerald-500'
@@ -484,7 +485,7 @@ export function IpdBedCensusPage() {
                           />
                         </div>
                       </div>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-neutral-200/60 text-neutral-700">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-surface-muted text-foreground/90">
                         {occRate}%
                       </span>
                     </div>
@@ -502,19 +503,19 @@ export function IpdBedCensusPage() {
                           key={bed.id}
                           className={`rounded-xl border p-4 flex flex-col justify-between transition-all shadow-xs ${
                             isOccupied
-                              ? 'bg-rose-50/40 border-rose-300'
+                              ? 'bg-rose-50/40 dark:bg-rose-950/25 border-rose-300 dark:border-rose-800/70'
                               : isVacant
-                              ? 'bg-emerald-50/40 border-emerald-300'
+                              ? 'bg-emerald-50/40 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800/70'
                               : isReserved
-                              ? 'bg-sky-50/40 border-sky-300'
-                              : 'bg-amber-50/40 border-amber-300'
+                              ? 'bg-sky-50/40 dark:bg-sky-950/25 border-sky-300 dark:border-sky-800/70'
+                              : 'bg-amber-50/40 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800/70'
                           }`}
                         >
                           <div>
-                            <div className="flex items-start justify-between gap-1 mb-2">
-                              <div className="flex items-center gap-1.5">
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
                                 <FaBed
-                                  className={`text-sm ${
+                                  className={`text-sm shrink-0 ${
                                     isOccupied
                                       ? 'text-rose-600'
                                       : isVacant
@@ -524,56 +525,59 @@ export function IpdBedCensusPage() {
                                       : 'text-amber-600'
                                   }`}
                                 />
-                                <span className="font-extrabold text-sm text-neutral-900">
+                                <span
+                                  title={bed.bedNumber}
+                                  className="font-extrabold text-sm text-foreground truncate"
+                                >
                                   {bed.bedNumber}
                                 </span>
                               </div>
                               <span
-                                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full shrink-0 ${
                                   isOccupied
-                                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200'
                                     : isVacant
-                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200'
                                     : isReserved
-                                    ? 'bg-sky-100 text-sky-800 border border-sky-200'
-                                    : 'bg-amber-100 text-amber-800 border border-amber-200'
+                                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200'
+                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200'
                                 }`}
                               >
-                                {bed.status.replace(/_/g, ' ')}
+                                {bed.status === 'CLEANING_MAINTENANCE' ? 'CLEANING' : bed.status}
                               </span>
                             </div>
 
                             <div className="flex items-center gap-1.5 flex-wrap mb-3 text-[10px]">
-                              <span className="px-1.5 py-0.5 rounded bg-white/80 border border-neutral-200 font-semibold text-neutral-600">
+                              <span className="px-1.5 py-0.5 rounded bg-surface/80 border border-border font-semibold text-muted-foreground">
                                 {bed.bedType.replace(/_/g, ' ')}
                               </span>
                               {bed.roomNumber && (
-                                <span className="px-1.5 py-0.5 rounded bg-white/80 border border-neutral-200 font-semibold text-neutral-600">
+                                <span className="px-1.5 py-0.5 rounded bg-surface/80 border border-border font-semibold text-muted-foreground">
                                   Rm {bed.roomNumber}
                                 </span>
                               )}
-                              <span className="px-1.5 py-0.5 rounded bg-neutral-100 font-mono font-bold text-neutral-700">
+                              <span className="px-1.5 py-0.5 rounded bg-surface-muted font-mono font-bold text-foreground/90">
                                 NPR {bed.dailyRate}/d
                               </span>
                             </div>
 
                             {isOccupied && bed.patientName ? (
-                              <div className="p-2.5 rounded-lg bg-white/90 border border-rose-200/80 mb-3 space-y-0.5">
-                                <p className="text-xs font-bold text-neutral-950 uppercase truncate">
+                              <div className="p-2.5 rounded-lg bg-surface/95 border border-rose-200/80 mb-3 space-y-0.5">
+                                <p className="text-xs font-bold text-foreground uppercase truncate">
                                   {bed.patientName}
                                 </p>
-                                <p className="text-[10px] text-neutral-600 font-mono">
+                                <p className="text-[10px] text-muted-foreground font-mono">
                                   {bed.patientMrn || `ADM-${bed.currentAdmissionId}`}
                                   {bed.patientAgeGender ? ` • ${bed.patientAgeGender}` : ''}
                                 </p>
                                 {bed.admittingDoctorName && (
-                                  <p className="text-[10px] text-neutral-500 truncate">
+                                  <p className="text-[10px] text-muted-foreground truncate">
                                     {bed.admittingDoctorName}
                                   </p>
                                 )}
                               </div>
                             ) : (
-                              <div className="p-2.5 rounded-lg bg-white/50 border border-dashed border-neutral-300 text-center mb-3 text-[11px] text-neutral-500">
+                              <div className="p-2.5 rounded-lg bg-surface/50 border border-dashed border-input text-center mb-3 text-[11px] text-muted-foreground">
                                 {isVacant
                                   ? t('Available for Admission')
                                   : isReserved
@@ -583,7 +587,7 @@ export function IpdBedCensusPage() {
                             )}
                           </div>
 
-                          <div className="pt-2 border-t border-neutral-200/60 flex items-center gap-1.5 flex-wrap">
+                          <div className="pt-2 border-t border-border flex items-center gap-1.5 flex-wrap">
                             {isOccupied && bed.currentAdmissionId ? (
                               <>
                                 <button
@@ -595,14 +599,14 @@ export function IpdBedCensusPage() {
                                 <button
                                   onClick={() => handleOpenTransferModal(bed)}
                                   title={t('Transfer Bed')}
-                                  className="p-1.5 rounded-lg bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-200 text-xs cursor-pointer"
+                                  className="p-1.5 rounded-lg bg-surface hover:bg-surface-muted text-foreground/90 border border-border text-xs cursor-pointer"
                                 >
                                   <FaArrowRightArrowLeft />
                                 </button>
                                 <button
                                   onClick={() => handleOpenWristband(bed)}
                                   title={t('Print Wristband')}
-                                  className="p-1.5 rounded-lg bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-200 text-xs cursor-pointer"
+                                  className="p-1.5 rounded-lg bg-surface hover:bg-surface-muted text-foreground/90 border border-border text-xs cursor-pointer"
                                 >
                                   <FaPrint />
                                 </button>
@@ -618,7 +622,7 @@ export function IpdBedCensusPage() {
                                 <button
                                   onClick={() => handleBedStatusChange(bed.id, 'CLEANING_MAINTENANCE')}
                                   title={t('Mark Cleaning / Maintenance')}
-                                  className="p-1.5 rounded-lg bg-white hover:bg-neutral-100 text-neutral-600 border border-neutral-200 text-xs cursor-pointer"
+                                  className="p-1.5 rounded-lg bg-surface hover:bg-surface-muted text-muted-foreground border border-border text-xs cursor-pointer"
                                 >
                                   <FaWrench />
                                 </button>
@@ -646,20 +650,20 @@ export function IpdBedCensusPage() {
       {/* ADMIT INPATIENT MODAL */}
       {isAdmitModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-neutral-200 my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-neutral-200">
+          <div className="bg-surface rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-border my-8">
+            <div className="flex items-center justify-between pb-4 border-b border-border">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-lg">
                   <FaHospitalUser />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-neutral-900">{t('Admit Inpatient')}</h3>
-                  <p className="text-xs text-neutral-500">{t('Allocate bed, assign doctor and triage level')}</p>
+                  <h3 className="text-base font-bold text-foreground">{t('Admit Inpatient')}</h3>
+                  <p className="text-xs text-muted-foreground">{t('Allocate bed, assign doctor and triage level')}</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsAdmitModalOpen(false)}
-                className="text-neutral-400 hover:text-neutral-600 text-sm cursor-pointer p-1"
+                className="text-muted hover:text-muted-foreground text-sm cursor-pointer p-1"
               >
                 <FaXmark />
               </button>
@@ -668,11 +672,11 @@ export function IpdBedCensusPage() {
             <form onSubmit={handleSubmitAdmit} className="space-y-4 pt-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Select Registered Patient')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Select Registered Patient')}</label>
                   <select
                     value={admitForm.patientId || ''}
                     onChange={(e) => handleSelectPatient(e.target.value)}
-                    className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
+                    className={IPD_SELECT_CLASS}
                   >
                     <option value="">{t('-- Choose Patient (or type below) --')}</option>
                     {patientsList.map((p) => (
@@ -684,11 +688,11 @@ export function IpdBedCensusPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Allocate Bed')} *</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Allocate Bed')} *</label>
                   <select
                     value={admitForm.bedId || ''}
                     onChange={(e) => handleSelectBedForAdmit(e.target.value)}
-                    className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
+                    className={IPD_SELECT_CLASS}
                     required
                   >
                     <option value="">{t('-- Select Vacant Bed --')}</option>
@@ -703,43 +707,45 @@ export function IpdBedCensusPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Patient Name')} *</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Patient Name')} *</label>
                   <input
                     type="text"
                     required
+                    placeholder="Full patient name"
                     value={admitForm.patientName}
                     onChange={(e) => setAdmitForm({ ...admitForm, patientName: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('MRN')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('MRN')}</label>
                   <input
                     type="text"
+                    placeholder="e.g. MRN-1001"
                     value={admitForm.patientMrn || ''}
                     onChange={(e) => setAdmitForm({ ...admitForm, patientMrn: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Age / Gender')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Age / Gender')}</label>
                   <input
                     type="text"
                     placeholder="e.g. 42Y / MALE"
                     value={admitForm.patientAgeGender || ''}
                     onChange={(e) => setAdmitForm({ ...admitForm, patientAgeGender: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Triage Level')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Triage Level')}</label>
                   <select
                     value={admitForm.triageLevel || 'ROUTINE'}
                     onChange={(e) => setAdmitForm({ ...admitForm, triageLevel: e.target.value as TriageLevel })}
-                    className="w-full p-2 rounded-lg border border-neutral-300 font-semibold"
+                    className={`${IPD_SELECT_CLASS} font-semibold`}
                   >
                     <option value="CRITICAL">{t('CRITICAL - Immediate')}</option>
                     <option value="URGENT">{t('URGENT - Priority')}</option>
@@ -748,11 +754,11 @@ export function IpdBedCensusPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Attending Doctor')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Attending Doctor')}</label>
                   <select
                     value={admitForm.attendingDoctorId || ''}
                     onChange={(e) => handleSelectDoctor(e.target.value)}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className={IPD_SELECT_CLASS}
                   >
                     <option value="">{t('-- Select Doctor --')}</option>
                     {doctorsList.map((d) => (
@@ -764,80 +770,80 @@ export function IpdBedCensusPage() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Doctor Name')} *</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Doctor Name')} *</label>
                   <input
                     type="text"
                     required
                     placeholder="Dr. Full Name"
                     value={admitForm.attendingDoctorName}
                     onChange={(e) => setAdmitForm({ ...admitForm, attendingDoctorName: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Admitting Diagnosis')} *</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Admitting Diagnosis')} *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Acute Appendicitis / COPD Exacerbation"
                     value={admitForm.admittingDiagnosis}
                     onChange={(e) => setAdmitForm({ ...admitForm, admittingDiagnosis: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Initial Vitals')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Initial Vitals')}</label>
                   <input
                     type="text"
                     placeholder="e.g. BP 120/80, HR 82, SpO2 98%, T 37.2C"
                     value={admitForm.initialVitals || ''}
                     onChange={(e) => setAdmitForm({ ...admitForm, initialVitals: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300 focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
               </div>
 
-              <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 bg-surface-muted rounded-xl border border-border grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Emergency Contact Name')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Emergency Contact Name')}</label>
                   <input
                     type="text"
                     placeholder="Next of Kin"
                     value={admitForm.emergencyContactName || ''}
                     onChange={(e) => setAdmitForm({ ...admitForm, emergencyContactName: e.target.value })}
-                    className="w-full p-1.5 rounded-lg border border-neutral-300 bg-white"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Emergency Phone')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Emergency Phone')}</label>
                   <input
                     type="text"
                     placeholder="98XXXXXXXX"
                     value={admitForm.emergencyContactPhone || ''}
                     onChange={(e) => setAdmitForm({ ...admitForm, emergencyContactPhone: e.target.value })}
-                    className="w-full p-1.5 rounded-lg border border-neutral-300 bg-white"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Advance Deposit (NPR)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Advance Deposit (NPR)')}</label>
                   <input
                     type="number"
                     min="0"
                     value={admitForm.initialDepositAmount || 0}
                     onChange={(e) => setAdmitForm({ ...admitForm, initialDepositAmount: Number(e.target.value) })}
-                    className="w-full p-1.5 rounded-lg border border-neutral-300 bg-white font-bold"
+                    className={`${IPD_INPUT_CLASS} font-bold`}
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setIsAdmitModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-foreground/90 font-semibold cursor-pointer"
                 >
                   {t('Cancel')}
                 </button>
@@ -856,24 +862,24 @@ export function IpdBedCensusPage() {
       {/* TRANSFER BED MODAL */}
       {isTransferModalOpen && selectedBedForTransfer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-neutral-200">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-200">
-              <h3 className="text-base font-bold text-neutral-900">{t('Bed / Ward Transfer')}</h3>
+          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <h3 className="text-base font-bold text-foreground">{t('Bed / Ward Transfer')}</h3>
               <button
                 onClick={() => setIsTransferModalOpen(false)}
-                className="text-neutral-400 hover:text-neutral-600 text-sm cursor-pointer p-1"
+                className="text-muted hover:text-muted-foreground text-sm cursor-pointer p-1"
               >
                 <FaXmark />
               </button>
             </div>
 
             <form onSubmit={handleSubmitTransfer} className="space-y-4 pt-4 text-xs">
-              <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-200 space-y-1">
-                <p className="text-neutral-500">
+              <div className="p-3 bg-surface-muted rounded-lg border border-border space-y-1">
+                <p className="text-muted-foreground">
                   {t('Patient')}:{' '}
-                  <strong className="text-neutral-900 uppercase">{selectedBedForTransfer.patientName}</strong>
+                  <strong className="text-foreground uppercase">{selectedBedForTransfer.patientName}</strong>
                 </p>
-                <p className="text-neutral-500">
+                <p className="text-muted-foreground">
                   {t('Current Bed')}:{' '}
                   <strong className="text-rose-700">
                     {selectedBedForTransfer.wardName} - {selectedBedForTransfer.bedNumber}
@@ -882,7 +888,7 @@ export function IpdBedCensusPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-neutral-700 mb-1">{t('Destination Bed')} *</label>
+                <label className="block font-bold text-foreground/90 mb-1.5">{t('Destination Bed')} *</label>
                 <select
                   value={transferForm.toBedId || ''}
                   onChange={(e) => {
@@ -894,7 +900,7 @@ export function IpdBedCensusPage() {
                       toWardId: b ? b.wardId : 0,
                     });
                   }}
-                  className="w-full p-2 rounded-lg border border-neutral-300"
+                  className={IPD_SELECT_CLASS}
                   required
                 >
                   <option value="">{t('-- Choose Vacant Destination Bed --')}</option>
@@ -907,22 +913,22 @@ export function IpdBedCensusPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-neutral-700 mb-1">{t('Clinical Transfer Reason')} *</label>
+                <label className="block font-bold text-foreground/90 mb-1.5">{t('Clinical Transfer Reason')} *</label>
                 <textarea
                   rows={2}
                   required
                   placeholder="e.g. Stepped down from ICU to General Ward following stabilization"
                   value={transferForm.transferReason}
                   onChange={(e) => setTransferForm({ ...transferForm, transferReason: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-neutral-300"
+                  className={IPD_TEXTAREA_CLASS}
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setIsTransferModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-foreground/90 font-semibold cursor-pointer"
                 >
                   {t('Cancel')}
                 </button>

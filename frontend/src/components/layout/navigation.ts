@@ -112,18 +112,9 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'Inpatient (IPD)',
     items: [
       { label: 'Bed Census Matrix', to: '/app/ipd', icon: FcDepartment, anyPermission: [PERMISSIONS.IPD_READ] },
-      { label: 'Admitted Inpatients', to: '/app/ipd/admissions', icon: FcBusinessman, anyPermission: [PERMISSIONS.IPD_READ] },
-      { label: 'Discharge Summaries', to: '/app/ipd/discharge', icon: FcDocument, anyPermission: [PERMISSIONS.IPD_READ] },
+      { label: 'Admitted Roster', to: '/app/ipd/admissions', icon: FcBusinessman, anyPermission: [PERMISSIONS.IPD_READ] },
+      { label: 'Discharge Clearances', to: '/app/ipd/discharge', icon: FcDocument, anyPermission: [PERMISSIONS.IPD_READ] },
       { label: 'Wards & Tariffs', to: '/app/ipd/wards', icon: FcInspection, anyPermission: [PERMISSIONS.IPD_READ] },
-    ],
-  },
-  {
-    heading: 'Inpatient (IPD)',
-    items: [
-      { label: 'Bed Census Matrix', to: '/app/ipd', icon: FcGrid, anyPermission: [] },
-      { label: 'Admitted Roster', to: '/app/ipd/admissions', icon: FcTodoList, anyPermission: [] },
-      { label: 'Discharge Clearances', to: '/app/ipd/discharge', icon: FcDocument, anyPermission: [] },
-      { label: 'Wards & Bed Setup', to: '/app/ipd/wards', icon: FcDepartment, anyPermission: [] },
     ],
   },
   {

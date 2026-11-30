@@ -112,15 +112,15 @@ export function IpdWardsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50/50 flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
       <IpdHeader stats={stats} />
 
       <main className="flex-1 p-4 lg:p-6 space-y-6">
         {/* Actions Bar */}
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-neutral-900">{t('Hospital Wards & Bed Tariffs')}</h2>
-            <p className="text-xs text-neutral-500">
+            <h2 className="text-base font-bold text-foreground">{t('Hospital Wards & Bed Tariffs')}</h2>
+            <p className="text-xs text-muted-foreground">
               {t('Configure ward categories, daily bed tariffs, nurse assignments, and equipment specifications')}
             </p>
           </div>
@@ -136,15 +136,15 @@ export function IpdWardsPage() {
         {/* Wards & Beds Directory */}
         <div className="space-y-6">
           {wards.map((ward) => (
-            <div key={ward.id} className="bg-white rounded-2xl border border-neutral-200 shadow-xs overflow-hidden">
-              <div className="px-5 py-4 bg-neutral-50/80 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+            <div key={ward.id} className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden">
+              <div className="px-5 py-4 bg-surface-muted/80 border-b border-border flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="px-2.5 py-1 rounded-md text-xs font-black bg-teal-100 text-teal-800 uppercase">
+                  <span className="px-2.5 py-1 rounded-md text-xs font-black bg-teal-500/15 text-teal-700 dark:text-teal-300 uppercase">
                     {ward.code}
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-neutral-900">{ward.name}</h3>
-                    <p className="text-xs text-neutral-500">
+                    <h3 className="text-sm font-bold text-foreground">{ward.name}</h3>
+                    <p className="text-xs text-muted-foreground">
                       {ward.category.replace(/_/g, ' ')}
                       {ward.floorNumber ? ` • ${ward.floorNumber}` : ''}
                       {ward.contactExt ? ` • Ext ${ward.contactExt}` : ''}
@@ -154,7 +154,7 @@ export function IpdWardsPage() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-neutral-600">
+                  <span className="text-xs font-bold text-muted-foreground">
                     {ward.occupiedBedsCount} / {ward.totalBeds} Beds Occupied
                   </span>
                   <button
@@ -172,23 +172,23 @@ export function IpdWardsPage() {
                   {beds.filter((b) => b.wardId === ward.id).map((b) => (
                     <div
                       key={b.id}
-                      className="p-3 rounded-xl border border-neutral-200 bg-neutral-50/50 flex flex-col justify-between space-y-2 text-xs"
+                      className="p-3 rounded-xl border border-border bg-surface-muted/60 flex flex-col justify-between space-y-2 text-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-neutral-900">{b.bedNumber}</span>
+                        <span className="font-bold text-foreground">{b.bedNumber}</span>
                         <span
                           className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
                             b.status === 'OCCUPIED'
-                              ? 'bg-rose-100 text-rose-800'
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                               : b.status === 'VACANT'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           {b.status.replace(/_/g, ' ')}
                         </span>
                       </div>
-                      <div className="text-[10px] text-neutral-500 space-y-0.5">
+                      <div className="text-[10px] text-muted-foreground space-y-0.5">
                         <p>
                           {b.bedType.replace(/_/g, ' ')}
                           {b.roomNumber ? ` • Rm ${b.roomNumber}` : ''}
@@ -207,44 +207,44 @@ export function IpdWardsPage() {
       {/* CREATE WARD MODAL */}
       {isWardModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-neutral-200">
-            <h3 className="text-base font-bold text-neutral-900 mb-4 pb-2 border-b border-neutral-200">
+          <div className="bg-surface rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-border">
+            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
               {t('Create New Hospital Ward')}
             </h3>
 
             <form onSubmit={handleCreateWard} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Ward Code')} *</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Ward Code')} *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. ICU-A / SURG-M"
                     value={wardForm.code}
                     onChange={(e) => setWardForm({ ...wardForm, code: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Ward Name')} *</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Ward Name')} *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Intensive Care Unit"
                     value={wardForm.name}
                     onChange={(e) => setWardForm({ ...wardForm, name: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Ward Category')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Ward Category')}</label>
                   <select
                     value={wardForm.category}
                     onChange={(e) => setWardForm({ ...wardForm, category: e.target.value as WardCategory })}
-                    className="w-full p-2 rounded-lg border border-neutral-300 font-semibold"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
                   >
                     <option value="GENERAL_MALE">General Male Ward</option>
                     <option value="GENERAL_FEMALE">General Female Ward</option>
@@ -258,44 +258,44 @@ export function IpdWardsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Total Beds')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Total Beds')}</label>
                   <input
                     type="number"
                     min="0"
                     value={wardForm.totalBeds ?? 0}
                     onChange={(e) => setWardForm({ ...wardForm, totalBeds: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-neutral-300 font-bold"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-bold focus:outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Floor / Level')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Floor / Level')}</label>
                   <input
                     type="text"
                     value={wardForm.floorNumber || ''}
                     onChange={(e) => setWardForm({ ...wardForm, floorNumber: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Nurse-in-Charge')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Nurse-in-Charge')}</label>
                   <input
                     type="text"
                     placeholder="Sr. Nurse Name"
                     value={wardForm.inChargeNurse || ''}
                     onChange={(e) => setWardForm({ ...wardForm, inChargeNurse: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-neutral-300"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setIsWardModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-neutral-100 text-neutral-700 font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
                 >
                   {t('Cancel')}
                 </button>
@@ -314,31 +314,31 @@ export function IpdWardsPage() {
       {/* CREATE BED MODAL */}
       {isBedModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-neutral-200">
-            <h3 className="text-base font-bold text-neutral-900 mb-4 pb-2 border-b border-neutral-200">
+          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
+            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
               {t('Add Bed to Ward')}
             </h3>
 
             <form onSubmit={handleCreateBed} className="space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-neutral-700 mb-1">{t('Bed Number / Identifier')} *</label>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Bed Number / Identifier')} *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. ICU-05 / BED-10"
                   value={bedForm.bedNumber}
                   onChange={(e) => setBedForm({ ...bedForm, bedNumber: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-neutral-300"
+                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Bed Type')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Bed Type')}</label>
                   <select
                     value={bedForm.bedType}
                     onChange={(e) => setBedForm({ ...bedForm, bedType: e.target.value as BedType })}
-                    className="w-full p-2 rounded-lg border border-neutral-300 font-semibold"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
                   >
                     <option value="STANDARD">Standard Ward Bed</option>
                     <option value="FOWLER">Fowler Bed</option>
@@ -348,22 +348,22 @@ export function IpdWardsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Daily Rate (NPR)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Daily Rate (NPR)')}</label>
                   <input
                     type="number"
                     min="0"
                     value={bedForm.dailyRate || 0}
                     onChange={(e) => setBedForm({ ...bedForm, dailyRate: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-neutral-300 font-bold"
+                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-bold focus:outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
                   onClick={() => setIsBedModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-neutral-100 text-neutral-700 font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
                 >
                   {t('Cancel')}
                 </button>

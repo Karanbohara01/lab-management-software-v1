@@ -54,24 +54,24 @@ export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
   ];
 
   return (
-    <div className="bg-white border-b border-neutral-200">
+    <div className="bg-surface border-b border-border">
       {/* Top Header & Telemetry Status Bar */}
-      <div className="px-4 lg:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 border-b border-neutral-100">
+      <div className="px-4 lg:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 flex items-center justify-center text-xl shadow-sm border border-teal-500/20">
             <FaBedPulse />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-neutral-900">
+              <h1 className="text-xl font-bold tracking-tight text-foreground">
                 {t('Inpatient Department (IPD)')}
               </h1>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 {t('Live Census')}
               </span>
             </div>
-            <p className="text-xs text-neutral-500 mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               {t('Interactive Ward Matrix, Electronic Inpatient Workstation, MAR, Vitals & Discharge Summaries')}
             </p>
           </div>
@@ -80,22 +80,22 @@ export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
         {/* Action Controls & Telemetry Pills */}
         <div className="flex items-center gap-3 flex-wrap">
           {stats && (
-            <div className="hidden sm:flex items-center gap-4 text-xs font-medium text-neutral-600 bg-neutral-50 px-3.5 py-1.5 rounded-lg border border-neutral-200">
+            <div className="hidden sm:flex items-center gap-4 text-xs font-medium text-muted-foreground bg-surface-muted px-3.5 py-1.5 rounded-lg border border-border">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                {t('Vacant')}: <strong className="text-neutral-900 font-bold">{stats.vacantBeds}</strong>
+                {t('Vacant')}: <strong className="text-foreground font-bold">{stats.vacantBeds}</strong>
               </span>
-              <span className="text-neutral-300">|</span>
+              <span className="text-border">|</span>
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
-                {t('Occupied')}: <strong className="text-neutral-900 font-bold">{stats.occupiedBeds}</strong>
+                {t('Occupied')}: <strong className="text-foreground font-bold">{stats.occupiedBeds}</strong>
               </span>
-              <span className="text-neutral-300">|</span>
+              <span className="text-border">|</span>
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                {t('Occupancy')}: <strong className="text-neutral-900 font-bold">{stats.occupancyRate}%</strong>
+                {t('Occupancy')}: <strong className="text-foreground font-bold">{stats.occupancyRate}%</strong>
               </span>
-              <span className="text-neutral-300">|</span>
+              <span className="text-border">|</span>
               <span className="flex items-center gap-1.5 text-rose-600">
                 <FaHeartPulse className="text-xs animate-bounce" />
                 {t('Critical ICU')}: <strong className="font-bold">{stats.criticalIcuBeds}</strong>
@@ -127,11 +127,11 @@ export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
               to={item.to}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                 isActive
-                  ? 'bg-teal-50 text-teal-700 border border-teal-200 shadow-xs'
-                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100'
+                  ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-surface-muted'
               }`}
             >
-              <Icon className={isActive ? 'text-teal-600' : 'text-neutral-400'} />
+              <Icon className={isActive ? 'text-teal-600' : 'text-muted'} />
               <span>{item.label}</span>
               {item.badge && (
                 <span
@@ -139,8 +139,8 @@ export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
                     item.badgeTone === 'danger'
                       ? 'bg-rose-100 text-rose-700'
                       : item.badgeTone === 'warning'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-teal-100 text-teal-800'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
                   }`}
                 >
                   {item.badge}

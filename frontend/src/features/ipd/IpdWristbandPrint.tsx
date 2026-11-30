@@ -26,11 +26,11 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-neutral-200">
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-100">
+      <div className="bg-surface text-foreground rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-border">
+        <div className="flex items-center justify-between pb-4 border-b border-border">
           <div>
-            <h3 className="text-base font-bold text-neutral-900">Patient Identification Wristband</h3>
-            <p className="text-xs text-neutral-500">Thermal Bedhead & Wristband Print Preview</p>
+            <h3 className="text-base font-bold text-foreground">Patient Identification Wristband</h3>
+            <p className="text-xs text-muted-foreground">Thermal Bedhead & Wristband Print Preview</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -41,7 +41,7 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
             </button>
             <button
               onClick={onClose}
-              className="px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-medium rounded-lg cursor-pointer"
+              className="px-3 py-2 bg-surface-muted hover:bg-surface-muted/80 text-foreground text-xs font-medium rounded-lg cursor-pointer"
             >
               Close
             </button>
@@ -49,7 +49,7 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
         </div>
 
         {/* Screen preview container */}
-        <div className="py-6 flex justify-center bg-neutral-100 rounded-xl my-4 overflow-x-auto">
+        <div className="py-6 flex justify-center bg-surface-muted rounded-xl my-4 overflow-x-auto">
           {/* Thermal Band Body */}
           <div
             id="ipd-wristband-print"

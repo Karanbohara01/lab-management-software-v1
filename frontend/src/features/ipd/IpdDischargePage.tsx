@@ -153,15 +153,15 @@ export function IpdDischargePage() {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50/50 flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
       <IpdHeader stats={stats} />
 
       <main className="flex-1 p-4 lg:p-6 space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Left Column: Admitted Patients Queue */}
-          <div className="bg-white rounded-2xl border border-neutral-200 shadow-xs p-4 flex flex-col h-[750px]">
-            <h3 className="text-sm font-bold text-neutral-900 mb-1">{t('Admitted Patients Queue')}</h3>
-            <p className="text-xs text-neutral-500 mb-3">
+          <div className="bg-surface rounded-2xl border border-border shadow-xs p-4 flex flex-col h-[750px]">
+            <h3 className="text-sm font-bold text-foreground mb-1">{t('Admitted Patients Queue')}</h3>
+            <p className="text-xs text-muted-foreground mb-3">
               {t('Select patient to generate clinical discharge card')}
             </p>
 
@@ -175,24 +175,24 @@ export function IpdDischargePage() {
                     onClick={() => setSelectedAdmissionId(adm.id)}
                     className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-teal-50/80 border-teal-500 shadow-xs'
-                        : 'bg-white border-neutral-200 hover:bg-neutral-50'
+                        ? 'bg-teal-500/15 border-teal-500 shadow-xs'
+                        : 'bg-surface border-border hover:bg-surface-muted'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-xs text-neutral-900 uppercase truncate">
+                      <span className="font-bold text-xs text-foreground uppercase truncate">
                         {adm.patientName}
                       </span>
                       <span className="text-[10px] font-bold text-teal-800 bg-teal-100 px-1.5 py-0.2 rounded">
                         {adm.bedNumber}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-neutral-500">
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                       <span>{adm.wardName}</span>
                       <span>{adm.losDays}d Stay</span>
                     </div>
                     <div className="mt-1 flex items-center justify-between text-[10px]">
-                      <span className="text-neutral-600 truncate">{adm.admittingDiagnosis}</span>
+                      <span className="text-muted-foreground truncate">{adm.admittingDiagnosis}</span>
                       {due > 0 && <span className="font-bold text-rose-600">Due: {due}</span>}
                     </div>
                   </button>
@@ -202,29 +202,29 @@ export function IpdDischargePage() {
           </div>
 
           {/* Right Column: Discharge Workspace */}
-          <div className="lg:col-span-3 bg-white rounded-2xl border border-neutral-200 shadow-xs p-6 space-y-6">
+          <div className="lg:col-span-3 bg-surface rounded-2xl border border-border shadow-xs p-6 space-y-6">
             {detailLoading || !admissionDetail ? (
-              <div className="py-24 text-center text-neutral-500 text-sm">
+              <div className="py-24 text-center text-muted-foreground text-sm">
                 <div className="w-8 h-8 border-3 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                 {t('Loading patient clinical record...')}
               </div>
             ) : (
               <form onSubmit={handleSaveSummary} className="space-y-6 text-xs">
                 {/* Patient Header & Financial Clearance Strip */}
-                <div className="p-4 bg-neutral-50 rounded-xl border border-neutral-200 flex flex-wrap items-center justify-between gap-4">
+                <div className="p-4 bg-surface-muted rounded-xl border border-border flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h2 className="text-base font-extrabold text-neutral-950 uppercase">
+                      <h2 className="text-base font-extrabold text-foreground uppercase">
                         {admissionDetail.patientName}
                       </h2>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-100 text-teal-800">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300">
                         {admissionDetail.admissionNumber}
                       </span>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-200 text-neutral-800">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-muted text-foreground">
                         {admissionDetail.wardName} - Bed {admissionDetail.bedNumber}
                       </span>
                     </div>
-                    <p className="text-xs text-neutral-500 mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       Admitted: {new Date(admissionDetail.admissionDate).toLocaleDateString()} • Stay:{' '}
                       {admissionDetail.losDays} Days • Attending:{' '}
                       <strong>{admissionDetail.attendingDoctorName || 'Doctor'}</strong>
@@ -233,7 +233,7 @@ export function IpdDischargePage() {
 
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-bold text-neutral-500 block">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                         Billing Ledger Balance
                       </span>
                       {(() => {
@@ -268,13 +268,13 @@ export function IpdDischargePage() {
                 {/* Form Inputs Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('Discharge Type')}</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Discharge Type')}</label>
                     <select
                       value={summaryForm.dischargeType}
                       onChange={(e) =>
                         setSummaryForm({ ...summaryForm, dischargeType: e.target.value as DischargeType })
                       }
-                      className="w-full p-2 rounded-lg border border-neutral-300 font-semibold"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
                     >
                       <option value="PLANNED_RECOVERY">Planned Recovery</option>
                       <option value="LAMA">LAMA (Left Against Medical Advice)</option>
@@ -285,77 +285,77 @@ export function IpdDischargePage() {
                   </div>
 
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('Final Diagnosis')} *</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Final Diagnosis')} *</label>
                     <input
                       type="text"
                       required
                       value={summaryForm.finalDiagnosis}
                       onChange={(e) => setSummaryForm({ ...summaryForm, finalDiagnosis: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-neutral-300"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('ICD-10 Code')}</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('ICD-10 Code')}</label>
                     <input
                       type="text"
                       placeholder="e.g. K35.80"
                       value={summaryForm.icd10Code || ''}
                       onChange={(e) => setSummaryForm({ ...summaryForm, icd10Code: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-neutral-300"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('Clinical Summary')} *</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Clinical Summary')} *</label>
                     <textarea
                       rows={3}
                       required
                       value={summaryForm.clinicalSummary}
                       onChange={(e) => setSummaryForm({ ...summaryForm, clinicalSummary: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-neutral-300"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('Hospital Course')} *</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Hospital Course')} *</label>
                     <textarea
                       rows={3}
                       required
                       value={summaryForm.hospitalCourse}
                       onChange={(e) => setSummaryForm({ ...summaryForm, hospitalCourse: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-neutral-300"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('Condition at Discharge')} *</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Condition at Discharge')} *</label>
                     <input
                       type="text"
                       required
                       value={summaryForm.conditionAtDischarge}
                       onChange={(e) => setSummaryForm({ ...summaryForm, conditionAtDischarge: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-neutral-300"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('Procedures Performed')}</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Procedures Performed')}</label>
                     <input
                       type="text"
                       placeholder="e.g. Laparoscopic Appendectomy under General Anesthesia"
                       value={summaryForm.proceduresPerformed || ''}
                       onChange={(e) => setSummaryForm({ ...summaryForm, proceduresPerformed: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-neutral-300"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-teal-900 mb-1">
+                  <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">
                     {t('Discharge Medications & Take-home Regimen')}
                   </label>
                   <textarea
@@ -363,18 +363,18 @@ export function IpdDischargePage() {
                     placeholder="1. Tab Cefixime 200mg - 1 tab PO BD x 5 days&#10;2. Tab Paracetamol 500mg - 1 tab PO SOS for fever/pain"
                     value={summaryForm.dischargeMedications || ''}
                     onChange={(e) => setSummaryForm({ ...summaryForm, dischargeMedications: e.target.value })}
-                    className="w-full p-2.5 rounded-lg border border-neutral-300 font-mono text-xs"
+                    className="w-full p-2.5 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted font-mono text-xs focus:outline-none focus:border-teal-500"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block font-bold text-neutral-700 mb-1">{t('Follow-up Instructions')}</label>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Follow-up Instructions')}</label>
                     <textarea
                       rows={2}
                       value={summaryForm.followUpInstructions || ''}
                       onChange={(e) => setSummaryForm({ ...summaryForm, followUpInstructions: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-neutral-300"
+                      className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
                     />
                   </div>
 
@@ -384,23 +384,23 @@ export function IpdDischargePage() {
                       rows={2}
                       value={summaryForm.warningSigns || ''}
                       onChange={(e) => setSummaryForm({ ...summaryForm, warningSigns: e.target.value })}
-                      className="w-full p-2 rounded-lg border border-red-300 bg-red-50/20"
+                      className="w-full p-2 rounded-lg border border-red-300 bg-rose-500/10"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-neutral-700 mb-1">{t('Verified By Doctor')} *</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Verified By Doctor')} *</label>
                   <input
                     type="text"
                     required
                     value={summaryForm.verifiedByDoctor}
                     onChange={(e) => setSummaryForm({ ...summaryForm, verifiedByDoctor: e.target.value })}
-                    className="w-full max-w-sm p-2 rounded-lg border border-neutral-300"
+                    className="w-full max-w-sm p-2 rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-teal-500"
                   />
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-neutral-200">
+                <div className="flex items-center justify-between pt-4 border-t border-border">
                   <button
                     type="submit"
                     className="px-5 py-2.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs cursor-pointer shadow-sm"
