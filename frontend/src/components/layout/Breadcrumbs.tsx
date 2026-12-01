@@ -27,7 +27,7 @@ export function Breadcrumbs() {
   const parent = ancestors[ancestors.length - 1]!;
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-4 text-sm text-muted">
+    <nav data-print-hide aria-label="Breadcrumb" className="mb-4 text-sm text-muted print:hidden">
       <ol className="hidden items-center gap-1.5 sm:flex">
         {ancestors.map((crumb) => (
           <Fragment key={crumb.href}>

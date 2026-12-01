@@ -51,7 +51,7 @@ function dt(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 }
 
-export function ReportDocument({ report }: { report: ReportDetail }) {
+export function ReportDocument({ report, isPreview = false }: { report: ReportDetail; isPreview?: boolean }) {
   const lab = report.laboratory;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const verificationUrl = `${origin}/verify/${report.verificationToken}`;
@@ -66,8 +66,13 @@ export function ReportDocument({ report }: { report: ReportDetail }) {
           spot). Replaced with the row added inside each test's own <thead> below, which rides on
           thead's already-proven repeat-per-page behavior (the column headers themselves already
           repeat correctly — same mechanism, just one more row). */}
-      <style>{'@media print { @page { margin: 16mm 12mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #666; } } }'}</style>
-      <div id="report-print" className="mx-auto max-w-3xl bg-white text-[13px] text-black">
+      {!isPreview && (
+        <style>{'@media print { @page { margin: 16mm 12mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #666; } } }'}</style>
+      )}
+      <div
+        {...(!isPreview ? { id: 'report-print' } : {})}
+        className="mx-auto max-w-3xl bg-white text-[13px] text-black"
+      >
         {/* A fixed brand-colored masthead bar, not the app's theme-variable `primary` token — see
             InvoicePrintDocument's identical comment for why: a printed document must look the same
             regardless of the viewer's light/dark mode. This only renders once, on page 1 (it isn't

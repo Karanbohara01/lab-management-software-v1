@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FaHospital, FaCircleCheck } from 'react-icons/fa6';
 import { settingsApi, type LaboratoryProfile } from '@/features/settings/api';
+import { PrintPortal } from '@/components/ui/PrintPortal';
 import type { IpdAdmission, IpdCharge, IpdDeposit } from './types';
 
 interface IpdBillPrintProps {
@@ -49,51 +50,9 @@ export function IpdBillPrint({ admission, charges, deposits, onClose }: IpdBillP
     .filter(Boolean)
     .join(' • ');
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-surface text-foreground rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-border bg-surface"
-          data-print-hide
-        >
-          <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-bold text-foreground truncate">
-              {admission.finalBillNumber ? 'Official IPD Final Tax Bill / Receipt' : 'IPD Interim Itemized Bill'}
-            </h3>
-            <p className="text-xs text-muted-foreground hidden sm:block">
-              A4 Hospital Itemized Statement &amp; Payment Summary
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => window.print()}
-              className="px-3.5 sm:px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
-            >
-              Print Bill
-            </button>
-            <button
-              onClick={onClose}
-              className="px-3 py-2 bg-surface-muted hover:bg-surface-muted/80 text-foreground text-xs font-medium rounded-lg cursor-pointer"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-
-        {/* Scrollable Preview Body */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-surface-muted/40">
-          {/* Printable A4 Sheet */}
-          <div
-            id="ipd-bill-print"
-            className="bg-white p-4 sm:p-8 rounded-xl border border-neutral-200 text-neutral-900 text-xs leading-relaxed shadow-xs"
-          >
-            {/* Hospital Header */}
+  const billSheet = (
+    <div className="bg-white p-4 sm:p-8 rounded-xl border border-neutral-200 text-neutral-900 text-xs leading-relaxed shadow-xs print:border-0 print:rounded-none print:shadow-none print:p-0">
+      {/* Hospital Header */}
             <div className="border-b-2 border-teal-700 pb-4 mb-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
                 {profile?.logoDataUri ? (
@@ -285,9 +244,56 @@ export function IpdBillPrint({ admission, charges, deposits, onClose }: IpdBillP
                 <p className="text-neutral-500">{hospitalName}</p>
               </div>
             </div>
+    </div>
+  );
+
+  return (
+    <>
+      <div
+        data-print-hide
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4"
+        onClick={onClose}
+      >
+        <div
+          className="bg-surface text-foreground rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-border bg-surface">
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-foreground truncate">
+                {admission.finalBillNumber ? 'Official IPD Final Tax Bill / Receipt' : 'IPD Interim Itemized Bill'}
+              </h3>
+              <p className="text-xs text-muted-foreground hidden sm:block">
+                A4 Hospital Itemized Statement &amp; Payment Summary
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => window.print()}
+                className="px-3.5 sm:px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
+              >
+                Print Bill
+              </button>
+              <button
+                onClick={onClose}
+                className="px-3 py-2 bg-surface-muted hover:bg-surface-muted/80 text-foreground text-xs font-medium rounded-lg cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-surface-muted/40">
+            {billSheet}
           </div>
         </div>
       </div>
-    </div>
+
+      <PrintPortal>
+        <div id="ipd-bill-print" className="max-w-[210mm] mx-auto">
+          {billSheet}
+        </div>
+      </PrintPortal>
+    </>
   );
 }

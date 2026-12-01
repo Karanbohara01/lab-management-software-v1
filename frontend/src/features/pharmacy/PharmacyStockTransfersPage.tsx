@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import {
@@ -976,15 +977,9 @@ export function PharmacyStockTransfersPage() {
       )}
 
       {/* Modal 4: Printable Transfer Voucher / Gate Pass */}
-      {viewVoucherTransfer && (
-        <Modal
-          open={!!viewVoucherTransfer}
-          onClose={() => setViewVoucherTransfer(null)}
-          title={t('Stock Transfer Order Voucher')}
-          size="2xl"
-        >
-          <div className="space-y-4">
-            <div id="transfer-voucher-print" className="rounded-xl border border-border/80 bg-white p-6 text-black shadow-xs space-y-4">
+      {viewVoucherTransfer && (() => {
+        const voucherContent = (
+          <div className="rounded-xl border border-border/80 bg-white p-6 text-black shadow-xs space-y-4 print:border-0 print:rounded-none print:shadow-none print:p-2">
               <div className="border-b border-black/20 pb-4 flex items-start justify-between">
                 <div>
                   <h2 className="text-lg font-black tracking-tight uppercase">LIMS HOSPITAL PHARMACY</h2>
@@ -1046,27 +1041,47 @@ export function PharmacyStockTransfersPage() {
                   <div className="text-neutral-500 text-[10px]">{viewVoucherTransfer.receivedBy || 'Satellite Staff'}</div>
                 </div>
               </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/80">
-              <Button
-                variant="secondary"
-                onClick={() => setViewVoucherTransfer(null)}
-                className="h-8 text-xs font-bold"
-              >
-                {t('Close')}
-              </Button>
-              <Button
-                onClick={printVoucher}
-                className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700"
-              >
-                <FaPrint className="h-3 w-3" />
-                {t('Print Transfer Voucher')}
-              </Button>
-            </div>
           </div>
-        </Modal>
-      )}
+        );
+
+        return (
+          <>
+            <Modal
+              open={true}
+              onClose={() => setViewVoucherTransfer(null)}
+              title={t('Stock Transfer Order Voucher')}
+              size="2xl"
+            >
+              <div className="space-y-4">
+                {voucherContent}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/80">
+                  <Button
+                    variant="secondary"
+                    onClick={() => setViewVoucherTransfer(null)}
+                    className="h-8 text-xs font-bold"
+                  >
+                    {t('Close')}
+                  </Button>
+                  <Button
+                    onClick={printVoucher}
+                    className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700"
+                  >
+                    <FaPrint className="h-3 w-3" />
+                    {t('Print Transfer Voucher')}
+                  </Button>
+                </div>
+              </div>
+            </Modal>
+
+            <PrintPortal>
+              <div id="transfer-voucher-print" className="max-w-3xl mx-auto p-4">
+                {voucherContent}
+              </div>
+            </PrintPortal>
+          </>
+        );
+      })()}
 
       {/* Modal 5: Thermal Labels Modal */}
       {thermalLabelModalOpen && (

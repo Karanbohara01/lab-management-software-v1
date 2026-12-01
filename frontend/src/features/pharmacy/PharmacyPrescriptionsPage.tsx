@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import {
@@ -503,15 +504,9 @@ export function PharmacyPrescriptionsPage() {
       </div>
 
       {/* Prescription Detail & Print Modal */}
-      {activePrescription && (
-        <Modal
-          open={true}
-          onClose={() => setActivePrescription(null)}
-          title={t('E-Prescription #{num}', { num: activePrescription.prescriptionNumber })}
-          size="lg"
-        >
-          <div className="space-y-4">
-            <div className="max-h-[72vh] overflow-y-auto rounded-xl border border-border/80 bg-white p-6 text-gray-950 font-sans shadow-sm [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+      {activePrescription && (() => {
+        const rxSheet = (
+          <div className="rounded-xl border border-border/80 bg-white p-6 text-gray-950 font-sans shadow-sm print:border-0 print:rounded-none print:shadow-none print:p-2">
               {/* Header Letterhead */}
               <div className="border-b-2 border-black pb-3 flex justify-between items-start">
                 <div>
@@ -596,48 +591,70 @@ export function PharmacyPrescriptionsPage() {
                   <div className="text-[10px] text-gray-500 font-medium">Authorized Doctor Signature</div>
                 </div>
               </div>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex gap-2 pt-1 border-t border-border">
-              {activePrescription.status !== 'COMPLETED' && (
-                <Button
-                  className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 text-white"
-                  onClick={() => {
-                    navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(activePrescription.prescriptionNumber)}`);
-                  }}
-                >
-                  <FaCashRegister className="h-3 w-3" />
-                  {t('Dispense at POS Counter')}
-                </Button>
-              )}
-              <Button
-                variant="secondary"
-                className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
-                onClick={() => window.print()}
-              >
-                <FaPrint className="h-3 w-3 text-muted" />
-                {t('Print Rx Slip')}
-              </Button>
-              <Button
-                variant="secondary"
-                className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
-                onClick={() => handlePrintPrescriptionLabels(activePrescription)}
-              >
-                <FaTags className="h-3 w-3 text-primary" />
-                {t('Print Labels')}
-              </Button>
-              <Button
-                variant="secondary"
-                className="h-8 text-xs font-bold rounded-xl cursor-pointer"
-                onClick={() => setActivePrescription(null)}
-              >
-                {t('Close')}
-              </Button>
-            </div>
           </div>
-        </Modal>
-      )}
+        );
+
+        return (
+          <>
+            <Modal
+              open={true}
+              onClose={() => setActivePrescription(null)}
+              title={t('E-Prescription #{num}', { num: activePrescription.prescriptionNumber })}
+              size="lg"
+            >
+              <div className="space-y-4">
+                <div className="max-h-[72vh] overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+                  {rxSheet}
+                </div>
+
+                {/* Modal Actions */}
+                <div className="flex gap-2 pt-1 border-t border-border">
+                  {activePrescription.status !== 'COMPLETED' && (
+                    <Button
+                      className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 text-white"
+                      onClick={() => {
+                        navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(activePrescription.prescriptionNumber)}`);
+                      }}
+                    >
+                      <FaCashRegister className="h-3 w-3" />
+                      {t('Dispense at POS Counter')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                    onClick={() => window.print()}
+                  >
+                    <FaPrint className="h-3 w-3 text-muted" />
+                    {t('Print Rx Slip')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                    onClick={() => handlePrintPrescriptionLabels(activePrescription)}
+                  >
+                    <FaTags className="h-3 w-3 text-primary" />
+                    {t('Print Labels')}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="h-8 text-xs font-bold rounded-xl cursor-pointer"
+                    onClick={() => setActivePrescription(null)}
+                  >
+                    {t('Close')}
+                  </Button>
+                </div>
+              </div>
+            </Modal>
+
+            <PrintPortal>
+              <div id="prescription-print" className="max-w-3xl mx-auto p-4">
+                {rxSheet}
+              </div>
+            </PrintPortal>
+          </>
+        );
+      })()}
 
       {/* Modal: Issue New E-Prescription */}
       {isCreateModalOpen && (

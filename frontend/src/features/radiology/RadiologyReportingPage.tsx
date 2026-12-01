@@ -9,6 +9,7 @@ import {
   FaXRay,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { useToast } from '@/components/ui/toast';
 import { radiologyApi } from './api';
 import type {
   RadiologyOrder,
@@ -23,6 +24,7 @@ import { RadiologyReportPrint } from './RadiologyReportPrint';
 
 export function RadiologyReportingPage() {
   const t = useT();
+  const toast = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const orderIdParam = searchParams.get('orderId');
@@ -230,10 +232,39 @@ export function RadiologyReportingPage() {
   };
 
   const handlePrint = () => {
+    if (!findings.trim() && !impression.trim() && !report) {
+      toast.error('Please apply a template or write Findings & Impression before printing.');
+      return;
+    }
     window.print();
   };
 
   const currentOrder = orders.find((o) => o.id === selectedOrderId);
+  const printableReport: RadiologyReport | null =
+    report || (currentOrder && (findings.trim() || impression.trim()))
+      ? {
+          id: report?.id ?? 0,
+          studyId: study?.id ?? report?.studyId ?? 0,
+          orderId: currentOrder?.id ?? report?.orderId ?? 0,
+          reportNumber: report?.reportNumber ?? `DRAFT-${currentOrder?.orderNumber || 'RAD'}`,
+          radiologistId: report?.radiologistId,
+          radiologistName: radiologistName || report?.radiologistName || 'Consultant Radiologist',
+          radiologistNmcNo: radiologistNmcNo || report?.radiologistNmcNo,
+          clinicalHistory: clinicalHistory || report?.clinicalHistory,
+          technique: technique || report?.technique,
+          comparison: comparison || report?.comparison,
+          findings: findings || report?.findings || '',
+          impression: impression || report?.impression || '',
+          recommendations: recommendations || report?.recommendations,
+          biRadsScore: biRadsScore || report?.biRadsScore,
+          isCritical: isCritical ?? report?.isCritical ?? false,
+          criticalNotifiedTo: criticalNotifiedTo || report?.criticalNotifiedTo,
+          criticalNotifiedAt: report?.criticalNotifiedAt,
+          status: report?.status ?? 'DRAFT',
+          verifiedAt: report?.verifiedAt,
+          createdAt: report?.createdAt ?? new Date().toISOString(),
+        }
+      : null;
 
   return (
     <div className="min-h-screen bg-neutral-900 text-neutral-100 flex flex-col">
@@ -536,10 +567,10 @@ export function RadiologyReportingPage() {
       </main>
 
       {/* Hidden Printable Component triggered by window.print() */}
-      {report && (
+      {printableReport && (
         <RadiologyReportPrint
           ref={printComponentRef}
-          report={report}
+          report={printableReport}
           order={currentOrder}
           study={study || undefined}
         />

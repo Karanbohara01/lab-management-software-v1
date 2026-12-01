@@ -210,6 +210,23 @@
   .print\:block {
     display: block !important;
   }
+  /* When a standalone PrintPortal is mounted directly on <body>, hide #root
+     completely so background screen pages, sidebars, or modal containers never
+     clip multi-page documents or add trailing blank pages. */
+  body:has(> .print-portal) > #root {
+    display: none !important;
+  }
+  body > .print-portal,
+  body > .print-portal * {
+    visibility: visible !important;
+  }
+  body > .print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
   body * {
     visibility: hidden;
   }
@@ -231,6 +248,14 @@
   #pharmacy-dda-register-print *,
   #pharmacy-dda-slip-print,
   #pharmacy-dda-slip-print *,
+  #transfer-voucher-print,
+  #transfer-voucher-print *,
+  #prescription-print,
+  #prescription-print *,
+  #radiology-report-print,
+  #radiology-report-print *,
+  #radiology-film-label-print,
+  #radiology-film-label-print *,
   #ipd-wristband-print,
   #ipd-wristband-print *,
   #ipd-discharge-summary-print,
@@ -247,12 +272,7 @@
   #pharmacy-grn-print,
   #pharmacy-debit-note-print,
   #pharmacy-dda-register-print,
-  #pharmacy-dda-slip-print,
-  #radiology-report-print,
-  #radiology-film-label-print,
-  #ipd-wristband-print,
-  #ipd-discharge-summary-print,
-  #ipd-bill-print {
+  #pharmacy-dda-slip-print {
     display: block !important;
     position: absolute;
     top: 0;
@@ -260,6 +280,22 @@
     margin: 0;
     padding: 0;
     width: 100%;
+  }
+  body > .print-portal #report-print,
+  body > .print-portal #radiology-report-print,
+  body > .print-portal #radiology-film-label-print,
+  body > .print-portal #ipd-wristband-print,
+  body > .print-portal #ipd-discharge-summary-print,
+  body > .print-portal #ipd-bill-print,
+  body > .print-portal #transfer-voucher-print,
+  body > .print-portal #prescription-print {
+    display: block !important;
+    position: static !important;
+    margin: 0 auto !important;
+    width: 100%;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
   }
   /* Browsers strip background colors on print by default unless the user manually enables
      "Background graphics" in the print dialog — without this, InvoicePrintDocument's colored
@@ -283,6 +319,10 @@
   #pharmacy-dda-register-print *,
   #pharmacy-dda-slip-print,
   #pharmacy-dda-slip-print *,
+  #transfer-voucher-print,
+  #transfer-voucher-print *,
+  #prescription-print,
+  #prescription-print *,
   #radiology-report-print,
   #radiology-report-print *,
   #radiology-film-label-print,
@@ -290,9 +330,7 @@
   #ipd-wristband-print,
   #ipd-wristband-print *,
   #ipd-discharge-summary-print,
-  #ipd-discharge-summary-print *,
-  #ipd-bill-print,
-  #ipd-bill-print * {
+  #ipd-discharge-summary-print * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -307,7 +345,10 @@
   #pharmacy-po-print thead,
   #pharmacy-grn-print thead,
   #pharmacy-debit-note-print thead,
-  #pharmacy-dda-register-print thead {
+  #pharmacy-dda-register-print thead,
+  #transfer-voucher-print thead,
+  #prescription-print thead,
+  #ipd-bill-print thead {
     display: table-header-group;
   }
   #report-print tr,
@@ -315,7 +356,10 @@
   #pharmacy-po-print tr,
   #pharmacy-grn-print tr,
   #pharmacy-debit-note-print tr,
-  #pharmacy-dda-register-print tr {
+  #pharmacy-dda-register-print tr,
+  #transfer-voucher-print tr,
+  #prescription-print tr,
+  #ipd-bill-print tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }

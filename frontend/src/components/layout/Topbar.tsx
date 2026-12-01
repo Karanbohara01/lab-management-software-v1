@@ -77,7 +77,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   const canCreatePatient = hasPermission(PERMISSIONS.PATIENT_WRITE);
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:px-6">
+    <header data-print-hide className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:px-6 print:hidden">
       <button
         type="button"
         onClick={onOpenMenu}

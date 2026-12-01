@@ -85,8 +85,9 @@ export function AppShell() {
 
         {/* Desktop sidebar */}
         <aside
+          data-print-hide
           className={cn(
-            'hidden shrink-0 border-r border-border transition-[width] duration-150 lg:block',
+            'hidden shrink-0 border-r border-border transition-[width] duration-150 lg:block print:hidden',
             collapsed ? 'w-[4.5rem]' : 'w-64',
           )}
         >
