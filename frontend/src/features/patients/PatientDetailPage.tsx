@@ -24,6 +24,9 @@ import { PatientResultsTab } from './PatientResultsTab';
 import { PatientReportsTab } from './PatientReportsTab';
 import { PatientInvoicesTab } from './PatientInvoicesTab';
 import { PatientIpdTab } from './PatientIpdTab';
+import { PatientRadiologyTab } from './PatientRadiologyTab';
+import { PatientPharmacyTab } from './PatientPharmacyTab';
+import { PatientAppointmentsTab } from './PatientAppointmentsTab';
 import { PatientCommunicationTab } from './PatientCommunicationTab';
 import { PatientDocumentsTab } from './PatientDocumentsTab';
 import { ipdApi } from '@/features/ipd/api';
@@ -40,13 +43,27 @@ import {
   referralSourceLabel,
 } from './constants';
 
-type Tab = 'overview' | 'ipd' | 'orders' | 'results' | 'reports' | 'documents' | 'invoices' | 'communication';
+type Tab =
+  | 'overview'
+  | 'ipd'
+  | 'appointments'
+  | 'orders'
+  | 'results'
+  | 'reports'
+  | 'radiology'
+  | 'pharmacy'
+  | 'documents'
+  | 'invoices'
+  | 'communication';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'ipd', label: 'Inpatient (IPD)' },
+  { id: 'appointments', label: 'Appointments' },
   { id: 'orders', label: 'Lab orders' },
   { id: 'results', label: 'Results' },
   { id: 'reports', label: 'Reports' },
+  { id: 'radiology', label: 'Radiology' },
+  { id: 'pharmacy', label: 'Pharmacy & Rx' },
   { id: 'documents', label: 'Medical records' },
   { id: 'invoices', label: 'Invoices' },
   { id: 'communication', label: 'Communication' },
@@ -409,9 +426,12 @@ export function PatientDetailPage() {
       )}
 
       {tab === 'ipd' && <PatientIpdTab patientId={patient.id} />}
+      {tab === 'appointments' && <PatientAppointmentsTab patientId={patient.id} />}
       {tab === 'orders' && <PatientOrdersTab patientId={patient.id} />}
       {tab === 'results' && <PatientResultsTab patientId={patient.id} />}
       {tab === 'reports' && <PatientReportsTab patientId={patient.id} />}
+      {tab === 'radiology' && <PatientRadiologyTab patientId={patient.id} />}
+      {tab === 'pharmacy' && <PatientPharmacyTab patientId={patient.id} />}
       {tab === 'documents' && <PatientDocumentsTab patientId={patient.id} />}
       {tab === 'invoices' && <PatientInvoicesTab patientId={patient.id} />}
       {tab === 'communication' && (

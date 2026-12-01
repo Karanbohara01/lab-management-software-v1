@@ -283,6 +283,25 @@ export interface RevenueReport {
   outstanding: Register<OutstandingRow>;
 }
 
+export interface DepartmentRevenue {
+  department: 'PATHOLOGY' | 'IPD' | 'PHARMACY' | 'RADIOLOGY';
+  transactionCount: number;
+  billed: number;
+  collected: number;
+  outstanding: number;
+}
+
+export interface HospitalRevenueSummary {
+  period: RevenuePeriod;
+  pathology: DepartmentRevenue;
+  ipd: DepartmentRevenue;
+  pharmacy: DepartmentRevenue;
+  radiology: DepartmentRevenue;
+  grandTotalBilled: number;
+  grandTotalCollected: number;
+  grandTotalOutstanding: number;
+}
+
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: 'Cash',
   CARD: 'Card',

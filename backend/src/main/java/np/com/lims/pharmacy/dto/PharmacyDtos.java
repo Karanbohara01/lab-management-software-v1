@@ -202,7 +202,22 @@ public final class PharmacyDtos {
             BigDecimal paidAmount,
             Integer refillReminderDays,
             String notes,
-            @NotNull List<DispenseItemRequest> items
+            @NotNull List<DispenseItemRequest> items,
+            Boolean chargeToIpd,
+            Long ipdAdmissionId
+    ) {
+        public CreateDispenseRequest(String saleType, Long patientId, String customerName, String customerPhone,
+                                     Long doctorId, String doctorName, Long resellerId, String paymentMethod,
+                                     BigDecimal paidAmount, Integer refillReminderDays, String notes,
+                                     List<DispenseItemRequest> items) {
+            this(saleType, patientId, customerName, customerPhone, doctorId, doctorName, resellerId, paymentMethod,
+                    paidAmount, refillReminderDays, notes, items, null, null);
+        }
+    }
+
+    public record CollectSalePaymentRequest(
+            @NotNull BigDecimal amount,
+            String paymentMethod
     ) {}
 
     public record SaleReceiptItemDto(
@@ -247,6 +262,7 @@ public final class PharmacyDtos {
             String paymentMethod,
             String status,
             Integer refillReminderDays,
+            Long ipdAdmissionId,
             String notes,
             Instant createdAt,
             List<SaleReceiptItemDto> items

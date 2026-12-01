@@ -2,6 +2,7 @@ package np.com.lims.radiology.service;
 
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
+import np.com.lims.ipd.service.IpdService;
 import np.com.lims.radiology.dto.RadiologyDtos.*;
 import np.com.lims.radiology.entity.*;
 import np.com.lims.radiology.repository.*;
@@ -29,6 +30,7 @@ public class RadiologyService {
     private final RadiologyImageRepository imageRepository;
     private final RadiologyReportRepository reportRepository;
     private final RadiologyTemplateRepository templateRepository;
+    private final IpdService ipdService;
 
     public RadiologyService(
             RadiologyModalityRepository modalityRepository,
@@ -38,7 +40,8 @@ public class RadiologyService {
             RadiologyStudyRepository studyRepository,
             RadiologyImageRepository imageRepository,
             RadiologyReportRepository reportRepository,
-            RadiologyTemplateRepository templateRepository) {
+            RadiologyTemplateRepository templateRepository,
+            IpdService ipdService) {
         this.modalityRepository = modalityRepository;
         this.procedureRepository = procedureRepository;
         this.orderRepository = orderRepository;
@@ -47,6 +50,7 @@ public class RadiologyService {
         this.imageRepository = imageRepository;
         this.reportRepository = reportRepository;
         this.templateRepository = templateRepository;
+        this.ipdService = ipdService;
     }
 
     // ==========================================
@@ -106,6 +110,14 @@ public class RadiologyService {
     }
 
     @Transactional(readOnly = true)
+    public List<OrderResponse> getOrdersByPatient(Long patientId) {
+        return orderRepository.findByPatientIdOrderByCreatedAtDesc(patientId)
+                .stream()
+                .map(this::toOrderResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long id) {
         RadiologyOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Radiology order not found with ID: " + id));
@@ -132,8 +144,11 @@ public class RadiologyService {
         order.setContrastAllergyHistory(req.contrastAllergyHistory());
         order.setNotes(req.notes());
         order.setStatus("ORDERED");
+        order.setPaidAmount(BigDecimal.ZERO);
+        order.setPaymentStatus("UNPAID");
 
         BigDecimal total = BigDecimal.ZERO;
+        StringBuilder descBuilder = new StringBuilder();
         if (req.items() != null) {
             for (OrderItemRequest itemReq : req.items()) {
                 RadiologyOrderItem item = new RadiologyOrderItem();
@@ -145,10 +160,47 @@ public class RadiologyService {
                 item.setStatus("PENDING");
                 order.addItem(item);
                 total = total.add(item.getPrice());
+                if (descBuilder.length() > 0) descBuilder.append(", ");
+                descBuilder.append(item.getProcedureName());
             }
         }
         order.setTotalAmount(total);
 
+        if (Boolean.TRUE.equals(req.chargeToIpd()) && (req.ipdAdmissionId() != null || req.patientId() != null)) {
+            String desc = "Radiology " + order.getOrderNumber() + ": " + descBuilder;
+            if (desc.length() > 240) desc = desc.substring(0, 240);
+            var postedAdmissionId = ipdService.postCrossDepartmentCharge(
+                    req.ipdAdmissionId(), req.patientId(), "RADIOLOGY_SCAN", desc, total);
+            if (postedAdmissionId.isPresent()) {
+                order.setIpdAdmissionId(postedAdmissionId.get());
+                order.setPaymentStatus("BILLED_TO_IPD");
+                order.setPaymentMethod("IPD_FOLIO");
+            }
+        }
+
+        return toOrderResponse(orderRepository.save(order));
+    }
+
+    public OrderResponse recordPayment(Long id, OrderPaymentRequest req) {
+        if (req.amount() == null || req.amount().signum() <= 0) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Payment amount must be greater than zero");
+        }
+        RadiologyOrder order = orderRepository.findById(id)
+                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Radiology order not found: " + id));
+        if ("BILLED_TO_IPD".equals(order.getPaymentStatus())) {
+            throw new ApiException(ErrorCode.BUSINESS_RULE_VIOLATION,
+                    "This radiology order is already billed to the patient's IPD Folio. Collect payment via IPD Billing.");
+        }
+        BigDecimal currentPaid = order.getPaidAmount() != null ? order.getPaidAmount() : BigDecimal.ZERO;
+        BigDecimal newPaid = currentPaid.add(req.amount());
+        order.setPaidAmount(newPaid);
+        order.setPaymentMethod(req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod().toUpperCase() : "CASH");
+        order.setPaidAt(Instant.now());
+        if (newPaid.compareTo(order.getTotalAmount()) >= 0) {
+            order.setPaymentStatus("PAID");
+        } else {
+            order.setPaymentStatus("PARTIAL");
+        }
         return toOrderResponse(orderRepository.save(order));
     }
 
@@ -378,6 +430,9 @@ public class RadiologyService {
                 o.getReferringDoctorId(), o.getReferringDoctorName(), o.getClinicalIndication(),
                 o.getUrgency(), o.getIsPregnant(), o.getSerumCreatinine(),
                 o.getContrastAllergyHistory(), o.getStatus(), o.getTotalAmount(),
+                o.getPaidAmount() != null ? o.getPaidAmount() : BigDecimal.ZERO,
+                o.getPaymentStatus() != null ? o.getPaymentStatus() : "UNPAID",
+                o.getPaymentMethod(), o.getPaidAt(), o.getIpdAdmissionId(),
                 o.getNotes(), o.getCreatedAt(), items
         );
     }

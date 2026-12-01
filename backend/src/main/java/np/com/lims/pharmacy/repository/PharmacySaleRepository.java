@@ -19,6 +19,18 @@ public interface PharmacySaleRepository extends JpaRepository<PharmacySale, Long
 
     Page<PharmacySale> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
+    List<PharmacySale> findByPatientIdOrderByCreatedAtDesc(Long patientId);
+
+    @Query("SELECT s FROM PharmacySale s WHERE " +
+           "(:search IS NULL OR LOWER(s.invoiceNumber) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "OR LOWER(s.customerName) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "OR LOWER(COALESCE(s.customerPhone, '')) LIKE LOWER(CONCAT('%', :search, '%'))) " +
+           "AND (:unpaidOnly = FALSE OR (s.status <> 'BILLED_TO_IPD' AND s.netTotal > s.paidAmount)) " +
+           "ORDER BY s.createdAt DESC")
+    Page<PharmacySale> searchSales(@Param("search") String search,
+                                   @Param("unpaidOnly") boolean unpaidOnly,
+                                   Pageable pageable);
+
     @Query("SELECT s FROM PharmacySale s WHERE s.createdAt >= :from AND s.createdAt <= :to ORDER BY s.createdAt DESC")
     List<PharmacySale> findSalesBetween(@Param("from") Instant from, @Param("to") Instant to);
 }

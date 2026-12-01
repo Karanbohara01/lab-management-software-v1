@@ -47,11 +47,20 @@ public final class OrderDtos {
             @NotNull DiscountType discountType,
             @PositiveOrZero @DecimalMin("0.0") BigDecimal discountValue,
             @PositiveOrZero @DecimalMin("0.0") BigDecimal taxRate,
-            boolean confirm
+            boolean confirm,
+            Boolean chargeToIpd,
+            Long ipdAdmissionId
     ) {
+        public SaveRequest(Long patientId, Long referringDoctorId, Long branchId, Long prescriptionDocumentId,
+                           String clinicalNotes, Priority priority, List<ItemRequest> items, DiscountType discountType,
+                           BigDecimal discountValue, BigDecimal taxRate, boolean confirm) {
+            this(patientId, referringDoctorId, branchId, prescriptionDocumentId, clinicalNotes, priority, items,
+                    discountType, discountValue, taxRate, confirm, null, null);
+        }
+
         public SaveRequest(Long patientId, Long referringDoctorId, Long branchId, String clinicalNotes, Priority priority,
                            List<ItemRequest> items, DiscountType discountType, BigDecimal discountValue, BigDecimal taxRate, boolean confirm) {
-            this(patientId, referringDoctorId, branchId, null, clinicalNotes, priority, items, discountType, discountValue, taxRate, confirm);
+            this(patientId, referringDoctorId, branchId, null, clinicalNotes, priority, items, discountType, discountValue, taxRate, confirm, null, null);
         }
     }
 
@@ -180,6 +189,7 @@ public final class OrderDtos {
             Instant confirmedAt,
             Instant cancelledAt,
             String cancelReason,
+            Long ipdAdmissionId,
             List<ItemResponse> items,
             Pricing pricing
     ) {
@@ -194,7 +204,7 @@ public final class OrderDtos {
                     o.getReferringDoctor() == null ? null : o.getReferringDoctor().getFullName(),
                     PrescriptionSummary.from(o.getPrescriptionDocument()),
                     o.getStatus(), o.getPriority().name(), o.getClinicalNotes(), o.getOrderedAt(), o.getConfirmedAt(),
-                    o.getCancelledAt(), o.getCancelReason(),
+                    o.getCancelledAt(), o.getCancelReason(), o.getIpdAdmissionId(),
                     o.getItems().stream().map(ItemResponse::from).toList(),
                     Pricing.from(o));
         }

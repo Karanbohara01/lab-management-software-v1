@@ -8,11 +8,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, Long> {
     Optional<RadiologyOrder> findByOrderNumber(String orderNumber);
+
+    List<RadiologyOrder> findByPatientIdOrderByCreatedAtDesc(Long patientId);
 
     @Query("SELECT o FROM RadiologyOrder o WHERE " +
            "(:status IS NULL OR o.status = :status) AND " +

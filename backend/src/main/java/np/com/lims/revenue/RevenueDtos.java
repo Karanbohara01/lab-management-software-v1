@@ -284,4 +284,26 @@ public final class RevenueDtos {
             Register<OutstandingRow> outstanding
     ) {
     }
+
+    /** Cross-department financial rollup across Pathology, IPD, Pharmacy POS, and Radiology. */
+    public record DepartmentRevenue(
+            String department,
+            long transactionCount,
+            BigDecimal billed,
+            BigDecimal collected,
+            BigDecimal outstanding
+    ) {
+    }
+
+    public record HospitalRevenueSummary(
+            Period period,
+            DepartmentRevenue pathology,
+            DepartmentRevenue ipd,
+            DepartmentRevenue pharmacy,
+            DepartmentRevenue radiology,
+            BigDecimal grandTotalBilled,
+            BigDecimal grandTotalCollected,
+            BigDecimal grandTotalOutstanding
+    ) {
+    }
 }

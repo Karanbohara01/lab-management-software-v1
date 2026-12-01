@@ -2,16 +2,25 @@ package np.com.lims.dashboard;
 
 import np.com.lims.appointment.AppointmentRepository;
 import np.com.lims.billing.InvoiceRepository;
+import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.inventory.InventoryItemService;
+import np.com.lims.ipd.repository.IpdAdmissionRepository;
+import np.com.lims.ipd.repository.IpdBedRepository;
 import np.com.lims.ird.IrdSubmissionRepository;
 import np.com.lims.ird.entity.IrdStatus;
 import np.com.lims.order.LabOrderRepository;
 import np.com.lims.patient.PatientRepository;
+import np.com.lims.pharmacy.repository.PharmacyPrescriptionRepository;
+import np.com.lims.pharmacy.repository.PharmacySaleRepository;
+import np.com.lims.radiology.repository.RadiologyOrderRepository;
+import np.com.lims.radiology.repository.RadiologyStudyRepository;
 import np.com.lims.report.ReportRepository;
 import np.com.lims.result.TestResultRepository;
 import np.com.lims.result.entity.ResultStatus;
 import np.com.lims.sample.SampleRepository;
 import np.com.lims.sample.entity.SampleStatus;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,6 +44,15 @@ public class DashboardController {
     private final IrdSubmissionRepository irdRepository;
     private final InventoryItemService inventoryItemService;
     private final AppointmentRepository appointmentRepository;
+    private final IpdAdmissionRepository ipdAdmissionRepository;
+    private final IpdBedRepository ipdBedRepository;
+    private final RadiologyOrderRepository radiologyOrderRepository;
+    private final RadiologyStudyRepository radiologyStudyRepository;
+    private final PharmacySaleRepository pharmacySaleRepository;
+    private final PharmacyPrescriptionRepository pharmacyPrescriptionRepository;
+
+    @PersistenceContext
+    private EntityManager em;
 
     public DashboardController(PatientRepository patientRepository,
                               LabOrderRepository orderRepository,
@@ -44,7 +62,13 @@ public class DashboardController {
                               InvoiceRepository invoiceRepository,
                               IrdSubmissionRepository irdRepository,
                               InventoryItemService inventoryItemService,
-                              AppointmentRepository appointmentRepository) {
+                              AppointmentRepository appointmentRepository,
+                              IpdAdmissionRepository ipdAdmissionRepository,
+                              IpdBedRepository ipdBedRepository,
+                              RadiologyOrderRepository radiologyOrderRepository,
+                              RadiologyStudyRepository radiologyStudyRepository,
+                              PharmacySaleRepository pharmacySaleRepository,
+                              PharmacyPrescriptionRepository pharmacyPrescriptionRepository) {
         this.patientRepository = patientRepository;
         this.orderRepository = orderRepository;
         this.sampleRepository = sampleRepository;
@@ -54,6 +78,29 @@ public class DashboardController {
         this.irdRepository = irdRepository;
         this.inventoryItemService = inventoryItemService;
         this.appointmentRepository = appointmentRepository;
+        this.ipdAdmissionRepository = ipdAdmissionRepository;
+        this.ipdBedRepository = ipdBedRepository;
+        this.radiologyOrderRepository = radiologyOrderRepository;
+        this.radiologyStudyRepository = radiologyStudyRepository;
+        this.pharmacySaleRepository = pharmacySaleRepository;
+        this.pharmacyPrescriptionRepository = pharmacyPrescriptionRepository;
+    }
+
+    public record HospitalOverview(
+            long ipdActiveAdmissions,
+            long ipdOccupiedBeds,
+            long ipdTotalBeds,
+            long radiologyTotalOrders,
+            long radiologyPendingAcquisitions,
+            long radiologyPendingReports,
+            long radiologyCriticalReports,
+            long pharmacyTotalSales,
+            long pharmacyPendingPrescriptions,
+            BigDecimal ipdTotalOutstanding,
+            BigDecimal radiologyTotalOutstanding,
+            BigDecimal pharmacyTotalOutstanding,
+            BigDecimal labTotalOutstanding
+    ) {
     }
 
     public record Summary(
@@ -98,5 +145,53 @@ public class DashboardController {
                 inventoryAlerts,
                 appointmentRepository.countByScheduledAtBetween(startOfToday, startOfTomorrow)
         );
+    }
+
+    @GetMapping("/hospital-overview")
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public HospitalOverview hospitalOverview() {
+        Long orgId = TenantContext.require();
+        long ipdActive = ipdAdmissionRepository.countByStatus("ADMITTED");
+        long ipdOccupied = ipdBedRepository.countByStatus("OCCUPIED");
+        long ipdTotalBeds = ipdBedRepository.count();
+
+        long radOrders = radiologyOrderRepository.count();
+        long radPendingAcq = radiologyOrderRepository.countByStatus("ORDERED")
+                + radiologyOrderRepository.countByStatus("SCHEDULED");
+        long radPendingRep = radiologyStudyRepository.countByStatus("ACQUIRED")
+                + radiologyStudyRepository.countByStatus("IN_REVIEW");
+        long radCritical = ((Number) em.createNativeQuery(
+                        "SELECT COUNT(*) FROM radiology_report WHERE organization_id = :orgId AND is_critical = TRUE")
+                .setParameter("orgId", orgId).getSingleResult()).longValue();
+
+        long pharmSales = pharmacySaleRepository.count();
+        long pharmPendingRx = ((Number) em.createNativeQuery(
+                        "SELECT COUNT(*) FROM pharmacy_prescription WHERE organization_id = :orgId AND status IN ('PENDING', 'PARTIALLY_DISPENSED')")
+                .setParameter("orgId", orgId).getSingleResult()).longValue();
+
+        BigDecimal ipdDue = toBigDecimal(em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, running_charges_total - discount_amount - total_deposits_paid)), 0) FROM ipd_admission WHERE organization_id = :orgId")
+                .setParameter("orgId", orgId).getSingleResult());
+        BigDecimal radDue = toBigDecimal(em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, total_amount - paid_amount)), 0) FROM radiology_order WHERE organization_id = :orgId AND status <> 'CANCELLED' AND payment_status <> 'BILLED_TO_IPD'")
+                .setParameter("orgId", orgId).getSingleResult());
+        BigDecimal pharmDue = toBigDecimal(em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, net_total - paid_amount)), 0) FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD'")
+                .setParameter("orgId", orgId).getSingleResult());
+        BigDecimal labDue = invoiceRepository.totalOutstanding();
+        if (labDue == null) labDue = BigDecimal.ZERO;
+
+        return new HospitalOverview(
+                ipdActive, ipdOccupied, ipdTotalBeds,
+                radOrders, radPendingAcq, radPendingRep, radCritical,
+                pharmSales, pharmPendingRx,
+                ipdDue, radDue, pharmDue, labDue
+        );
+    }
+
+    private static BigDecimal toBigDecimal(Object val) {
+        if (val == null) return BigDecimal.ZERO;
+        return val instanceof BigDecimal b ? b : new BigDecimal(val.toString());
     }
 }

@@ -3,6 +3,7 @@ import type { PageResponse } from '@/types/api';
 import type { PaymentMethod } from '@/features/billing/types';
 import type {
   Granularity,
+  HospitalRevenueSummary,
   OutstandingRow,
   OutstandingScope,
   PaymentRow,
@@ -66,6 +67,10 @@ export const revenueApi = {
     httpClient
       .get<PageResponse<OutstandingRow>>('/revenue/outstanding', { params: { ...windowParams(w), ...q } })
       .then((r) => r.data),
+
+  /** Cross-department financial rollup across Pathology, IPD, Pharmacy, and Radiology. */
+  hospitalSummary: (w: RevenueWindow) =>
+    httpClient.get<HospitalRevenueSummary>('/revenue/hospital-summary', { params: windowParams(w) }).then((r) => r.data),
 
   /** The whole printable report in one call — the same figures the dashboard shows for the window. */
   report: (w: RevenueWindow) =>

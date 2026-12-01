@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Trash2, X } from 'lucide-react';
+import { BedDouble, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -25,6 +25,8 @@ import { TestPicker } from '@/features/catalog/TestPicker';
 import { branchesApi, type Branch } from '@/features/branches/api';
 import { useAuth } from '@/features/auth/useAuth';
 import { appointmentsApi } from '@/features/appointments/api';
+import { ipdApi } from '@/features/ipd/api';
+import type { IpdAdmission } from '@/features/ipd/types';
 import { useT } from '@/i18n';
 import { ordersApi } from './api';
 import type { DiscountType, OrderPricing, OrderPriority } from './types';
@@ -79,6 +81,8 @@ export function OrderBuilderPage() {
     isEdit || !!searchParams.get('patientId') || !!searchParams.get('appointmentId'),
   );
   const [patient, setPatient] = useState<PickedPatient | null>(null);
+  const [activeIpd, setActiveIpd] = useState<IpdAdmission | null>(null);
+  const [chargeToIpd, setChargeToIpd] = useState(() => searchParams.get('chargeToIpd') === '1');
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState('');
   const [referringDoctorId, setReferringDoctorId] = useState('');
@@ -133,6 +137,28 @@ export function OrderBuilderPage() {
     if (isBranchScoped) return;
     branchesApi.list(true).then(setBranches);
   }, [isBranchScoped]);
+
+  useEffect(() => {
+    if (!patient?.id || isEdit) {
+      setActiveIpd(null);
+      return;
+    }
+    let cancelled = false;
+    ipdApi.admissions
+      .byPatient(patient.id)
+      .then((list) => {
+        if (cancelled) return;
+        const admitted = list.find((a) => a.status === 'ADMITTED') ?? null;
+        setActiveIpd(admitted);
+        if (!admitted) setChargeToIpd(false);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveIpd(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [patient?.id, isEdit]);
 
   useEffect(() => {
     async function bootstrap() {
@@ -289,6 +315,8 @@ export function OrderBuilderPage() {
         discountValue: Number(discountValue) || 0,
         taxRate: Number(taxRate) || 0,
         confirm,
+        chargeToIpd: confirm && !!activeIpd && chargeToIpd ? true : undefined,
+        ipdAdmissionId: confirm && !!activeIpd && chargeToIpd ? activeIpd.id : undefined,
       };
       const saved = isEdit
         ? await ordersApi.update(Number(id), payload)
@@ -367,6 +395,27 @@ export function OrderBuilderPage() {
                 </div>
               ) : (
                 <PatientPicker onSelect={setPatient} />
+              )}
+              {patient && activeIpd && !isEdit && (
+                <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50/70 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                      <BedDouble className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>
+                        {t('Active IPD Stay')}: {activeIpd.wardName} · {t('Bed')} {activeIpd.bedNumber} ({activeIpd.admissionNumber})
+                      </span>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs font-bold text-indigo-950 dark:text-indigo-100 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={chargeToIpd}
+                        onChange={(e) => setChargeToIpd(e.target.checked)}
+                        className="rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>{t('Post directly to IPD Folio on Confirm')}</span>
+                    </label>
+                  </div>
+                </div>
               )}
             </CardBody>
           </Card>

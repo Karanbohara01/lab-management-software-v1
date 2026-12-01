@@ -22,8 +22,13 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { exportCsv, exportExcel, exportXml } from '@/lib/exportData';
+import { Modal } from '@/components/ui/Modal';
 import { ipdApi } from '@/features/ipd/api';
 import type { IpdAdmission } from '@/features/ipd/types';
+import { radiologyApi } from '@/features/radiology/api';
+import type { RadiologyOrder } from '@/features/radiology/types';
+import { pharmacyApi } from '@/features/pharmacy/api';
+import type { SaleReceipt } from '@/features/pharmacy/types';
 import { invoicesApi } from './api';
 import {
   INVOICE_STATUS_TONE,
@@ -57,6 +62,23 @@ function computeIpdBalance(a: IpdAdmission) {
   return { paid, netBillable, due };
 }
 
+function computeRadBalance(o: RadiologyOrder) {
+  const paid = o.paidAmount ?? 0;
+  const due = o.status === 'CANCELLED' || o.paymentStatus === 'BILLED_TO_IPD' ? 0 : Math.max(0, (o.totalAmount || 0) - paid);
+  return { paid, due };
+}
+
+function computePharmBalance(s: SaleReceipt) {
+  const paid = s.paidAmount ?? 0;
+  const due = s.status === 'BILLED_TO_IPD' ? 0 : Math.max(0, (s.netTotal || 0) - paid);
+  return { paid, due };
+}
+
+type BillingSource = 'lab' | 'ipd' | 'radiology' | 'pharmacy';
+type CollectTarget =
+  | { kind: 'RADIOLOGY'; id: number; ref: string; patientName: string; balance: number }
+  | { kind: 'PHARMACY'; id: number; ref: string; patientName: string; balance: number };
+
 export function InvoicesPage() {
   const t = useT();
   const navigate = useNavigateFrom();
@@ -65,9 +87,16 @@ export function InvoicesPage() {
   const isHq = !user?.homeBranchId;
   const [branches, setBranches] = useState<Branch[]>([]);
   const [exporting, setExporting] = useState(false);
+  const [collectTarget, setCollectTarget] = useState<CollectTarget | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('CASH');
+  const [paying, setPaying] = useState(false);
 
   const { params, set } = useListParams(PARAMS);
-  const source: 'lab' | 'ipd' = params.source === 'ipd' ? 'ipd' : 'lab';
+  const source: BillingSource =
+    params.source === 'ipd' || params.source === 'radiology' || params.source === 'pharmacy'
+      ? (params.source as BillingSource)
+      : 'lab';
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
 
   useEffect(() => {
@@ -106,6 +135,73 @@ export function InvoicesPage() {
         : Promise.resolve(null),
     [source, params.q, params.page],
   );
+
+  const {
+    data: radPage,
+    loading: radLoading,
+    error: radError,
+    refetch: refetchRad,
+  } = useQuery(
+    () =>
+      source === 'radiology'
+        ? radiologyApi.orders.list({
+            search: params.q || undefined,
+            page: params.page - 1,
+            size: PAGE_SIZE,
+          })
+        : Promise.resolve(null),
+    [source, params.q, params.page],
+  );
+
+  const {
+    data: pharmPage,
+    loading: pharmLoading,
+    error: pharmError,
+    refetch: refetchPharm,
+  } = useQuery(
+    () =>
+      source === 'pharmacy'
+        ? pharmacyApi.dispense.listSales({
+            search: params.q || undefined,
+            unpaidOnly: params.unpaidOnly || undefined,
+            page: params.page - 1,
+            size: PAGE_SIZE,
+          })
+        : Promise.resolve(null),
+    [source, params.q, params.unpaidOnly, params.page],
+  );
+
+  const openCollect = (target: CollectTarget) => {
+    setCollectTarget(target);
+    setPayAmount(String(target.balance));
+    setPayMethod('CASH');
+  };
+
+  const handleCollectSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collectTarget) return;
+    const amt = Number(payAmount);
+    if (!amt || amt <= 0) {
+      toast.error(t('Enter a valid amount'));
+      return;
+    }
+    setPaying(true);
+    try {
+      if (collectTarget.kind === 'RADIOLOGY') {
+        await radiologyApi.orders.recordPayment(collectTarget.id, { amount: amt, paymentMethod: payMethod });
+        await refetchRad();
+      } else {
+        await pharmacyApi.dispense.collectPayment(collectTarget.id, { amount: amt, paymentMethod: payMethod });
+        await refetchPharm();
+      }
+      toast.success(t('Payment recorded'));
+      setCollectTarget(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Payment failed'));
+    } finally {
+      setPaying(false);
+    }
+  };
 
   const exportAll = async (format: 'csv' | 'xls' | 'xml') => {
     setExporting(true);
@@ -286,11 +382,145 @@ export function InvoicesPage() {
     },
   ];
 
+  const radRows = (radPage?.content ?? []).filter((o) => {
+    if (!params.unpaidOnly) return true;
+    return computeRadBalance(o).due > 0;
+  });
+
+  const radColumns: Column<RadiologyOrder>[] = [
+    { key: 'no', header: t('Radiology Order #'), cell: (o) => <span className="font-mono text-xs font-semibold">{o.orderNumber}</span> },
+    {
+      key: 'patient',
+      header: t('Patient'),
+      cell: (o) => (
+        <span>
+          {o.patientId ? (
+            <Link to={`/app/patients/${o.patientId}`} className="font-medium text-primary hover:underline">
+              {o.patientName}
+            </Link>
+          ) : (
+            <span className="font-medium">{o.patientName}</span>
+          )}
+          {o.patientMrn && <span className="ml-2 font-mono text-xs text-muted">{o.patientMrn}</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'scan',
+      header: t('Procedures'),
+      cell: (o) => <span className="text-xs text-muted">{o.items.map((i) => i.procedureName).join(', ')}</span>,
+      hideOnMobile: true,
+    },
+    { key: 'total', header: t('Total'), cell: (o) => formatMoney(o.totalAmount), className: 'text-right' },
+    {
+      key: 'due',
+      header: t('Balance Due'),
+      cell: (o) => {
+        const { due } = computeRadBalance(o);
+        return (
+          <span className={due > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-muted'}>
+            {o.paymentStatus === 'BILLED_TO_IPD' ? t('In IPD Folio') : formatMoney(due)}
+          </span>
+        );
+      },
+      className: 'text-right',
+    },
+    {
+      key: 'status',
+      header: t('Payment'),
+      cell: (o) => (
+        <Badge tone={o.paymentStatus === 'PAID' || o.paymentStatus === 'BILLED_TO_IPD' ? 'success' : 'warning'}>
+          {(o.paymentStatus || 'UNPAID').replace(/_/g, ' ')}
+        </Badge>
+      ),
+    },
+    {
+      key: 'action',
+      header: '',
+      cell: (o) => {
+        const { due } = computeRadBalance(o);
+        if (o.paymentStatus === 'BILLED_TO_IPD' && o.ipdAdmissionId) {
+          return (
+            <Button size="sm" variant="secondary" onClick={() => navigate(`/app/ipd/patient/${o.ipdAdmissionId}?tab=FOLIO`)}>
+              {t('IPD Folio')}
+            </Button>
+          );
+        }
+        return due > 0 ? (
+          <Button
+            size="sm"
+            onClick={() => openCollect({ kind: 'RADIOLOGY', id: o.id, ref: o.orderNumber, patientName: o.patientName, balance: due })}
+          >
+            <CreditCard className="h-3.5 w-3.5" aria-hidden />
+            {t('Collect')}
+          </Button>
+        ) : null;
+      },
+      className: 'text-right',
+    },
+  ];
+
+  const pharmColumns: Column<SaleReceipt>[] = [
+    { key: 'no', header: t('Pharmacy Bill #'), cell: (s) => <span className="font-mono text-xs font-semibold">{s.invoiceNumber}</span> },
+    {
+      key: 'patient',
+      header: t('Customer / Patient'),
+      cell: (s) =>
+        s.patientId ? (
+          <Link to={`/app/patients/${s.patientId}`} className="font-medium text-primary hover:underline">
+            {s.customerName}
+          </Link>
+        ) : (
+          <span className="font-medium">{s.customerName}</span>
+        ),
+    },
+    { key: 'date', header: t('Date'), cell: (s) => formatDate(s.createdAt), hideOnMobile: true },
+    { key: 'total', header: t('Net Total'), cell: (s) => formatMoney(s.netTotal), className: 'text-right' },
+    { key: 'paid', header: t('Paid'), cell: (s) => formatMoney(s.paidAmount), className: 'text-right', hideOnMobile: true },
+    {
+      key: 'due',
+      header: t('Due'),
+      cell: (s) => {
+        const { due } = computePharmBalance(s);
+        return (
+          <span className={due > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-muted'}>
+            {s.status === 'BILLED_TO_IPD' ? t('In IPD Folio') : formatMoney(due)}
+          </span>
+        );
+      },
+      className: 'text-right',
+    },
+    {
+      key: 'action',
+      header: '',
+      cell: (s) => {
+        const { due } = computePharmBalance(s);
+        if (s.status === 'BILLED_TO_IPD' && s.ipdAdmissionId) {
+          return (
+            <Button size="sm" variant="secondary" onClick={() => navigate(`/app/ipd/patient/${s.ipdAdmissionId}?tab=FOLIO`)}>
+              {t('IPD Folio')}
+            </Button>
+          );
+        }
+        return due > 0 ? (
+          <Button
+            size="sm"
+            onClick={() => openCollect({ kind: 'PHARMACY', id: s.id, ref: s.invoiceNumber, patientName: s.customerName, balance: due })}
+          >
+            <CreditCard className="h-3.5 w-3.5" aria-hidden />
+            {t('Collect')}
+          </Button>
+        ) : null;
+      },
+      className: 'text-right',
+    },
+  ];
+
   return (
     <>
       <PageHeader
         title={t('Invoices')}
-        description={t('Centralized billing for Laboratory Orders and Inpatient (IPD) admissions.')}
+        description={t('Centralized billing across Laboratory, Inpatient (IPD), Radiology, and Pharmacy.')}
         actions={
           source === 'lab' ? (
             <div className="flex items-center gap-2">
@@ -315,6 +545,8 @@ export function InvoicesPage() {
         tabs={[
           { id: 'lab', label: t('Laboratory Invoices') },
           { id: 'ipd', label: t('Inpatient (IPD) Bills') },
+          { id: 'radiology', label: t('Radiology Bills') },
+          { id: 'pharmacy', label: t('Pharmacy Bills & Credit') },
         ]}
         value={source}
         onChange={(next) => set({ source: next, page: 1 })}
@@ -394,35 +626,137 @@ export function InvoicesPage() {
               </>
             )
           )
-        ) : ipdLoading && !ipdPage ? (
-          <TableSkeleton columns={ipdColumns.length} />
-        ) : ipdError ? (
-          <ErrorState message={ipdError} onRetry={refetchIpd} />
-        ) : ipdRows.length === 0 ? (
+        ) : source === 'ipd' ? (
+          ipdLoading && !ipdPage ? (
+            <TableSkeleton columns={ipdColumns.length} />
+          ) : ipdError ? (
+            <ErrorState message={ipdError} onRetry={refetchIpd} />
+          ) : ipdRows.length === 0 ? (
+            <EmptyState
+              title={t('No IPD bills found')}
+              message={params.unpaidOnly ? t('All inpatient bills are settled.') : t('Admit a patient in IPD to generate an inpatient bill.')}
+            />
+          ) : (
+            ipdPage && (
+              <>
+                <DataTable
+                  columns={ipdColumns}
+                  rows={ipdRows}
+                  rowKey={(a) => a.id}
+                  rowHref={(a) => `/app/ipd/patient/${a.id}?tab=FOLIO`}
+                  onRowClick={(a) => navigate(`/app/ipd/patient/${a.id}?tab=FOLIO`)}
+                />
+                <Pagination
+                  page={ipdPage.page}
+                  totalPages={ipdPage.totalPages}
+                  totalElements={ipdPage.totalElements}
+                  onPageChange={(p) => set({ page: p + 1 })}
+                />
+              </>
+            )
+          )
+        ) : source === 'radiology' ? (
+          radLoading && !radPage ? (
+            <TableSkeleton columns={radColumns.length} />
+          ) : radError ? (
+            <ErrorState message={radError} onRetry={refetchRad} />
+          ) : radRows.length === 0 ? (
+            <EmptyState
+              title={t('No radiology bills found')}
+              message={params.unpaidOnly ? t('All radiology orders are paid.') : t('Orders created in Radiology appear here.')}
+            />
+          ) : (
+            radPage && (
+              <>
+                <DataTable columns={radColumns} rows={radRows} rowKey={(o) => o.id} />
+                <Pagination
+                  page={radPage.page}
+                  totalPages={radPage.totalPages}
+                  totalElements={radPage.totalElements}
+                  onPageChange={(p) => set({ page: p + 1 })}
+                />
+              </>
+            )
+          )
+        ) : pharmLoading && !pharmPage ? (
+          <TableSkeleton columns={pharmColumns.length} />
+        ) : pharmError ? (
+          <ErrorState message={pharmError} onRetry={refetchPharm} />
+        ) : !pharmPage || pharmPage.content.length === 0 ? (
           <EmptyState
-            title={t('No IPD bills found')}
-            message={params.unpaidOnly ? t('All inpatient bills are settled.') : t('Admit a patient in IPD to generate an inpatient bill.')}
+            title={t('No pharmacy bills found')}
+            message={params.unpaidOnly ? t('No unpaid pharmacy credit bills.') : t('Counter POS bills appear here.')}
           />
         ) : (
-          ipdPage && (
-            <>
-              <DataTable
-                columns={ipdColumns}
-                rows={ipdRows}
-                rowKey={(a) => a.id}
-                rowHref={(a) => `/app/ipd/patient/${a.id}?tab=FOLIO`}
-                onRowClick={(a) => navigate(`/app/ipd/patient/${a.id}?tab=FOLIO`)}
-              />
-              <Pagination
-                page={ipdPage.page}
-                totalPages={ipdPage.totalPages}
-                totalElements={ipdPage.totalElements}
-                onPageChange={(p) => set({ page: p + 1 })}
-              />
-            </>
-          )
+          <>
+            <DataTable columns={pharmColumns} rows={pharmPage.content} rowKey={(s) => s.id} />
+            <Pagination
+              page={pharmPage.page}
+              totalPages={pharmPage.totalPages}
+              totalElements={pharmPage.totalElements}
+              onPageChange={(p) => set({ page: p + 1 })}
+            />
+          </>
         )}
       </Card>
+
+      {collectTarget && (
+        <Modal
+          open={true}
+          onClose={() => setCollectTarget(null)}
+          title={`${t('Collect Payment')} · ${collectTarget.ref}`}
+          size="md"
+        >
+          <form onSubmit={handleCollectSubmit} className="space-y-4 text-xs">
+            <div className="rounded-lg border border-border bg-surface-muted p-3 space-y-1">
+              <div className="text-muted-foreground">
+                {t('Patient')}: <strong className="text-foreground">{collectTarget.patientName}</strong>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">{t('Balance Due')}</span>
+                <strong className="font-mono text-sm text-rose-600 dark:text-rose-400">
+                  {formatMoney(collectTarget.balance)}
+                </strong>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-foreground mb-1">{t('Amount Collecting')}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg border border-input bg-surface text-foreground font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-foreground mb-1">{t('Payment Method')}</label>
+                <select
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-lg border border-input bg-surface text-foreground"
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="CARD">Card / POS</option>
+                  <option value="QR_FONEPAY">Fonepay QR / Digital</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <Button type="button" variant="secondary" onClick={() => setCollectTarget(null)}>
+                {t('Cancel')}
+              </Button>
+              <Button type="submit" loading={paying}>
+                {t('Confirm Payment')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

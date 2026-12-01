@@ -51,6 +51,11 @@ export interface RadiologyOrder {
   contrastAllergyHistory?: string;
   status: 'ORDERED' | 'SCHEDULED' | 'ACQUIRED' | 'REPORTED' | 'VERIFIED' | 'COMPLETED' | 'CANCELLED';
   totalAmount: number;
+  paidAmount?: number;
+  paymentStatus?: 'UNPAID' | 'PARTIAL' | 'PAID' | 'BILLED_TO_IPD';
+  paymentMethod?: string;
+  paidAt?: string;
+  ipdAdmissionId?: number;
   notes?: string;
   createdAt: string;
   items: RadiologyOrderItem[];
@@ -70,6 +75,8 @@ export interface CreateRadiologyOrderRequest {
   serumCreatinine?: number;
   contrastAllergyHistory?: string;
   notes?: string;
+  chargeToIpd?: boolean;
+  ipdAdmissionId?: number;
   items: {
     procedureId?: number;
     procedureCode: string;

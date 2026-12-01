@@ -66,10 +66,20 @@ public class RadiologyController {
         return radiologyService.getOrderById(id);
     }
 
+    @GetMapping("/orders/by-patient/{patientId}")
+    public List<OrderResponse> getOrdersByPatient(@PathVariable Long patientId) {
+        return radiologyService.getOrdersByPatient(patientId);
+    }
+
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse createOrder(@Valid @RequestBody OrderCreateRequest req) {
         return radiologyService.createOrder(req);
+    }
+
+    @PostMapping("/orders/{id}/record-payment")
+    public OrderResponse recordOrderPayment(@PathVariable Long id, @Valid @RequestBody OrderPaymentRequest req) {
+        return radiologyService.recordPayment(id, req);
     }
 
     @PatchMapping("/orders/{id}/status")

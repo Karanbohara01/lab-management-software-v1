@@ -5,6 +5,7 @@ import np.com.lims.common.api.PageResponse;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.revenue.RevenueDtos.Breakdown;
 import np.com.lims.revenue.RevenueDtos.Granularity;
+import np.com.lims.revenue.RevenueDtos.HospitalRevenueSummary;
 import np.com.lims.revenue.RevenueDtos.OutstandingRow;
 import np.com.lims.revenue.RevenueDtos.OutstandingScope;
 import np.com.lims.revenue.RevenueDtos.PaymentRow;
@@ -125,6 +126,15 @@ public class RevenueController {
      * response. Recorded in the audit log: unlike the dashboard's aggregates, this discloses every
      * receipt, every refund and every open balance of the period in one go.
      */
+    @GetMapping("/hospital-summary")
+    @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
+    public HospitalRevenueSummary hospitalSummary(@RequestParam(required = false) Preset preset,
+                                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                                  @RequestParam(required = false) Long branchId) {
+        return service.hospitalSummary(RevenuePeriod.resolve(preset, from, to), branchId);
+    }
+
     @GetMapping("/report")
     @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
     public Report report(@RequestParam(required = false) Preset preset,

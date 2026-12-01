@@ -1,6 +1,6 @@
-import { Info, Printer } from 'lucide-react';
+import { Building2, FlaskConical, BedDouble, Pill, Scan, Info, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
-import { Card, CardHeader } from '@/components/ui/Card';
+import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
@@ -41,6 +41,7 @@ export function RevenueDashboardPage() {
 
   const branches = useQuery(() => branchesApi.list(true), [], { cacheKey: 'revenue:branches' });
   const summary = useQuery(() => revenueApi.summary(window.query), [key], { cacheKey: `revenue-summary:${key}` });
+  const hospitalSummary = useQuery(() => revenueApi.hospitalSummary(window.query), [key], { cacheKey: `hospital-revenue:${key}` });
   const trend = useQuery(() => revenueApi.trend(window.query), [key], { cacheKey: `revenue-trend:${key}` });
   const breakdown = useQuery(() => revenueApi.breakdown(window.query), [key], { cacheKey: `revenue-breakdown:${key}` });
 
@@ -87,6 +88,113 @@ export function RevenueDashboardPage() {
         <ErrorState message={summary.error} onRetry={summary.refetch} />
       ) : summary.data ? (
         <div className="grid min-w-0 gap-4">
+          {hospitalSummary.data && (
+            <Card className="min-w-0">
+              <CardHeader
+                title={t('Unified Hospital Revenue Rollup')}
+                description={t('Cross-department billed, collected, and outstanding totals across Pathology, IPD, Pharmacy, and Radiology.')}
+                action={
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
+                    <Building2 className="h-3.5 w-3.5" aria-hidden />
+                    {t('All Departments')}
+                  </span>
+                }
+              />
+              <CardBody>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  {[
+                    {
+                      key: 'pathology',
+                      title: t('Pathology / Lab'),
+                      icon: FlaskConical,
+                      tone: 'text-violet-600 dark:text-violet-400',
+                      data: hospitalSummary.data.pathology,
+                    },
+                    {
+                      key: 'ipd',
+                      title: t('IPD Admissions'),
+                      icon: BedDouble,
+                      tone: 'text-indigo-600 dark:text-indigo-400',
+                      data: hospitalSummary.data.ipd,
+                    },
+                    {
+                      key: 'pharmacy',
+                      title: t('Pharmacy POS'),
+                      icon: Pill,
+                      tone: 'text-emerald-600 dark:text-emerald-400',
+                      data: hospitalSummary.data.pharmacy,
+                    },
+                    {
+                      key: 'radiology',
+                      title: t('Radiology'),
+                      icon: Scan,
+                      tone: 'text-cyan-600 dark:text-cyan-400',
+                      data: hospitalSummary.data.radiology,
+                    },
+                  ].map((dept) => {
+                    const Icon = dept.icon;
+                    return (
+                      <div
+                        key={dept.key}
+                        className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Icon className={`h-3.5 w-3.5 ${dept.tone}`} aria-hidden />
+                            {dept.title}
+                          </span>
+                          <span className="text-[11px] font-normal text-muted">
+                            {dept.data.transactionCount} {t('txns')}
+                          </span>
+                        </div>
+                        <div className="text-base font-bold text-foreground">
+                          {formatMoney(dept.data.billed)}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-emerald-700 dark:text-emerald-400">
+                            {t('Paid')}: {formatMoney(dept.data.collected)}
+                          </span>
+                          <span
+                            className={
+                              dept.data.outstanding > 0
+                                ? 'font-semibold text-rose-600 dark:text-rose-400'
+                                : 'text-muted'
+                            }
+                          >
+                            {t('Due')}: {formatMoney(dept.data.outstanding)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div className="rounded-lg border-2 border-indigo-200 bg-indigo-50/70 p-3 space-y-1.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+                    <div className="flex items-center justify-between text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                      <span>{t('Grand Hospital Total')}</span>
+                    </div>
+                    <div className="text-lg font-black text-indigo-950 dark:text-indigo-100">
+                      {formatMoney(hospitalSummary.data.grandTotalBilled)}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold">
+                      <span className="text-emerald-700 dark:text-emerald-400">
+                        {t('Paid')}: {formatMoney(hospitalSummary.data.grandTotalCollected)}
+                      </span>
+                      <span
+                        className={
+                          hospitalSummary.data.grandTotalOutstanding > 0
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-muted'
+                        }
+                      >
+                        {t('Due')}: {formatMoney(hospitalSummary.data.grandTotalOutstanding)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+          )}
+
           <RevenueKpis summary={summary.data} />
 
           {summary.data.cancelled.issuedThenCancelledCount > 0 && (

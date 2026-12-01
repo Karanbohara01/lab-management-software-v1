@@ -38,8 +38,12 @@ export const radiologyApi = {
     list: (params?: { status?: string; urgency?: string; search?: string; page?: number; size?: number }) =>
       httpClient.get<PageResponse<RadiologyOrder>>('/radiology/orders', { params }).then((r) => r.data),
     get: (id: number) => httpClient.get<RadiologyOrder>(`/radiology/orders/${id}`).then((r) => r.data),
+    byPatient: (patientId: number) =>
+      httpClient.get<RadiologyOrder[]>(`/radiology/orders/by-patient/${patientId}`).then((r) => r.data),
     create: (payload: CreateRadiologyOrderRequest) =>
       httpClient.post<RadiologyOrder>('/radiology/orders', payload).then((r) => r.data),
+    recordPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<RadiologyOrder>(`/radiology/orders/${id}/record-payment`, payload).then((r) => r.data),
     updateStatus: (id: number, status: string) =>
       httpClient.patch<RadiologyOrder>(`/radiology/orders/${id}/status`, null, { params: { status } }).then((r) => r.data),
   },

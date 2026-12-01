@@ -17,6 +17,23 @@ export interface DashboardSummary {
   todayAppointments: number;
 }
 
+export interface HospitalOverview {
+  ipdActiveAdmissions: number;
+  ipdOccupiedBeds: number;
+  ipdTotalBeds: number;
+  radiologyTotalOrders: number;
+  radiologyPendingAcquisitions: number;
+  radiologyPendingReports: number;
+  radiologyCriticalReports: number;
+  pharmacyTotalSales: number;
+  pharmacyPendingPrescriptions: number;
+  ipdTotalOutstanding: number;
+  radiologyTotalOutstanding: number;
+  pharmacyTotalOutstanding: number;
+  labTotalOutstanding: number;
+}
+
 export const dashboardApi = {
   summary: () => httpClient.get<DashboardSummary>('/dashboard/summary').then((r) => r.data),
+  hospitalOverview: () => httpClient.get<HospitalOverview>('/dashboard/hospital-overview').then((r) => r.data),
 };

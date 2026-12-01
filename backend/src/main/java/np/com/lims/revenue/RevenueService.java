@@ -19,8 +19,10 @@ import np.com.lims.revenue.RevenueDtos.CancelledSummary;
 import np.com.lims.revenue.RevenueDtos.CashierTotal;
 import np.com.lims.revenue.RevenueDtos.CollectionSummary;
 import np.com.lims.revenue.RevenueDtos.Comparison;
+import np.com.lims.revenue.RevenueDtos.DepartmentRevenue;
 import np.com.lims.revenue.RevenueDtos.Granularity;
 import np.com.lims.revenue.RevenueDtos.GroupRow;
+import np.com.lims.revenue.RevenueDtos.HospitalRevenueSummary;
 import np.com.lims.revenue.RevenueDtos.LabHeader;
 import np.com.lims.revenue.RevenueDtos.MethodTotal;
 import np.com.lims.revenue.RevenueDtos.OutstandingRow;
@@ -347,6 +349,40 @@ public class RevenueService {
      * starting one from inside this read-only transaction would have it contend with the very rows
      * being read.
      */
+    @Transactional(readOnly = true)
+    public HospitalRevenueSummary hospitalSummary(Range range, Long branchId) {
+        Scope scope = scope(range, branchId);
+        Summary lab = summary(range, branchId);
+        DepartmentRevenue pathology = new DepartmentRevenue(
+                "PATHOLOGY",
+                lab.billing().invoiceCount(),
+                lab.billing().totalBilled(),
+                lab.collections().netCollected(),
+                lab.outstanding().allTimeAmount()
+        );
+
+        Object[] ipdRow = queries.ipdRollup(scope.orgId(), scope.from(), scope.to());
+        DepartmentRevenue ipd = new DepartmentRevenue(
+                "IPD", count(ipdRow[0]), money(ipdRow[1]), money(ipdRow[2]), money(ipdRow[3]));
+
+        Object[] pharmRow = queries.pharmacyRollup(scope.orgId(), scope.from(), scope.to());
+        DepartmentRevenue pharmacy = new DepartmentRevenue(
+                "PHARMACY", count(pharmRow[0]), money(pharmRow[1]), money(pharmRow[2]), money(pharmRow[3]));
+
+        Object[] radRow = queries.radiologyRollup(scope.orgId(), scope.from(), scope.to());
+        DepartmentRevenue radiology = new DepartmentRevenue(
+                "RADIOLOGY", count(radRow[0]), money(radRow[1]), money(radRow[2]), money(radRow[3]));
+
+        BigDecimal totalBilled = pathology.billed().add(ipd.billed()).add(pharmacy.billed()).add(radiology.billed());
+        BigDecimal totalCollected = pathology.collected().add(ipd.collected()).add(pharmacy.collected()).add(radiology.collected());
+        BigDecimal totalOutstanding = pathology.outstanding().add(ipd.outstanding()).add(pharmacy.outstanding()).add(radiology.outstanding());
+
+        return new HospitalRevenueSummary(
+                Period.from(range), pathology, ipd, pharmacy, radiology,
+                totalBilled, totalCollected, totalOutstanding
+        );
+    }
+
     @Transactional(readOnly = true)
     public Report report(Range range, Long branchId) {
         Scope scope = scope(range, branchId);

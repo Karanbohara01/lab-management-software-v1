@@ -60,6 +60,14 @@ public class PharmacyPrescriptionService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<PrescriptionDto> getAllByPatient(Long patientId) {
+        return prescriptionRepository.findByPatientIdOrderByCreatedAtDesc(patientId)
+                .stream()
+                .map(this::mapToDto)
+                .toList();
+    }
+
     @Transactional
     public PrescriptionDto createPrescription(CreatePrescriptionRequest req) {
         Long tenantId = TenantContext.get() != null ? TenantContext.get() : 1L;

@@ -14,6 +14,7 @@ import np.com.lims.common.web.CurrentUser;
 import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.ipd.service.IpdService;
 import np.com.lims.order.dto.OrderDtos.Detail;
 import np.com.lims.order.dto.OrderDtos.ItemRequest;
 import np.com.lims.order.dto.OrderDtos.ListItem;
@@ -54,6 +55,7 @@ public class LabOrderService {
     private final SampleService sampleService;
     private final SmsAutomationTriggerService smsAutomationTriggerService;
     private final PatientDocumentRepository patientDocumentRepository;
+    private final IpdService ipdService;
 
     public LabOrderService(LabOrderRepository orderRepository,
                            PatientRepository patientRepository,
@@ -65,7 +67,8 @@ public class LabOrderService {
                            AuditService auditService,
                            SampleService sampleService,
                            SmsAutomationTriggerService smsAutomationTriggerService,
-                           PatientDocumentRepository patientDocumentRepository) {
+                           PatientDocumentRepository patientDocumentRepository,
+                           IpdService ipdService) {
         this.orderRepository = orderRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
@@ -77,6 +80,7 @@ public class LabOrderService {
         this.sampleService = sampleService;
         this.smsAutomationTriggerService = smsAutomationTriggerService;
         this.patientDocumentRepository = patientDocumentRepository;
+        this.ipdService = ipdService;
     }
 
     @Transactional(readOnly = true)
@@ -132,6 +136,7 @@ public class LabOrderService {
         if (request.confirm()) {
             saved.confirm();
             sampleService.generateForOrder(saved);
+            postLabOrderToIpdIfRequested(saved, request.chargeToIpd(), request.ipdAdmissionId());
         }
         auditService.record(MODULE, request.confirm() ? "CREATE_CONFIRMED" : "CREATE", "LabOrder", saved.getId(),
                 "Created order " + number + " for " + patient.getFullName(), null, Detail.from(saved));
@@ -158,6 +163,7 @@ public class LabOrderService {
         if (request.confirm()) {
             order.confirm();
             sampleService.generateForOrder(order);
+            postLabOrderToIpdIfRequested(order, request.chargeToIpd(), request.ipdAdmissionId());
         }
         auditService.record(MODULE, "UPDATE", "LabOrder", id,
                 "Updated order " + order.getOrderNumber(), before, Detail.from(order));
@@ -189,6 +195,19 @@ public class LabOrderService {
     }
 
     // ----- helpers ----------------------------------------------------
+
+    private void postLabOrderToIpdIfRequested(LabOrder order, Boolean chargeToIpd, Long ipdAdmissionId) {
+        if (!Boolean.TRUE.equals(chargeToIpd) || order.getIpdAdmissionId() != null) {
+            return;
+        }
+        String testNames = order.getItems().stream()
+                .map(i -> i.getTestName())
+                .collect(java.util.stream.Collectors.joining(", "));
+        String desc = "Lab Order " + order.getOrderNumber() + (testNames.isEmpty() ? "" : ": " + testNames);
+        if (desc.length() > 240) desc = desc.substring(0, 240);
+        ipdService.postCrossDepartmentCharge(ipdAdmissionId, order.getPatient().getId(), "LAB_TEST", desc, order.getTotalAmount())
+                .ifPresent(order::setIpdAdmissionId);
+    }
 
     private void addItems(LabOrder order, List<ItemRequest> items) {
         Map<Long, ItemRequest> byTest = new LinkedHashMap<>();

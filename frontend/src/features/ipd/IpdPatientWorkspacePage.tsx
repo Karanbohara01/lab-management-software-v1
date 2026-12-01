@@ -25,6 +25,7 @@ import {
   FaCreditCard,
   FaUser,
   FaFlask,
+  FaXRay,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
@@ -686,12 +687,28 @@ export function IpdPatientWorkspacePage() {
                 {t('Patient EMR')}
               </button>
               <button
-                onClick={() => navigate(`/app/orders/new?patientId=${admission.patientId}`)}
+                onClick={() => navigate(`/app/orders/new?patientId=${admission.patientId}&chargeToIpd=1`)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
-                title={t('Create a new Laboratory Order for this inpatient')}
+                title={t('Create a new Laboratory Order and bill to IPD Folio')}
               >
                 <FaFlask className="text-xs text-violet-500" />
                 {t('Order Lab')}
+              </button>
+              <button
+                onClick={() => navigate(`/app/radiology?patientId=${admission.patientId}&chargeToIpd=1`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+                title={t('Create a new Radiology Imaging Order and bill to IPD Folio')}
+              >
+                <FaXRay className="text-xs text-cyan-500" />
+                {t('Order Imaging')}
+              </button>
+              <button
+                onClick={() => navigate(`/app/pharmacy/pos?patientId=${admission.patientId}&chargeToIpd=1`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+                title={t('Dispense inpatient medications in Pharmacy POS and charge to IPD Folio')}
+              >
+                <FaPills className="text-xs text-emerald-500" />
+                {t('Order Meds')}
               </button>
             </>
           )}

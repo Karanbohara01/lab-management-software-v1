@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Year;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -445,8 +446,36 @@ public class IpdService {
         IpdAdmission a = findAdmission(c.getAdmissionId());
         BigDecimal updated = a.getRunningChargesTotal().subtract(c.getTotalAmount());
         a.setRunningChargesTotal(updated.signum() < 0 ? BigDecimal.ZERO : updated);
+        recalculateBillingStatus(a);
         admissionRepository.save(a);
         return toChargeResponse(c);
+    }
+
+    /**
+     * Posts a charge from another hospital module (Laboratory, Radiology, Pharmacy) directly onto an active IPD folio.
+     * Returns the IPD admission ID the charge was posted to, or empty if no active admission was found.
+     */
+    public Optional<Long> postCrossDepartmentCharge(Long ipdAdmissionId, Long patientId, String chargeType, String description, BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            return Optional.empty();
+        }
+        IpdAdmission target = null;
+        if (ipdAdmissionId != null) {
+            target = findAdmission(ipdAdmissionId);
+            if (!"ADMITTED".equals(target.getStatus())) {
+                throw ApiException.invalidTransition("Cannot bill to IPD admission " + target.getAdmissionNumber() + " because patient is already discharged.");
+            }
+        } else if (patientId != null) {
+            target = admissionRepository.findByPatientIdOrderByAdmissionDateDesc(patientId).stream()
+                    .filter(adm -> "ADMITTED".equals(adm.getStatus()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (target == null) {
+            return Optional.empty();
+        }
+        addChargeInternal(target, chargeType, description, BigDecimal.ONE, amount);
+        return Optional.of(target.getId());
     }
 
     private IpdCharge addChargeInternal(IpdAdmission a, String type, String description, BigDecimal qty, BigDecimal unit) {
@@ -462,6 +491,7 @@ public class IpdService {
         c.setIsVoided(false);
         c = chargeRepository.save(c);
         a.setRunningChargesTotal(a.getRunningChargesTotal().add(c.getTotalAmount()));
+        recalculateBillingStatus(a);
         admissionRepository.save(a);
         return c;
     }

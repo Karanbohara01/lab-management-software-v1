@@ -66,6 +66,9 @@ public class LabOrder extends BaseEntity {
     @Column(name = "clinical_notes", length = 1000)
     private String clinicalNotes;
 
+    @Column(name = "ipd_admission_id")
+    private Long ipdAdmissionId;
+
     @Column(name = "ordered_at", nullable = false)
     private Instant orderedAt;
 
@@ -294,5 +297,13 @@ public class LabOrder extends BaseEntity {
 
     public List<LabOrderItem> getItems() {
         return items;
+    }
+
+    public Long getIpdAdmissionId() {
+        return ipdAdmissionId;
+    }
+
+    public void setIpdAdmissionId(Long ipdAdmissionId) {
+        this.ipdAdmissionId = ipdAdmissionId;
     }
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FaXRay,
   FaCalendarCheck,
@@ -14,8 +14,14 @@ import {
   FaClock,
   FaFilter,
   FaXmark,
+  FaBedPulse,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { patientsApi } from '@/features/patients/api';
+import { PatientPicker } from '@/features/patients/PatientPicker';
+import type { PatientListItem } from '@/features/patients/types';
+import { ipdApi } from '@/features/ipd/api';
+import type { IpdAdmission } from '@/features/ipd/types';
 import { radiologyApi } from './api';
 import type {
   RadiologyOrder,
@@ -32,12 +38,15 @@ import { RadiologyStudyViewer } from './RadiologyStudyViewer';
 export function RadiologyQueuePage() {
   const t = useT();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // State
   const [orders, setOrders] = useState<RadiologyOrder[]>([]);
   const [stats, setStats] = useState<RadiologyStats | null>(null);
   const [procedures, setProcedures] = useState<RadiologyProcedure[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeIpd, setActiveIpd] = useState<IpdAdmission | null>(null);
+  const [wantChargeToIpd, setWantChargeToIpd] = useState(false);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -124,6 +133,78 @@ export function RadiologyQueuePage() {
     loadData();
   }, [loadData]);
 
+  // Pre-fill new order modal when navigated from IPD Workstation or Patient EMR (?patientId=...&chargeToIpd=1)
+  useEffect(() => {
+    const pidParam = searchParams.get('patientId');
+    if (!pidParam) return;
+    const pid = Number(pidParam);
+    if (!pid || Number.isNaN(pid)) return;
+    const chargeParam = searchParams.get('chargeToIpd') === '1';
+
+    patientsApi
+      .get(pid)
+      .then((p) => {
+        const ageGender = [p.ageYears != null ? `${p.ageYears}Y` : '', p.gender ? p.gender.charAt(0).toUpperCase() : '']
+          .filter(Boolean)
+          .join(' / ');
+        setNewOrder((prev) => ({
+          ...prev,
+          patientId: p.id,
+          patientName: p.fullName,
+          patientMrn: p.mrn || '',
+          patientPhone: p.phone || '',
+          patientAgeGender: ageGender,
+          referringDoctorId: p.referringDoctorId ?? undefined,
+          referringDoctorName: p.referringDoctorName || '',
+        }));
+        setWantChargeToIpd(chargeParam);
+        setIsOrderModalOpen(true);
+        setSearchParams({}, { replace: true });
+      })
+      .catch(() => {
+        /* ignore invalid patientId */
+      });
+  }, [searchParams, setSearchParams]);
+
+  // Detect active IPD stay whenever a registered patient is attached to the new order
+  useEffect(() => {
+    if (!newOrder.patientId) {
+      setActiveIpd(null);
+      setWantChargeToIpd(false);
+      return;
+    }
+    let cancelled = false;
+    ipdApi.admissions
+      .byPatient(newOrder.patientId)
+      .then((list) => {
+        if (cancelled) return;
+        const admitted = list.find((a) => a.status === 'ADMITTED') ?? null;
+        setActiveIpd(admitted);
+        if (!admitted) setWantChargeToIpd(false);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveIpd(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [newOrder.patientId]);
+
+  const applyPickedPatient = (p: PatientListItem) => {
+    const ageGender = [p.ageYears != null ? `${p.ageYears}Y` : '', p.gender ? p.gender.charAt(0).toUpperCase() : '']
+      .filter(Boolean)
+      .join(' / ');
+    setNewOrder((prev) => ({
+      ...prev,
+      patientId: p.id,
+      patientName: p.fullName,
+      patientMrn: p.mrn || '',
+      patientPhone: p.phone || '',
+      patientAgeGender: ageGender,
+      referringDoctorName: p.referringDoctorName || prev.referringDoctorName || '',
+    }));
+  };
+
   // Handle Order Create
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,9 +214,16 @@ export function RadiologyQueuePage() {
     }
 
     try {
-      await radiologyApi.orders.create(newOrder);
+      await radiologyApi.orders.create({
+        ...newOrder,
+        chargeToIpd: !!(activeIpd && wantChargeToIpd),
+        ipdAdmissionId: activeIpd && wantChargeToIpd ? activeIpd.id : undefined,
+      });
       setIsOrderModalOpen(false);
+      setActiveIpd(null);
+      setWantChargeToIpd(false);
       setNewOrder({
+        patientId: undefined,
         patientName: '',
         patientMrn: '',
         patientPhone: '',
@@ -601,6 +689,28 @@ export function RadiologyQueuePage() {
             </div>
 
             <form onSubmit={handleCreateOrder} className="p-6 space-y-4 text-xs">
+              <div className="p-3 bg-cyan-50/70 border border-cyan-200 rounded-xl space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-cyan-900">
+                    {t('Link Registered Hospital Patient (Optional — Auto-fills & Detects IPD Stay)')}
+                  </span>
+                  {newOrder.patientId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewOrder((prev) => ({ ...prev, patientId: undefined }));
+                        setActiveIpd(null);
+                        setWantChargeToIpd(false);
+                      }}
+                      className="text-[11px] font-semibold text-cyan-700 hover:underline"
+                    >
+                      {t('Clear Link')}
+                    </button>
+                  )}
+                </div>
+                <PatientPicker onSelect={applyPickedPatient} />
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-semibold text-neutral-700 mb-1">
@@ -750,6 +860,26 @@ export function RadiologyQueuePage() {
                   </label>
                 </div>
               </div>
+
+              {activeIpd && (
+                <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-indigo-900 font-semibold">
+                    <FaBedPulse className="text-indigo-600" />
+                    <span>
+                      {t('Active IPD Stay')}: {activeIpd.wardName} · {t('Bed')} {activeIpd.bedNumber} ({activeIpd.admissionNumber})
+                    </span>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer font-bold text-indigo-950">
+                    <input
+                      type="checkbox"
+                      checked={wantChargeToIpd}
+                      onChange={(e) => setWantChargeToIpd(e.target.checked)}
+                      className="rounded text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>{t('Post directly to IPD Folio (No Upfront Counter Collection)')}</span>
+                  </label>
+                </div>
+              )}
 
               <div className="pt-3 border-t border-neutral-200 flex items-center justify-end gap-3">
                 <button

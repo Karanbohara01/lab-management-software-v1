@@ -63,8 +63,12 @@ export const pharmacyApi = {
   },
 
   dispense: {
-    listSales: (params?: { page?: number; size?: number }) =>
+    listSales: (params?: { search?: string; unpaidOnly?: boolean; page?: number; size?: number }) =>
       httpClient.get<PageResponse<SaleReceipt>>('/pharmacy/sales', { params }).then((r) => r.data),
+    salesByPatient: (patientId: number) =>
+      httpClient.get<SaleReceipt[]>(`/pharmacy/sales/by-patient/${patientId}`).then((r) => r.data),
+    collectPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<SaleReceipt>(`/pharmacy/sales/${id}/collect-payment`, payload).then((r) => r.data),
     getSale: (id: number) => httpClient.get<SaleReceipt>(`/pharmacy/sales/${id}`).then((r) => r.data),
     getByInvoice: (invoiceNumber: string) =>
       httpClient.get<SaleReceipt>(`/pharmacy/sales/by-invoice`, { params: { invoiceNumber } }).then((r) => r.data),
@@ -97,6 +101,8 @@ export const pharmacyApi = {
       httpClient.get<import('./types').Prescription>(`/pharmacy/prescriptions/${encodeURIComponent(number)}`).then((r) => r.data),
     getPendingByPatient: (patientId: number) =>
       httpClient.get<import('./types').Prescription[]>(`/pharmacy/prescriptions/patient/${patientId}`).then((r) => r.data),
+    getAllByPatient: (patientId: number) =>
+      httpClient.get<import('./types').Prescription[]>(`/pharmacy/prescriptions/by-patient/${patientId}`).then((r) => r.data),
     create: (payload: import('./types').CreatePrescriptionRequest) =>
       httpClient.post<import('./types').Prescription>('/pharmacy/prescriptions', payload).then((r) => r.data),
     markDispensed: (number: string) =>

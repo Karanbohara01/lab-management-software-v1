@@ -92,6 +92,11 @@ public class RadiologyDtos {
             String contrastAllergyHistory,
             String status,
             BigDecimal totalAmount,
+            BigDecimal paidAmount,
+            String paymentStatus,
+            String paymentMethod,
+            Instant paidAt,
+            Long ipdAdmissionId,
             String notes,
             Instant createdAt,
             List<OrderItemResponse> items
@@ -111,7 +116,14 @@ public class RadiologyDtos {
             BigDecimal serumCreatinine,
             String contrastAllergyHistory,
             String notes,
-            @NotEmpty List<OrderItemRequest> items
+            @NotEmpty List<OrderItemRequest> items,
+            Boolean chargeToIpd,
+            Long ipdAdmissionId
+    ) {}
+
+    public record OrderPaymentRequest(
+            @NotNull BigDecimal amount,
+            String paymentMethod
     ) {}
 
     public record StudyImageDto(

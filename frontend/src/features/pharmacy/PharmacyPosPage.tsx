@@ -3,6 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import { doctorsApi } from '@/features/doctors/api';
+import { patientsApi } from '@/features/patients/api';
+import { ipdApi } from '@/features/ipd/api';
+import type { IpdAdmission } from '@/features/ipd/types';
 import type { PharmacyItem, SaleReceipt, DispenseItemRequest, Prescription, DrugSafetyCheckResponse } from './types';
 import type { PatientListItem } from '@/features/patients/types';
 import { PatientPicker } from '@/features/patients/PatientPicker';
@@ -40,6 +43,7 @@ import {
   PlayCircle,
   Zap,
   Tag,
+  BedDouble,
 } from 'lucide-react';
 import { PharmacyHeader } from './PharmacyHeader';
 import { PharmacyReceiptPrint } from './PharmacyReceiptPrint';
@@ -98,11 +102,13 @@ export function PharmacyPosPage() {
     []
   );
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerName, setCustomerName] = useState('Walk-in Customer');
   const [customerPhone, setCustomerPhone] = useState('');
   const [selectedPatientId, setSelectedPatientId] = useState<number | undefined>(undefined);
+  const [activeIpd, setActiveIpd] = useState<IpdAdmission | null>(null);
+  const [chargeToIpd, setChargeToIpd] = useState(false);
   const [doctorName, setDoctorName] = useState('');
   const [activeRxNumber, setActiveRxNumber] = useState<string | null>(null);
   const [isPatientModalOpen, setIsPatientModalOpen] = useState(false);
@@ -156,7 +162,7 @@ export function PharmacyPosPage() {
     [itemsPage, t, toast]
   );
 
-  // Auto-load if rx query param is present
+  // Auto-load if rx or patientId query param is present
   useEffect(() => {
     const rxParam = searchParams.get('rx');
     if (rxParam && itemsPage?.content) {
@@ -166,6 +172,51 @@ export function PharmacyPosPage() {
         .catch(() => toast.error(t('Could not load prescription #{num}', { num: rxParam })));
     }
   }, [searchParams, itemsPage, applyPrescriptionToCart, t, toast]);
+
+  useEffect(() => {
+    const pidParam = searchParams.get('patientId');
+    if (!pidParam) return;
+    const pid = Number(pidParam);
+    if (!pid || Number.isNaN(pid)) return;
+    const wantIpd = searchParams.get('chargeToIpd') === '1';
+
+    patientsApi
+      .get(pid)
+      .then((p) => {
+        setCustomerName(p.fullName);
+        setCustomerPhone(p.phone || '');
+        setSelectedPatientId(p.id);
+        setChargeToIpd(wantIpd);
+        setSearchParams({}, { replace: true });
+      })
+      .catch(() => {
+        /* ignore invalid patientId */
+      });
+  }, [searchParams, setSearchParams]);
+
+  // Detect active IPD stay whenever selected patient changes
+  useEffect(() => {
+    if (!selectedPatientId) {
+      setActiveIpd(null);
+      setChargeToIpd(false);
+      return;
+    }
+    let cancelled = false;
+    ipdApi.admissions
+      .byPatient(selectedPatientId)
+      .then((list) => {
+        if (cancelled) return;
+        const admitted = list.find((a) => a.status === 'ADMITTED') ?? null;
+        setActiveIpd(admitted);
+        if (!admitted) setChargeToIpd(false);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveIpd(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPatientId]);
 
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'QR_FONEPAY' | 'CARD' | 'CREDIT'>('CASH');
   const [tenderAmount, setTenderAmount] = useState<number | string>('');
@@ -363,6 +414,8 @@ export function PharmacyPosPage() {
     setCustomerName('Walk-in Customer');
     setCustomerPhone('');
     setSelectedPatientId(undefined);
+    setActiveIpd(null);
+    setChargeToIpd(false);
     setDoctorName('');
     setActiveRxNumber(null);
   };
@@ -404,14 +457,18 @@ export function PharmacyPosPage() {
         dosageInstruction: c.dosageInstruction,
       }));
 
+      const postToIpd = !!(activeIpd && chargeToIpd);
+      const effectiveMethod = postToIpd ? 'CREDIT' : paymentMethod;
       const res = await pharmacyApi.dispense.checkout({
         saleType: 'RETAIL',
         customerName: customerName.trim() || 'Walk-in Customer',
         customerPhone: customerPhone.trim() || undefined,
         patientId: selectedPatientId,
         doctorName: doctorName.trim() || undefined,
-        paymentMethod,
-        paidAmount: grandTotal,
+        paymentMethod: effectiveMethod,
+        paidAmount: postToIpd || effectiveMethod === 'CREDIT' ? 0 : grandTotal,
+        chargeToIpd: postToIpd || undefined,
+        ipdAdmissionId: postToIpd ? activeIpd!.id : undefined,
         refillReminderDays: enableRefillReminder && refillDays > 0 ? refillDays : undefined,
         items: itemsPayload,
       });
@@ -1197,10 +1254,34 @@ export function PharmacyPosPage() {
                   );
                 })}
               </div>
+
+              {activeIpd && (
+                <div className="mt-2 rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-xs dark:border-indigo-900/60 dark:bg-indigo-950/30 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-semibold text-indigo-900 dark:text-indigo-200">
+                    <BedDouble className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <span>
+                      {t('Active IPD Stay')}: {activeIpd.wardName} · {t('Bed')} {activeIpd.bedNumber}
+                    </span>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer font-bold text-indigo-950 dark:text-indigo-100">
+                    <input
+                      type="checkbox"
+                      checked={chargeToIpd}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setChargeToIpd(checked);
+                        if (checked) setPaymentMethod('CREDIT');
+                      }}
+                      className="rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>{t('Post directly to IPD Folio (Bill on Discharge)')}</span>
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* Cash Tendered Calculator (Active on CASH) */}
-            {paymentMethod === 'CASH' && grandTotal > 0 && (
+            {!(activeIpd && chargeToIpd) && paymentMethod === 'CASH' && grandTotal > 0 && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5 text-xs dark:border-emerald-900/50 dark:bg-emerald-950/20 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-emerald-900 dark:text-emerald-200">

@@ -93,6 +93,9 @@ public class PharmacySale extends BaseEntity {
     @Column(name = "refill_reminder_days")
     private Integer refillReminderDays;
 
+    @Column(name = "ipd_admission_id")
+    private Long ipdAdmissionId;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 
@@ -298,5 +301,13 @@ public class PharmacySale extends BaseEntity {
 
     public void setItems(List<PharmacySaleItem> items) {
         this.items = items;
+    }
+
+    public Long getIpdAdmissionId() {
+        return ipdAdmissionId;
+    }
+
+    public void setIpdAdmissionId(Long ipdAdmissionId) {
+        this.ipdAdmissionId = ipdAdmissionId;
     }
 }

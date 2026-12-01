@@ -3,8 +3,10 @@ package np.com.lims.pharmacy.service;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.ipd.service.IpdService;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
+import np.com.lims.pharmacy.dto.PharmacyDtos.CollectSalePaymentRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.CreateDispenseRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.DispenseItemRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.SaleReceiptDto;
@@ -40,25 +42,68 @@ public class PharmacyDispenseService {
     private final PatientRepository patientRepository;
     private final DoctorRepository doctorRepository;
     private final PharmacyResellerRepository resellerRepository;
+    private final IpdService ipdService;
 
     public PharmacyDispenseService(PharmacySaleRepository saleRepository,
                                    PharmacyItemRepository itemRepository,
                                    PharmacyBatchRepository batchRepository,
                                    PatientRepository patientRepository,
                                    DoctorRepository doctorRepository,
-                                   PharmacyResellerRepository resellerRepository) {
+                                   PharmacyResellerRepository resellerRepository,
+                                   IpdService ipdService) {
         this.saleRepository = saleRepository;
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
         this.resellerRepository = resellerRepository;
+        this.ipdService = ipdService;
     }
 
     @Transactional(readOnly = true)
     public Page<SaleReceiptDto> listSales(Pageable pageable) {
         return saleRepository.findAllByOrderByCreatedAtDesc(pageable)
                 .map(this::toReceiptDto);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SaleReceiptDto> searchSales(String search, boolean unpaidOnly, Pageable pageable) {
+        String norm = (search != null && !search.isBlank()) ? search.trim() : null;
+        return saleRepository.searchSales(norm, unpaidOnly, pageable)
+                .map(this::toReceiptDto);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SaleReceiptDto> listSalesByPatient(Long patientId) {
+        return saleRepository.findByPatientIdOrderByCreatedAtDesc(patientId)
+                .stream()
+                .map(this::toReceiptDto)
+                .toList();
+    }
+
+    @Transactional
+    public SaleReceiptDto collectPayment(Long saleId, CollectSalePaymentRequest req) {
+        if (req.amount() == null || req.amount().signum() <= 0) {
+            throw ApiException.badRequest("Payment amount must be greater than zero");
+        }
+        PharmacySale sale = saleRepository.findById(saleId)
+                .orElseThrow(() -> ApiException.notFound("Sale invoice not found: " + saleId));
+        if ("BILLED_TO_IPD".equals(sale.getStatus())) {
+            throw ApiException.conflict("This pharmacy bill was posted to IPD Folio. Collect payment via IPD Billing.");
+        }
+        BigDecimal currentPaid = sale.getPaidAmount() != null ? sale.getPaidAmount() : BigDecimal.ZERO;
+        BigDecimal updatedPaid = currentPaid.add(req.amount());
+        sale.setPaidAmount(updatedPaid);
+        if (updatedPaid.compareTo(sale.getNetTotal()) >= 0) {
+            sale.setChangeAmount(updatedPaid.subtract(sale.getNetTotal()));
+            sale.setStatus("COMPLETED");
+        } else {
+            sale.setStatus("PARTIAL");
+        }
+        if (req.paymentMethod() != null && !req.paymentMethod().isBlank()) {
+            sale.setPaymentMethod(req.paymentMethod().toUpperCase());
+        }
+        return toReceiptDto(saleRepository.save(sale));
     }
 
     @Transactional(readOnly = true)
@@ -199,12 +244,30 @@ public class PharmacyDispenseService {
         BigDecimal netTotal = subtotal.add(vatAmount);
         sale.setNetTotal(netTotal);
 
-        BigDecimal paid = req.paidAmount() != null && req.paidAmount().compareTo(BigDecimal.ZERO) > 0
-                ? req.paidAmount()
-                : netTotal;
+        if (Boolean.TRUE.equals(req.chargeToIpd()) && (req.ipdAdmissionId() != null || req.patientId() != null)) {
+            var postedAdmId = ipdService.postCrossDepartmentCharge(
+                    req.ipdAdmissionId(),
+                    req.patientId(),
+                    "MEDICATION",
+                    "Pharmacy Bill: " + invoiceNo + " (" + sale.getItems().size() + " items)",
+                    netTotal);
+            if (postedAdmId.isPresent()) {
+                sale.setIpdAdmissionId(postedAdmId.get());
+                sale.setPaymentMethod("IPD_FOLIO");
+                sale.setPaidAmount(BigDecimal.ZERO);
+                sale.setChangeAmount(BigDecimal.ZERO);
+                sale.setStatus("BILLED_TO_IPD");
+                return toReceiptDto(saleRepository.save(sale));
+            }
+        }
+
+        boolean isCredit = "CREDIT".equalsIgnoreCase(sale.getPaymentMethod());
+        BigDecimal paid = req.paidAmount() != null
+                ? (isCredit ? req.paidAmount() : (req.paidAmount().compareTo(BigDecimal.ZERO) > 0 ? req.paidAmount() : netTotal))
+                : (isCredit ? BigDecimal.ZERO : netTotal);
         sale.setPaidAmount(paid);
         sale.setChangeAmount(paid.compareTo(netTotal) > 0 ? paid.subtract(netTotal) : BigDecimal.ZERO);
-        sale.setStatus("COMPLETED");
+        sale.setStatus(paid.compareTo(netTotal) >= 0 ? "COMPLETED" : "CREDIT_DUE");
 
         PharmacySale saved = saleRepository.save(sale);
         return toReceiptDto(saved);
@@ -260,6 +323,7 @@ public class PharmacyDispenseService {
                 s.getPaymentMethod(),
                 s.getStatus(),
                 s.getRefillReminderDays(),
+                s.getIpdAdmissionId(),
                 s.getNotes(),
                 s.getCreatedAt(),
                 items

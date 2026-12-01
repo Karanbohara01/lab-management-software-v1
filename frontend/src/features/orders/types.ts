@@ -76,6 +76,7 @@ export interface OrderDetail {
   confirmedAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  ipdAdmissionId?: number | null;
   items: OrderItem[];
   pricing: OrderPricing;
 }
@@ -99,6 +100,8 @@ export interface SaveOrderPayload {
   discountValue: number;
   taxRate: number;
   confirm: boolean;
+  chargeToIpd?: boolean;
+  ipdAdmissionId?: number | null;
 }
 
 export interface PreviewPayload {

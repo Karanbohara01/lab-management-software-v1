@@ -12,6 +12,7 @@ import np.com.lims.common.tenant.TenantContext;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,6 +68,21 @@ public class RadiologyOrder extends BaseEntity {
 
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount = BigDecimal.ZERO;
+
+    @Column(name = "paid_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal paidAmount = BigDecimal.ZERO;
+
+    @Column(name = "payment_status", nullable = false, length = 30)
+    private String paymentStatus = "UNPAID"; // UNPAID, PARTIAL, PAID, BILLED_TO_IPD
+
+    @Column(name = "payment_method", length = 40)
+    private String paymentMethod;
+
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
+    @Column(name = "ipd_admission_id")
+    private Long ipdAdmissionId;
 
     @Column(columnDefinition = "TEXT")
     private String notes;
@@ -234,5 +250,45 @@ public class RadiologyOrder extends BaseEntity {
 
     public void setItems(List<RadiologyOrderItem> items) {
         this.items = items;
+    }
+
+    public BigDecimal getPaidAmount() {
+        return paidAmount;
+    }
+
+    public void setPaidAmount(BigDecimal paidAmount) {
+        this.paidAmount = paidAmount;
+    }
+
+    public String getPaymentStatus() {
+        return paymentStatus;
+    }
+
+    public void setPaymentStatus(String paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
+
+    public String getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public void setPaymentMethod(String paymentMethod) {
+        this.paymentMethod = paymentMethod;
+    }
+
+    public Instant getPaidAt() {
+        return paidAt;
+    }
+
+    public void setPaidAt(Instant paidAt) {
+        this.paidAt = paidAt;
+    }
+
+    public Long getIpdAdmissionId() {
+        return ipdAdmissionId;
+    }
+
+    public void setIpdAdmissionId(Long ipdAdmissionId) {
+        this.ipdAdmissionId = ipdAdmissionId;
     }
 }

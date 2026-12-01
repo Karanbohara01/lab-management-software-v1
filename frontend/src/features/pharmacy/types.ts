@@ -208,6 +208,8 @@ export interface CreateDispenseRequest {
   paidAmount?: number;
   refillReminderDays?: number;
   notes?: string;
+  chargeToIpd?: boolean;
+  ipdAdmissionId?: number;
   items: DispenseItemRequest[];
 }
 
@@ -253,6 +255,7 @@ export interface SaleReceipt {
   paymentMethod: string;
   status: string;
   refillReminderDays?: number;
+  ipdAdmissionId?: number;
   notes?: string;
   createdAt: string;
   items: SaleReceiptItem[];

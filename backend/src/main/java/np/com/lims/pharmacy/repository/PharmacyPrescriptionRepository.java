@@ -18,6 +18,8 @@ public interface PharmacyPrescriptionRepository extends JpaRepository<PharmacyPr
 
     List<PharmacyPrescription> findByPatientIdAndStatusInOrderByCreatedAtDesc(Long patientId, List<String> statuses);
 
+    List<PharmacyPrescription> findByPatientIdOrderByCreatedAtDesc(Long patientId);
+
     @Query("SELECT p FROM PharmacyPrescription p WHERE p.organizationId = :tenantId " +
            "AND (:query IS NULL OR LOWER(p.prescriptionNumber) LIKE LOWER(CONCAT('%', :query, '%')) " +
            "OR LOWER(p.patientName) LIKE LOWER(CONCAT('%', :query, '%')) " +

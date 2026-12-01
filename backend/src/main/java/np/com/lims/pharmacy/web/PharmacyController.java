@@ -203,8 +203,24 @@ public class PharmacyController {
 
     // --- Dispense / Counter Sales (POS) ---
     @GetMapping("/sales")
-    public Page<SaleReceiptDto> listSales(@PageableDefault(size = 20) Pageable pageable) {
+    public Page<SaleReceiptDto> listSales(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean unpaidOnly,
+            @PageableDefault(size = 20) Pageable pageable) {
+        if ((search != null && !search.isBlank()) || unpaidOnly) {
+            return dispenseService.searchSales(search, unpaidOnly, pageable);
+        }
         return dispenseService.listSales(pageable);
+    }
+
+    @GetMapping("/sales/by-patient/{patientId}")
+    public List<SaleReceiptDto> listSalesByPatient(@PathVariable Long patientId) {
+        return dispenseService.listSalesByPatient(patientId);
+    }
+
+    @PostMapping("/sales/{id}/collect-payment")
+    public SaleReceiptDto collectSalePayment(@PathVariable Long id, @Valid @RequestBody CollectSalePaymentRequest req) {
+        return dispenseService.collectPayment(id, req);
     }
 
     @GetMapping("/sales/{id}")
@@ -282,6 +298,11 @@ public class PharmacyController {
     @GetMapping("/prescriptions/patient/{patientId}")
     public List<PrescriptionDto> getPatientPrescriptions(@PathVariable Long patientId) {
         return prescriptionService.getPendingByPatient(patientId);
+    }
+
+    @GetMapping("/prescriptions/by-patient/{patientId}")
+    public List<PrescriptionDto> getAllPatientPrescriptions(@PathVariable Long patientId) {
+        return prescriptionService.getAllByPatient(patientId);
     }
 
     @PostMapping("/prescriptions")
