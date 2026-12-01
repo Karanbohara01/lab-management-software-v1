@@ -17,6 +17,7 @@ import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -106,6 +107,30 @@ public class IpdAdmission extends BaseEntity {
 
     @Column(columnDefinition = "TEXT")
     private String notes;
+
+    @Column(columnDefinition = "TEXT")
+    private String allergies;
+
+    @Column(name = "diet_order", length = 150)
+    private String dietOrder = "Regular Diet";
+
+    @Column(name = "code_status", nullable = false, length = 40)
+    private String codeStatus = "FULL_CODE";
+
+    @Column(name = "insurance_provider", length = 120)
+    private String insuranceProvider;
+
+    @Column(name = "insurance_policy_no", length = 80)
+    private String insurancePolicyNo;
+
+    @Column(name = "credit_limit", nullable = false, precision = 12, scale = 2)
+    private BigDecimal creditLimit = BigDecimal.ZERO;
+
+    @Column(name = "total_deposits_paid", nullable = false, precision = 12, scale = 2)
+    private BigDecimal totalDepositsPaid = BigDecimal.ZERO;
+
+    @Column(name = "last_bed_charge_date")
+    private LocalDate lastBedChargeDate;
 
     @PrePersist
     private void assignTenant() {
@@ -325,4 +350,21 @@ public class IpdAdmission extends BaseEntity {
     public void setNotes(String notes) {
         this.notes = notes;
     }
+
+    public String getAllergies() { return allergies; }
+    public void setAllergies(String allergies) { this.allergies = allergies; }
+    public String getDietOrder() { return dietOrder; }
+    public void setDietOrder(String dietOrder) { this.dietOrder = dietOrder; }
+    public String getCodeStatus() { return codeStatus; }
+    public void setCodeStatus(String codeStatus) { this.codeStatus = codeStatus; }
+    public String getInsuranceProvider() { return insuranceProvider; }
+    public void setInsuranceProvider(String insuranceProvider) { this.insuranceProvider = insuranceProvider; }
+    public String getInsurancePolicyNo() { return insurancePolicyNo; }
+    public void setInsurancePolicyNo(String insurancePolicyNo) { this.insurancePolicyNo = insurancePolicyNo; }
+    public BigDecimal getCreditLimit() { return creditLimit; }
+    public void setCreditLimit(BigDecimal creditLimit) { this.creditLimit = creditLimit; }
+    public BigDecimal getTotalDepositsPaid() { return totalDepositsPaid; }
+    public void setTotalDepositsPaid(BigDecimal totalDepositsPaid) { this.totalDepositsPaid = totalDepositsPaid; }
+    public LocalDate getLastBedChargeDate() { return lastBedChargeDate; }
+    public void setLastBedChargeDate(LocalDate lastBedChargeDate) { this.lastBedChargeDate = lastBedChargeDate; }
 }

@@ -43,6 +43,18 @@ public class IpdCharge extends BaseEntity {
     @Column(name = "is_billed", nullable = false)
     private Boolean isBilled = false;
 
+    @Column(name = "is_voided", nullable = false)
+    private Boolean isVoided = false;
+
+    @Column(name = "void_reason", length = 255)
+    private String voidReason;
+
+    @Column(name = "voided_by", length = 120)
+    private String voidedBy;
+
+    @Column(name = "voided_at")
+    private Instant voidedAt;
+
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
@@ -128,4 +140,13 @@ public class IpdCharge extends BaseEntity {
     public void setIsBilled(Boolean isBilled) {
         this.isBilled = isBilled;
     }
+
+    public Boolean getIsVoided() { return isVoided; }
+    public void setIsVoided(Boolean isVoided) { this.isVoided = isVoided; }
+    public String getVoidReason() { return voidReason; }
+    public void setVoidReason(String voidReason) { this.voidReason = voidReason; }
+    public String getVoidedBy() { return voidedBy; }
+    public void setVoidedBy(String voidedBy) { this.voidedBy = voidedBy; }
+    public Instant getVoidedAt() { return voidedAt; }
+    public void setVoidedAt(Instant voidedAt) { this.voidedAt = voidedAt; }
 }

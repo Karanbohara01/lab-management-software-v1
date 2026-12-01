@@ -13,6 +13,7 @@ import {
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
+import { useToast } from '@/components/ui/toast';
 import { ipdApi } from './api';
 import { patientsApi } from '@/features/patients/api';
 import { doctorsApi } from '@/features/doctors/api';
@@ -34,6 +35,7 @@ import type { Doctor } from '@/features/doctors/types';
 export function IpdBedCensusPage() {
   const t = useT();
   const navigate = useNavigate();
+  const toast = useToast();
   const { user } = useAuth();
   const currentUserName = user?.fullName || user?.username || 'Staff';
 
@@ -228,51 +230,68 @@ export function IpdBedCensusPage() {
     try {
       await ipdApi.beds.updateStatus(bedId, status);
       await loadCensus();
+      toast.success(`Bed status updated to ${status.replace(/_/g, ' ')}.`);
     } catch (err) {
       console.error('Failed to change bed status:', err);
-      alert('Failed to update bed status.');
+      toast.error('Failed to update bed status.');
+    }
+  };
+
+  const handlePostDailyTariffs = async () => {
+    try {
+      const res = await ipdApi.billing.postDailyBedCharges();
+      if (res.postedCount === 0) {
+        toast.info(`All active admissions already have bed tariffs posted for ${res.runDate}.`);
+      } else {
+        toast.success(
+          `Posted ${res.postedCount} daily bed tariff(s) totaling NPR ${res.totalAmountPosted.toLocaleString()}.`,
+        );
+      }
+      await loadCensus();
+    } catch {
+      toast.error('Failed to run daily bed tariff posting.');
     }
   };
 
   const handleSubmitAdmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!admitForm.patientName.trim()) {
-      alert('Please select or enter a patient name.');
+      toast.error('Please select or enter a patient name.');
       return;
     }
     if (!admitForm.attendingDoctorName.trim()) {
-      alert('Please select or enter an attending doctor.');
+      toast.error('Please select or enter an attending doctor.');
       return;
     }
     if (!admitForm.bedId || !admitForm.wardId) {
-      alert('Please select a vacant bed.');
+      toast.error('Please select a vacant bed.');
       return;
     }
     try {
-      await ipdApi.admissions.admit(admitForm);
+      const created = await ipdApi.admissions.admit(admitForm);
       setIsAdmitModalOpen(false);
       await loadCensus();
-      alert('Patient admitted successfully!');
+      toast.success(`Admitted ${created.patientName} (${created.admissionNumber}).`);
     } catch (err) {
       console.error('Admission failed:', err);
-      alert('Failed to admit patient.');
+      toast.error('Failed to admit patient.');
     }
   };
 
   const handleSubmitTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!transferForm.toBedId || !transferForm.toWardId) {
-      alert('Please select a destination bed.');
+      toast.error('Please select a destination bed.');
       return;
     }
     try {
       await ipdApi.transfers.create(transferForm);
       setIsTransferModalOpen(false);
       await loadCensus();
-      alert('Bed transfer completed successfully!');
+      toast.success('Bed transfer completed successfully.');
     } catch (err) {
       console.error('Transfer failed:', err);
-      alert('Failed to transfer patient.');
+      toast.error('Failed to transfer patient.');
     }
   };
 
@@ -292,7 +311,7 @@ export function IpdBedCensusPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <IpdHeader stats={stats} onAdmitClick={() => handleOpenAdmitModal()} />
+      <IpdHeader stats={stats} onAdmitClick={() => handleOpenAdmitModal()} onPostDailyTariffs={handlePostDailyTariffs} />
 
       <main className="flex-1 p-4 lg:p-6 space-y-6">
         {/* KPI Cards Row */}
@@ -801,6 +820,29 @@ export function IpdBedCensusPage() {
                     placeholder="e.g. BP 120/80, HR 82, SpO2 98%, T 37.2C"
                     value={admitForm.initialVitals || ''}
                     onChange={(e) => setAdmitForm({ ...admitForm, initialVitals: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-rose-600 mb-1.5">{t('Known Allergies (Optional)')}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Penicillin, Sulfa (leave blank if NKDA)"
+                    value={admitForm.allergies || ''}
+                    onChange={(e) => setAdmitForm({ ...admitForm, allergies: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Diet Order')}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Regular Diet / NPO / Soft Diet"
+                    value={admitForm.dietOrder || ''}
+                    onChange={(e) => setAdmitForm({ ...admitForm, dietOrder: e.target.value })}
                     className={IPD_INPUT_CLASS}
                   />
                 </div>

@@ -5,6 +5,7 @@ import {
   FaFileWaveform,
   FaBuildingColumns,
   FaHeartPulse,
+  FaFileInvoiceDollar,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import type { IpdStats } from './types';
@@ -20,9 +21,10 @@ interface NavItem {
 interface IpdHeaderProps {
   stats?: IpdStats | null;
   onAdmitClick?: () => void;
+  onPostDailyTariffs?: () => void;
 }
 
-export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
+export function IpdHeader({ stats, onAdmitClick, onPostDailyTariffs }: IpdHeaderProps) {
   const t = useT();
   const location = useLocation();
 
@@ -101,6 +103,17 @@ export function IpdHeader({ stats, onAdmitClick }: IpdHeaderProps) {
                 {t('Critical ICU')}: <strong className="font-bold">{stats.criticalIcuBeds}</strong>
               </span>
             </div>
+          )}
+
+          {onPostDailyTariffs && (
+            <button
+              onClick={onPostDailyTariffs}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-input bg-surface hover:bg-surface-muted text-foreground text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              title={t('Post daily bed tariffs for all currently admitted inpatients (idempotent per day)')}
+            >
+              <FaFileInvoiceDollar className="text-teal-600 text-sm" />
+              {t('Post Daily Tariffs')}
+            </button>
           )}
 
           {onAdmitClick && (

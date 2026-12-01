@@ -14,33 +14,54 @@ import {
   FaClock,
   FaDroplet,
   FaCheck,
+  FaShieldHalved,
+  FaUtensils,
+  FaMoneyBillWave,
+  FaArrowsTurnToDots,
+  FaClipboardList,
+  FaBan,
+  FaPenToSquare,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
+import { useToast } from '@/components/ui/toast';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ipdApi } from './api';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
+import { IpdVitalsTrendChart, getNews2BadgeStyle } from './IpdVitalsTrendChart';
+import { IPD_INPUT_CLASS, IPD_SELECT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
 import type {
   IpdAdmission,
   IpdVitalSign,
   IpdClinicalNote,
   IpdMedicationAdmin,
   IpdCharge,
+  IpdDeposit,
+  IpdHandover,
+  IpdBedTransfer,
   VitalSignRequest,
   ClinicalNoteRequest,
   MedicationAdminRequest,
   ChargeRequest,
+  DepositRequest,
+  HandoverRequest,
+  ClinicalProfileRequest,
   NoteType,
   MedicationRoute,
   MedicationFrequency,
   ChargeType,
+  PaymentMethod,
+  ShiftName,
+  CodeStatus,
 } from './types';
 
-type WorkspaceTab = 'VITALS' | 'SOAP_ROUNDS' | 'MAR' | 'FOLIO';
+type WorkspaceTab = 'VITALS' | 'SOAP_ROUNDS' | 'MAR' | 'FOLIO' | 'HANDOVER' | 'TRANSFERS';
 
 export function IpdPatientWorkspacePage() {
   const { admissionId } = useParams<{ admissionId: string }>();
   const navigate = useNavigate();
   const t = useT();
+  const toast = useToast();
   const { user } = useAuth();
   const currentUserName = user?.fullName || user?.username || 'Staff';
 
@@ -49,6 +70,9 @@ export function IpdPatientWorkspacePage() {
   const [notes, setNotes] = useState<IpdClinicalNote[]>([]);
   const [medications, setMedications] = useState<IpdMedicationAdmin[]>([]);
   const [charges, setCharges] = useState<IpdCharge[]>([]);
+  const [deposits, setDeposits] = useState<IpdDeposit[]>([]);
+  const [handovers, setHandovers] = useState<IpdHandover[]>([]);
+  const [transfers, setTransfers] = useState<IpdBedTransfer[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('VITALS');
 
@@ -58,8 +82,12 @@ export function IpdPatientWorkspacePage() {
   const [isSoapModalOpen, setIsSoapModalOpen] = useState(false);
   const [isMarModalOpen, setIsMarModalOpen] = useState(false);
   const [isChargeModalOpen, setIsChargeModalOpen] = useState(false);
+  const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
+  const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [voidTargetCharge, setVoidTargetCharge] = useState<IpdCharge | null>(null);
 
-  // Vitals Form State
+  // Forms
   const [vitalsForm, setVitalsForm] = useState<VitalSignRequest>({
     temperatureC: 37.0,
     pulseBpm: 78,
@@ -77,7 +105,6 @@ export function IpdPatientWorkspacePage() {
     recordedBy: currentUserName,
   });
 
-  // SOAP Note Form State
   const [soapForm, setSoapForm] = useState<ClinicalNoteRequest>({
     noteType: 'DOCTOR_ROUND',
     doctorName: currentUserName,
@@ -88,7 +115,6 @@ export function IpdPatientWorkspacePage() {
     isConfidential: false,
   });
 
-  // MAR Form State
   const [marForm, setMarForm] = useState<MedicationAdminRequest>({
     medicationName: '',
     dose: '',
@@ -97,7 +123,6 @@ export function IpdPatientWorkspacePage() {
     notes: '',
   });
 
-  // Charge Form State
   const [chargeForm, setChargeForm] = useState<ChargeRequest>({
     chargeType: 'PROCEDURE_EQUIPMENT',
     description: '',
@@ -105,25 +130,69 @@ export function IpdPatientWorkspacePage() {
     unitPrice: 500,
   });
 
+  const [depositForm, setDepositForm] = useState<DepositRequest>({
+    amount: 5000,
+    paymentMethod: 'CASH',
+    referenceNo: '',
+    receivedBy: currentUserName,
+    notes: '',
+  });
+
+  const [handoverForm, setHandoverForm] = useState<HandoverRequest>({
+    shiftName: 'EVENING',
+    handedOverBy: currentUserName,
+    receivedBy: '',
+    situation: '',
+    background: '',
+    assessment: '',
+    recommendation: '',
+    pendingTasks: '',
+  });
+
+  const [profileForm, setProfileForm] = useState<ClinicalProfileRequest>({
+    allergies: '',
+    dietOrder: 'Regular Diet',
+    codeStatus: 'FULL_CODE',
+    insuranceProvider: '',
+    insurancePolicyNo: '',
+    creditLimit: 0,
+  });
+
   const loadAdmission = async () => {
     if (!admissionId) return;
     const id = Number(admissionId);
     try {
       setLoading(true);
-      const [admData, vitalsData, notesData, medsData, chargesData] = await Promise.all([
-        ipdApi.admissions.get(id),
-        ipdApi.vitals.list(id),
-        ipdApi.notes.list(id),
-        ipdApi.medications.list(id),
-        ipdApi.charges.list(id),
-      ]);
+      const [admData, vitalsData, notesData, medsData, chargesData, depositsData, handoversData, transfersData] =
+        await Promise.all([
+          ipdApi.admissions.get(id),
+          ipdApi.vitals.list(id),
+          ipdApi.notes.list(id),
+          ipdApi.medications.list(id),
+          ipdApi.charges.list(id),
+          ipdApi.deposits.list(id),
+          ipdApi.handovers.list(id),
+          ipdApi.transfers.list(id),
+        ]);
       setAdmission(admData);
       setVitals(vitalsData);
       setNotes(notesData);
       setMedications(medsData);
       setCharges(chargesData);
+      setDeposits(depositsData);
+      setHandovers(handoversData);
+      setTransfers(transfersData);
+      setProfileForm({
+        allergies: admData.allergies || '',
+        dietOrder: admData.dietOrder || 'Regular Diet',
+        codeStatus: admData.codeStatus || 'FULL_CODE',
+        insuranceProvider: admData.insuranceProvider || '',
+        insurancePolicyNo: admData.insurancePolicyNo || '',
+        creditLimit: admData.creditLimit || 0,
+      });
     } catch (err) {
       console.error('Failed to load admission detail:', err);
+      toast.error('Failed to load inpatient chart.');
     } finally {
       setLoading(false);
     }
@@ -133,7 +202,6 @@ export function IpdPatientWorkspacePage() {
     loadAdmission();
   }, [admissionId]);
 
-  // Handlers
   const handleRecordVitals = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!admission) return;
@@ -141,10 +209,9 @@ export function IpdPatientWorkspacePage() {
       await ipdApi.vitals.record(admission.id, { ...vitalsForm, recordedBy: vitalsForm.recordedBy || currentUserName });
       setIsVitalsModalOpen(false);
       await loadAdmission();
-      alert('Vitals and I/O recorded successfully!');
-    } catch (err) {
-      console.error(err);
-      alert('Failed to record vitals.');
+      toast.success('Vitals & NEWS2 score recorded.');
+    } catch {
+      toast.error('Failed to record vitals.');
     }
   };
 
@@ -164,10 +231,9 @@ export function IpdPatientWorkspacePage() {
         isConfidential: false,
       });
       await loadAdmission();
-      alert('Clinical progress note saved!');
-    } catch (err) {
-      console.error(err);
-      alert('Failed to save clinical note.');
+      toast.success('SOAP progress note saved.');
+    } catch {
+      toast.error('Failed to save clinical note.');
     }
   };
 
@@ -177,18 +243,11 @@ export function IpdPatientWorkspacePage() {
     try {
       await ipdApi.medications.schedule(admission.id, marForm);
       setIsMarModalOpen(false);
-      setMarForm({
-        medicationName: '',
-        dose: '',
-        route: 'IV_BOLUS',
-        frequency: 'BD',
-        notes: '',
-      });
+      setMarForm({ medicationName: '', dose: '', route: 'IV_BOLUS', frequency: 'BD', notes: '' });
       await loadAdmission();
-      alert('Medication scheduled in MAR!');
-    } catch (err) {
-      console.error(err);
-      alert('Failed to schedule medication.');
+      toast.success('Medication scheduled on eMAR.');
+    } catch {
+      toast.error('Failed to schedule medication.');
     }
   };
 
@@ -204,9 +263,9 @@ export function IpdPatientWorkspacePage() {
         administeredTime: new Date().toISOString(),
       });
       await loadAdmission();
-    } catch (err) {
-      console.error(err);
-      alert('Failed to update administration status.');
+      toast.success(`Marked ${mar.medicationName} as ${status}.`);
+    } catch {
+      toast.error('Failed to update MAR status.');
     }
   };
 
@@ -216,17 +275,78 @@ export function IpdPatientWorkspacePage() {
     try {
       await ipdApi.charges.add(admission.id, chargeForm);
       setIsChargeModalOpen(false);
-      setChargeForm({
-        chargeType: 'PROCEDURE_EQUIPMENT',
-        description: '',
-        quantity: 1,
-        unitPrice: 500,
+      setChargeForm({ chargeType: 'PROCEDURE_EQUIPMENT', description: '', quantity: 1, unitPrice: 500 });
+      await loadAdmission();
+      toast.success('Charge posted to inpatient folio.');
+    } catch {
+      toast.error('Failed to post charge.');
+    }
+  };
+
+  const handleVoidCharge = async (reason: string) => {
+    if (!voidTargetCharge) return;
+    try {
+      await ipdApi.charges.voidCharge(voidTargetCharge.id, { reason, voidedBy: currentUserName });
+      await loadAdmission();
+      toast.success('Charge voided with audit reason.');
+    } catch {
+      toast.error('Failed to void charge.');
+    }
+  };
+
+  const handleAddDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!admission) return;
+    try {
+      const receipt = await ipdApi.deposits.add(admission.id, {
+        ...depositForm,
+        receivedBy: depositForm.receivedBy || currentUserName,
+      });
+      setIsDepositModalOpen(false);
+      setDepositForm({ amount: 5000, paymentMethod: 'CASH', referenceNo: '', receivedBy: currentUserName, notes: '' });
+      await loadAdmission();
+      toast.success(`Advance deposit recorded (${receipt.receiptNumber}).`);
+    } catch {
+      toast.error('Failed to record advance deposit.');
+    }
+  };
+
+  const handleAddHandover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!admission) return;
+    try {
+      await ipdApi.handovers.create(admission.id, {
+        ...handoverForm,
+        handedOverBy: handoverForm.handedOverBy || currentUserName,
+      });
+      setIsHandoverModalOpen(false);
+      setHandoverForm({
+        shiftName: 'EVENING',
+        handedOverBy: currentUserName,
+        receivedBy: '',
+        situation: '',
+        background: '',
+        assessment: '',
+        recommendation: '',
+        pendingTasks: '',
       });
       await loadAdmission();
-      alert('Charge item added to inpatient folio!');
-    } catch (err) {
-      console.error(err);
-      alert('Failed to add charge.');
+      toast.success('SBAR shift handover logged.');
+    } catch {
+      toast.error('Failed to log shift handover.');
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!admission) return;
+    try {
+      await ipdApi.admissions.updateClinicalProfile(admission.id, profileForm);
+      setIsProfileModalOpen(false);
+      await loadAdmission();
+      toast.success('Clinical safety & diet profile updated.');
+    } catch {
+      toast.error('Failed to update clinical profile.');
     }
   };
 
@@ -241,12 +361,13 @@ export function IpdPatientWorkspacePage() {
       bedNumber: admission.bedNumber,
       doctorName: admission.attendingDoctorName,
       admittedAt: admission.admissionDate,
+      allergies: admission.allergies,
     });
   };
 
   if (loading || !admission) {
     return (
-      <div className="min-h-screen bg-surface-muted/60 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center text-sm text-muted-foreground">
           <div className="w-8 h-8 border-3 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
           {t('Loading Inpatient Clinical Workstation...')}
@@ -258,7 +379,10 @@ export function IpdPatientWorkspacePage() {
   const totalIntake = vitals.reduce((acc, v) => acc + (v.ivIntakeMl || 0) + (v.oralIntakeMl || 0), 0);
   const totalOutput = vitals.reduce((acc, v) => acc + (v.urineOutputMl || 0) + (v.drainOutputMl || 0), 0);
   const netFluidBalance = totalIntake - totalOutput;
-  const netBalance = admission.runningChargesTotal - admission.initialDepositAmount;
+  const totalDeposits = admission.totalDepositsPaid ?? admission.initialDepositAmount;
+  const netBalance = admission.runningChargesTotal - totalDeposits;
+  const latestVital = vitals[0] ?? null;
+  const creditLimitExceeded = admission.creditLimit > 0 && netBalance > admission.creditLimit;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -267,17 +391,15 @@ export function IpdPatientWorkspacePage() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate('/app/ipd')}
-            className="p-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-muted-foreground transition-colors cursor-pointer"
+            className="p-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             title={t('Back to Bed Census')}
           >
             <FaArrowLeft className="text-sm" />
           </button>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-extrabold text-foreground uppercase">
-                {admission.patientName}
-              </h1>
-              <span className="px-2 py-0.5 rounded text-[10px] font-black bg-teal-500/15 text-teal-700 dark:text-teal-300">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-base font-extrabold text-foreground uppercase">{admission.patientName}</h1>
+              <span className="px-2 py-0.5 rounded text-[10px] font-black bg-teal-500/15 text-teal-700 dark:text-teal-300 font-mono">
                 {admission.admissionNumber}
               </span>
               <span
@@ -291,6 +413,15 @@ export function IpdPatientWorkspacePage() {
               >
                 {admission.triageLevel}
               </span>
+              {latestVital && (
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-black border ${getNews2BadgeStyle(
+                    latestVital.news2Risk,
+                  )}`}
+                >
+                  NEWS2: {latestVital.news2Score}
+                </span>
+              )}
             </div>
             <p className="text-xs text-muted-foreground font-medium mt-0.5">
               MRN: {admission.patientMrn || 'N/A'} • {admission.patientAgeGender || 'N/A'} • Stay:{' '}
@@ -299,10 +430,17 @@ export function IpdPatientWorkspacePage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setIsProfileModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+          >
+            <FaPenToSquare className="text-xs text-teal-600" />
+            {t('Safety & Diet')}
+          </button>
           <button
             onClick={openWristband}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground/90 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
           >
             <FaPrint className="text-xs text-muted-foreground" />
             {t('Wristband')}
@@ -317,53 +455,83 @@ export function IpdPatientWorkspacePage() {
         </div>
       </div>
 
+      {/* Persistent Clinical Safety Banner */}
+      <div className="bg-surface-muted border-b border-border px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-3 flex-wrap">
+          {admission.allergies ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold shadow-xs">
+              <FaTriangleExclamation className="text-xs animate-pulse" />
+              ALLERGIES: {admission.allergies}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/30">
+              <FaShieldHalved className="text-xs" />
+              No Known Drug Allergies (NKDA)
+            </span>
+          )}
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold border ${
+              admission.codeStatus === 'FULL_CODE'
+                ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+            }`}
+          >
+            Code: {(admission.codeStatus || 'FULL_CODE').replace(/_/g, ' ')}
+          </span>
+
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border text-foreground font-medium">
+            <FaUtensils className="text-teal-600 text-[11px]" />
+            Diet: <strong>{admission.dietOrder || 'Regular Diet'}</strong>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap">
+          {admission.insuranceProvider && (
+            <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-semibold">
+              Insurance: {admission.insuranceProvider}
+              {admission.insurancePolicyNo ? ` (${admission.insurancePolicyNo})` : ''}
+            </span>
+          )}
+          {creditLimitExceeded && (
+            <span className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold animate-pulse">
+              Credit Limit Exceeded (Limit: NPR {admission.creditLimit.toLocaleString()})
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* Patient Vital Stats & Allocation Banner */}
       <div className="bg-teal-900 text-white px-4 lg:px-6 py-4 shadow-inner">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-xs">
           <div>
-            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">
-              Assigned Ward & Bed
-            </span>
+            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">Assigned Ward &amp; Bed</span>
             <span className="text-sm font-extrabold text-white">
               {admission.wardName} - {admission.bedNumber}
             </span>
           </div>
           <div>
-            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">
-              Attending Consultant
-            </span>
-            <span className="text-sm font-bold text-white">
-              {admission.attendingDoctorName || 'Not Assigned'}
-            </span>
+            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">Attending Consultant</span>
+            <span className="text-sm font-bold text-white">{admission.attendingDoctorName || 'Not Assigned'}</span>
           </div>
           <div>
-            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">
-              Admission Diagnosis
-            </span>
-            <span className="text-sm font-medium text-teal-100 truncate block">
-              {admission.admittingDiagnosis || 'N/A'}
-            </span>
+            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">Admission Diagnosis</span>
+            <span className="text-sm font-medium text-teal-100 truncate block">{admission.admittingDiagnosis || 'N/A'}</span>
           </div>
           <div>
-            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">
-              Emergency Contact
-            </span>
+            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">Emergency Contact</span>
             <span className="text-sm font-medium text-white">
               {admission.emergencyContactName || 'N/A'} ({admission.emergencyContactPhone || 'N/A'})
             </span>
           </div>
           <div>
-            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">
-              Net Running Folio
-            </span>
+            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">Net Running Folio</span>
             <span className="text-sm font-black text-amber-300 font-mono">
-              NPR {netBalance.toLocaleString()} {netBalance > 0 ? 'Due' : 'Credit'}
+              NPR {Math.abs(netBalance).toLocaleString()} {netBalance > 0 ? 'Due' : 'Credit'}
             </span>
           </div>
           <div>
-            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">
-              Fluid Balance
-            </span>
+            <span className="text-teal-300 block text-[10px] uppercase font-bold tracking-wider">Fluid Balance</span>
             <span className="text-sm font-bold text-white flex items-center gap-1">
               <FaDroplet className="text-teal-400 text-xs" />
               {netFluidBalance > 0 ? `+${netFluidBalance}` : netFluidBalance} mL
@@ -373,80 +541,49 @@ export function IpdPatientWorkspacePage() {
       </div>
 
       {/* Main Workstation Navigation Tabs */}
-      <div className="bg-surface border-b border-border px-4 lg:px-6 flex items-center gap-2 overflow-x-auto py-2">
-        <button
-          onClick={() => setActiveTab('VITALS')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeTab === 'VITALS'
-              ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 shadow-xs'
-              : 'text-muted-foreground hover:bg-surface-muted'
-          }`}
-        >
-          <FaHeartPulse className={activeTab === 'VITALS' ? 'text-teal-600' : 'text-muted'} />
-          {t('Nursing Vitals & Intake/Output')}
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-muted text-foreground/90">
-            {vitals.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('SOAP_ROUNDS')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeTab === 'SOAP_ROUNDS'
-              ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 shadow-xs'
-              : 'text-muted-foreground hover:bg-surface-muted'
-          }`}
-        >
-          <FaNotesMedical className={activeTab === 'SOAP_ROUNDS' ? 'text-teal-600' : 'text-muted'} />
-          {t('Clinical Rounds & SOAP Notes')}
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-muted text-foreground/90">
-            {notes.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('MAR')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeTab === 'MAR'
-              ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 shadow-xs'
-              : 'text-muted-foreground hover:bg-surface-muted'
-          }`}
-        >
-          <FaPills className={activeTab === 'MAR' ? 'text-teal-600' : 'text-muted'} />
-          {t('Medication Administration (MAR)')}
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-muted text-foreground/90">
-            {medications.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('FOLIO')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeTab === 'FOLIO'
-              ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 shadow-xs'
-              : 'text-muted-foreground hover:bg-surface-muted'
-          }`}
-        >
-          <FaFileInvoiceDollar className={activeTab === 'FOLIO' ? 'text-teal-600' : 'text-muted'} />
-          {t('Inpatient Billing Folio')}
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-muted text-foreground/90">
-            {charges.length}
-          </span>
-        </button>
+      <div className="bg-surface border-b border-border px-4 lg:px-6 flex items-center gap-1.5 overflow-x-auto py-2">
+        {(
+          [
+            { key: 'VITALS', label: 'Vitals & NEWS2', icon: FaHeartPulse, count: vitals.length },
+            { key: 'SOAP_ROUNDS', label: 'SOAP Rounds', icon: FaNotesMedical, count: notes.length },
+            { key: 'MAR', label: 'eMAR', icon: FaPills, count: medications.length },
+            { key: 'FOLIO', label: 'Folio & Deposits', icon: FaFileInvoiceDollar, count: charges.length },
+            { key: 'HANDOVER', label: 'Shift Handover (SBAR)', icon: FaClipboardList, count: handovers.length },
+            { key: 'TRANSFERS', label: 'Transfer Timeline', icon: FaArrowsTurnToDots, count: transfers.length },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                active
+                  ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 shadow-xs'
+                  : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+              }`}
+            >
+              <Icon className={active ? 'text-teal-600 dark:text-teal-400' : 'text-muted'} />
+              {t(tab.label)}
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-muted text-foreground/80">
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Workspace Body */}
-      <main className="flex-1 p-4 lg:p-6">
-        {/* TAB 1: VITALS & INTAKE / OUTPUT */}
+      <main className="flex-1 p-4 lg:p-6 space-y-6">
+        {/* TAB 1: VITALS & NEWS2 */}
         {activeTab === 'VITALS' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-foreground">
-                  {t('Vitals Observations & Fluid Balance')}
-                </h3>
+                <h3 className="text-sm font-bold text-foreground">{t('Vitals Observations, NEWS2 & Fluid Balance')}</h3>
                 <p className="text-xs text-muted-foreground">
-                  {t('Temperature, Pulse, Blood Pressure, SpO2, Blood Glucose & Intake/Output')}
+                  {t('Automated Royal College of Physicians NEWS2 early warning scoring & intake/output tracking')}
                 </p>
               </div>
               <button
@@ -457,6 +594,8 @@ export function IpdPatientWorkspacePage() {
                 {t('Record Vitals & Fluids')}
               </button>
             </div>
+
+            <IpdVitalsTrendChart vitals={vitals} />
 
             {vitals.length === 0 ? (
               <div className="p-12 bg-surface rounded-2xl border border-border text-center text-muted-foreground">
@@ -469,70 +608,56 @@ export function IpdPatientWorkspacePage() {
                   <div
                     key={v.id}
                     className={`bg-surface rounded-xl border p-4 shadow-xs space-y-3 ${
-                      v.isAbnormal ? 'border-rose-400 bg-rose-50/20' : 'border-border'
+                      v.isAbnormal ? 'border-rose-400 dark:border-rose-700 bg-rose-50/20 dark:bg-rose-950/20' : 'border-border'
                     }`}
                   >
-                    <div className="flex items-center justify-between border-b border-border/70 pb-2">
+                    <div className="flex items-center justify-between border-b border-border/70 pb-2 gap-2">
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <FaClock className="text-[10px]" />
                         <span>{new Date(v.recordedAt).toLocaleString()}</span>
                       </div>
-                      {v.isAbnormal ? (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-black bg-rose-500/15 text-rose-700 dark:text-rose-300 flex items-center gap-1">
-                          <FaTriangleExclamation /> Abnormal Alert
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                          Stable
-                        </span>
-                      )}
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-black border ${getNews2BadgeStyle(v.news2Risk)}`}>
+                        NEWS2: {v.news2Score}
+                      </span>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 text-center text-xs">
                       <div className="p-2 rounded-lg bg-surface-muted border border-border/70">
                         <span className="text-[10px] text-muted-foreground block">Temp</span>
-                        <strong className="text-sm font-bold text-foreground">
-                          {v.temperatureC ?? '--'} °C
-                        </strong>
+                        <strong className="text-sm font-bold text-foreground">{v.temperatureC ?? '--'} °C</strong>
                       </div>
                       <div className="p-2 rounded-lg bg-surface-muted border border-border/70">
-                        <span className="text-[10px] text-muted-foreground block">Heart Rate</span>
-                        <strong className="text-sm font-bold text-foreground">
-                          {v.pulseBpm ?? '--'} bpm
-                        </strong>
+                        <span className="text-[10px] text-muted-foreground block">Pulse</span>
+                        <strong className="text-sm font-bold text-foreground">{v.pulseBpm ?? '--'} bpm</strong>
                       </div>
                       <div className="p-2 rounded-lg bg-surface-muted border border-border/70">
                         <span className="text-[10px] text-muted-foreground block">SpO₂</span>
-                        <strong className="text-sm font-bold text-teal-700">
+                        <strong className="text-sm font-bold text-teal-700 dark:text-teal-300">
                           {v.spo2Percent ?? '--'} %
                         </strong>
                       </div>
                       <div className="p-2 rounded-lg bg-surface-muted border border-border/70">
-                        <span className="text-[10px] text-muted-foreground block">BP (Sys/Dia)</span>
+                        <span className="text-[10px] text-muted-foreground block">BP</span>
                         <strong className="text-sm font-bold text-foreground">
-                          {v.bpSystolic ?? '--'} / {v.bpDiastolic ?? '--'}
+                          {v.bpSystolic ?? '--'}/{v.bpDiastolic ?? '--'}
                         </strong>
                       </div>
                       <div className="p-2 rounded-lg bg-surface-muted border border-border/70">
-                        <span className="text-[10px] text-muted-foreground block">Resp. Rate</span>
-                        <strong className="text-sm font-bold text-foreground">
-                          {v.respiratoryRate ?? '--'} /min
-                        </strong>
+                        <span className="text-[10px] text-muted-foreground block">Resp</span>
+                        <strong className="text-sm font-bold text-foreground">{v.respiratoryRate ?? '--'} /m</strong>
                       </div>
                       <div className="p-2 rounded-lg bg-surface-muted border border-border/70">
-                        <span className="text-[10px] text-muted-foreground block">Blood Sugar</span>
-                        <strong className="text-sm font-bold text-foreground">
-                          {v.bloodGlucoseMgdl ?? '--'} mg/dL
-                        </strong>
+                        <span className="text-[10px] text-muted-foreground block">Glucose</span>
+                        <strong className="text-sm font-bold text-foreground">{v.bloodGlucoseMgdl ?? '--'}</strong>
                       </div>
                     </div>
 
                     <div className="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20 text-[11px] flex items-center justify-between">
                       <span>
-                        Intake: <strong>{(v.ivIntakeMl ?? 0) + (v.oralIntakeMl ?? 0)} mL</strong>
+                        In: <strong>{(v.ivIntakeMl ?? 0) + (v.oralIntakeMl ?? 0)} mL</strong>
                       </span>
                       <span>
-                        Urine: <strong>{v.urineOutputMl ?? 0} mL</strong>
+                        Out: <strong>{(v.urineOutputMl ?? 0) + (v.drainOutputMl ?? 0)} mL</strong>
                       </span>
                       <span>
                         GCS: <strong>{v.gcsScore ?? 15}</strong> • Pain: <strong>{v.painScore ?? 0}/10</strong>
@@ -554,9 +679,7 @@ export function IpdPatientWorkspacePage() {
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-foreground">
-                  {t('Clinical Rounds & Progress Notes (SOAP)')}
-                </h3>
+                <h3 className="text-sm font-bold text-foreground">{t('Clinical Rounds & Progress Notes (SOAP)')}</h3>
                 <p className="text-xs text-muted-foreground">
                   {t('Subjective, Objective, Assessment, Plan documentation by attending medical staff')}
                 </p>
@@ -581,7 +704,7 @@ export function IpdPatientWorkspacePage() {
                   <div
                     key={note.id}
                     className={`bg-surface rounded-2xl border p-5 shadow-xs space-y-4 ${
-                      note.isConfidential ? 'border-amber-400 bg-amber-50/20' : 'border-border'
+                      note.isConfidential ? 'border-amber-400 bg-amber-50/10' : 'border-border'
                     }`}
                   >
                     <div className="flex items-center justify-between border-b border-border/70 pb-3">
@@ -603,39 +726,28 @@ export function IpdPatientWorkspacePage() {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                       <div className="p-3 bg-surface-muted rounded-xl border border-border">
-                        <span className="text-[10px] uppercase font-black tracking-wider text-teal-800 block mb-1">
+                        <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                           (S) Subjective
                         </span>
-                        <p className="text-foreground whitespace-pre-line">
-                          {note.subjective || 'No complaints elicited.'}
-                        </p>
+                        <p className="text-foreground whitespace-pre-line">{note.subjective || 'No complaints elicited.'}</p>
                       </div>
-
                       <div className="p-3 bg-surface-muted rounded-xl border border-border">
-                        <span className="text-[10px] uppercase font-black tracking-wider text-teal-800 block mb-1">
+                        <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                           (O) Objective
                         </span>
-                        <p className="text-foreground whitespace-pre-line">
-                          {note.objective || 'Vitals reviewed, examination unremarkable.'}
-                        </p>
+                        <p className="text-foreground whitespace-pre-line">{note.objective || 'Examination unremarkable.'}</p>
                       </div>
-
                       <div className="p-3 bg-surface-muted rounded-xl border border-border">
-                        <span className="text-[10px] uppercase font-black tracking-wider text-teal-800 block mb-1">
+                        <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                           (A) Assessment
                         </span>
-                        <p className="text-foreground whitespace-pre-line">
-                          {note.assessment || 'Progressing favorably.'}
-                        </p>
+                        <p className="text-foreground whitespace-pre-line">{note.assessment || 'Progressing favorably.'}</p>
                       </div>
-
                       <div className="p-3 bg-teal-500/10 rounded-xl border border-teal-500/30">
                         <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                           (P) Plan
                         </span>
-                        <p className="text-foreground whitespace-pre-line font-medium">
-                          {note.plan || 'Continue current management.'}
-                        </p>
+                        <p className="text-foreground whitespace-pre-line font-medium">{note.plan || 'Continue management.'}</p>
                       </div>
                     </div>
                   </div>
@@ -645,16 +757,14 @@ export function IpdPatientWorkspacePage() {
           </div>
         )}
 
-        {/* TAB 3: MEDICATION ADMINISTRATION RECORD (MAR) */}
+        {/* TAB 3: eMAR */}
         {activeTab === 'MAR' && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-foreground">
-                  {t('Electronic Medication Administration Record (eMAR)')}
-                </h3>
+                <h3 className="text-sm font-bold text-foreground">{t('Electronic Medication Administration Record (eMAR)')}</h3>
                 <p className="text-xs text-muted-foreground">
-                  {t('Scheduled intravenous, intramuscular and oral doses for bedside nurse verification')}
+                  {t('Scheduled IV, IM, and oral doses with bedside nurse verification')}
                 </p>
               </div>
               <button
@@ -673,81 +783,212 @@ export function IpdPatientWorkspacePage() {
               </div>
             ) : (
               <div className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-surface-muted border-b border-border text-muted-foreground font-bold uppercase text-[10px] tracking-wider">
+                        <th className="py-3 px-4">{t('Medication & Dose')}</th>
+                        <th className="py-3 px-3">{t('Route')}</th>
+                        <th className="py-3 px-3">{t('Frequency')}</th>
+                        <th className="py-3 px-3">{t('Scheduled Time')}</th>
+                        <th className="py-3 px-3">{t('Status')}</th>
+                        <th className="py-3 px-3">{t('Administered By / Time')}</th>
+                        <th className="py-3 px-4 text-right">{t('Nurse Actions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {medications.map((mar) => (
+                        <tr key={mar.id} className="hover:bg-surface-muted/60 transition-colors">
+                          <td className="py-3 px-4">
+                            <span className="font-bold text-foreground block uppercase">{mar.medicationName}</span>
+                            <span className="text-[11px] text-muted-foreground">{mar.dose}</span>
+                          </td>
+                          <td className="py-3 px-3">
+                            <span className="px-2 py-0.5 rounded font-black text-[10px] bg-surface-muted text-foreground">
+                              {mar.route.replace(/_/g, ' ')}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 font-semibold text-foreground/90">{mar.frequency}</td>
+                          <td className="py-3 px-3 font-mono text-foreground">
+                            {mar.scheduledTime
+                              ? new Date(mar.scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                              : '--'}
+                          </td>
+                          <td className="py-3 px-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                mar.status === 'GIVEN'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : mar.status === 'SCHEDULED'
+                                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                              }`}
+                            >
+                              {mar.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-muted-foreground text-[11px]">
+                            {mar.administeredBy ? (
+                              <span>
+                                {mar.administeredBy} at{' '}
+                                {mar.administeredTime ? new Date(mar.administeredTime).toLocaleTimeString() : ''}
+                              </span>
+                            ) : (
+                              <span className="text-muted">Pending dose</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            {mar.status === 'SCHEDULED' ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  onClick={() => handleAdministerMed(mar, 'GIVEN')}
+                                  className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs cursor-pointer flex items-center gap-1"
+                                >
+                                  <FaCheck /> {t('Give')}
+                                </button>
+                                <button
+                                  onClick={() => handleAdministerMed(mar, 'WITHHELD')}
+                                  className="px-2 py-1 rounded-md bg-surface-muted hover:bg-surface-muted/80 text-foreground/90 font-medium text-[11px] cursor-pointer"
+                                >
+                                  {t('Withhold')}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center justify-end gap-1">
+                                <FaCircleCheck /> Logged
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: FOLIO CHARGES & INTERIM DEPOSITS */}
+        {activeTab === 'FOLIO' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">{t('Inpatient Financial Ledger, Void Audit & Advance Deposits')}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {t('Bed tariffs, procedures, doctor visits, medico-legal charge voiding, and interim advance receipts')}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setIsDepositModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  <FaMoneyBillWave />
+                  {t('Record Advance Deposit')}
+                </button>
+                <button
+                  onClick={() => setIsChargeModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  <FaPlus />
+                  {t('Add Charge Item')}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-surface p-4 rounded-xl border border-border shadow-xs">
+                <span className="text-[11px] uppercase font-bold text-muted-foreground block">Total Active Charges</span>
+                <span className="text-xl font-black text-foreground font-mono mt-1 block">
+                  NPR {admission.runningChargesTotal.toLocaleString()}
+                </span>
+              </div>
+              <div className="bg-surface p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/25 shadow-xs">
+                <span className="text-[11px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">
+                  Total Deposits Paid ({deposits.length} receipts)
+                </span>
+                <span className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono mt-1 block">
+                  NPR {totalDeposits.toLocaleString()}
+                </span>
+              </div>
+              <div className="bg-surface p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/30 dark:bg-rose-950/25 shadow-xs">
+                <span className="text-[11px] uppercase font-bold text-rose-700 dark:text-rose-300 block">
+                  Net Running Balance
+                </span>
+                <span className="text-xl font-black text-rose-700 dark:text-rose-300 font-mono mt-1 block">
+                  NPR {Math.abs(netBalance).toLocaleString()} {netBalance > 0 ? 'Due' : 'Credit'}
+                </span>
+              </div>
+            </div>
+
+            {/* Charges Table */}
+            <div className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden">
+              <div className="px-4 py-3 border-b border-border bg-surface-muted/60">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Itemized Charges</h4>
+              </div>
+              <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-surface-muted border-b border-border text-muted-foreground font-bold uppercase text-[10px] tracking-wider">
-                      <th className="py-3 px-4">{t('Medication & Dose')}</th>
-                      <th className="py-3 px-3">{t('Route')}</th>
-                      <th className="py-3 px-3">{t('Frequency')}</th>
-                      <th className="py-3 px-3">{t('Scheduled Time')}</th>
-                      <th className="py-3 px-3">{t('Status')}</th>
-                      <th className="py-3 px-3">{t('Administered By / Time')}</th>
-                      <th className="py-3 px-4 text-right">{t('Nurse Actions')}</th>
+                      <th className="py-3 px-4">{t('Date')}</th>
+                      <th className="py-3 px-3">{t('Category')}</th>
+                      <th className="py-3 px-4">{t('Description')}</th>
+                      <th className="py-3 px-3 text-center">{t('Qty')}</th>
+                      <th className="py-3 px-3 text-right">{t('Unit (NPR)')}</th>
+                      <th className="py-3 px-4 text-right">{t('Total (NPR)')}</th>
+                      <th className="py-3 px-3 text-center">{t('Status')}</th>
+                      <th className="py-3 px-4 text-right">{t('Audit')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {medications.map((mar) => (
-                      <tr key={mar.id} className="hover:bg-surface-muted/80 transition-colors">
-                        <td className="py-3 px-4">
-                          <span className="font-bold text-foreground block uppercase">
-                            {mar.medicationName}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground">{mar.dose}</span>
+                  <tbody className="divide-y divide-border/60 font-mono">
+                    {charges.map((c) => (
+                      <tr
+                        key={c.id}
+                        className={`hover:bg-surface-muted/60 ${c.isVoided ? 'opacity-55 line-through' : ''}`}
+                      >
+                        <td className="py-3 px-4 text-muted-foreground font-sans">
+                          {new Date(c.chargeDate).toLocaleDateString()}
                         </td>
-                        <td className="py-3 px-3">
-                          <span className="px-2 py-0.5 rounded font-black text-[10px] bg-surface-muted text-foreground">
-                            {mar.route.replace(/_/g, ' ')}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 font-semibold text-foreground/90">{mar.frequency}</td>
-                        <td className="py-3 px-3 font-mono text-foreground">
-                          {mar.scheduledTime
-                            ? new Date(mar.scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                            : '--'}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              mar.status === 'GIVEN'
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                : mar.status === 'SCHEDULED'
-                                ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                            }`}
-                          >
-                            {mar.status}
+                        <td className="py-3 px-3 font-sans">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-muted text-foreground">
+                            {c.chargeType.replace(/_/g, ' ')}
                           </span>
                         </td>
-                        <td className="py-3 px-3 text-muted-foreground text-[11px]">
-                          {mar.administeredBy ? (
-                            <span>
-                              {mar.administeredBy} at{' '}
-                              {mar.administeredTime ? new Date(mar.administeredTime).toLocaleTimeString() : ''}
+                        <td className="py-3 px-4 font-sans font-medium text-foreground">
+                          {c.description}
+                          {c.isVoided && c.voidReason && (
+                            <span className="block text-[10px] text-rose-600 no-underline">
+                              Voided by {c.voidedBy}: {c.voidReason}
                             </span>
-                          ) : (
-                            <span className="text-muted">Pending dose</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right">
-                          {mar.status === 'SCHEDULED' ? (
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => handleAdministerMed(mar, 'GIVEN')}
-                                className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-xs cursor-pointer flex items-center gap-1"
-                              >
-                                <FaCheck /> {t('Give')}
-                              </button>
-                              <button
-                                onClick={() => handleAdministerMed(mar, 'WITHHELD')}
-                                className="px-2 py-1 rounded-md bg-surface-muted hover:bg-surface-muted/80 text-foreground/90 font-medium text-[11px] cursor-pointer"
-                              >
-                                {t('Withhold')}
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-emerald-700 font-semibold flex items-center justify-end gap-1">
-                              <FaCircleCheck /> Logged
+                        <td className="py-3 px-3 text-center text-foreground/90">{c.quantity}</td>
+                        <td className="py-3 px-3 text-right text-foreground/90">{c.unitPrice.toLocaleString()}</td>
+                        <td className="py-3 px-4 text-right font-bold text-foreground">{c.totalAmount.toLocaleString()}</td>
+                        <td className="py-3 px-3 text-center font-sans">
+                          {c.isVoided ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                              Voided
                             </span>
+                          ) : c.isBilled ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                              Billed
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                              Open
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right font-sans">
+                          {!c.isVoided && (
+                            <button
+                              onClick={() => setVoidTargetCharge(c)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-semibold text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                            >
+                              <FaBan /> Void
+                            </button>
                           )}
                         </td>
                       </tr>
@@ -755,101 +996,280 @@ export function IpdPatientWorkspacePage() {
                   </tbody>
                 </table>
               </div>
+            </div>
+
+            {/* Deposits Receipts Table */}
+            <div className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden">
+              <div className="px-4 py-3 border-b border-border bg-surface-muted/60">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Advance Deposit Receipts</h4>
+              </div>
+              {deposits.length === 0 ? (
+                <div className="p-8 text-center text-xs text-muted-foreground">No advance deposit receipts recorded yet.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-surface-muted border-b border-border text-muted-foreground font-bold uppercase text-[10px] tracking-wider">
+                        <th className="py-2.5 px-4">{t('Receipt #')}</th>
+                        <th className="py-2.5 px-3">{t('Received At')}</th>
+                        <th className="py-2.5 px-3">{t('Method')}</th>
+                        <th className="py-2.5 px-3">{t('Reference')}</th>
+                        <th className="py-2.5 px-3">{t('Received By')}</th>
+                        <th className="py-2.5 px-4 text-right">{t('Amount (NPR)')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/60">
+                      {deposits.map((d) => (
+                        <tr key={d.id} className="hover:bg-surface-muted/60">
+                          <td className="py-2.5 px-4 font-mono font-bold text-teal-700 dark:text-teal-300">
+                            {d.receiptNumber}
+                          </td>
+                          <td className="py-2.5 px-3 text-muted-foreground">
+                            {new Date(d.receivedAt).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-muted text-foreground">
+                              {d.paymentMethod}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-muted-foreground">{d.referenceNo || '--'}</td>
+                          <td className="py-2.5 px-3 text-foreground">{d.receivedBy}</td>
+                          <td className="py-2.5 px-4 text-right font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                            NPR {d.amount.toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: SBAR SHIFT HANDOVER */}
+        {activeTab === 'HANDOVER' && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">{t('Nurse Shift Handover Log (SBAR Protocol)')}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {t('Structured Situation, Background, Assessment, Recommendation handoff between nursing shifts')}
+                </p>
+              </div>
+              <button
+                onClick={() => setIsHandoverModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                <FaPlus />
+                {t('Log Shift Handover')}
+              </button>
+            </div>
+
+            {handovers.length === 0 ? (
+              <div className="p-12 bg-surface rounded-2xl border border-border text-center text-muted-foreground">
+                <FaClipboardList className="text-3xl text-border mx-auto mb-2" />
+                <p className="font-semibold text-xs">{t('No SBAR shift handovers logged yet.')}</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {handovers.map((h) => (
+                  <div key={h.id} className="bg-surface rounded-2xl border border-border p-5 shadow-xs space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2.5 py-1 rounded-md text-[10px] font-black uppercase bg-sky-500/15 text-sky-700 dark:text-sky-300">
+                          {h.shiftName} SHIFT
+                        </span>
+                        <span className="text-xs text-foreground">
+                          <strong>{h.handedOverBy}</strong> → <strong>{h.receivedBy}</strong>
+                        </span>
+                      </div>
+                      <span className="text-xs text-muted-foreground font-mono">
+                        {new Date(h.handedOverAt).toLocaleString()}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                      <div className="p-3 rounded-xl bg-surface-muted border border-border">
+                        <span className="text-[10px] uppercase font-black text-teal-700 dark:text-teal-300 block mb-1">
+                          (S) Situation
+                        </span>
+                        <p className="text-foreground whitespace-pre-line">{h.situation}</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-surface-muted border border-border">
+                        <span className="text-[10px] uppercase font-black text-teal-700 dark:text-teal-300 block mb-1">
+                          (B) Background
+                        </span>
+                        <p className="text-foreground whitespace-pre-line">{h.background || 'See admission record.'}</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-surface-muted border border-border">
+                        <span className="text-[10px] uppercase font-black text-teal-700 dark:text-teal-300 block mb-1">
+                          (A) Assessment
+                        </span>
+                        <p className="text-foreground whitespace-pre-line">{h.assessment || 'Stable on current regimen.'}</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30">
+                        <span className="text-[10px] uppercase font-black text-teal-700 dark:text-teal-300 block mb-1">
+                          (R) Recommendation &amp; Pending Tasks
+                        </span>
+                        <p className="text-foreground whitespace-pre-line font-medium">{h.recommendation}</p>
+                        {h.pendingTasks && (
+                          <p className="text-amber-700 dark:text-amber-300 mt-1.5 font-semibold">
+                            Pending: {h.pendingTasks}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         )}
 
-        {/* TAB 4: INPATIENT FOLIO BILLING LEDGER */}
-        {activeTab === 'FOLIO' && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">
-                  {t('Inpatient Financial Ledger & Running Folio')}
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  {t('Bed tariff, nursing care, doctor consultation visits, procedures vs advance deposits')}
+        {/* TAB 6: TRANSFER TIMELINE */}
+        {activeTab === 'TRANSFERS' && (
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">{t('Bed & Ward Transfer Audit Trail')}</h3>
+              <p className="text-xs text-muted-foreground">
+                {t('Complete chronological movement history across hospital wards and beds')}
+              </p>
+            </div>
+
+            {transfers.length === 0 ? (
+              <div className="p-12 bg-surface rounded-2xl border border-border text-center text-muted-foreground">
+                <FaArrowsTurnToDots className="text-3xl text-border mx-auto mb-2" />
+                <p className="font-semibold text-xs">
+                  {t('Patient has remained in initial bed since admission.')}
                 </p>
               </div>
-              <button
-                onClick={() => setIsChargeModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer"
-              >
-                <FaPlus />
-                {t('Add Charge Item')}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-surface p-4 rounded-xl border border-border shadow-xs">
-                <span className="text-[11px] uppercase font-bold text-muted-foreground block">Total Incurred Charges</span>
-                <span className="text-xl font-black text-foreground font-mono mt-1 block">
-                  NPR {admission.runningChargesTotal.toLocaleString()}
-                </span>
-              </div>
-              <div className="bg-surface p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/25 shadow-xs">
-                <span className="text-[11px] uppercase font-bold text-emerald-700 block">Initial Advance Deposit</span>
-                <span className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono mt-1 block">
-                  NPR {admission.initialDepositAmount.toLocaleString()}
-                </span>
-              </div>
-              <div className="bg-surface p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/30 dark:bg-rose-950/25 shadow-xs">
-                <span className="text-[11px] uppercase font-bold text-rose-700 block">Net Running Balance</span>
-                <span className="text-xl font-black text-rose-700 dark:text-rose-300 font-mono mt-1 block">
-                  NPR {netBalance.toLocaleString()}
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-surface-muted border-b border-border text-muted-foreground font-bold uppercase text-[10px] tracking-wider">
-                    <th className="py-3 px-4">{t('Date')}</th>
-                    <th className="py-3 px-3">{t('Charge Category')}</th>
-                    <th className="py-3 px-4">{t('Description')}</th>
-                    <th className="py-3 px-3 text-center">{t('Qty')}</th>
-                    <th className="py-3 px-3 text-right">{t('Unit Rate (NPR)')}</th>
-                    <th className="py-3 px-4 text-right">{t('Total Amount (NPR)')}</th>
-                    <th className="py-3 px-3 text-center">{t('Status')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60 font-mono">
-                  {charges.map((c) => (
-                    <tr key={c.id} className="hover:bg-surface-muted/80">
-                      <td className="py-3 px-4 text-muted-foreground font-sans">
-                        {new Date(c.chargeDate).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 px-3 font-sans">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-muted text-foreground">
-                          {c.chargeType.replace(/_/g, ' ')}
+            ) : (
+              <div className="space-y-3">
+                {transfers.map((tr) => (
+                  <div
+                    key={tr.id}
+                    className="bg-surface rounded-xl border border-border p-4 shadow-xs flex flex-wrap items-center justify-between gap-4 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 font-bold text-foreground">
+                        <span className="px-2 py-0.5 rounded bg-surface-muted">
+                          {tr.fromWardName} • {tr.fromBedNumber}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 font-sans font-medium text-foreground">{c.description}</td>
-                      <td className="py-3 px-3 text-center text-foreground/90">{c.quantity}</td>
-                      <td className="py-3 px-3 text-right text-foreground/90">{c.unitPrice.toLocaleString()}</td>
-                      <td className="py-3 px-4 text-right font-bold text-foreground">
-                        {c.totalAmount.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-3 text-center font-sans">
-                        {c.isBilled ? (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                            Billed
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                            Open
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        <span className="text-teal-600">→</span>
+                        <span className="px-2 py-0.5 rounded bg-teal-500/15 text-teal-700 dark:text-teal-300">
+                          {tr.toWardName} • {tr.toBedNumber}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground">
+                        Reason: <strong className="text-foreground">{tr.transferReason}</strong>
+                      </p>
+                    </div>
+                    <div className="text-right text-[11px] text-muted-foreground">
+                      <div className="font-mono">{new Date(tr.transferredAt).toLocaleString()}</div>
+                      <div>Authorized by: <strong className="text-foreground">{tr.transferredBy}</strong></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </main>
+
+      {/* CLINICAL SAFETY & DIET PROFILE MODAL */}
+      {isProfileModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-surface rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-border">
+            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
+              {t('Clinical Safety, Diet & Insurance Profile')}
+            </h3>
+            <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-rose-600 mb-1.5">{t('Known Drug / Food Allergies')}</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Penicillin (Anaphylaxis), Sulfa, Peanuts (leave blank for NKDA)"
+                  value={profileForm.allergies || ''}
+                  onChange={(e) => setProfileForm({ ...profileForm, allergies: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Code Status')}</label>
+                  <select
+                    value={profileForm.codeStatus || 'FULL_CODE'}
+                    onChange={(e) => setProfileForm({ ...profileForm, codeStatus: e.target.value as CodeStatus })}
+                    className={IPD_SELECT_CLASS}
+                  >
+                    <option value="FULL_CODE">Full Code</option>
+                    <option value="DNR">DNR (Do Not Resuscitate)</option>
+                    <option value="DNI">DNI (Do Not Intubate)</option>
+                    <option value="COMFORT_CARE">Comfort Care Only</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Diet Order')}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. NPO / Soft Diet / Diabetic Low-Salt"
+                    value={profileForm.dietOrder || ''}
+                    onChange={(e) => setProfileForm({ ...profileForm, dietOrder: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Insurance / SSF')}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. SSF / Shikhar"
+                    value={profileForm.insuranceProvider || ''}
+                    onChange={(e) => setProfileForm({ ...profileForm, insuranceProvider: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Policy Number')}</label>
+                  <input
+                    type="text"
+                    value={profileForm.insurancePolicyNo || ''}
+                    onChange={(e) => setProfileForm({ ...profileForm, insurancePolicyNo: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Credit Limit (NPR)')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={profileForm.creditLimit ?? 0}
+                    onChange={(e) => setProfileForm({ ...profileForm, creditLimit: Number(e.target.value) })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsProfileModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
+                >
+                  {t('Save Profile')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* RECORD VITALS MODAL */}
       {isVitalsModalOpen && (
@@ -858,7 +1278,6 @@ export function IpdPatientWorkspacePage() {
             <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
               {t('Record Vitals & Fluid Intake/Output')}
             </h3>
-
             <form onSubmit={handleRecordVitals} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
@@ -868,7 +1287,7 @@ export function IpdPatientWorkspacePage() {
                     step="0.1"
                     value={vitalsForm.temperatureC ?? ''}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, temperatureC: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -877,7 +1296,7 @@ export function IpdPatientWorkspacePage() {
                     type="number"
                     value={vitalsForm.pulseBpm ?? ''}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, pulseBpm: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -886,79 +1305,77 @@ export function IpdPatientWorkspacePage() {
                     type="number"
                     value={vitalsForm.spo2Percent ?? ''}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, spo2Percent: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('BP Systolic (mmHg)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('BP Systolic')}</label>
                   <input
                     type="number"
                     value={vitalsForm.bpSystolic ?? ''}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, bpSystolic: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('BP Diastolic (mmHg)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('BP Diastolic')}</label>
                   <input
                     type="number"
                     value={vitalsForm.bpDiastolic ?? ''}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, bpDiastolic: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Resp. Rate (/min)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Resp. Rate (/m)')}</label>
                   <input
                     type="number"
                     value={vitalsForm.respiratoryRate ?? ''}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, respiratoryRate: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
               </div>
-
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-surface-muted rounded-xl border border-border">
                 <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('IV Intake (mL)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('IV In (mL)')}</label>
                   <input
                     type="number"
                     value={vitalsForm.ivIntakeMl ?? 0}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, ivIntakeMl: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Oral Intake (mL)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Oral In (mL)')}</label>
                   <input
                     type="number"
                     value={vitalsForm.oralIntakeMl ?? 0}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, oralIntakeMl: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Urine Output (mL)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Urine Out (mL)')}</label>
                   <input
                     type="number"
                     value={vitalsForm.urineOutputMl ?? 0}
                     onChange={(e) => setVitalsForm({ ...vitalsForm, urineOutputMl: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Pain (0-10)')}</label>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('GCS (3-15)')}</label>
                   <input
                     type="number"
-                    min="0"
-                    max="10"
-                    value={vitalsForm.painScore ?? 0}
-                    onChange={(e) => setVitalsForm({ ...vitalsForm, painScore: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface"
+                    min="3"
+                    max="15"
+                    value={vitalsForm.gcsScore ?? 15}
+                    onChange={(e) => setVitalsForm({ ...vitalsForm, gcsScore: Number(e.target.value) })}
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
               </div>
-
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
@@ -986,7 +1403,6 @@ export function IpdPatientWorkspacePage() {
             <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
               {t('Doctor Rounds & SOAP Progress Note')}
             </h3>
-
             <form onSubmit={handleAddSoap} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -994,7 +1410,7 @@ export function IpdPatientWorkspacePage() {
                   <select
                     value={soapForm.noteType}
                     onChange={(e) => setSoapForm({ ...soapForm, noteType: e.target.value as NoteType })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
+                    className={IPD_SELECT_CLASS}
                   >
                     <option value="DOCTOR_ROUND">{t('Doctor Round')}</option>
                     <option value="CONSULTANT_REVIEW">{t('Consultant Review')}</option>
@@ -1009,57 +1425,48 @@ export function IpdPatientWorkspacePage() {
                     required
                     value={soapForm.doctorName}
                     onChange={(e) => setSoapForm({ ...soapForm, doctorName: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
               </div>
-
               <div>
-                <label className="block font-bold text-teal-800 mb-1">{t('(S) Subjective Symptoms')}</label>
+                <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(S) Subjective')}</label>
                 <textarea
                   rows={2}
-                  placeholder="Patient feels better, pain reduced to 2/10, tolerated oral liquids..."
                   value={soapForm.subjective || ''}
                   onChange={(e) => setSoapForm({ ...soapForm, subjective: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                  className={IPD_TEXTAREA_CLASS}
                 />
               </div>
-
               <div>
-                <label className="block font-bold text-teal-800 mb-1">{t('(O) Objective Findings')}</label>
+                <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(O) Objective')}</label>
                 <textarea
                   rows={2}
-                  placeholder="Abdomen soft, non-tender, dressing clean and dry, chest clear bilaterally..."
                   value={soapForm.objective || ''}
                   onChange={(e) => setSoapForm({ ...soapForm, objective: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                  className={IPD_TEXTAREA_CLASS}
                 />
               </div>
-
               <div>
-                <label className="block font-bold text-teal-800 mb-1">{t('(A) Clinical Assessment')} *</label>
+                <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(A) Assessment')} *</label>
                 <textarea
                   rows={2}
                   required
-                  placeholder="Post-op Day 2 status satisfactory, resolving inflammation..."
                   value={soapForm.assessment}
                   onChange={(e) => setSoapForm({ ...soapForm, assessment: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                  className={IPD_TEXTAREA_CLASS}
                 />
               </div>
-
               <div>
-                <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(P) Management Plan')} *</label>
+                <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(P) Plan')} *</label>
                 <textarea
                   rows={2}
                   required
-                  placeholder="Step down IV antibiotics to oral, encourage ambulation, plan discharge in 48h..."
                   value={soapForm.plan}
                   onChange={(e) => setSoapForm({ ...soapForm, plan: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                  className={IPD_TEXTAREA_CLASS}
                 />
               </div>
-
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
@@ -1087,30 +1494,28 @@ export function IpdPatientWorkspacePage() {
             <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
               {t('Schedule Inpatient Medication (eMAR)')}
             </h3>
-
             <form onSubmit={handleScheduleMar} className="space-y-4 text-xs">
               <div>
                 <label className="block font-bold text-foreground/90 mb-1">{t('Medication Name')} *</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Inj. Ceftriaxone / Tab. Paracetamol"
+                  placeholder="e.g. Inj. Ceftriaxone"
                   value={marForm.medicationName}
                   onChange={(e) => setMarForm({ ...marForm, medicationName: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                  className={IPD_INPUT_CLASS}
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Dose')} *</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. 1g / 500mg"
+                    placeholder="e.g. 1g"
                     value={marForm.dose}
                     onChange={(e) => setMarForm({ ...marForm, dose: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -1118,7 +1523,7 @@ export function IpdPatientWorkspacePage() {
                   <select
                     value={marForm.route}
                     onChange={(e) => setMarForm({ ...marForm, route: e.target.value as MedicationRoute })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
+                    className={IPD_SELECT_CLASS}
                   >
                     <option value="IV_BOLUS">IV Bolus</option>
                     <option value="IV_INFUSION">IV Infusion</option>
@@ -1130,13 +1535,12 @@ export function IpdPatientWorkspacePage() {
                   </select>
                 </div>
               </div>
-
               <div>
                 <label className="block font-bold text-foreground/90 mb-1">{t('Frequency')}</label>
                 <select
                   value={marForm.frequency}
                   onChange={(e) => setMarForm({ ...marForm, frequency: e.target.value as MedicationFrequency })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
+                  className={IPD_SELECT_CLASS}
                 >
                   <option value="OD">OD (Once Daily)</option>
                   <option value="BD">BD (Twice Daily)</option>
@@ -1146,7 +1550,6 @@ export function IpdPatientWorkspacePage() {
                   <option value="STAT">STAT (Immediate)</option>
                 </select>
               </div>
-
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
@@ -1174,14 +1577,13 @@ export function IpdPatientWorkspacePage() {
             <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
               {t('Add Item to Inpatient Folio')}
             </h3>
-
             <form onSubmit={handleAddCharge} className="space-y-4 text-xs">
               <div>
                 <label className="block font-bold text-foreground/90 mb-1">{t('Charge Type')}</label>
                 <select
                   value={chargeForm.chargeType}
                   onChange={(e) => setChargeForm({ ...chargeForm, chargeType: e.target.value as ChargeType })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
+                  className={IPD_SELECT_CLASS}
                 >
                   <option value="BED_CHARGE">Bed Charge</option>
                   <option value="NURSING_CARE">Nursing Care</option>
@@ -1193,19 +1595,17 @@ export function IpdPatientWorkspacePage() {
                   <option value="RADIOLOGY_SCAN">Radiology Scan</option>
                 </select>
               </div>
-
               <div>
                 <label className="block font-bold text-foreground/90 mb-1">{t('Description')} *</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Daily Consultant ICU Visit / Dressing Change"
+                  placeholder="e.g. Daily Consultant Visit"
                   value={chargeForm.description}
                   onChange={(e) => setChargeForm({ ...chargeForm, description: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                  className={IPD_INPUT_CLASS}
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Quantity')}</label>
@@ -1214,7 +1614,7 @@ export function IpdPatientWorkspacePage() {
                     min="1"
                     value={chargeForm.quantity ?? 1}
                     onChange={(e) => setChargeForm({ ...chargeForm, quantity: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -1224,11 +1624,10 @@ export function IpdPatientWorkspacePage() {
                     min="0"
                     value={chargeForm.unitPrice}
                     onChange={(e) => setChargeForm({ ...chargeForm, unitPrice: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
+                    className={IPD_INPUT_CLASS}
                   />
                 </div>
               </div>
-
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                 <button
                   type="button"
@@ -1241,13 +1640,221 @@ export function IpdPatientWorkspacePage() {
                   type="submit"
                   className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
                 >
-                  {t('Add to Bill')}
+                  {t('Post Charge')}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* RECORD ADVANCE DEPOSIT MODAL */}
+      {isDepositModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
+            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
+              {t('Record Interim Advance Deposit')}
+            </h3>
+            <form onSubmit={handleAddDeposit} className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Amount (NPR)')} *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={depositForm.amount}
+                    onChange={(e) => setDepositForm({ ...depositForm, amount: Number(e.target.value) })}
+                    className={`${IPD_INPUT_CLASS} font-bold`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Payment Method')}</label>
+                  <select
+                    value={depositForm.paymentMethod || 'CASH'}
+                    onChange={(e) => setDepositForm({ ...depositForm, paymentMethod: e.target.value as PaymentMethod })}
+                    className={IPD_SELECT_CLASS}
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="CARD">Card / POS</option>
+                    <option value="ESEWA">eSewa</option>
+                    <option value="KHALTI">Khalti</option>
+                    <option value="FONEPAY">Fonepay QR</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="INSURANCE">Insurance / SSF</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Transaction / Reference No.')}</label>
+                <input
+                  type="text"
+                  placeholder="Optional UTR / Fonepay / Receipt ref"
+                  value={depositForm.referenceNo || ''}
+                  onChange={(e) => setDepositForm({ ...depositForm, referenceNo: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Notes')}</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Paid by spouse at IPD billing counter"
+                  value={depositForm.notes || ''}
+                  onChange={(e) => setDepositForm({ ...depositForm, notes: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsDepositModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  {t('Issue Receipt')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SBAR SHIFT HANDOVER MODAL */}
+      {isHandoverModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-surface rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-border my-8">
+            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
+              {t('Log Nurse Shift Handover (SBAR)')}
+            </h3>
+            <form onSubmit={handleAddHandover} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Shift')}</label>
+                  <select
+                    value={handoverForm.shiftName || 'EVENING'}
+                    onChange={(e) => setHandoverForm({ ...handoverForm, shiftName: e.target.value as ShiftName })}
+                    className={IPD_SELECT_CLASS}
+                  >
+                    <option value="MORNING">Morning Shift</option>
+                    <option value="EVENING">Evening Shift</option>
+                    <option value="NIGHT">Night Shift</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Handed Over By')} *</label>
+                  <input
+                    type="text"
+                    required
+                    value={handoverForm.handedOverBy}
+                    onChange={(e) => setHandoverForm({ ...handoverForm, handedOverBy: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Received By')} *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Incoming Nurse Name"
+                    value={handoverForm.receivedBy}
+                    onChange={(e) => setHandoverForm({ ...handoverForm, receivedBy: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(S) Situation')} *</label>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Current status, vitals stability, active drips..."
+                  value={handoverForm.situation}
+                  onChange={(e) => setHandoverForm({ ...handoverForm, situation: e.target.value })}
+                  className={IPD_TEXTAREA_CLASS}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(B) Background')}</label>
+                  <textarea
+                    rows={2}
+                    value={handoverForm.background || ''}
+                    onChange={(e) => setHandoverForm({ ...handoverForm, background: e.target.value })}
+                    className={IPD_TEXTAREA_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(A) Assessment')}</label>
+                  <textarea
+                    rows={2}
+                    value={handoverForm.assessment || ''}
+                    onChange={(e) => setHandoverForm({ ...handoverForm, assessment: e.target.value })}
+                    className={IPD_TEXTAREA_CLASS}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">{t('(R) Recommendation')} *</label>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="Key watch items, next antibiotic dose, repeat lab..."
+                  value={handoverForm.recommendation}
+                  onChange={(e) => setHandoverForm({ ...handoverForm, recommendation: e.target.value })}
+                  className={IPD_TEXTAREA_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Pending Tasks for Incoming Shift')}</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Repeat CBC at 06:00, dressing change, evening IV Ceftriaxone"
+                  value={handoverForm.pendingTasks || ''}
+                  onChange={(e) => setHandoverForm({ ...handoverForm, pendingTasks: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsHandoverModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
+                >
+                  {t('Sign & Save Handover')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* VOID CHARGE CONFIRMATION DIALOG */}
+      <ConfirmDialog
+        open={!!voidTargetCharge}
+        onClose={() => setVoidTargetCharge(null)}
+        onConfirm={handleVoidCharge}
+        title={t('Void Folio Charge')}
+        message={
+          voidTargetCharge
+            ? `Void "${voidTargetCharge.description}" (NPR ${voidTargetCharge.totalAmount.toLocaleString()})? The charge will remain in the medico-legal audit trail as voided and be deducted from the running total.`
+            : ''
+        }
+        confirmLabel={t('Void Charge')}
+        tone="danger"
+        reason="required"
+      />
 
       {/* WRISTBAND PRINT MODAL */}
       <IpdWristbandPrint data={wristbandData} onClose={() => setWristbandData(null)} />

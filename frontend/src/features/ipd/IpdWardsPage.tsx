@@ -3,6 +3,7 @@ import {
   FaPlus,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { useToast } from '@/components/ui/toast';
 import { ipdApi } from './api';
 import { IpdHeader } from './IpdHeader';
 import type {
@@ -17,6 +18,7 @@ import type {
 
 export function IpdWardsPage() {
   const t = useT();
+  const toast = useToast();
 
   const [stats, setStats] = useState<IpdStats | null>(null);
   const [wards, setWards] = useState<IpdWard[]>([]);
@@ -79,10 +81,10 @@ export function IpdWardsPage() {
         totalBeds: 6,
       });
       await loadData();
-      alert('Ward created successfully!');
+      toast.success('Ward created successfully.');
     } catch (err) {
       console.error(err);
-      alert('Failed to create ward.');
+      toast.error('Failed to create ward.');
     }
   };
 
@@ -104,10 +106,10 @@ export function IpdWardsPage() {
       await ipdApi.beds.create(bedForm);
       setIsBedModalOpen(false);
       await loadData();
-      alert('Bed created successfully!');
+      toast.success('Bed added to ward.');
     } catch (err) {
       console.error(err);
-      alert('Failed to create bed.');
+      toast.error('Failed to add bed.');
     }
   };
 

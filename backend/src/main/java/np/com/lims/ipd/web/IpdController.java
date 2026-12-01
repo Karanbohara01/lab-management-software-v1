@@ -61,7 +61,7 @@ public class IpdController {
         return service.updateBedStatus(id, status);
     }
 
-    // Admissions
+    // Admissions & clinical safety profile
     @GetMapping("/admissions")
     @PreAuthorize("hasAuthority('PERM_IPD_READ')")
     public PageResponse<AdmissionResponse> admissions(
@@ -85,13 +85,26 @@ public class IpdController {
         return service.admit(req);
     }
 
+    @PatchMapping("/admissions/{id}/clinical-profile")
+    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
+    public AdmissionResponse updateClinicalProfile(@PathVariable Long id, @RequestBody ClinicalProfileRequest req) {
+        return service.updateClinicalProfile(id, req);
+    }
+
+    // Transfers
+    @GetMapping("/admissions/{id}/transfers")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<BedTransferResponse> transfers(@PathVariable Long id) {
+        return service.getTransfers(id);
+    }
+
     @PostMapping("/transfers")
     @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
     public AdmissionResponse transfer(@Valid @RequestBody BedTransferRequest req) {
         return service.transfer(req);
     }
 
-    // Clinical
+    // Clinical Notes, Vitals, MAR, SBAR Handovers
     @GetMapping("/admissions/{id}/notes")
     @PreAuthorize("hasAuthority('PERM_IPD_READ')")
     public List<ClinicalNoteResponse> notes(@PathVariable Long id) {
@@ -137,7 +150,20 @@ public class IpdController {
         return service.administerMedication(medId, req);
     }
 
-    // Billing
+    @GetMapping("/admissions/{id}/handovers")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<HandoverResponse> handovers(@PathVariable Long id) {
+        return service.getHandovers(id);
+    }
+
+    @PostMapping("/admissions/{id}/handovers")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_IPD_CLINICAL')")
+    public HandoverResponse addHandover(@PathVariable Long id, @Valid @RequestBody HandoverRequest req) {
+        return service.addHandover(id, req);
+    }
+
+    // Billing: Charges, Voiding, Interim Deposits & Daily Bed Tariff Posting
     @GetMapping("/admissions/{id}/charges")
     @PreAuthorize("hasAuthority('PERM_IPD_READ')")
     public List<ChargeResponse> charges(@PathVariable Long id) {
@@ -149,6 +175,31 @@ public class IpdController {
     @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
     public ChargeResponse addCharge(@PathVariable Long id, @Valid @RequestBody ChargeRequest req) {
         return service.addCharge(id, req);
+    }
+
+    @PatchMapping("/charges/{chargeId}/void")
+    @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
+    public ChargeResponse voidCharge(@PathVariable Long chargeId, @Valid @RequestBody VoidChargeRequest req) {
+        return service.voidCharge(chargeId, req);
+    }
+
+    @GetMapping("/admissions/{id}/deposits")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<DepositResponse> deposits(@PathVariable Long id) {
+        return service.getDeposits(id);
+    }
+
+    @PostMapping("/admissions/{id}/deposits")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
+    public DepositResponse addDeposit(@PathVariable Long id, @Valid @RequestBody DepositRequest req) {
+        return service.addDeposit(id, req);
+    }
+
+    @PostMapping("/billing/post-daily-bed-charges")
+    @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
+    public DailyBillingRunResponse postDailyBedCharges() {
+        return service.postDailyBedCharges();
     }
 
     // Discharge

@@ -198,7 +198,8 @@ export function IpdAdmissionsPage() {
                   </tr>
                 ) : (
                   admissions.map((item) => {
-                    const netBalance = item.runningChargesTotal - item.initialDepositAmount;
+                    const paid = item.totalDepositsPaid ?? item.initialDepositAmount;
+                    const netBalance = item.runningChargesTotal - paid;
                     return (
                       <tr key={item.id} className="hover:bg-surface-muted/80 transition-colors">
                         <td className="py-3 px-4">

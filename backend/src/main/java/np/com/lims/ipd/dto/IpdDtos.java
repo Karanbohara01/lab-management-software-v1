@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
+import java.time.LocalDate;
 
 public class IpdDtos {
 
@@ -67,6 +67,22 @@ public class IpdDtos {
             @NotBlank String transferredBy
     ) {}
 
+    public record BedTransferResponse(
+            Long id,
+            Long admissionId,
+            Long fromWardId,
+            String fromWardName,
+            Long fromBedId,
+            String fromBedNumber,
+            Long toWardId,
+            String toWardName,
+            Long toBedId,
+            String toBedNumber,
+            String transferReason,
+            String transferredBy,
+            Instant transferredAt
+    ) {}
+
     public record AdmissionResponse(
             Long id,
             String admissionNumber,
@@ -93,10 +109,17 @@ public class IpdDtos {
             Instant admissionDate,
             Instant dischargeDate,
             BigDecimal initialDepositAmount,
+            BigDecimal totalDepositsPaid,
             BigDecimal runningChargesTotal,
             String status,
             String dischargeType,
             String notes,
+            String allergies,
+            String dietOrder,
+            String codeStatus,
+            String insuranceProvider,
+            String insurancePolicyNo,
+            BigDecimal creditLimit,
             long losDays
     ) {}
 
@@ -119,7 +142,22 @@ public class IpdDtos {
             @NotNull Long wardId,
             @NotNull Long bedId,
             BigDecimal initialDepositAmount,
+            String allergies,
+            String dietOrder,
+            String codeStatus,
+            String insuranceProvider,
+            String insurancePolicyNo,
+            BigDecimal creditLimit,
             String notes
+    ) {}
+
+    public record ClinicalProfileRequest(
+            String allergies,
+            String dietOrder,
+            String codeStatus,
+            String insuranceProvider,
+            String insurancePolicyNo,
+            BigDecimal creditLimit
     ) {}
 
     public record ClinicalNoteResponse(
@@ -162,6 +200,8 @@ public class IpdDtos {
             Integer urineOutputMl,
             Integer drainOutputMl,
             Boolean isAbnormal,
+            Integer news2Score,
+            String news2Risk,
             String recordedBy,
             Instant recordedAt
     ) {}
@@ -219,7 +259,11 @@ public class IpdDtos {
             BigDecimal unitPrice,
             BigDecimal totalAmount,
             Instant chargeDate,
-            Boolean isBilled
+            Boolean isBilled,
+            Boolean isVoided,
+            String voidReason,
+            String voidedBy,
+            Instant voidedAt
     ) {}
 
     public record ChargeRequest(
@@ -228,6 +272,56 @@ public class IpdDtos {
             BigDecimal quantity,
             @NotNull BigDecimal unitPrice,
             BigDecimal totalAmount
+    ) {}
+
+    public record VoidChargeRequest(
+            @NotBlank String reason,
+            String voidedBy
+    ) {}
+
+    public record DepositResponse(
+            Long id,
+            Long admissionId,
+            String receiptNumber,
+            BigDecimal amount,
+            String paymentMethod,
+            String referenceNo,
+            String receivedBy,
+            Instant receivedAt,
+            String notes
+    ) {}
+
+    public record DepositRequest(
+            @NotNull BigDecimal amount,
+            String paymentMethod,
+            String referenceNo,
+            String receivedBy,
+            String notes
+    ) {}
+
+    public record HandoverResponse(
+            Long id,
+            Long admissionId,
+            String shiftName,
+            String handedOverBy,
+            String receivedBy,
+            String situation,
+            String background,
+            String assessment,
+            String recommendation,
+            String pendingTasks,
+            Instant handedOverAt
+    ) {}
+
+    public record HandoverRequest(
+            String shiftName,
+            @NotBlank String handedOverBy,
+            @NotBlank String receivedBy,
+            @NotBlank String situation,
+            String background,
+            String assessment,
+            @NotBlank String recommendation,
+            String pendingTasks
     ) {}
 
     public record DischargeSummaryResponse(
@@ -275,5 +369,11 @@ public class IpdDtos {
             long criticalIcuBeds,
             double occupancyRate,
             long activeAdmissionsCount
+    ) {}
+
+    public record DailyBillingRunResponse(
+            int postedCount,
+            BigDecimal totalAmountPosted,
+            LocalDate runDate
     ) {}
 }

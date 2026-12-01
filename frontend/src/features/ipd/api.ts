@@ -4,21 +4,29 @@ import type {
   IpdStats,
   IpdWard,
   IpdBed,
+  IpdBedTransfer,
   IpdAdmission,
   IpdClinicalNote,
   IpdVitalSign,
   IpdMedicationAdmin,
   IpdCharge,
+  IpdDeposit,
+  IpdHandover,
   IpdDischargeSummary,
+  DailyBillingRunResponse,
   WardRequest,
   BedRequest,
   BedStatus,
   AdmissionCreateRequest,
+  ClinicalProfileRequest,
   BedTransferRequest,
   ClinicalNoteRequest,
   VitalSignRequest,
   MedicationAdminRequest,
   ChargeRequest,
+  VoidChargeRequest,
+  DepositRequest,
+  HandoverRequest,
   DischargeSummaryRequest,
 } from './types';
 
@@ -44,9 +52,13 @@ export const ipdApi = {
     get: (id: number) => httpClient.get<IpdAdmission>(`/ipd/admissions/${id}`).then((r) => r.data),
     admit: (payload: AdmissionCreateRequest) =>
       httpClient.post<IpdAdmission>('/ipd/admissions', payload).then((r) => r.data),
+    updateClinicalProfile: (id: number, payload: ClinicalProfileRequest) =>
+      httpClient.patch<IpdAdmission>(`/ipd/admissions/${id}/clinical-profile`, payload).then((r) => r.data),
   },
 
   transfers: {
+    list: (admissionId: number) =>
+      httpClient.get<IpdBedTransfer[]>(`/ipd/admissions/${admissionId}/transfers`).then((r) => r.data),
     create: (payload: BedTransferRequest) =>
       httpClient.post<IpdAdmission>('/ipd/transfers', payload).then((r) => r.data),
   },
@@ -74,11 +86,32 @@ export const ipdApi = {
       httpClient.patch<IpdMedicationAdmin>(`/ipd/medications/${medId}/administer`, payload).then((r) => r.data),
   },
 
+  handovers: {
+    list: (admissionId: number) =>
+      httpClient.get<IpdHandover[]>(`/ipd/admissions/${admissionId}/handovers`).then((r) => r.data),
+    create: (admissionId: number, payload: HandoverRequest) =>
+      httpClient.post<IpdHandover>(`/ipd/admissions/${admissionId}/handovers`, payload).then((r) => r.data),
+  },
+
   charges: {
     list: (admissionId: number) =>
       httpClient.get<IpdCharge[]>(`/ipd/admissions/${admissionId}/charges`).then((r) => r.data),
     add: (admissionId: number, payload: ChargeRequest) =>
       httpClient.post<IpdCharge>(`/ipd/admissions/${admissionId}/charges`, payload).then((r) => r.data),
+    voidCharge: (chargeId: number, payload: VoidChargeRequest) =>
+      httpClient.patch<IpdCharge>(`/ipd/charges/${chargeId}/void`, payload).then((r) => r.data),
+  },
+
+  deposits: {
+    list: (admissionId: number) =>
+      httpClient.get<IpdDeposit[]>(`/ipd/admissions/${admissionId}/deposits`).then((r) => r.data),
+    add: (admissionId: number, payload: DepositRequest) =>
+      httpClient.post<IpdDeposit>(`/ipd/admissions/${admissionId}/deposits`, payload).then((r) => r.data),
+  },
+
+  billing: {
+    postDailyBedCharges: () =>
+      httpClient.post<DailyBillingRunResponse>('/ipd/billing/post-daily-bed-charges').then((r) => r.data),
   },
 
   discharge: {

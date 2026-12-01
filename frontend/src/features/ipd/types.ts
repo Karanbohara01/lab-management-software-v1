@@ -15,6 +15,8 @@ export type BedType = 'STANDARD' | 'FOWLER' | 'ICU_VENTILATOR' | 'OXYGEN_ATTACHE
 
 export type TriageLevel = 'ROUTINE' | 'URGENT' | 'CRITICAL';
 
+export type CodeStatus = 'FULL_CODE' | 'DNR' | 'DNI' | 'COMFORT_CARE';
+
 export type AdmissionStatus =
   | 'ADMITTED'
   | 'TRANSFERRED'
@@ -41,9 +43,15 @@ export type ChargeType =
   | 'LAB_TEST'
   | 'RADIOLOGY_SCAN';
 
+export type PaymentMethod = 'CASH' | 'CARD' | 'ESEWA' | 'KHALTI' | 'FONEPAY' | 'BANK_TRANSFER' | 'INSURANCE';
+
+export type ShiftName = 'MORNING' | 'EVENING' | 'NIGHT';
+
+export type News2Risk = 'LOW' | 'LOW_MEDIUM' | 'MEDIUM' | 'HIGH';
+
 export type DischargeType = 'PLANNED_RECOVERY' | 'LAMA' | 'DOR' | 'REFERRED_HIGHER_CENTER' | 'DEATH';
 
-// ---- Responses (mirror IpdDtos.java; Instant = ISO string, BigDecimal = number) ----
+// ---- Responses (mirror IpdDtos.java) ----
 
 export interface IpdWard {
   id: number;
@@ -74,6 +82,22 @@ export interface IpdBed {
   patientAgeGender?: string | null;
   admittingDoctorName?: string | null;
   admissionDate?: string | null;
+}
+
+export interface IpdBedTransfer {
+  id: number;
+  admissionId: number;
+  fromWardId?: number | null;
+  fromWardName?: string | null;
+  fromBedId?: number | null;
+  fromBedNumber?: string | null;
+  toWardId?: number | null;
+  toWardName?: string | null;
+  toBedId?: number | null;
+  toBedNumber?: string | null;
+  transferReason: string;
+  transferredBy: string;
+  transferredAt: string;
 }
 
 export interface IpdStats {
@@ -112,10 +136,17 @@ export interface IpdAdmission {
   admissionDate: string;
   dischargeDate?: string | null;
   initialDepositAmount: number;
+  totalDepositsPaid: number;
   runningChargesTotal: number;
   status: AdmissionStatus;
   dischargeType?: string | null;
   notes?: string | null;
+  allergies?: string | null;
+  dietOrder?: string | null;
+  codeStatus: CodeStatus;
+  insuranceProvider?: string | null;
+  insurancePolicyNo?: string | null;
+  creditLimit: number;
   losDays: number;
 }
 
@@ -149,6 +180,8 @@ export interface IpdVitalSign {
   urineOutputMl?: number | null;
   drainOutputMl?: number | null;
   isAbnormal: boolean;
+  news2Score: number;
+  news2Risk: News2Risk;
   recordedBy: string;
   recordedAt: string;
 }
@@ -177,6 +210,36 @@ export interface IpdCharge {
   totalAmount: number;
   chargeDate: string;
   isBilled: boolean;
+  isVoided: boolean;
+  voidReason?: string | null;
+  voidedBy?: string | null;
+  voidedAt?: string | null;
+}
+
+export interface IpdDeposit {
+  id: number;
+  admissionId: number;
+  receiptNumber: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  referenceNo?: string | null;
+  receivedBy: string;
+  receivedAt: string;
+  notes?: string | null;
+}
+
+export interface IpdHandover {
+  id: number;
+  admissionId: number;
+  shiftName: ShiftName;
+  handedOverBy: string;
+  receivedBy: string;
+  situation: string;
+  background?: string | null;
+  assessment?: string | null;
+  recommendation: string;
+  pendingTasks?: string | null;
+  handedOverAt: string;
 }
 
 export interface IpdDischargeSummary {
@@ -198,6 +261,12 @@ export interface IpdDischargeSummary {
   warningSigns?: string | null;
   verifiedByDoctor: string;
   verifiedAt?: string | null;
+}
+
+export interface DailyBillingRunResponse {
+  postedCount: number;
+  totalAmountPosted: number;
+  runDate: string;
 }
 
 // ---- Requests ----
@@ -248,7 +317,22 @@ export interface AdmissionCreateRequest {
   wardId: number;
   bedId: number;
   initialDepositAmount?: number;
+  allergies?: string;
+  dietOrder?: string;
+  codeStatus?: CodeStatus;
+  insuranceProvider?: string;
+  insurancePolicyNo?: string;
+  creditLimit?: number;
   notes?: string;
+}
+
+export interface ClinicalProfileRequest {
+  allergies?: string;
+  dietOrder?: string;
+  codeStatus?: CodeStatus;
+  insuranceProvider?: string;
+  insurancePolicyNo?: string;
+  creditLimit?: number;
 }
 
 export interface ClinicalNoteRequest {
@@ -297,6 +381,30 @@ export interface ChargeRequest {
   quantity?: number;
   unitPrice: number;
   totalAmount?: number;
+}
+
+export interface VoidChargeRequest {
+  reason: string;
+  voidedBy?: string;
+}
+
+export interface DepositRequest {
+  amount: number;
+  paymentMethod?: PaymentMethod;
+  referenceNo?: string;
+  receivedBy?: string;
+  notes?: string;
+}
+
+export interface HandoverRequest {
+  shiftName?: ShiftName;
+  handedOverBy: string;
+  receivedBy: string;
+  situation: string;
+  background?: string;
+  assessment?: string;
+  recommendation: string;
+  pendingTasks?: string;
 }
 
 export interface DischargeSummaryRequest {

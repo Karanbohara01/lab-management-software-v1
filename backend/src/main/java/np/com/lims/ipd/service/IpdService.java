@@ -1,17 +1,22 @@
 package np.com.lims.ipd.service;
 
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.ipd.dto.IpdDtos.*;
 import np.com.lims.ipd.entity.*;
 import np.com.lims.ipd.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.Year;
 import java.util.List;
 import java.util.Set;
@@ -21,6 +26,7 @@ import java.util.stream.Collectors;
 @Transactional
 public class IpdService {
 
+    private static final Logger log = LoggerFactory.getLogger(IpdService.class);
     private static final Set<String> CRITICAL_CATEGORIES = Set.of("ICU", "CCU", "NICU");
 
     private final IpdWardRepository wardRepository;
@@ -32,6 +38,9 @@ public class IpdService {
     private final IpdMedicationAdminRepository medicationRepository;
     private final IpdChargeRepository chargeRepository;
     private final IpdDischargeSummaryRepository dischargeRepository;
+    private final IpdDepositRepository depositRepository;
+    private final IpdHandoverRepository handoverRepository;
+    private final SequenceService sequenceService;
 
     public IpdService(IpdWardRepository wardRepository,
                       IpdBedRepository bedRepository,
@@ -41,7 +50,10 @@ public class IpdService {
                       IpdVitalSignRepository vitalRepository,
                       IpdMedicationAdminRepository medicationRepository,
                       IpdChargeRepository chargeRepository,
-                      IpdDischargeSummaryRepository dischargeRepository) {
+                      IpdDischargeSummaryRepository dischargeRepository,
+                      IpdDepositRepository depositRepository,
+                      IpdHandoverRepository handoverRepository,
+                      SequenceService sequenceService) {
         this.wardRepository = wardRepository;
         this.bedRepository = bedRepository;
         this.admissionRepository = admissionRepository;
@@ -51,6 +63,9 @@ public class IpdService {
         this.medicationRepository = medicationRepository;
         this.chargeRepository = chargeRepository;
         this.dischargeRepository = dischargeRepository;
+        this.depositRepository = depositRepository;
+        this.handoverRepository = handoverRepository;
+        this.sequenceService = sequenceService;
     }
 
     // ---------------------------------------------------------------- stats
@@ -141,8 +156,11 @@ public class IpdService {
         }
         IpdWard ward = wardRepository.findById(req.wardId()).orElseThrow(() -> ApiException.notFound("Ward", req.wardId()));
 
+        int year = Year.now().getValue();
+        String admNo = sequenceService.nextOrCreateFormatted("IPD_ADMISSION_" + year, "IPD-" + year + "-%05d");
+
         IpdAdmission a = new IpdAdmission();
-        a.setAdmissionNumber(String.format("IPD-%d-%05d", Year.now().getValue(), admissionRepository.count() + 1));
+        a.setAdmissionNumber(admNo);
         a.setPatientId(req.patientId());
         a.setPatientName(req.patientName());
         a.setPatientMrn(req.patientMrn());
@@ -163,8 +181,16 @@ public class IpdService {
         a.setAdmissionDate(Instant.now());
         BigDecimal deposit = req.initialDepositAmount() != null ? req.initialDepositAmount() : BigDecimal.ZERO;
         a.setInitialDepositAmount(deposit);
+        a.setTotalDepositsPaid(deposit);
         a.setRunningChargesTotal(BigDecimal.ZERO);
         a.setStatus("ADMITTED");
+        a.setAllergies(req.allergies());
+        a.setDietOrder(req.dietOrder() != null && !req.dietOrder().isBlank() ? req.dietOrder() : "Regular Diet");
+        a.setCodeStatus(req.codeStatus() != null && !req.codeStatus().isBlank() ? req.codeStatus() : "FULL_CODE");
+        a.setInsuranceProvider(req.insuranceProvider());
+        a.setInsurancePolicyNo(req.insurancePolicyNo());
+        a.setCreditLimit(req.creditLimit() != null ? req.creditLimit() : BigDecimal.ZERO);
+        a.setLastBedChargeDate(LocalDate.now());
         a.setNotes(req.notes());
         a = admissionRepository.save(a);
 
@@ -172,12 +198,44 @@ public class IpdService {
         bed.setCurrentAdmissionId(a.getId());
         bedRepository.save(bed);
 
+        // Initial deposit receipt
+        if (deposit.signum() > 0) {
+            String rcpt = sequenceService.nextOrCreateFormatted("IPD_RECEIPT_" + year, "IPD-RCPT-" + year + "-%05d");
+            IpdDeposit d = new IpdDeposit();
+            d.setAdmissionId(a.getId());
+            d.setReceiptNumber(rcpt);
+            d.setAmount(deposit);
+            d.setPaymentMethod("CASH");
+            d.setReceivedBy("Admission Desk");
+            d.setReceivedAt(Instant.now());
+            d.setNotes("Initial admission advance deposit");
+            depositRepository.save(d);
+        }
+
         // Day-1 bed tariff
         if (bed.getDailyRate() != null && bed.getDailyRate().signum() > 0) {
             addChargeInternal(a, "BED_CHARGE", ward.getName() + " - Bed " + bed.getBedNumber() + " (Day 1)",
                     BigDecimal.ONE, bed.getDailyRate());
         }
         return toAdmissionResponse(a);
+    }
+
+    public AdmissionResponse updateClinicalProfile(Long admissionId, ClinicalProfileRequest req) {
+        IpdAdmission a = findAdmission(admissionId);
+        a.setAllergies(req.allergies());
+        if (req.dietOrder() != null) a.setDietOrder(req.dietOrder());
+        if (req.codeStatus() != null && !req.codeStatus().isBlank()) a.setCodeStatus(req.codeStatus());
+        a.setInsuranceProvider(req.insuranceProvider());
+        a.setInsurancePolicyNo(req.insurancePolicyNo());
+        if (req.creditLimit() != null) a.setCreditLimit(req.creditLimit());
+        return toAdmissionResponse(admissionRepository.save(a));
+    }
+
+    // ------------------------------------------------------------ transfers
+    @Transactional(readOnly = true)
+    public List<BedTransferResponse> getTransfers(Long admissionId) {
+        return transferRepository.findByAdmissionIdOrderByTransferredAtDesc(admissionId)
+                .stream().map(this::toTransferResponse).collect(Collectors.toList());
     }
 
     public AdmissionResponse transfer(BedTransferRequest req) {
@@ -263,7 +321,8 @@ public class IpdService {
         v.setOralIntakeMl(req.oralIntakeMl() != null ? req.oralIntakeMl() : 0);
         v.setUrineOutputMl(req.urineOutputMl() != null ? req.urineOutputMl() : 0);
         v.setDrainOutputMl(req.drainOutputMl() != null ? req.drainOutputMl() : 0);
-        v.setIsAbnormal(Boolean.TRUE.equals(req.isAbnormal()) || isAbnormal(req));
+        int news2 = computeNews2(v);
+        v.setIsAbnormal(Boolean.TRUE.equals(req.isAbnormal()) || news2 >= 3 || isAbnormal(req));
         v.setRecordedBy(req.recordedBy());
         v.setRecordedAt(Instant.now());
         return toVitalResponse(vitalRepository.save(v));
@@ -277,6 +336,52 @@ public class IpdService {
         if (r.bpSystolic() != null && (r.bpSystolic() > 160 || r.bpSystolic() < 90)) return true;
         if (r.respiratoryRate() != null && (r.respiratoryRate() > 24 || r.respiratoryRate() < 10)) return true;
         return r.gcsScore() != null && r.gcsScore() < 13;
+    }
+
+    /** Royal College of Physicians NEWS2 Early Warning Score. */
+    private int computeNews2(IpdVitalSign v) {
+        int score = 0;
+        if (v.getRespiratoryRate() != null) {
+            int rr = v.getRespiratoryRate();
+            if (rr <= 8 || rr >= 25) score += 3;
+            else if (rr >= 21) score += 2;
+            else if (rr <= 11) score += 1;
+        }
+        if (v.getSpo2Percent() != null) {
+            int sp = v.getSpo2Percent();
+            if (sp <= 91) score += 3;
+            else if (sp <= 93) score += 2;
+            else if (sp <= 95) score += 1;
+        }
+        if (v.getBpSystolic() != null) {
+            int sbp = v.getBpSystolic();
+            if (sbp <= 90 || sbp >= 220) score += 3;
+            else if (sbp <= 100) score += 2;
+            else if (sbp <= 110) score += 1;
+        }
+        if (v.getPulseBpm() != null) {
+            int hr = v.getPulseBpm();
+            if (hr <= 40 || hr >= 131) score += 3;
+            else if (hr >= 111) score += 2;
+            else if (hr <= 50 || hr >= 91) score += 1;
+        }
+        if (v.getTemperatureC() != null) {
+            double t = v.getTemperatureC().doubleValue();
+            if (t <= 35.0) score += 3;
+            else if (t >= 39.1) score += 2;
+            else if (t <= 36.0 || t >= 38.1) score += 1;
+        }
+        if (v.getGcsScore() != null && v.getGcsScore() < 15) {
+            score += 3;
+        }
+        return score;
+    }
+
+    private String news2Risk(int score) {
+        if (score >= 7) return "HIGH";
+        if (score >= 5) return "MEDIUM";
+        if (score >= 3) return "LOW_MEDIUM";
+        return "LOW";
     }
 
     // ------------------------------------------------------------------ MAR
@@ -320,6 +425,24 @@ public class IpdService {
         return toChargeResponse(addChargeInternal(a, req.chargeType(), req.description(), qty, req.unitPrice()));
     }
 
+    public ChargeResponse voidCharge(Long chargeId, VoidChargeRequest req) {
+        IpdCharge c = chargeRepository.findById(chargeId).orElseThrow(() -> ApiException.notFound("Charge", chargeId));
+        if (Boolean.TRUE.equals(c.getIsVoided())) {
+            return toChargeResponse(c);
+        }
+        c.setIsVoided(true);
+        c.setVoidReason(req.reason());
+        c.setVoidedBy(req.voidedBy() != null && !req.voidedBy().isBlank() ? req.voidedBy() : "Staff");
+        c.setVoidedAt(Instant.now());
+        c = chargeRepository.save(c);
+
+        IpdAdmission a = findAdmission(c.getAdmissionId());
+        BigDecimal updated = a.getRunningChargesTotal().subtract(c.getTotalAmount());
+        a.setRunningChargesTotal(updated.signum() < 0 ? BigDecimal.ZERO : updated);
+        admissionRepository.save(a);
+        return toChargeResponse(c);
+    }
+
     private IpdCharge addChargeInternal(IpdAdmission a, String type, String description, BigDecimal qty, BigDecimal unit) {
         IpdCharge c = new IpdCharge();
         c.setAdmissionId(a.getId());
@@ -330,10 +453,100 @@ public class IpdService {
         c.setTotalAmount(unit.multiply(qty));
         c.setChargeDate(Instant.now());
         c.setIsBilled(false);
+        c.setIsVoided(false);
         c = chargeRepository.save(c);
         a.setRunningChargesTotal(a.getRunningChargesTotal().add(c.getTotalAmount()));
         admissionRepository.save(a);
         return c;
+    }
+
+    // ------------------------------------------------------------- deposits
+    @Transactional(readOnly = true)
+    public List<DepositResponse> getDeposits(Long admissionId) {
+        return depositRepository.findByAdmissionIdOrderByReceivedAtDesc(admissionId)
+                .stream().map(this::toDepositResponse).collect(Collectors.toList());
+    }
+
+    public DepositResponse addDeposit(Long admissionId, DepositRequest req) {
+        if (req.amount() == null || req.amount().signum() <= 0) {
+            throw ApiException.badRequest("Deposit amount must be greater than zero.");
+        }
+        IpdAdmission a = findAdmission(admissionId);
+        int year = Year.now().getValue();
+        String rcpt = sequenceService.nextOrCreateFormatted("IPD_RECEIPT_" + year, "IPD-RCPT-" + year + "-%05d");
+
+        IpdDeposit d = new IpdDeposit();
+        d.setAdmissionId(admissionId);
+        d.setReceiptNumber(rcpt);
+        d.setAmount(req.amount());
+        d.setPaymentMethod(req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH");
+        d.setReferenceNo(req.referenceNo());
+        d.setReceivedBy(req.receivedBy() != null && !req.receivedBy().isBlank() ? req.receivedBy() : "Billing Desk");
+        d.setReceivedAt(Instant.now());
+        d.setNotes(req.notes());
+        d = depositRepository.save(d);
+
+        BigDecimal prev = a.getTotalDepositsPaid() != null ? a.getTotalDepositsPaid() : BigDecimal.ZERO;
+        a.setTotalDepositsPaid(prev.add(req.amount()));
+        admissionRepository.save(a);
+        return toDepositResponse(d);
+    }
+
+    // ------------------------------------------------------- SBAR handovers
+    @Transactional(readOnly = true)
+    public List<HandoverResponse> getHandovers(Long admissionId) {
+        return handoverRepository.findByAdmissionIdOrderByHandedOverAtDesc(admissionId)
+                .stream().map(this::toHandoverResponse).collect(Collectors.toList());
+    }
+
+    public HandoverResponse addHandover(Long admissionId, HandoverRequest req) {
+        findAdmission(admissionId);
+        IpdHandover h = new IpdHandover();
+        h.setAdmissionId(admissionId);
+        h.setShiftName(req.shiftName() != null && !req.shiftName().isBlank() ? req.shiftName() : "MORNING");
+        h.setHandedOverBy(req.handedOverBy());
+        h.setReceivedBy(req.receivedBy());
+        h.setSituation(req.situation());
+        h.setBackground(req.background());
+        h.setAssessment(req.assessment());
+        h.setRecommendation(req.recommendation());
+        h.setPendingTasks(req.pendingTasks());
+        h.setHandedOverAt(Instant.now());
+        return toHandoverResponse(handoverRepository.save(h));
+    }
+
+    // --------------------------------------------------- daily bed postings
+    @Scheduled(cron = "0 5 0 * * *")
+    public void scheduledMidnightBedCharges() {
+        DailyBillingRunResponse run = postDailyBedCharges();
+        if (run.postedCount() > 0) {
+            log.info("Midnight IPD bed tariff run posted {} bed charges totaling {}", run.postedCount(), run.totalAmountPosted());
+        }
+    }
+
+    /** Idempotent per admission per calendar day — safe to invoke manually or via midnight cron. */
+    public DailyBillingRunResponse postDailyBedCharges() {
+        LocalDate today = LocalDate.now();
+        List<IpdAdmission> active = admissionRepository.findByStatus("ADMITTED");
+        int count = 0;
+        BigDecimal total = BigDecimal.ZERO;
+        for (IpdAdmission a : active) {
+            if (today.equals(a.getLastBedChargeDate())) {
+                continue;
+            }
+            IpdBed bed = a.getBed();
+            if (bed != null && bed.getDailyRate() != null && bed.getDailyRate().signum() > 0) {
+                String wardName = a.getWard() != null ? a.getWard().getName() : "Ward";
+                addChargeInternal(a, "BED_CHARGE",
+                        wardName + " - Bed " + bed.getBedNumber() + " (Daily Tariff " + today + ")",
+                        BigDecimal.ONE, bed.getDailyRate());
+                a.setLastBedChargeDate(today);
+                admissionRepository.save(a);
+                count++;
+                total = total.add(bed.getDailyRate());
+            }
+        }
+        return new DailyBillingRunResponse(count, total, today);
     }
 
     // ------------------------------------------------------------ discharge
@@ -368,7 +581,6 @@ public class IpdService {
         return toDischargeResponse(dischargeRepository.save(d));
     }
 
-    /** Finalizes the stay: requires a saved summary, frees the bed for cleaning. */
     public AdmissionResponse finalizeDischarge(Long admissionId) {
         IpdAdmission a = findAdmission(admissionId);
         IpdDischargeSummary d = dischargeRepository.findByAdmissionId(admissionId)
@@ -412,17 +624,39 @@ public class IpdService {
                 a != null ? a.getAdmissionDate() : null);
     }
 
+    private BedTransferResponse toTransferResponse(IpdBedTransfer t) {
+        return new BedTransferResponse(
+                t.getId(),
+                t.getAdmission().getId(),
+                t.getFromWard() != null ? t.getFromWard().getId() : null,
+                t.getFromWard() != null ? t.getFromWard().getName() : null,
+                t.getFromBed() != null ? t.getFromBed().getId() : null,
+                t.getFromBed() != null ? t.getFromBed().getBedNumber() : null,
+                t.getToWard() != null ? t.getToWard().getId() : null,
+                t.getToWard() != null ? t.getToWard().getName() : null,
+                t.getToBed() != null ? t.getToBed().getId() : null,
+                t.getToBed() != null ? t.getToBed().getBedNumber() : null,
+                t.getTransferReason(),
+                t.getTransferredBy(),
+                t.getTransferredAt()
+        );
+    }
+
     private AdmissionResponse toAdmissionResponse(IpdAdmission a) {
         Instant end = a.getDischargeDate() != null ? a.getDischargeDate() : Instant.now();
         long los = Math.max(1, Duration.between(a.getAdmissionDate(), end).toDays() + 1);
+        BigDecimal totalDeposits = a.getTotalDepositsPaid() != null && a.getTotalDepositsPaid().signum() > 0
+                ? a.getTotalDepositsPaid()
+                : a.getInitialDepositAmount();
         return new AdmissionResponse(a.getId(), a.getAdmissionNumber(), a.getPatientId(), a.getPatientName(),
                 a.getPatientMrn(), a.getPatientPhone(), a.getPatientAgeGender(), a.getEmergencyContactName(),
                 a.getEmergencyContactPhone(), a.getRelationship(), a.getAttendingDoctorId(), a.getAttendingDoctorName(),
                 a.getDepartmentId(), a.getDepartmentName(), a.getAdmittingDiagnosis(), a.getInitialVitals(),
                 a.getTriageLevel(), a.getWard().getId(), a.getWard().getName(), a.getBed().getId(),
                 a.getBed().getBedNumber(), a.getBed().getRoomNumber(), a.getAdmissionDate(), a.getDischargeDate(),
-                a.getInitialDepositAmount(), a.getRunningChargesTotal(), a.getStatus(), a.getDischargeType(),
-                a.getNotes(), los);
+                a.getInitialDepositAmount(), totalDeposits, a.getRunningChargesTotal(), a.getStatus(),
+                a.getDischargeType(), a.getNotes(), a.getAllergies(), a.getDietOrder(), a.getCodeStatus(),
+                a.getInsuranceProvider(), a.getInsurancePolicyNo(), a.getCreditLimit(), los);
     }
 
     private ClinicalNoteResponse toNoteResponse(IpdClinicalNote n) {
@@ -431,10 +665,12 @@ public class IpdService {
     }
 
     private VitalSignResponse toVitalResponse(IpdVitalSign v) {
+        int score = computeNews2(v);
         return new VitalSignResponse(v.getId(), v.getAdmissionId(), v.getTemperatureC(), v.getPulseBpm(),
                 v.getBpSystolic(), v.getBpDiastolic(), v.getSpo2Percent(), v.getRespiratoryRate(),
                 v.getBloodGlucoseMgdl(), v.getPainScore(), v.getGcsScore(), v.getIvIntakeMl(), v.getOralIntakeMl(),
-                v.getUrineOutputMl(), v.getDrainOutputMl(), v.getIsAbnormal(), v.getRecordedBy(), v.getRecordedAt());
+                v.getUrineOutputMl(), v.getDrainOutputMl(), v.getIsAbnormal(), score, news2Risk(score),
+                v.getRecordedBy(), v.getRecordedAt());
     }
 
     private MedicationAdminResponse toMedicationResponse(IpdMedicationAdmin m) {
@@ -445,7 +681,19 @@ public class IpdService {
 
     private ChargeResponse toChargeResponse(IpdCharge c) {
         return new ChargeResponse(c.getId(), c.getAdmissionId(), c.getChargeType(), c.getDescription(),
-                c.getQuantity(), c.getUnitPrice(), c.getTotalAmount(), c.getChargeDate(), c.getIsBilled());
+                c.getQuantity(), c.getUnitPrice(), c.getTotalAmount(), c.getChargeDate(), c.getIsBilled(),
+                Boolean.TRUE.equals(c.getIsVoided()), c.getVoidReason(), c.getVoidedBy(), c.getVoidedAt());
+    }
+
+    private DepositResponse toDepositResponse(IpdDeposit d) {
+        return new DepositResponse(d.getId(), d.getAdmissionId(), d.getReceiptNumber(), d.getAmount(),
+                d.getPaymentMethod(), d.getReferenceNo(), d.getReceivedBy(), d.getReceivedAt(), d.getNotes());
+    }
+
+    private HandoverResponse toHandoverResponse(IpdHandover h) {
+        return new HandoverResponse(h.getId(), h.getAdmissionId(), h.getShiftName(), h.getHandedOverBy(),
+                h.getReceivedBy(), h.getSituation(), h.getBackground(), h.getAssessment(), h.getRecommendation(),
+                h.getPendingTasks(), h.getHandedOverAt());
     }
 
     private DischargeSummaryResponse toDischargeResponse(IpdDischargeSummary d) {

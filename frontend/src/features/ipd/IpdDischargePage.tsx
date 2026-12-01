@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { FaPrint, FaCircleCheck } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
+import { useToast } from '@/components/ui/toast';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ipdApi } from './api';
 import { IpdHeader } from './IpdHeader';
 import { IpdDischargeSummaryPrint } from './IpdDischargeSummaryPrint';
@@ -15,6 +17,7 @@ import type {
 
 export function IpdDischargePage() {
   const t = useT();
+  const toast = useToast();
   const { user } = useAuth();
   const currentUserName = user?.fullName || user?.username || 'Doctor';
 
@@ -25,6 +28,7 @@ export function IpdDischargePage() {
   const [dischargeSummary, setDischargeSummary] = useState<IpdDischargeSummary | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isFinalizeDialogOpen, setIsFinalizeDialogOpen] = useState(false);
 
   const [summaryForm, setSummaryForm] = useState<DischargeSummaryRequest>({
     dischargeType: 'PLANNED_RECOVERY',
@@ -115,40 +119,31 @@ export function IpdDischargePage() {
     try {
       const saved = await ipdApi.discharge.saveSummary(selectedAdmissionId, summaryForm);
       setDischargeSummary(saved);
-      alert('Discharge summary successfully saved!');
+      toast.success('Discharge summary saved.');
     } catch (err) {
       console.error(err);
-      alert('Failed to save discharge summary.');
+      toast.error('Failed to save discharge summary.');
     }
+  };
+
+  const handleRequestFinalize = () => {
+    if (!selectedAdmissionId || !admissionDetail) return;
+    if (!dischargeSummary) {
+      toast.error('Save the discharge summary draft before finalizing discharge.');
+      return;
+    }
+    setIsFinalizeDialogOpen(true);
   };
 
   const handleFinalizeDischarge = async () => {
     if (!selectedAdmissionId || !admissionDetail) return;
-    if (!dischargeSummary) {
-      alert('Please save the discharge summary draft before finalizing discharge.');
-      return;
-    }
-
-    const netBalance = admissionDetail.runningChargesTotal - admissionDetail.initialDepositAmount;
-    if (netBalance > 0) {
-      const confirmDue = window.confirm(
-        `Patient still has an outstanding folio balance of NPR ${netBalance.toLocaleString()}. Proceed with discharge anyway?`
-      );
-      if (!confirmDue) return;
-    }
-
-    const confirmAction = window.confirm(
-      `Finalize discharge for ${admissionDetail.patientName}? This will vacate bed ${admissionDetail.bedNumber} and mark it for cleaning.`
-    );
-    if (!confirmAction) return;
-
     try {
       await ipdApi.discharge.finalize(selectedAdmissionId);
-      alert('Patient discharge finalized successfully!');
+      toast.success(`Discharged ${admissionDetail.patientName} & released bed ${admissionDetail.bedNumber}.`);
       await loadInitial();
     } catch (err) {
       console.error(err);
-      alert('Failed to finalize discharge.');
+      toast.error('Failed to finalize discharge.');
     }
   };
 
@@ -410,7 +405,7 @@ export function IpdDischargePage() {
 
                   <button
                     type="button"
-                    onClick={handleFinalizeDischarge}
+                    onClick={handleRequestFinalize}
                     className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-sm flex items-center gap-2"
                   >
                     <FaCircleCheck />
@@ -422,6 +417,27 @@ export function IpdDischargePage() {
           </div>
         </div>
       </main>
+
+      <ConfirmDialog
+        open={isFinalizeDialogOpen}
+        onClose={() => setIsFinalizeDialogOpen(false)}
+        onConfirm={handleFinalizeDischarge}
+        title={t('Finalize Inpatient Discharge')}
+        message={
+          admissionDetail
+            ? `Finalize discharge for ${admissionDetail.patientName} (${admissionDetail.admissionNumber})? Bed ${admissionDetail.bedNumber} will be released for cleaning.${
+                admissionDetail.runningChargesTotal - (admissionDetail.totalDepositsPaid ?? admissionDetail.initialDepositAmount) > 0
+                  ? ` Note: Outstanding balance is NPR ${(
+                      admissionDetail.runningChargesTotal -
+                      (admissionDetail.totalDepositsPaid ?? admissionDetail.initialDepositAmount)
+                    ).toLocaleString()}.`
+                  : ''
+              }`
+            : ''
+        }
+        confirmLabel={t('Finalize Discharge')}
+        tone="primary"
+      />
 
       {isPrintModalOpen && (
         <IpdDischargeSummaryPrint
