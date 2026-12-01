@@ -132,6 +132,24 @@ public class IpdAdmission extends BaseEntity {
     @Column(name = "last_bed_charge_date")
     private LocalDate lastBedChargeDate;
 
+    @Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
+    @Column(name = "discount_reason", length = 255)
+    private String discountReason;
+
+    @Column(name = "billing_status", nullable = false, length = 30)
+    private String billingStatus = "OPEN"; // OPEN, PARTIALLY_PAID, SETTLED, REFUND_DUE
+
+    @Column(name = "final_bill_number", length = 60)
+    private String finalBillNumber;
+
+    @Column(name = "settled_at")
+    private Instant settledAt;
+
+    @Column(name = "settled_by", length = 120)
+    private String settledBy;
+
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
@@ -367,4 +385,16 @@ public class IpdAdmission extends BaseEntity {
     public void setTotalDepositsPaid(BigDecimal totalDepositsPaid) { this.totalDepositsPaid = totalDepositsPaid; }
     public LocalDate getLastBedChargeDate() { return lastBedChargeDate; }
     public void setLastBedChargeDate(LocalDate lastBedChargeDate) { this.lastBedChargeDate = lastBedChargeDate; }
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(BigDecimal discountAmount) { this.discountAmount = discountAmount; }
+    public String getDiscountReason() { return discountReason; }
+    public void setDiscountReason(String discountReason) { this.discountReason = discountReason; }
+    public String getBillingStatus() { return billingStatus; }
+    public void setBillingStatus(String billingStatus) { this.billingStatus = billingStatus; }
+    public String getFinalBillNumber() { return finalBillNumber; }
+    public void setFinalBillNumber(String finalBillNumber) { this.finalBillNumber = finalBillNumber; }
+    public Instant getSettledAt() { return settledAt; }
+    public void setSettledAt(Instant settledAt) { this.settledAt = settledAt; }
+    public String getSettledBy() { return settledBy; }
+    public void setSettledBy(String settledBy) { this.settledBy = settledBy; }
 }

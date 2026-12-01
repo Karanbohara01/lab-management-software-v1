@@ -49,6 +49,8 @@ export type ShiftName = 'MORNING' | 'EVENING' | 'NIGHT';
 
 export type News2Risk = 'LOW' | 'LOW_MEDIUM' | 'MEDIUM' | 'HIGH';
 
+export type BillingStatus = 'OPEN' | 'PARTIALLY_PAID' | 'SETTLED' | 'REFUND_DUE';
+
 export type DischargeType = 'PLANNED_RECOVERY' | 'LAMA' | 'DOR' | 'REFERRED_HIGHER_CENTER' | 'DEATH';
 
 // ---- Responses (mirror IpdDtos.java) ----
@@ -138,6 +140,12 @@ export interface IpdAdmission {
   initialDepositAmount: number;
   totalDepositsPaid: number;
   runningChargesTotal: number;
+  discountAmount: number;
+  discountReason?: string | null;
+  billingStatus: BillingStatus;
+  finalBillNumber?: string | null;
+  settledAt?: string | null;
+  settledBy?: string | null;
   status: AdmissionStatus;
   dischargeType?: string | null;
   notes?: string | null;
@@ -390,6 +398,16 @@ export interface VoidChargeRequest {
 
 export interface DepositRequest {
   amount: number;
+  paymentMethod?: PaymentMethod;
+  referenceNo?: string;
+  receivedBy?: string;
+  notes?: string;
+}
+
+export interface SettleBillRequest {
+  discountAmount?: number;
+  discountReason?: string;
+  paymentAmount?: number;
   paymentMethod?: PaymentMethod;
   referenceNo?: string;
   receivedBy?: string;

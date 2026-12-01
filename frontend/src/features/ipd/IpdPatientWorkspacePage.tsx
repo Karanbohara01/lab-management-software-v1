@@ -21,6 +21,8 @@ import {
   FaClipboardList,
   FaBan,
   FaPenToSquare,
+  FaArrowRightArrowLeft,
+  FaCreditCard,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
@@ -28,10 +30,13 @@ import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ipdApi } from './api';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
+import { IpdBillPrint } from './IpdBillPrint';
+import { IpdDischargeSummaryPrint } from './IpdDischargeSummaryPrint';
 import { IpdVitalsTrendChart, getNews2BadgeStyle } from './IpdVitalsTrendChart';
 import { IPD_INPUT_CLASS, IPD_SELECT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
 import type {
   IpdAdmission,
+  IpdBed,
   IpdVitalSign,
   IpdClinicalNote,
   IpdMedicationAdmin,
@@ -39,13 +44,17 @@ import type {
   IpdDeposit,
   IpdHandover,
   IpdBedTransfer,
+  IpdDischargeSummary,
   VitalSignRequest,
   ClinicalNoteRequest,
   MedicationAdminRequest,
   ChargeRequest,
   DepositRequest,
+  SettleBillRequest,
+  BedTransferRequest,
   HandoverRequest,
   ClinicalProfileRequest,
+  DischargeSummaryRequest,
   NoteType,
   MedicationRoute,
   MedicationFrequency,
@@ -53,9 +62,10 @@ import type {
   PaymentMethod,
   ShiftName,
   CodeStatus,
+  DischargeType,
 } from './types';
 
-type WorkspaceTab = 'VITALS' | 'SOAP_ROUNDS' | 'MAR' | 'FOLIO' | 'HANDOVER' | 'TRANSFERS';
+type WorkspaceTab = 'VITALS' | 'SOAP_ROUNDS' | 'MAR' | 'FOLIO' | 'HANDOVER' | 'TRANSFERS' | 'DISCHARGE';
 
 export function IpdPatientWorkspacePage() {
   const { admissionId } = useParams<{ admissionId: string }>();
@@ -73,18 +83,25 @@ export function IpdPatientWorkspacePage() {
   const [deposits, setDeposits] = useState<IpdDeposit[]>([]);
   const [handovers, setHandovers] = useState<IpdHandover[]>([]);
   const [transfers, setTransfers] = useState<IpdBedTransfer[]>([]);
+  const [vacantBeds, setVacantBeds] = useState<IpdBed[]>([]);
+  const [dischargeSummary, setDischargeSummary] = useState<IpdDischargeSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('VITALS');
 
   // Modals
   const [wristbandData, setWristbandData] = useState<WristbandData | null>(null);
+  const [isBillPrintOpen, setIsBillPrintOpen] = useState(false);
+  const [isDischargePrintOpen, setIsDischargePrintOpen] = useState(false);
   const [isVitalsModalOpen, setIsVitalsModalOpen] = useState(false);
   const [isSoapModalOpen, setIsSoapModalOpen] = useState(false);
   const [isMarModalOpen, setIsMarModalOpen] = useState(false);
   const [isChargeModalOpen, setIsChargeModalOpen] = useState(false);
   const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
+  const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isFinalizeDialogOpen, setIsFinalizeDialogOpen] = useState(false);
   const [voidTargetCharge, setVoidTargetCharge] = useState<IpdCharge | null>(null);
 
   // Forms
@@ -158,22 +175,66 @@ export function IpdPatientWorkspacePage() {
     creditLimit: 0,
   });
 
+  const [settleForm, setSettleForm] = useState<SettleBillRequest>({
+    discountAmount: 0,
+    discountReason: '',
+    paymentAmount: 0,
+    paymentMethod: 'CASH',
+    referenceNo: '',
+    receivedBy: currentUserName,
+    notes: '',
+  });
+
+  const [transferForm, setTransferForm] = useState<BedTransferRequest>({
+    admissionId: 0,
+    toWardId: 0,
+    toBedId: 0,
+    transferReason: '',
+    transferredBy: currentUserName,
+  });
+
+  const [summaryForm, setSummaryForm] = useState<DischargeSummaryRequest>({
+    dischargeType: 'PLANNED_RECOVERY',
+    finalDiagnosis: '',
+    icd10Code: '',
+    clinicalSummary: '',
+    hospitalCourse: '',
+    proceduresPerformed: '',
+    conditionAtDischarge: 'Hemodynamically stable, afebrile, ambulatory, tolerating oral diet.',
+    dischargeMedications: '',
+    followUpInstructions: 'Review in OPD after 7 days with follow-up reports.',
+    warningSigns: 'Seek immediate emergency attention for high fever, severe pain, dyspnea, or bleeding.',
+    verifiedByDoctor: currentUserName,
+  });
+
   const loadAdmission = async () => {
     if (!admissionId) return;
     const id = Number(admissionId);
     try {
       setLoading(true);
-      const [admData, vitalsData, notesData, medsData, chargesData, depositsData, handoversData, transfersData] =
-        await Promise.all([
-          ipdApi.admissions.get(id),
-          ipdApi.vitals.list(id),
-          ipdApi.notes.list(id),
-          ipdApi.medications.list(id),
-          ipdApi.charges.list(id),
-          ipdApi.deposits.list(id),
-          ipdApi.handovers.list(id),
-          ipdApi.transfers.list(id),
-        ]);
+      const [
+        admData,
+        vitalsData,
+        notesData,
+        medsData,
+        chargesData,
+        depositsData,
+        handoversData,
+        transfersData,
+        allBeds,
+        summaryData,
+      ] = await Promise.all([
+        ipdApi.admissions.get(id),
+        ipdApi.vitals.list(id),
+        ipdApi.notes.list(id),
+        ipdApi.medications.list(id),
+        ipdApi.charges.list(id),
+        ipdApi.deposits.list(id),
+        ipdApi.handovers.list(id),
+        ipdApi.transfers.list(id),
+        ipdApi.beds.list().catch(() => [] as IpdBed[]),
+        ipdApi.discharge.getSummary(id).catch(() => null),
+      ]);
       setAdmission(admData);
       setVitals(vitalsData);
       setNotes(notesData);
@@ -182,6 +243,9 @@ export function IpdPatientWorkspacePage() {
       setDeposits(depositsData);
       setHandovers(handoversData);
       setTransfers(transfersData);
+      const vacant = allBeds.filter((b) => b.status === 'VACANT');
+      setVacantBeds(vacant);
+      setDischargeSummary(summaryData);
       setProfileForm({
         allergies: admData.allergies || '',
         dietOrder: admData.dietOrder || 'Regular Diet',
@@ -190,6 +254,29 @@ export function IpdPatientWorkspacePage() {
         insurancePolicyNo: admData.insurancePolicyNo || '',
         creditLimit: admData.creditLimit || 0,
       });
+      if (summaryData) {
+        setSummaryForm({
+          dischargeType: summaryData.dischargeType || 'PLANNED_RECOVERY',
+          finalDiagnosis: summaryData.finalDiagnosis || admData.admittingDiagnosis || '',
+          icd10Code: summaryData.icd10Code || '',
+          clinicalSummary: summaryData.clinicalSummary || '',
+          hospitalCourse: summaryData.hospitalCourse || '',
+          proceduresPerformed: summaryData.proceduresPerformed || '',
+          conditionAtDischarge: summaryData.conditionAtDischarge || 'Hemodynamically stable, afebrile, ambulatory.',
+          dischargeMedications: summaryData.dischargeMedications || '',
+          followUpInstructions: summaryData.followUpInstructions || '',
+          warningSigns: summaryData.warningSigns || '',
+          verifiedByDoctor: summaryData.verifiedByDoctor || admData.attendingDoctorName || currentUserName,
+        });
+      } else {
+        setSummaryForm((prev) => ({
+          ...prev,
+          finalDiagnosis: admData.admittingDiagnosis || '',
+          clinicalSummary: `Patient presented with ${admData.admittingDiagnosis || 'acute illness'}.`,
+          hospitalCourse: `Admitted under ${admData.attendingDoctorName || 'attending consultant'} in ${admData.wardName}. Managed with inpatient clinical care and monitoring.`,
+          verifiedByDoctor: admData.attendingDoctorName || currentUserName,
+        }));
+      }
     } catch (err) {
       console.error('Failed to load admission detail:', err);
       toast.error('Failed to load inpatient chart.');
@@ -350,6 +437,92 @@ export function IpdPatientWorkspacePage() {
     }
   };
 
+  const openSettleModal = () => {
+    if (!admission) return;
+    const paid = admission.totalDepositsPaid ?? admission.initialDepositAmount;
+    const disc = admission.discountAmount || 0;
+    const due = Math.max(0, admission.runningChargesTotal - disc - paid);
+    setSettleForm({
+      discountAmount: disc,
+      discountReason: admission.discountReason || '',
+      paymentAmount: due,
+      paymentMethod: 'CASH',
+      referenceNo: '',
+      receivedBy: currentUserName,
+      notes: due > 0 ? 'IPD Final Bill Settlement' : 'Discount / Settlement Adjustment',
+    });
+    setIsSettleModalOpen(true);
+  };
+
+  const handleSettleBill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!admission) return;
+    try {
+      const updated = await ipdApi.billing.settleBill(admission.id, settleForm);
+      setIsSettleModalOpen(false);
+      await loadAdmission();
+      if (updated.billingStatus === 'SETTLED') {
+        toast.success(`Bill settled in full (${updated.finalBillNumber || 'Settled'}).`);
+      } else {
+        toast.success('Payment recorded and billing ledger updated.');
+      }
+    } catch {
+      toast.error('Failed to settle IPD bill.');
+    }
+  };
+
+  const openTransferModal = () => {
+    if (!admission) return;
+    const first = vacantBeds[0];
+    setTransferForm({
+      admissionId: admission.id,
+      toWardId: first ? first.wardId : 0,
+      toBedId: first ? first.id : 0,
+      transferReason: '',
+      transferredBy: currentUserName,
+    });
+    setIsTransferModalOpen(true);
+  };
+
+  const handleTransferBed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!transferForm.toBedId || !transferForm.toWardId) {
+      toast.error('Please select a vacant destination bed.');
+      return;
+    }
+    try {
+      await ipdApi.transfers.create(transferForm);
+      setIsTransferModalOpen(false);
+      await loadAdmission();
+      toast.success('Patient transferred to new bed.');
+    } catch {
+      toast.error('Failed to transfer bed.');
+    }
+  };
+
+  const handleSaveSummary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!admission) return;
+    try {
+      const saved = await ipdApi.discharge.saveSummary(admission.id, summaryForm);
+      setDischargeSummary(saved);
+      toast.success('Discharge summary saved.');
+    } catch {
+      toast.error('Failed to save discharge summary.');
+    }
+  };
+
+  const handleFinalizeDischarge = async () => {
+    if (!admission) return;
+    try {
+      await ipdApi.discharge.finalize(admission.id);
+      toast.success(`Discharged ${admission.patientName} & released bed ${admission.bedNumber}.`);
+      await loadAdmission();
+    } catch {
+      toast.error('Failed to finalize discharge.');
+    }
+  };
+
   const openWristband = () => {
     if (!admission) return;
     setWristbandData({
@@ -380,7 +553,11 @@ export function IpdPatientWorkspacePage() {
   const totalOutput = vitals.reduce((acc, v) => acc + (v.urineOutputMl || 0) + (v.drainOutputMl || 0), 0);
   const netFluidBalance = totalIntake - totalOutput;
   const totalDeposits = admission.totalDepositsPaid ?? admission.initialDepositAmount;
-  const netBalance = admission.runningChargesTotal - totalDeposits;
+  const discountAmt = admission.discountAmount || 0;
+  const netBillable = Math.max(0, admission.runningChargesTotal - discountAmt);
+  const netBalance = netBillable - totalDeposits;
+  const isBillSettled = admission.billingStatus === 'SETTLED' || netBalance <= 0;
+  const pendingMedsCount = medications.filter((m) => m.status === 'SCHEDULED').length;
   const latestVital = vitals[0] ?? null;
   const creditLimitExceeded = admission.creditLimit > 0 && netBalance > admission.creditLimit;
 
@@ -432,6 +609,29 @@ export function IpdPatientWorkspacePage() {
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
+            onClick={openSettleModal}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+          >
+            <FaCreditCard className="text-xs" />
+            {netBalance > 0 ? t('Pay / Settle Bill') : t('Billing Settled')}
+          </button>
+          <button
+            onClick={() => setIsBillPrintOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+          >
+            <FaPrint className="text-xs text-teal-600" />
+            {t('Print Bill')}
+          </button>
+          {admission.status === 'ADMITTED' && (
+            <button
+              onClick={openTransferModal}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+            >
+              <FaArrowRightArrowLeft className="text-xs text-sky-600" />
+              {t('Transfer Bed')}
+            </button>
+          )}
+          <button
             onClick={() => setIsProfileModalOpen(true)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
           >
@@ -446,11 +646,11 @@ export function IpdPatientWorkspacePage() {
             {t('Wristband')}
           </button>
           <button
-            onClick={() => navigate('/app/ipd/discharge')}
+            onClick={() => setActiveTab('DISCHARGE')}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer"
           >
             <FaFileWaveform className="text-xs" />
-            {t('Discharge Clearance')}
+            {t('Discharge')}
           </button>
         </div>
       </div>
@@ -547,9 +747,10 @@ export function IpdPatientWorkspacePage() {
             { key: 'VITALS', label: 'Vitals & NEWS2', icon: FaHeartPulse, count: vitals.length },
             { key: 'SOAP_ROUNDS', label: 'SOAP Rounds', icon: FaNotesMedical, count: notes.length },
             { key: 'MAR', label: 'eMAR', icon: FaPills, count: medications.length },
-            { key: 'FOLIO', label: 'Folio & Deposits', icon: FaFileInvoiceDollar, count: charges.length },
+            { key: 'FOLIO', label: 'Billing & Payment', icon: FaFileInvoiceDollar, count: charges.length },
             { key: 'HANDOVER', label: 'Shift Handover (SBAR)', icon: FaClipboardList, count: handovers.length },
-            { key: 'TRANSFERS', label: 'Transfer Timeline', icon: FaArrowsTurnToDots, count: transfers.length },
+            { key: 'TRANSFERS', label: 'Transfers', icon: FaArrowsTurnToDots, count: transfers.length },
+            { key: 'DISCHARGE', label: 'Discharge', icon: FaFileWaveform, count: dischargeSummary ? 1 : 0 },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -879,46 +1080,77 @@ export function IpdPatientWorkspacePage() {
                   {t('Bed tariffs, procedures, doctor visits, medico-legal charge voiding, and interim advance receipts')}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
-                  onClick={() => setIsDepositModalOpen(true)}
+                  onClick={openSettleModal}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
+                  <FaCreditCard />
+                  {t('Pay / Settle Final Bill')}
+                </button>
+                <button
+                  onClick={() => setIsDepositModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 text-xs font-bold cursor-pointer"
+                >
                   <FaMoneyBillWave />
-                  {t('Record Advance Deposit')}
+                  {t('Advance Deposit')}
+                </button>
+                <button
+                  onClick={() => setIsBillPrintOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-input bg-surface hover:bg-surface-muted text-foreground text-xs font-semibold cursor-pointer"
+                >
+                  <FaPrint />
+                  {t('Print A4 Bill')}
                 </button>
                 <button
                   onClick={() => setIsChargeModalOpen(true)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                 >
                   <FaPlus />
-                  {t('Add Charge Item')}
+                  {t('Add Charge')}
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-surface p-4 rounded-xl border border-border shadow-xs">
-                <span className="text-[11px] uppercase font-bold text-muted-foreground block">Total Active Charges</span>
-                <span className="text-xl font-black text-foreground font-mono mt-1 block">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="bg-surface p-3.5 rounded-xl border border-border shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Gross Charges</span>
+                <span className="text-lg font-black text-foreground font-mono mt-1 block">
                   NPR {admission.runningChargesTotal.toLocaleString()}
                 </span>
               </div>
-              <div className="bg-surface p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/25 shadow-xs">
-                <span className="text-[11px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">
-                  Total Deposits Paid ({deposits.length} receipts)
+              <div className="bg-surface p-3.5 rounded-xl border border-border shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Discount</span>
+                <span className="text-lg font-black text-amber-600 dark:text-amber-300 font-mono mt-1 block">
+                  - NPR {discountAmt.toLocaleString()}
                 </span>
-                <span className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono mt-1 block">
+              </div>
+              <div className="bg-surface p-3.5 rounded-xl border border-border shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-muted-foreground block">Net Billable</span>
+                <span className="text-lg font-black text-foreground font-mono mt-1 block">
+                  NPR {netBillable.toLocaleString()}
+                </span>
+              </div>
+              <div className="bg-surface p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/25 shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-300 block">
+                  Paid ({deposits.length} receipts)
+                </span>
+                <span className="text-lg font-black text-emerald-700 dark:text-emerald-300 font-mono mt-1 block">
                   NPR {totalDeposits.toLocaleString()}
                 </span>
               </div>
-              <div className="bg-surface p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/30 dark:bg-rose-950/25 shadow-xs">
-                <span className="text-[11px] uppercase font-bold text-rose-700 dark:text-rose-300 block">
-                  Net Running Balance
+              <div className="bg-surface p-3.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/30 dark:bg-rose-950/25 shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-rose-700 dark:text-rose-300 block">
+                  {netBalance > 0 ? 'Balance Payable' : netBalance < 0 ? 'Refundable' : 'Status'}
                 </span>
-                <span className="text-xl font-black text-rose-700 dark:text-rose-300 font-mono mt-1 block">
-                  NPR {Math.abs(netBalance).toLocaleString()} {netBalance > 0 ? 'Due' : 'Credit'}
+                <span className="text-lg font-black text-rose-700 dark:text-rose-300 font-mono mt-1 block">
+                  {netBalance === 0 ? 'SETTLED' : `NPR ${Math.abs(netBalance).toLocaleString()}`}
                 </span>
+                {admission.finalBillNumber && (
+                  <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 block mt-0.5">
+                    {admission.finalBillNumber}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1130,11 +1362,22 @@ export function IpdPatientWorkspacePage() {
         {/* TAB 6: TRANSFER TIMELINE */}
         {activeTab === 'TRANSFERS' && (
           <div className="space-y-4">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">{t('Bed & Ward Transfer Audit Trail')}</h3>
-              <p className="text-xs text-muted-foreground">
-                {t('Complete chronological movement history across hospital wards and beds')}
-              </p>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">{t('Bed & Ward Transfer Audit Trail')}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {t('Complete chronological movement history across hospital wards and beds')}
+                </p>
+              </div>
+              {admission.status === 'ADMITTED' && (
+                <button
+                  onClick={openTransferModal}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  <FaArrowRightArrowLeft />
+                  {t('Transfer Bed Now')}
+                </button>
+              )}
             </div>
 
             {transfers.length === 0 ? (
@@ -1173,6 +1416,266 @@ export function IpdPatientWorkspacePage() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 7: CENTRALIZED DISCHARGE CLEARANCE & SUMMARY */}
+        {activeTab === 'DISCHARGE' && (
+          <div className="space-y-6">
+            {/* 3-Step Discharge Readiness Checklist */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div
+                className={`p-4 rounded-xl border flex items-center justify-between ${
+                  dischargeSummary
+                    ? 'bg-emerald-500/10 border-emerald-500/30'
+                    : 'bg-amber-500/10 border-amber-500/30'
+                }`}
+              >
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Step 1 • Clinical Summary
+                  </span>
+                  <strong className="text-foreground">
+                    {dischargeSummary ? `Saved (${dischargeSummary.dischargeNumber})` : 'Draft Not Saved Yet'}
+                  </strong>
+                </div>
+                {dischargeSummary ? (
+                  <FaCircleCheck className="text-emerald-600 text-lg shrink-0" />
+                ) : (
+                  <FaTriangleExclamation className="text-amber-500 text-lg shrink-0" />
+                )}
+              </div>
+
+              <div
+                className={`p-4 rounded-xl border flex items-center justify-between gap-2 ${
+                  isBillSettled
+                    ? 'bg-emerald-500/10 border-emerald-500/30'
+                    : 'bg-rose-500/10 border-rose-500/30'
+                }`}
+              >
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Step 2 • Financial Clearance
+                  </span>
+                  <strong className="text-foreground">
+                    {isBillSettled
+                      ? `Cleared (${admission.finalBillNumber || 'Settled'})`
+                      : `Due: NPR ${netBalance.toLocaleString()}`}
+                  </strong>
+                </div>
+                {isBillSettled ? (
+                  <FaCircleCheck className="text-emerald-600 text-lg shrink-0" />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openSettleModal}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                  >
+                    Pay &amp; Settle
+                  </button>
+                )}
+              </div>
+
+              <div
+                className={`p-4 rounded-xl border flex items-center justify-between ${
+                  pendingMedsCount === 0
+                    ? 'bg-emerald-500/10 border-emerald-500/30'
+                    : 'bg-sky-500/10 border-sky-500/30'
+                }`}
+              >
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                    Step 3 • eMAR Verification
+                  </span>
+                  <strong className="text-foreground">
+                    {pendingMedsCount === 0 ? 'All Doses Logged' : `${pendingMedsCount} Scheduled Dose(s) Remaining`}
+                  </strong>
+                </div>
+                <FaPills className="text-teal-600 text-lg shrink-0" />
+              </div>
+            </div>
+
+            {/* Discharge Summary Form */}
+            <div className="bg-surface rounded-2xl border border-border shadow-xs p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-border">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">{t('Inpatient Discharge Summary & Clearance')}</h3>
+                  <p className="text-xs text-muted-foreground">
+                    {t('Complete clinical summary, print A4 discharge card, and release bed right from this chart')}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsBillPrintOpen(true)}
+                    className="px-3 py-2 rounded-lg border border-input bg-surface hover:bg-surface-muted text-foreground text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <FaPrint /> {t('Print Final Bill')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!dischargeSummary}
+                    onClick={() => setIsDischargePrintOpen(true)}
+                    className="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <FaPrint /> {t('Print A4 Discharge Card')}
+                  </button>
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveSummary} className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Discharge Type')}</label>
+                    <select
+                      value={summaryForm.dischargeType}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, dischargeType: e.target.value as DischargeType })}
+                      className={IPD_SELECT_CLASS}
+                    >
+                      <option value="PLANNED_RECOVERY">Planned Recovery</option>
+                      <option value="LAMA">LAMA (Left Against Medical Advice)</option>
+                      <option value="DOR">DOR (Discharged on Request)</option>
+                      <option value="REFERRED_HIGHER_CENTER">Referred to Higher Center</option>
+                      <option value="DEATH">Deceased</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Final Diagnosis')} *</label>
+                    <input
+                      type="text"
+                      required
+                      value={summaryForm.finalDiagnosis}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, finalDiagnosis: e.target.value })}
+                      className={IPD_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('ICD-10 Code')}</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. K80.00"
+                      value={summaryForm.icd10Code || ''}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, icd10Code: e.target.value })}
+                      className={IPD_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Clinical Summary')} *</label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={summaryForm.clinicalSummary}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, clinicalSummary: e.target.value })}
+                      className={IPD_TEXTAREA_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Hospital Course')} *</label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={summaryForm.hospitalCourse}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, hospitalCourse: e.target.value })}
+                      className={IPD_TEXTAREA_CLASS}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Condition at Discharge')} *</label>
+                    <input
+                      type="text"
+                      required
+                      value={summaryForm.conditionAtDischarge}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, conditionAtDischarge: e.target.value })}
+                      className={IPD_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Procedures Performed')}</label>
+                    <input
+                      type="text"
+                      value={summaryForm.proceduresPerformed || ''}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, proceduresPerformed: e.target.value })}
+                      className={IPD_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-teal-700 dark:text-teal-300 mb-1">
+                    {t('Discharge Medications & Take-Home Regimen')}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={summaryForm.dischargeMedications || ''}
+                    onChange={(e) => setSummaryForm({ ...summaryForm, dischargeMedications: e.target.value })}
+                    className={`${IPD_TEXTAREA_CLASS} font-mono`}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Follow-up Instructions')}</label>
+                    <input
+                      type="text"
+                      value={summaryForm.followUpInstructions || ''}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, followUpInstructions: e.target.value })}
+                      className={IPD_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-rose-600 mb-1">{t('Warning Signs')}</label>
+                    <input
+                      type="text"
+                      value={summaryForm.warningSigns || ''}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, warningSigns: e.target.value })}
+                      className={IPD_INPUT_CLASS}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-foreground/90 mb-1">{t('Verified By Doctor')} *</label>
+                    <input
+                      type="text"
+                      required
+                      value={summaryForm.verifiedByDoctor}
+                      onChange={(e) => setSummaryForm({ ...summaryForm, verifiedByDoctor: e.target.value })}
+                      className={IPD_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border">
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-lg bg-foreground text-background hover:opacity-90 font-bold text-xs cursor-pointer shadow-sm"
+                  >
+                    {t('Save Summary Draft')}
+                  </button>
+
+                  {admission.status === 'ADMITTED' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!dischargeSummary) {
+                          toast.error('Please save the discharge summary draft first.');
+                          return;
+                        }
+                        setIsFinalizeDialogOpen(true);
+                      }}
+                      className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-sm inline-flex items-center gap-2"
+                    >
+                      <FaCircleCheck />
+                      {t('Finalize Discharge & Release Bed')}
+                    </button>
+                  )}
+                </div>
+              </form>
+            </div>
           </div>
         )}
       </main>
@@ -1840,6 +2343,216 @@ export function IpdPatientWorkspacePage() {
         </div>
       )}
 
+      {/* PAY & SETTLE FINAL BILL MODAL */}
+      {isSettleModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-surface rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-border">
+            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
+              {t('Pay & Settle IPD Hospital Bill')}
+            </h3>
+            <form onSubmit={handleSettleBill} className="space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-surface-muted border border-border space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Gross Running Charges:</span>
+                  <strong className="font-mono text-foreground">
+                    NPR {admission.runningChargesTotal.toLocaleString()}
+                  </strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Already Paid / Deposits:</span>
+                  <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                    - NPR {totalDeposits.toLocaleString()}
+                  </strong>
+                </div>
+                <div className="flex justify-between border-t border-border pt-1.5 font-bold">
+                  <span>Remaining After Discount:</span>
+                  <span className="font-mono text-rose-600 dark:text-rose-400">
+                    NPR{' '}
+                    {Math.max(
+                      0,
+                      admission.runningChargesTotal - (settleForm.discountAmount || 0) - totalDeposits,
+                    ).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Discount (NPR)')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={admission.runningChargesTotal}
+                    value={settleForm.discountAmount ?? 0}
+                    onChange={(e) => {
+                      const disc = Number(e.target.value);
+                      const rem = Math.max(0, admission.runningChargesTotal - disc - totalDeposits);
+                      setSettleForm({ ...settleForm, discountAmount: disc, paymentAmount: rem });
+                    }}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Discount Reason')}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Senior Citizen / Staff / Package"
+                    value={settleForm.discountReason || ''}
+                    onChange={(e) => setSettleForm({ ...settleForm, discountReason: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Payment Collecting Now (NPR)')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={settleForm.paymentAmount ?? 0}
+                    onChange={(e) => setSettleForm({ ...settleForm, paymentAmount: Number(e.target.value) })}
+                    className={`${IPD_INPUT_CLASS} font-bold`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Payment Method')}</label>
+                  <select
+                    value={settleForm.paymentMethod || 'CASH'}
+                    onChange={(e) => setSettleForm({ ...settleForm, paymentMethod: e.target.value as PaymentMethod })}
+                    className={IPD_SELECT_CLASS}
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="CARD">Card / POS</option>
+                    <option value="ESEWA">eSewa</option>
+                    <option value="KHALTI">Khalti</option>
+                    <option value="FONEPAY">Fonepay QR</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="INSURANCE">Insurance / SSF Claim</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Reference / Transaction #')}</label>
+                  <input
+                    type="text"
+                    placeholder="Optional UTR / QR ref"
+                    value={settleForm.referenceNo || ''}
+                    onChange={(e) => setSettleForm({ ...settleForm, referenceNo: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-foreground/90 mb-1">{t('Notes')}</label>
+                  <input
+                    type="text"
+                    value={settleForm.notes || ''}
+                    onChange={(e) => setSettleForm({ ...settleForm, notes: e.target.value })}
+                    className={IPD_INPUT_CLASS}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsSettleModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  {t('Confirm Payment & Settle')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* TRANSFER BED MODAL (CENTRALIZED IN WORKSTATION) */}
+      {isTransferModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
+            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
+              {t('Transfer Patient to Another Bed / Ward')}
+            </h3>
+            <form onSubmit={handleTransferBed} className="space-y-4 text-xs">
+              <div className="p-3 rounded-lg bg-surface-muted border border-border">
+                Current Allocation:{' '}
+                <strong className="text-foreground">
+                  {admission.wardName} — {admission.bedNumber}
+                </strong>
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Destination Vacant Bed')} *</label>
+                <select
+                  required
+                  value={transferForm.toBedId || ''}
+                  onChange={(e) => {
+                    const id = Number(e.target.value);
+                    const b = vacantBeds.find((x) => x.id === id);
+                    setTransferForm({ ...transferForm, toBedId: id, toWardId: b ? b.wardId : 0 });
+                  }}
+                  className={IPD_SELECT_CLASS}
+                >
+                  <option value="">{t('-- Select Vacant Bed --')}</option>
+                  {vacantBeds.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.wardName} - {b.bedNumber} (NPR {b.dailyRate}/d)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Clinical Reason')} *</label>
+                <textarea
+                  rows={2}
+                  required
+                  placeholder="e.g. Step-down from ICU to Deluxe Cabin after stabilization"
+                  value={transferForm.transferReason}
+                  onChange={(e) => setTransferForm({ ...transferForm, transferReason: e.target.value })}
+                  className={IPD_TEXTAREA_CLASS}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setIsTransferModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
+                >
+                  {t('Execute Transfer')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* FINALIZE DISCHARGE CONFIRMATION DIALOG */}
+      <ConfirmDialog
+        open={isFinalizeDialogOpen}
+        onClose={() => setIsFinalizeDialogOpen(false)}
+        onConfirm={handleFinalizeDischarge}
+        title={t('Finalize Inpatient Discharge')}
+        message={`Finalize discharge for ${admission.patientName} (${admission.admissionNumber})? Bed ${admission.bedNumber} will be released for cleaning.${
+          netBalance > 0 ? ` Warning: Outstanding balance of NPR ${netBalance.toLocaleString()} is still unpaid.` : ''
+        }`}
+        confirmLabel={t('Finalize Discharge')}
+        tone="primary"
+      />
+
       {/* VOID CHARGE CONFIRMATION DIALOG */}
       <ConfirmDialog
         open={!!voidTargetCharge}
@@ -1856,8 +2569,23 @@ export function IpdPatientWorkspacePage() {
         reason="required"
       />
 
-      {/* WRISTBAND PRINT MODAL */}
+      {/* PRINT MODALS */}
       <IpdWristbandPrint data={wristbandData} onClose={() => setWristbandData(null)} />
+      {isBillPrintOpen && (
+        <IpdBillPrint
+          admission={admission}
+          charges={charges}
+          deposits={deposits}
+          onClose={() => setIsBillPrintOpen(false)}
+        />
+      )}
+      {isDischargePrintOpen && (
+        <IpdDischargeSummaryPrint
+          admission={admission}
+          summary={dischargeSummary}
+          onClose={() => setIsDischargePrintOpen(false)}
+        />
+      )}
     </div>
   );
 }

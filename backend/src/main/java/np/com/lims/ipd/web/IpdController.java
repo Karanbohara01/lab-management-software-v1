@@ -196,6 +196,12 @@ public class IpdController {
         return service.addDeposit(id, req);
     }
 
+    @PostMapping("/admissions/{id}/settle-bill")
+    @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
+    public AdmissionResponse settleBill(@PathVariable Long id, @RequestBody SettleBillRequest req) {
+        return service.settleBill(id, req);
+    }
+
     @PostMapping("/billing/post-daily-bed-charges")
     @PreAuthorize("hasAuthority('PERM_IPD_BILLING')")
     public DailyBillingRunResponse postDailyBedCharges() {

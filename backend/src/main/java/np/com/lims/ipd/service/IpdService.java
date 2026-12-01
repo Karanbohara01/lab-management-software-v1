@@ -488,8 +488,82 @@ public class IpdService {
 
         BigDecimal prev = a.getTotalDepositsPaid() != null ? a.getTotalDepositsPaid() : BigDecimal.ZERO;
         a.setTotalDepositsPaid(prev.add(req.amount()));
+        recalculateBillingStatus(a);
         admissionRepository.save(a);
         return toDepositResponse(d);
+    }
+
+    /** Applies optional discount, records settlement payment receipt, marks charges billed, and issues final IPD bill number. */
+    public AdmissionResponse settleBill(Long admissionId, SettleBillRequest req) {
+        IpdAdmission a = findAdmission(admissionId);
+        int year = Year.now().getValue();
+
+        if (req.discountAmount() != null && req.discountAmount().signum() >= 0) {
+            if (req.discountAmount().compareTo(a.getRunningChargesTotal()) > 0) {
+                throw ApiException.badRequest("Discount cannot exceed total running charges.");
+            }
+            a.setDiscountAmount(req.discountAmount());
+            a.setDiscountReason(req.discountReason());
+        }
+
+        String actor = req.receivedBy() != null && !req.receivedBy().isBlank() ? req.receivedBy() : "Billing Desk";
+
+        if (req.paymentAmount() != null && req.paymentAmount().signum() > 0) {
+            String rcpt = sequenceService.nextOrCreateFormatted("IPD_RECEIPT_" + year, "IPD-RCPT-" + year + "-%05d");
+            IpdDeposit d = new IpdDeposit();
+            d.setAdmissionId(admissionId);
+            d.setReceiptNumber(rcpt);
+            d.setAmount(req.paymentAmount());
+            d.setPaymentMethod(req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH");
+            d.setReferenceNo(req.referenceNo());
+            d.setReceivedBy(actor);
+            d.setReceivedAt(Instant.now());
+            d.setNotes(req.notes() != null && !req.notes().isBlank() ? req.notes() : "IPD Bill Settlement Payment");
+            depositRepository.save(d);
+
+            BigDecimal prev = a.getTotalDepositsPaid() != null ? a.getTotalDepositsPaid() : BigDecimal.ZERO;
+            a.setTotalDepositsPaid(prev.add(req.paymentAmount()));
+        }
+
+        recalculateBillingStatus(a);
+
+        if ("SETTLED".equals(a.getBillingStatus()) || "REFUND_DUE".equals(a.getBillingStatus())) {
+            if (a.getFinalBillNumber() == null || a.getFinalBillNumber().isBlank()) {
+                a.setFinalBillNumber(sequenceService.nextOrCreateFormatted("IPD_BILL_" + year, "IPD-INV-" + year + "-%05d"));
+            }
+            a.setSettledAt(Instant.now());
+            a.setSettledBy(actor);
+            List<IpdCharge> openCharges = chargeRepository.findByAdmissionIdOrderByChargeDateDesc(admissionId);
+            for (IpdCharge c : openCharges) {
+                if (!Boolean.TRUE.equals(c.getIsVoided()) && !Boolean.TRUE.equals(c.getIsBilled())) {
+                    c.setIsBilled(true);
+                    chargeRepository.save(c);
+                }
+            }
+        }
+
+        return toAdmissionResponse(admissionRepository.save(a));
+    }
+
+    private void recalculateBillingStatus(IpdAdmission a) {
+        BigDecimal gross = a.getRunningChargesTotal() != null ? a.getRunningChargesTotal() : BigDecimal.ZERO;
+        BigDecimal discount = a.getDiscountAmount() != null ? a.getDiscountAmount() : BigDecimal.ZERO;
+        BigDecimal paid = a.getTotalDepositsPaid() != null ? a.getTotalDepositsPaid() : BigDecimal.ZERO;
+        BigDecimal netBillable = gross.subtract(discount);
+        if (netBillable.signum() < 0) netBillable = BigDecimal.ZERO;
+
+        int cmp = paid.compareTo(netBillable);
+        if (netBillable.signum() == 0 && paid.signum() == 0) {
+            a.setBillingStatus("OPEN");
+        } else if (cmp > 0) {
+            a.setBillingStatus("REFUND_DUE");
+        } else if (cmp == 0) {
+            a.setBillingStatus("SETTLED");
+        } else if (paid.signum() > 0) {
+            a.setBillingStatus("PARTIALLY_PAID");
+        } else {
+            a.setBillingStatus("OPEN");
+        }
     }
 
     // ------------------------------------------------------- SBAR handovers
@@ -648,15 +722,18 @@ public class IpdService {
         BigDecimal totalDeposits = a.getTotalDepositsPaid() != null && a.getTotalDepositsPaid().signum() > 0
                 ? a.getTotalDepositsPaid()
                 : a.getInitialDepositAmount();
+        BigDecimal discount = a.getDiscountAmount() != null ? a.getDiscountAmount() : BigDecimal.ZERO;
+        String bStatus = a.getBillingStatus() != null ? a.getBillingStatus() : "OPEN";
         return new AdmissionResponse(a.getId(), a.getAdmissionNumber(), a.getPatientId(), a.getPatientName(),
                 a.getPatientMrn(), a.getPatientPhone(), a.getPatientAgeGender(), a.getEmergencyContactName(),
                 a.getEmergencyContactPhone(), a.getRelationship(), a.getAttendingDoctorId(), a.getAttendingDoctorName(),
                 a.getDepartmentId(), a.getDepartmentName(), a.getAdmittingDiagnosis(), a.getInitialVitals(),
                 a.getTriageLevel(), a.getWard().getId(), a.getWard().getName(), a.getBed().getId(),
                 a.getBed().getBedNumber(), a.getBed().getRoomNumber(), a.getAdmissionDate(), a.getDischargeDate(),
-                a.getInitialDepositAmount(), totalDeposits, a.getRunningChargesTotal(), a.getStatus(),
-                a.getDischargeType(), a.getNotes(), a.getAllergies(), a.getDietOrder(), a.getCodeStatus(),
-                a.getInsuranceProvider(), a.getInsurancePolicyNo(), a.getCreditLimit(), los);
+                a.getInitialDepositAmount(), totalDeposits, a.getRunningChargesTotal(), discount,
+                a.getDiscountReason(), bStatus, a.getFinalBillNumber(), a.getSettledAt(), a.getSettledBy(),
+                a.getStatus(), a.getDischargeType(), a.getNotes(), a.getAllergies(), a.getDietOrder(),
+                a.getCodeStatus(), a.getInsuranceProvider(), a.getInsurancePolicyNo(), a.getCreditLimit(), los);
     }
 
     private ClinicalNoteResponse toNoteResponse(IpdClinicalNote n) {

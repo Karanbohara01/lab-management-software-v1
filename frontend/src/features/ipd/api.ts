@@ -26,6 +26,7 @@ import type {
   ChargeRequest,
   VoidChargeRequest,
   DepositRequest,
+  SettleBillRequest,
   HandoverRequest,
   DischargeSummaryRequest,
 } from './types';
@@ -112,6 +113,8 @@ export const ipdApi = {
   billing: {
     postDailyBedCharges: () =>
       httpClient.post<DailyBillingRunResponse>('/ipd/billing/post-daily-bed-charges').then((r) => r.data),
+    settleBill: (admissionId: number, payload: SettleBillRequest) =>
+      httpClient.post<IpdAdmission>(`/ipd/admissions/${admissionId}/settle-bill`, payload).then((r) => r.data),
   },
 
   discharge: {

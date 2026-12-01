@@ -234,7 +234,9 @@
   #ipd-wristband-print,
   #ipd-wristband-print *,
   #ipd-discharge-summary-print,
-  #ipd-discharge-summary-print * {
+  #ipd-discharge-summary-print *,
+  #ipd-bill-print,
+  #ipd-bill-print * {
     visibility: visible !important;
   }
   #report-print,
@@ -249,7 +251,8 @@
   #radiology-report-print,
   #radiology-film-label-print,
   #ipd-wristband-print,
-  #ipd-discharge-summary-print {
+  #ipd-discharge-summary-print,
+  #ipd-bill-print {
     display: block !important;
     position: absolute;
     top: 0;
@@ -287,7 +290,9 @@
   #ipd-wristband-print,
   #ipd-wristband-print *,
   #ipd-discharge-summary-print,
-  #ipd-discharge-summary-print * {
+  #ipd-discharge-summary-print *,
+  #ipd-bill-print,
+  #ipd-bill-print * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

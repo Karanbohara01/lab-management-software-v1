@@ -111,6 +111,12 @@ public class IpdDtos {
             BigDecimal initialDepositAmount,
             BigDecimal totalDepositsPaid,
             BigDecimal runningChargesTotal,
+            BigDecimal discountAmount,
+            String discountReason,
+            String billingStatus,
+            String finalBillNumber,
+            Instant settledAt,
+            String settledBy,
             String status,
             String dischargeType,
             String notes,
@@ -293,6 +299,16 @@ public class IpdDtos {
 
     public record DepositRequest(
             @NotNull BigDecimal amount,
+            String paymentMethod,
+            String referenceNo,
+            String receivedBy,
+            String notes
+    ) {}
+
+    public record SettleBillRequest(
+            BigDecimal discountAmount,
+            String discountReason,
+            BigDecimal paymentAmount,
             String paymentMethod,
             String referenceNo,
             String receivedBy,
