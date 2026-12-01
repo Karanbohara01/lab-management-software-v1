@@ -433,7 +433,7 @@ export function PatientDetailPage() {
       {tab === 'radiology' && <PatientRadiologyTab patientId={patient.id} />}
       {tab === 'pharmacy' && <PatientPharmacyTab patientId={patient.id} />}
       {tab === 'documents' && <PatientDocumentsTab patientId={patient.id} />}
-      {tab === 'invoices' && <PatientInvoicesTab patientId={patient.id} />}
+      {tab === 'invoices' && <PatientInvoicesTab patientId={patient.id} patient={patient} />}
       {tab === 'communication' && (
         <PatientCommunicationTab patientId={patient.id} phone={patient.phone} fullName={patient.fullName} />
       )}

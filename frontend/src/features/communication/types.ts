@@ -2,6 +2,9 @@ export type SmsCategory =
   | 'APPOINTMENT'
   | 'REGISTRATION'
   | 'LABORATORY'
+  | 'IPD'
+  | 'RADIOLOGY'
+  | 'PHARMACY'
   | 'PAYMENT'
   | 'REPORT_READY'
   | 'FOLLOW_UP'
@@ -13,6 +16,9 @@ export const SMS_CATEGORY_LABEL: Record<SmsCategory, string> = {
   APPOINTMENT: 'Appointment',
   REGISTRATION: 'Registration',
   LABORATORY: 'Laboratory',
+  IPD: 'Inpatient (IPD)',
+  RADIOLOGY: 'Radiology',
+  PHARMACY: 'Pharmacy',
   PAYMENT: 'Payment',
   REPORT_READY: 'Report ready',
   FOLLOW_UP: 'Follow-up',
@@ -98,7 +104,14 @@ export type SmsAutomationEvent =
   | 'LAB_ORDER_CONFIRMED'
   | 'REPORT_READY'
   | 'PAYMENT_COMPLETED'
-  | 'FOLLOW_UP_DUE';
+  | 'FOLLOW_UP_DUE'
+  | 'IPD_ADMITTED'
+  | 'IPD_DEPOSIT_RECEIVED'
+  | 'IPD_DISCHARGED'
+  | 'RADIOLOGY_REPORT_READY'
+  | 'RADIOLOGY_CRITICAL_ALERT'
+  | 'PHARMACY_RX_CREATED'
+  | 'PHARMACY_REFILL_REMINDER';
 
 export const AUTOMATION_EVENT_LABEL: Record<SmsAutomationEvent, string> = {
   PATIENT_REGISTERED: 'Patient registered',
@@ -110,6 +123,13 @@ export const AUTOMATION_EVENT_LABEL: Record<SmsAutomationEvent, string> = {
   REPORT_READY: 'Report ready',
   PAYMENT_COMPLETED: 'Payment completed',
   FOLLOW_UP_DUE: 'Follow-up due',
+  IPD_ADMITTED: 'IPD admission confirmed',
+  IPD_DEPOSIT_RECEIVED: 'IPD deposit / settlement received',
+  IPD_DISCHARGED: 'IPD discharge finalized',
+  RADIOLOGY_REPORT_READY: 'Radiology report ready',
+  RADIOLOGY_CRITICAL_ALERT: 'Radiology critical finding alert',
+  PHARMACY_RX_CREATED: 'Pharmacy e-prescription ready',
+  PHARMACY_REFILL_REMINDER: 'Pharmacy medicine refill reminder',
 };
 
 export const AUTOMATION_EVENT_DESCRIPTION: Record<SmsAutomationEvent, string> = {
@@ -122,6 +142,13 @@ export const AUTOMATION_EVENT_DESCRIPTION: Record<SmsAutomationEvent, string> = 
   REPORT_READY: 'Sent once a report is signed and released.',
   PAYMENT_COMPLETED: "Sent once an invoice's balance reaches zero — not on a partial payment.",
   FOLLOW_UP_DUE: "Sent when a patient's scheduled follow-up date arrives.",
+  IPD_ADMITTED: 'Sent right after an inpatient admission is registered with ward & bed details.',
+  IPD_DEPOSIT_RECEIVED: 'Sent whenever an IPD advance deposit or bill settlement receipt is recorded.',
+  IPD_DISCHARGED: 'Sent once an inpatient stay is formally discharged.',
+  RADIOLOGY_REPORT_READY: 'Sent once a diagnostic radiology report is finalized.',
+  RADIOLOGY_CRITICAL_ALERT: 'Urgent alert sent immediately when a finalized imaging report is flagged critical.',
+  PHARMACY_RX_CREATED: 'Sent once a clinician logs an electronic prescription for Pharmacy dispensing.',
+  PHARMACY_REFILL_REMINDER: 'Sent when a chronic medication refill reminder is triggered from Pharmacy Refills.',
 };
 
 export type FollowUpStatus = 'PENDING' | 'DONE' | 'CANCELLED';

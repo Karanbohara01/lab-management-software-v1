@@ -35,6 +35,9 @@ export function RevenueReportPage() {
   const { data, loading, error, refetch } = useQuery(() => revenueApi.report(query), [key], {
     cacheKey: `revenue-report:${key}`,
   });
+  const hospitalSummary = useQuery(() => revenueApi.hospitalSummary(query), [key], {
+    cacheKey: `hospital-revenue-report:${key}`,
+  });
   const branches = useQuery(() => branchesApi.list(false), [], { cacheKey: 'revenue:branches:all' });
 
   const period = data?.summary.period;
@@ -49,11 +52,11 @@ export function RevenueReportPage() {
   // Print once, when the figures first arrive — not on every refetch.
   const printed = useRef(false);
   useEffect(() => {
-    if (!data || printed.current) return;
+    if (!data || hospitalSummary.loading || printed.current) return;
     printed.current = true;
     const id = window.setTimeout(() => window.print(), 400);
     return () => window.clearTimeout(id);
-  }, [data]);
+  }, [data, hospitalSummary.loading]);
 
   const branchName = branchId ? (branches.data?.find((b) => b.id === Number(branchId))?.name ?? t('Branch {id}', { id: branchId })) : null;
 
@@ -92,7 +95,11 @@ export function RevenueReportPage() {
       ) : error ? (
         <ErrorState message={error} onRetry={refetch} />
       ) : data ? (
-        <RevenueReportDocument report={data} branchName={branchName} />
+        <RevenueReportDocument
+          report={data}
+          branchName={branchName}
+          hospitalSummary={hospitalSummary.data ?? null}
+        />
       ) : null}
     </>
   );

@@ -21,7 +21,9 @@ public final class SmsPlaceholderResolver {
     /** The supported placeholder names, for the template editor's "insert placeholder" picker. */
     public static final java.util.List<String> SUPPORTED = java.util.List.of(
             "patientName", "mrn", "labName", "reportNumber", "appointmentDate", "appointmentTime",
-            "orderNumber", "invoiceNumber", "amount", "dueDate", "doctorName", "testNames", "reason");
+            "orderNumber", "invoiceNumber", "amount", "dueDate", "doctorName", "testNames", "reason",
+            "admissionNumber", "wardName", "bedNumber", "receiptNumber", "paymentMethod",
+            "prescriptionNumber", "itemCount", "medicineName", "dosage");
 
     public static String resolve(String template, Map<String, String> values) {
         if (template == null) {

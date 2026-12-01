@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CreditCard } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CreditCard, Printer } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,10 @@ import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { formatMoney } from '@/lib/money';
 import { useNavigateFrom } from '@/lib/navigation';
+import { settingsApi } from '@/features/settings/api';
 import { formatDate } from './format';
+import { PatientStatementPrint, type StatementProfile } from './PatientStatementPrint';
+import type { PatientDetail } from './types';
 import { invoicesApi } from '@/features/billing/api';
 import { INVOICE_STATUS_TONE, PAYMENT_STATUS_TONE, type InvoiceListItem } from '@/features/billing/types';
 import { ipdApi } from '@/features/ipd/api';
@@ -40,7 +43,7 @@ type CollectTarget =
   | { kind: 'RADIOLOGY'; id: number; ref: string; balance: number }
   | { kind: 'PHARMACY'; id: number; ref: string; balance: number };
 
-export function PatientInvoicesTab({ patientId }: { patientId: number }) {
+export function PatientInvoicesTab({ patientId, patient }: { patientId: number; patient?: PatientDetail }) {
   const navigate = useNavigateFrom();
   const toast = useToast();
 
@@ -48,6 +51,27 @@ export function PatientInvoicesTab({ patientId }: { patientId: number }) {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('CASH');
   const [paying, setPaying] = useState(false);
+  const [printingStatement, setPrintingStatement] = useState(false);
+
+  const { data: clinicProfile } = useQuery<StatementProfile | null>(
+    () =>
+      settingsApi
+        .getLaboratory()
+        .catch(() => settingsApi.getBranding().catch(() => null)),
+    [],
+    { cacheKey: 'patients:statement-branding' },
+  );
+
+  useEffect(() => {
+    if (!printingStatement) return;
+    const handleAfterPrint = () => setPrintingStatement(false);
+    window.addEventListener('afterprint', handleAfterPrint, { once: true });
+    const rafId = window.requestAnimationFrame(() => window.print());
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [printingStatement]);
 
   const { data, loading, error, refetch } = useQuery(
     () => invoicesApi.list({ patientId, size: 50 }),
@@ -292,6 +316,16 @@ export function PatientInvoicesTab({ patientId }: { patientId: number }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Unified billing ledger across Laboratory, Inpatient (IPD), Radiology, and Pharmacy.
+        </p>
+        <Button variant="secondary" size="sm" onClick={() => setPrintingStatement(true)}>
+          <Printer className="h-3.5 w-3.5" aria-hidden />
+          Print Consolidated Statement
+        </Button>
+      </div>
+
       {/* Combined 4-Department Patient Dues Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <Card className="p-3.5">
@@ -446,6 +480,17 @@ export function PatientInvoicesTab({ patientId }: { patientId: number }) {
             </div>
           </form>
         </Modal>
+      )}
+
+      {printingStatement && (
+        <PatientStatementPrint
+          patient={patient ?? null}
+          labProfile={clinicProfile ?? null}
+          labInvoices={labInvoices}
+          ipdAdmissions={ipdList}
+          radOrders={radList}
+          pharmSales={pharmList}
+        />
       )}
     </div>
   );

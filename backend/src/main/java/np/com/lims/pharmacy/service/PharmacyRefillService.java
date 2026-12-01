@@ -2,6 +2,7 @@ package np.com.lims.pharmacy.service;
 
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.pharmacy.dto.PharmacyDtos.*;
 import np.com.lims.pharmacy.entity.PharmacyRefillSchedule;
 import np.com.lims.pharmacy.repository.PharmacyRefillScheduleRepository;
@@ -18,9 +19,13 @@ import java.time.LocalDateTime;
 public class PharmacyRefillService {
 
     private final PharmacyRefillScheduleRepository refillRepository;
+    private final SmsAutomationTriggerService smsTriggerService;
 
-    public PharmacyRefillService(PharmacyRefillScheduleRepository refillRepository) {
+    public PharmacyRefillService(
+            PharmacyRefillScheduleRepository refillRepository,
+            SmsAutomationTriggerService smsTriggerService) {
         this.refillRepository = refillRepository;
+        this.smsTriggerService = smsTriggerService;
     }
 
     public Page<RefillScheduleDto> searchRefills(String status, String query, Pageable pageable) {
@@ -81,7 +86,9 @@ public class PharmacyRefillService {
         entity.setLastReminderSentAt(LocalDateTime.now());
         entity.setStatus("REMINDER_SENT");
 
-        return toDto(refillRepository.save(entity));
+        PharmacyRefillSchedule saved = refillRepository.save(entity);
+        smsTriggerService.pharmacyRefillReminder(saved);
+        return toDto(saved);
     }
 
     @Transactional

@@ -1,5 +1,11 @@
 import { formatAmount } from '@/lib/money';
-import { PAYER_TYPE_LABEL, PATIENT_CATEGORY_LABEL, PAYMENT_METHOD_LABEL, type RevenueReport } from './types';
+import {
+  PAYER_TYPE_LABEL,
+  PATIENT_CATEGORY_LABEL,
+  PAYMENT_METHOD_LABEL,
+  type HospitalRevenueSummary,
+  type RevenueReport,
+} from './types';
 import { getLocale, LOCALE_TAG, translate, useT } from '@/i18n';
 
 /* ------------------------------------------------------------------------------------------------
@@ -81,7 +87,15 @@ function Line({ label, value, note, strong, rule }: { label: string; value: stri
   );
 }
 
-export function RevenueReportDocument({ report, branchName }: { report: RevenueReport; branchName?: string | null }) {
+export function RevenueReportDocument({
+  report,
+  branchName,
+  hospitalSummary,
+}: {
+  report: RevenueReport;
+  branchName?: string | null;
+  hospitalSummary?: HospitalRevenueSummary | null;
+}) {
   const t = useT();
   const { summary, breakdown, payments, refunds, outstanding } = report;
   const { lab, period, billing, collections } = summary;
@@ -142,6 +156,56 @@ export function RevenueReportDocument({ report, branchName }: { report: RevenueR
             </p>
           </div>
         </header>
+
+        {/* ---------- Hospital-wide cross-department rollup ---------- */}
+        {hospitalSummary && (
+          <Section
+            title={t('Hospital-Wide Revenue Rollup')}
+            subtitle={t(
+              'Cross-department billed, collected, and outstanding totals across Pathology, IPD, Pharmacy POS, and Radiology.',
+            )}
+          >
+            <Table>
+              <thead>
+                <tr>
+                  <th className={TH}>{t('Department')}</th>
+                  <th className={THR}>{t('Transactions')}</th>
+                  <th className={THR}>{t('Billed (NPR)')}</th>
+                  <th className={THR}>{t('Collected (NPR)')}</th>
+                  <th className={THR}>{t('Outstanding (NPR)')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  { label: t('Pathology / Laboratory'), row: hospitalSummary.pathology },
+                  { label: t('Inpatient (IPD)'), row: hospitalSummary.ipd },
+                  { label: t('Pharmacy POS'), row: hospitalSummary.pharmacy },
+                  { label: t('Radiology & Imaging'), row: hospitalSummary.radiology },
+                ].map((item) => (
+                  <tr key={item.row.department}>
+                    <td className={`${TD} font-medium`}>{item.label}</td>
+                    <td className={TDR}>{item.row.transactionCount}</td>
+                    <td className={TDR}>{formatAmount(item.row.billed)}</td>
+                    <td className={TDR}>{formatAmount(item.row.collected)}</td>
+                    <td className={TDR}>{formatAmount(item.row.outstanding)}</td>
+                  </tr>
+                ))}
+                <tr className="bg-gray-100 font-bold text-black">
+                  <td className={TD}>{t('Grand Hospital Total')}</td>
+                  <td className={TDR}>
+                    {hospitalSummary.pathology.transactionCount +
+                      hospitalSummary.ipd.transactionCount +
+                      hospitalSummary.pharmacy.transactionCount +
+                      hospitalSummary.radiology.transactionCount}
+                  </td>
+                  <td className={TDR}>{formatAmount(hospitalSummary.grandTotalBilled)}</td>
+                  <td className={TDR}>{formatAmount(hospitalSummary.grandTotalCollected)}</td>
+                  <td className={TDR}>{formatAmount(hospitalSummary.grandTotalOutstanding)}</td>
+                </tr>
+              </tbody>
+            </Table>
+          </Section>
+        )}
 
         {/* ---------- B. Financial summary ---------- */}
         <Section title={t('A. Financial summary')}>

@@ -12,7 +12,12 @@ import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { communicationApi } from '@/features/communication/api';
-import { SMS_MESSAGE_STATUS_LABEL, type SmsMessage, type SmsMessageStatus } from '@/features/communication/types';
+import {
+  SMS_CATEGORY_LABEL,
+  SMS_MESSAGE_STATUS_LABEL,
+  type SmsMessage,
+  type SmsMessageStatus,
+} from '@/features/communication/types';
 import { SendSmsModal } from '@/features/communication/components/SendSmsModal';
 import { FollowUpModal } from '@/features/communication/components/FollowUpModal';
 import { useT } from '@/i18n';
@@ -60,6 +65,15 @@ export function PatientCommunicationTab({
 
   const columns: Column<SmsMessage>[] = [
     { key: 'date', header: t('Sent'), cell: (m) => new Date(m.createdAt).toLocaleString() },
+    {
+      key: 'category',
+      header: t('Department'),
+      cell: (m) => (
+        <Badge tone="neutral" variant="subtle">
+          {t(SMS_CATEGORY_LABEL[m.category] ?? m.category)}
+        </Badge>
+      ),
+    },
     { key: 'body', header: t('Message'), cell: (m) => <span className="line-clamp-1 text-sm">{m.messageBody}</span> },
     {
       key: 'status',

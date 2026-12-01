@@ -2,6 +2,7 @@ package np.com.lims.ipd.service;
 
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.ipd.dto.IpdDtos.*;
 import np.com.lims.ipd.entity.*;
 import np.com.lims.ipd.repository.*;
@@ -42,6 +43,7 @@ public class IpdService {
     private final IpdDepositRepository depositRepository;
     private final IpdHandoverRepository handoverRepository;
     private final SequenceService sequenceService;
+    private final SmsAutomationTriggerService smsTriggerService;
 
     public IpdService(IpdWardRepository wardRepository,
                       IpdBedRepository bedRepository,
@@ -54,7 +56,8 @@ public class IpdService {
                       IpdDischargeSummaryRepository dischargeRepository,
                       IpdDepositRepository depositRepository,
                       IpdHandoverRepository handoverRepository,
-                      SequenceService sequenceService) {
+                      SequenceService sequenceService,
+                      SmsAutomationTriggerService smsTriggerService) {
         this.wardRepository = wardRepository;
         this.bedRepository = bedRepository;
         this.admissionRepository = admissionRepository;
@@ -67,6 +70,7 @@ public class IpdService {
         this.depositRepository = depositRepository;
         this.handoverRepository = handoverRepository;
         this.sequenceService = sequenceService;
+        this.smsTriggerService = smsTriggerService;
     }
 
     // ---------------------------------------------------------------- stats
@@ -224,6 +228,7 @@ public class IpdService {
             addChargeInternal(a, "BED_CHARGE", ward.getName() + " - Bed " + bed.getBedNumber() + " (Day 1)",
                     BigDecimal.ONE, bed.getDailyRate());
         }
+        smsTriggerService.ipdAdmitted(a);
         return toAdmissionResponse(a);
     }
 
@@ -526,6 +531,7 @@ public class IpdService {
         a.setTotalDepositsPaid(prev.add(req.amount()));
         recalculateBillingStatus(a);
         admissionRepository.save(a);
+        smsTriggerService.ipdDepositReceived(a, d);
         return toDepositResponse(d);
     }
 
@@ -543,6 +549,7 @@ public class IpdService {
         }
 
         String actor = req.receivedBy() != null && !req.receivedBy().isBlank() ? req.receivedBy() : "Billing Desk";
+        IpdDeposit settlementDeposit = null;
 
         if (req.paymentAmount() != null && req.paymentAmount().signum() > 0) {
             String rcpt = sequenceService.nextOrCreateFormatted("IPD_RECEIPT_" + year, "IPD-RCPT-" + year + "-%05d");
@@ -555,7 +562,7 @@ public class IpdService {
             d.setReceivedBy(actor);
             d.setReceivedAt(Instant.now());
             d.setNotes(req.notes() != null && !req.notes().isBlank() ? req.notes() : "IPD Bill Settlement Payment");
-            depositRepository.save(d);
+            settlementDeposit = depositRepository.save(d);
 
             BigDecimal prev = a.getTotalDepositsPaid() != null ? a.getTotalDepositsPaid() : BigDecimal.ZERO;
             a.setTotalDepositsPaid(prev.add(req.paymentAmount()));
@@ -578,7 +585,11 @@ public class IpdService {
             }
         }
 
-        return toAdmissionResponse(admissionRepository.save(a));
+        IpdAdmission saved = admissionRepository.save(a);
+        if (settlementDeposit != null) {
+            smsTriggerService.ipdDepositReceived(saved, settlementDeposit);
+        }
+        return toAdmissionResponse(saved);
     }
 
     private void recalculateBillingStatus(IpdAdmission a) {
@@ -708,6 +719,7 @@ public class IpdService {
             bed.setCurrentAdmissionId(null);
             bedRepository.save(bed);
         }
+        smsTriggerService.ipdDischarged(a);
         return toAdmissionResponse(a);
     }
 

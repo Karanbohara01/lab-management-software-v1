@@ -2,6 +2,7 @@ package np.com.lims.radiology.service;
 
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
+import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.ipd.service.IpdService;
 import np.com.lims.radiology.dto.RadiologyDtos.*;
 import np.com.lims.radiology.entity.*;
@@ -31,6 +32,7 @@ public class RadiologyService {
     private final RadiologyReportRepository reportRepository;
     private final RadiologyTemplateRepository templateRepository;
     private final IpdService ipdService;
+    private final SmsAutomationTriggerService smsTriggerService;
 
     public RadiologyService(
             RadiologyModalityRepository modalityRepository,
@@ -41,7 +43,8 @@ public class RadiologyService {
             RadiologyImageRepository imageRepository,
             RadiologyReportRepository reportRepository,
             RadiologyTemplateRepository templateRepository,
-            IpdService ipdService) {
+            IpdService ipdService,
+            SmsAutomationTriggerService smsTriggerService) {
         this.modalityRepository = modalityRepository;
         this.procedureRepository = procedureRepository;
         this.orderRepository = orderRepository;
@@ -51,6 +54,7 @@ public class RadiologyService {
         this.reportRepository = reportRepository;
         this.templateRepository = templateRepository;
         this.ipdService = ipdService;
+        this.smsTriggerService = smsTriggerService;
     }
 
     // ==========================================
@@ -354,6 +358,10 @@ public class RadiologyService {
             studyRepository.save(study);
             order.setStatus("REPORTED");
             orderRepository.save(order);
+            if (Boolean.TRUE.equals(saved.getIsCritical())) {
+                smsTriggerService.radiologyCriticalAlert(order, saved);
+            }
+            smsTriggerService.radiologyReportReady(order, saved);
         }
 
         return toReportResponse(saved);

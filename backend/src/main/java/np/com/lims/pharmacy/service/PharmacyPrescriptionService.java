@@ -2,6 +2,7 @@ package np.com.lims.pharmacy.service;
 
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.pharmacy.dto.PharmacyDtos.*;
 import np.com.lims.pharmacy.entity.PharmacyBatch;
 import np.com.lims.pharmacy.entity.PharmacyItem;
@@ -27,14 +28,17 @@ public class PharmacyPrescriptionService {
     private final PharmacyPrescriptionRepository prescriptionRepository;
     private final PharmacyItemRepository itemRepository;
     private final PharmacyBatchRepository batchRepository;
+    private final SmsAutomationTriggerService smsTriggerService;
 
     public PharmacyPrescriptionService(
             PharmacyPrescriptionRepository prescriptionRepository,
             PharmacyItemRepository itemRepository,
-            PharmacyBatchRepository batchRepository) {
+            PharmacyBatchRepository batchRepository,
+            SmsAutomationTriggerService smsTriggerService) {
         this.prescriptionRepository = prescriptionRepository;
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
+        this.smsTriggerService = smsTriggerService;
     }
 
     @Transactional(readOnly = true)
@@ -112,6 +116,7 @@ public class PharmacyPrescriptionService {
         }
 
         PharmacyPrescription saved = prescriptionRepository.save(prescription);
+        smsTriggerService.pharmacyPrescriptionCreated(saved);
         return mapToDto(saved);
     }
 

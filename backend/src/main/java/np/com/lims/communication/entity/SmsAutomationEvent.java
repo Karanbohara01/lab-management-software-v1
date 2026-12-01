@@ -21,5 +21,12 @@ public enum SmsAutomationEvent {
     /** Fired once a payment brings an invoice's balance to zero — not on every partial payment. */
     PAYMENT_COMPLETED,
     /** Fired by a scheduled sweep when a {@code PatientFollowUp}'s due date arrives. */
-    FOLLOW_UP_DUE
+    FOLLOW_UP_DUE,
+    IPD_ADMITTED,
+    IPD_DEPOSIT_RECEIVED,
+    IPD_DISCHARGED,
+    RADIOLOGY_REPORT_READY,
+    RADIOLOGY_CRITICAL_ALERT,
+    PHARMACY_RX_CREATED,
+    PHARMACY_REFILL_REMINDER
 }

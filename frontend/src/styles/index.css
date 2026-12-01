@@ -261,7 +261,9 @@
   #ipd-discharge-summary-print,
   #ipd-discharge-summary-print *,
   #ipd-bill-print,
-  #ipd-bill-print * {
+  #ipd-bill-print *,
+  #patient-statement-print,
+  #patient-statement-print * {
     visibility: visible !important;
   }
   #report-print,
@@ -288,7 +290,8 @@
   body > .print-portal #ipd-discharge-summary-print,
   body > .print-portal #ipd-bill-print,
   body > .print-portal #transfer-voucher-print,
-  body > .print-portal #prescription-print {
+  body > .print-portal #prescription-print,
+  body > .print-portal #patient-statement-print {
     display: block !important;
     position: static !important;
     margin: 0 auto !important;
@@ -330,7 +333,9 @@
   #ipd-wristband-print,
   #ipd-wristband-print *,
   #ipd-discharge-summary-print,
-  #ipd-discharge-summary-print * {
+  #ipd-discharge-summary-print *,
+  #patient-statement-print,
+  #patient-statement-print * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -348,7 +353,8 @@
   #pharmacy-dda-register-print thead,
   #transfer-voucher-print thead,
   #prescription-print thead,
-  #ipd-bill-print thead {
+  #ipd-bill-print thead,
+  #patient-statement-print thead {
     display: table-header-group;
   }
   #report-print tr,
@@ -359,7 +365,8 @@
   #pharmacy-dda-register-print tr,
   #transfer-voucher-print tr,
   #prescription-print tr,
-  #ipd-bill-print tr {
+  #ipd-bill-print tr,
+  #patient-statement-print tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }

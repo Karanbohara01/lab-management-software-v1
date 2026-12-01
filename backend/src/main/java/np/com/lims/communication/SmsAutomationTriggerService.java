@@ -6,8 +6,14 @@ import np.com.lims.communication.entity.SmsAutomationEvent;
 import np.com.lims.communication.entity.SmsAutomationRule;
 import np.com.lims.communication.entity.SmsCategory;
 import np.com.lims.communication.entity.SmsTemplate;
+import np.com.lims.ipd.entity.IpdAdmission;
+import np.com.lims.ipd.entity.IpdDeposit;
 import np.com.lims.order.entity.LabOrder;
 import np.com.lims.patient.entity.Patient;
+import np.com.lims.pharmacy.entity.PharmacyPrescription;
+import np.com.lims.pharmacy.entity.PharmacyRefillSchedule;
+import np.com.lims.radiology.entity.RadiologyOrder;
+import np.com.lims.radiology.entity.RadiologyReport;
 import np.com.lims.report.entity.Report;
 import np.com.lims.settings.LaboratoryProfileService;
 import org.slf4j.Logger;
@@ -108,6 +114,80 @@ public class SmsAutomationTriggerService {
                 Map.of("invoiceNumber", invoice.getInvoiceNumber(), "amount", invoice.getTotalAmount().toPlainString()));
     }
 
+    public void ipdAdmitted(IpdAdmission admission) {
+        if (admission == null) return;
+        Map<String, String> extra = new HashMap<>();
+        extra.put("admissionNumber", safe(admission.getAdmissionNumber()));
+        extra.put("wardName", admission.getWard() != null ? safe(admission.getWard().getName()) : "");
+        extra.put("bedNumber", admission.getBed() != null ? safe(admission.getBed().getBedNumber()) : "");
+        extra.put("doctorName", safe(admission.getAttendingDoctorName()));
+        fireDirect(SmsAutomationEvent.IPD_ADMITTED, admission.getPatientId(), admission.getPatientPhone(),
+                admission.getPatientName(), admission.getPatientMrn(), SmsCategory.IPD, extra);
+    }
+
+    public void ipdDepositReceived(IpdAdmission admission, IpdDeposit deposit) {
+        if (admission == null || deposit == null) return;
+        Map<String, String> extra = new HashMap<>();
+        extra.put("admissionNumber", safe(admission.getAdmissionNumber()));
+        extra.put("receiptNumber", safe(deposit.getReceiptNumber()));
+        extra.put("amount", deposit.getAmount() != null ? deposit.getAmount().toPlainString() : "0");
+        extra.put("paymentMethod", safe(deposit.getPaymentMethod()));
+        fireDirect(SmsAutomationEvent.IPD_DEPOSIT_RECEIVED, admission.getPatientId(), admission.getPatientPhone(),
+                admission.getPatientName(), admission.getPatientMrn(), SmsCategory.IPD, extra);
+    }
+
+    public void ipdDischarged(IpdAdmission admission) {
+        if (admission == null) return;
+        Map<String, String> extra = new HashMap<>();
+        extra.put("admissionNumber", safe(admission.getAdmissionNumber()));
+        extra.put("doctorName", safe(admission.getAttendingDoctorName()));
+        fireDirect(SmsAutomationEvent.IPD_DISCHARGED, admission.getPatientId(), admission.getPatientPhone(),
+                admission.getPatientName(), admission.getPatientMrn(), SmsCategory.IPD, extra);
+    }
+
+    public void radiologyReportReady(RadiologyOrder order, RadiologyReport report) {
+        if (order == null || report == null) return;
+        Map<String, String> extra = new HashMap<>();
+        extra.put("orderNumber", safe(order.getOrderNumber()));
+        extra.put("reportNumber", safe(report.getReportNumber()));
+        fireDirect(SmsAutomationEvent.RADIOLOGY_REPORT_READY, order.getPatientId(), order.getPatientPhone(),
+                order.getPatientName(), order.getPatientMrn(), SmsCategory.RADIOLOGY, extra);
+    }
+
+    public void radiologyCriticalAlert(RadiologyOrder order, RadiologyReport report) {
+        if (order == null || report == null) return;
+        Map<String, String> extra = new HashMap<>();
+        extra.put("orderNumber", safe(order.getOrderNumber()));
+        extra.put("reportNumber", safe(report.getReportNumber()));
+        fireDirect(SmsAutomationEvent.RADIOLOGY_CRITICAL_ALERT, order.getPatientId(), order.getPatientPhone(),
+                order.getPatientName(), order.getPatientMrn(), SmsCategory.RADIOLOGY, extra);
+    }
+
+    public void pharmacyPrescriptionCreated(PharmacyPrescription prescription) {
+        if (prescription == null) return;
+        Map<String, String> extra = new HashMap<>();
+        extra.put("prescriptionNumber", safe(prescription.getPrescriptionNumber()));
+        extra.put("doctorName", safe(prescription.getDoctorName()));
+        extra.put("itemCount", String.valueOf(prescription.getItems() != null ? prescription.getItems().size() : 0));
+        fireDirect(SmsAutomationEvent.PHARMACY_RX_CREATED, prescription.getPatientId(), prescription.getPatientPhone(),
+                prescription.getPatientName(), prescription.getPatientMrn(), SmsCategory.PHARMACY, extra);
+    }
+
+    public void pharmacyRefillReminder(PharmacyRefillSchedule refill) {
+        if (refill == null) return;
+        Map<String, String> extra = new HashMap<>();
+        extra.put("medicineName", safe(refill.getItemName()));
+        extra.put("dosage", refill.getDosageInstruction() != null && !refill.getDosageInstruction().isBlank()
+                ? refill.getDosageInstruction() : "As prescribed");
+        extra.put("dueDate", refill.getRefillDueDate() != null ? refill.getRefillDueDate().toString() : "");
+        fireDirect(SmsAutomationEvent.PHARMACY_REFILL_REMINDER, refill.getPatientId(), refill.getPatientPhone(),
+                refill.getPatientName(), "", SmsCategory.PHARMACY, extra);
+    }
+
+    private static String safe(String s) {
+        return s != null ? s : "";
+    }
+
     private Map<String, String> appointmentPlaceholders(Appointment appointment) {
         DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kathmandu"));
         DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kathmandu"));
@@ -124,24 +204,35 @@ public class SmsAutomationTriggerService {
         if (patient == null || patient.getPhone() == null || patient.getPhone().isBlank()) {
             return;
         }
+        fireDirect(event, patient.getId(), patient.getPhone(), patient.getFullName(), patient.getMrn(), category, extra);
+    }
+
+    private void fireDirect(SmsAutomationEvent event, Long patientId, String phone, String patientName, String mrn,
+                            SmsCategory category, Map<String, String> extra) {
+        if (phone == null || phone.isBlank()) {
+            return;
+        }
+        Map<String, String> snapshotExtra = Map.copyOf(extra);
+        String resolvedName = patientName != null && !patientName.isBlank() ? patientName : "Patient";
+        String resolvedMrn = mrn != null ? mrn : "";
 
         // If an outer transaction is currently active (e.g. PatientService.register, LabOrderService.confirm,
-        // ReportService.release), we MUST wait until that transaction commits before sending the SMS.
-        // Otherwise, SmsMessageService's REQUIRES_NEW transaction will attempt to insert a foreign key
-        // referencing an uncommitted patient/order/report row, causing an InnoDB lock wait timeout or deadlock.
+        // ReportService.release, IpdService, RadiologyService), we MUST wait until that transaction commits
+        // before sending the SMS so SmsMessageService's REQUIRES_NEW transaction never hits uncommitted rows.
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    doFire(event, patient, category, extra);
+                    doFireDirect(event, patientId, phone, resolvedName, resolvedMrn, category, snapshotExtra);
                 }
             });
         } else {
-            doFire(event, patient, category, extra);
+            doFireDirect(event, patientId, phone, resolvedName, resolvedMrn, category, snapshotExtra);
         }
     }
 
-    private void doFire(SmsAutomationEvent event, Patient patient, SmsCategory category, Map<String, String> extra) {
+    private void doFireDirect(SmsAutomationEvent event, Long patientId, String phone, String patientName, String mrn,
+                              SmsCategory category, Map<String, String> extra) {
         try {
             SmsAutomationRule rule = ruleRepository.findByEventType(event).orElse(null);
             if (rule == null || !rule.isEnabled()) {
@@ -153,13 +244,13 @@ public class SmsAutomationTriggerService {
                 return;
             }
             Map<String, String> placeholders = new HashMap<>(extra);
-            placeholders.put("patientName", patient.getFullName());
-            placeholders.put("mrn", patient.getMrn());
+            placeholders.put("patientName", patientName);
+            placeholders.put("mrn", mrn);
             placeholders.put("labName", laboratoryProfileService.require().getName());
 
             String body = SmsPlaceholderResolver.resolve(template.getBody(), placeholders);
             messageService.send(SmsMessageService.SendCommand.automated(
-                    patient.getId(), patient.getPhone(), patient.getFullName(), category, body, rule));
+                    patientId, phone, patientName, category, body, rule));
         } catch (RuntimeException e) {
             log.error("Automated SMS for event {} failed unexpectedly — the triggering action was not affected", event, e);
         }
