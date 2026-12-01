@@ -78,6 +78,12 @@ public class IpdController {
         return service.getAdmission(id);
     }
 
+    @GetMapping("/admissions/by-patient/{patientId}")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public List<AdmissionResponse> admissionsByPatient(@PathVariable Long patientId) {
+        return service.getAdmissionsByPatient(patientId);
+    }
+
     @PostMapping("/admissions")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_IPD_ADMIT')")

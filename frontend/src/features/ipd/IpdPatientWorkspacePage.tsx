@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FaHeartPulse,
   FaNotesMedical,
@@ -23,6 +23,8 @@ import {
   FaPenToSquare,
   FaArrowRightArrowLeft,
   FaCreditCard,
+  FaUser,
+  FaFlask,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
@@ -66,14 +68,20 @@ import type {
 } from './types';
 
 type WorkspaceTab = 'VITALS' | 'SOAP_ROUNDS' | 'MAR' | 'FOLIO' | 'HANDOVER' | 'TRANSFERS' | 'DISCHARGE';
+const VALID_TABS: WorkspaceTab[] = ['VITALS', 'SOAP_ROUNDS', 'MAR', 'FOLIO', 'HANDOVER', 'TRANSFERS', 'DISCHARGE'];
 
 export function IpdPatientWorkspacePage() {
   const { admissionId } = useParams<{ admissionId: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const t = useT();
   const toast = useToast();
   const { user } = useAuth();
   const currentUserName = user?.fullName || user?.username || 'Staff';
+
+  const initialTabParam = searchParams.get('tab')?.toUpperCase() as WorkspaceTab | undefined;
+  const initialTab: WorkspaceTab =
+    initialTabParam && VALID_TABS.includes(initialTabParam) ? initialTabParam : 'VITALS';
 
   const [admission, setAdmission] = useState<IpdAdmission | null>(null);
   const [vitals, setVitals] = useState<IpdVitalSign[]>([]);
@@ -86,7 +94,21 @@ export function IpdPatientWorkspacePage() {
   const [vacantBeds, setVacantBeds] = useState<IpdBed[]>([]);
   const [dischargeSummary, setDischargeSummary] = useState<IpdDischargeSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('VITALS');
+  const [activeTab, setActiveTabState] = useState<WorkspaceTab>(initialTab);
+
+  const setActiveTab = (next: WorkspaceTab) => {
+    setActiveTabState(next);
+    const updated = new URLSearchParams(searchParams);
+    updated.set('tab', next);
+    setSearchParams(updated, { replace: true });
+  };
+
+  useEffect(() => {
+    const param = searchParams.get('tab')?.toUpperCase() as WorkspaceTab | undefined;
+    if (param && VALID_TABS.includes(param) && param !== activeTab) {
+      setActiveTabState(param);
+    }
+  }, [searchParams]);
 
   // Modals
   const [wristbandData, setWristbandData] = useState<WristbandData | null>(null);
@@ -608,6 +630,26 @@ export function IpdPatientWorkspacePage() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {admission.patientId && (
+            <>
+              <button
+                onClick={() => navigate(`/app/patients/${admission.patientId}`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+                title={t('Open full Patient EMR, Lab History & Invoices')}
+              >
+                <FaUser className="text-xs text-indigo-500" />
+                {t('Patient EMR')}
+              </button>
+              <button
+                onClick={() => navigate(`/app/orders/new?patientId=${admission.patientId}`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-input bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+                title={t('Create a new Laboratory Order for this inpatient')}
+              >
+                <FaFlask className="text-xs text-violet-500" />
+                {t('Order Lab')}
+              </button>
+            </>
+          )}
           <button
             onClick={openSettleModal}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"

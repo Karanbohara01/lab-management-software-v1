@@ -149,6 +149,12 @@ public class IpdService {
         return toAdmissionResponse(findAdmission(id));
     }
 
+    @Transactional(readOnly = true)
+    public List<AdmissionResponse> getAdmissionsByPatient(Long patientId) {
+        return admissionRepository.findByPatientIdOrderByAdmissionDateDesc(patientId)
+                .stream().map(this::toAdmissionResponse).collect(Collectors.toList());
+    }
+
     public AdmissionResponse admit(AdmissionCreateRequest req) {
         IpdBed bed = bedRepository.findById(req.bedId()).orElseThrow(() -> ApiException.notFound("Bed", req.bedId()));
         if (!"VACANT".equals(bed.getStatus())) {

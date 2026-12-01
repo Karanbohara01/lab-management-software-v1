@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { FilePlus2, GitMerge, Link2, Pencil, Printer, ShieldAlert, Star } from 'lucide-react';
+import { BedDouble, CreditCard, FilePlus2, GitMerge, Link2, Pencil, Printer, ShieldAlert, Star } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -23,8 +23,11 @@ import { PatientOrdersTab } from './PatientOrdersTab';
 import { PatientResultsTab } from './PatientResultsTab';
 import { PatientReportsTab } from './PatientReportsTab';
 import { PatientInvoicesTab } from './PatientInvoicesTab';
+import { PatientIpdTab } from './PatientIpdTab';
 import { PatientCommunicationTab } from './PatientCommunicationTab';
 import { PatientDocumentsTab } from './PatientDocumentsTab';
+import { ipdApi } from '@/features/ipd/api';
+import { formatMoney } from '@/lib/money';
 import { formatAddress, formatDate, formatDateTime, formatGender, formatPreciseAge } from './format';
 import { adToBs, formatBsDate } from '@/lib/nepaliDate';
 import {
@@ -37,9 +40,10 @@ import {
   referralSourceLabel,
 } from './constants';
 
-type Tab = 'overview' | 'orders' | 'results' | 'reports' | 'documents' | 'invoices' | 'communication';
+type Tab = 'overview' | 'ipd' | 'orders' | 'results' | 'reports' | 'documents' | 'invoices' | 'communication';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'ipd', label: 'Inpatient (IPD)' },
   { id: 'orders', label: 'Lab orders' },
   { id: 'results', label: 'Results' },
   { id: 'reports', label: 'Reports' },
@@ -107,12 +111,28 @@ export function PatientDetailPage() {
   };
 
   const { data: patient, loading, error, refetch } = useQuery(() => patientsApi.get(Number(id)), [id]);
+  const { data: ipdAdmissions } = useQuery(
+    () => ipdApi.admissions.byPatient(Number(id)).catch(() => []),
+    [id],
+  );
 
   if (loading && !patient) return <LoadingState label={t('Loading patient…')} />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
   if (!patient) return null;
 
   const merged = patient.mergedIntoId != null;
+  const admissions = ipdAdmissions ?? [];
+  const activeIpd = admissions.find((a) => a.status === 'ADMITTED') ?? null;
+  const ipdWithDue = admissions.find((a) => {
+    const paid = a.totalDepositsPaid ?? a.initialDepositAmount;
+    const due = Math.max(0, a.runningChargesTotal - (a.discountAmount || 0) - paid);
+    return due > 0;
+  }) ?? null;
+  const totalIpdDue = admissions.reduce((sum, a) => {
+    const paid = a.totalDepositsPaid ?? a.initialDepositAmount;
+    return sum + Math.max(0, a.runningChargesTotal - (a.discountAmount || 0) - paid);
+  }, 0);
+  const bannerIpd = activeIpd ?? ipdWithDue;
 
   const consent = patient.consent;
   const consentLine = [
@@ -187,6 +207,44 @@ export function PatientDetailPage() {
             {patient.mergedAt ? ` ${t('on {date}', { date: formatDate(patient.mergedAt) })}` : ''}
             {patient.mergedBy ? ` ${t('by {name}', { name: patient.mergedBy })}` : ''}. {t('It is kept only as an MRN alias.')}
           </Alert>
+        </div>
+      )}
+
+      {bannerIpd && (
+        <div className="mb-4 rounded-xl border border-teal-500/30 bg-teal-500/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
+              <BedDouble className="h-5 w-5" aria-hidden />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-foreground">
+                  {activeIpd ? t('Currently Admitted in IPD') : t('Outstanding IPD Balance')}
+                </span>
+                <Badge tone={activeIpd ? 'info' : 'warning'}>{bannerIpd.admissionNumber}</Badge>
+                <span className="text-xs text-muted">
+                  {bannerIpd.wardName} · {t('Bed')} {bannerIpd.bedNumber} · {bannerIpd.attendingDoctorName}
+                </span>
+              </div>
+              {totalIpdDue > 0 && (
+                <p className="mt-0.5 text-xs text-rose-600 dark:text-rose-400 font-medium">
+                  {t('Inpatient (IPD) Balance Due')}: {formatMoney(totalIpdDue)}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => navigate(`/app/ipd/patient/${bannerIpd.id}`)}>
+              <BedDouble className="h-4 w-4" aria-hidden />
+              {t('Open IPD Workstation')}
+            </Button>
+            {totalIpdDue > 0 && (
+              <Button variant="primary" onClick={() => navigate(`/app/ipd/patient/${bannerIpd.id}?tab=FOLIO`)}>
+                <CreditCard className="h-4 w-4" aria-hidden />
+                {t('Pay IPD Bill')}
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
@@ -350,6 +408,7 @@ export function PatientDetailPage() {
         </div>
       )}
 
+      {tab === 'ipd' && <PatientIpdTab patientId={patient.id} />}
       {tab === 'orders' && <PatientOrdersTab patientId={patient.id} />}
       {tab === 'results' && <PatientResultsTab patientId={patient.id} />}
       {tab === 'reports' && <PatientReportsTab patientId={patient.id} />}

@@ -51,6 +51,8 @@ export const ipdApi = {
     list: (params?: { status?: string; wardId?: number; search?: string; page?: number; size?: number }) =>
       httpClient.get<PageResponse<IpdAdmission>>('/ipd/admissions', { params }).then((r) => r.data),
     get: (id: number) => httpClient.get<IpdAdmission>(`/ipd/admissions/${id}`).then((r) => r.data),
+    byPatient: (patientId: number) =>
+      httpClient.get<IpdAdmission[]>(`/ipd/admissions/by-patient/${patientId}`).then((r) => r.data),
     admit: (payload: AdmissionCreateRequest) =>
       httpClient.post<IpdAdmission>('/ipd/admissions', payload).then((r) => r.data),
     updateClinicalProfile: (id: number, payload: ClinicalProfileRequest) =>
