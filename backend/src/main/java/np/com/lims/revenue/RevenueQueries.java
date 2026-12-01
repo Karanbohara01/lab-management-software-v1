@@ -304,69 +304,6 @@ public class RevenueQueries {
         return new Page<>(rows.setFirstResult(page * size).setMaxResults(size).getResultList(), count.getSingleResult());
     }
 
-    // ----- cross-department hospital rollup -----------------------------------------------------
-
-    public Object[] ipdRollup(Long orgId, Instant from, Instant to) {
-        Object billed = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(total_amount), 0) FROM ipd_charge " +
-                        "WHERE organization_id = :orgId AND is_voided = FALSE " +
-                        "AND charge_date >= :from AND charge_date < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object[] dep = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM ipd_deposit " +
-                        "WHERE organization_id = :orgId " +
-                        "AND received_at >= :from AND received_at < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, running_charges_total - discount_amount - total_deposits_paid)), 0) " +
-                        "FROM ipd_admission WHERE organization_id = :orgId")
-                .setParameter("orgId", orgId)
-                .getSingleResult();
-        return new Object[]{dep[0], billed, dep[1], outstanding};
-    }
-
-    public Object[] pharmacyRollup(Long orgId, Instant from, Instant to) {
-        Object[] period = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(net_total), 0), COALESCE(SUM(LEAST(paid_amount, net_total)), 0) " +
-                        "FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD' " +
-                        "AND created_at >= :from AND created_at < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, net_total - paid_amount)), 0) " +
-                        "FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD'")
-                .setParameter("orgId", orgId)
-                .getSingleResult();
-        return new Object[]{period[0], period[1], period[2], outstanding};
-    }
-
-    public Object[] radiologyRollup(Long orgId, Instant from, Instant to) {
-        Object[] period = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(total_amount), 0), COALESCE(SUM(LEAST(paid_amount, total_amount)), 0) " +
-                        "FROM radiology_order WHERE organization_id = :orgId " +
-                        "AND status <> 'CANCELLED' AND payment_status <> 'BILLED_TO_IPD' " +
-                        "AND created_at >= :from AND created_at < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, total_amount - paid_amount)), 0) " +
-                        "FROM radiology_order WHERE organization_id = :orgId " +
-                        "AND status <> 'CANCELLED' AND payment_status <> 'BILLED_TO_IPD'")
-                .setParameter("orgId", orgId)
-                .getSingleResult();
-        return new Object[]{period[0], period[1], period[2], outstanding};
-    }
-
     /** @return rows of (paymentId, approvedRefundTotal) for the given payments */
     public List<Object[]> refundedPerPayment(Long orgId, Collection<Long> paymentIds) {
         if (paymentIds.isEmpty()) {
@@ -390,69 +327,6 @@ public class RevenueQueries {
         TypedQuery<Long> count = bind(em.createQuery("SELECT COUNT(r) FROM Refund r JOIN r.invoice i WHERE"
                 + REFUNDED_IN_RANGE, Long.class), s);
         return new Page<>(rows.setFirstResult(page * size).setMaxResults(size).getResultList(), count.getSingleResult());
-    }
-
-    // ----- cross-department hospital rollup -----------------------------------------------------
-
-    public Object[] ipdRollup(Long orgId, Instant from, Instant to) {
-        Object billed = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(total_amount), 0) FROM ipd_charge " +
-                        "WHERE organization_id = :orgId AND is_voided = FALSE " +
-                        "AND charge_date >= :from AND charge_date < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object[] dep = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM ipd_deposit " +
-                        "WHERE organization_id = :orgId " +
-                        "AND received_at >= :from AND received_at < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, running_charges_total - discount_amount - total_deposits_paid)), 0) " +
-                        "FROM ipd_admission WHERE organization_id = :orgId")
-                .setParameter("orgId", orgId)
-                .getSingleResult();
-        return new Object[]{dep[0], billed, dep[1], outstanding};
-    }
-
-    public Object[] pharmacyRollup(Long orgId, Instant from, Instant to) {
-        Object[] period = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(net_total), 0), COALESCE(SUM(LEAST(paid_amount, net_total)), 0) " +
-                        "FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD' " +
-                        "AND created_at >= :from AND created_at < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, net_total - paid_amount)), 0) " +
-                        "FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD'")
-                .setParameter("orgId", orgId)
-                .getSingleResult();
-        return new Object[]{period[0], period[1], period[2], outstanding};
-    }
-
-    public Object[] radiologyRollup(Long orgId, Instant from, Instant to) {
-        Object[] period = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(total_amount), 0), COALESCE(SUM(LEAST(paid_amount, total_amount)), 0) " +
-                        "FROM radiology_order WHERE organization_id = :orgId " +
-                        "AND status <> 'CANCELLED' AND payment_status <> 'BILLED_TO_IPD' " +
-                        "AND created_at >= :from AND created_at < :to")
-                .setParameter("orgId", orgId)
-                .setParameter("from", MYSQL_UTC.format(from))
-                .setParameter("to", MYSQL_UTC.format(to))
-                .getSingleResult();
-        Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, total_amount - paid_amount)), 0) " +
-                        "FROM radiology_order WHERE organization_id = :orgId " +
-                        "AND status <> 'CANCELLED' AND payment_status <> 'BILLED_TO_IPD'")
-                .setParameter("orgId", orgId)
-                .getSingleResult();
-        return new Object[]{period[0], period[1], period[2], outstanding};
     }
 
     public static final Map<String, String> OUTSTANDING_SORTS = Map.of(

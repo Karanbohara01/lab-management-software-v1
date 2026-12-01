@@ -188,7 +188,7 @@ public class RadiologyService {
         RadiologyOrder order = orderRepository.findById(id)
                 .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Radiology order not found: " + id));
         if ("BILLED_TO_IPD".equals(order.getPaymentStatus())) {
-            throw new ApiException(ErrorCode.BUSINESS_RULE_VIOLATION,
+            throw new ApiException(ErrorCode.INVALID_STATE_TRANSITION,
                     "This radiology order is already billed to the patient's IPD Folio. Collect payment via IPD Billing.");
         }
         BigDecimal currentPaid = order.getPaidAmount() != null ? order.getPaidAmount() : BigDecimal.ZERO;

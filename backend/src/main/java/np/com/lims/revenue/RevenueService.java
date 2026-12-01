@@ -66,14 +66,19 @@ import static np.com.lims.revenue.RevenueQueries.day;
 import static np.com.lims.revenue.RevenueQueries.money;
 
 /**
- * The revenue figures, assembled from {@link RevenueQueries}. The dashboard, the registers and the
- * printed report all come through here with the same {@link Range}, which is what guarantees the
+ * The revenue figures, assembled from {@link RevenueQueries}. The dashboard,
+ * the registers and the
+ * printed report all come through here with the same {@link Range}, which is
+ * what guarantees the
  * printout shows exactly what the screen showed.
  */
 @Service
 public class RevenueService {
 
-    /** Same ceiling as invoice export: beyond this a register is cut and flagged, never silently. */
+    /**
+     * Same ceiling as invoice export: beyond this a register is cut and flagged,
+     * never silently.
+     */
     static final int REGISTER_LIMIT = 10_000;
     private static final int TOP_REFERRERS = 25;
     private static final int TOP_PATIENTS = 20;
@@ -87,7 +92,8 @@ public class RevenueService {
         this.laboratoryProfileService = laboratoryProfileService;
     }
 
-    // ----- summary -------------------------------------------------------------------------------
+    // ----- summary
+    // -------------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
     public Summary summary(Range range, Long branchId) {
@@ -155,7 +161,8 @@ public class RevenueService {
                 count(inv[0]), count(paid[0]));
     }
 
-    // ----- breakdown -----------------------------------------------------------------------------
+    // ----- breakdown
+    // -----------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
     public Breakdown breakdown(Range range, Long branchId) {
@@ -172,14 +179,17 @@ public class RevenueService {
 
         List<PatientCategoryRow> byPatientCategory = queries.byPatientCategory(scope).stream()
                 .map(r -> new PatientCategoryRow((PatientCategory) r[0], count(r[1]), money(r[2]), money(r[3]),
-                        money(r[4]), money(r[5]))).toList();
+                        money(r[4]), money(r[5])))
+                .toList();
 
         List<PayerRow> byPayer = queries.byPayer(scope).stream()
-                .map(r -> new PayerRow((PayerType) r[0], (String) r[1], count(r[2]), money(r[3]), money(r[4]), money(r[5])))
+                .map(r -> new PayerRow((PayerType) r[0], (String) r[1], count(r[2]), money(r[3]), money(r[4]),
+                        money(r[5])))
                 .toList();
 
         List<ReferrerRow> byReferrer = new ArrayList<>(queries.byReferrer(scope, TOP_REFERRERS).stream()
-                .map(r -> new ReferrerRow((Long) r[0], (String) r[1], count(r[2]), money(r[3]), money(r[4]), money(r[5])))
+                .map(r -> new ReferrerRow((Long) r[0], (String) r[1], count(r[2]), money(r[3]), money(r[4]),
+                        money(r[5])))
                 .toList());
         Object[] direct = queries.unreferred(scope);
         if (count(direct[0]) > 0) {
@@ -204,7 +214,10 @@ public class RevenueService {
                 topPatients);
     }
 
-    /** Sums test rows into labelled groups; the groups therefore always reconcile exactly to the test table. */
+    /**
+     * Sums test rows into labelled groups; the groups therefore always reconcile
+     * exactly to the test table.
+     */
     private static List<GroupRow> rollUp(List<TestRow> rows, Function<TestRow, String> label) {
         Map<String, BigDecimal[]> sums = new LinkedHashMap<>();
         Map<String, long[]> counts = new LinkedHashMap<>();
@@ -228,7 +241,8 @@ public class RevenueService {
         return out;
     }
 
-    // ----- trend ---------------------------------------------------------------------------------
+    // ----- trend
+    // ---------------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
     public Trend trend(Range range, Long branchId, Granularity granularity) {
@@ -238,11 +252,13 @@ public class RevenueService {
             byDay.put(day(r[0]), new BigDecimal[] { money(r[1]), money(r[2]), money(r[3]) });
         }
 
-        // Every bucket in the window is present, zero or not, so a chart never silently skips a quiet day.
+        // Every bucket in the window is present, zero or not, so a chart never silently
+        // skips a quiet day.
         Map<LocalDate, BigDecimal[]> buckets = new LinkedHashMap<>();
         for (LocalDate d = range.from(); !d.isAfter(range.to()); d = d.plusDays(1)) {
             LocalDate key = bucketOf(d, granularity);
-            BigDecimal[] acc = buckets.computeIfAbsent(key, k -> new BigDecimal[] { BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO });
+            BigDecimal[] acc = buckets.computeIfAbsent(key,
+                    k -> new BigDecimal[] { BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO });
             BigDecimal[] v = byDay.get(d);
             if (v != null) {
                 acc[0] = acc[0].add(v[0]);
@@ -270,14 +286,16 @@ public class RevenueService {
         return days <= 92 ? Granularity.DAY : days <= 400 ? Granularity.WEEK : Granularity.MONTH;
     }
 
-    // ----- registers -----------------------------------------------------------------------------
+    // ----- registers
+    // -----------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
     public PageResponse<PaymentRow> payments(Range range, Long branchId, PaymentMethod method, String receivedBy,
-                                             int page, int size, String sort, boolean descending) {
+            int page, int size, String sort, boolean descending) {
         Scope scope = scope(range, branchId);
         String orderBy = orderBy(RevenueQueries.PAYMENT_SORTS, sort, "receivedAt", descending);
-        RevenueQueries.Page<Object[]> p = queries.payments(scope, method, blankToNull(receivedBy), orderBy, page, clamp(size));
+        RevenueQueries.Page<Object[]> p = queries.payments(scope, method, blankToNull(receivedBy), orderBy, page,
+                clamp(size));
         return pageOf(paymentRows(scope.orgId(), p.rows()), page, clamp(size), p.total());
     }
 
@@ -298,7 +316,8 @@ public class RevenueService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<RefundRow> refunds(Range range, Long branchId, int page, int size, String sort, boolean descending) {
+    public PageResponse<RefundRow> refunds(Range range, Long branchId, int page, int size, String sort,
+            boolean descending) {
         Scope scope = scope(range, branchId);
         String orderBy = orderBy(RevenueQueries.REFUND_SORTS, sort, "decidedAt", descending);
         RevenueQueries.Page<Object[]> p = queries.refunds(scope, orderBy, page, clamp(size));
@@ -316,7 +335,7 @@ public class RevenueService {
 
     @Transactional(readOnly = true)
     public PageResponse<OutstandingRow> outstanding(Range range, Long branchId, OutstandingScope outstandingScope,
-                                                    int page, int size, String sort, boolean descending) {
+            int page, int size, String sort, boolean descending) {
         Scope scope = scope(range, branchId);
         String orderBy = orderBy(RevenueQueries.OUTSTANDING_SORTS, sort, "balance", descending);
         RevenueQueries.Page<Object[]> p = queries.outstanding(scope, outstandingScope == OutstandingScope.PERIOD,
@@ -337,16 +356,23 @@ public class RevenueService {
         }).toList();
     }
 
-    // ----- the printable report ------------------------------------------------------------------
+    // ----- the printable report
+    // ------------------------------------------------------------------
 
     /**
-     * Everything the printed report needs in one response, produced by the same methods the
+     * Everything the printed report needs in one response, produced by the same
+     * methods the
      * dashboard calls.
      *
-     * <p>The audit entry for having read it is written by the controller, not here: this is the
-     * one request that hands out every transaction and every open balance of the period at once,
-     * so it is worth recording — but {@code AuditService} runs in its own transaction, and
-     * starting one from inside this read-only transaction would have it contend with the very rows
+     * <p>
+     * The audit entry for having read it is written by the controller, not here:
+     * this is the
+     * one request that hands out every transaction and every open balance of the
+     * period at once,
+     * so it is worth recording — but {@code AuditService} runs in its own
+     * transaction, and
+     * starting one from inside this read-only transaction would have it contend
+     * with the very rows
      * being read.
      */
     @Transactional(readOnly = true)
@@ -357,9 +383,8 @@ public class RevenueService {
                 "PATHOLOGY",
                 lab.billing().invoiceCount(),
                 lab.billing().totalBilled(),
-                lab.collections().netCollected(),
-                lab.outstanding().allTimeAmount()
-        );
+                lab.netCollected(),
+                lab.outstanding().amount());
 
         Object[] ipdRow = queries.ipdRollup(scope.orgId(), scope.from(), scope.to());
         DepartmentRevenue ipd = new DepartmentRevenue(
@@ -374,13 +399,14 @@ public class RevenueService {
                 "RADIOLOGY", count(radRow[0]), money(radRow[1]), money(radRow[2]), money(radRow[3]));
 
         BigDecimal totalBilled = pathology.billed().add(ipd.billed()).add(pharmacy.billed()).add(radiology.billed());
-        BigDecimal totalCollected = pathology.collected().add(ipd.collected()).add(pharmacy.collected()).add(radiology.collected());
-        BigDecimal totalOutstanding = pathology.outstanding().add(ipd.outstanding()).add(pharmacy.outstanding()).add(radiology.outstanding());
+        BigDecimal totalCollected = pathology.collected().add(ipd.collected()).add(pharmacy.collected())
+                .add(radiology.collected());
+        BigDecimal totalOutstanding = pathology.outstanding().add(ipd.outstanding()).add(pharmacy.outstanding())
+                .add(radiology.outstanding());
 
         return new HospitalRevenueSummary(
                 Period.from(range), pathology, ipd, pharmacy, radiology,
-                totalBilled, totalCollected, totalOutstanding
-        );
+                totalBilled, totalCollected, totalOutstanding);
     }
 
     @Transactional(readOnly = true)
@@ -407,18 +433,27 @@ public class RevenueService {
         return new Register<>(rows, total, total > rows.size());
     }
 
-    // ----- helpers -------------------------------------------------------------------------------
+    // ----- helpers
+    // -------------------------------------------------------------------------------
 
     /**
-     * A branch-restricted user sees their branch whatever the request says, the same override the
-     * invoice list applies; the tenant always comes from the authenticated request, so an
+     * A branch-restricted user sees their branch whatever the request says, the
+     * same override the
+     * invoice list applies; the tenant always comes from the authenticated request,
+     * so an
      * unscoped call fails rather than reading across clinics.
      *
-     * <p>A referring-doctor login is refused outright. Every other list narrows itself to that
-     * doctor's own referrals, but these are whole-laboratory figures: narrowing them would hand
-     * back a number labelled "total collected" that is nothing of the sort, and not narrowing them
-     * would disclose the laboratory's finances to an outside physician. No doctor role holds
-     * REPORTING_READ today — this keeps that true if one is ever granted it by mistake.
+     * <p>
+     * A referring-doctor login is refused outright. Every other list narrows itself
+     * to that
+     * doctor's own referrals, but these are whole-laboratory figures: narrowing
+     * them would hand
+     * back a number labelled "total collected" that is nothing of the sort, and not
+     * narrowing them
+     * would disclose the laboratory's finances to an outside physician. No doctor
+     * role holds
+     * REPORTING_READ today — this keeps that true if one is ever granted it by
+     * mistake.
      */
     private static Scope scope(Range range, Long requestedBranchId) {
         if (CurrentUser.doctorId() != null) {
