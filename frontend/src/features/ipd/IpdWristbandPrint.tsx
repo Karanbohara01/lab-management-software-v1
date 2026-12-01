@@ -51,17 +51,26 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
   if (!data) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-surface text-foreground rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-border">
-        <div className="flex items-center justify-between pb-4 border-b border-border" data-print-hide>
-          <div>
-            <h3 className="text-base font-bold text-foreground">Patient Identification Wristband</h3>
-            <p className="text-xs text-muted-foreground">Thermal Bedhead & Scannable Code128 Wristband</p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-surface text-foreground rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border"
+          data-print-hide
+        >
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-foreground">Patient Identification Wristband</h3>
+            <p className="text-xs text-muted-foreground">Thermal Bedhead &amp; Scannable Code128 Wristband</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => window.print()}
-              className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
+              className="px-3.5 sm:px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
             >
               Print Wristband
             </button>
@@ -75,13 +84,14 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
         </div>
 
         {/* Screen preview container */}
-        <div className="py-6 flex justify-center bg-surface-muted rounded-xl my-4 overflow-x-auto">
-          {/* Thermal Band Body (always crisp white paper) */}
-          <div
-            id="ipd-wristband-print"
-            className="w-[390px] bg-white border-2 border-neutral-800 p-4 rounded-xl shadow-md text-neutral-900 flex flex-col justify-between"
-            style={{ minHeight: '170px' }}
-          >
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="py-6 px-3 flex justify-center bg-surface-muted rounded-xl overflow-x-auto">
+            {/* Thermal Band Body (always crisp white paper) */}
+            <div
+              id="ipd-wristband-print"
+              className="w-full max-w-[390px] bg-white border-2 border-neutral-800 p-4 rounded-xl shadow-md text-neutral-900 flex flex-col justify-between"
+              style={{ minHeight: '170px' }}
+            >
             {/* Header */}
             <div className="flex items-center justify-between border-b-2 border-neutral-800 pb-1.5 mb-2 gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -143,12 +153,13 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
               </div>
               <svg ref={barcodeRef} className="shrink-0 max-w-[155px]" />
             </div>
+            </div>
           </div>
-        </div>
 
-        <p className="text-center text-xs text-muted-foreground" data-print-hide>
-          Standard thermal adhesive label (3.5&quot; × 1.5&quot;) with scannable Code128 barcode.
-        </p>
+          <p className="text-center text-xs text-muted-foreground mt-4" data-print-hide>
+            Standard thermal adhesive label (3.5&quot; × 1.5&quot;) with scannable Code128 barcode.
+          </p>
+        </div>
       </div>
     </div>
   );

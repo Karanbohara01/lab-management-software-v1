@@ -208,14 +208,20 @@ export function IpdWardsPage() {
 
       {/* CREATE WARD MODAL */}
       {isWardModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Create New Hospital Ward')}
-            </h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
+          onClick={() => setIsWardModalOpen(false)}
+        >
+          <div
+            className="bg-surface rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-border">
+              <h3 className="text-base font-bold text-foreground">{t('Create New Hospital Ward')}</h3>
+            </div>
 
-            <form onSubmit={handleCreateWard} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleCreateWard} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Ward Code')} *</label>
                   <input
@@ -240,7 +246,7 @@ export function IpdWardsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Ward Category')}</label>
                   <select
@@ -271,7 +277,7 @@ export function IpdWardsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Floor / Level')}</label>
                   <input
@@ -315,13 +321,19 @@ export function IpdWardsPage() {
 
       {/* CREATE BED MODAL */}
       {isBedModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Add Bed to Ward')}
-            </h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
+          onClick={() => setIsBedModalOpen(false)}
+        >
+          <div
+            className="bg-surface rounded-2xl max-w-md w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-border">
+              <h3 className="text-base font-bold text-foreground">{t('Add Bed to Ward')}</h3>
+            </div>
 
-            <form onSubmit={handleCreateBed} className="space-y-4 text-xs">
+            <form onSubmit={handleCreateBed} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
               <div>
                 <label className="block font-bold text-foreground/90 mb-1">{t('Bed Number / Identifier')} *</label>
                 <input
@@ -334,7 +346,7 @@ export function IpdWardsPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Bed Type')}</label>
                   <select

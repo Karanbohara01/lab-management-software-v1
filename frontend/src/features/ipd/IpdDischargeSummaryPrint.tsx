@@ -19,6 +19,15 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
       .catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    if (!admission || !summary) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [admission, summary, onClose]);
+
   if (!admission || !summary) return null;
 
   const hospitalName = profile?.name || 'HOSPITAL & CLINICAL CENTER';
@@ -32,18 +41,31 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
     .join(' • ');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-surface text-foreground rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-border my-8">
-        {/* Modal Action Bar */}
-        <div className="flex items-center justify-between pb-4 border-b border-border" data-print-hide>
-          <div>
-            <h3 className="text-base font-bold text-foreground">Official Inpatient Discharge Card</h3>
-            <p className="text-xs text-muted-foreground">A4 Hospital Letterhead Clinical Summary & Prescription</p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-surface text-foreground rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Pinned Modal Action Bar */}
+        <div
+          className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-border bg-surface"
+          data-print-hide
+        >
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-foreground truncate">
+              Official Inpatient Discharge Card
+            </h3>
+            <p className="text-xs text-muted-foreground hidden sm:block">
+              A4 Hospital Letterhead Clinical Summary &amp; Prescription
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => window.print()}
-              className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
+              className="px-3.5 sm:px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
             >
               Print Discharge Card
             </button>
@@ -56,53 +78,56 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
           </div>
         </div>
 
-        {/* Printable Letterhead Section (always crisp A4 white paper) */}
-        <div
-          id="ipd-discharge-summary-print"
-          className="bg-white p-8 mt-4 rounded-xl border border-neutral-200 text-neutral-900 text-xs leading-relaxed"
-          style={{ minHeight: '1050px' }}
-        >
-          {/* Dynamic Hospital Header */}
-          <div className="border-b-2 border-teal-700 pb-4 mb-4 flex items-start justify-between gap-4">
-            <div className="flex items-center gap-3">
-              {profile?.logoDataUri ? (
-                <img
-                  src={profile.logoDataUri}
-                  alt={hospitalName}
-                  className="w-12 h-12 rounded-xl object-contain border border-neutral-200 bg-white p-1"
-                />
-              ) : (
-                <div className="w-12 h-12 rounded-xl bg-teal-600 text-white flex items-center justify-center text-2xl font-bold">
-                  <FaHospital />
-                </div>
-              )}
-              <div>
-                <h1 className="text-xl font-black uppercase tracking-wide text-teal-900">{hospitalName}</h1>
-                <p className="text-[11px] font-semibold text-neutral-600">
-                  Department of Inpatient Services &amp; Critical Care Medicine
-                </p>
-                {(addressParts || contactParts) && (
-                  <p className="text-[10px] text-neutral-500">
-                    {[addressParts, contactParts].filter(Boolean).join(' • ')}
-                  </p>
+        {/* Scrollable Preview Body */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-surface-muted/40">
+          {/* Printable Letterhead Section (always crisp A4 white paper) */}
+          <div
+            id="ipd-discharge-summary-print"
+            className="bg-white p-4 sm:p-8 rounded-xl border border-neutral-200 text-neutral-900 text-xs leading-relaxed shadow-xs"
+          >
+            {/* Dynamic Hospital Header */}
+            <div className="border-b-2 border-teal-700 pb-4 mb-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                {profile?.logoDataUri ? (
+                  <img
+                    src={profile.logoDataUri}
+                    alt={hospitalName}
+                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-contain border border-neutral-200 bg-white p-1 shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-teal-600 text-white flex items-center justify-center text-2xl font-bold shrink-0">
+                    <FaHospital />
+                  </div>
                 )}
+                <div className="min-w-0">
+                  <h1 className="text-base sm:text-xl font-black uppercase tracking-wide text-teal-900 break-words">
+                    {hospitalName}
+                  </h1>
+                  <p className="text-[11px] font-semibold text-neutral-600">
+                    Department of Inpatient Services &amp; Critical Care Medicine
+                  </p>
+                  {(addressParts || contactParts) && (
+                    <p className="text-[10px] text-neutral-500 break-words">
+                      {[addressParts, contactParts].filter(Boolean).join(' • ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="sm:text-right shrink-0">
+                <span className="inline-block px-3 py-1 bg-teal-50 border border-teal-600 text-teal-900 font-extrabold text-xs uppercase tracking-wider rounded">
+                  DISCHARGE SUMMARY
+                </span>
+                <p className="text-[10px] text-neutral-500 mt-1 font-mono">
+                  Ref: {summary.dischargeNumber}
+                </p>
+                <p className="text-[10px] text-neutral-500 font-mono">
+                  Printed: {new Date().toLocaleString()}
+                </p>
               </div>
             </div>
-            <div className="text-right shrink-0">
-              <span className="inline-block px-3 py-1 bg-teal-50 border border-teal-600 text-teal-900 font-extrabold text-xs uppercase tracking-wider rounded">
-                DISCHARGE SUMMARY
-              </span>
-              <p className="text-[10px] text-neutral-500 mt-1 font-mono">
-                Ref: {summary.dischargeNumber}
-              </p>
-              <p className="text-[10px] text-neutral-500 font-mono">
-                Printed: {new Date().toLocaleString()}
-              </p>
-            </div>
-          </div>
 
-          {/* Patient Meta Matrix Box */}
-          <div className="bg-neutral-50 border border-neutral-300 rounded-lg p-3.5 mb-5 grid grid-cols-2 md:grid-cols-4 gap-y-2.5 gap-x-4 text-[11px]">
+            {/* Patient Meta Matrix Box */}
+            <div className="bg-neutral-50 border border-neutral-300 rounded-lg p-3 sm:p-3.5 mb-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-y-2.5 gap-x-4 text-[11px]">
             <div>
               <span className="text-neutral-500 block text-[9px] uppercase font-bold">Patient Full Name</span>
               <span className="font-extrabold text-neutral-950 uppercase">{admission.patientName}</span>
@@ -228,7 +253,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
               </div>
             </div>
 
-            <div className="border border-teal-200 bg-teal-50/30 rounded-lg p-3 flex items-start justify-between">
+            <div className="border border-teal-200 bg-teal-50/30 rounded-lg p-3 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
               <div>
                 <h4 className="text-[11px] font-bold uppercase tracking-wider text-teal-900 flex items-center gap-1.5 mb-1">
                   <FaCalendarCheck /> Follow-up Instructions
@@ -237,7 +262,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
                   {summary.followUpInstructions || 'Review in OPD with laboratory reports.'}
                 </p>
               </div>
-              <div className="text-right">
+              <div className="sm:text-right shrink-0">
                 <span className="text-[9px] uppercase font-bold text-neutral-500 block">Discharge No.</span>
                 <span className="text-xs font-black text-teal-900 font-mono">{summary.dischargeNumber}</span>
               </div>
@@ -245,7 +270,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
           </div>
 
           {/* Footer & Signatures */}
-          <div className="pt-8 border-t border-neutral-300 mt-8 grid grid-cols-3 gap-4 text-center text-[10px]">
+          <div className="pt-8 border-t border-neutral-300 mt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-4 text-center text-[10px]">
             <div>
               <div className="h-10 border-b border-neutral-400 mb-1" />
               <p className="font-bold text-neutral-900">Verified By Physician</p>
@@ -261,6 +286,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
               <p className="font-bold text-neutral-900">Medical Administration</p>
               <p className="text-neutral-500">{hospitalName}</p>
             </div>
+          </div>
           </div>
         </div>
       </div>

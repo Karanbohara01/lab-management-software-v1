@@ -111,8 +111,8 @@ export function IpdAdmissionsPage() {
       <main className="flex-1 p-4 lg:p-6 space-y-6">
         {/* Filters Toolbar */}
         <div className="bg-surface p-4 rounded-xl border border-border shadow-xs flex flex-wrap items-center justify-between gap-4">
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-3 flex-wrap flex-1">
-            <div className="relative min-w-[260px] flex-1 max-w-md">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-3 flex-wrap flex-1 w-full">
+            <div className="relative w-full sm:w-auto sm:min-w-[240px] flex-1 sm:max-w-md">
               <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-xs" />
               <input
                 type="text"

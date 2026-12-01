@@ -381,8 +381,8 @@ export function IpdBedCensusPage() {
 
         {/* Filters & Search Toolbar */}
         <div className="bg-surface p-4 rounded-xl border border-border shadow-xs flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-wrap flex-1">
-            <div className="relative min-w-[240px] flex-1 max-w-sm">
+          <div className="flex items-center gap-3 flex-wrap flex-1 w-full">
+            <div className="relative w-full sm:w-auto sm:min-w-[240px] flex-1 sm:max-w-sm">
               <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-xs" />
               <input
                 type="text"
@@ -668,27 +668,33 @@ export function IpdBedCensusPage() {
 
       {/* ADMIT INPATIENT MODAL */}
       {isAdmitModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-surface rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-border my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-border">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-lg">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
+          onClick={() => setIsAdmitModalOpen(false)}
+        >
+          <div
+            className="bg-surface rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-lg shrink-0">
                   <FaHospitalUser />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-foreground">{t('Admit Inpatient')}</h3>
-                  <p className="text-xs text-muted-foreground">{t('Allocate bed, assign doctor and triage level')}</p>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-foreground truncate">{t('Admit Inpatient')}</h3>
+                  <p className="text-xs text-muted-foreground truncate">{t('Allocate bed, assign doctor and triage level')}</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsAdmitModalOpen(false)}
-                className="text-muted hover:text-muted-foreground text-sm cursor-pointer p-1"
+                className="text-muted hover:text-muted-foreground text-sm cursor-pointer p-1 shrink-0"
               >
                 <FaXmark />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitAdmit} className="space-y-4 pt-4 text-xs">
+            <form onSubmit={handleSubmitAdmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1.5">{t('Select Registered Patient')}</label>
@@ -903,9 +909,15 @@ export function IpdBedCensusPage() {
 
       {/* TRANSFER BED MODAL */}
       {isTransferModalOpen && selectedBedForTransfer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
-            <div className="flex items-center justify-between pb-3 border-b border-border">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
+          onClick={() => setIsTransferModalOpen(false)}
+        >
+          <div
+            className="bg-surface rounded-2xl max-w-md w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border">
               <h3 className="text-base font-bold text-foreground">{t('Bed / Ward Transfer')}</h3>
               <button
                 onClick={() => setIsTransferModalOpen(false)}
@@ -915,7 +927,7 @@ export function IpdBedCensusPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitTransfer} className="space-y-4 pt-4 text-xs">
+            <form onSubmit={handleSubmitTransfer} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
               <div className="p-3 bg-surface-muted rounded-lg border border-border space-y-1">
                 <p className="text-muted-foreground">
                   {t('Patient')}:{' '}

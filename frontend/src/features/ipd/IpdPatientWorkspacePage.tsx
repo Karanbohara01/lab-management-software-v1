@@ -70,6 +70,51 @@ import type {
 type WorkspaceTab = 'VITALS' | 'SOAP_ROUNDS' | 'MAR' | 'FOLIO' | 'HANDOVER' | 'TRANSFERS' | 'DISCHARGE';
 const VALID_TABS: WorkspaceTab[] = ['VITALS', 'SOAP_ROUNDS', 'MAR', 'FOLIO', 'HANDOVER', 'TRANSFERS', 'DISCHARGE'];
 
+function WorkspaceModal({
+  title,
+  maxWidth = 'max-w-lg',
+  onClose,
+  children,
+}: {
+  title: string;
+  maxWidth?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className={`bg-surface rounded-2xl ${maxWidth} w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border bg-surface">
+          <h3 className="text-sm sm:text-base font-bold text-foreground truncate">{title}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-muted hover:text-foreground text-xs font-semibold px-2 py-1 rounded-md hover:bg-surface-muted cursor-pointer shrink-0"
+            aria-label="Close modal"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export function IpdPatientWorkspacePage() {
   const { admissionId } = useParams<{ admissionId: string }>();
   const navigate = useNavigate();
@@ -586,16 +631,16 @@ export function IpdPatientWorkspacePage() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       {/* Top Breadcrumb & Action Header */}
-      <div className="bg-surface border-b border-border px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
-        <div className="flex items-center gap-3">
+      <div className="bg-surface border-b border-border px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3 lg:sticky lg:top-0 z-20">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => navigate('/app/ipd')}
-            className="p-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            className="p-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
             title={t('Back to Bed Census')}
           >
             <FaArrowLeft className="text-sm" />
           </button>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-base font-extrabold text-foreground uppercase">{admission.patientName}</h1>
               <span className="px-2 py-0.5 rounded text-[10px] font-black bg-teal-500/15 text-teal-700 dark:text-teal-300 font-mono">
@@ -1154,7 +1199,7 @@ export function IpdPatientWorkspacePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               <div className="bg-surface p-3.5 rounded-xl border border-border shadow-xs">
                 <span className="text-[10px] uppercase font-bold text-muted-foreground block">Gross Charges</span>
                 <span className="text-lg font-black text-foreground font-mono mt-1 block">
@@ -1404,7 +1449,7 @@ export function IpdPatientWorkspacePage() {
         {/* TAB 6: TRANSFER TIMELINE */}
         {activeTab === 'TRANSFERS' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-foreground">{t('Bed & Ward Transfer Audit Trail')}</h3>
                 <p className="text-xs text-muted-foreground">
@@ -1724,106 +1769,105 @@ export function IpdPatientWorkspacePage() {
 
       {/* CLINICAL SAFETY & DIET PROFILE MODAL */}
       {isProfileModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Clinical Safety, Diet & Insurance Profile')}
-            </h3>
-            <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
+        <WorkspaceModal
+          title={t('Clinical Safety, Diet & Insurance Profile')}
+          maxWidth="max-w-lg"
+          onClose={() => setIsProfileModalOpen(false)}
+        >
+          <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-rose-600 mb-1.5">{t('Known Drug / Food Allergies')}</label>
+              <input
+                type="text"
+                placeholder="e.g. Penicillin (Anaphylaxis), Sulfa, Peanuts (leave blank for NKDA)"
+                value={profileForm.allergies || ''}
+                onChange={(e) => setProfileForm({ ...profileForm, allergies: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-rose-600 mb-1.5">{t('Known Drug / Food Allergies')}</label>
+                <label className="block font-bold text-foreground/90 mb-1.5">{t('Code Status')}</label>
+                <select
+                  value={profileForm.codeStatus || 'FULL_CODE'}
+                  onChange={(e) => setProfileForm({ ...profileForm, codeStatus: e.target.value as CodeStatus })}
+                  className={IPD_SELECT_CLASS}
+                >
+                  <option value="FULL_CODE">Full Code</option>
+                  <option value="DNR">DNR (Do Not Resuscitate)</option>
+                  <option value="DNI">DNI (Do Not Intubate)</option>
+                  <option value="COMFORT_CARE">Comfort Care Only</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1.5">{t('Diet Order')}</label>
                 <input
                   type="text"
-                  placeholder="e.g. Penicillin (Anaphylaxis), Sulfa, Peanuts (leave blank for NKDA)"
-                  value={profileForm.allergies || ''}
-                  onChange={(e) => setProfileForm({ ...profileForm, allergies: e.target.value })}
+                  placeholder="e.g. NPO / Soft Diet / Diabetic Low-Salt"
+                  value={profileForm.dietOrder || ''}
+                  onChange={(e) => setProfileForm({ ...profileForm, dietOrder: e.target.value })}
                   className={IPD_INPUT_CLASS}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Code Status')}</label>
-                  <select
-                    value={profileForm.codeStatus || 'FULL_CODE'}
-                    onChange={(e) => setProfileForm({ ...profileForm, codeStatus: e.target.value as CodeStatus })}
-                    className={IPD_SELECT_CLASS}
-                  >
-                    <option value="FULL_CODE">Full Code</option>
-                    <option value="DNR">DNR (Do Not Resuscitate)</option>
-                    <option value="DNI">DNI (Do Not Intubate)</option>
-                    <option value="COMFORT_CARE">Comfort Care Only</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Diet Order')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. NPO / Soft Diet / Diabetic Low-Salt"
-                    value={profileForm.dietOrder || ''}
-                    onChange={(e) => setProfileForm({ ...profileForm, dietOrder: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1.5">{t('Insurance / SSF')}</label>
+                <input
+                  type="text"
+                  placeholder="e.g. SSF / Shikhar"
+                  value={profileForm.insuranceProvider || ''}
+                  onChange={(e) => setProfileForm({ ...profileForm, insuranceProvider: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Insurance / SSF')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. SSF / Shikhar"
-                    value={profileForm.insuranceProvider || ''}
-                    onChange={(e) => setProfileForm({ ...profileForm, insuranceProvider: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Policy Number')}</label>
-                  <input
-                    type="text"
-                    value={profileForm.insurancePolicyNo || ''}
-                    onChange={(e) => setProfileForm({ ...profileForm, insurancePolicyNo: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Credit Limit (NPR)')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={profileForm.creditLimit ?? 0}
-                    onChange={(e) => setProfileForm({ ...profileForm, creditLimit: Number(e.target.value) })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1.5">{t('Policy Number')}</label>
+                <input
+                  type="text"
+                  value={profileForm.insurancePolicyNo || ''}
+                  onChange={(e) => setProfileForm({ ...profileForm, insurancePolicyNo: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
               </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsProfileModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
-                >
-                  {t('Save Profile')}
-                </button>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1.5">{t('Credit Limit (NPR)')}</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={profileForm.creditLimit ?? 0}
+                  onChange={(e) => setProfileForm({ ...profileForm, creditLimit: Number(e.target.value) })}
+                  className={IPD_INPUT_CLASS}
+                />
               </div>
-            </form>
-          </div>
-        </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(false)}
+                className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
+              >
+                {t('Save Profile')}
+              </button>
+            </div>
+          </form>
+        </WorkspaceModal>
       )}
 
       {/* RECORD VITALS MODAL */}
       {isVitalsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-surface rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-border my-8">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Record Vitals & Fluid Intake/Output')}
-            </h3>
-            <form onSubmit={handleRecordVitals} className="space-y-4 text-xs">
+        <WorkspaceModal
+          title={t('Record Vitals & Fluid Intake/Output')}
+          maxWidth="max-w-xl"
+          onClose={() => setIsVitalsModalOpen(false)}
+        >
+          <form onSubmit={handleRecordVitals} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Temperature (°C)')}</label>
@@ -1937,19 +1981,18 @@ export function IpdPatientWorkspacePage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </WorkspaceModal>
       )}
 
       {/* ADD SOAP NOTE MODAL */}
       {isSoapModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-surface rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-border my-8">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Doctor Rounds & SOAP Progress Note')}
-            </h3>
-            <form onSubmit={handleAddSoap} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-4">
+        <WorkspaceModal
+          title={t('Doctor Rounds & SOAP Progress Note')}
+          maxWidth="max-w-2xl"
+          onClose={() => setIsSoapModalOpen(false)}
+        >
+          <form onSubmit={handleAddSoap} className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Note Category')}</label>
                   <select
@@ -2028,30 +2071,29 @@ export function IpdPatientWorkspacePage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </WorkspaceModal>
       )}
 
       {/* SCHEDULE MAR MODAL */}
       {isMarModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Schedule Inpatient Medication (eMAR)')}
-            </h3>
-            <form onSubmit={handleScheduleMar} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1">{t('Medication Name')} *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Inj. Ceftriaxone"
-                  value={marForm.medicationName}
-                  onChange={(e) => setMarForm({ ...marForm, medicationName: e.target.value })}
-                  className={IPD_INPUT_CLASS}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+        <WorkspaceModal
+          title={t('Schedule Inpatient Medication (eMAR)')}
+          maxWidth="max-w-md"
+          onClose={() => setIsMarModalOpen(false)}
+        >
+          <form onSubmit={handleScheduleMar} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1">{t('Medication Name')} *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Inj. Ceftriaxone"
+                value={marForm.medicationName}
+                onChange={(e) => setMarForm({ ...marForm, medicationName: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Dose')} *</label>
                   <input
@@ -2111,47 +2153,46 @@ export function IpdPatientWorkspacePage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </WorkspaceModal>
       )}
 
       {/* ADD CHARGE MODAL */}
       {isChargeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Add Item to Inpatient Folio')}
-            </h3>
-            <form onSubmit={handleAddCharge} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1">{t('Charge Type')}</label>
-                <select
-                  value={chargeForm.chargeType}
-                  onChange={(e) => setChargeForm({ ...chargeForm, chargeType: e.target.value as ChargeType })}
-                  className={IPD_SELECT_CLASS}
-                >
-                  <option value="BED_CHARGE">Bed Charge</option>
-                  <option value="NURSING_CARE">Nursing Care</option>
-                  <option value="DOCTOR_VISIT">Doctor Visit</option>
-                  <option value="OXYGEN_THERAPY">Oxygen Therapy</option>
-                  <option value="PROCEDURE_EQUIPMENT">Procedure / Equipment</option>
-                  <option value="MEDICATION">Medication</option>
-                  <option value="LAB_TEST">Lab Test</option>
-                  <option value="RADIOLOGY_SCAN">Radiology Scan</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1">{t('Description')} *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Daily Consultant Visit"
-                  value={chargeForm.description}
-                  onChange={(e) => setChargeForm({ ...chargeForm, description: e.target.value })}
-                  className={IPD_INPUT_CLASS}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+        <WorkspaceModal
+          title={t('Add Item to Inpatient Folio')}
+          maxWidth="max-w-md"
+          onClose={() => setIsChargeModalOpen(false)}
+        >
+          <form onSubmit={handleAddCharge} className="space-y-4 text-xs">
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1">{t('Charge Type')}</label>
+              <select
+                value={chargeForm.chargeType}
+                onChange={(e) => setChargeForm({ ...chargeForm, chargeType: e.target.value as ChargeType })}
+                className={IPD_SELECT_CLASS}
+              >
+                <option value="BED_CHARGE">Bed Charge</option>
+                <option value="NURSING_CARE">Nursing Care</option>
+                <option value="DOCTOR_VISIT">Doctor Visit</option>
+                <option value="OXYGEN_THERAPY">Oxygen Therapy</option>
+                <option value="PROCEDURE_EQUIPMENT">Procedure / Equipment</option>
+                <option value="MEDICATION">Medication</option>
+                <option value="LAB_TEST">Lab Test</option>
+                <option value="RADIOLOGY_SCAN">Radiology Scan</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1">{t('Description')} *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Daily Consultant Visit"
+                value={chargeForm.description}
+                onChange={(e) => setChargeForm({ ...chargeForm, description: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Quantity')}</label>
                   <input
@@ -2189,19 +2230,18 @@ export function IpdPatientWorkspacePage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </WorkspaceModal>
       )}
 
       {/* RECORD ADVANCE DEPOSIT MODAL */}
       {isDepositModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Record Interim Advance Deposit')}
-            </h3>
-            <form onSubmit={handleAddDeposit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+        <WorkspaceModal
+          title={t('Record Interim Advance Deposit')}
+          maxWidth="max-w-md"
+          onClose={() => setIsDepositModalOpen(false)}
+        >
+          <form onSubmit={handleAddDeposit} className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Amount (NPR)')} *</label>
                   <input
@@ -2266,18 +2306,17 @@ export function IpdPatientWorkspacePage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </WorkspaceModal>
       )}
 
       {/* SBAR SHIFT HANDOVER MODAL */}
       {isHandoverModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-surface rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-border my-8">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Log Nurse Shift Handover (SBAR)')}
-            </h3>
-            <form onSubmit={handleAddHandover} className="space-y-4 text-xs">
+        <WorkspaceModal
+          title={t('Log Nurse Shift Handover (SBAR)')}
+          maxWidth="max-w-2xl"
+          onClose={() => setIsHandoverModalOpen(false)}
+        >
+          <form onSubmit={handleAddHandover} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1">{t('Shift')}</label>
@@ -2381,205 +2420,202 @@ export function IpdPatientWorkspacePage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </WorkspaceModal>
       )}
 
       {/* PAY & SETTLE FINAL BILL MODAL */}
       {isSettleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Pay & Settle IPD Hospital Bill')}
-            </h3>
-            <form onSubmit={handleSettleBill} className="space-y-4 text-xs">
-              <div className="p-3.5 rounded-xl bg-surface-muted border border-border space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Gross Running Charges:</span>
-                  <strong className="font-mono text-foreground">
-                    NPR {admission.runningChargesTotal.toLocaleString()}
-                  </strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Already Paid / Deposits:</span>
-                  <strong className="font-mono text-emerald-600 dark:text-emerald-400">
-                    - NPR {totalDeposits.toLocaleString()}
-                  </strong>
-                </div>
-                <div className="flex justify-between border-t border-border pt-1.5 font-bold">
-                  <span>Remaining After Discount:</span>
-                  <span className="font-mono text-rose-600 dark:text-rose-400">
-                    NPR{' '}
-                    {Math.max(
-                      0,
-                      admission.runningChargesTotal - (settleForm.discountAmount || 0) - totalDeposits,
-                    ).toLocaleString()}
-                  </span>
-                </div>
+        <WorkspaceModal
+          title={t('Pay & Settle IPD Hospital Bill')}
+          maxWidth="max-w-lg"
+          onClose={() => setIsSettleModalOpen(false)}
+        >
+          <form onSubmit={handleSettleBill} className="space-y-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-surface-muted border border-border space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Gross Running Charges:</span>
+                <strong className="font-mono text-foreground shrink-0">
+                  NPR {admission.runningChargesTotal.toLocaleString()}
+                </strong>
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Discount (NPR)')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max={admission.runningChargesTotal}
-                    value={settleForm.discountAmount ?? 0}
-                    onChange={(e) => {
-                      const disc = Number(e.target.value);
-                      const rem = Math.max(0, admission.runningChargesTotal - disc - totalDeposits);
-                      setSettleForm({ ...settleForm, discountAmount: disc, paymentAmount: rem });
-                    }}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Discount Reason')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Senior Citizen / Staff / Package"
-                    value={settleForm.discountReason || ''}
-                    onChange={(e) => setSettleForm({ ...settleForm, discountReason: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-foreground">Already Paid / Deposits:</span>
+                <strong className="font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
+                  - NPR {totalDeposits.toLocaleString()}
+                </strong>
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Payment Collecting Now (NPR)')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={settleForm.paymentAmount ?? 0}
-                    onChange={(e) => setSettleForm({ ...settleForm, paymentAmount: Number(e.target.value) })}
-                    className={`${IPD_INPUT_CLASS} font-bold`}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Payment Method')}</label>
-                  <select
-                    value={settleForm.paymentMethod || 'CASH'}
-                    onChange={(e) => setSettleForm({ ...settleForm, paymentMethod: e.target.value as PaymentMethod })}
-                    className={IPD_SELECT_CLASS}
-                  >
-                    <option value="CASH">Cash</option>
-                    <option value="CARD">Card / POS</option>
-                    <option value="ESEWA">eSewa</option>
-                    <option value="KHALTI">Khalti</option>
-                    <option value="FONEPAY">Fonepay QR</option>
-                    <option value="BANK_TRANSFER">Bank Transfer</option>
-                    <option value="INSURANCE">Insurance / SSF Claim</option>
-                  </select>
-                </div>
+              <div className="flex justify-between gap-2 border-t border-border pt-1.5 font-bold">
+                <span>Remaining After Discount:</span>
+                <span className="font-mono text-rose-600 dark:text-rose-400 shrink-0">
+                  NPR{' '}
+                  {Math.max(
+                    0,
+                    admission.runningChargesTotal - (settleForm.discountAmount || 0) - totalDeposits,
+                  ).toLocaleString()}
+                </span>
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Reference / Transaction #')}</label>
-                  <input
-                    type="text"
-                    placeholder="Optional UTR / QR ref"
-                    value={settleForm.referenceNo || ''}
-                    onChange={(e) => setSettleForm({ ...settleForm, referenceNo: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Notes')}</label>
-                  <input
-                    type="text"
-                    value={settleForm.notes || ''}
-                    onChange={(e) => setSettleForm({ ...settleForm, notes: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Discount (NPR)')}</label>
+                <input
+                  type="number"
+                  min="0"
+                  max={admission.runningChargesTotal}
+                  value={settleForm.discountAmount ?? 0}
+                  onChange={(e) => {
+                    const disc = Number(e.target.value);
+                    const rem = Math.max(0, admission.runningChargesTotal - disc - totalDeposits);
+                    setSettleForm({ ...settleForm, discountAmount: disc, paymentAmount: rem });
+                  }}
+                  className={IPD_INPUT_CLASS}
+                />
               </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Discount Reason')}</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Senior Citizen / Staff / Package"
+                  value={settleForm.discountReason || ''}
+                  onChange={(e) => setSettleForm({ ...settleForm, discountReason: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
+              </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsSettleModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Payment Collecting Now (NPR)')}</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={settleForm.paymentAmount ?? 0}
+                  onChange={(e) => setSettleForm({ ...settleForm, paymentAmount: Number(e.target.value) })}
+                  className={`${IPD_INPUT_CLASS} font-bold`}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Payment Method')}</label>
+                <select
+                  value={settleForm.paymentMethod || 'CASH'}
+                  onChange={(e) => setSettleForm({ ...settleForm, paymentMethod: e.target.value as PaymentMethod })}
+                  className={IPD_SELECT_CLASS}
                 >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                >
-                  {t('Confirm Payment & Settle')}
-                </button>
+                  <option value="CASH">Cash</option>
+                  <option value="CARD">Card / POS</option>
+                  <option value="ESEWA">eSewa</option>
+                  <option value="KHALTI">Khalti</option>
+                  <option value="FONEPAY">Fonepay QR</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="INSURANCE">Insurance / SSF Claim</option>
+                </select>
               </div>
-            </form>
-          </div>
-        </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Reference / Transaction #')}</label>
+                <input
+                  type="text"
+                  placeholder="Optional UTR / QR ref"
+                  value={settleForm.referenceNo || ''}
+                  onChange={(e) => setSettleForm({ ...settleForm, referenceNo: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-foreground/90 mb-1">{t('Notes')}</label>
+                <input
+                  type="text"
+                  value={settleForm.notes || ''}
+                  onChange={(e) => setSettleForm({ ...settleForm, notes: e.target.value })}
+                  className={IPD_INPUT_CLASS}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setIsSettleModalOpen(false)}
+                className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+              >
+                {t('Confirm Payment & Settle')}
+              </button>
+            </div>
+          </form>
+        </WorkspaceModal>
       )}
 
       {/* TRANSFER BED MODAL (CENTRALIZED IN WORKSTATION) */}
       {isTransferModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-surface rounded-2xl max-w-md w-full p-6 shadow-2xl border border-border">
-            <h3 className="text-base font-bold text-foreground mb-4 pb-2 border-b border-border">
-              {t('Transfer Patient to Another Bed / Ward')}
-            </h3>
-            <form onSubmit={handleTransferBed} className="space-y-4 text-xs">
-              <div className="p-3 rounded-lg bg-surface-muted border border-border">
-                Current Allocation:{' '}
-                <strong className="text-foreground">
-                  {admission.wardName} — {admission.bedNumber}
-                </strong>
-              </div>
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1">{t('Destination Vacant Bed')} *</label>
-                <select
-                  required
-                  value={transferForm.toBedId || ''}
-                  onChange={(e) => {
-                    const id = Number(e.target.value);
-                    const b = vacantBeds.find((x) => x.id === id);
-                    setTransferForm({ ...transferForm, toBedId: id, toWardId: b ? b.wardId : 0 });
-                  }}
-                  className={IPD_SELECT_CLASS}
-                >
-                  <option value="">{t('-- Select Vacant Bed --')}</option>
-                  {vacantBeds.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.wardName} - {b.bedNumber} (NPR {b.dailyRate}/d)
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1">{t('Clinical Reason')} *</label>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder="e.g. Step-down from ICU to Deluxe Cabin after stabilization"
-                  value={transferForm.transferReason}
-                  onChange={(e) => setTransferForm({ ...transferForm, transferReason: e.target.value })}
-                  className={IPD_TEXTAREA_CLASS}
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsTransferModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
-                >
-                  {t('Execute Transfer')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <WorkspaceModal
+          title={t('Transfer Patient to Another Bed / Ward')}
+          maxWidth="max-w-md"
+          onClose={() => setIsTransferModalOpen(false)}
+        >
+          <form onSubmit={handleTransferBed} className="space-y-4 text-xs">
+            <div className="p-3 rounded-lg bg-surface-muted border border-border">
+              Current Allocation:{' '}
+              <strong className="text-foreground">
+                {admission.wardName} — {admission.bedNumber}
+              </strong>
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1">{t('Destination Vacant Bed')} *</label>
+              <select
+                required
+                value={transferForm.toBedId || ''}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  const b = vacantBeds.find((x) => x.id === id);
+                  setTransferForm({ ...transferForm, toBedId: id, toWardId: b ? b.wardId : 0 });
+                }}
+                className={IPD_SELECT_CLASS}
+              >
+                <option value="">{t('-- Select Vacant Bed --')}</option>
+                {vacantBeds.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.wardName} - {b.bedNumber} (NPR {b.dailyRate}/d)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1">{t('Clinical Reason')} *</label>
+              <textarea
+                rows={2}
+                required
+                placeholder="e.g. Step-down from ICU to Deluxe Cabin after stabilization"
+                value={transferForm.transferReason}
+                onChange={(e) => setTransferForm({ ...transferForm, transferReason: e.target.value })}
+                className={IPD_TEXTAREA_CLASS}
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setIsTransferModalOpen(false)}
+                className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
+              >
+                {t('Execute Transfer')}
+              </button>
+            </div>
+          </form>
+        </WorkspaceModal>
       )}
 
       {/* FINALIZE DISCHARGE CONFIRMATION DIALOG */}
