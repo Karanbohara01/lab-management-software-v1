@@ -1,4 +1,4 @@
-import { Building2, FlaskConical, BedDouble, Pill, Scan, Info, Printer } from 'lucide-react';
+import { Building2, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Info, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -92,7 +92,7 @@ export function RevenueDashboardPage() {
             <Card className="min-w-0">
               <CardHeader
                 title={t('Unified Hospital Revenue Rollup')}
-                description={t('Cross-department billed, collected, and outstanding totals across Pathology, IPD, Pharmacy, and Radiology.')}
+                description={t('Cross-department billed, collected, and outstanding totals across Pathology, OPD, IPD, Pharmacy, and Radiology.')}
                 action={
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
                     <Building2 className="h-3.5 w-3.5" aria-hidden />
@@ -101,7 +101,7 @@ export function RevenueDashboardPage() {
                 }
               />
               <CardBody>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
                   {[
                     {
                       key: 'pathology',
@@ -110,6 +110,17 @@ export function RevenueDashboardPage() {
                       tone: 'text-violet-600 dark:text-violet-400',
                       data: hospitalSummary.data.pathology,
                     },
+                    ...(hospitalSummary.data.opd
+                      ? [
+                          {
+                            key: 'opd',
+                            title: t('Outpatient (OPD)'),
+                            icon: Stethoscope,
+                            tone: 'text-rose-600 dark:text-rose-400',
+                            data: hospitalSummary.data.opd,
+                          },
+                        ]
+                      : []),
                     {
                       key: 'ipd',
                       title: t('IPD Admissions'),

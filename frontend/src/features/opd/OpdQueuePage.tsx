@@ -1,0 +1,491 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Printer, Search, Stethoscope, UserPlus, Wallet } from 'lucide-react';
+import { useQuery } from '@/hooks/useQuery';
+import { doctorsApi } from '@/features/doctors/api';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/toast';
+import { formatMoney } from '@/lib/money';
+import { ApiError } from '@/types/api';
+import { opdApi } from './api';
+import { OpdHeader } from './OpdHeader';
+import { OpdRegisterModal } from './OpdRegisterModal';
+import { OpdTokenSlipPrint } from './OpdTokenSlipPrint';
+import {
+  FlatCheckInIcon,
+  FlatDoctorDeskIcon,
+  FlatFeeCoinIcon,
+  FlatHeartPulseIcon,
+  FlatTokenTicketIcon,
+  FlatTriageVitalsIcon,
+} from './OpdFlatIcons';
+import {
+  OpdEmptyState,
+  OpdFilterPill,
+  OpdKpiCard,
+  OpdKpiGrid,
+  OpdPageMotion,
+  OpdPriorityBadge,
+  OpdStatusBadge,
+  OpdTableSkeleton,
+  isVitalAbnormal,
+} from './OpdUi';
+import type { OpdVisit } from './types';
+
+function localIsoToday(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function OpdQueuePage() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [visitDate, setVisitDate] = useState(localIsoToday());
+  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [doctorFilter, setDoctorFilter] = useState<string>('');
+  const [search, setSearch] = useState('');
+
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [prefill, setPrefill] = useState<{
+    patientId?: number | null;
+    doctorId?: number | null;
+    appointmentId?: number | null;
+  }>({});
+
+  const [slipVisit, setSlipVisit] = useState<OpdVisit | null>(null);
+  const [feeVisit, setFeeVisit] = useState<OpdVisit | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('CASH');
+  const [payBusy, setPayBusy] = useState(false);
+
+  // Open prefilled registration if linked from AppointmentDetailPage
+  useEffect(() => {
+    const apptId = searchParams.get('appointmentId');
+    const patId = searchParams.get('patientId');
+    const docId = searchParams.get('doctorId');
+    if (apptId || patId) {
+      setPrefill({
+        appointmentId: apptId ? Number(apptId) : null,
+        patientId: patId ? Number(patId) : null,
+        doctorId: docId ? Number(docId) : null,
+      });
+      setRegisterOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const { data: stats, loading: statsLoading, refetch: refetchStats } = useQuery(
+    () => opdApi.stats(visitDate),
+    [visitDate],
+  );
+
+  const { data: visitsPage, loading: visitsLoading, refetch: refetchVisits } = useQuery(
+    () =>
+      opdApi.visits.list({
+        visitDate: visitDate || undefined,
+        status: statusFilter || undefined,
+        doctorId: doctorFilter ? Number(doctorFilter) : undefined,
+        search: search.trim() || undefined,
+        size: 100,
+      }),
+    [visitDate, statusFilter, doctorFilter, search],
+  );
+
+  const { data: doctorsPage } = useQuery(() => doctorsApi.list({ activeOnly: true, size: 100 }), []);
+  const doctors = doctorsPage?.content ?? [];
+  const visits = visitsPage?.content ?? [];
+
+  const refreshAll = () => {
+    refetchStats();
+    refetchVisits();
+  };
+
+  const openCollectModal = (v: OpdVisit) => {
+    const due = Math.max(0, (v.netFee || 0) - (v.paidAmount || 0));
+    setPayAmount(String(due));
+    setPayMethod('CASH');
+    setFeeVisit(v);
+  };
+
+  const handleCollectFee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!feeVisit) return;
+    setPayBusy(true);
+    try {
+      await opdApi.visits.collectFee(feeVisit.id, {
+        amount: Number(payAmount) || 0,
+        paymentMethod: payMethod,
+      });
+      toast.success(`Collected OPD fee for ${feeVisit.tokenDisplay}`);
+      setFeeVisit(null);
+      refreshAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to collect fee');
+    } finally {
+      setPayBusy(false);
+    }
+  };
+
+  return (
+    <OpdPageMotion>
+      <OpdHeader
+        rightSlot={
+          <Button
+            size="sm"
+            onClick={() => {
+              setPrefill({});
+              setRegisterOpen(true);
+            }}
+            className="h-8 gap-1.5 text-xs font-semibold"
+          >
+            <UserPlus className="h-3.5 w-3.5" aria-hidden />
+            Register OPD Visit
+          </Button>
+        }
+      />
+
+      {/* KPI Strip */}
+      <OpdKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <OpdKpiCard
+          label="Total Tokens"
+          numericValue={stats?.totalVisitsToday ?? 0}
+          subtitle="Registered today"
+          icon={<FlatTokenTicketIcon className="h-5 w-5" />}
+          tone="primary"
+          loading={statsLoading && !stats}
+        />
+        <OpdKpiCard
+          label="Waiting"
+          numericValue={stats?.waitingCount ?? 0}
+          subtitle="Awaiting triage"
+          icon={<FlatHeartPulseIcon className="h-5 w-5" />}
+          tone="warning"
+          highlight={(stats?.waitingCount ?? 0) > 0}
+          loading={statsLoading && !stats}
+        />
+        <OpdKpiCard
+          label="Triage Done"
+          numericValue={stats?.vitalsDoneCount ?? 0}
+          subtitle="Ready for doctor"
+          icon={<FlatTriageVitalsIcon className="h-5 w-5" />}
+          tone="primary"
+          loading={statsLoading && !stats}
+        />
+        <OpdKpiCard
+          label="In Consultation"
+          numericValue={stats?.inConsultationCount ?? 0}
+          subtitle={stats?.emergencyCount ? `${stats.emergencyCount} Urgent/Emerg` : 'Active rooms'}
+          icon={<FlatDoctorDeskIcon className="h-5 w-5" />}
+          tone={stats?.emergencyCount ? 'danger' : 'success'}
+          highlight
+          loading={statsLoading && !stats}
+        />
+        <OpdKpiCard
+          label="Completed"
+          numericValue={(stats?.completedCount ?? 0) + (stats?.admittedCount ?? 0)}
+          subtitle={stats?.admittedCount ? `${stats.admittedCount} admitted IPD` : 'Signed off'}
+          icon={<FlatCheckInIcon className="h-5 w-5" />}
+          tone="success"
+          loading={statsLoading && !stats}
+        />
+        <OpdKpiCard
+          label="OPD Fees Paid"
+          value={formatMoney(stats?.collectedFeeToday ?? 0)}
+          numericValue={Number(stats?.collectedFeeToday ?? 0)}
+          formatValue={(n) => formatMoney(n)}
+          subtitle={
+            (stats?.pendingFeeToday ?? 0) > 0
+              ? `Due: ${formatMoney(stats?.pendingFeeToday ?? 0)}`
+              : 'All cleared'
+          }
+          icon={<FlatFeeCoinIcon className="h-5 w-5" />}
+          tone="success"
+          loading={statsLoading && !stats}
+        />
+      </OpdKpiGrid>
+
+      {/* Filter Toolbar */}
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <OpdFilterPill active={statusFilter === ''} onClick={() => setStatusFilter('')}>
+            All Visits
+          </OpdFilterPill>
+          <OpdFilterPill active={statusFilter === 'WAITING'} onClick={() => setStatusFilter('WAITING')} tone="warning">
+            Waiting
+          </OpdFilterPill>
+          <OpdFilterPill active={statusFilter === 'VITALS_DONE'} onClick={() => setStatusFilter('VITALS_DONE')}>
+            Triage Done
+          </OpdFilterPill>
+          <OpdFilterPill active={statusFilter === 'IN_CONSULTATION'} onClick={() => setStatusFilter('IN_CONSULTATION')}>
+            In Consult
+          </OpdFilterPill>
+          <OpdFilterPill active={statusFilter === 'COMPLETED'} onClick={() => setStatusFilter('COMPLETED')}>
+            Completed
+          </OpdFilterPill>
+          <OpdFilterPill active={statusFilter === 'ADMITTED_TO_IPD'} onClick={() => setStatusFilter('ADMITTED_TO_IPD')} tone="danger">
+            Admitted IPD
+          </OpdFilterPill>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            value={visitDate}
+            onChange={(e) => setVisitDate(e.target.value)}
+            className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <select
+            value={doctorFilter}
+            onChange={(e) => setDoctorFilter(e.target.value)}
+            className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="">All Doctors</option>
+            {doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.fullName}
+              </option>
+            ))}
+          </select>
+          <div className="w-56">
+            <Input
+              leadingIcon={<Search className="h-3.5 w-3.5" aria-hidden />}
+              placeholder="Search token, patient, MRN..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Live OPD Queue Table */}
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
+              <tr>
+                <th className="px-4 py-3">Token & Visit</th>
+                <th className="px-4 py-3">Patient</th>
+                <th className="px-4 py-3">Consultant & Room</th>
+                <th className="px-4 py-3">Priority & Vitals</th>
+                <th className="px-4 py-3">OPD Fee</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {visitsLoading && !visitsPage ? (
+                <OpdTableSkeleton columns={7} rows={6} />
+              ) : visits.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <OpdEmptyState
+                      icon={<FlatTokenTicketIcon className="h-7 w-7" />}
+                      title="No OPD visits found"
+                      description="Register a new outpatient visit to assign a queue token, record nursing triage vitals, and start doctor consultation."
+                      action={
+                        <Button size="sm" onClick={() => setRegisterOpen(true)}>
+                          <UserPlus className="h-4 w-4" aria-hidden />
+                          Register First OPD Visit
+                        </Button>
+                      }
+                    />
+                  </td>
+                </tr>
+              ) : (
+                visits.map((v) => {
+                  const vital = v.latestVital;
+                  const abnormal = isVitalAbnormal(vital);
+                  const due = Math.max(0, (v.netFee || 0) - (v.paidAmount || 0));
+                  return (
+                    <tr
+                      key={v.id}
+                      className="transition-colors hover:bg-surface-muted/40"
+                    >
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex min-w-[68px] items-center justify-center rounded-lg bg-primary px-2 py-1 font-mono text-xs font-extrabold text-primary-foreground tabular-nums">
+                            {v.tokenDisplay}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-mono text-[10px] text-muted">{v.visitNumber}</div>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="font-bold text-foreground">{v.patientName}</div>
+                        <div className="mt-0.5 text-[11px] text-muted">
+                          <span className="font-mono">{v.patientMrn || 'WALK-IN'}</span>
+                          {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''}
+                        </div>
+                        {v.chiefComplaint && (
+                          <div className="mt-0.5 line-clamp-1 max-w-[230px] text-[11px] text-muted-foreground">
+                            {v.chiefComplaint}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-foreground">{v.doctorName}</div>
+                        <div className="mt-0.5 text-[11px] text-muted">
+                          {v.departmentName || 'General Medicine'} ·{' '}
+                          <span className="font-semibold text-foreground">{v.roomNumber || 'OPD-101'}</span>
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <OpdPriorityBadge priority={v.triagePriority} />
+                          {vital ? (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                abnormal
+                                  ? 'border-danger/30 bg-danger/10 text-danger'
+                                  : 'border-border bg-surface-muted text-foreground'
+                              }`}
+                            >
+                              {vital.bpSystolic != null ? `BP ${vital.bpSystolic}/${vital.bpDiastolic ?? '--'}` : ''}
+                              {vital.spo2Percent != null ? ` · ${vital.spo2Percent}%` : ''}
+                              {vital.temperatureC != null ? ` · ${vital.temperatureC}°C` : ''}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] italic text-muted">No vitals yet</span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                        <div className="font-bold text-foreground">{formatMoney(v.netFee)}</div>
+                        {v.paymentStatus === 'PAID' ? (
+                          <span className="text-[10px] font-semibold text-success">
+                            Paid ({v.paymentMethod || 'CASH'})
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openCollectModal(v)}
+                            className="mt-0.5 inline-flex items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning hover:bg-warning/25"
+                          >
+                            <Wallet className="h-3 w-3" />
+                            Collect {formatMoney(due)}
+                          </button>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <OpdStatusBadge status={v.status} />
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
+                            className="h-7 px-2 text-[11px]"
+                          >
+                            Vitals
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => navigate(`/app/opd/consult/${v.id}`)}
+                            className="h-7 gap-1 px-2.5 text-[11px]"
+                          >
+                            <Stethoscope className="h-3 w-3" aria-hidden />
+                            Consult
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Print Token Slip"
+                            onClick={() => setSlipVisit(v)}
+                            className="h-7 w-7 p-0"
+                          >
+                            <Printer className="h-3.5 w-3.5" aria-hidden />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Registration Modal */}
+      <OpdRegisterModal
+        open={registerOpen}
+        onClose={() => setRegisterOpen(false)}
+        prefillPatientId={prefill.patientId}
+        prefillDoctorId={prefill.doctorId}
+        prefillAppointmentId={prefill.appointmentId}
+        onCreated={(created) => {
+          refreshAll();
+          setSlipVisit(created);
+        }}
+      />
+
+      {/* Collect Fee Modal */}
+      <Modal
+        open={Boolean(feeVisit)}
+        onClose={() => setFeeVisit(null)}
+        title={`Collect OPD Fee — ${feeVisit?.tokenDisplay ?? ''}`}
+        size="md"
+      >
+        {feeVisit && (
+          <form onSubmit={handleCollectFee} className="space-y-3">
+            <div className="rounded-lg bg-surface-muted p-3 text-xs space-y-1">
+              <p className="font-bold text-foreground">{feeVisit.patientName}</p>
+              <p className="text-muted">Net Fee: {formatMoney(feeVisit.netFee)} · Already Paid: {formatMoney(feeVisit.paidAmount)}</p>
+            </div>
+            <Input
+              label="Amount Receiving (NPR)"
+              type="number"
+              min="0"
+              step="0.01"
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+              required
+            />
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-foreground">Payment Method</label>
+              <select
+                value={payMethod}
+                onChange={(e) => setPayMethod(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
+              >
+                <option value="CASH">Cash</option>
+                <option value="DIGITAL_WALLET">FonePay / eSewa / Khalti</option>
+                <option value="CARD">Card</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setFeeVisit(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={payBusy}>
+                {payBusy ? 'Recording…' : 'Confirm Payment'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Token Slip Print Modal */}
+      <OpdTokenSlipPrint
+        visit={slipVisit}
+        open={Boolean(slipVisit)}
+        onClose={() => setSlipVisit(null)}
+      />
+    </OpdPageMotion>
+  );
+}

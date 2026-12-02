@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Ban, CalendarClock, CheckCircle2, UserX } from 'lucide-react';
+import { Ban, CalendarClock, CheckCircle2, Stethoscope, UserX } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -155,6 +155,21 @@ export function AppointmentDetailPage() {
                   onClick={() => navigate(`/app/orders/new?patientId=${appointment.patientId}&appointmentId=${appointment.id}`)}
                 >
                   {t('Convert to order')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full justify-center"
+                  disabled={busy}
+                  onClick={() =>
+                    navigate(
+                      `/app/opd?appointmentId=${appointment.id}&patientId=${appointment.patientId}${
+                        appointment.referringDoctorId ? `&doctorId=${appointment.referringDoctorId}` : ''
+                      }`,
+                    )
+                  }
+                >
+                  <Stethoscope className="h-4 w-4" aria-hidden />
+                  {t('Check in to OPD')}
                 </Button>
                 {appointment.status === 'SCHEDULED' && (
                   <Button variant="secondary" className="w-full justify-center" disabled={busy} onClick={() => setRescheduleOpen(true)}>

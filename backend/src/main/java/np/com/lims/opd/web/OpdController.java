@@ -1,0 +1,124 @@
+package np.com.lims.opd.web;
+
+import jakarta.validation.Valid;
+import np.com.lims.common.api.PageResponse;
+import np.com.lims.opd.dto.OpdDtos.*;
+import np.com.lims.opd.service.OpdService;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/opd")
+public class OpdController {
+
+    private final OpdService service;
+
+    public OpdController(OpdService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/stats")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public OpdStatsResponse stats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return service.getStats(date);
+    }
+
+    @GetMapping("/visits")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public PageResponse<OpdVisitResponse> listVisits(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate visitDate,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long doctorId,
+            @RequestParam(required = false) String triagePriority,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 30) Pageable pageable) {
+        return PageResponse.from(service.listVisits(visitDate, status, doctorId, triagePriority, search, pageable));
+    }
+
+    @GetMapping("/queue")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public List<OpdVisitResponse> queue(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return service.getQueue(date);
+    }
+
+    @GetMapping("/visits/by-patient/{patientId}")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public List<OpdVisitResponse> byPatient(@PathVariable Long patientId) {
+        return service.getByPatient(patientId);
+    }
+
+    @GetMapping("/visits/{id}")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public OpdVisitDetailResponse detail(@PathVariable Long id) {
+        return service.getVisitDetail(id);
+    }
+
+    @PostMapping("/visits")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public OpdVisitResponse createVisit(@Valid @RequestBody CreateVisitRequest req) {
+        return service.createVisit(req);
+    }
+
+    @PatchMapping("/visits/{id}/status")
+    @PreAuthorize("hasAnyAuthority('PERM_OPD_WRITE', 'PERM_OPD_TRIAGE', 'PERM_OPD_CONSULT')")
+    public OpdVisitResponse updateStatus(@PathVariable Long id, @Valid @RequestBody UpdateVisitStatusRequest req) {
+        return service.updateStatus(id, req);
+    }
+
+    @PostMapping("/visits/{id}/collect-fee")
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public OpdVisitResponse collectFee(@PathVariable Long id, @Valid @RequestBody CollectFeeRequest req) {
+        return service.collectFee(id, req);
+    }
+
+    @PostMapping("/visits/{id}/vitals")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_TRIAGE')")
+    public OpdVitalResponse recordVitals(@PathVariable Long id, @Valid @RequestBody RecordVitalsRequest req) {
+        return service.recordVitals(id, req);
+    }
+
+    @PutMapping("/visits/{id}/consultation")
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public OpdConsultationResponse saveConsultation(@PathVariable Long id, @Valid @RequestBody SaveConsultationRequest req) {
+        return service.saveConsultation(id, req);
+    }
+
+    @PostMapping("/visits/{id}/orders/lab")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public OpdOrderLinkResponse orderLab(@PathVariable Long id, @Valid @RequestBody CreateOpdLabOrderRequest req) {
+        return service.orderLabTests(id, req);
+    }
+
+    @PostMapping("/visits/{id}/orders/radiology")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public OpdOrderLinkResponse orderRadiology(@PathVariable Long id, @Valid @RequestBody CreateOpdRadiologyOrderRequest req) {
+        return service.orderRadiology(id, req);
+    }
+
+    @PostMapping("/visits/{id}/orders/prescription")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public OpdOrderLinkResponse createPrescription(@PathVariable Long id, @Valid @RequestBody CreateOpdPrescriptionRequest req) {
+        return service.createPrescription(id, req);
+    }
+
+    @PostMapping("/visits/{id}/admit-ipd")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public OpdOrderLinkResponse admitIpd(@PathVariable Long id, @Valid @RequestBody AdmitFromOpdRequest req) {
+        return service.admitToIpd(id, req);
+    }
+}

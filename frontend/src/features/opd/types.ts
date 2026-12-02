@@ -1,0 +1,220 @@
+export type OpdVisitType = 'NEW' | 'FOLLOW_UP' | 'EMERGENCY' | 'REVIEW';
+export type OpdTriagePriority = 'ROUTINE' | 'URGENT' | 'EMERGENCY';
+export type OpdVisitStatus =
+  | 'WAITING'
+  | 'VITALS_DONE'
+  | 'IN_CONSULTATION'
+  | 'COMPLETED'
+  | 'ADMITTED_TO_IPD'
+  | 'CANCELLED';
+
+export interface OpdStats {
+  totalVisitsToday: number;
+  waitingCount: number;
+  vitalsDoneCount: number;
+  inConsultationCount: number;
+  completedCount: number;
+  admittedCount: number;
+  emergencyCount: number;
+  collectedFeeToday: number;
+  pendingFeeToday: number;
+}
+
+export interface OpdVital {
+  id: number;
+  visitId: number;
+  bpSystolic: number | null;
+  bpDiastolic: number | null;
+  pulseBpm: number | null;
+  temperatureC: number | null;
+  spo2Percent: number | null;
+  respiratoryRate: number | null;
+  weightKg: number | null;
+  heightCm: number | null;
+  bmi: number | null;
+  bloodSugarMgdl: number | null;
+  painScore: number | null;
+  allergies: string | null;
+  triageNotes: string | null;
+  recordedBy: string | null;
+  recordedAt: string;
+}
+
+export interface OpdConsultation {
+  id: number;
+  visitId: number;
+  chiefComplaint: string | null;
+  historyOfPresentIllness: string | null;
+  pastMedicalHistory: string | null;
+  physicalExamination: string | null;
+  provisionalDiagnosis: string | null;
+  finalDiagnosis: string | null;
+  icd10Code: string | null;
+  clinicalPlan: string | null;
+  dietAndLifestyleAdvice: string | null;
+  followUpDate: string | null;
+  followUpNotes: string | null;
+  referredToDepartment: string | null;
+  doctorId: number | null;
+  doctorName: string | null;
+  doctorNmc: string | null;
+  signedAt: string | null;
+}
+
+export interface OpdOrderLink {
+  id: number;
+  visitId: number;
+  orderType: 'LAB' | 'RADIOLOGY' | 'PHARMACY_RX' | 'IPD_ADMISSION';
+  targetId: number | null;
+  targetReference: string;
+  summary: string | null;
+  orderedBy: string | null;
+  orderedAt: string;
+}
+
+export interface OpdVisit {
+  id: number;
+  visitNumber: string;
+  tokenNumber: number;
+  tokenDisplay: string;
+  visitDate: string;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  patientPhone: string | null;
+  patientAgeGender: string | null;
+  doctorId: number | null;
+  doctorName: string;
+  doctorNmc: string | null;
+  departmentName: string | null;
+  roomNumber: string | null;
+  appointmentId: number | null;
+  visitType: OpdVisitType;
+  triagePriority: OpdTriagePriority;
+  status: OpdVisitStatus;
+  chiefComplaint: string | null;
+  consultationFee: number;
+  discountAmount: number;
+  netFee: number;
+  paidAmount: number;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paymentMethod: string | null;
+  paidAt: string | null;
+  checkedInAt: string;
+  calledAt: string | null;
+  completedAt: string | null;
+  followUpDate: string | null;
+  linkedIpdAdmissionId: number | null;
+  notes: string | null;
+  latestVital: OpdVital | null;
+}
+
+export interface OpdVisitDetail {
+  visit: OpdVisit;
+  vitals: OpdVital[];
+  consultation: OpdConsultation | null;
+  linkedOrders: OpdOrderLink[];
+}
+
+export interface CreateOpdVisitRequest {
+  patientId?: number | null;
+  patientName: string;
+  patientMrn?: string;
+  patientPhone?: string;
+  patientAgeGender?: string;
+  doctorId?: number | null;
+  doctorName?: string;
+  doctorNmc?: string;
+  departmentName?: string;
+  roomNumber?: string;
+  appointmentId?: number | null;
+  visitType?: OpdVisitType;
+  triagePriority?: OpdTriagePriority;
+  chiefComplaint?: string;
+  consultationFee?: number;
+  discountAmount?: number;
+  collectPaymentNow?: boolean;
+  paymentMethod?: string;
+  notes?: string;
+}
+
+export interface RecordOpdVitalsRequest {
+  bpSystolic?: number | null;
+  bpDiastolic?: number | null;
+  pulseBpm?: number | null;
+  temperatureC?: number | null;
+  spo2Percent?: number | null;
+  respiratoryRate?: number | null;
+  weightKg?: number | null;
+  heightCm?: number | null;
+  bloodSugarMgdl?: number | null;
+  painScore?: number | null;
+  allergies?: string;
+  triagePriority?: OpdTriagePriority;
+  triageNotes?: string;
+  recordedBy?: string;
+}
+
+export interface SaveOpdConsultationRequest {
+  chiefComplaint?: string;
+  historyOfPresentIllness?: string;
+  pastMedicalHistory?: string;
+  physicalExamination?: string;
+  provisionalDiagnosis?: string;
+  finalDiagnosis?: string;
+  icd10Code?: string;
+  clinicalPlan?: string;
+  dietAndLifestyleAdvice?: string;
+  followUpDate?: string | null;
+  followUpNotes?: string;
+  referredToDepartment?: string;
+  completeVisit?: boolean;
+}
+
+export interface CreateOpdLabOrderRequest {
+  testIds: number[];
+  priority?: 'ROUTINE' | 'URGENT' | 'STAT';
+  clinicalNotes?: string;
+  confirmOrder?: boolean;
+}
+
+export interface CreateOpdRadiologyOrderRequest {
+  items: {
+    procedureId?: number;
+    procedureCode: string;
+    procedureName: string;
+    modalityCode: string;
+    price: number;
+  }[];
+  urgency?: string;
+  clinicalIndication?: string;
+  notes?: string;
+}
+
+export interface CreateOpdPrescriptionRequest {
+  items: {
+    itemId: number;
+    dosage: string;
+    frequency?: string;
+    durationDays?: number;
+    quantityPrescribed: number;
+    unitType?: string;
+    instructions?: string;
+  }[];
+  diagnosis?: string;
+  validUntil?: string | null;
+  notes?: string;
+}
+
+export interface AdmitFromOpdRequest {
+  wardId: number;
+  bedId: number;
+  admittingDiagnosis: string;
+  triageLevel?: string;
+  initialDepositAmount?: number;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  relationship?: string;
+  dietOrder?: string;
+  notes?: string;
+}

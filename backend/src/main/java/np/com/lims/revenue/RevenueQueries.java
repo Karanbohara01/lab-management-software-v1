@@ -421,6 +421,23 @@ public class RevenueQueries {
         return new Object[]{period[0], period[1], period[2], outstanding};
     }
 
+    public Object[] opdRollup(Long orgId, Instant from, Instant to) {
+        Object[] period = (Object[]) em.createNativeQuery(
+                        "SELECT COUNT(*), COALESCE(SUM(net_fee), 0), COALESCE(SUM(LEAST(paid_amount, net_fee)), 0) " +
+                        "FROM opd_visit WHERE organization_id = :orgId AND status <> 'CANCELLED' " +
+                        "AND checked_in_at >= :from AND checked_in_at < :to")
+                .setParameter("orgId", orgId)
+                .setParameter("from", MYSQL_UTC.format(from))
+                .setParameter("to", MYSQL_UTC.format(to))
+                .getSingleResult();
+        Object outstanding = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, net_fee - paid_amount)), 0) " +
+                        "FROM opd_visit WHERE organization_id = :orgId AND status <> 'CANCELLED'")
+                .setParameter("orgId", orgId)
+                .getSingleResult();
+        return new Object[]{period[0], period[1], period[2], outstanding};
+    }
+
     // ----- helpers -----------------------------------------------------------------------------
 
     private static <Q extends Query> Q bind(Q q, Scope s) {

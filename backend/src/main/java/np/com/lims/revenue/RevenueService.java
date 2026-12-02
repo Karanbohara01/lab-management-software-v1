@@ -398,14 +398,18 @@ public class RevenueService {
         DepartmentRevenue radiology = new DepartmentRevenue(
                 "RADIOLOGY", count(radRow[0]), money(radRow[1]), money(radRow[2]), money(radRow[3]));
 
-        BigDecimal totalBilled = pathology.billed().add(ipd.billed()).add(pharmacy.billed()).add(radiology.billed());
-        BigDecimal totalCollected = pathology.collected().add(ipd.collected()).add(pharmacy.collected())
+        Object[] opdRow = queries.opdRollup(scope.orgId(), scope.from(), scope.to());
+        DepartmentRevenue opd = new DepartmentRevenue(
+                "OPD", count(opdRow[0]), money(opdRow[1]), money(opdRow[2]), money(opdRow[3]));
+
+        BigDecimal totalBilled = pathology.billed().add(opd.billed()).add(ipd.billed()).add(pharmacy.billed()).add(radiology.billed());
+        BigDecimal totalCollected = pathology.collected().add(opd.collected()).add(ipd.collected()).add(pharmacy.collected())
                 .add(radiology.collected());
-        BigDecimal totalOutstanding = pathology.outstanding().add(ipd.outstanding()).add(pharmacy.outstanding())
+        BigDecimal totalOutstanding = pathology.outstanding().add(opd.outstanding()).add(ipd.outstanding()).add(pharmacy.outstanding())
                 .add(radiology.outstanding());
 
         return new HospitalRevenueSummary(
-                Period.from(range), pathology, ipd, pharmacy, radiology,
+                Period.from(range), pathology, opd, ipd, pharmacy, radiology,
                 totalBilled, totalCollected, totalOutstanding);
     }
 

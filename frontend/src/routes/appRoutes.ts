@@ -59,6 +59,12 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/ipd/patient/:admissionId': { title: 'Inpatient Clinical Workstation', parent: '/app/ipd' },
   '/app/ipd/discharge': { title: 'Discharge Clearances & Summaries', parent: '/app/ipd' },
   '/app/ipd/wards': { title: 'Hospital Wards & Bed Tariffs', parent: '/app/ipd' },
+
+  '/app/opd': { title: 'Outpatient Department (OPD)' },
+  '/app/opd/triage': { title: 'OPD Nursing Triage', parent: '/app/opd' },
+  '/app/opd/doctor-desk': { title: 'OPD Doctor Desk', parent: '/app/opd' },
+  '/app/opd/consult/:visitId': { title: 'OPD Consultation Workstation', parent: '/app/opd/doctor-desk' },
+  '/app/opd/display': { title: 'OPD Queue TV Display', parent: '/app/opd' },
   '/app/qc': { title: 'Quality control' },
 
   '/app/invoices': { title: 'Invoices' },

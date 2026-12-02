@@ -110,6 +110,12 @@ export const router = createBrowserRouter([
       route('ipd/discharge', lazyPage(() => import('@/features/ipd/IpdDischargePage'), 'IpdDischargePage'), [P.IPD_READ]),
       route('ipd/wards', lazyPage(() => import('@/features/ipd/IpdWardsPage'), 'IpdWardsPage'), [P.IPD_READ]),
 
+      route('opd', lazyPage(() => import('@/features/opd/OpdQueuePage'), 'OpdQueuePage'), [P.OPD_READ]),
+      route('opd/triage', lazyPage(() => import('@/features/opd/OpdTriagePage'), 'OpdTriagePage'), [P.OPD_READ]),
+      route('opd/doctor-desk', lazyPage(() => import('@/features/opd/OpdDoctorDeskPage'), 'OpdDoctorDeskPage'), [P.OPD_READ]),
+      route('opd/consult/:visitId', lazyPage(() => import('@/features/opd/OpdConsultationPage'), 'OpdConsultationPage'), [P.OPD_READ]),
+      route('opd/display', lazyPage(() => import('@/features/opd/OpdQueueDisplayPage'), 'OpdQueueDisplayPage'), [P.OPD_READ]),
+
       route('invoices', lazyPage(() => import('@/features/billing/InvoicesPage'), 'InvoicesPage'), [P.INVOICE_READ]),
       route('invoices/:id', lazyPage(() => import('@/features/billing/InvoiceDetailPage'), 'InvoiceDetailPage'), [P.INVOICE_READ]),
       route('refunds', lazyPage(() => import('@/features/billing/RefundsPage'), 'RefundsPage'), [P.PAYMENT_READ]),

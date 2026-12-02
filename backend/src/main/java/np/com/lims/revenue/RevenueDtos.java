@@ -298,6 +298,7 @@ public final class RevenueDtos {
     public record HospitalRevenueSummary(
             Period period,
             DepartmentRevenue pathology,
+            DepartmentRevenue opd,
             DepartmentRevenue ipd,
             DepartmentRevenue pharmacy,
             DepartmentRevenue radiology,

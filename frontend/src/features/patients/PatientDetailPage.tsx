@@ -24,6 +24,7 @@ import { PatientResultsTab } from './PatientResultsTab';
 import { PatientReportsTab } from './PatientReportsTab';
 import { PatientInvoicesTab } from './PatientInvoicesTab';
 import { PatientIpdTab } from './PatientIpdTab';
+import { PatientOpdTab } from './PatientOpdTab';
 import { PatientRadiologyTab } from './PatientRadiologyTab';
 import { PatientPharmacyTab } from './PatientPharmacyTab';
 import { PatientAppointmentsTab } from './PatientAppointmentsTab';
@@ -45,6 +46,7 @@ import {
 
 type Tab =
   | 'overview'
+  | 'opd'
   | 'ipd'
   | 'appointments'
   | 'orders'
@@ -57,6 +59,7 @@ type Tab =
   | 'communication';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'opd', label: 'Outpatient (OPD)' },
   { id: 'ipd', label: 'Inpatient (IPD)' },
   { id: 'appointments', label: 'Appointments' },
   { id: 'orders', label: 'Lab orders' },
@@ -425,6 +428,7 @@ export function PatientDetailPage() {
         </div>
       )}
 
+      {tab === 'opd' && <PatientOpdTab patientId={patient.id} />}
       {tab === 'ipd' && <PatientIpdTab patientId={patient.id} />}
       {tab === 'appointments' && <PatientAppointmentsTab patientId={patient.id} />}
       {tab === 'orders' && <PatientOrdersTab patientId={patient.id} />}

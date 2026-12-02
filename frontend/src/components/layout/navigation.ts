@@ -90,6 +90,15 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    heading: 'Outpatient (OPD)',
+    items: [
+      { label: 'OPD Queue & Desk', to: '/app/opd', icon: FcTodoList, anyPermission: [PERMISSIONS.OPD_READ] },
+      { label: 'Nursing Triage', to: '/app/opd/triage', icon: FcInspection, anyPermission: [PERMISSIONS.OPD_READ] },
+      { label: 'Doctor Desk', to: '/app/opd/doctor-desk', icon: FcBusinesswoman, anyPermission: [PERMISSIONS.OPD_READ] },
+      { label: 'Queue TV Display', to: '/app/opd/display', icon: FcStatistics, anyPermission: [PERMISSIONS.OPD_READ] },
+    ],
+  },
+  {
     heading: 'Laboratory',
     items: [
       { label: 'Samples', to: '/app/samples', icon: FcBiohazard, anyPermission: [PERMISSIONS.SAMPLE_READ] },
