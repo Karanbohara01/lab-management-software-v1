@@ -11,6 +11,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import { PathologyJourneyBar, PathologyPageMotion } from '@/features/pathology/PathologyUi';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -363,7 +365,8 @@ export function ResultEntryPage() {
   };
 
   return (
-    <>
+    <PathologyPageMotion>
+      <PathologyHeader />
       {/* result.testName and result.priority are clinical catalog/order data — left untranslated. */}
       <PageHeader
         back={back}
@@ -383,6 +386,10 @@ export function ResultEntryPage() {
           </div>
         }
       />
+
+      <div className="mb-4">
+        <PathologyJourneyBar mode="result" status={result.status} variant="full" />
+      </div>
 
       {/* Identity banner — guards against entering results against the wrong patient/sample */}
       <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -922,7 +929,7 @@ export function ResultEntryPage() {
         prescription={result.prescription ?? null}
         onClose={() => setPrescriptionModalOpen(false)}
       />
-    </>
+    </PathologyPageMotion>
   );
 }
 

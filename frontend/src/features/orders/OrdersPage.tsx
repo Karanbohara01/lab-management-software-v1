@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, FileText } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { FileText } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -19,6 +18,18 @@ import { formatDate } from '@/features/patients/format';
 import { adToBs } from '@/lib/nepaliDate';
 import { branchesApi, type Branch } from '@/features/branches/api';
 import { useT } from '@/i18n';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import {
+  FlatApproveStampIcon,
+  FlatLabOrderIcon,
+  FlatStatUrgentIcon,
+  FlatTurnaroundClockIcon,
+} from '@/features/pathology/PathologyFlatIcons';
+import {
+  PathologyKpiCard,
+  PathologyKpiGrid,
+  PathologyPageMotion,
+} from '@/features/pathology/PathologyUi';
 import { ordersApi } from './api';
 import { ORDER_STATUS_TONE, type OrderListItem, type OrderStatus } from './types';
 
@@ -124,20 +135,60 @@ export function OrdersPage() {
       : []),
   ];
 
+  const rows = data?.content ?? [];
+  const confirmedCount = rows.filter((o) => o.status === 'CONFIRMED').length;
+  const draftCount = rows.filter((o) => o.status === 'DRAFT').length;
+  const urgentCount = rows.filter((o) => o.priority !== 'ROUTINE' && o.status !== 'CANCELLED').length;
+
   return (
-    <>
-      <PageHeader
-        title={t('Lab orders')}
-        description={t('Test orders raised for patients. Confirming an order makes it ready for sample collection.')}
-        actions={
+    <PathologyPageMotion>
+      <PathologyHeader
+        rightSlot={
           canWrite ? (
-            <Button onClick={() => navigate('/app/orders/new')}>
-              <Plus className="h-4 w-4" aria-hidden />
+            <Button size="sm" onClick={() => navigate('/app/orders/new')} className="h-8 gap-1.5 text-xs font-semibold">
+              <FlatLabOrderIcon className="h-4 w-4" />
               {t('New order')}
             </Button>
           ) : undefined
         }
       />
+
+      <PathologyKpiGrid className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <PathologyKpiCard
+          label={t('Total orders')}
+          numericValue={data?.totalElements ?? 0}
+          subtitle={t('Requisitions matched')}
+          icon={<FlatLabOrderIcon className="h-5 w-5" />}
+          tone="primary"
+          loading={loading && !data}
+        />
+        <PathologyKpiCard
+          label={t('Confirmed (page)')}
+          numericValue={confirmedCount}
+          subtitle={t('Next → Sample Collection')}
+          icon={<FlatApproveStampIcon className="h-5 w-5" />}
+          tone="success"
+          loading={loading && !data}
+        />
+        <PathologyKpiCard
+          label={t('Draft orders (page)')}
+          numericValue={draftCount}
+          subtitle={t('Awaiting confirmation')}
+          icon={<FlatTurnaroundClockIcon className="h-5 w-5" />}
+          tone="warning"
+          highlight={draftCount > 0}
+          loading={loading && !data}
+        />
+        <PathologyKpiCard
+          label={t('STAT / Urgent (page)')}
+          numericValue={urgentCount}
+          subtitle={t('Priority processing')}
+          icon={<FlatStatUrgentIcon className="h-5 w-5" />}
+          tone={urgentCount > 0 ? 'danger' : 'neutral'}
+          highlight={urgentCount > 0}
+          loading={loading && !data}
+        />
+      </PathologyKpiGrid>
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
@@ -201,6 +252,6 @@ export function OrdersPage() {
           </>
         )}
       </Card>
-    </>
+    </PathologyPageMotion>
   );
 }

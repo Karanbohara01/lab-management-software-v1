@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Ban, CheckCircle2, PackageCheck, Printer, RefreshCw } from 'lucide-react';
+import { ArrowRight, Ban, CheckCircle2, PackageCheck, Printer, RefreshCw } from 'lucide-react';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import {
+  FlatLabReceiveIcon,
+  FlatResultEntryIcon,
+  FlatSampleTubeIcon,
+} from '@/features/pathology/PathologyFlatIcons';
+import {
+  PathologyNextStepBanner,
+  PathologyPageMotion,
+} from '@/features/pathology/PathologyUi';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -114,7 +124,8 @@ export function SampleDetailPage() {
   ];
 
   return (
-    <>
+    <PathologyPageMotion>
+      <PathologyHeader />
       <PageHeader
         back={back}
         title={sample.accessionNumber}
@@ -175,6 +186,53 @@ export function SampleDetailPage() {
           failedLabel={t('Rejected')}
         />
       </Card>
+
+      {sample.status === 'AWAITING_COLLECTION' && canCollect && (
+        <PathologyNextStepBanner
+          title={t('Next Step: Collect Specimen & Apply Barcode Label')}
+          description={t('Verify patient identity, collect {specimen}, and mark collected.', { specimen: t(SPECIMEN_LABELS[sample.specimenType]) })}
+          icon={<FlatSampleTubeIcon className="h-5 w-5" />}
+          action={
+            <Button size="sm" onClick={() => setCollectOpen(true)} className="gap-1.5">
+              <PackageCheck className="h-3.5 w-3.5" aria-hidden />
+              {t('Collect sample')}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Button>
+          }
+        />
+      )}
+
+      {sample.status === 'COLLECTED' && canReceive && (
+        <PathologyNextStepBanner
+          title={t('Next Step: Receive Sample into Laboratory')}
+          description={t('Inspect specimen integrity and receive accession {acc} to unlock result entry.', { acc: sample.accessionNumber })}
+          icon={<FlatLabReceiveIcon className="h-5 w-5" />}
+          action={
+            <Button size="sm" onClick={() => setReceiveOpen(true)} className="gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+              {t('Receive into lab')}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Button>
+          }
+        />
+      )}
+
+      {sample.status === 'RECEIVED' && (
+        <PathologyNextStepBanner
+          title={t('Sample Received — Ready for Analytical Testing')}
+          description={t('Proceed to Result Entry below or open the Results Queue to enter & verify values.')}
+          icon={<FlatResultEntryIcon className="h-5 w-5" />}
+          action={
+            <LinkFrom
+              to="/app/results?status=PENDING"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-95"
+            >
+              {t('Open Pending Results')}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </LinkFrom>
+          }
+        />
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
@@ -305,7 +363,7 @@ export function SampleDetailPage() {
           collectedAt={sample.collectedAt}
         />
       )}
-    </>
+    </PathologyPageMotion>
   );
 }
 

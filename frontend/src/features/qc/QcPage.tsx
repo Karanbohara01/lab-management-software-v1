@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -13,6 +11,19 @@ import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import {
+  FlatApproveStampIcon,
+  FlatCatalogFlaskIcon,
+  FlatCriticalAlertIcon,
+  FlatQcChartIcon,
+} from '@/features/pathology/PathologyFlatIcons';
+import {
+  PathologyAnimatedAnalyzerWave,
+  PathologyKpiCard,
+  PathologyKpiGrid,
+  PathologyPageMotion,
+} from '@/features/pathology/PathologyUi';
 import { qcApi } from './api';
 import type { LeveyJennings, QcControlState, QcMaterial } from './types';
 import { QcMaterialModal } from './QcMaterialModal';
@@ -106,25 +117,67 @@ export function QcPage() {
 
   if (materials.loading && !materials.data) return <LoadingState label={t('Loading QC…')} />;
 
+  const materialList = materials.data ?? [];
+  const runsCount = (runs.data ?? []).length;
+  const currentState = status.data?.state ?? 'NOT_ESTABLISHED';
+
   return (
-    <>
-      <PageHeader
-        title={t('Quality control')}
-        description={t('QC materials, Westgard-rule evaluation and Levey-Jennings charts.')}
-        actions={
+    <PathologyPageMotion>
+      <PathologyHeader
+        rightSlot={
           canManage ? (
             <Button
+              size="sm"
               onClick={() => {
                 setEditing(null);
                 setModalOpen(true);
               }}
+              className="h-8 gap-1.5 text-xs font-semibold"
             >
-              <Plus className="h-4 w-4" aria-hidden />
+              <FlatQcChartIcon className="h-4 w-4" />
               {t('New material')}
             </Button>
           ) : undefined
         }
       />
+
+      <PathologyKpiGrid className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <PathologyKpiCard
+          label={t('QC materials')}
+          numericValue={materialList.length}
+          subtitle={t('Configured controls')}
+          icon={<FlatCatalogFlaskIcon className="h-5 w-5" />}
+          tone="primary"
+        />
+        <PathologyKpiCard
+          label={t('Control status')}
+          value={currentState.replace(/_/g, ' ')}
+          subtitle={selected ? `${selected.testCode} · ${selected.level.replace('_', ' ')}` : t('Select material')}
+          icon={
+            currentState === 'OUT_OF_CONTROL' ? (
+              <FlatCriticalAlertIcon className="h-5 w-5" />
+            ) : (
+              <FlatApproveStampIcon className="h-5 w-5" />
+            )
+          }
+          tone={STATE_TONE[currentState]}
+          highlight
+        />
+        <PathologyKpiCard
+          label={t('Recent runs')}
+          numericValue={runsCount}
+          subtitle={t('Last 40 analyzer runs')}
+          icon={<FlatQcChartIcon className="h-5 w-5" />}
+          tone="primary"
+        />
+        <PathologyKpiCard
+          label={t('Live analyzer feed')}
+          value={<PathologyAnimatedAnalyzerWave className="h-7 w-28" />}
+          subtitle={t('Westgard 1-3s / 2-2s check')}
+          icon={<FlatQcChartIcon className="h-5 w-5" />}
+          tone="neutral"
+        />
+      </PathologyKpiGrid>
 
       <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
         <Card>
@@ -268,6 +321,6 @@ export function QcPage() {
         material={editing}
         onSaved={materials.refetch}
       />
-    </>
+    </PathologyPageMotion>
   );
 }

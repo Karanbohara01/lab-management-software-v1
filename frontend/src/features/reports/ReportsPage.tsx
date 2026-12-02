@@ -1,5 +1,3 @@
-import { AlertTriangle } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
@@ -11,6 +9,21 @@ import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useNavigateFrom } from '@/lib/navigation';
 import { formatDate } from '@/features/patients/format';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import {
+  FlatApproveStampIcon,
+  FlatCriticalAlertIcon,
+  FlatDeliverReportIcon,
+  FlatLabReportIcon,
+  FlatTurnaroundClockIcon,
+} from '@/features/pathology/PathologyFlatIcons';
+import {
+  PathologyFilterPill,
+  PathologyJourneyBar,
+  PathologyKpiCard,
+  PathologyKpiGrid,
+  PathologyPageMotion,
+} from '@/features/pathology/PathologyUi';
 import { reportsApi } from './api';
 import { REPORT_STATUS_TONE, type ReportListItem, type ReportStatus } from './types';
 import { useT, tOpts } from '@/i18n';
@@ -44,7 +57,7 @@ export function ReportsPage() {
       header: t('Patient'),
       cell: (r) => (
         <span className="flex items-center gap-2">
-          {r.hasCritical && <AlertTriangle className="h-4 w-4 text-critical" aria-label={t('Critical')} />}
+          {r.hasCritical && <FlatCriticalAlertIcon className="h-4 w-4 shrink-0" />}
           <span className="font-medium">{r.patientName}</span>
           <span className="font-mono text-xs text-muted">{r.patientMrn}</span>
         </span>
@@ -55,24 +68,83 @@ export function ReportsPage() {
     { key: 'date', header: t('Generated'), cell: (r) => formatDate(r.generatedAt), hideOnMobile: true },
     {
       key: 'status',
-      header: t('Status'),
+      header: t('Status & Flow'),
       cell: (r) => (
-        <span className="flex items-center gap-1.5">
-          <Badge tone={REPORT_STATUS_TONE[r.status]}>{r.status}</Badge>
-          {r.reportVersion > 1 && <Badge tone="warning">v{r.reportVersion}</Badge>}
-        </span>
+        <div className="flex flex-col gap-1">
+          <span className="flex items-center gap-1.5">
+            <Badge tone={REPORT_STATUS_TONE[r.status]}>{r.status}</Badge>
+            {r.reportVersion > 1 && <Badge tone="warning">v{r.reportVersion}</Badge>}
+          </span>
+          <PathologyJourneyBar mode="report" status={r.status} variant="compact" />
+        </div>
       ),
     },
   ];
 
+  const rows = data?.content ?? [];
+  const genCount = rows.filter((r) => r.status === 'GENERATED').length;
+  const relCount = rows.filter((r) => r.status === 'RELEASED').length;
+  const delCount = rows.filter((r) => r.status === 'DELIVERED').length;
+
   return (
-    <>
-      <PageHeader
-        title={t('Reports')}
-        description={t('Consolidated laboratory reports generated from approved results.')}
-      />
+    <PathologyPageMotion>
+      <PathologyHeader />
+
+      <PathologyKpiGrid className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <PathologyKpiCard
+          label={t('Total reports')}
+          numericValue={data?.totalElements ?? 0}
+          subtitle={t('Diagnostic records')}
+          icon={<FlatLabReportIcon className="h-5 w-5" />}
+          tone="primary"
+          loading={loading && !data}
+        />
+        <PathologyKpiCard
+          label={t('Generated (page)')}
+          numericValue={genCount}
+          subtitle={t('Next → Sign & Release')}
+          icon={<FlatTurnaroundClockIcon className="h-5 w-5" />}
+          tone="warning"
+          highlight={genCount > 0}
+          loading={loading && !data}
+        />
+        <PathologyKpiCard
+          label={t('Released (page)')}
+          numericValue={relCount}
+          subtitle={t('Next → Deliver to patient')}
+          icon={<FlatApproveStampIcon className="h-5 w-5" />}
+          tone="primary"
+          loading={loading && !data}
+        />
+        <PathologyKpiCard
+          label={t('Delivered (page)')}
+          numericValue={delCount}
+          subtitle={t('WhatsApp / Portal / Print')}
+          icon={<FlatDeliverReportIcon className="h-5 w-5" />}
+          tone="success"
+          loading={loading && !data}
+        />
+      </PathologyKpiGrid>
 
       <Card>
+        <div className="flex flex-wrap gap-1.5 border-b border-border p-3">
+          {tOpts([
+            { value: '', label: 'All statuses' },
+            { value: 'GENERATED', label: 'Generated' },
+            { value: 'RELEASED', label: 'Released' },
+            { value: 'DELIVERED', label: 'Delivered' },
+          ]).map((tab) => (
+            <PathologyFilterPill
+              key={tab.value || 'all'}
+              active={params.status === tab.value}
+              tone={tab.value === 'GENERATED' ? 'warning' : 'primary'}
+              onClick={() => set({ status: tab.value })}
+            >
+              {tab.label}
+            </PathologyFilterPill>
+          ))}
+        </div>
+
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
           <div className="sm:max-w-xs sm:flex-1">
             <SearchInput
@@ -124,6 +196,6 @@ export function ReportsPage() {
           )
         )}
       </Card>
-    </>
+    </PathologyPageMotion>
   );
 }

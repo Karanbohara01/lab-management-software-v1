@@ -17,6 +17,8 @@ import { REPORT_STATUS_TONE } from './types';
 import { ReportDocument } from './ReportDocument';
 import { DeliverReportModal } from './DeliverReportModal';
 import { ReportGenerationModal } from './ReportGenerationModal';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import { PathologyJourneyBar, PathologyPageMotion } from '@/features/pathology/PathologyUi';
 import { useT } from '@/i18n';
 
 export function ReportViewPage() {
@@ -55,11 +57,15 @@ export function ReportViewPage() {
   };
 
   return (
-    <>
+    <PathologyPageMotion>
+      <PathologyHeader />
       <div data-print-hide>
         <BackLink to={back.href} className="mb-3">
           {t('Back to {label}', { label: back.label })}
         </BackLink>
+        <div className="mb-4">
+          <PathologyJourneyBar mode="report" status={report.status} variant="full" />
+        </div>
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <h1 className="mr-2 text-heading-3 text-foreground">{report.reportNumber}</h1>
@@ -167,6 +173,6 @@ export function ReportViewPage() {
           }}
         />
       )}
-    </>
+    </PathologyPageMotion>
   );
 }

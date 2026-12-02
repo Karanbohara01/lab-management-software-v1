@@ -1,9 +1,15 @@
-import { Check, ChevronRight } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
+import { isTestEnv } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { translate, getLocale, useT } from '@/i18n';
+import {
+  FlatApproveStampIcon,
+  FlatFlowArrowIcon,
+} from '@/features/pathology/PathologyFlatIcons';
 import type { SampleListItem } from '@/features/samples/types';
 import type { ResultListItem } from '@/features/results/types';
 import type { ReportStatus } from '@/features/reports/types';
@@ -135,8 +141,10 @@ export function OrderWorkflow({
   const { hasPermission } = useAuth();
   const cancelled = stage.index === -1;
 
+  const skipMotion = isTestEnv();
+
   return (
-    <div className="mb-4 rounded-xl border border-border bg-surface p-4">
+    <div className="mb-4 rounded-xl border border-border bg-surface p-4 shadow-card">
       <ol className="flex flex-wrap items-center gap-y-2">
         {STEPS.map((label, i) => {
           const done = !cancelled && i < stage.index;
@@ -145,9 +153,9 @@ export function OrderWorkflow({
             <li key={label} className="flex items-center">
               <span
                 className={cn(
-                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
-                  done && 'border-primary bg-primary text-primary-foreground',
-                  current && 'border-primary text-primary',
+                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-all',
+                  done && 'border-success bg-success text-success-foreground',
+                  current && 'border-rose-500 bg-rose-500 text-white ring-2 ring-rose-500/25',
                   !done && !current && 'border-border text-muted',
                 )}
               >
@@ -156,13 +164,20 @@ export function OrderWorkflow({
               <span
                 className={cn(
                   'ml-1.5 text-xs',
-                  current ? 'font-semibold text-foreground' : 'text-muted',
+                  done ? 'font-medium text-foreground' : current ? 'font-bold text-foreground' : 'text-muted',
                 )}
               >
                 {t(label)}
               </span>
               {i < STEPS.length - 1 && (
-                <ChevronRight className="mx-1 h-4 w-4 shrink-0 text-border" aria-hidden />
+                <motion.span
+                  aria-hidden="true"
+                  animate={skipMotion ? undefined : { x: current ? [0, 3, 0] : 0 }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                  className="mx-1 inline-flex shrink-0 items-center"
+                >
+                  <ChevronRight className={cn('h-4 w-4', done ? 'text-success' : current ? 'text-rose-500' : 'text-border')} aria-hidden />
+                </motion.span>
               )}
             </li>
           );
@@ -170,17 +185,25 @@ export function OrderWorkflow({
       </ol>
 
       {(stage.next || stage.note) && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-          <div className="text-sm">
-            <span className="text-muted">{t('Next step:')} </span>
-            <span className="font-medium text-foreground">
-              {stage.next ? stage.next.label : stage.note}
-            </span>
-            {stage.next && stage.note && <span className="ml-2 text-xs text-muted">{stage.note}</span>}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2.5">
+          <div className="flex items-center gap-2 text-sm">
+            {stage.next ? (
+              <FlatFlowArrowIcon className="h-5 w-5 shrink-0" />
+            ) : (
+              <FlatApproveStampIcon className="h-5 w-5 shrink-0" />
+            )}
+            <div>
+              <span className="text-muted">{t('Next step:')} </span>
+              <span className="font-semibold text-foreground">
+                {stage.next ? stage.next.label : stage.note}
+              </span>
+              {stage.next && stage.note && <span className="ml-2 text-xs text-muted">{stage.note}</span>}
+            </div>
           </div>
           {stage.next && hasPermission(stage.next.permission) && (
-            <Button size="sm" loading={busy} onClick={() => onAction(stage.next!.action)}>
+            <Button size="sm" loading={busy} onClick={() => onAction(stage.next!.action)} className="gap-1.5">
               {stage.next.label}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Button>
           )}
         </div>

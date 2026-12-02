@@ -1,5 +1,3 @@
-import { AlertTriangle } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
@@ -7,12 +5,27 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
 import { ErrorState, EmptyState } from '@/components/ui/PageState';
-import { cn } from '@/lib/cn';
 import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useNavigateFrom } from '@/lib/navigation';
 import { departmentsApi } from '@/features/departments/api';
 import { formatDate } from '@/features/patients/format';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import {
+  FlatApproveStampIcon,
+  FlatCriticalAlertIcon,
+  FlatCulturePetriIcon,
+  FlatResultEntryIcon,
+  FlatTurnaroundClockIcon,
+  FlatVerifyCheckIcon,
+} from '@/features/pathology/PathologyFlatIcons';
+import {
+  PathologyFilterPill,
+  PathologyJourneyBar,
+  PathologyKpiCard,
+  PathologyKpiGrid,
+  PathologyPageMotion,
+} from '@/features/pathology/PathologyUi';
 import { useT, tOpts } from '@/i18n';
 import { resultsApi } from './api';
 import { RESULT_STATUS_LABEL, RESULT_STATUS_TONE, type ResultListItem, type ResultStatus } from './types';
@@ -84,9 +97,14 @@ export function ResultsQueuePage() {
       header: t('Test'),
       cell: (r) => (
         <span className="flex items-center gap-2">
-          {r.hasCritical && <AlertTriangle className="h-4 w-4 text-critical" aria-label={t('Critical value')} />}
+          {r.hasCritical && <FlatCriticalAlertIcon className="h-4 w-4 shrink-0" />}
           {r.priority !== 'ROUTINE' && <Badge tone={r.priority === 'STAT' ? 'critical' : 'warning'}>{r.priority}</Badge>}
-          {r.resultMode === 'CULTURE' && <Badge tone="info">{t('Culture')}</Badge>}
+          {r.resultMode === 'CULTURE' && (
+            <Badge tone="info" variant="subtle">
+              <FlatCulturePetriIcon className="mr-1 inline h-3.5 w-3.5" />
+              {t('Culture')}
+            </Badge>
+          )}
           <span className="font-medium">{r.testName}</span>
           <span className="font-mono text-xs text-muted">{r.testCode}</span>
         </span>
@@ -106,53 +124,114 @@ export function ResultsQueuePage() {
     { key: 'date', header: t('Received'), cell: (r) => formatDate(r.createdAt), hideOnMobile: true },
     {
       key: 'status',
-      header: t('Status'),
+      header: t('Status & Flow'),
       cell: (r) => (
-        <span className="flex flex-wrap items-center gap-1.5">
-          <Badge
-            tone={RESULT_STATUS_TONE[r.status]}
-            variant="subtle"
-            dot={r.status === 'PENDING' || r.hasCritical}
-          >
-            {t(RESULT_STATUS_LABEL[r.status])}
-          </Badge>
-          {r.hasAbnormal && !r.hasCritical && <Badge tone="warning" variant="subtle">{t('Abn')}</Badge>}
-          {!r.complete && r.status !== 'PENDING' && r.resultMode !== 'CULTURE' && (
-            <Badge tone="warning" variant="subtle">{t('Incomplete')}</Badge>
-          )}
-          {r.overdue && <Badge tone="danger" variant="subtle">{t('Overdue')}</Badge>}
-          {r.criticalAckRequired && <Badge tone="critical" dot>{t('Callback due')}</Badge>}
-          {r.autoVerified && <Badge tone="neutral" variant="subtle">{t('Auto')}</Badge>}
-        </span>
+        <div className="flex flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Badge
+              tone={RESULT_STATUS_TONE[r.status]}
+              variant="subtle"
+              dot={r.status === 'PENDING' || r.hasCritical}
+            >
+              {t(RESULT_STATUS_LABEL[r.status])}
+            </Badge>
+            {r.hasAbnormal && !r.hasCritical && <Badge tone="warning" variant="subtle">{t('Abn')}</Badge>}
+            {!r.complete && r.status !== 'PENDING' && r.resultMode !== 'CULTURE' && (
+              <Badge tone="warning" variant="subtle">{t('Incomplete')}</Badge>
+            )}
+            {r.overdue && <Badge tone="danger" variant="subtle">{t('Overdue')}</Badge>}
+            {r.criticalAckRequired && <Badge tone="critical" dot>{t('Callback due')}</Badge>}
+            {r.autoVerified && <Badge tone="neutral" variant="subtle">{t('Auto')}</Badge>}
+          </span>
+          <PathologyJourneyBar mode="result" status={r.status} variant="compact" />
+        </div>
       ),
     },
   ];
 
+  const pendingCount = summary.data?.PENDING ?? 0;
+  const enteredCount = summary.data?.ENTERED ?? 0;
+  const verifiedCount = summary.data?.VERIFIED ?? 0;
+  const approvedCount = summary.data?.APPROVED ?? 0;
+  const criticalPendingCount = summary.data?.CRITICAL_PENDING ?? 0;
+
   return (
-    <>
-      <PageHeader
-        title={t('Results')}
-        description={t('Department worklist — enter, verify and approve test results.')}
-      />
+    <PathologyPageMotion>
+      <PathologyHeader resultCounts={summary.data} />
+
+      <PathologyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <PathologyKpiCard
+          label={t('Pending entry')}
+          numericValue={pendingCount}
+          subtitle={t('Next → Enter values')}
+          icon={<FlatResultEntryIcon className="h-5 w-5" />}
+          tone="warning"
+          highlight={pendingCount > 0}
+          active={params.status === 'PENDING'}
+          onClick={() => set({ status: params.status === 'PENDING' ? '' : 'PENDING' })}
+          loading={summary.loading && !summary.data}
+        />
+        <PathologyKpiCard
+          label={t('For verification')}
+          numericValue={enteredCount}
+          subtitle={t('Next → Tech verify')}
+          icon={<FlatVerifyCheckIcon className="h-5 w-5" />}
+          tone="primary"
+          active={params.status === 'ENTERED'}
+          onClick={() => set({ status: params.status === 'ENTERED' ? '' : 'ENTERED' })}
+          loading={summary.loading && !summary.data}
+        />
+        <PathologyKpiCard
+          label={t('For approval')}
+          numericValue={verifiedCount}
+          subtitle={t('Next → Pathologist sign')}
+          icon={<FlatTurnaroundClockIcon className="h-5 w-5" />}
+          tone="primary"
+          active={params.status === 'VERIFIED'}
+          onClick={() => set({ status: params.status === 'VERIFIED' ? '' : 'VERIFIED' })}
+          loading={summary.loading && !summary.data}
+        />
+        <PathologyKpiCard
+          label={t('Approved')}
+          numericValue={approvedCount}
+          subtitle={t('Next → Release report')}
+          icon={<FlatApproveStampIcon className="h-5 w-5" />}
+          tone="success"
+          active={params.status === 'APPROVED'}
+          onClick={() => set({ status: params.status === 'APPROVED' ? '' : 'APPROVED' })}
+          loading={summary.loading && !summary.data}
+        />
+        <PathologyKpiCard
+          label={t('Callback due')}
+          numericValue={criticalPendingCount}
+          subtitle={summary.data?.OVERDUE ? `${summary.data.OVERDUE} ${t('overdue')}` : t('Critical watch')}
+          icon={<FlatCriticalAlertIcon className="h-5 w-5" />}
+          tone={criticalPendingCount > 0 ? 'danger' : 'neutral'}
+          highlight={criticalPendingCount > 0}
+          active={params.criticalPendingOnly}
+          onClick={() => set({ criticalPendingOnly: !params.criticalPendingOnly })}
+          loading={summary.loading && !summary.data}
+        />
+      </PathologyKpiGrid>
 
       <Card>
-        <div className="flex flex-wrap gap-1 border-b border-border p-2">
+        <div className="flex flex-wrap gap-1.5 border-b border-border p-3">
           {tOpts(TABS).map((tab) => {
             const count = tab.value ? summary.data?.[tab.value] : undefined;
             return (
-              <button
+              <PathologyFilterPill
                 key={tab.value || 'all'}
+                active={params.status === tab.value}
+                tone={tab.value === 'PENDING' ? 'warning' : 'primary'}
                 onClick={() => set({ status: tab.value })}
-                className={cn(
-                  'rounded-md px-3 py-1.5 text-sm font-medium',
-                  params.status === tab.value ? 'bg-primary/10 text-primary' : 'text-muted hover:bg-surface-muted',
-                )}
               >
-                {tab.label}
+                <span>{tab.label}</span>
                 {count != null && count > 0 && (
-                  <span className="ml-1.5 rounded-full bg-surface-muted px-1.5 text-xs">{count}</span>
+                  <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
+                    {count}
+                  </span>
                 )}
-              </button>
+              </PathologyFilterPill>
             );
           })}
         </div>
@@ -245,6 +324,6 @@ export function ResultsQueuePage() {
           </>
         )}
       </Card>
-    </>
+    </PathologyPageMotion>
   );
 }

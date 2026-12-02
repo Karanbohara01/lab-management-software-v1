@@ -10,12 +10,8 @@ import {
   FcBusinesswoman,
   FcCalendar,
   FcTodoList,
-  FcBiotech,
   FcTreeStructure,
-  FcRules,
-  FcBiohazard,
   FcDocument,
-  FcViewDetails,
   FcInspection,
   FcSalesPerformance,
   FcFinePrint,
@@ -50,6 +46,15 @@ import {
   FlatTokenTicketIcon,
   FlatTriageVitalsIcon,
 } from '@/features/opd/OpdFlatIcons';
+import {
+  FlatCatalogFlaskIcon,
+  FlatLabOrderIcon,
+  FlatLabReportIcon,
+  FlatQcChartIcon,
+  FlatReflexBoltIcon,
+  FlatResultEntryIcon,
+  FlatSampleTubeIcon,
+} from '@/features/pathology/PathologyFlatIcons';
 
 export interface NavItem {
   label: string;
@@ -89,10 +94,10 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Patients', to: '/app/patients', icon: FcBusinessman, anyPermission: [PERMISSIONS.PATIENT_READ] },
       { label: 'Referring doctors', to: '/app/doctors', icon: FcBusinesswoman, anyPermission: [PERMISSIONS.DOCTOR_READ] },
       { label: 'Appointments', to: '/app/appointments', icon: FcCalendar, anyPermission: [PERMISSIONS.APPOINTMENT_READ] },
-      { label: 'Lab orders', to: '/app/orders', icon: FcTodoList, anyPermission: [PERMISSIONS.LAB_ORDER_READ] },
-      { label: 'Test catalog', to: '/app/tests', icon: FcBiotech, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
+      { label: 'Lab orders', to: '/app/orders', icon: FlatLabOrderIcon, anyPermission: [PERMISSIONS.LAB_ORDER_READ] },
+      { label: 'Test catalog', to: '/app/tests', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
       { label: 'Parameter dictionary', to: '/app/parameters', icon: FcTreeStructure, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
-      { label: 'Reflex rules', to: '/app/reflex-rules', icon: FcRules, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
+      { label: 'Reflex rules', to: '/app/reflex-rules', icon: FlatReflexBoltIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
     ],
   },
   {
@@ -107,10 +112,10 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Laboratory',
     items: [
-      { label: 'Samples', to: '/app/samples', icon: FcBiohazard, anyPermission: [PERMISSIONS.SAMPLE_READ] },
-      { label: 'Results', to: '/app/results', icon: FcDocument, anyPermission: [PERMISSIONS.RESULT_READ] },
-      { label: 'Reports', to: '/app/reports', icon: FcViewDetails, anyPermission: [PERMISSIONS.REPORT_READ] },
-      { label: 'Quality control', to: '/app/qc', icon: FcInspection, anyPermission: [PERMISSIONS.RESULT_READ] },
+      { label: 'Samples', to: '/app/samples', icon: FlatSampleTubeIcon, anyPermission: [PERMISSIONS.SAMPLE_READ] },
+      { label: 'Results', to: '/app/results', icon: FlatResultEntryIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
+      { label: 'Reports', to: '/app/reports', icon: FlatLabReportIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
+      { label: 'Quality control', to: '/app/qc', icon: FlatQcChartIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
     ],
   },
   {

@@ -1,6 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ScanLine } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -9,7 +7,6 @@ import { Select } from '@/components/ui/Select';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
 import { ErrorState, EmptyState } from '@/components/ui/PageState';
-import { cn } from '@/lib/cn';
 import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -21,9 +18,23 @@ import { branchesApi, type Branch } from '@/features/branches/api';
 import { useAuth } from '@/features/auth/useAuth';
 import { SPECIMEN_LABELS } from '@/features/catalog/types';
 import { formatDate } from '@/features/patients/format';
+import { PathologyHeader } from '@/features/pathology/PathologyHeader';
+import {
+  FlatBarcodeScanIcon,
+  FlatLabReceiveIcon,
+  FlatRejectSampleIcon,
+  FlatSampleTubeIcon,
+  FlatUrineCupIcon,
+} from '@/features/pathology/PathologyFlatIcons';
+import {
+  PathologyFilterPill,
+  PathologyJourneyBar,
+  PathologyKpiCard,
+  PathologyKpiGrid,
+  PathologyPageMotion,
+} from '@/features/pathology/PathologyUi';
 import { samplesApi } from './api';
 import { SAMPLE_STATUS_LABEL, SAMPLE_STATUS_TONE, type SampleListItem, type SampleStatus } from './types';
-import { StatusStepper } from '@/components/ui/StatusStepper';
 import { useT, tOpts } from '@/i18n';
 
 const PAGE_SIZE = 20;
@@ -111,14 +122,28 @@ export function SamplesPage() {
         </span>
       ),
     },
-    { key: 'specimen', header: t('Specimen'), cell: (s) => t(SPECIMEN_LABELS[s.specimenType]), hideOnMobile: true },
+    {
+      key: 'specimen',
+      header: t('Specimen'),
+      cell: (s) => (
+        <span className="inline-flex items-center gap-1.5">
+          {s.specimenType === 'URINE' || s.specimenType === 'STOOL' ? (
+            <FlatUrineCupIcon className="h-4 w-4 shrink-0" />
+          ) : (
+            <FlatSampleTubeIcon className="h-4 w-4 shrink-0" />
+          )}
+          <span>{t(SPECIMEN_LABELS[s.specimenType])}</span>
+        </span>
+      ),
+      hideOnMobile: true,
+    },
     { key: 'dept', header: t('Departments'), cell: (s) => s.departments.join(', '), hideOnMobile: true },
     { key: 'date', header: t('Created (date)'), cell: (s) => formatDate(s.createdAt), hideOnMobile: true },
     {
       key: 'status',
-      header: t('Status'),
+      header: t('Status & Flow'),
       cell: (s) => (
-        <span className="flex items-center gap-2">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2.5">
           <Badge
             tone={SAMPLE_STATUS_TONE[s.status]}
             variant="subtle"
@@ -126,30 +151,71 @@ export function SamplesPage() {
           >
             {t(SAMPLE_STATUS_LABEL[s.status])}
           </Badge>
-          <StatusStepper
-            steps={[
-              { id: 'AWAITING_COLLECTION', label: t('Awaiting collection') },
-              { id: 'COLLECTED', label: t('Collected') },
-              { id: 'RECEIVED', label: t('Received') },
-            ]}
-            currentStepId={s.status}
-            isFailed={s.status === 'REJECTED'}
-            compact
-          />
-        </span>
+          <PathologyJourneyBar mode="sample" status={s.status} variant="compact" />
+        </div>
       ),
     },
   ];
 
+  const awaitingCount = summary.data?.AWAITING_COLLECTION ?? 0;
+  const collectedCount = summary.data?.COLLECTED ?? 0;
+  const receivedCount = summary.data?.RECEIVED ?? 0;
+  const rejectedCount = summary.data?.REJECTED ?? 0;
+
   return (
-    <>
-      <PageHeader title={t('Samples')} description={t('Track specimens from collection through receipt into the laboratory.')} />
+    <PathologyPageMotion>
+      <PathologyHeader sampleCounts={summary.data} />
+
+      <PathologyKpiGrid className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <PathologyKpiCard
+          label={t('Awaiting collection')}
+          numericValue={awaitingCount}
+          subtitle={t('Next → Phlebotomy Collect')}
+          icon={<FlatSampleTubeIcon className="h-5 w-5" />}
+          tone="warning"
+          highlight={awaitingCount > 0}
+          active={params.status === 'AWAITING_COLLECTION'}
+          onClick={() => set({ status: params.status === 'AWAITING_COLLECTION' ? '' : 'AWAITING_COLLECTION' })}
+          loading={summary.loading && !summary.data}
+        />
+        <PathologyKpiCard
+          label={t('Collected')}
+          numericValue={collectedCount}
+          subtitle={t('Next → Receive into Lab')}
+          icon={<FlatBarcodeScanIcon className="h-5 w-5" />}
+          tone="primary"
+          active={params.status === 'COLLECTED'}
+          onClick={() => set({ status: params.status === 'COLLECTED' ? '' : 'COLLECTED' })}
+          loading={summary.loading && !summary.data}
+        />
+        <PathologyKpiCard
+          label={t('Received in Lab')}
+          numericValue={receivedCount}
+          subtitle={t('Next → Result Entry')}
+          icon={<FlatLabReceiveIcon className="h-5 w-5" />}
+          tone="success"
+          active={params.status === 'RECEIVED'}
+          onClick={() => set({ status: params.status === 'RECEIVED' ? '' : 'RECEIVED' })}
+          loading={summary.loading && !summary.data}
+        />
+        <PathologyKpiCard
+          label={t('Rejected')}
+          numericValue={rejectedCount}
+          subtitle={t('Needs recollection')}
+          icon={<FlatRejectSampleIcon className="h-5 w-5" />}
+          tone={rejectedCount > 0 ? 'danger' : 'neutral'}
+          highlight={rejectedCount > 0}
+          active={params.status === 'REJECTED'}
+          onClick={() => set({ status: params.status === 'REJECTED' ? '' : 'REJECTED' })}
+          loading={summary.loading && !summary.data}
+        />
+      </PathologyKpiGrid>
 
       <Card className="mb-4">
-        <form onSubmit={onScan} className="flex items-center gap-2 p-4">
+        <form onSubmit={onScan} className="flex items-center gap-2 p-3.5">
           <div className="flex-1">
             <Input
-              leadingIcon={<ScanLine className="h-4 w-4" aria-hidden />}
+              leadingIcon={<FlatBarcodeScanIcon className="h-4 w-4" />}
               placeholder={t('Scan or type a barcode / accession number')}
               value={scan}
               onChange={(e) => setScan(e.target.value)}
@@ -161,23 +227,23 @@ export function SamplesPage() {
       </Card>
 
       <Card>
-        <div className="flex flex-wrap gap-1 border-b border-border p-2">
+        <div className="flex flex-wrap gap-1.5 border-b border-border p-3">
           {tabs.map((tab) => {
             const count = tab.value ? summary.data?.[tab.value] : undefined;
             return (
-              <button
+              <PathologyFilterPill
                 key={tab.value || 'all'}
+                active={params.status === tab.value}
+                tone={tab.value === 'REJECTED' ? 'danger' : tab.value === 'AWAITING_COLLECTION' ? 'warning' : 'primary'}
                 onClick={() => set({ status: tab.value })}
-                className={cn(
-                  'rounded-md px-3 py-1.5 text-sm font-medium',
-                  params.status === tab.value ? 'bg-primary/10 text-primary' : 'text-muted hover:bg-surface-muted',
-                )}
               >
-                {tab.label}
+                <span>{tab.label}</span>
                 {count != null && count > 0 && (
-                  <span className="ml-1.5 rounded-full bg-surface-muted px-1.5 text-xs">{count}</span>
+                  <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
+                    {count}
+                  </span>
                 )}
-              </button>
+              </PathologyFilterPill>
             );
           })}
         </div>
@@ -240,6 +306,6 @@ export function SamplesPage() {
           </>
         )}
       </Card>
-    </>
+    </PathologyPageMotion>
   );
 }
