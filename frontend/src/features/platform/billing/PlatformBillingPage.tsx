@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import { Settings2, Download, X } from 'lucide-react';
-import { FcFinePrint, FcHighPriority, FcApproval } from 'react-icons/fc';
-import { PageHeader } from '@/components/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -13,12 +11,17 @@ import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState
 import { StatTileRow, type StatTileData } from '@/features/dashboard/components/StatTile';
 import { useQuery } from '@/hooks/useQuery';
 import { useListParams } from '@/hooks/useListParams';
-import { useBackTarget } from '@/lib/navigation';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { exportCsv } from '@/lib/exportData';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
 import { CREDIT_NOTE_STATUS_LABEL, CREDIT_NOTE_STATUS_TONE, IRD_STATUS_LABEL, IRD_STATUS_TONE, type IrdStatus } from '@/features/ird/types';
+import {
+  FlatPlatformActiveIcon,
+  FlatPlatformAlertIcon,
+  FlatPlatformBillingIcon,
+} from '../PlatformFlatIcons';
+import { PlatformHeader } from '../PlatformHeader';
 import { platformBillingApi } from './api';
 import { IrdSubmissionModal } from './IrdSubmissionModal';
 import { PlatformIrdCredentialsCard } from './PlatformIrdCredentialsCard';
@@ -43,7 +46,6 @@ function dt(iso: string): string {
 export function PlatformBillingPage() {
   const t = useT();
   const toast = useToast();
-  const { back } = useBackTarget();
   const { params, set } = useListParams(PARAMS);
   const irdStatus = params.irdStatus as IrdStatus | '';
   const orgIdNum = params.orgId ? Number(params.orgId) : undefined;
@@ -101,17 +103,17 @@ export function PlatformBillingPage() {
 
   const stats: StatTileData[] = data
     ? [
-        { label: t('Subscription invoices'), value: data.totalElements, icon: FcFinePrint },
+        { label: t('Subscription invoices'), value: data.totalElements, icon: FlatPlatformBillingIcon },
         {
           label: t('Needs filing'),
           value: data.content.filter((i) => i.irdStatus === 'NOT_SUBMITTED' || i.irdStatus === 'FAILED').length,
-          icon: FcHighPriority,
+          icon: FlatPlatformAlertIcon,
           tone: data.content.some((i) => i.irdStatus === 'FAILED') ? 'warning' : 'neutral',
         },
         {
           label: t('Filed with IRD'),
           value: data.content.filter((i) => i.irdStatus === 'ACCEPTED' || i.irdStatus === 'DUPLICATE' || i.irdStatus === 'SUBMITTED').length,
-          icon: FcApproval,
+          icon: FlatPlatformActiveIcon,
         },
       ]
     : [];
@@ -143,9 +145,9 @@ export function PlatformBillingPage() {
 
   return (
     <>
-      <PageHeader
-        back={back}
-        title={t('Subscription billing')}
+      <PlatformHeader
+        active="billing"
+        title={t('Subscription billing & IRD')}
         description={
           orgIdNum
             ? t('Invoices for {clinic} — its IRD/CBMS e-billing status.', { clinic: data?.content[0]?.organizationName ?? t('this clinic') })

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarClock, FileText, FlaskConical, Search, User, X } from 'lucide-react';
+import { Building2, CalendarClock, FileText, FlaskConical, Search, User, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useAuth } from '@/features/auth/useAuth';
@@ -9,24 +9,26 @@ import { ordersApi } from '@/features/orders/api';
 import { appointmentsApi } from '@/features/appointments/api';
 import { APPOINTMENT_STATUS_LABEL } from '@/features/appointments/types';
 import { samplesApi } from '@/features/samples/api';
+import { platformApi } from '@/features/platform/api';
 import { ApiError } from '@/types/api';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
 
 interface Hit {
   key: string;
-  group: 'Patients' | 'Appointments' | 'Orders' | 'Samples';
+  group: 'Clinics' | 'Patients' | 'Appointments' | 'Orders' | 'Samples';
   icon: typeof User;
   label: string;
   sub: string;
   to: string;
 }
 
-/** Global "jump to" search: patients, orders and samples in one box — the laboratory's command bar. */
+/** Global "jump to" search: clinics for platform operators, or patients/orders/samples inside a clinic. */
 export function CommandSearch() {
   const t = useT();
   const navigate = useNavigateFrom();
   const { hasPermission } = useAuth();
+  const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -44,73 +46,91 @@ export function CommandSearch() {
     setLoading(true);
     const tasks: Promise<Hit[]>[] = [];
 
-    if (hasPermission(PERMISSIONS.PATIENT_READ)) {
+    if (isPlatformOperator) {
       tasks.push(
-        patientsApi
-          .list({ query: term, size: 4 })
-          .then((r) =>
-            r.content.map((p) => ({
-              key: `p${p.id}`,
-              group: 'Patients' as const,
-              icon: User,
-              label: p.fullName,
-              sub: `${p.mrn}${p.phone ? ` · ${p.phone}` : ''}`,
-              to: `/app/patients/${p.id}`,
-            })),
-          )
-          .catch(() => []),
-      );
-    }
-    if (hasPermission(PERMISSIONS.APPOINTMENT_READ)) {
-      tasks.push(
-        appointmentsApi
-          .list({ query: term, size: 4 })
-          .then((r) =>
-            r.content.map((a) => ({
-              key: `a${a.id}`,
-              group: 'Appointments' as const,
-              icon: CalendarClock,
-              label: a.appointmentNumber,
-              sub: `${a.patientName} · ${APPOINTMENT_STATUS_LABEL[a.status]}`,
-              to: `/app/appointments/${a.id}`,
-            })),
-          )
-          .catch(() => []),
-      );
-    }
-    if (hasPermission(PERMISSIONS.LAB_ORDER_READ)) {
-      tasks.push(
-        ordersApi
-          .list({ query: term, size: 4 })
+        platformApi
+          .organizations({ query: term, size: 6 })
           .then((r) =>
             r.content.map((o) => ({
-              key: `o${o.id}`,
-              group: 'Orders' as const,
-              icon: FileText,
-              label: o.orderNumber,
-              sub: `${o.patientName} · ${o.status}`,
-              to: `/app/orders/${o.id}`,
+              key: `org-${o.id}`,
+              group: 'Clinics' as const,
+              icon: Building2,
+              label: o.name,
+              sub: `${o.slug}${o.city ? ` · ${o.city}` : ''} · ${o.status}`,
+              to: `/app/platform?q=${encodeURIComponent(o.slug)}`,
             })),
           )
           .catch(() => []),
       );
-    }
-    if (hasPermission(PERMISSIONS.SAMPLE_READ) && /^[a-z]{0,2}\d{3,}$/i.test(term)) {
-      tasks.push(
-        samplesApi
-          .lookup(term)
-          .then((s) => [
-            {
-              key: `s${s.id}`,
-              group: 'Samples' as const,
-              icon: FlaskConical,
-              label: s.accessionNumber,
-              sub: `${s.patientName} · ${s.status}`,
-              to: `/app/samples/${s.id}`,
-            },
-          ])
-          .catch((e) => (e instanceof ApiError ? [] : Promise.reject(e))),
-      );
+    } else {
+      if (hasPermission(PERMISSIONS.PATIENT_READ)) {
+        tasks.push(
+          patientsApi
+            .list({ query: term, size: 4 })
+            .then((r) =>
+              r.content.map((p) => ({
+                key: `p${p.id}`,
+                group: 'Patients' as const,
+                icon: User,
+                label: p.fullName,
+                sub: `${p.mrn}${p.phone ? ` · ${p.phone}` : ''}`,
+                to: `/app/patients/${p.id}`,
+              })),
+            )
+            .catch(() => []),
+        );
+      }
+      if (hasPermission(PERMISSIONS.APPOINTMENT_READ)) {
+        tasks.push(
+          appointmentsApi
+            .list({ query: term, size: 4 })
+            .then((r) =>
+              r.content.map((a) => ({
+                key: `a${a.id}`,
+                group: 'Appointments' as const,
+                icon: CalendarClock,
+                label: a.appointmentNumber,
+                sub: `${a.patientName} · ${APPOINTMENT_STATUS_LABEL[a.status]}`,
+                to: `/app/appointments/${a.id}`,
+              })),
+            )
+            .catch(() => []),
+        );
+      }
+      if (hasPermission(PERMISSIONS.LAB_ORDER_READ)) {
+        tasks.push(
+          ordersApi
+            .list({ query: term, size: 4 })
+            .then((r) =>
+              r.content.map((o) => ({
+                key: `o${o.id}`,
+                group: 'Orders' as const,
+                icon: FileText,
+                label: o.orderNumber,
+                sub: `${o.patientName} · ${o.status}`,
+                to: `/app/orders/${o.id}`,
+              })),
+            )
+            .catch(() => []),
+        );
+      }
+      if (hasPermission(PERMISSIONS.SAMPLE_READ) && /^[a-z]{0,2}\d{3,}$/i.test(term)) {
+        tasks.push(
+          samplesApi
+            .lookup(term)
+            .then((s) => [
+              {
+                key: `s${s.id}`,
+                group: 'Samples' as const,
+                icon: FlaskConical,
+                label: s.accessionNumber,
+                sub: `${s.patientName} · ${s.status}`,
+                to: `/app/samples/${s.id}`,
+              },
+            ])
+            .catch((e) => (e instanceof ApiError ? [] : Promise.reject(e))),
+        );
+      }
     }
 
     Promise.all(tasks)
@@ -123,7 +143,7 @@ export function CommandSearch() {
     return () => {
       cancelled = true;
     };
-  }, [debounced, hasPermission]);
+  }, [debounced, hasPermission, isPlatformOperator]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -141,7 +161,9 @@ export function CommandSearch() {
     setQuery('');
   };
 
-  const groups: Hit['group'][] = ['Patients', 'Appointments', 'Orders', 'Samples'];
+  const groups: Hit['group'][] = isPlatformOperator
+    ? ['Clinics']
+    : ['Patients', 'Appointments', 'Orders', 'Samples'];
 
   return (
     <div ref={rootRef} className="relative w-full max-w-md">
@@ -162,7 +184,7 @@ export function CommandSearch() {
               (e.target as HTMLInputElement).blur();
             }
           }}
-          placeholder={t('Search patients, orders, samples…')}
+          placeholder={t(isPlatformOperator ? 'Search clinics by name, slug or city…' : 'Search patients, orders, samples…')}
           aria-label={t('Global search')}
           className="h-9 w-full rounded-md border border-input bg-surface-muted/60 pl-9 pr-8 text-sm text-foreground placeholder:text-muted focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
         />

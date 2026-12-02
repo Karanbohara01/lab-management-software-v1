@@ -1,10 +1,6 @@
 import {
   FcOrganization,
-  FcPlanner,
-  FcLibrary,
-  FcMoneyTransfer,
   FcLock,
-  FcManager,
   FcBusinessman,
   FcBusinesswoman,
   FcCalendar,
@@ -41,6 +37,15 @@ import type { ComponentType } from 'react';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { FlatDashTrendIcon } from '@/features/dashboard/components/DashboardFlatIcons';
 import {
+  FlatPlatformBillingIcon,
+  FlatPlatformCatalogIcon,
+  FlatPlatformClinicsIcon,
+  FlatPlatformInquiriesIcon,
+  FlatPlatformLeadershipIcon,
+  FlatPlatformPlansIcon,
+  FlatPlatformRolesIcon,
+} from '@/features/platform/PlatformFlatIcons';
+import {
   FlatDoctorDeskIcon,
   FlatQueueTvIcon,
   FlatTokenTicketIcon,
@@ -69,19 +74,22 @@ export interface NavItem {
 export interface NavSection {
   heading: string;
   items: NavItem[];
+  /** Dedicated to platform operators (SUPER_ADMIN / PLATFORM_ADMIN) when clinic menus are hidden. */
+  platformOnly?: boolean;
 }
 
 export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Platform',
+    platformOnly: true,
     items: [
-      { label: 'Clinics', to: '/app/platform', icon: FcOrganization, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
-      { label: 'Plans', to: '/app/platform/plans', icon: FcPlanner, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
-      { label: 'Master catalogue', to: '/app/platform/master-tests', icon: FcLibrary, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
-      { label: 'Billing', to: '/app/platform/billing', icon: FcMoneyTransfer, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
-      { label: 'Roles & permissions', to: '/app/platform/roles', icon: FcLock, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
-      { label: 'Leadership', to: '/app/platform/leadership', icon: FcManager, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
-      { label: 'Clinic Inquiries', to: '/app/platform/inquiries', icon: FcComments, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Clinics', to: '/app/platform', icon: FlatPlatformClinicsIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Plans', to: '/app/platform/plans', icon: FlatPlatformPlansIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Master catalogue', to: '/app/platform/master-tests', icon: FlatPlatformCatalogIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Billing', to: '/app/platform/billing', icon: FlatPlatformBillingIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Roles & permissions', to: '/app/platform/roles', icon: FlatPlatformRolesIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Leadership', to: '/app/platform/leadership', icon: FlatPlatformLeadershipIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Clinic Inquiries', to: '/app/platform/inquiries', icon: FlatPlatformInquiriesIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
     ],
   },
   {

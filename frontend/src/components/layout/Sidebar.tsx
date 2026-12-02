@@ -6,6 +6,7 @@ import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { useLeafHandle } from '@/lib/navigation';
 import { handleChain, resolvePattern } from '@/routes/appRoutes';
 import { NAV_SECTIONS } from './navigation';
@@ -39,7 +40,8 @@ export function SidebarContent({
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }) {
-  const { hasAnyPermission } = useAuth();
+  const { hasAnyPermission, hasPermission } = useAuth();
+  const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const t = useT();
   const leaf = useLeafHandle();
   const skipMotion = isTestEnv();
@@ -65,28 +67,32 @@ export function SidebarContent({
 
   useEffect(() => {
     let active = true;
-    inquiriesApi.clinic
-      .unreadCount()
-      .then((res) => {
-        if (active) setUnreadInquiries(res.count);
+    const req = isPlatformOperator
+      ? inquiriesApi.platform.getStats().then((res) => res.openTickets ?? 0)
+      : inquiriesApi.clinic.unreadCount().then((res) => res.count);
+    req
+      .then((count) => {
+        if (active) setUnreadInquiries(count);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, [isPlatformOperator, pathname]);
 
   const visibleSections = useMemo(
     () =>
-      NAV_SECTIONS.map((section) => ({
-        ...section,
-        heading: t(section.heading),
-        items: section.items
-          .filter((item) => item.anyPermission.length === 0 || hasAnyPermission(item.anyPermission))
-          .map((item) => ({ ...item, label: t(item.label) }))
-          .filter((item) => !isSearching || item.label.toLowerCase().includes(trimmedQuery.toLowerCase())),
-      })).filter((section) => section.items.length > 0),
-    [hasAnyPermission, isSearching, trimmedQuery, t],
+      NAV_SECTIONS.filter((section) => !isPlatformOperator || section.platformOnly)
+        .map((section) => ({
+          ...section,
+          heading: t(section.heading),
+          items: section.items
+            .filter((item) => item.anyPermission.length === 0 || hasAnyPermission(item.anyPermission))
+            .map((item) => ({ ...item, label: t(item.label) }))
+            .filter((item) => !isSearching || item.label.toLowerCase().includes(trimmedQuery.toLowerCase())),
+        }))
+        .filter((section) => section.items.length > 0),
+    [hasAnyPermission, isPlatformOperator, isSearching, trimmedQuery, t],
   );
 
   const activeTo = useMemo(() => {
@@ -213,7 +219,9 @@ export function SidebarContent({
                   {items.map((item) => {
                     const match = !collapsed ? splitMatch(item.label, trimmedQuery) : null;
                     const isActive = isItemActive(item.to);
-                    const isSupportItem = item.to === '/app/support';
+                    const isSupportItem = isPlatformOperator
+                      ? item.to === '/app/platform/inquiries'
+                      : item.to === '/app/support';
                     const hasUnread = isSupportItem && unreadInquiries > 0;
                     return (
                       <li key={item.to}>

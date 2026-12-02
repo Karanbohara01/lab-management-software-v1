@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Plus, Users, GitBranch } from 'lucide-react';
-import { FcPlanner, FcApproval, FcCurrencyExchange } from 'react-icons/fc';
-import { PageHeader } from '@/components/PageHeader';
-import { useBackTarget } from '@/lib/navigation';
+import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ErrorState, EmptyState } from '@/components/ui/PageState';
@@ -11,6 +10,12 @@ import { cn } from '@/lib/cn';
 import { useQuery } from '@/hooks/useQuery';
 import { useT } from '@/i18n';
 import { platformApi } from './api';
+import {
+  FlatPlatformActiveIcon,
+  FlatPlatformMrrIcon,
+  FlatPlatformPlansIcon,
+} from './PlatformFlatIcons';
+import { PlatformHeader } from './PlatformHeader';
 import { PlanFormModal } from './PlanFormModal';
 import type { Plan } from './types';
 
@@ -18,7 +23,7 @@ import type { Plan } from './types';
  * change a price or add a tier without a migration. Real CRUD now, same as everything else. */
 export function PlansPage() {
   const t = useT();
-  const { back } = useBackTarget();
+  const skipMotion = isTestEnv();
   const [editing, setEditing] = useState<Plan | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -31,15 +36,15 @@ export function PlansPage() {
 
   const stats: StatTileData[] = data
     ? [
-        { label: t('Total plans'), value: data.length, icon: FcPlanner },
-        { label: t('Active (offered to new clinics)'), value: data.filter((p) => p.active).length, icon: FcApproval },
+        { label: t('Total plans'), value: data.length, icon: FlatPlatformPlansIcon },
+        { label: t('Active (offered to new clinics)'), value: data.filter((p) => p.active).length, icon: FlatPlatformActiveIcon },
         {
           label: t('Price range'),
           value:
             data.length === 0
               ? '—'
               : `NPR ${Math.min(...data.map((p) => p.priceMonthly)).toLocaleString()} – ${Math.max(...data.map((p) => p.priceMonthly)).toLocaleString()}`,
-          icon: FcCurrencyExchange,
+          icon: FlatPlatformMrrIcon,
         },
       ]
     : [];
@@ -56,8 +61,8 @@ export function PlansPage() {
 
   return (
     <>
-      <PageHeader
-        back={back}
+      <PlatformHeader
+        active="plans"
         title={t('Subscription plans')}
         description={t('Pricing tiers offered when onboarding a clinic. Only active plans are offered for new clinics.')}
         actions={
@@ -87,12 +92,15 @@ export function PlansPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {sorted.map((p) => (
-            <button
+            <motion.button
               key={p.id}
               type="button"
               onClick={() => openEdit(p)}
+              whileHover={skipMotion ? undefined : { y: -3 }}
+              whileTap={skipMotion ? undefined : { scale: 0.99 }}
+              transition={SPRING_SNAPPY}
               className={cn(
-                'flex flex-col rounded-lg border bg-surface p-5 text-left shadow-card transition-colors hover:border-primary/30 hover:shadow-md',
+                'flex flex-col rounded-xl border bg-surface p-5 text-left shadow-card transition-colors hover:border-rose-400/50 hover:shadow-md',
                 p.active ? 'border-border' : 'border-border opacity-70',
               )}
             >
@@ -125,7 +133,7 @@ export function PlansPage() {
                   {t(p.maxBranches === 1 ? 'Up to {count} branch' : 'Up to {count} branches', { count: p.maxBranches.toLocaleString() })}
                 </li>
               </ul>
-            </button>
+            </motion.button>
           ))}
         </div>
       )}

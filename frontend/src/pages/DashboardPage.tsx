@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
-import { ROLES } from '@/features/auth/permissions';
+import { PERMISSIONS, ROLES } from '@/features/auth/permissions';
 import { dashboardApi } from '@/features/dashboard/api';
 import { AdminDashboard } from '@/features/dashboard/roles/AdminDashboard';
 import { ReceptionistDashboard } from '@/features/dashboard/roles/ReceptionistDashboard';
@@ -21,21 +21,21 @@ import type { RoleDashboardProps } from '@/features/dashboard/roles/types';
  * the full enterprise overview, which already hides any section they lack permission for.
  */
 export function DashboardPage() {
-  const { hasRole } = useAuth();
+  const { hasRole, hasPermission } = useAuth();
+  const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const { data, loading, error, refetch } = useQuery(() => dashboardApi.summary(), []);
+  const { data, loading, error, refetch } = useQuery(
+    () => (isPlatformOperator ? Promise.resolve(null) : dashboardApi.summary()),
+    [isPlatformOperator],
+  );
 
   useEffect(() => {
     if (data) setLastUpdated(new Date());
   }, [data]);
 
-  // A pure platform admin has no clinic-operational access at all — the everyday dashboard would
-  // just be an empty shell for them. Send them straight to what they actually manage.
-  if (
-    hasRole(ROLES.PLATFORM_ADMIN) &&
-    !hasRole(ROLES.SUPER_ADMIN) &&
-    !hasRole(ROLES.LAB_ADMINISTRATOR)
-  ) {
+  // Platform operators (SUPER_ADMIN / PLATFORM_ADMIN) manage tenants, plans and platform billing,
+  // not clinic daily operations — send them straight to the Platform Command Center.
+  if (isPlatformOperator) {
     return <Navigate to="/app/platform" replace />;
   }
 

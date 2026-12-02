@@ -1,5 +1,8 @@
 import { Microscope } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
+import { FlatPlatformCrownIcon } from '@/features/platform/PlatformFlatIcons';
 import { useBranding } from '@/hooks/useBranding';
 
 /** "Nami Healthcare Center" -> "NH". */
@@ -21,8 +24,26 @@ const TILE =
  * flash of the wrong name), and if it can't be loaded at all the app's own LIMS mark is shown.
  */
 export function SidebarBrand({ collapsed }: { collapsed: boolean }) {
+  const { hasPermission } = useAuth();
+  const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const { status, branding } = useBranding();
   const name = branding?.name.trim() ?? '';
+
+  if (isPlatformOperator) {
+    return (
+      <div className="flex min-w-0 items-center gap-2.5" title="LIMS Platform — Super Admin Console">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-500/25 bg-rose-500/10 shadow-sm">
+          <FlatPlatformCrownIcon className="h-7 w-7" />
+        </span>
+        {!collapsed && (
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm font-semibold text-foreground">LIMS Platform</p>
+            <p className="truncate text-xs font-medium text-rose-600 dark:text-rose-400">Super Admin Console</p>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (status === 'loading') {
     return (

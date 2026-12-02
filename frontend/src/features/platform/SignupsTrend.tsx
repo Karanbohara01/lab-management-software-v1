@@ -1,7 +1,7 @@
-import { TrendingUp } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Card } from '@/components/ui/Card';
 import { SPRING_SMOOTH, isTestEnv } from '@/components/ui/motion';
+import { FlatDashTrendIcon } from '@/features/dashboard/components/DashboardFlatIcons';
 import { SectionHeader } from '@/features/dashboard/components/SectionHeader';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
 import type { SignupPoint } from './types';
@@ -29,7 +29,7 @@ export function SignupsTrend({ points }: { points: SignupPoint[] }) {
 
   return (
     <Card className="p-5">
-      <SectionHeader icon={TrendingUp} title={t('Clinics onboarded')} description={t('Last 6 months · {total} total', { total })} />
+      <SectionHeader icon={FlatDashTrendIcon} title={t('Clinics onboarded')} description={t('Last 6 months · {total} total', { total })} />
       {total === 0 ? (
         <p className="text-sm text-muted">{t('No clinics onboarded in this period yet.')}</p>
       ) : (

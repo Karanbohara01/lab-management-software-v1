@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, ImagePlus, Plus, Trash2 } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -13,10 +12,10 @@ import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { useT } from '@/i18n';
-import { useBackTarget } from '@/lib/navigation';
 import { initials } from '@/lib/initials';
 import { fileToSquareJpegDataUri, PhotoError } from '@/lib/squarePhoto';
 import { ApiError } from '@/types/api';
+import { PlatformHeader } from './PlatformHeader';
 import { platformApi, type LeadershipProfile } from './api';
 
 const DESCRIPTION_LIMIT = 500; // comfortably fits the public card; the server allows up to 600
@@ -61,7 +60,6 @@ const linksOf = (p: LeadershipProfile): Record<LinkKey, string> => ({
  */
 export function LeadershipPage() {
   const t = useT();
-  const { back } = useBackTarget();
   const { data, loading, error, refetch } = useQuery(() => platformApi.leadership(), []);
   const [adding, setAdding] = useState(false); // a new leader's card is open (one at a time)
 
@@ -76,8 +74,8 @@ export function LeadershipPage() {
 
   return (
     <>
-      <PageHeader
-        back={back}
+      <PlatformHeader
+        active="leadership"
         title={t('Leadership')}
         description={t('The people shown in the About us section of the public website. A profile appears there once it has a name.')}
         actions={

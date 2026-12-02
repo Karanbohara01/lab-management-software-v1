@@ -1,8 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { FcBiotech, FcApproval, FcFactory } from 'react-icons/fc';
-import { PageHeader } from '@/components/PageHeader';
-import { useBackTarget } from '@/lib/navigation';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -11,6 +8,12 @@ import { Select } from '@/components/ui/Select';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState';
 import { StatTileRow, type StatTileData } from '@/features/dashboard/components/StatTile';
+import {
+  FlatPlatformActiveIcon,
+  FlatPlatformCatalogIcon,
+  FlatPlatformClinicsIcon,
+} from '@/features/platform/PlatformFlatIcons';
+import { PlatformHeader } from '@/features/platform/PlatformHeader';
 import { useToast } from '@/components/ui/toast';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
@@ -27,7 +30,6 @@ const PARAMS = { q: '', department: '', status: '' };
 export function MasterCatalogPage() {
   const t = useT();
   const tRich = useTRich();
-  const { back } = useBackTarget();
   const toast = useToast();
   const { data, loading, error, refetch } = useQuery(() => masterCatalogAdminApi.list(), []);
   const [formOpen, setFormOpen] = useState(false);
@@ -63,9 +65,9 @@ export function MasterCatalogPage() {
 
   const stats: StatTileData[] = data
     ? [
-        { label: t('Total tests'), value: data.length, icon: FcBiotech },
-        { label: t('Active (visible to clinics)'), value: data.filter((row) => row.active).length, icon: FcApproval },
-        { label: t('Departments'), value: departments.length, icon: FcFactory },
+        { label: t('Total tests'), value: data.length, icon: FlatPlatformCatalogIcon },
+        { label: t('Active (visible to clinics)'), value: data.filter((row) => row.active).length, icon: FlatPlatformActiveIcon },
+        { label: t('Departments'), value: departments.length, icon: FlatPlatformClinicsIcon },
       ]
     : [];
 
@@ -130,9 +132,9 @@ export function MasterCatalogPage() {
 
   return (
     <>
-      <PageHeader
-        back={back}
-        title={t('Master lab catalogue')}
+      <PlatformHeader
+        active="catalog"
+        title={t('Master test catalogue')}
         description={t('Curate a shared library of common tests every clinic can import instead of building from scratch.')}
         actions={
           <Button onClick={openNew}>

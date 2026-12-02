@@ -13,7 +13,7 @@ import {
   Image as ImageIcon,
   Sparkles,
 } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { PlatformHeader } from '@/features/platform/PlatformHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -350,7 +350,8 @@ export function PlatformInquiriesPage() {
 
   return (
     <div className="space-y-6 pb-16">
-      <PageHeader
+      <PlatformHeader
+        active="inquiries"
         title={t('Clinic Inquiries & Helpdesk')}
         description={t('Manage support requests, technical issues, analyzer integrations, and feedback from all onboarded clinics.')}
       />

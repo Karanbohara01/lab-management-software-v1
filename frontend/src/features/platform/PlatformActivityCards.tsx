@@ -1,4 +1,3 @@
-import { Clock, Sparkles, Plug } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -11,6 +10,11 @@ import {
 } from '@/components/ui/motion';
 import { SectionHeader } from '@/features/dashboard/components/SectionHeader';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
+import {
+  FlatPlatformCatalogIcon,
+  FlatPlatformClinicsIcon,
+  FlatPlatformTrialIcon,
+} from './PlatformFlatIcons';
 import { ORG_STATUS_LABEL, ORG_STATUS_TONE, SUBSCRIPTION_STATUS_LABEL, SUBSCRIPTION_STATUS_TONE } from './types';
 import type { IntegrationAdoption, RecentClinic, UpcomingRenewal } from './types';
 
@@ -33,7 +37,7 @@ export function UpcomingRenewalsCard({ renewals }: { renewals: UpcomingRenewal[]
   return (
     <Card>
       <div className="p-5 pb-0">
-        <SectionHeader icon={Clock} title={t('Renewals due soon')} description={t('Next 30 days')} />
+        <SectionHeader icon={FlatPlatformTrialIcon} title={t('Renewals due soon')} description={t('Next 30 days')} />
       </div>
       {renewals.length === 0 ? (
         <p className="px-5 pb-5 text-sm text-muted">{t('Nothing renewing in the next 30 days.')}</p>
@@ -91,7 +95,7 @@ export function IntegrationAdoptionCard({ adoption }: { adoption: IntegrationAdo
   return (
     <Card>
       <div className="p-5 pb-0">
-        <SectionHeader icon={Plug} title={t('Integration adoption')} description={t('Clinics using their own gateway credentials')} />
+        <SectionHeader icon={FlatPlatformCatalogIcon} title={t('Integration adoption')} description={t('Clinics using their own gateway credentials')} />
       </div>
       {adoption.totalOrganizations === 0 ? (
         <p className="px-5 pb-5 text-sm text-muted">{t('No clinics onboarded yet.')}</p>
@@ -112,7 +116,7 @@ export function RecentClinicsCard({ clinics }: { clinics: RecentClinic[] }) {
   return (
     <Card>
       <div className="p-5 pb-0">
-        <SectionHeader icon={Sparkles} title={t('Recently onboarded')} />
+        <SectionHeader icon={FlatPlatformClinicsIcon} title={t('Recently onboarded')} />
       </div>
       {clinics.length === 0 ? (
         <p className="px-5 pb-5 text-sm text-muted">{t('No clinics onboarded yet.')}</p>

@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
-import { useBackTarget } from '@/lib/navigation';
 import { Card } from '@/components/ui/Card';
 import { DataTable } from '@/components/ui/DataTable';
 import { PermissionGroupList } from '@/features/auth/components/PermissionGroupList';
@@ -14,6 +12,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { useT } from '@/i18n';
+import { PlatformHeader } from './PlatformHeader';
 import { platformApi, type PlatformRole } from './api';
 
 /**
@@ -31,7 +30,6 @@ import { platformApi, type PlatformRole } from './api';
  */
 export function PlatformRolesPage() {
   const t = useT();
-  const { back } = useBackTarget();
   const toast = useToast();
   const rolesQ = useQuery(() => platformApi.roles(), []);
   const permsQ = useQuery(() => platformApi.permissions(), []);
@@ -40,8 +38,8 @@ export function PlatformRolesPage() {
 
   return (
     <>
-      <PageHeader
-        back={back}
+      <PlatformHeader
+        active="roles"
         title={t('Roles & permissions')}
         description={t('Global permission set for each role — shared by every clinic on this platform.')}
       />

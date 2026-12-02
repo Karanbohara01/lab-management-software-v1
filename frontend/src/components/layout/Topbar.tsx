@@ -70,11 +70,12 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   // The create forms record where they were opened from, so Cancel and the back link return there.
   const navigateFrom = useNavigateFrom();
   const { user, hasPermission } = useAuth();
+  const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const [menuOpen, setMenuOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
 
-  const canCreateOrder = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
-  const canCreatePatient = hasPermission(PERMISSIONS.PATIENT_WRITE);
+  const canCreateOrder = !isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
+  const canCreatePatient = !isPlatformOperator && hasPermission(PERMISSIONS.PATIENT_WRITE);
 
   return (
     <header data-print-hide className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur lg:px-6 print:hidden">
@@ -92,7 +93,12 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
       </div>
       <div className="flex-1 sm:hidden" />
 
-      {(canCreateOrder || canCreatePatient) && (
+      {isPlatformOperator ? (
+        <Button size="sm" onClick={() => navigateFrom('/app/platform?new=1')}>
+          <Plus className="h-4 w-4" aria-hidden />
+          <span className="hidden sm:inline">{t('Onboard clinic')}</span>
+        </Button>
+      ) : (canCreateOrder || canCreatePatient) && (
         <div className="relative">
           <Button size="sm" onClick={() => setCreateOpen((v) => !v)} aria-haspopup="menu" aria-expanded={createOpen}>
             <Plus className="h-4 w-4" aria-hidden />

@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Plus, Users2 } from 'lucide-react';
-import { FcOrganization, FcApproval, FcCalendar, FcHighPriority, FcMoneyTransfer } from 'react-icons/fc';
-import { PageHeader } from '@/components/PageHeader';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -13,14 +13,35 @@ import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useT } from '@/i18n';
 import { platformApi } from './api';
+import {
+  FlatPlatformActiveIcon,
+  FlatPlatformAlertIcon,
+  FlatPlatformClinicsIcon,
+  FlatPlatformMrrIcon,
+  FlatPlatformTrialIcon,
+} from './PlatformFlatIcons';
+import { PlatformHeader } from './PlatformHeader';
 import { OrganizationFormModal } from './OrganizationFormModal';
 import { OrganizationDetailModal } from './OrganizationDetailModal';
 import { SignupsTrend } from './SignupsTrend';
 import { PlanDistributionCard } from './PlanDistributionCard';
 import { UpcomingRenewalsCard, RecentClinicsCard, IntegrationAdoptionCard } from './PlatformActivityCards';
-import { ORG_STATUS_LABEL, ORG_STATUS_TONE, SUBSCRIPTION_STATUS_LABEL, SUBSCRIPTION_STATUS_TONE, type OrganizationListItem } from './types';
+import {
+  ORG_STATUS_LABEL,
+  ORG_STATUS_TONE,
+  SUBSCRIPTION_STATUS_LABEL,
+  SUBSCRIPTION_STATUS_TONE,
+  type OrganizationListItem,
+  type OrganizationStatus,
+} from './types';
 
 const PARAMS = { q: '' };
+const STATUS_TABS: { value: '' | OrganizationStatus; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'TRIAL', label: 'Trial' },
+  { value: 'SUSPENDED', label: 'Suspended' },
+];
 
 /**
  * Platform-level super admin: onboard clinics, watch signups/plan mix/renewals/usage/integration
@@ -33,10 +54,21 @@ const PARAMS = { q: '' };
  */
 export function PlatformPage() {
   const t = useT();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
+  const [statusFilter, setStatusFilter] = useState<'' | OrganizationStatus>('');
   const [createOpen, setCreateOpen] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setCreateOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const summaryQ = useQuery(() => platformApi.summary(), []);
   const dashboardQ = useQuery(() => platformApi.dashboard(), []);
@@ -47,6 +79,12 @@ export function PlatformPage() {
     { cacheKey: `platform-orgs:${params.q}` },
   );
 
+  const filteredOrgs = useMemo(() => {
+    const rows = orgsQ.data?.content ?? [];
+    if (!statusFilter) return rows;
+    return rows.filter((o) => o.status === statusFilter);
+  }, [orgsQ.data, statusFilter]);
+
   const refreshAll = () => {
     summaryQ.refetch();
     dashboardQ.refetch();
@@ -56,16 +94,16 @@ export function PlatformPage() {
   const summary = summaryQ.data;
   const stats: StatTileData[] = summary
     ? [
-        { label: t('Clinics'), value: summary.totalOrganizations, icon: FcOrganization },
-        { label: t('Active'), value: summary.activeOrganizations, icon: FcApproval },
-        { label: t('Trial'), value: summary.trialOrganizations, icon: FcCalendar },
+        { label: t('Clinics'), value: summary.totalOrganizations, icon: FlatPlatformClinicsIcon },
+        { label: t('Active'), value: summary.activeOrganizations, icon: FlatPlatformActiveIcon },
+        { label: t('Trial'), value: summary.trialOrganizations, icon: FlatPlatformTrialIcon },
         {
           label: t('Past due'),
           value: summary.pastDueSubscriptions,
-          icon: FcHighPriority,
+          icon: FlatPlatformAlertIcon,
           tone: summary.pastDueSubscriptions > 0 ? 'warning' : 'neutral',
         },
-        { label: t('MRR (NPR)'), value: summary.monthlyRecurringRevenue.toLocaleString(), icon: FcMoneyTransfer },
+        { label: t('MRR (NPR)'), value: summary.monthlyRecurringRevenue.toLocaleString(), icon: FlatPlatformMrrIcon },
       ]
     : [];
 
@@ -103,9 +141,10 @@ export function PlatformPage() {
 
   return (
     <>
-      <PageHeader
-        title={t('Platform')}
-        description={t('Onboard clinics and manage their subscriptions.')}
+      <PlatformHeader
+        active="clinics"
+        title={t('Platform Command Center')}
+        description={t('Onboard clinics, monitor MRR & renewals, and manage multi-tenant subscriptions.')}
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" aria-hidden />
@@ -114,7 +153,7 @@ export function PlatformPage() {
         }
       />
 
-      <div className="mt-4">
+      <div className="mt-2">
         <StatTileRow stats={stats} />
       </div>
 
@@ -131,35 +170,62 @@ export function PlatformPage() {
       )}
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
-              <Users2 className="h-3.5 w-3.5 text-primary" aria-hidden />
+        <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10">
+              <FlatPlatformClinicsIcon className="h-5 w-5" />
             </span>
             <div>
               <h2 className="text-sm font-semibold text-foreground">{t('All clinics')}</h2>
               {orgsQ.data && <p className="text-xs text-muted">{t('{total} total', { total: orgsQ.data.totalElements.toLocaleString() })}</p>}
             </div>
           </div>
-          <div className="sm:w-72">
-            <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search clinics…')} />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface-muted/60 p-1">
+              {STATUS_TABS.map((tab) => {
+                const active = statusFilter === tab.value;
+                return (
+                  <button
+                    key={tab.label}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.value)}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-surface text-foreground shadow-sm'
+                        : 'text-muted hover:text-foreground',
+                    )}
+                  >
+                    {t(tab.label)}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="sm:w-64">
+              <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search clinics…')} />
+            </div>
           </div>
         </div>
         {orgsQ.loading && !orgsQ.data ? (
           <TableSkeleton columns={columns.length} />
         ) : orgsQ.error ? (
           <ErrorState message={orgsQ.error} onRetry={orgsQ.refetch} />
-        ) : orgsQ.data && orgsQ.data.content.length === 0 ? (
-          <EmptyState title={t('No clinics yet')} message={t('Onboard the first clinic to start tracking their subscription.')} />
+        ) : filteredOrgs.length === 0 ? (
+          <EmptyState
+            title={statusFilter ? t('No matching clinics') : t('No clinics yet')}
+            message={
+              statusFilter
+                ? t('No clinics match the selected status filter.')
+                : t('Onboard the first clinic to start tracking their subscription.')
+            }
+          />
         ) : (
-          orgsQ.data && (
-            <DataTable
-              columns={columns}
-              rows={orgsQ.data.content}
-              rowKey={(o) => o.id}
-              onRowClick={(o) => setDetailId(o.id)}
-            />
-          )
+          <DataTable
+            columns={columns}
+            rows={filteredOrgs}
+            rowKey={(o) => o.id}
+            onRowClick={(o) => setDetailId(o.id)}
+          />
         )}
       </Card>
 

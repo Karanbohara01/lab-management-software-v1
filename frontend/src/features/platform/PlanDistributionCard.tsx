@@ -1,4 +1,3 @@
-import { PieChart } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Card } from '@/components/ui/Card';
 import {
@@ -8,6 +7,7 @@ import {
   staggerContainerVariants,
   staggerItemVariants,
 } from '@/components/ui/motion';
+import { FlatDashWorkloadIcon } from '@/features/dashboard/components/DashboardFlatIcons';
 import { SectionHeader } from '@/features/dashboard/components/SectionHeader';
 import { useT } from '@/i18n';
 import type { PlanDistributionPoint } from './types';
@@ -22,7 +22,7 @@ export function PlanDistributionCard({ points }: { points: PlanDistributionPoint
 
   return (
     <Card className="p-5">
-      <SectionHeader icon={PieChart} title={t('Plan distribution')} description={t('Clinics on each plan today')} />
+      <SectionHeader icon={FlatDashWorkloadIcon} title={t('Plan distribution')} description={t('Clinics on each plan today')} />
       {points.length === 0 ? (
         <p className="text-sm text-muted">{t('No active subscriptions yet.')}</p>
       ) : (
