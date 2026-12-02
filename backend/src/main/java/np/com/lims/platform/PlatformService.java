@@ -1,5 +1,7 @@
 package np.com.lims.platform;
 
+import np.com.lims.branch.BranchRepository;
+import np.com.lims.branch.entity.Branch;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
@@ -66,6 +68,7 @@ public class PlatformService {
     private final OrganizationRepository organizationRepository;
     private final SubscriptionPlanRepository planRepository;
     private final SubscriptionRepository subscriptionRepository;
+    private final BranchRepository branchRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final np.com.lims.catalog.ParameterMasterService parameterMasterService;
     private final np.com.lims.communication.SmsTemplateService smsTemplateService;
@@ -79,6 +82,7 @@ public class PlatformService {
     public PlatformService(OrganizationRepository organizationRepository,
                            SubscriptionPlanRepository planRepository,
                            SubscriptionRepository subscriptionRepository,
+                           BranchRepository branchRepository,
                            LaboratoryProfileService laboratoryProfileService,
                            np.com.lims.catalog.ParameterMasterService parameterMasterService,
                            np.com.lims.communication.SmsTemplateService smsTemplateService,
@@ -91,6 +95,7 @@ public class PlatformService {
         this.organizationRepository = organizationRepository;
         this.planRepository = planRepository;
         this.subscriptionRepository = subscriptionRepository;
+        this.branchRepository = branchRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.parameterMasterService = parameterMasterService;
         this.smsTemplateService = smsTemplateService;
@@ -357,6 +362,9 @@ public class PlatformService {
         laboratoryProfileService.ensureProvisioned(saved.getId(), saved.getName());
         parameterMasterService.seedDefaults(saved.getId());
         smsTemplateService.seedDefaults(saved.getId());
+        Branch mainBranch = Branch.createForOrganization(saved.getId(), "MAIN", "Main Branch");
+        mainBranch.update("Main Branch", null, saved.getCity(), saved.getContactPhone(), saved.getContactEmail());
+        branchRepository.save(mainBranch);
 
         // No need to pre-check username uniqueness here: this new organization has no users yet,
         // and app_user's uniqueness is (organization_id, username) — a duplicate is only possible

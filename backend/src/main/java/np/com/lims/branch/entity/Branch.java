@@ -49,6 +49,12 @@ public class Branch extends BaseEntity {
         return b;
     }
 
+    public static Branch createForOrganization(Long organizationId, String code, String name) {
+        Branch b = create(code, name);
+        b.organizationId = organizationId;
+        return b;
+    }
+
     public void update(String name, String addressLine, String city, String phone, String email) {
         this.name = name;
         this.addressLine = addressLine;
