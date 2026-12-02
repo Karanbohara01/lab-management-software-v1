@@ -30,7 +30,7 @@ services:
       MYSQL_USER: lims
       MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env.prod}
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --binlog-expire-logs-seconds=259200
     volumes:
       - lims_mysql_prod_data:/var/lib/mysql
     healthcheck:

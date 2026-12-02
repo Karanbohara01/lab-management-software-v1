@@ -23,11 +23,11 @@ RUN mvn -q -DskipTests package -B
 
 # ---- runtime stage ----------------------------------------------------------
 # A JRE, not a JDK — the built jar doesn't need a compiler at runtime.
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
 # Run as a non-root user rather than the container default root.
-RUN groupadd -r lims && useradd -r -g lims lims
+RUN addgroup -S lims && adduser -S -G lims lims
 COPY --from=build /app/target/*.jar app.jar
 RUN chown lims:lims app.jar
 USER lims
