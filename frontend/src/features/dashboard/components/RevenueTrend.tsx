@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Card } from '@/components/ui/Card';
 import { EASE_OUT_EXPO, SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { formatMoney } from '@/lib/money';
+import { FlatDashTrendIcon } from './DashboardFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import type { AnalyticsPoint } from '@/features/analytics/api';
 import { useT } from '@/i18n';
@@ -56,6 +57,7 @@ export function RevenueTrend({
   return (
     <Card className="min-w-0 p-5">
       <SectionHeader
+        icon={FlatDashTrendIcon}
         title="Revenue trend"
         description={t('Booked per day · last {days} day(s) · total {total}', { days, total: formatMoney(total) })}
         action={

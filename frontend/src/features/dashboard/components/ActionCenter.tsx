@@ -1,10 +1,20 @@
-import type { LucideIcon } from 'lucide-react';
-import { AlertOctagon, CheckCircle2, Clock, FileCheck, FlaskConical, Package, ScrollText } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
+import {
+  FlatApproveStampIcon,
+  FlatCatalogFlaskIcon,
+  FlatCriticalAlertIcon,
+  FlatFlowArrowIcon,
+  FlatSampleTubeIcon,
+  FlatTurnaroundClockIcon,
+  FlatVerifyCheckIcon,
+} from '@/features/pathology/PathologyFlatIcons';
+import { FlatDashDuesIcon } from './DashboardFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import type { DashboardSummary } from '../api';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -15,7 +25,7 @@ type Severity = 'critical' | 'warning' | 'info';
 interface ActionItem {
   key: string;
   severity: Severity;
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string }>;
   title: string;
   description: string;
   cta: string;
@@ -51,7 +61,7 @@ export function ActionCenter({
     {
       key: 'critical',
       severity: 'critical',
-      icon: AlertOctagon,
+      icon: FlatCriticalAlertIcon,
       title: t('Critical results awaiting acknowledgment'),
       description: t('{count} result(s) need a documented callback to the clinician.', { count: criticalPending }),
       cta: t('Review critical results'),
@@ -61,7 +71,7 @@ export function ActionCenter({
     {
       key: 'verify',
       severity: 'warning',
-      icon: FileCheck,
+      icon: FlatVerifyCheckIcon,
       title: t('Results awaiting verification'),
       description: t('{count} result(s) entered and ready for technician verification.', {
         count: summary.resultsPendingVerification,
@@ -73,7 +83,7 @@ export function ActionCenter({
     {
       key: 'approve',
       severity: 'info',
-      icon: FileCheck,
+      icon: FlatApproveStampIcon,
       title: t('Reports awaiting pathologist approval'),
       description: t('{count} verified result(s) ready for final sign-off.', { count: summary.resultsPendingApproval }),
       cta: t('Review & approve'),
@@ -83,7 +93,7 @@ export function ActionCenter({
     {
       key: 'collect',
       severity: 'warning',
-      icon: FlaskConical,
+      icon: FlatSampleTubeIcon,
       title: t('Samples awaiting collection'),
       description: t('{count} sample(s) not yet collected from the patient.', { count: summary.pendingCollection }),
       cta: t('View samples'),
@@ -93,7 +103,7 @@ export function ActionCenter({
     {
       key: 'overdue',
       severity: 'warning',
-      icon: Clock,
+      icon: FlatTurnaroundClockIcon,
       title: t('Results past their turnaround target'),
       description: t('{count} result(s) are running behind the expected turnaround time.', { count: overdue }),
       cta: t('View overdue results'),
@@ -103,7 +113,7 @@ export function ActionCenter({
     {
       key: 'ird',
       severity: 'critical',
-      icon: ScrollText,
+      icon: FlatDashDuesIcon,
       title: t('Failed IRD e-billing submissions'),
       description: t('{count} submission(s) failed and need to be retried or filed manually.', {
         count: summary.failedIrdSubmissions,
@@ -115,7 +125,7 @@ export function ActionCenter({
     {
       key: 'inventory',
       severity: 'warning',
-      icon: Package,
+      icon: FlatCatalogFlaskIcon,
       title: t('Inventory needs attention'),
       description: t('{count} item(s) are low, expiring soon, or out of stock.', { count: summary.inventoryAlerts }),
       cta: t('View inventory'),
@@ -145,7 +155,11 @@ export function ActionCenter({
   return (
     <Card className={cn('mb-5', className)}>
       <div className="px-5 pt-5">
-        <SectionHeader title="Attention required" description="Prioritised across your entire laboratory." />
+        <SectionHeader
+          icon={FlatFlowArrowIcon}
+          title="Attention required"
+          description="Prioritised across your entire laboratory."
+        />
       </div>
 
       {visible.length === 0 ? (
@@ -166,7 +180,7 @@ export function ActionCenter({
               <span
                 className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', SEVERITY_STYLE[it.severity].badge)}
               >
-                <it.icon className="h-4 w-4" aria-hidden />
+                <it.icon className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">

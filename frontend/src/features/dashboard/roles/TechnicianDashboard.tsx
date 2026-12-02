@@ -1,9 +1,10 @@
-import { FileText, FlaskConical, ScrollText } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { resultsApi } from '@/features/results/api';
+import { FlatResultEntryIcon, FlatVerifyCheckIcon } from '@/features/pathology/PathologyFlatIcons';
 import { DashboardHeader } from '../components/DashboardHeader';
+import { FlatDashSamplesIcon } from '../components/DashboardFlatIcons';
 import { StatTileRow } from '../components/StatTile';
 import { TurnaroundPanel } from '../components/TurnaroundPanel';
 import { InventoryHealthPanel } from '../components/InventoryHealthPanel';
@@ -28,17 +29,17 @@ export function TechnicianDashboard({ summary, lastUpdated, refreshing, onRefres
 
       <StatTileRow
         stats={[
-          { label: 'Samples in lab', value: summary.samplesInLab, icon: FlaskConical },
+          { label: 'Samples in lab', value: summary.samplesInLab, icon: FlatDashSamplesIcon },
           {
             label: 'Results to enter',
             value: summary.resultsPendingEntry,
-            icon: FileText,
+            icon: FlatResultEntryIcon,
             tone: summary.resultsPendingEntry > 0 ? 'warning' : 'neutral',
           },
           {
             label: 'Awaiting verification',
             value: summary.resultsPendingVerification,
-            icon: ScrollText,
+            icon: FlatVerifyCheckIcon,
             tone: summary.resultsPendingVerification > 0 ? 'warning' : 'neutral',
           },
         ]}

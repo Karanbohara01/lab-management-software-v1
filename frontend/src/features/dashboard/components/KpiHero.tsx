@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import type { LucideIcon } from 'lucide-react';
-import { Activity, ClipboardCheck, FileCheck2, FlaskConical, Wallet } from 'lucide-react';
+import type { ComponentType } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/money';
@@ -15,14 +13,13 @@ import { useAuth } from '@/features/auth/useAuth';
 import type { DashboardSummary } from '../api';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
-
-const ART = {
-  patients: '/dashboard-icons/patients.png',
-  orders: '/dashboard-icons/orders.png',
-  samples: '/dashboard-icons/samples.png',
-  reports: '/dashboard-icons/reports.png',
-  revenue: '/dashboard-icons/revenue.png',
-} as const;
+import {
+  FlatDashOrdersIcon,
+  FlatDashPatientsIcon,
+  FlatDashReportsIcon,
+  FlatDashRevenueIcon,
+  FlatDashSamplesIcon,
+} from './DashboardFlatIcons';
 
 interface Metric {
   label: string;
@@ -30,37 +27,22 @@ interface Metric {
   format?: (n: number) => string;
   isZero?: boolean;
   caption?: string;
-  icon: LucideIcon;
-  art?: string;
+  icon: ComponentType<{ className?: string }>;
   to?: string;
   permission?: string;
   tone?: 'neutral' | 'warning';
 }
 
-function MetricIcon({ art, icon: Icon, warning }: { art?: string; icon: LucideIcon; warning?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  if (!art || failed) {
-    return (
-      <span
-        className={cn(
-          'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105',
-          warning ? 'bg-warning/10 text-warning' : 'bg-primary/10 text-primary',
-        )}
-      >
-        <Icon className="h-5 w-5" aria-hidden />
-      </span>
-    );
-  }
+function MetricIcon({ icon: Icon, size = 'h-11 w-11' }: { icon: ComponentType<{ className?: string }>; size?: string }) {
+  const skipMotion = isTestEnv();
   return (
-    <img
-      src={art}
-      width={160}
-      height={160}
-      alt=""
-      draggable={false}
-      onError={() => setFailed(true)}
-      className="h-12 w-12 shrink-0 select-none object-contain transition-transform duration-200 group-hover:scale-105"
-    />
+    <motion.span
+      whileHover={skipMotion ? undefined : { rotate: [-4, 4, 0], scale: 1.1 }}
+      transition={{ duration: 0.35 }}
+      className="flex shrink-0 items-center justify-center"
+    >
+      <Icon className={size} />
+    </motion.span>
   );
 }
 
@@ -76,8 +58,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
       label: t("Today's orders"),
       rawValue: summary.todayOrders,
       isZero: summary.todayOrders === 0,
-      icon: ClipboardCheck,
-      art: ART.orders,
+      icon: FlatDashOrdersIcon,
       to: '/app/orders',
       permission: 'LAB_ORDER_READ',
     },
@@ -89,8 +70,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
         summary.pendingCollection > 0
           ? t('{count} awaiting collection', { count: summary.pendingCollection })
           : t('All collected'),
-      icon: FlaskConical,
-      art: ART.samples,
+      icon: FlatDashSamplesIcon,
       to: '/app/samples',
       permission: 'SAMPLE_READ',
       tone: summary.pendingCollection > 0 ? 'warning' : 'neutral',
@@ -99,8 +79,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
       label: t('Reports issued'),
       rawValue: summary.reportsToday,
       isZero: summary.reportsToday === 0,
-      icon: FileCheck2,
-      art: ART.reports,
+      icon: FlatDashReportsIcon,
       to: '/app/reports',
       permission: 'REPORT_READ',
     },
@@ -113,8 +92,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
         summary.outstandingBalance > 0
           ? t('{amount} outstanding', { amount: formatMoney(summary.outstandingBalance) })
           : t('Fully collected'),
-      icon: Wallet,
-      art: ART.revenue,
+      icon: FlatDashRevenueIcon,
       to: '/app/invoices',
       permission: 'PAYMENT_READ',
       tone: summary.outstandingBalance > 0 ? 'warning' : 'neutral',
@@ -137,7 +115,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
         onClick={() => navigate('/app/patients')}
         className="group flex flex-[2_2_20rem] items-center gap-4 rounded-lg border-2 border-primary/30 bg-primary/[0.07] px-4 py-3 text-left shadow-card transition-colors hover:border-primary/50"
       >
-        <MetricIcon art={ART.patients} icon={Activity} />
+        <MetricIcon icon={FlatDashPatientsIcon} size="h-12 w-12" />
         <div className="min-w-0">
           <span className="block text-sm font-medium text-muted">{t('Patients registered today')}</span>
           <p
@@ -152,6 +130,12 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
             {t('{count} order(s) placed so far today', { count: summary.todayOrders })}
           </p>
         </div>
+        {summary.todayPatients > 0 && (
+          <span className="relative ml-auto flex h-2.5 w-2.5 shrink-0" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-70" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
+          </span>
+        )}
       </motion.button>
 
       {secondary.map((m) => (
@@ -168,7 +152,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
             m.tone === 'warning' ? 'border-warning/30' : 'border-border',
           )}
         >
-          <MetricIcon art={m.art} icon={m.icon} warning={m.tone === 'warning'} />
+          <MetricIcon icon={m.icon} />
           <div className="min-w-0">
             <span className="block text-xs font-medium text-muted">{m.label}</span>
             <p

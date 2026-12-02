@@ -1,10 +1,11 @@
-import { ScrollText, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { formatMoney } from '@/lib/money';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { analyticsApi } from '@/features/analytics/api';
+import { FlatCriticalAlertIcon } from '@/features/pathology/PathologyFlatIcons';
 import { DashboardHeader } from '../components/DashboardHeader';
+import { FlatDashDuesIcon, FlatDashRevenueIcon } from '../components/DashboardFlatIcons';
 import { StatTileRow } from '../components/StatTile';
 import { RevenueTrend } from '../components/RevenueTrend';
 import { OutstandingInvoices } from '../components/queues/OutstandingInvoices';
@@ -28,17 +29,17 @@ export function AccountantDashboard({ summary, lastUpdated, refreshing, onRefres
 
       <StatTileRow
         stats={[
-          { label: "Today's revenue", value: formatMoney(summary.todayRevenue), icon: Wallet },
+          { label: "Today's revenue", value: formatMoney(summary.todayRevenue), icon: FlatDashRevenueIcon },
           {
             label: 'Outstanding balance',
             value: formatMoney(summary.outstandingBalance),
-            icon: Wallet,
+            icon: FlatDashDuesIcon,
             tone: summary.outstandingBalance > 0 ? 'warning' : 'neutral',
           },
           {
             label: 'Failed IRD submissions',
             value: summary.failedIrdSubmissions,
-            icon: ScrollText,
+            icon: FlatCriticalAlertIcon,
             tone: summary.failedIrdSubmissions > 0 ? 'warning' : 'neutral',
           },
         ]}

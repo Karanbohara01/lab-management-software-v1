@@ -1,4 +1,4 @@
-import { FlaskConical } from 'lucide-react';
+import { FlatSampleTubeIcon } from '@/features/pathology/PathologyFlatIcons';
 import { DashboardHeader } from '../components/DashboardHeader';
 import { StatTileRow } from '../components/StatTile';
 import { SamplesToCollect } from '../components/queues/SamplesToCollect';
@@ -20,7 +20,7 @@ export function CollectorDashboard({ summary, lastUpdated, refreshing, onRefresh
           {
             label: 'Awaiting collection',
             value: summary.pendingCollection,
-            icon: FlaskConical,
+            icon: FlatSampleTubeIcon,
             tone: summary.pendingCollection > 0 ? 'warning' : 'neutral',
           },
         ]}

@@ -7,6 +7,7 @@ import {
   staggerContainerVariants,
   staggerItemVariants,
 } from '@/components/ui/motion';
+import { FlatDashWorkloadIcon } from './DashboardFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import type { AnalyticsPoint } from '@/features/analytics/api';
 import { useT } from '@/i18n';
@@ -20,7 +21,11 @@ export function DepartmentWorkload({ points, days }: { points: AnalyticsPoint[];
 
   return (
     <Card className="min-w-0 p-5">
-      <SectionHeader title="Department workload" description={t('Share of tests ordered · last {days} day(s)', { days })} />
+      <SectionHeader
+        icon={FlatDashWorkloadIcon}
+        title="Department workload"
+        description={t('Share of tests ordered · last {days} day(s)', { days })}
+      />
       {top.length === 0 ? (
         <p className="text-sm text-muted">{t('No tests ordered in this period.')}</p>
       ) : (

@@ -6,6 +6,7 @@ import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { resultsApi } from '@/features/results/api';
 import { useNavigateFrom } from '@/lib/navigation';
+import { FlatCriticalAlertIcon } from '@/features/pathology/PathologyFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import { getLocale, translate, useT } from '@/i18n';
 
@@ -30,6 +31,7 @@ export function CriticalResultsPanel() {
   return (
     <Card className="min-w-0 p-5">
       <SectionHeader
+        icon={FlatCriticalAlertIcon}
         title="Critical results"
         description="Awaiting a documented callback to the treating clinician."
         action={

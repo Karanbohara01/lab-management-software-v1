@@ -7,6 +7,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { inventoryApi } from '@/features/inventory/api';
 import { STOCK_STATUS_LABEL, STOCK_STATUS_TONE, type StockStatus } from '@/features/inventory/types';
 import { useNavigateFrom } from '@/lib/navigation';
+import { FlatCatalogFlaskIcon } from '@/features/pathology/PathologyFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import { useT } from '@/i18n';
 
@@ -22,6 +23,7 @@ export function InventoryHealthPanel() {
   return (
     <Card className="min-w-0 p-5">
       <SectionHeader
+        icon={FlatCatalogFlaskIcon}
         title="Inventory health"
         description="Reagents and consumables needing action."
         action={

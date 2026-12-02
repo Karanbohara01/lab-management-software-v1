@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import type { ComponentType } from 'react';
 import { RotateCw } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
@@ -6,6 +6,7 @@ import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/features/auth/useAuth';
 import { getLocale, LOCALE_TAG, translate, useT } from '@/i18n';
+import { FlatDashPatientsIcon } from './DashboardFlatIcons';
 
 export type DashboardRange = 1 | 7 | 30;
 const RANGES: { value: DashboardRange; label: string }[] = [
@@ -24,7 +25,7 @@ function greeting(): string {
 
 export interface PrimaryAction {
   label: string;
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string }>;
   onClick: () => void;
 }
 
@@ -58,14 +59,23 @@ export function DashboardHeader({
 
   return (
     <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div>
-        <h1 className="text-heading-2 text-foreground">
-          {greeting()}
-          {user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}.
-        </h1>
-        <p className="mt-1 text-caption text-muted">
-          {today} · {t(subtitle)}
-        </p>
+      <div className="flex items-center gap-3">
+        <motion.span
+          whileHover={skipMotion ? undefined : { rotate: [-5, 5, 0], scale: 1.08 }}
+          transition={{ duration: 0.4 }}
+          className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface shadow-card sm:flex"
+        >
+          <FlatDashPatientsIcon className="h-9 w-9" />
+        </motion.span>
+        <div>
+          <h1 className="text-heading-2 text-foreground">
+            {greeting()}
+            {user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}.
+          </h1>
+          <p className="mt-1 text-caption text-muted">
+            {today} · {t(subtitle)}
+          </p>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

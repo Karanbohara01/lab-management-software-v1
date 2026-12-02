@@ -5,7 +5,6 @@ import {
   FcMoneyTransfer,
   FcLock,
   FcManager,
-  FcStatistics,
   FcBusinessman,
   FcBusinesswoman,
   FcCalendar,
@@ -40,6 +39,7 @@ import {
 } from 'react-icons/fc';
 import type { ComponentType } from 'react';
 import { PERMISSIONS } from '@/features/auth/permissions';
+import { FlatDashTrendIcon } from '@/features/dashboard/components/DashboardFlatIcons';
 import {
   FlatDoctorDeskIcon,
   FlatQueueTvIcon,
@@ -86,7 +86,7 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     heading: 'Overview',
-    items: [{ label: 'Dashboard', to: '/app', icon: FcStatistics, anyPermission: [] }],
+    items: [{ label: 'Dashboard', to: '/app', icon: FlatDashTrendIcon, anyPermission: [] }],
   },
   {
     heading: 'Front desk',

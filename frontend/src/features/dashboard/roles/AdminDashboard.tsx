@@ -1,14 +1,25 @@
 import { useState } from 'react';
-import { BedDouble, Pill, Plus, Receipt, Scan } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { dashboardApi } from '../api';
 import { formatMoney } from '@/lib/money';
+import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { opdApi } from '@/features/opd/api';
 import { resultsApi } from '@/features/results/api';
 import { samplesApi } from '@/features/samples/api';
 import { analyticsApi } from '@/features/analytics/api';
 import { DashboardHeader, type DashboardRange } from '../components/DashboardHeader';
+import {
+  FlatDashDuesIcon,
+  FlatDashIpdBedIcon,
+  FlatDashNewOrderIcon,
+  FlatDashOpdIcon,
+  FlatDashPharmacyIcon,
+  FlatDashRadiologyIcon,
+} from '../components/DashboardFlatIcons';
+import { HospitalCareFlow } from '../components/HospitalCareFlow';
 import { KpiHero } from '../components/KpiHero';
 import { ActionCenter } from '../components/ActionCenter';
 import { WorkflowPipeline } from '../components/WorkflowPipeline';
@@ -26,6 +37,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
   const navigate = useNavigateFrom();
   const { hasPermission } = useAuth();
   const [range, setRange] = useState<DashboardRange>(7);
+  const skipMotion = isTestEnv();
 
   const resultsSummaryQ = useQuery(
     () => (hasPermission(PERMISSIONS.RESULT_READ) ? resultsApi.summary() : Promise.resolve({})),
@@ -41,6 +53,11 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     [range, canSeeAnalytics],
   );
   const hospitalQ = useQuery(() => dashboardApi.hospitalOverview(), []);
+  const canOpd = hasPermission(PERMISSIONS.OPD_READ);
+  const opdStatsQ = useQuery(
+    () => (canOpd ? opdApi.stats().catch(() => null) : Promise.resolve(null)),
+    [canOpd],
+  );
 
   const refreshAll = () => {
     onRefresh();
@@ -48,10 +65,12 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     samplesSummaryQ.refetch();
     analyticsQ.refetch();
     hospitalQ.refetch();
+    opdStatsQ.refetch();
   };
 
   const resultCounts = resultsSummaryQ.data ?? {};
   const samplesCounts = samplesSummaryQ.data ?? {};
+  const showOpdTile = Boolean(canOpd && opdStatsQ.data);
 
   return (
     <>
@@ -64,19 +83,56 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
         onRefresh={refreshAll}
         primaryAction={
           hasPermission(PERMISSIONS.LAB_ORDER_WRITE)
-            ? { label: 'New order', icon: Plus, onClick: () => navigate('/app/orders/new') }
+            ? { label: 'New order', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/orders/new') }
             : undefined
         }
       />
 
+      <HospitalCareFlow hospital={hospitalQ.data} opdStats={opdStatsQ.data} />
+
       <KpiHero summary={summary} />
 
       {hospitalQ.data && (
-        <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <button
+        <div
+          className={
+            showOpdTile
+              ? 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+              : 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
+          }
+        >
+          {showOpdTile && opdStatsQ.data && (
+            <motion.button
+              type="button"
+              onClick={() => navigate('/app/opd')}
+              whileHover={skipMotion ? undefined : { y: -3 }}
+              whileTap={skipMotion ? undefined : { scale: 0.985 }}
+              transition={SPRING_SNAPPY}
+              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
+            >
+              <div>
+                <div className="text-xs font-semibold text-muted">Outpatient (OPD)</div>
+                <div className="mt-1 text-lg font-bold text-foreground">
+                  {opdStatsQ.data.waitingCount + opdStatsQ.data.vitalsDoneCount} Queue ·{' '}
+                  {opdStatsQ.data.inConsultationCount} Consult
+                </div>
+                <div className="text-[11px] text-rose-600 dark:text-rose-400">
+                  {opdStatsQ.data.totalVisitsToday} visits today
+                  {opdStatsQ.data.emergencyCount > 0 ? ` · ${opdStatsQ.data.emergencyCount} urgent` : ''}
+                </div>
+              </div>
+              <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
+                <FlatDashOpdIcon className="h-9 w-9" />
+              </span>
+            </motion.button>
+          )}
+
+          <motion.button
             type="button"
             onClick={() => navigate('/app/ipd')}
-            className="flex items-center justify-between rounded-xl border border-border bg-surface p-3.5 text-left transition hover:border-indigo-400 hover:bg-surface-muted/40"
+            whileHover={skipMotion ? undefined : { y: -3 }}
+            whileTap={skipMotion ? undefined : { scale: 0.985 }}
+            transition={SPRING_SNAPPY}
+            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
               <div className="text-xs font-semibold text-muted">IPD Occupancy & Admitted</div>
@@ -87,13 +143,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 {hospitalQ.data.ipdActiveAdmissions} active inpatients
               </div>
             </div>
-            <BedDouble className="h-6 w-6 text-indigo-500 shrink-0" aria-hidden />
-          </button>
+            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
+              <FlatDashIpdBedIcon className="h-9 w-9" />
+            </span>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             onClick={() => navigate('/app/radiology')}
-            className="flex items-center justify-between rounded-xl border border-border bg-surface p-3.5 text-left transition hover:border-cyan-400 hover:bg-surface-muted/40"
+            whileHover={skipMotion ? undefined : { y: -3 }}
+            whileTap={skipMotion ? undefined : { scale: 0.985 }}
+            transition={SPRING_SNAPPY}
+            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
               <div className="text-xs font-semibold text-muted">Radiology Worklist</div>
@@ -104,13 +165,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 {hospitalQ.data.radiologyTotalOrders} total orders · {hospitalQ.data.radiologyCriticalReports} critical
               </div>
             </div>
-            <Scan className="h-6 w-6 text-cyan-500 shrink-0" aria-hidden />
-          </button>
+            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
+              <FlatDashRadiologyIcon className="h-9 w-9" />
+            </span>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             onClick={() => navigate('/app/pharmacy/prescriptions')}
-            className="flex items-center justify-between rounded-xl border border-border bg-surface p-3.5 text-left transition hover:border-emerald-400 hover:bg-surface-muted/40"
+            whileHover={skipMotion ? undefined : { y: -3 }}
+            whileTap={skipMotion ? undefined : { scale: 0.985 }}
+            transition={SPRING_SNAPPY}
+            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
               <div className="text-xs font-semibold text-muted">Pharmacy & Prescriptions</div>
@@ -121,13 +187,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 {hospitalQ.data.pharmacyTotalSales} total dispensed bills
               </div>
             </div>
-            <Pill className="h-6 w-6 text-emerald-500 shrink-0" aria-hidden />
-          </button>
+            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
+              <FlatDashPharmacyIcon className="h-9 w-9" />
+            </span>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             onClick={() => navigate('/app/invoices')}
-            className="flex items-center justify-between rounded-xl border border-border bg-surface p-3.5 text-left transition hover:border-rose-400 hover:bg-surface-muted/40"
+            whileHover={skipMotion ? undefined : { y: -3 }}
+            whileTap={skipMotion ? undefined : { scale: 0.985 }}
+            transition={SPRING_SNAPPY}
+            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
               <div className="text-xs font-semibold text-muted">Hospital-Wide Dues</div>
@@ -143,8 +214,10 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 Lab · IPD · Radiology · Pharmacy
               </div>
             </div>
-            <Receipt className="h-6 w-6 text-rose-500 shrink-0" aria-hidden />
-          </button>
+            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
+              <FlatDashDuesIcon className="h-9 w-9" />
+            </span>
+          </motion.button>
         </div>
       )}
 

@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { SPRING_SMOOTH, isTestEnv } from '@/components/ui/motion';
 import { useNavigateFrom } from '@/lib/navigation';
+import { FlatTurnaroundClockIcon } from '@/features/pathology/PathologyFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import { useT } from '@/i18n';
 
@@ -20,6 +21,7 @@ export function TurnaroundPanel({ resultCounts }: { resultCounts: Record<string,
   return (
     <Card className="min-w-0 p-5">
       <SectionHeader
+        icon={FlatTurnaroundClockIcon}
         title="Turnaround risk"
         description="Results still in progress, against their due time."
         action={

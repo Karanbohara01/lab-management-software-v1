@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { ComponentType, ReactNode } from 'react';
 import { useT } from '@/i18n';
 
 /** Compact heading used above each dashboard section — title + optional context + a "view all" action. */
@@ -12,7 +11,7 @@ export function SectionHeader({
   title: string;
   description?: string;
   action?: ReactNode;
-  icon?: LucideIcon;
+  icon?: ComponentType<{ className?: string }>;
 }) {
   const t = useT();
   return (
@@ -20,7 +19,7 @@ export function SectionHeader({
       <div className="flex min-w-0 items-center gap-2">
         {Icon && (
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
-            <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
+            <Icon className="h-4 w-4 text-primary" />
           </span>
         )}
         <div className="min-w-0">

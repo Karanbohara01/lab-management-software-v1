@@ -4,6 +4,7 @@ import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { adminApi } from '@/features/admin/api';
 import { useNavigateFrom } from '@/lib/navigation';
+import { FlatClipboardNoteIcon } from '@/features/opd/OpdFlatIcons';
 import { SectionHeader } from './SectionHeader';
 import { getLocale, LOCALE_TAG, useT } from '@/i18n';
 
@@ -15,6 +16,7 @@ export function RecentActivity() {
   return (
     <Card className="min-w-0 p-5">
       <SectionHeader
+        icon={FlatClipboardNoteIcon}
         title="Recent activity"
         description="Latest actions across the laboratory."
         action={

@@ -1,5 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
-import type { IconType } from 'react-icons';
+import type { ComponentType } from 'react';
 import { motion } from 'framer-motion';
 import {
   AnimatedNumber,
@@ -15,7 +14,7 @@ import { useT } from '@/i18n';
 export interface StatTileData {
   label: string;
   value: string | number;
-  icon: LucideIcon | IconType;
+  icon: ComponentType<{ className?: string }>;
   to?: string;
   tone?: 'neutral' | 'warning';
 }
@@ -52,10 +51,9 @@ export function StatTileRow({ stats }: { stats: StatTileData[] }) {
             <span className="text-xs font-medium text-muted">{t(s.label)}</span>
             <s.icon
               className={cn(
-                'h-8 w-8 shrink-0 transition-transform duration-200 group-hover:scale-105',
+                'h-8 w-8 shrink-0 transition-transform duration-200 group-hover:rotate-[-4deg] group-hover:scale-110',
                 s.tone === 'warning' ? 'text-warning' : 'text-primary',
               )}
-              aria-hidden
             />
           </div>
           <p className="mt-2 text-price tabular-nums text-foreground">

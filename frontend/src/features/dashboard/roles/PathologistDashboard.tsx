@@ -1,7 +1,8 @@
-import { AlertOctagon, FileCheck, ScrollText } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { resultsApi } from '@/features/results/api';
+import { FlatApproveStampIcon, FlatCriticalAlertIcon } from '@/features/pathology/PathologyFlatIcons';
 import { DashboardHeader } from '../components/DashboardHeader';
+import { FlatDashReportsIcon } from '../components/DashboardFlatIcons';
 import { StatTileRow } from '../components/StatTile';
 import { TurnaroundPanel } from '../components/TurnaroundPanel';
 import { CriticalResultsPanel } from '../components/CriticalResultsPanel';
@@ -29,16 +30,16 @@ export function PathologistDashboard({ summary, lastUpdated, refreshing, onRefre
           {
             label: 'Critical, unacknowledged',
             value: criticalPending,
-            icon: AlertOctagon,
+            icon: FlatCriticalAlertIcon,
             tone: criticalPending > 0 ? 'warning' : 'neutral',
           },
           {
             label: 'Awaiting approval',
             value: summary.resultsPendingApproval,
-            icon: FileCheck,
+            icon: FlatApproveStampIcon,
             tone: summary.resultsPendingApproval > 0 ? 'warning' : 'neutral',
           },
-          { label: 'Reports today', value: summary.reportsToday, icon: ScrollText },
+          { label: 'Reports today', value: summary.reportsToday, icon: FlatDashReportsIcon },
         ]}
       />
 

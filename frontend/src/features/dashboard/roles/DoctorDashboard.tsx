@@ -8,6 +8,8 @@ import { ORDER_STATUS_TONE } from '@/features/orders/types';
 import { REPORT_STATUS_TONE } from '@/features/reports/types';
 import { formatDateTime } from '@/features/patients/format';
 import { DashboardHeader } from '../components/DashboardHeader';
+import { FlatDashOrdersIcon, FlatDashReportsIcon } from '../components/DashboardFlatIcons';
+import { HospitalCareFlow } from '../components/HospitalCareFlow';
 import { SectionHeader } from '../components/SectionHeader';
 import { useNavigateFrom } from '@/lib/navigation';
 import type { RoleDashboardProps } from './types';
@@ -27,9 +29,11 @@ export function DoctorDashboard({ lastUpdated, refreshing, onRefresh }: RoleDash
         onRefresh={onRefresh}
       />
 
+      <HospitalCareFlow />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="min-w-0 p-5">
-          <SectionHeader title="Recent orders" />
+          <SectionHeader title="Recent orders" icon={FlatDashOrdersIcon} />
           {ordersQ.loading && !ordersQ.data ? (
             <LoadingState />
           ) : ordersQ.error ? (
@@ -58,7 +62,7 @@ export function DoctorDashboard({ lastUpdated, refreshing, onRefresh }: RoleDash
         </Card>
 
         <Card className="min-w-0 p-5">
-          <SectionHeader title="Recent reports" />
+          <SectionHeader title="Recent reports" icon={FlatDashReportsIcon} />
           {reportsQ.loading && !reportsQ.data ? (
             <LoadingState />
           ) : reportsQ.error ? (
