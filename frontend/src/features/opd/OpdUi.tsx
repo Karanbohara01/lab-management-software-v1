@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Skeleton } from '@/components/ui/Skeleton';
 import {
@@ -9,8 +11,18 @@ import {
   SPRING_SNAPPY,
   isTestEnv,
 } from '@/components/ui/motion';
-import { FlatStethoscopeIcon } from './OpdFlatIcons';
-import type { OpdTriagePriority, OpdVisitStatus, OpdVital } from './types';
+import {
+  FlatCheckInIcon,
+  FlatDoctorDeskIcon,
+  FlatEmergencySirenIcon,
+  FlatFlowArrowIcon,
+  FlatQueueTvIcon,
+  FlatReceptionDeskIcon,
+  FlatRxPadIcon,
+  FlatStethoscopeIcon,
+  FlatTriageVitalsIcon,
+} from './OpdFlatIcons';
+import type { OpdStats, OpdTriagePriority, OpdVisitStatus } from './types';
 
 export type OpdTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 
@@ -107,14 +119,16 @@ export function OpdKpiCard({
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted truncate">
             {label}
           </span>
-          <div
+          <motion.div
+            whileHover={skipMotion ? undefined : { rotate: [-3, 3, 0], scale: 1.06 }}
+            transition={{ duration: 0.35 }}
             className={cn(
               'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
               TONE_ICON_STYLES[tone]
             )}
           >
             {icon}
-          </div>
+          </motion.div>
         </div>
 
         {loading ? (
@@ -145,6 +159,342 @@ export function OpdKpiCard({
         )}
       </motion.div>
     </StaggerItem>
+  );
+}
+
+/** Interactive 5-Step OPD Clinical Flow Direction Pipeline showing how patients move end-to-end. */
+export function OpdFlowPipeline({
+  currentPath,
+  stats,
+}: {
+  currentPath: string;
+  stats?: OpdStats | null;
+}) {
+  const skipMotion = isTestEnv();
+
+  const activeIndex = currentPath.startsWith('/app/opd/triage')
+    ? 1
+    : currentPath.startsWith('/app/opd/doctor-desk')
+      ? 2
+      : currentPath.startsWith('/app/opd/consult')
+        ? 3
+        : currentPath.startsWith('/app/opd/display')
+          ? 4
+          : 0;
+
+  const steps = [
+    {
+      step: 1,
+      title: 'Register & Token',
+      subtitle: 'Check-in & fee',
+      to: '/app/opd',
+      count: stats?.waitingCount,
+      countLabel: 'waiting',
+      icon: FlatReceptionDeskIcon,
+    },
+    {
+      step: 2,
+      title: 'Nursing Triage',
+      subtitle: 'Vitals, BMI & acuity',
+      to: '/app/opd/triage',
+      count: stats?.vitalsDoneCount,
+      countLabel: 'triaged',
+      icon: FlatTriageVitalsIcon,
+    },
+    {
+      step: 3,
+      title: 'Doctor Desk',
+      subtitle: 'Call queued tokens',
+      to: '/app/opd/doctor-desk',
+      count: stats?.inConsultationCount,
+      countLabel: 'active',
+      icon: FlatDoctorDeskIcon,
+    },
+    {
+      step: 4,
+      title: 'Consult EMR & Orders',
+      subtitle: 'SOAP, Rx, Lab, Scan',
+      to: '/app/opd/doctor-desk',
+      count: undefined,
+      countLabel: '',
+      icon: FlatRxPadIcon,
+    },
+    {
+      step: 5,
+      title: 'Queue TV & Done',
+      subtitle: 'Live screen & slip',
+      to: '/app/opd/display',
+      count: stats ? stats.completedCount + stats.admittedCount : undefined,
+      countLabel: 'done',
+      icon: FlatQueueTvIcon,
+    },
+  ];
+
+  return (
+    <div
+      className="flex items-center gap-1.5 overflow-x-auto border-t border-border/70 bg-surface-muted/35 px-3 py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+      aria-label="OPD clinical workflow direction"
+    >
+      <span className="hidden xl:inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-600">
+        OPD Flow
+      </span>
+      {steps.map((s, idx) => {
+        const Icon = s.icon;
+        const isCurrent = idx === activeIndex;
+        const isPast = idx < activeIndex;
+
+        return (
+          <div key={s.step} className="flex items-center gap-1.5 shrink-0">
+            <Link
+              to={s.to}
+              className={cn(
+                'group flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-all',
+                isCurrent
+                  ? 'border-rose-500/40 bg-rose-500/5 shadow-sm ring-1 ring-rose-500/20'
+                  : isPast
+                    ? 'border-success/30 bg-success/5 hover:border-success/50'
+                    : 'border-border/80 bg-surface hover:border-primary/35 hover:bg-surface-muted/50'
+              )}
+            >
+              <motion.div
+                whileHover={skipMotion ? undefined : { scale: 1.12, rotate: -4 }}
+                transition={SPRING_SNAPPY}
+                className="relative flex h-6 w-6 shrink-0 items-center justify-center"
+              >
+                <Icon className="h-5 w-5" />
+                {isCurrent && (
+                  <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-surface animate-ping" />
+                )}
+              </motion.div>
+              <div className="leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      'text-[11px] font-bold whitespace-nowrap',
+                      isCurrent ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'
+                    )}
+                  >
+                    {s.step}. {s.title}
+                  </span>
+                  {s.count !== undefined && s.count > 0 && (
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.2 text-[9px] font-extrabold tabular-nums',
+                        isCurrent
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-primary/10 text-primary'
+                      )}
+                    >
+                      {s.count}
+                    </span>
+                  )}
+                </div>
+                <p className="hidden md:block text-[10px] text-muted whitespace-nowrap">{s.subtitle}</p>
+              </div>
+            </Link>
+
+            {idx < steps.length - 1 && (
+              <motion.span
+                aria-hidden="true"
+                animate={skipMotion ? undefined : { x: [0, 3, 0] }}
+                transition={{
+                  duration: 1.6,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                  delay: idx * 0.2,
+                }}
+                className={cn(
+                  'inline-flex shrink-0 items-center',
+                  isPast ? 'text-success' : isCurrent ? 'text-rose-500' : 'text-muted-foreground/60'
+                )}
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </motion.span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Per-patient progress stepper showing exact live position from Check-In to Sign-Off. */
+export function OpdVisitJourneyBar({
+  status,
+  variant = 'compact',
+}: {
+  status: OpdVisitStatus;
+  variant?: 'compact' | 'full';
+}) {
+  const skipMotion = isTestEnv();
+
+  if (status === 'CANCELLED') {
+    return (
+      <span className="inline-flex items-center rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+        Visit Cancelled
+      </span>
+    );
+  }
+
+  const stageIndex =
+    status === 'WAITING'
+      ? 0
+      : status === 'VITALS_DONE'
+        ? 1
+        : status === 'IN_CONSULTATION'
+          ? 2
+          : 3;
+
+  const labels =
+    status === 'ADMITTED_TO_IPD'
+      ? ['Registered', 'Vitals Done', 'Doctor Consult', 'Admitted IPD']
+      : ['Registered', 'Vitals Done', 'Doctor Consult', 'Completed'];
+
+  if (variant === 'compact') {
+    return (
+      <div className="flex items-center gap-1" title={`Stage: ${labels[stageIndex]}`}>
+        {labels.map((lbl, idx) => {
+          const done = idx < stageIndex || (idx === 3 && stageIndex === 3);
+          const current = idx === stageIndex && stageIndex < 3;
+          return (
+            <div key={lbl} className="flex items-center gap-1">
+              <span
+                className={cn(
+                  'inline-flex h-2 w-2 rounded-full transition-colors',
+                  done
+                    ? 'bg-success'
+                    : current
+                      ? 'bg-rose-500 ring-2 ring-rose-500/30 animate-pulse'
+                      : 'bg-border'
+                )}
+              />
+              {idx < labels.length - 1 && (
+                <span className={cn('h-0.5 w-3 rounded-full', idx < stageIndex ? 'bg-success' : 'bg-border')} />
+              )}
+            </div>
+          );
+        })}
+        <span className="ml-1 text-[10px] font-semibold text-muted-foreground whitespace-nowrap">
+          {labels[stageIndex]}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted/40 px-3 py-2 overflow-x-auto">
+      {labels.map((lbl, idx) => {
+        const done = idx < stageIndex || (idx === 3 && stageIndex === 3);
+        const current = idx === stageIndex && stageIndex < 3;
+        return (
+          <div key={lbl} className="flex flex-1 items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {done ? (
+                <FlatCheckInIcon className="h-4 w-4 shrink-0" />
+              ) : (
+                <span
+                  className={cn(
+                    'flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold',
+                    current
+                      ? 'bg-rose-500 text-white ring-2 ring-rose-500/30'
+                      : 'border border-border bg-surface text-muted-foreground'
+                  )}
+                >
+                  {idx + 1}
+                </span>
+              )}
+              <span
+                className={cn(
+                  'text-[11px] font-semibold whitespace-nowrap',
+                  done ? 'text-success' : current ? 'text-foreground font-bold' : 'text-muted'
+                )}
+              >
+                {lbl}
+              </span>
+            </div>
+            {idx < labels.length - 1 && (
+              <div className="relative h-0.5 flex-1 min-w-[16px] overflow-hidden rounded-full bg-border">
+                <motion.div
+                  initial={skipMotion ? false : { width: 0 }}
+                  animate={{ width: idx < stageIndex ? '100%' : current ? '50%' : '0%' }}
+                  transition={{ duration: 0.4 }}
+                  className={cn('h-full rounded-full', idx < stageIndex ? 'bg-success' : 'bg-rose-500')}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Animated Rose ECG heartbeat waveform SVG for nursing triage & live monitoring headers. */
+export function OpdAnimatedEcgWave({ className = 'h-6 w-20' }: { className?: string }) {
+  const skipMotion = isTestEnv();
+  return (
+    <svg viewBox="0 0 120 32" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M2 16 H26 L34 6 L42 26 L50 12 L56 16 H78 L86 4 L94 28 L102 14 L108 16 H118"
+        stroke="#FDA4AF"
+        strokeOpacity="0.35"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {skipMotion ? (
+        <path
+          d="M2 16 H26 L34 6 L42 26 L50 12 L56 16 H78 L86 4 L94 28 L102 14 L108 16 H118"
+          stroke="#F43F5E"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <motion.path
+          d="M2 16 H26 L34 6 L42 26 L50 12 L56 16 H78 L86 4 L94 28 L102 14 L108 16 H118"
+          stroke="#F43F5E"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          initial={{ pathLength: 0.2, pathOffset: 0 }}
+          animate={{ pathLength: [0.25, 0.75, 0.25], pathOffset: [0, 0.75, 0] }}
+          transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      )}
+    </svg>
+  );
+}
+
+/** Guided directional banner prompting the clinician or nurse to the recommended next step. */
+export function OpdNextStepBanner({
+  title,
+  description,
+  action,
+  icon,
+}: {
+  title: string;
+  description: string;
+  action: ReactNode;
+  icon?: ReactNode;
+}) {
+  return (
+    <motion.div
+      initial={isTestEnv() ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/5 px-4 py-3 shadow-sm"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-surface">
+          {icon ?? <FlatFlowArrowIcon className="h-5 w-5" />}
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-foreground">{title}</p>
+          <p className="text-[11px] text-muted">{description}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 shrink-0">{action}</div>
+    </motion.div>
   );
 }
 
@@ -199,9 +549,9 @@ export function OpdPulseLoader({
       <div className="relative flex h-14 w-14 items-center justify-center">
         <motion.span
           aria-hidden="true"
-          animate={{ scale: [1, 1.35, 1], opacity: [0.45, 0, 0.45] }}
+          animate={{ scale: [1, 1.38, 1], opacity: [0.5, 0, 0.5] }}
           transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute inset-0 rounded-full border-2 border-primary/40 bg-primary/10"
+          className="absolute inset-0 rounded-full border-2 border-rose-500/40 bg-rose-500/10"
         />
         <motion.div
           animate={{ y: [-2, 2, -2], rotate: [-4, 4, -4] }}
@@ -216,7 +566,7 @@ export function OpdPulseLoader({
         <motion.div
           animate={{ x: ['-100%', '220%'] }}
           transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }}
-          className="h-full w-1/2 rounded-full bg-primary"
+          className="h-full w-1/2 rounded-full bg-rose-500"
         />
       </div>
     </div>
@@ -343,13 +693,21 @@ const PRIORITY_STYLES: Record<OpdTriagePriority, { label: string; cls: string }>
 export function OpdPriorityBadge({ priority }: { priority: OpdTriagePriority }) {
   const cfg = PRIORITY_STYLES[priority] ?? PRIORITY_STYLES.ROUTINE;
   return (
-    <span className={cn('inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider', cfg.cls)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider', cfg.cls)}>
+      {priority === 'EMERGENCY' && <FlatEmergencySirenIcon className="h-3.5 w-3.5" />}
       {cfg.label}
     </span>
   );
 }
 
-export function isVitalAbnormal(v: OpdVital | null | undefined): boolean {
+export function isVitalAbnormal(v: {
+  bpSystolic?: number | null;
+  bpDiastolic?: number | null;
+  pulseBpm?: number | null;
+  temperatureC?: number | null;
+  spo2Percent?: number | null;
+  respiratoryRate?: number | null;
+} | null | undefined): boolean {
   if (!v) return false;
   if (v.bpSystolic != null && (v.bpSystolic >= 140 || v.bpSystolic < 90)) return true;
   if (v.bpDiastolic != null && (v.bpDiastolic >= 90 || v.bpDiastolic < 60)) return true;

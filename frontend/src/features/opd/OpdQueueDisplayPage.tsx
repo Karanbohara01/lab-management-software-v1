@@ -3,17 +3,29 @@ import { Maximize2, Minimize2, RefreshCw } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { Button } from '@/components/ui/Button';
+import { isTestEnv } from '@/components/ui/motion';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
-import { FlatDoctorDeskIcon, FlatQueueTvIcon, FlatTokenTicketIcon } from './OpdFlatIcons';
-import { OpdEmptyState, OpdPageMotion, OpdPriorityBadge, OpdPulseLoader } from './OpdUi';
+import {
+  FlatDoctorDeskIcon,
+  FlatFlowArrowIcon,
+  FlatQueueTvIcon,
+  FlatTokenTicketIcon,
+} from './OpdFlatIcons';
+import {
+  OpdAnimatedEcgWave,
+  OpdEmptyState,
+  OpdPageMotion,
+  OpdPriorityBadge,
+  OpdPulseLoader,
+} from './OpdUi';
 
 export function OpdQueueDisplayPage() {
   const { data: queue = [], loading, refetch } = useQuery(() => opdApi.visits.queue(), []);
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString());
   const [fullscreen, setFullscreen] = useState(false);
+  const skipMotion = isTestEnv();
 
-  // Auto-refresh queue every 15s and tick live clock every second
   useEffect(() => {
     const queueTimer = window.setInterval(() => {
       refetch();
@@ -51,8 +63,11 @@ export function OpdQueueDisplayPage() {
             <FlatQueueTvIcon className="h-7 w-7" />
           </div>
           <div>
-            <h2 className="text-lg font-black tracking-tight">OPD Waiting Lounge — Live Token Board</h2>
-            <p className="text-xs opacity-85">Auto-refreshes every 15 seconds · Please proceed to your assigned room when called</p>
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-black tracking-tight">OPD Waiting Lounge — Live Token Board</h2>
+              <OpdAnimatedEcgWave className="hidden md:block h-5 w-16" />
+            </div>
+            <p className="text-xs opacity-85">Auto-refreshes every 15 seconds · Watch your token arrow to proceed to your room</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -87,7 +102,7 @@ export function OpdQueueDisplayPage() {
           {/* NOW SERVING */}
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center gap-2">
-              <span className="h-3 w-3 rounded-full bg-success animate-pulse" />
+              <span className="h-3 w-3 rounded-full bg-rose-500 animate-ping" />
               <h3 className="text-sm font-black uppercase tracking-wider text-foreground">
                 Now Serving in Consultation ({nowServing.length})
               </h3>
@@ -107,16 +122,22 @@ export function OpdQueueDisplayPage() {
                   {nowServing.map((v) => (
                     <motion.div
                       key={v.id}
-                      initial={{ opacity: 0, scale: 0.96 }}
+                      initial={skipMotion ? false : { opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0 }}
+                      exit={skipMotion ? undefined : { opacity: 0 }}
                       className="rounded-2xl border-2 border-success/50 bg-surface p-5 shadow-card"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="rounded-xl bg-success px-3.5 py-1.5 font-mono text-2xl font-black text-success-foreground tabular-nums">
                           {v.tokenDisplay}
                         </span>
-                        <span className="rounded-lg border border-primary/25 bg-primary/10 px-3 py-1 text-sm font-extrabold text-primary">
+                        <motion.span
+                          animate={skipMotion ? undefined : { x: [0, 4, 0] }}
+                          transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                        >
+                          <FlatFlowArrowIcon className="h-6 w-6" />
+                        </motion.span>
+                        <span className="rounded-lg border border-primary/25 bg-primary/10 px-3 py-1.5 text-sm font-extrabold text-primary">
                           {v.roomNumber || 'OPD-101'}
                         </span>
                       </div>
@@ -162,7 +183,7 @@ export function OpdQueueDisplayPage() {
                       <div className="flex flex-col items-end gap-1 shrink-0">
                         <OpdPriorityBadge priority={v.triagePriority} />
                         <span className="text-[10px] font-semibold text-muted">
-                          {v.status === 'VITALS_DONE' ? 'Triaged Ready' : 'Waiting Triage'}
+                          {v.status === 'VITALS_DONE' ? 'Triaged Ready →' : 'Triage Desk →'}
                         </span>
                       </div>
                     </li>

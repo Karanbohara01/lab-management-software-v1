@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertTriangle,
   ArrowLeft,
-  CheckCircle2,
+  ArrowRight,
+  ChevronRight,
   ExternalLink,
   Plus,
-  Printer,
   Search,
   Send,
   Trash2,
@@ -26,15 +25,23 @@ import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { opdApi } from './api';
+import { OpdHeader } from './OpdHeader';
 import { OpdPrescriptionPrint } from './OpdPrescriptionPrint';
 import {
+  FlatAllergyShieldIcon,
   FlatBedAdmitIcon,
+  FlatBloodPressureIcon,
+  FlatBodyScaleIcon,
   FlatCheckInIcon,
   FlatClipboardNoteIcon,
   FlatHeartPulseIcon,
   FlatLabTubeIcon,
+  FlatPrinterReceiptIcon,
   FlatRxPadIcon,
   FlatScanImagingIcon,
+  FlatSpO2OximeterIcon,
+  FlatThermometerIcon,
+  FlatTriageVitalsIcon,
 } from './OpdFlatIcons';
 import {
   OpdEmptyState,
@@ -42,6 +49,7 @@ import {
   OpdPriorityBadge,
   OpdPulseLoader,
   OpdStatusBadge,
+  OpdVisitJourneyBar,
   isVitalAbnormal,
 } from './OpdUi';
 
@@ -96,7 +104,6 @@ export function OpdConsultationPage() {
   const [referredToDept, setReferredToDept] = useState('');
   const [savingSoap, setSavingSoap] = useState(false);
 
-  // Sync SOAP fields once loaded
   useEffect(() => {
     if (!detail) return;
     const c = detail.consultation;
@@ -192,6 +199,7 @@ export function OpdConsultationPage() {
   if (loading && !detail) {
     return (
       <OpdPageMotion>
+        <OpdHeader />
         <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
           <OpdPulseLoader label="Loading OPD Clinical Workstation..." />
         </div>
@@ -202,13 +210,12 @@ export function OpdConsultationPage() {
   if (!detail) {
     return (
       <OpdPageMotion>
+        <OpdHeader />
         <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
           <OpdEmptyState
             icon={<FlatClipboardNoteIcon className="h-7 w-7" />}
             title="OPD Visit not found"
-            action={
-              <Button onClick={() => navigate('/app/opd')}>Back to OPD Queue</Button>
-            }
+            action={<Button onClick={() => navigate('/app/opd')}>Back to OPD Queue</Button>}
           />
         </div>
       </OpdPageMotion>
@@ -380,18 +387,27 @@ export function OpdConsultationPage() {
     }
   };
 
-  const tabs: { id: EmrTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'SOAP', label: 'Clinical Notes (SOAP)', icon: <FlatClipboardNoteIcon className="h-4 w-4" /> },
-    { id: 'RX', label: 'E-Prescription (Rx)', icon: <FlatRxPadIcon className="h-4 w-4" /> },
-    { id: 'LAB', label: 'Order Lab Tests', icon: <FlatLabTubeIcon className="h-4 w-4" /> },
-    { id: 'RADIOLOGY', label: 'Order Radiology', icon: <FlatScanImagingIcon className="h-4 w-4" /> },
-    { id: 'IPD', label: 'Admit to IPD', icon: <FlatBedAdmitIcon className="h-4 w-4" /> },
+  const tabs: { id: EmrTab; step: number; label: string; icon: React.ReactNode }[] = [
+    { id: 'SOAP', step: 1, label: 'Clinical Notes (SOAP)', icon: <FlatClipboardNoteIcon className="h-4 w-4" /> },
+    { id: 'RX', step: 2, label: 'E-Prescription (Rx)', icon: <FlatRxPadIcon className="h-4 w-4" /> },
+    { id: 'LAB', step: 3, label: 'Order Lab Tests', icon: <FlatLabTubeIcon className="h-4 w-4" /> },
+    { id: 'RADIOLOGY', step: 4, label: 'Order Radiology', icon: <FlatScanImagingIcon className="h-4 w-4" /> },
+    { id: 'IPD', step: 5, label: 'Admit to IPD', icon: <FlatBedAdmitIcon className="h-4 w-4" /> },
   ];
 
   const skipMotion = isTestEnv();
 
+  const orderIcon = (type: string) => {
+    if (type === 'PHARMACY_RX') return <FlatRxPadIcon className="h-4 w-4 shrink-0" />;
+    if (type === 'LAB') return <FlatLabTubeIcon className="h-4 w-4 shrink-0" />;
+    if (type === 'RADIOLOGY') return <FlatScanImagingIcon className="h-4 w-4 shrink-0" />;
+    return <FlatBedAdmitIcon className="h-4 w-4 shrink-0" />;
+  };
+
   return (
     <OpdPageMotion>
+      <OpdHeader />
+
       {/* Clinical Workstation Top Header */}
       <div className="rounded-xl border border-border bg-surface p-4 shadow-card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -432,7 +448,7 @@ export function OpdConsultationPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => setPrintOpen(true)} className="gap-1.5 text-xs">
-              <Printer className="h-3.5 w-3.5" aria-hidden />
+              <FlatPrinterReceiptIcon className="h-4 w-4" />
               Print Rx / Summary
             </Button>
             {visit.status !== 'COMPLETED' && visit.status !== 'ADMITTED_TO_IPD' && (
@@ -449,647 +465,749 @@ export function OpdConsultationPage() {
           </div>
         </div>
 
-        {/* Triage Vitals Banner */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/50 px-3 py-2 text-xs">
+        <OpdVisitJourneyBar status={visit.status} variant="full" />
+
+        {/* Triage Vitals Mini-Tiles with Rose Flat Icons */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted/40 p-2.5 text-xs">
           {latestVital ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
-                <FlatHeartPulseIcon className="h-4 w-4" />
-                Triage Vitals:
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
               {latestVital.bpSystolic != null && (
-                <span>BP: <strong>{latestVital.bpSystolic}/{latestVital.bpDiastolic ?? '--'}</strong> mmHg</span>
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1">
+                  <FlatBloodPressureIcon className="h-4 w-4" />
+                  <span>BP <strong>{latestVital.bpSystolic}/{latestVital.bpDiastolic ?? '--'}</strong></span>
+                </div>
               )}
-              {latestVital.pulseBpm != null && <span>HR: <strong>{latestVital.pulseBpm}</strong> bpm</span>}
-              {latestVital.temperatureC != null && <span>Temp: <strong>{latestVital.temperatureC}</strong>°C</span>}
+              {latestVital.pulseBpm != null && (
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1">
+                  <FlatHeartPulseIcon className="h-4 w-4" />
+                  <span>HR <strong>{latestVital.pulseBpm}</strong> bpm</span>
+                </div>
+              )}
+              {latestVital.temperatureC != null && (
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1">
+                  <FlatThermometerIcon className="h-4 w-4" />
+                  <span>Temp <strong>{latestVital.temperatureC}</strong>°C</span>
+                </div>
+              )}
               {latestVital.spo2Percent != null && (
-                <span className={latestVital.spo2Percent < 94 ? 'font-bold text-danger' : ''}>
-                  SpO₂: <strong>{latestVital.spo2Percent}%</strong>
-                </span>
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
+                    latestVital.spo2Percent < 94
+                      ? 'border-danger/40 bg-danger/10 text-danger'
+                      : 'border-border bg-surface'
+                  }`}
+                >
+                  <FlatSpO2OximeterIcon className="h-4 w-4" />
+                  <span>SpO₂ <strong>{latestVital.spo2Percent}%</strong></span>
+                </div>
               )}
-              {latestVital.weightKg != null && <span>Wt: <strong>{latestVital.weightKg}kg</strong></span>}
-              {latestVital.bmi != null && <span>BMI: <strong>{latestVital.bmi}</strong></span>}
+              {latestVital.bmi != null && (
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1">
+                  <FlatBodyScaleIcon className="h-4 w-4" />
+                  <span>BMI <strong>{latestVital.bmi}</strong></span>
+                </div>
+              )}
               {latestVital.allergies && latestVital.allergies.toUpperCase() !== 'NKDA' && (
-                <span className="inline-flex items-center gap-1 rounded bg-danger/15 px-2 py-0.5 font-bold text-danger">
-                  <AlertTriangle className="h-3 w-3" /> Allergies: {latestVital.allergies}
-                </span>
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 font-bold text-danger">
+                  <FlatAllergyShieldIcon className="h-4 w-4" />
+                  <span>Allergies: {latestVital.allergies}</span>
+                </div>
               )}
               {vitalAbnormal && (
-                <span className="rounded bg-warning/20 px-1.5 py-0.5 font-semibold text-warning">
-                  Abnormal Vital Flag
+                <span className="rounded-md bg-warning/20 px-2 py-1 text-[11px] font-bold text-warning">
+                  Vital Alert
                 </span>
               )}
             </div>
           ) : (
-            <span className="text-muted">No nursing vitals captured yet.</span>
+            <span className="text-muted px-1">No nursing vitals captured yet.</span>
           )}
           <Button
             size="sm"
             variant="ghost"
             onClick={() => navigate(`/app/opd/triage?visitId=${visit.id}`)}
-            className="h-6 px-2 text-[11px] font-semibold"
+            className="h-7 gap-1 px-2 text-[11px] font-semibold"
           >
+            <FlatTriageVitalsIcon className="h-3.5 w-3.5" />
             Update Vitals
           </Button>
         </div>
       </div>
 
-      {/* Main Split Layout: EMR Workspace + Linked Cross-Dept Orders */}
+      {/* Main Split Layout: Animated Encounter Flow Tabs + Linked Cross-Dept Orders */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8 space-y-4">
-          {/* Animated Tabs Bar */}
+          {/* Guided Consultation Flow Tabs */}
           <div className="flex items-center gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1.5 shadow-card">
-            {tabs.map((tb) => {
+            {tabs.map((tb, idx) => {
               const active = tab === tb.id;
               return (
-                <button
-                  key={tb.id}
-                  type="button"
-                  onClick={() => setTab(tb.id)}
-                  className={`relative flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                    active ? 'text-primary' : 'text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
-                  }`}
-                >
-                  {active && !skipMotion && (
-                    <motion.span
-                      layoutId="opd-emr-tab"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-lg bg-primary/10 border border-primary/20"
-                    />
+                <div key={tb.id} className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setTab(tb.id)}
+                    className={`relative flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                      active ? 'text-primary' : 'text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
+                    }`}
+                  >
+                    {active && !skipMotion && (
+                      <motion.span
+                        layoutId="opd-emr-tab"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-lg bg-primary/10 border border-primary/25"
+                      />
+                    )}
+                    <span className="relative flex items-center gap-1.5">
+                      {tb.icon}
+                      <span className="text-[10px] font-bold text-rose-500">{tb.step}.</span>
+                      {tb.label}
+                    </span>
+                  </button>
+                  {idx < tabs.length - 1 && (
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" aria-hidden />
                   )}
-                  <span className="relative flex items-center gap-1.5">
-                    {tb.icon}
-                    {tb.label}
-                  </span>
-                </button>
+                </div>
               );
             })}
           </div>
 
-          {/* TAB 1: SOAP CLINICAL NOTES */}
-          {tab === 'SOAP' && (
-            <div className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Input
-                    label="Chief Complaint (Presenting Symptoms)"
-                    value={chiefComplaint}
-                    onChange={(e) => setChiefComplaint(e.target.value)}
-                    placeholder="Primary reason patient presented today..."
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
-                    History of Present Illness (HPI)
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={hpi}
-                    onChange={(e) => setHpi(e.target.value)}
-                    placeholder="Onset, duration, severity, associated symptoms..."
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
-                    Past Medical / Surgical History
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={pmh}
-                    onChange={(e) => setPmh(e.target.value)}
-                    placeholder="DM, HTN, Asthma, TB, surgeries, chronic meds..."
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
-                    Physical Examination (Objective Findings)
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={exam}
-                    onChange={(e) => setExam(e.target.value)}
-                    placeholder="General appearance, RS, CVS, P/A, CNS examination..."
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-              </div>
-
-              {/* Diagnosis & ICD-10 Presets */}
-              <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                    Diagnosis & ICD-10 Coding
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {ICD10_PRESETS.map((p) => (
-                      <button
-                        key={p.code}
-                        type="button"
-                        onClick={() => {
-                          setIcd10Code(p.code);
-                          if (!finalDx) setFinalDx(p.label);
-                        }}
-                        className="rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-muted-foreground hover:border-primary/40 hover:text-primary"
-                      >
-                        {p.code} · {p.label}
-                      </button>
-                    ))}
+          <AnimatePresence mode="wait">
+            {/* TAB 1: SOAP CLINICAL NOTES */}
+            {tab === 'SOAP' && (
+              <motion.div
+                key="SOAP"
+                initial={skipMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={skipMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+                className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
+              >
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Chief Complaint (Presenting Symptoms)"
+                      value={chiefComplaint}
+                      onChange={(e) => setChiefComplaint(e.target.value)}
+                      placeholder="Primary reason patient presented today..."
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                      History of Present Illness (HPI)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={hpi}
+                      onChange={(e) => setHpi(e.target.value)}
+                      placeholder="Onset, duration, severity, associated symptoms..."
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                      Past Medical / Surgical History
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={pmh}
+                      onChange={(e) => setPmh(e.target.value)}
+                      placeholder="DM, HTN, Asthma, TB, surgeries, chronic meds..."
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                      Physical Examination (Objective Findings)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={exam}
+                      onChange={(e) => setExam(e.target.value)}
+                      placeholder="General appearance, RS, CVS, P/A, CNS examination..."
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
                   </div>
                 </div>
+
+                {/* Diagnosis & ICD-10 Presets */}
+                <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                      Diagnosis & ICD-10 Coding
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {ICD10_PRESETS.map((p) => (
+                        <button
+                          key={p.code}
+                          type="button"
+                          onClick={() => {
+                            setIcd10Code(p.code);
+                            if (!finalDx) setFinalDx(p.label);
+                          }}
+                          className="rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-muted-foreground hover:border-rose-500/40 hover:text-rose-600"
+                        >
+                          {p.code} · {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Input
+                      label="Provisional Diagnosis"
+                      value={provisionalDx}
+                      onChange={(e) => setProvisionalDx(e.target.value)}
+                    />
+                    <Input
+                      label="Final Diagnosis"
+                      value={finalDx}
+                      onChange={(e) => setFinalDx(e.target.value)}
+                    />
+                    <Input
+                      label="ICD-10 Code"
+                      placeholder="e.g., J20.9"
+                      value={icd10Code}
+                      onChange={(e) => setIcd10Code(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                      Clinical Plan & Instructions
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={clinicalPlan}
+                      onChange={(e) => setClinicalPlan(e.target.value)}
+                      placeholder="Treatment summary, investigations advised, warning signs..."
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">
+                      Diet & Lifestyle Advice
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={dietAdvice}
+                      onChange={(e) => setDietAdvice(e.target.value)}
+                      placeholder="Hydration, dietary restrictions, physiotherapy..."
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Input
-                    label="Provisional Diagnosis"
-                    value={provisionalDx}
-                    onChange={(e) => setProvisionalDx(e.target.value)}
+                    label="Follow-Up Date"
+                    type="date"
+                    value={followUpDate}
+                    onChange={(e) => setFollowUpDate(e.target.value)}
                   />
                   <Input
-                    label="Final Diagnosis"
-                    value={finalDx}
-                    onChange={(e) => setFinalDx(e.target.value)}
+                    label="Follow-Up Instructions"
+                    placeholder="Review with CBC / Fasting Sugar..."
+                    value={followUpNotes}
+                    onChange={(e) => setFollowUpNotes(e.target.value)}
                   />
                   <Input
-                    label="ICD-10 Code"
-                    placeholder="e.g., J20.9"
-                    value={icd10Code}
-                    onChange={(e) => setIcd10Code(e.target.value)}
+                    label="Cross-Consult / Referral Dept"
+                    placeholder="Optional specialist referral..."
+                    value={referredToDept}
+                    onChange={(e) => setReferredToDept(e.target.value)}
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
-                    Clinical Plan & Instructions
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={clinicalPlan}
-                    onChange={(e) => setClinicalPlan(e.target.value)}
-                    placeholder="Treatment summary, investigations advised, warning signs..."
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setTab('RX')}
+                    className="gap-1.5 text-xs"
+                  >
+                    <FlatRxPadIcon className="h-4 w-4" />
+                    Next: Write E-Prescription
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button variant="secondary" disabled={savingSoap} onClick={() => handleSaveSoap(false)}>
+                      Save Draft Notes
+                    </Button>
+                    <Button disabled={savingSoap} onClick={() => handleSaveSoap(true)} className="gap-1.5">
+                      <FlatCheckInIcon className="h-4 w-4" />
+                      Save & Complete Consultation
+                    </Button>
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
-                    Diet & Lifestyle Advice
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={dietAdvice}
-                    onChange={(e) => setDietAdvice(e.target.value)}
-                    placeholder="Hydration, dietary restrictions, physiotherapy..."
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-              </div>
+              </motion.div>
+            )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Input
-                  label="Follow-Up Date"
-                  type="date"
-                  value={followUpDate}
-                  onChange={(e) => setFollowUpDate(e.target.value)}
-                />
-                <Input
-                  label="Follow-Up Instructions"
-                  placeholder="Review with CBC / Fasting Sugar..."
-                  value={followUpNotes}
-                  onChange={(e) => setFollowUpNotes(e.target.value)}
-                />
-                <Input
-                  label="Cross-Consult / Referral Dept"
-                  placeholder="Optional specialist referral..."
-                  value={referredToDept}
-                  onChange={(e) => setReferredToDept(e.target.value)}
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-                <Button variant="secondary" disabled={savingSoap} onClick={() => handleSaveSoap(false)}>
-                  Save Draft Notes
-                </Button>
-                <Button disabled={savingSoap} onClick={() => handleSaveSoap(true)} className="gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" aria-hidden />
-                  Save & Complete Consultation
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: E-PRESCRIPTION TO PHARMACY */}
-          {tab === 'RX' && (
-            <div className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4">
-              <div className="flex items-center justify-between">
+            {/* TAB 2: E-PRESCRIPTION TO PHARMACY */}
+            {tab === 'RX' && (
+              <motion.div
+                key="RX"
+                initial={skipMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={skipMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+                className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
+              >
                 <div>
                   <h3 className="text-sm font-bold text-foreground">Write E-Prescription (Auto-sends to Pharmacy Rx Queue)</h3>
                   <p className="text-xs text-muted">Search live pharmacy inventory, set dosage schedule, and dispatch straight to Counter POS.</p>
                 </div>
-              </div>
 
-              <Input
-                leadingIcon={<Search className="h-4 w-4" aria-hidden />}
-                placeholder="Search medicine by brand or generic name..."
-                value={medSearch}
-                onChange={(e) => setMedSearch(e.target.value)}
-              />
+                <Input
+                  leadingIcon={<Search className="h-4 w-4" aria-hidden />}
+                  placeholder="Search medicine by brand or generic name..."
+                  value={medSearch}
+                  onChange={(e) => setMedSearch(e.target.value)}
+                />
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-52 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-2">
-                {medicines.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => addMedicineRow(m)}
-                    className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 text-left text-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <p className="font-bold text-foreground truncate">{m.name}</p>
-                      <p className="text-[11px] text-muted truncate">
-                        {m.genericName || m.dosageForm} {m.strength ? `· ${m.strength}` : ''}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <span
-                        className={`block text-[10px] font-bold tabular-nums ${
-                          m.totalStockUnits > 0 ? 'text-success' : 'text-danger'
-                        }`}
-                      >
-                        Stock: {m.totalStockUnits}
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary">
-                        <Plus className="h-3 w-3" /> Add
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              {rxRows.length > 0 && (
-                <div className="space-y-2.5">
-                  {rxRows.map((row, idx) => (
-                    <div
-                      key={row.item.id}
-                      className="rounded-xl border border-border bg-surface-muted/40 p-3 space-y-2"
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-52 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-2">
+                  {medicines.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => addMedicineRow(m)}
+                      className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 text-left text-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
                     >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-xs font-bold text-foreground">{row.item.name}</span>
-                          {row.item.genericName && (
-                            <span className="ml-2 text-[11px] text-muted">({row.item.genericName})</span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setRxRows((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-danger hover:opacity-80"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                      <div className="min-w-0 pr-2">
+                        <p className="font-bold text-foreground truncate">{m.name}</p>
+                        <p className="text-[11px] text-muted truncate">
+                          {m.genericName || m.dosageForm} {m.strength ? `· ${m.strength}` : ''}
+                        </p>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                        <Input
-                          label="Dosage"
-                          value={row.dosage}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, dosage: val } : r)));
-                          }}
-                        />
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-foreground">Frequency</label>
-                          <select
-                            value={row.frequency}
+                      <div className="shrink-0 text-right">
+                        <span
+                          className={`block text-[10px] font-bold tabular-nums ${
+                            m.totalStockUnits > 0 ? 'text-success' : 'text-danger'
+                          }`}
+                        >
+                          Stock: {m.totalStockUnits}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary">
+                          <Plus className="h-3 w-3" /> Add
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {rxRows.length > 0 && (
+                  <div className="space-y-2.5">
+                    {rxRows.map((row, idx) => (
+                      <div
+                        key={row.item.id}
+                        className="rounded-xl border border-border bg-surface-muted/40 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-xs font-bold text-foreground">{row.item.name}</span>
+                            {row.item.genericName && (
+                              <span className="ml-2 text-[11px] text-muted">({row.item.genericName})</span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setRxRows((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-danger hover:opacity-80"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                          <Input
+                            label="Dosage"
+                            value={row.dosage}
                             onChange={(e) => {
                               const val = e.target.value;
-                              setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, frequency: val } : r)));
+                              setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, dosage: val } : r)));
                             }}
-                            className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-xs text-foreground"
-                          >
-                            <option value="OD">OD (Once Daily)</option>
-                            <option value="BD">BD (Twice Daily)</option>
-                            <option value="TDS">TDS (3× Daily)</option>
-                            <option value="QID">QID (4× Daily)</option>
-                            <option value="HS">HS (Bedtime)</option>
-                            <option value="SOS">SOS (As Needed)</option>
-                          </select>
+                          />
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-foreground">Frequency</label>
+                            <select
+                              value={row.frequency}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, frequency: val } : r)));
+                              }}
+                              className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-xs text-foreground"
+                            >
+                              <option value="OD">OD (Once Daily)</option>
+                              <option value="BD">BD (Twice Daily)</option>
+                              <option value="TDS">TDS (3× Daily)</option>
+                              <option value="QID">QID (4× Daily)</option>
+                              <option value="HS">HS (Bedtime)</option>
+                              <option value="SOS">SOS (As Needed)</option>
+                            </select>
+                          </div>
+                          <Input
+                            label="Days"
+                            type="number"
+                            min="1"
+                            value={String(row.durationDays)}
+                            onChange={(e) => {
+                              const val = Math.max(1, Number(e.target.value) || 1);
+                              setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, durationDays: val } : r)));
+                            }}
+                          />
+                          <Input
+                            label="Total Qty"
+                            type="number"
+                            min="1"
+                            value={String(row.quantityPrescribed)}
+                            onChange={(e) => {
+                              const val = Math.max(1, Number(e.target.value) || 1);
+                              setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, quantityPrescribed: val } : r)));
+                            }}
+                          />
+                          <Input
+                            label="Instructions"
+                            value={row.instructions}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, instructions: val } : r)));
+                            }}
+                          />
                         </div>
-                        <Input
-                          label="Days"
-                          type="number"
-                          min="1"
-                          value={String(row.durationDays)}
-                          onChange={(e) => {
-                            const val = Math.max(1, Number(e.target.value) || 1);
-                            setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, durationDays: val } : r)));
-                          }}
-                        />
-                        <Input
-                          label="Total Qty"
-                          type="number"
-                          min="1"
-                          value={String(row.quantityPrescribed)}
-                          onChange={(e) => {
-                            const val = Math.max(1, Number(e.target.value) || 1);
-                            setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, quantityPrescribed: val } : r)));
-                          }}
-                        />
-                        <Input
-                          label="Instructions"
-                          value={row.instructions}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, instructions: val } : r)));
-                          }}
-                        />
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                )}
+
+                <Input
+                  label="Pharmacist Dispensing Note (Optional)"
+                  placeholder="e.g., Counsel patient on inhaler technique..."
+                  value={rxNotes}
+                  onChange={(e) => setRxNotes(e.target.value)}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setTab('LAB')}
+                    className="gap-1.5 text-xs"
+                  >
+                    <FlatLabTubeIcon className="h-4 w-4" />
+                    Next: Order Lab Tests
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Button>
+                  <Button disabled={sendingRx || rxRows.length === 0} onClick={handleSendRx} className="gap-1.5">
+                    <Send className="h-3.5 w-3.5" aria-hidden />
+                    {sendingRx ? 'Sending Rx…' : `Send E-Prescription to Pharmacy (${rxRows.length} items)`}
+                  </Button>
                 </div>
-              )}
+              </motion.div>
+            )}
 
-              <Input
-                label="Pharmacist Dispensing Note (Optional)"
-                placeholder="e.g., Counsel patient on inhaler technique..."
-                value={rxNotes}
-                onChange={(e) => setRxNotes(e.target.value)}
-              />
-
-              <div className="flex justify-end border-t border-border pt-3">
-                <Button disabled={sendingRx || rxRows.length === 0} onClick={handleSendRx} className="gap-1.5">
-                  <Send className="h-3.5 w-3.5" aria-hidden />
-                  {sendingRx ? 'Sending Rx…' : `Send E-Prescription to Pharmacy (${rxRows.length} items)`}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: ORDER LAB TESTS */}
-          {tab === 'LAB' && (
-            <div className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Order Laboratory Investigations</h3>
-                <p className="text-xs text-muted">
-                  Directly creates a confirmed Lab Order & generates Sample collection barcode in the Laboratory Queue.
-                </p>
-              </div>
-
-              {!visit.patientId && (
-                <div className="rounded-lg border border-warning/30 bg-warning/15 px-3.5 py-2.5 text-xs font-semibold text-warning">
-                  Walk-in visit is not linked to a Master Patient Record (MRN). Lab orders require a registered Patient MRN.
+            {/* TAB 3: ORDER LAB TESTS */}
+            {tab === 'LAB' && (
+              <motion.div
+                key="LAB"
+                initial={skipMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={skipMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+                className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
+              >
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Order Laboratory Investigations</h3>
+                  <p className="text-xs text-muted">
+                    Directly creates a confirmed Lab Order & generates Sample collection barcode in the Laboratory Queue.
+                  </p>
                 </div>
-              )}
 
-              <Input
-                leadingIcon={<Search className="h-4 w-4" aria-hidden />}
-                placeholder="Search lab tests (CBC, LFT, RFT, HbA1c, Urine R/E)..."
-                value={testSearch}
-                onChange={(e) => setTestSearch(e.target.value)}
-              />
+                {!visit.patientId && (
+                  <div className="rounded-lg border border-warning/30 bg-warning/15 px-3.5 py-2.5 text-xs font-semibold text-warning">
+                    Walk-in visit is not linked to a Master Patient Record (MRN). Lab orders require a registered Patient MRN.
+                  </div>
+                )}
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-2">
-                {catalogTests.map((tItem) => {
-                  const chosen = selectedTests.some((s) => s.id === tItem.id);
-                  return (
-                    <button
-                      key={tItem.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedTests((prev) =>
-                          chosen
-                            ? prev.filter((s) => s.id !== tItem.id)
-                            : [...prev, { id: tItem.id, name: tItem.name, code: tItem.code, price: tItem.price }],
-                        )
-                      }
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                        chosen
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border bg-surface text-foreground hover:border-primary/40'
-                      }`}
-                    >
-                      <div className="min-w-0 pr-2">
-                        <p className="font-bold truncate">{tItem.name}</p>
-                        <p className="font-mono text-[10px] text-muted">{tItem.code} · {tItem.departmentName}</p>
-                      </div>
-                      <span className="shrink-0 font-bold tabular-nums">{formatMoney(tItem.price)}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                <Input
+                  leadingIcon={<Search className="h-4 w-4" aria-hidden />}
+                  placeholder="Search lab tests (CBC, LFT, RFT, HbA1c, Urine R/E)..."
+                  value={testSearch}
+                  onChange={(e) => setTestSearch(e.target.value)}
+                />
 
-              {selectedTests.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 p-3">
-                  {selectedTests.map((st) => (
-                    <span
-                      key={st.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground"
-                    >
-                      {st.name}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-2">
+                  {catalogTests.map((tItem) => {
+                    const chosen = selectedTests.some((s) => s.id === tItem.id);
+                    return (
                       <button
+                        key={tItem.id}
                         type="button"
-                        onClick={() => setSelectedTests((prev) => prev.filter((x) => x.id !== st.id))}
-                        className="opacity-80 hover:opacity-100"
+                        onClick={() =>
+                          setSelectedTests((prev) =>
+                            chosen
+                              ? prev.filter((s) => s.id !== tItem.id)
+                              : [...prev, { id: tItem.id, name: tItem.name, code: tItem.code, price: tItem.price }],
+                          )
+                        }
+                        className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                          chosen
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-surface text-foreground hover:border-primary/40'
+                        }`}
                       >
-                        ×
+                        <div className="min-w-0 pr-2">
+                          <p className="font-bold truncate">{tItem.name}</p>
+                          <p className="font-mono text-[10px] text-muted">{tItem.code} · {tItem.departmentName}</p>
+                        </div>
+                        <span className="shrink-0 font-bold tabular-nums">{formatMoney(tItem.price)}</span>
                       </button>
-                    </span>
-                  ))}
+                    );
+                  })}
                 </div>
-              )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">Lab Urgency</label>
-                  <select
-                    value={labPriority}
-                    onChange={(e) => setLabPriority(e.target.value as 'ROUTINE' | 'URGENT' | 'STAT')}
-                    className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                  >
-                    <option value="ROUTINE">Routine</option>
-                    <option value="URGENT">Urgent</option>
-                    <option value="STAT">STAT (Immediate)</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <Input
-                    label="Clinical Indication / Sample Note"
-                    value={labNotes}
-                    onChange={(e) => setLabNotes(e.target.value)}
-                    placeholder="e.g., Rule out enteric fever / leukocytosis"
-                  />
-                </div>
-              </div>
+                {selectedTests.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 p-3">
+                    {selectedTests.map((st) => (
+                      <span
+                        key={st.id}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground"
+                      >
+                        {st.name}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTests((prev) => prev.filter((x) => x.id !== st.id))}
+                          className="opacity-80 hover:opacity-100"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
 
-              <div className="flex items-center justify-between border-t border-border pt-3">
-                <span className="text-xs font-bold text-foreground tabular-nums">
-                  Estimated Total: {formatMoney(selectedTests.reduce((s, x) => s + x.price, 0))}
-                </span>
-                <Button
-                  disabled={sendingLab || selectedTests.length === 0 || !visit.patientId}
-                  onClick={handleSendLabOrder}
-                  className="gap-1.5"
-                >
-                  <Send className="h-3.5 w-3.5" aria-hidden />
-                  {sendingLab ? 'Ordering…' : `Order Lab Tests (${selectedTests.length})`}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: ORDER RADIOLOGY */}
-          {tab === 'RADIOLOGY' && (
-            <div className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Order Radiology & Medical Imaging</h3>
-                <p className="text-xs text-muted">Sends X-Ray, Ultrasound, CT, or MRI requests directly to the Radiology Worklist.</p>
-              </div>
-
-              <Input
-                leadingIcon={<Search className="h-4 w-4" aria-hidden />}
-                placeholder="Search imaging procedure (Chest X-Ray, USG Abdomen, CT Head)..."
-                value={radSearch}
-                onChange={(e) => setRadSearch(e.target.value)}
-              />
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-2">
-                {filteredProcedures.map((proc) => {
-                  const chosen = selectedProcs.some((p) => p.id === proc.id);
-                  return (
-                    <button
-                      key={proc.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedProcs((prev) =>
-                          chosen ? prev.filter((p) => p.id !== proc.id) : [...prev, proc],
-                        )
-                      }
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
-                        chosen
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border bg-surface text-foreground hover:border-primary/40'
-                      }`}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">Lab Urgency</label>
+                    <select
+                      value={labPriority}
+                      onChange={(e) => setLabPriority(e.target.value as 'ROUTINE' | 'URGENT' | 'STAT')}
+                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
                     >
-                      <div className="min-w-0 pr-2">
-                        <p className="font-bold truncate">{proc.name}</p>
-                        <p className="font-mono text-[10px] text-muted">{proc.modalityCode} · {proc.bodyPart}</p>
-                      </div>
-                      <span className="shrink-0 font-bold tabular-nums">{formatMoney(proc.price)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">Urgency</label>
-                  <select
-                    value={radUrgency}
-                    onChange={(e) => setRadUrgency(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                  >
-                    <option value="ROUTINE">Routine</option>
-                    <option value="URGENT">Urgent</option>
-                    <option value="STAT_EMERGENCY">STAT Emergency</option>
-                  </select>
+                      <option value="ROUTINE">Routine</option>
+                      <option value="URGENT">Urgent</option>
+                      <option value="STAT">STAT (Immediate)</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Clinical Indication / Sample Note"
+                      value={labNotes}
+                      onChange={(e) => setLabNotes(e.target.value)}
+                      placeholder="e.g., Rule out enteric fever / leukocytosis"
+                    />
+                  </div>
                 </div>
-                <div className="sm:col-span-2">
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <div className="flex items-center gap-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setTab('RADIOLOGY')}
+                      className="gap-1.5 text-xs"
+                    >
+                      <FlatScanImagingIcon className="h-4 w-4" />
+                      Next: Radiology
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                    </Button>
+                    <span className="text-xs font-bold text-foreground tabular-nums">
+                      Est: {formatMoney(selectedTests.reduce((s, x) => s + x.price, 0))}
+                    </span>
+                  </div>
+                  <Button
+                    disabled={sendingLab || selectedTests.length === 0 || !visit.patientId}
+                    onClick={handleSendLabOrder}
+                    className="gap-1.5"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden />
+                    {sendingLab ? 'Ordering…' : `Order Lab Tests (${selectedTests.length})`}
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+
+            {/* TAB 4: ORDER RADIOLOGY */}
+            {tab === 'RADIOLOGY' && (
+              <motion.div
+                key="RADIOLOGY"
+                initial={skipMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={skipMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+                className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
+              >
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Order Radiology & Medical Imaging</h3>
+                  <p className="text-xs text-muted">Sends X-Ray, Ultrasound, CT, or MRI requests directly to the Radiology Worklist.</p>
+                </div>
+
+                <Input
+                  leadingIcon={<Search className="h-4 w-4" aria-hidden />}
+                  placeholder="Search imaging procedure (Chest X-Ray, USG Abdomen, CT Head)..."
+                  value={radSearch}
+                  onChange={(e) => setRadSearch(e.target.value)}
+                />
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-2">
+                  {filteredProcedures.map((proc) => {
+                    const chosen = selectedProcs.some((p) => p.id === proc.id);
+                    return (
+                      <button
+                        key={proc.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedProcs((prev) =>
+                            chosen ? prev.filter((p) => p.id !== proc.id) : [...prev, proc],
+                          )
+                        }
+                        className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                          chosen
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-surface text-foreground hover:border-primary/40'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="font-bold truncate">{proc.name}</p>
+                          <p className="font-mono text-[10px] text-muted">{proc.modalityCode} · {proc.bodyPart}</p>
+                        </div>
+                        <span className="shrink-0 font-bold tabular-nums">{formatMoney(proc.price)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">Urgency</label>
+                    <select
+                      value={radUrgency}
+                      onChange={(e) => setRadUrgency(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
+                    >
+                      <option value="ROUTINE">Routine</option>
+                      <option value="URGENT">Urgent</option>
+                      <option value="STAT_EMERGENCY">STAT Emergency</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Clinical Indication"
+                      value={radIndication}
+                      onChange={(e) => setRadIndication(e.target.value)}
+                      placeholder="e.g., Right lower lobe consolidation suspected"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <span className="text-xs font-bold text-foreground tabular-nums">
+                    Estimated Total: {formatMoney(selectedProcs.reduce((s, x) => s + x.price, 0))}
+                  </span>
+                  <Button disabled={sendingRad || selectedProcs.length === 0} onClick={handleSendRadiology} className="gap-1.5">
+                    <Send className="h-3.5 w-3.5" aria-hidden />
+                    {sendingRad ? 'Sending…' : `Order Scans (${selectedProcs.length})`}
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+
+            {/* TAB 5: ADMIT TO IPD */}
+            {tab === 'IPD' && (
+              <motion.form
+                key="IPD"
+                initial={skipMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={skipMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+                onSubmit={handleAdmitIpd}
+                className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
+              >
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">Direct OPD → Inpatient (IPD) Admission Handoff</h3>
+                  <p className="text-xs text-muted">Assigns a vacant hospital bed and transfers diagnosis, triage vitals, and allergies to the IPD Workstation.</p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">Select Hospital Ward *</label>
+                    <select
+                      value={selectedWardId}
+                      onChange={(e) => setSelectedWardId(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
+                    >
+                      {wards.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} ({w.vacantBedsCount} vacant)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">Assign Vacant Bed *</label>
+                    <select
+                      value={selectedBedId}
+                      onChange={(e) => setSelectedBedId(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
+                    >
+                      {wardBeds.length === 0 && <option value="">No vacant beds in this ward</option>}
+                      {wardBeds.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.bedNumber} ({b.roomNumber || b.bedType}) — {formatMoney(b.dailyRate)}/day
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <Input
+                  label="Admitting Diagnosis *"
+                  value={admitDiagnosis}
+                  onChange={(e) => setAdmitDiagnosis(e.target.value)}
+                  placeholder="Reason / provisional diagnosis requiring inpatient admission..."
+                  required
+                />
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Input
-                    label="Clinical Indication"
-                    value={radIndication}
-                    onChange={(e) => setRadIndication(e.target.value)}
-                    placeholder="e.g., Right lower lobe consolidation suspected"
+                    label="Initial Deposit (NPR)"
+                    type="number"
+                    min="0"
+                    value={admitDeposit}
+                    onChange={(e) => setAdmitDeposit(e.target.value)}
+                  />
+                  <Input
+                    label="Emergency Contact Name"
+                    value={emergencyContactName}
+                    onChange={(e) => setEmergencyContactName(e.target.value)}
+                  />
+                  <Input
+                    label="Emergency Contact Phone"
+                    value={emergencyContactPhone}
+                    onChange={(e) => setEmergencyContactPhone(e.target.value)}
                   />
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between border-t border-border pt-3">
-                <span className="text-xs font-bold text-foreground tabular-nums">
-                  Estimated Total: {formatMoney(selectedProcs.reduce((s, x) => s + x.price, 0))}
-                </span>
-                <Button disabled={sendingRad || selectedProcs.length === 0} onClick={handleSendRadiology} className="gap-1.5">
-                  <Send className="h-3.5 w-3.5" aria-hidden />
-                  {sendingRad ? 'Sending…' : `Order Scans (${selectedProcs.length})`}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 5: ADMIT TO IPD */}
-          {tab === 'IPD' && (
-            <form onSubmit={handleAdmitIpd} className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Direct OPD → Inpatient (IPD) Admission Handoff</h3>
-                <p className="text-xs text-muted">Assigns a vacant hospital bed and transfers diagnosis, triage vitals, and allergies to the IPD Workstation.</p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">Select Hospital Ward *</label>
-                  <select
-                    value={selectedWardId}
-                    onChange={(e) => setSelectedWardId(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                  >
-                    {wards.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({w.vacantBedsCount} vacant)
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex justify-end border-t border-border pt-3">
+                  <Button type="submit" variant="danger" disabled={admitting || wardBeds.length === 0} className="gap-1.5">
+                    <FlatBedAdmitIcon className="h-4 w-4" />
+                    {admitting ? 'Admitting to Bed…' : 'Confirm IPD Admission'}
+                  </Button>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">Assign Vacant Bed *</label>
-                  <select
-                    value={selectedBedId}
-                    onChange={(e) => setSelectedBedId(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                  >
-                    {wardBeds.length === 0 && <option value="">No vacant beds in this ward</option>}
-                    {wardBeds.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.bedNumber} ({b.roomNumber || b.bedType}) — {formatMoney(b.dailyRate)}/day
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <Input
-                label="Admitting Diagnosis *"
-                value={admitDiagnosis}
-                onChange={(e) => setAdmitDiagnosis(e.target.value)}
-                placeholder="Reason / provisional diagnosis requiring inpatient admission..."
-                required
-              />
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Input
-                  label="Initial Deposit (NPR)"
-                  type="number"
-                  min="0"
-                  value={admitDeposit}
-                  onChange={(e) => setAdmitDeposit(e.target.value)}
-                />
-                <Input
-                  label="Emergency Contact Name"
-                  value={emergencyContactName}
-                  onChange={(e) => setEmergencyContactName(e.target.value)}
-                />
-                <Input
-                  label="Emergency Contact Phone"
-                  value={emergencyContactPhone}
-                  onChange={(e) => setEmergencyContactPhone(e.target.value)}
-                />
-              </div>
-
-              <div className="flex justify-end border-t border-border pt-3">
-                <Button type="submit" variant="danger" disabled={admitting || wardBeds.length === 0} className="gap-1.5">
-                  <FlatBedAdmitIcon className="h-4 w-4" />
-                  {admitting ? 'Admitting to Bed…' : 'Confirm IPD Admission'}
-                </Button>
-              </div>
-            </form>
-          )}
+              </motion.form>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Right Sidebar: Cross-Department Orders Initiated */}
@@ -1097,14 +1215,14 @@ export function OpdConsultationPage() {
           <div className="rounded-xl border border-border bg-surface p-4 shadow-card space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-foreground">Initiated Orders & Referrals</h3>
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
+              <span className="rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
                 {linkedOrders.length}
               </span>
             </div>
 
             {linkedOrders.length === 0 ? (
               <p className="rounded-lg bg-surface-muted/50 p-3 text-xs text-muted">
-                No Lab, Radiology, Pharmacy Rx, or IPD orders created during this visit yet. Use the tabs on the left for 1-click ordering.
+                No Lab, Radiology, Pharmacy Rx, or IPD orders created during this visit yet. Follow steps 1–5 on the left to dispatch orders.
               </p>
             ) : (
               <ul className="space-y-2.5">
@@ -1123,10 +1241,11 @@ export function OpdConsultationPage() {
                   return (
                     <li
                       key={link.id}
-                      className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-1"
+                      className="rounded-xl border border-border bg-surface-muted/30 p-3 text-xs space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold uppercase tracking-wider text-primary">
+                        <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-primary">
+                          {orderIcon(link.orderType)}
                           {link.orderType.replace('_', ' ')}
                         </span>
                         <span className="font-mono font-semibold text-foreground">{link.targetReference}</span>
@@ -1135,7 +1254,7 @@ export function OpdConsultationPage() {
                       {targetPath && (
                         <Link
                           to={targetPath}
-                          className="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-primary hover:underline"
+                          className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-semibold text-primary hover:underline"
                         >
                           Open in Department <ExternalLink className="h-3 w-3" />
                         </Link>

@@ -1,11 +1,16 @@
+import { useNavigate } from 'react-router-dom';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useQuery } from '@/hooks/useQuery';
 import { settingsApi } from '@/features/settings/api';
 import { formatMoney } from '@/lib/money';
-import { Printer } from 'lucide-react';
-import { FlatTokenTicketIcon } from './OpdFlatIcons';
+import { ArrowRight } from 'lucide-react';
+import {
+  FlatPrinterReceiptIcon,
+  FlatTokenTicketIcon,
+  FlatTriageVitalsIcon,
+} from './OpdFlatIcons';
 import type { OpdVisit } from './types';
 
 function TokenSlipBody({ visit, clinicName, clinicPhone, clinicAddress }: {
@@ -92,7 +97,7 @@ function TokenSlipBody({ visit, clinicName, clinicPhone, clinicAddress }: {
       </div>
 
       <p className="mt-3 text-center text-[10px] text-slate-500">
-        Please wait in the OPD lounge for your token call · Proceed to Nursing Triage first.
+        Flow: Registration → Nursing Triage → {visit.roomNumber || 'OPD Room'} · {visit.doctorName}
       </p>
     </div>
   );
@@ -107,6 +112,7 @@ export function OpdTokenSlipPrint({
   open: boolean;
   onClose: () => void;
 }) {
+  const navigate = useNavigate();
   const { data: branding } = useQuery(() => settingsApi.getBranding().catch(() => null), []);
   if (!visit) return null;
 
@@ -120,19 +126,33 @@ export function OpdTokenSlipPrint({
         title="OPD Token Slip & Receipt"
         size="md"
         footer={
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={onClose}>Close</Button>
-            <Button onClick={() => window.print()}>
-              <Printer className="h-4 w-4" aria-hidden />
-              Print Token Slip
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onClose();
+                navigate(`/app/opd/triage?visitId=${visit.id}`);
+              }}
+              className="gap-1.5"
+            >
+              <FlatTriageVitalsIcon className="h-4 w-4" />
+              Next Step: Nursing Triage
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={onClose}>Close</Button>
+              <Button onClick={() => window.print()} className="gap-1.5">
+                <FlatPrinterReceiptIcon className="h-4 w-4" />
+                Print Token Slip
+              </Button>
+            </div>
           </div>
         }
       >
         <div className="space-y-3">
           <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-2 text-xs text-muted">
             <FlatTokenTicketIcon className="h-5 w-5 shrink-0" />
-            <span>Preview ready — click Print Token Slip for thermal or A5 ticket print.</span>
+            <span>Preview ready — print slip or advance patient directly to Nursing Triage.</span>
           </div>
           <TokenSlipBody visit={visit} clinicName={clinicName} />
         </div>

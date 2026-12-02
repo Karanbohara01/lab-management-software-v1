@@ -1,16 +1,24 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Stethoscope } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { AlertTriangle, ArrowRight } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { doctorsApi } from '@/features/doctors/api';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/toast';
+import { SPRING_SNAPPY, StaggerContainer, StaggerItem, isTestEnv } from '@/components/ui/motion';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
 import {
+  FlatAllergyShieldIcon,
+  FlatBloodPressureIcon,
   FlatCheckInIcon,
   FlatDoctorDeskIcon,
+  FlatFlowArrowIcon,
   FlatHeartPulseIcon,
+  FlatSpO2OximeterIcon,
+  FlatStethoscopeIcon,
+  FlatThermometerIcon,
   FlatTriageVitalsIcon,
 } from './OpdFlatIcons';
 import {
@@ -22,6 +30,7 @@ import {
   OpdPageMotion,
   OpdPriorityBadge,
   OpdStatusBadge,
+  OpdVisitJourneyBar,
   isVitalAbnormal,
 } from './OpdUi';
 import type { OpdVisit } from './types';
@@ -29,6 +38,7 @@ import type { OpdVisit } from './types';
 export function OpdDoctorDeskPage() {
   const navigate = useNavigate();
   const toast = useToast();
+  const skipMotion = isTestEnv();
 
   const { data: queue = [], loading, refetch } = useQuery(() => opdApi.visits.queue(), []);
   const { data: doctorsPage } = useQuery(() => doctorsApi.list({ activeOnly: true, size: 100 }), []);
@@ -60,6 +70,11 @@ export function OpdDoctorDeskPage() {
     });
   }, [scopedQueue, stageFilter]);
 
+  const nextTriagedVisit = useMemo(
+    () => scopedQueue.find((v) => v.status === 'VITALS_DONE') ?? scopedQueue.find((v) => v.status === 'WAITING') ?? null,
+    [scopedQueue],
+  );
+
   const handleCallAndConsult = async (visit: OpdVisit) => {
     if (visit.status === 'WAITING' || visit.status === 'VITALS_DONE') {
       setCallingId(visit.id);
@@ -77,13 +92,26 @@ export function OpdDoctorDeskPage() {
 
   return (
     <OpdPageMotion>
-      <OpdHeader />
+      <OpdHeader
+        rightSlot={
+          nextTriagedVisit ? (
+            <Button
+              size="sm"
+              onClick={() => handleCallAndConsult(nextTriagedVisit)}
+              className="h-8 gap-1.5 text-xs font-semibold"
+            >
+              <FlatFlowArrowIcon className="h-4 w-4" />
+              Call Next ({nextTriagedVisit.tokenDisplay})
+            </Button>
+          ) : undefined
+        }
+      />
 
       <OpdKpiGrid className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <OpdKpiCard
           label="Triaged & Ready"
           numericValue={counts.ready}
-          subtitle="Vitals captured"
+          subtitle="Next → Call to room"
           icon={<FlatTriageVitalsIcon className="h-5 w-5" />}
           tone="primary"
           highlight={counts.ready > 0}
@@ -163,115 +191,126 @@ export function OpdDoctorDeskPage() {
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        <StaggerContainer className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {displayed.map((v) => {
             const vital = v.latestVital;
             const abnormal = isVitalAbnormal(vital);
             return (
-              <div
-                key={v.id}
-                className={`flex flex-col justify-between rounded-xl border bg-surface p-4 shadow-card transition-shadow hover:shadow-md ${
-                  v.triagePriority === 'EMERGENCY'
-                    ? 'border-danger/60 ring-1 ring-danger/20'
-                    : v.status === 'IN_CONSULTATION'
-                      ? 'border-success/50'
-                      : 'border-border'
-                }`}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="shrink-0 rounded-lg bg-primary px-2.5 py-1 font-mono text-sm font-black text-primary-foreground tabular-nums">
-                        {v.tokenDisplay}
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-bold text-foreground">{v.patientName}</h3>
-                        <p className="text-[11px] text-muted truncate">
-                          {v.patientMrn || 'WALK-IN'} {v.patientAgeGender ? `· ${v.patientAgeGender}` : ''}
-                        </p>
+              <StaggerItem key={v.id}>
+                <motion.div
+                  whileHover={skipMotion ? undefined : { y: -3 }}
+                  transition={SPRING_SNAPPY}
+                  className={`flex h-full flex-col justify-between rounded-xl border bg-surface p-4 shadow-card transition-shadow hover:shadow-md ${
+                    v.triagePriority === 'EMERGENCY'
+                      ? 'border-danger/60 ring-1 ring-danger/20'
+                      : v.status === 'IN_CONSULTATION'
+                        ? 'border-success/50'
+                        : 'border-border'
+                  }`}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="shrink-0 rounded-lg bg-primary px-2.5 py-1 font-mono text-sm font-black text-primary-foreground tabular-nums">
+                          {v.tokenDisplay}
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="truncate text-sm font-bold text-foreground">{v.patientName}</h3>
+                          <p className="text-[11px] text-muted truncate">
+                            {v.patientMrn || 'WALK-IN'} {v.patientAgeGender ? `· ${v.patientAgeGender}` : ''}
+                          </p>
+                        </div>
                       </div>
+                      <OpdPriorityBadge priority={v.triagePriority} />
                     </div>
-                    <OpdPriorityBadge priority={v.triagePriority} />
-                  </div>
 
-                  {v.chiefComplaint && (
-                    <p className="rounded-lg bg-surface-muted/50 px-2.5 py-2 text-xs text-foreground line-clamp-2">
-                      {v.chiefComplaint}
-                    </p>
-                  )}
+                    <OpdVisitJourneyBar status={v.status} variant="compact" />
 
-                  {/* Vitals & Allergy strip */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {vital ? (
-                      <>
-                        {vital.bpSystolic != null && (
-                          <span className="rounded bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
-                            BP {vital.bpSystolic}/{vital.bpDiastolic ?? '--'}
-                          </span>
-                        )}
-                        {vital.pulseBpm != null && (
-                          <span className="rounded bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
-                            HR {vital.pulseBpm}
-                          </span>
-                        )}
-                        {vital.temperatureC != null && (
-                          <span className="rounded bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
-                            {vital.temperatureC}°C
-                          </span>
-                        )}
-                        {vital.spo2Percent != null && (
-                          <span
-                            className={`rounded px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                              vital.spo2Percent < 94
-                                ? 'bg-danger/15 text-danger'
-                                : 'bg-surface-muted text-foreground'
-                            }`}
-                          >
-                            SpO₂ {vital.spo2Percent}%
-                          </span>
-                        )}
-                        {abnormal && (
-                          <span className="inline-flex items-center gap-1 rounded bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold text-danger">
-                            <AlertTriangle className="h-3 w-3" /> Abnormal
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="text-[11px] italic text-muted">Pre-consult vitals pending</span>
+                    {v.chiefComplaint && (
+                      <p className="rounded-lg bg-surface-muted/50 px-2.5 py-2 text-xs text-foreground line-clamp-2">
+                        {v.chiefComplaint}
+                      </p>
+                    )}
+
+                    {/* Vitals & Allergy strip with Rose Flat Icons */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {vital ? (
+                        <>
+                          {vital.bpSystolic != null && (
+                            <span className="inline-flex items-center gap-1 rounded bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                              <FlatBloodPressureIcon className="h-3.5 w-3.5" />
+                              {vital.bpSystolic}/{vital.bpDiastolic ?? '--'}
+                            </span>
+                          )}
+                          {vital.pulseBpm != null && (
+                            <span className="inline-flex items-center gap-1 rounded bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                              <FlatHeartPulseIcon className="h-3.5 w-3.5" />
+                              {vital.pulseBpm}
+                            </span>
+                          )}
+                          {vital.temperatureC != null && (
+                            <span className="inline-flex items-center gap-1 rounded bg-surface-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground">
+                              <FlatThermometerIcon className="h-3.5 w-3.5" />
+                              {vital.temperatureC}°C
+                            </span>
+                          )}
+                          {vital.spo2Percent != null && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                vital.spo2Percent < 94
+                                  ? 'bg-danger/15 text-danger'
+                                  : 'bg-surface-muted text-foreground'
+                              }`}
+                            >
+                              <FlatSpO2OximeterIcon className="h-3.5 w-3.5" />
+                              {vital.spo2Percent}%
+                            </span>
+                          )}
+                          {abnormal && (
+                            <span className="inline-flex items-center gap-1 rounded bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                              <AlertTriangle className="h-3 w-3" /> Abnormal
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[11px] italic text-muted">Pre-consult vitals pending</span>
+                      )}
+                    </div>
+
+                    {vital?.allergies && vital.allergies.toUpperCase() !== 'NKDA' && (
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-danger">
+                        <FlatAllergyShieldIcon className="h-4 w-4 shrink-0" />
+                        <span>Allergy Alert: {vital.allergies}</span>
+                      </div>
                     )}
                   </div>
 
-                  {vital?.allergies && vital.allergies.toUpperCase() !== 'NKDA' && (
-                    <div className="text-[11px] font-semibold text-danger">
-                      Allergy Alert: {vital.allergies}
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+                    <div>
+                      <OpdStatusBadge status={v.status} />
+                      <p className="mt-1 text-[10px] text-muted">{v.doctorName} · {v.roomNumber || 'OPD'}</p>
                     </div>
-                  )}
-                </div>
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-3">
-                  <div>
-                    <OpdStatusBadge status={v.status} />
-                    <p className="mt-1 text-[10px] text-muted">{v.doctorName} · {v.roomNumber || 'OPD'}</p>
+                    <Button
+                      size="sm"
+                      disabled={callingId === v.id}
+                      onClick={() => handleCallAndConsult(v)}
+                      className="gap-1.5 text-xs"
+                    >
+                      <FlatStethoscopeIcon className="h-4 w-4" />
+                      {v.status === 'IN_CONSULTATION'
+                        ? 'Resume EMR'
+                        : v.status === 'COMPLETED' || v.status === 'ADMITTED_TO_IPD'
+                          ? 'View EMR'
+                          : 'Call & Consult'}
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                    </Button>
                   </div>
-
-                  <Button
-                    size="sm"
-                    disabled={callingId === v.id}
-                    onClick={() => handleCallAndConsult(v)}
-                    className="gap-1.5 text-xs"
-                  >
-                    <Stethoscope className="h-3.5 w-3.5" aria-hidden />
-                    {v.status === 'IN_CONSULTATION'
-                      ? 'Resume Consult'
-                      : v.status === 'COMPLETED' || v.status === 'ADMITTED_TO_IPD'
-                        ? 'View EMR'
-                        : 'Call & Consult'}
-                  </Button>
-                </div>
-              </div>
+                </motion.div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerContainer>
       )}
     </OpdPageMotion>
   );

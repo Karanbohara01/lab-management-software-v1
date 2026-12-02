@@ -42,13 +42,19 @@ import {
   FcFaq,
   FcDepartment,
 } from 'react-icons/fc';
-import type { IconType } from 'react-icons';
+import type { ComponentType } from 'react';
 import { PERMISSIONS } from '@/features/auth/permissions';
+import {
+  FlatDoctorDeskIcon,
+  FlatQueueTvIcon,
+  FlatTokenTicketIcon,
+  FlatTriageVitalsIcon,
+} from '@/features/opd/OpdFlatIcons';
 
 export interface NavItem {
   label: string;
   to: string;
-  icon: IconType;
+  icon: ComponentType<{ className?: string }>;
   /** Visible when the user has at least one of these permissions. Empty = always visible. */
   anyPermission: string[];
   /** Not yet implemented — shown disabled with a "Soon" marker. */
@@ -92,10 +98,10 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Outpatient (OPD)',
     items: [
-      { label: 'OPD Queue & Desk', to: '/app/opd', icon: FcTodoList, anyPermission: [PERMISSIONS.OPD_READ] },
-      { label: 'Nursing Triage', to: '/app/opd/triage', icon: FcInspection, anyPermission: [PERMISSIONS.OPD_READ] },
-      { label: 'Doctor Desk', to: '/app/opd/doctor-desk', icon: FcBusinesswoman, anyPermission: [PERMISSIONS.OPD_READ] },
-      { label: 'Queue TV Display', to: '/app/opd/display', icon: FcStatistics, anyPermission: [PERMISSIONS.OPD_READ] },
+      { label: 'OPD Queue & Desk', to: '/app/opd', icon: FlatTokenTicketIcon, anyPermission: [PERMISSIONS.OPD_READ] },
+      { label: 'Nursing Triage', to: '/app/opd/triage', icon: FlatTriageVitalsIcon, anyPermission: [PERMISSIONS.OPD_READ] },
+      { label: 'Doctor Desk', to: '/app/opd/doctor-desk', icon: FlatDoctorDeskIcon, anyPermission: [PERMISSIONS.OPD_READ] },
+      { label: 'Queue TV Display', to: '/app/opd/display', icon: FlatQueueTvIcon, anyPermission: [PERMISSIONS.OPD_READ] },
     ],
   },
   {

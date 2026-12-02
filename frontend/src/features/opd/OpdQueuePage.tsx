@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Printer, Search, Stethoscope, UserPlus, Wallet } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowRight, Search, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { doctorsApi } from '@/features/doctors/api';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
+import { isTestEnv } from '@/components/ui/motion';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { opdApi } from './api';
@@ -14,10 +16,17 @@ import { OpdHeader } from './OpdHeader';
 import { OpdRegisterModal } from './OpdRegisterModal';
 import { OpdTokenSlipPrint } from './OpdTokenSlipPrint';
 import {
+  FlatBloodPressureIcon,
   FlatCheckInIcon,
+  FlatClipboardNoteIcon,
   FlatDoctorDeskIcon,
   FlatFeeCoinIcon,
   FlatHeartPulseIcon,
+  FlatPrinterReceiptIcon,
+  FlatReceptionDeskIcon,
+  FlatSpO2OximeterIcon,
+  FlatStethoscopeIcon,
+  FlatThermometerIcon,
   FlatTokenTicketIcon,
   FlatTriageVitalsIcon,
 } from './OpdFlatIcons';
@@ -30,6 +39,7 @@ import {
   OpdPriorityBadge,
   OpdStatusBadge,
   OpdTableSkeleton,
+  OpdVisitJourneyBar,
   isVitalAbnormal,
 } from './OpdUi';
 import type { OpdVisit } from './types';
@@ -45,6 +55,7 @@ function localIsoToday(): string {
 export function OpdQueuePage() {
   const navigate = useNavigate();
   const toast = useToast();
+  const skipMotion = isTestEnv();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [visitDate, setVisitDate] = useState(localIsoToday());
@@ -65,7 +76,6 @@ export function OpdQueuePage() {
   const [payMethod, setPayMethod] = useState('CASH');
   const [payBusy, setPayBusy] = useState(false);
 
-  // Open prefilled registration if linked from AppointmentDetailPage
   useEffect(() => {
     const apptId = searchParams.get('appointmentId');
     const patId = searchParams.get('patientId');
@@ -133,9 +143,21 @@ export function OpdQueuePage() {
     }
   };
 
+  const handleCallFromQueue = async (v: OpdVisit) => {
+    if (v.status === 'VITALS_DONE' || v.status === 'WAITING') {
+      try {
+        await opdApi.visits.updateStatus(v.id, { status: 'IN_CONSULTATION' });
+      } catch {
+        // Proceed into consult view even if status update raced
+      }
+    }
+    navigate(`/app/opd/consult/${v.id}`);
+  };
+
   return (
     <OpdPageMotion>
       <OpdHeader
+        stats={stats}
         rightSlot={
           <Button
             size="sm"
@@ -145,7 +167,7 @@ export function OpdQueuePage() {
             }}
             className="h-8 gap-1.5 text-xs font-semibold"
           >
-            <UserPlus className="h-3.5 w-3.5" aria-hidden />
+            <FlatReceptionDeskIcon className="h-4 w-4" />
             Register OPD Visit
           </Button>
         }
@@ -164,7 +186,7 @@ export function OpdQueuePage() {
         <OpdKpiCard
           label="Waiting"
           numericValue={stats?.waitingCount ?? 0}
-          subtitle="Awaiting triage"
+          subtitle="Next → Nursing Triage"
           icon={<FlatHeartPulseIcon className="h-5 w-5" />}
           tone="warning"
           highlight={(stats?.waitingCount ?? 0) > 0}
@@ -173,7 +195,7 @@ export function OpdQueuePage() {
         <OpdKpiCard
           label="Triage Done"
           numericValue={stats?.vitalsDoneCount ?? 0}
-          subtitle="Ready for doctor"
+          subtitle="Next → Doctor Consult"
           icon={<FlatTriageVitalsIcon className="h-5 w-5" />}
           tone="primary"
           loading={statsLoading && !stats}
@@ -218,16 +240,16 @@ export function OpdQueuePage() {
             All Visits
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'WAITING'} onClick={() => setStatusFilter('WAITING')} tone="warning">
-            Waiting
+            1. Waiting
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'VITALS_DONE'} onClick={() => setStatusFilter('VITALS_DONE')}>
-            Triage Done
+            2. Triage Done
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'IN_CONSULTATION'} onClick={() => setStatusFilter('IN_CONSULTATION')}>
-            In Consult
+            3. In Consult
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'COMPLETED'} onClick={() => setStatusFilter('COMPLETED')}>
-            Completed
+            4. Completed
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'ADMITTED_TO_IPD'} onClick={() => setStatusFilter('ADMITTED_TO_IPD')} tone="danger">
             Admitted IPD
@@ -275,8 +297,8 @@ export function OpdQueuePage() {
                 <th className="px-4 py-3">Consultant & Room</th>
                 <th className="px-4 py-3">Priority & Vitals</th>
                 <th className="px-4 py-3">OPD Fee</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3">Flow & Status</th>
+                <th className="px-4 py-3 text-right">Next Direction</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -290,8 +312,8 @@ export function OpdQueuePage() {
                       title="No OPD visits found"
                       description="Register a new outpatient visit to assign a queue token, record nursing triage vitals, and start doctor consultation."
                       action={
-                        <Button size="sm" onClick={() => setRegisterOpen(true)}>
-                          <UserPlus className="h-4 w-4" aria-hidden />
+                        <Button size="sm" onClick={() => setRegisterOpen(true)} className="gap-1.5">
+                          <FlatReceptionDeskIcon className="h-4 w-4" />
                           Register First OPD Visit
                         </Button>
                       }
@@ -299,13 +321,24 @@ export function OpdQueuePage() {
                   </td>
                 </tr>
               ) : (
-                visits.map((v) => {
+                visits.map((v, idx) => {
                   const vital = v.latestVital;
                   const abnormal = isVitalAbnormal(vital);
                   const due = Math.max(0, (v.netFee || 0) - (v.paidAmount || 0));
+
+                  const RowTag = skipMotion ? 'tr' : motion.tr;
+                  const rowProps = skipMotion
+                    ? {}
+                    : {
+                        initial: { opacity: 0, y: 4 },
+                        animate: { opacity: 1, y: 0 },
+                        transition: { duration: 0.2, delay: Math.min(idx * 0.025, 0.25) },
+                      };
+
                   return (
-                    <tr
+                    <RowTag
                       key={v.id}
+                      {...rowProps}
                       className="transition-colors hover:bg-surface-muted/40"
                     >
                       <td className="px-4 py-3 whitespace-nowrap">
@@ -342,19 +375,34 @@ export function OpdQueuePage() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <OpdPriorityBadge priority={v.triagePriority} />
                           {vital ? (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                            <div
+                              className={`inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
                                 abnormal
                                   ? 'border-danger/30 bg-danger/10 text-danger'
                                   : 'border-border bg-surface-muted text-foreground'
                               }`}
                             >
-                              {vital.bpSystolic != null ? `BP ${vital.bpSystolic}/${vital.bpDiastolic ?? '--'}` : ''}
-                              {vital.spo2Percent != null ? ` · ${vital.spo2Percent}%` : ''}
-                              {vital.temperatureC != null ? ` · ${vital.temperatureC}°C` : ''}
-                            </span>
+                              {vital.bpSystolic != null && (
+                                <span className="inline-flex items-center gap-0.5">
+                                  <FlatBloodPressureIcon className="h-3.5 w-3.5" />
+                                  {vital.bpSystolic}/{vital.bpDiastolic ?? '--'}
+                                </span>
+                              )}
+                              {vital.spo2Percent != null && (
+                                <span className="inline-flex items-center gap-0.5">
+                                  <FlatSpO2OximeterIcon className="h-3.5 w-3.5" />
+                                  {vital.spo2Percent}%
+                                </span>
+                              )}
+                              {vital.temperatureC != null && (
+                                <span className="inline-flex items-center gap-0.5">
+                                  <FlatThermometerIcon className="h-3.5 w-3.5" />
+                                  {vital.temperatureC}°C
+                                </span>
+                              )}
+                            </div>
                           ) : (
-                            <span className="text-[11px] italic text-muted">No vitals yet</span>
+                            <span className="text-[11px] italic text-muted">Awaiting vitals</span>
                           )}
                         </div>
                       </td>
@@ -378,28 +426,78 @@ export function OpdQueuePage() {
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <OpdStatusBadge status={v.status} />
+                        <div className="space-y-1">
+                          <OpdStatusBadge status={v.status} />
+                          <OpdVisitJourneyBar status={v.status} variant="compact" />
+                        </div>
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
-                            className="h-7 px-2 text-[11px]"
-                          >
-                            Vitals
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => navigate(`/app/opd/consult/${v.id}`)}
-                            className="h-7 gap-1 px-2.5 text-[11px]"
-                          >
-                            <Stethoscope className="h-3 w-3" aria-hidden />
-                            Consult
-                          </Button>
+                          {v.status === 'WAITING' ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
+                                className="h-7 gap-1 px-2.5 text-[11px]"
+                              >
+                                <FlatTriageVitalsIcon className="h-3.5 w-3.5" />
+                                Triage Vitals
+                                <ArrowRight className="h-3 w-3" aria-hidden />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleCallFromQueue(v)}
+                                className="h-7 px-2 text-[11px]"
+                              >
+                                Consult
+                              </Button>
+                            </>
+                          ) : v.status === 'VITALS_DONE' ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
+                                className="h-7 px-2 text-[11px]"
+                              >
+                                Vitals
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => handleCallFromQueue(v)}
+                                className="h-7 gap-1 px-2.5 text-[11px]"
+                              >
+                                <FlatDoctorDeskIcon className="h-3.5 w-3.5" />
+                                Call Doctor
+                                <ArrowRight className="h-3 w-3" aria-hidden />
+                              </Button>
+                            </>
+                          ) : v.status === 'IN_CONSULTATION' ? (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => navigate(`/app/opd/consult/${v.id}`)}
+                              className="h-7 gap-1 px-2.5 text-[11px]"
+                            >
+                              <FlatStethoscopeIcon className="h-3.5 w-3.5" />
+                              Continue EMR
+                              <ArrowRight className="h-3 w-3" aria-hidden />
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => navigate(`/app/opd/consult/${v.id}`)}
+                              className="h-7 gap-1 px-2.5 text-[11px]"
+                            >
+                              <FlatClipboardNoteIcon className="h-3.5 w-3.5" />
+                              View Summary
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="ghost"
@@ -407,11 +505,11 @@ export function OpdQueuePage() {
                             onClick={() => setSlipVisit(v)}
                             className="h-7 w-7 p-0"
                           >
-                            <Printer className="h-3.5 w-3.5" aria-hidden />
+                            <FlatPrinterReceiptIcon className="h-4 w-4" />
                           </Button>
                         </div>
                       </td>
-                    </tr>
+                    </RowTag>
                   );
                 })
               )}
@@ -442,9 +540,14 @@ export function OpdQueuePage() {
       >
         {feeVisit && (
           <form onSubmit={handleCollectFee} className="space-y-3">
-            <div className="rounded-lg bg-surface-muted p-3 text-xs space-y-1">
-              <p className="font-bold text-foreground">{feeVisit.patientName}</p>
-              <p className="text-muted">Net Fee: {formatMoney(feeVisit.netFee)} · Already Paid: {formatMoney(feeVisit.paidAmount)}</p>
+            <div className="flex items-center gap-3 rounded-lg bg-surface-muted p-3 text-xs">
+              <FlatFeeCoinIcon className="h-7 w-7 shrink-0" />
+              <div>
+                <p className="font-bold text-foreground">{feeVisit.patientName}</p>
+                <p className="text-muted">
+                  Net Fee: {formatMoney(feeVisit.netFee)} · Already Paid: {formatMoney(feeVisit.paidAmount)}
+                </p>
+              </div>
             </div>
             <Input
               label="Amount Receiving (NPR)"
@@ -472,7 +575,8 @@ export function OpdQueuePage() {
               <Button type="button" variant="secondary" onClick={() => setFeeVisit(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={payBusy}>
+              <Button type="submit" disabled={payBusy} className="gap-1.5">
+                <FlatCheckInIcon className="h-4 w-4" />
                 {payBusy ? 'Recording…' : 'Confirm Payment'}
               </Button>
             </div>

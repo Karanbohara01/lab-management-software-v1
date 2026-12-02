@@ -1,8 +1,10 @@
 import { type ComponentType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { useQuery } from '@/hooks/useQuery';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { useT } from '@/i18n';
+import { opdApi } from './api';
 import {
   FlatDoctorDeskIcon,
   FlatQueueTvIcon,
@@ -11,6 +13,8 @@ import {
   FlatTriageVitalsIcon,
   type FlatIconProps,
 } from './OpdFlatIcons';
+import { OpdFlowPipeline } from './OpdUi';
+import type { OpdStats } from './types';
 
 interface OpdNavItem {
   to: string;
@@ -20,10 +24,22 @@ interface OpdNavItem {
   icon: ComponentType<FlatIconProps>;
 }
 
-export function OpdHeader({ rightSlot }: { rightSlot?: React.ReactNode }) {
+export function OpdHeader({
+  rightSlot,
+  stats,
+}: {
+  rightSlot?: React.ReactNode;
+  stats?: OpdStats | null;
+}) {
   const t = useT();
   const location = useLocation();
   const skipMotion = isTestEnv();
+
+  const { data: fetchedStats } = useQuery(
+    () => (stats !== undefined ? Promise.resolve(stats) : opdApi.stats().catch(() => null)),
+    [stats !== undefined],
+  );
+  const liveStats = stats !== undefined ? stats : fetchedStats;
 
   const navItems: OpdNavItem[] = [
     {
@@ -57,9 +73,13 @@ export function OpdHeader({ rightSlot }: { rightSlot?: React.ReactNode }) {
     <div className="mb-5 overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
       <div className="flex flex-col justify-between gap-3 border-b border-border/80 bg-surface-muted/40 px-4 py-3 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-sm">
+          <motion.div
+            whileHover={skipMotion ? undefined : { scale: 1.08, rotate: -4 }}
+            transition={SPRING_SNAPPY}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-sm"
+          >
             <FlatStethoscopeIcon className="h-7 w-7" />
-          </div>
+          </motion.div>
           <div className="min-w-0">
             <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg truncate">
               {t('Outpatient Department (OPD)')}
@@ -72,13 +92,14 @@ export function OpdHeader({ rightSlot }: { rightSlot?: React.ReactNode }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-            <span className="h-2 w-2 rounded-full bg-success animate-pulse" aria-hidden="true" />
+            <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" aria-hidden="true" />
             <span>{t('Triage · EMR · Rx')}</span>
           </span>
           {rightSlot}
         </div>
       </div>
 
+      {/* Animated Navigation Tabs */}
       <nav
         aria-label={t('OPD sections')}
         className="flex items-center gap-1 overflow-x-auto bg-surface px-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
@@ -93,13 +114,13 @@ export function OpdHeader({ rightSlot }: { rightSlot?: React.ReactNode }) {
               key={item.to}
               to={item.to}
               title={item.title}
-              className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs transition-colors ${
+              className={`group relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs transition-colors ${
                 isActive
                   ? 'bg-primary/5 font-semibold text-primary'
                   : 'font-medium text-muted-foreground hover:bg-surface-muted/50 hover:text-foreground'
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110" />
               <span>{item.label}</span>
               {isActive &&
                 (skipMotion ? (
@@ -115,6 +136,9 @@ export function OpdHeader({ rightSlot }: { rightSlot?: React.ReactNode }) {
           );
         })}
       </nav>
+
+      {/* Live Directional OPD Workflow Pipeline */}
+      <OpdFlowPipeline currentPath={location.pathname} stats={liveStats} />
     </div>
   );
 }
