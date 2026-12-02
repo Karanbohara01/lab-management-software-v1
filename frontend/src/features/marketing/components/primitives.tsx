@@ -115,4 +115,4 @@ export function AnchorButton({ href, ...props }: ButtonProps & { href: string })
   );
 }
 
-export const SALES_MAILTO = 'mailto:sales@labos.example?subject=Talk%20to%20Sales%20—%20LIMS';
+export const SALES_MAILTO = 'mailto:support@limssoftwarenepal.com?subject=Talk%20to%20Sales%20%E2%80%94%20LIMS';

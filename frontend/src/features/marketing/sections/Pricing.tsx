@@ -1,14 +1,16 @@
+import { useEffect, useState, type ComponentType } from 'react';
 import { ArrowRight, Star } from 'lucide-react';
-import { FcBiohazard, FcBiotech, FcOrganization } from 'react-icons/fc';
-import type { IconType } from 'react-icons';
 import { cn } from '@/lib/cn';
+import { signupApi, type PublicPlan } from '@/features/signup/api';
+import { FlatDashLabIcon } from '@/features/dashboard/components/DashboardFlatIcons';
+import { FlatPlatformClinicsIcon, FlatPlatformPlansIcon } from '@/features/platform/PlatformFlatIcons';
 import { CheckBullet, Section, SectionHeading, LinkButton } from '../components/primitives';
 import { TYPE } from '../components/typography';
 import { Reveal, staggerDelay } from '../components/Reveal';
 import { PLANS } from '../data';
 
 interface PlanLook {
-  icon: IconType;
+  icon: ComponentType<{ className?: string }>;
   /** the icon tile — also the tint of the check tiles in the feature list */
   tile: string;
   /** the button, for plans that aren't the highlighted one (that one is a solid primary button) */
@@ -17,30 +19,50 @@ interface PlanLook {
   art: { src: string; width: number; height: number };
 }
 
-/** Each plan has its own accent: the logo's teal and navy, and violet for the top tier. */
+/** Each plan has its own accent paired with cohesive Rose flat icons. */
 const LOOKS: Record<string, PlanLook> = {
   Starter: {
-    icon: FcBiohazard,
+    icon: FlatDashLabIcon,
     tile: 'bg-success/10 text-success',
     outline: 'border-2 border-success/50 text-success hover:bg-success/5',
     art: { src: '/marketing/pricing/starter.webp', width: 124, height: 114 },
   },
   Professional: {
-    icon: FcBiotech,
+    icon: FlatPlatformPlansIcon,
     tile: 'bg-primary/10 text-primary',
     outline: 'border-2 border-primary/50 text-primary hover:bg-primary/5',
     art: { src: '/marketing/pricing/professional.webp', width: 118, height: 118 },
   },
   Enterprise: {
-    icon: FcOrganization,
-    tile: 'bg-violet-100 text-violet-600',
-    outline: 'border-2 border-violet-300 text-violet-700 hover:bg-violet-50',
+    icon: FlatPlatformClinicsIcon,
+    tile: 'bg-rose-500/10 text-rose-600',
+    outline: 'border-2 border-rose-300 text-rose-700 hover:bg-rose-50',
     art: { src: '/marketing/pricing/enterprise.webp', width: 98, height: 114 },
   },
 };
 const FALLBACK_LOOK = LOOKS.Professional!;
 
 export function Pricing() {
+  const [livePlans, setLivePlans] = useState<Record<string, PublicPlan>>({});
+
+  useEffect(() => {
+    let active = true;
+    signupApi
+      .plans()
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const map: Record<string, PublicPlan> = {};
+        for (const p of list) {
+          map[p.code.toUpperCase()] = p;
+        }
+        setLivePlans(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <Section id="pricing" className="bg-surface">
       <Reveal>
@@ -56,6 +78,7 @@ export function Pricing() {
         {PLANS.map((plan, i) => {
           const look = LOOKS[plan.name] ?? FALLBACK_LOOK;
           const Icon = look.icon;
+          const live = livePlans[plan.name.toUpperCase()];
           return (
             // The highlighted card is lifted: its negative top margin makes it grow upward, so all three end on the same line.
             <Reveal key={plan.name} delay={staggerDelay(i, 70)} as="div" className={cn(plan.highlighted && 'lg:-mt-4')}>
@@ -93,14 +116,25 @@ export function Pricing() {
                 )}
 
                 <div className="flex items-center gap-4 xl:min-h-[4.25rem] xl:pr-24 2xl:min-h-0 2xl:pr-28">
-                  <Icon className="h-14 w-14 shrink-0" aria-hidden />
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-500/10">
+                    <Icon className="h-9 w-9" />
+                  </span>
                   <div className="min-w-0">
                     <h3 className={TYPE.h3}>{plan.name}</h3>
                     <p className={cn('mt-1.5', TYPE.bodySm)}>{plan.audience}</p>
                   </div>
                 </div>
 
-                <p className="mt-7 text-price tabular-nums text-foreground">Request pricing</p>
+                <p className="mt-7 flex items-baseline gap-1.5 text-price tabular-nums text-foreground">
+                  {live && live.priceMonthly > 0 ? (
+                    <>
+                      <span>NPR {live.priceMonthly.toLocaleString()}</span>
+                      <span className="text-sm font-medium text-muted">/ mo</span>
+                    </>
+                  ) : (
+                    <span>Request pricing</span>
+                  )}
+                </p>
                 <p className={cn('mt-1', TYPE.bodySm)}>{plan.tagline}</p>
 
                 <ul className="mt-5 flex-1 space-y-3">

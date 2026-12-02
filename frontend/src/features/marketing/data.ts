@@ -51,18 +51,17 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { label: 'Product', href: '/#product' },
   { label: 'Solutions', href: '/#solutions' },
   { label: 'Features', href: '/#features', hasFeatureMenu: true },
   { label: 'How It Works', href: '/#how-it-works' },
   { label: 'Pricing', href: '/#pricing' },
-  { label: 'About Us', href: '/#about' },
   { label: 'Blogs', href: '/#blogs' },
-  { label: 'FAQ', href: '/#faq' },
-  { label: 'Contact', href: '/#contact' },
+  { label: 'About', href: '/#about' },
 ];
 
-/** Sales contact shown in the navbar's top strip. `href`s are what the number actually opens. */
+/** Sales contact shown in the navbar's top strip & footer. `href`s are what the number actually opens. */
+export const CONTACT_EMAIL = 'support@limssoftwarenepal.com';
+export const CONTACT_EMAIL_HREF = `mailto:${CONTACT_EMAIL}`;
 export const CONTACT_WHATSAPP = { display: '+977 974-7214634', href: 'https://wa.me/9779747214634' } as const;
 export const CONTACT_PHONE = { display: '+977 970-6127862', href: 'tel:+9779706127862' } as const;
 
@@ -385,10 +384,54 @@ export const FAQS: Faq[] = [
   },
 ];
 
-export const FOOTER_COLUMNS: { heading: string; links: string[] }[] = [
-  { heading: 'Product', links: ['OPD & EMR', 'Pathology LIMS', 'Radiology & PACS', 'Inpatient (IPD)', 'Pharmacy POS', 'IRD e-Billing'] },
-  { heading: 'Solutions', links: ['Pathology Labs', 'Polyclinics & OPD', 'Diagnostic Centers', 'Multispecialty Hospitals'] },
-  { heading: 'Resources', links: ['Documentation', 'FAQ', 'Help Center'] },
-  { heading: 'Company', links: ['About', 'Contact', 'Careers'] },
-  { heading: 'Legal', links: ['Privacy', 'Terms', 'Data Protection'] },
+export interface FooterLink {
+  label: string;
+  href: string;
+}
+
+export const FOOTER_COLUMNS: { heading: string; links: FooterLink[] }[] = [
+  {
+    heading: 'Product',
+    links: [
+      { label: 'OPD & EMR', href: '/#product' },
+      { label: 'Pathology LIMS', href: '/#samples' },
+      { label: 'Radiology & PACS', href: '/#results' },
+      { label: 'Inpatient (IPD)', href: '/#reports' },
+      { label: 'Pharmacy POS', href: '/#billing' },
+      { label: 'IRD e-Billing', href: '/#ebilling' },
+    ],
+  },
+  {
+    heading: 'Solutions',
+    links: [
+      { label: 'Pathology Labs', href: '/#solutions' },
+      { label: 'Polyclinics & OPD', href: '/#features' },
+      { label: 'Diagnostic Centers', href: '/#how-it-works' },
+      { label: 'Multispecialty Hospitals', href: '/#pricing' },
+    ],
+  },
+  {
+    heading: 'Resources',
+    links: [
+      { label: 'Workflow Guide', href: '/#how-it-works' },
+      { label: 'FAQ', href: '/#faq' },
+      { label: 'Blog & Insights', href: '/blog' },
+    ],
+  },
+  {
+    heading: 'Company',
+    links: [
+      { label: 'About Us', href: '/#about' },
+      { label: 'Contact & Demo', href: '/#contact' },
+      { label: 'Start Free Trial', href: '/signup' },
+    ],
+  },
+  {
+    heading: 'Portal',
+    links: [
+      { label: 'Clinic Sign In', href: '/login' },
+      { label: 'Plan & Pricing', href: '/#pricing' },
+      { label: 'Role Security', href: '/#security' },
+    ],
+  },
 ];

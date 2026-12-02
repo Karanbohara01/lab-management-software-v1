@@ -4,20 +4,7 @@ import { Hero } from './sections/Hero';
 import { Problem } from './sections/Problem';
 import { Workflow } from './sections/Workflow';
 import { Features } from './sections/Features';
-import {
-  PatientsShowcase,
-  SamplesShowcase,
-  ResultsShowcase,
-  ReportShowcase,
-} from './sections/ProductShowcases';
-import {
-  BillingShowcase,
-  EbillingShowcase,
-  DashboardShowcase,
-  AnalyticsSection,
-  InventoryShowcase,
-  AuditSection,
-} from './sections/BusinessShowcases';
+import { HospitalSuiteShowcase } from './sections/HospitalSuiteShowcase';
 import { Roles } from './sections/Roles';
 import { Pricing } from './sections/Pricing';
 import { About } from './sections/About';
@@ -34,18 +21,8 @@ export function LandingPage() {
       <Problem />
       <Features />
       <Workflow />
-
-      <PatientsShowcase />
-      <SamplesShowcase />
-      <ResultsShowcase />
-      <ReportShowcase />
-      <BillingShowcase />
-      <EbillingShowcase />
+      <HospitalSuiteShowcase />
       <Roles />
-      <DashboardShowcase />
-      <AnalyticsSection />
-      <InventoryShowcase />
-      <AuditSection />
       <Pricing />
       <About />
       <Blogs />

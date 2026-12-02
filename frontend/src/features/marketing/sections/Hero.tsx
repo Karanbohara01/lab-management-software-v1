@@ -22,6 +22,13 @@ const HERO_SUITE_PILLS = [
   { label: 'IRD Billing', Icon: FlatDashRevenueIcon },
 ];
 
+const HERO_TRUST_POINTS = [
+  '14-day free trial',
+  'IRD e-Billing ready',
+  'eSewa & Khalti built-in',
+  'Multi-branch cloud',
+];
+
 export function Hero() {
   const glowRef = useHeroParallax<HTMLDivElement>(0.12, 36);
   const textureRef = useHeroParallax<HTMLDivElement>(0.06, 18);
@@ -77,6 +84,14 @@ export function Hero() {
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{label}</span>
                 </a>
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-muted">
+              {HERO_TRUST_POINTS.map((point) => (
+                <span key={point} className="inline-flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
+                  <span>{point}</span>
+                </span>
               ))}
             </div>
           </Reveal>

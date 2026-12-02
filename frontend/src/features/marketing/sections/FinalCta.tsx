@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { Reveal } from '../components/Reveal';
-import { AnchorButton, LinkButton, SALES_MAILTO, SectionHeading } from '../components/primitives';
+import { LinkButton, SectionHeading } from '../components/primitives';
+import { RequestDemoButton } from '../components/RequestDemo';
 import { SCIENCE_TEXTURE } from '../components/Photo';
 
 export function FinalCta() {
@@ -30,9 +31,7 @@ export function FinalCta() {
                   Start free trial
                   <ArrowRight className="h-4 w-4" aria-hidden />
                 </LinkButton>
-                <AnchorButton href={SALES_MAILTO} variant="secondary" size="lg">
-                  Talk to Sales
-                </AnchorButton>
+                <RequestDemoButton size="lg" />
               </div>
             </div>
           </div>
