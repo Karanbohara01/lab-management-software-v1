@@ -4,6 +4,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { Prescription } from './types';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyFilterPill, PharmacyKpiCard, PharmacySectionBar } from './PharmacyUi';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 import { Input } from '@/components/ui/Input';
@@ -192,30 +193,27 @@ export function PharmacyPrescriptionsPage() {
     switch (status) {
       case 'PENDING':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-            <FaClock className="h-2.5 w-2.5" />
+          <Badge tone="warning" variant="subtle" icon={<FaClock className="h-2.5 w-2.5" />}>
             {t('Pending Dispense')}
-          </span>
+          </Badge>
         );
       case 'PARTIALLY_DISPENSED':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-[10px] font-extrabold text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-            <FaTriangleExclamation className="h-2.5 w-2.5" />
+          <Badge tone="info" variant="subtle" icon={<FaTriangleExclamation className="h-2.5 w-2.5" />}>
             {t('Partially Dispensed')}
-          </span>
+          </Badge>
         );
       case 'COMPLETED':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-            <FaCircleCheck className="h-2.5 w-2.5" />
+          <Badge tone="success" variant="subtle" icon={<FaCircleCheck className="h-2.5 w-2.5" />}>
             {t('Completed / Dispensed')}
-          </span>
+          </Badge>
         );
       case 'CANCELLED':
         return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-gray-300 bg-gray-50 px-2.5 py-0.5 text-[10px] font-extrabold text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+          <Badge tone="neutral" variant="subtle">
             {t('Cancelled')}
-          </span>
+          </Badge>
         );
       default:
         return <Badge tone="neutral">{status}</Badge>;
@@ -227,117 +225,65 @@ export function PharmacyPrescriptionsPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* Top Banner Header & Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20">
-            <FaFilePrescription className="h-6 w-6" />
-          </div>
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight text-foreground sm:text-lg">
-              {t('Doctor E-Prescriptions & Clinical Rx Queue')}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted leading-relaxed">
-              {t(
-                'Receive doctor prescriptions, audit clinical drug orders, print thermal bottle labels, and dispense in 1-click at POS.'
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
+      {/* Top Section Bar */}
+      <PharmacySectionBar
+        title={t('Doctor E-Prescriptions & Clinical Rx Queue')}
+        subtitle={t('Receive doctor prescriptions, audit clinical drug orders, print thermal bottle labels, and dispense in 1-click at POS.')}
+        icon={<FaFilePrescription className="h-5 w-5" />}
+        actions={
           <Button
+            size="sm"
             onClick={() => setIsCreateModalOpen(true)}
-            className="h-8 rounded-xl text-xs font-bold gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+            className="h-8 text-xs font-semibold gap-1.5"
           >
             <FaPlus className="h-3 w-3" />
             <span>{t('Issue New E-Prescription')}</span>
           </Button>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Modern Flaticon KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {/* Card 1: Total Prescriptions */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Total Prescriptions')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
-              <FaFilePrescription className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {totalPrescriptions}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('OPD & clinical electronic orders')}</span>
-          </div>
-        </div>
-
-        {/* Card 2: Pending at POS */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Pending Dispense')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800/50 dark:text-amber-300 shadow-2xs">
-              <FaClock className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-amber-600 dark:text-amber-400">
-            {pendingCount}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300 font-semibold">
-            <span>{t('Awaiting POS counter fulfillment')}</span>
-          </div>
-        </div>
-
-        {/* Card 3: Partially Dispensed */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Partially Dispensed')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 dark:bg-indigo-950/50 dark:border-indigo-800/50 dark:text-indigo-300 shadow-2xs">
-              <FaTriangleExclamation className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-indigo-600 dark:text-indigo-400">
-            {partialCount}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('Multi-course refill remaining')}</span>
-          </div>
-        </div>
-
-        {/* Card 4: Completed */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Completed Dispense')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
-              <FaCircleCheck className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-            {completedCount}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('Fully checked out and receipted')}</span>
-          </div>
-        </div>
+        <PharmacyKpiCard
+          label={t('Total Prescriptions')}
+          value={totalPrescriptions}
+          icon={<FaFilePrescription className="h-4 w-4" />}
+          tone="primary"
+          subtitle={t('OPD & clinical electronic orders')}
+        />
+        <PharmacyKpiCard
+          label={t('Pending Dispense')}
+          value={pendingCount}
+          icon={<FaClock className="h-4 w-4" />}
+          tone="warning"
+          highlight={pendingCount > 0}
+          subtitle={t('Awaiting POS counter fulfillment')}
+        />
+        <PharmacyKpiCard
+          label={t('Partially Dispensed')}
+          value={partialCount}
+          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          tone="primary"
+          highlight={partialCount > 0}
+          subtitle={t('Multi-course refill remaining')}
+        />
+        <PharmacyKpiCard
+          label={t('Completed Dispense')}
+          value={completedCount}
+          icon={<FaCircleCheck className="h-4 w-4" />}
+          tone="success"
+          highlight={completedCount > 0}
+          subtitle={t('Fully checked out and receipted')}
+        />
       </div>
 
       {/* Search and Status Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-2xs">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
         <div className="relative flex-1 sm:w-80">
           <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted pointer-events-none" />
           <Input
             placeholder={t('Search by Rx #, patient name, MRN, phone, doctor, or diagnosis...')}
-            className="pl-9 text-xs h-8 rounded-xl"
+            className="pl-9 text-xs h-8"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -345,23 +291,19 @@ export function PharmacyPrescriptionsPage() {
             <button
               type="button"
               onClick={() => setSearch('')}
-              className="absolute right-2.5 top-2 text-muted hover:text-foreground"
+              className="absolute right-2.5 top-2 text-muted hover:text-foreground cursor-pointer"
             >
               <FaXmark className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        <div className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-1 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(['ALL', 'PENDING', 'PARTIALLY_DISPENSED', 'COMPLETED'] as const).map((status) => (
-            <button
+            <PharmacyFilterPill
               key={status}
+              active={selectedStatus === status}
               onClick={() => setSelectedStatus(status)}
-              className={`rounded-lg px-3 py-1 font-bold text-xs transition cursor-pointer ${
-                selectedStatus === status
-                  ? 'bg-primary text-primary-foreground shadow-2xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
             >
               {status === 'ALL'
                 ? t('All Rx')
@@ -370,13 +312,13 @@ export function PharmacyPrescriptionsPage() {
                   : status === 'PARTIALLY_DISPENSED'
                     ? t('Partial')
                     : t('Completed')}
-            </button>
+            </PharmacyFilterPill>
           ))}
         </div>
       </div>
 
       {/* Prescriptions Table */}
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-2xs">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border bg-surface-muted/60 text-muted uppercase tracking-wider text-[11px] font-bold">
@@ -401,14 +343,14 @@ export function PharmacyPrescriptionsPage() {
               ) : prescriptions.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-16 text-center text-muted">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 mb-2">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary mb-2">
                       <FaFilePrescription className="h-6 w-6" />
                     </div>
                     <p className="font-bold text-sm text-foreground">{t('No E-Prescriptions found')}</p>
                     <p className="text-xs text-muted max-w-sm mx-auto">
                       {t('Click "Issue New E-Prescription" to create one or adjust your filter criteria.')}
                     </p>
-                    <Button onClick={() => setIsCreateModalOpen(true)} className="mt-3 h-8 text-xs font-bold gap-1.5 rounded-xl">
+                    <Button onClick={() => setIsCreateModalOpen(true)} size="sm" className="mt-3 h-8 text-xs font-semibold gap-1.5">
                       <FaPlus className="h-3 w-3" />
                       {t('Issue Prescription')}
                     </Button>
@@ -416,28 +358,28 @@ export function PharmacyPrescriptionsPage() {
                 </tr>
               ) : (
                 prescriptions.map((rx) => (
-                  <tr key={rx.id} className="hover:bg-surface-muted/40 transition">
+                  <tr key={rx.id} className="hover:bg-surface-muted/40 transition-colors">
                     <td className="py-3 px-4">
-                      <div className="font-mono font-black text-primary text-xs">{rx.prescriptionNumber}</div>
-                      <div className="text-[11px] text-muted flex items-center gap-1 mt-0.5">
+                      <div className="font-mono font-bold text-primary text-xs">{rx.prescriptionNumber}</div>
+                      <div className="text-[11px] text-muted flex items-center gap-1 mt-0.5 tabular-nums">
                         <FaCalendarDays className="h-2.5 w-2.5 text-muted" />
                         {new Date(rx.createdAt).toLocaleDateString()}
                       </div>
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-extrabold text-foreground flex items-center gap-1.5">
+                      <div className="font-bold text-foreground flex items-center gap-1.5">
                         <FaHospitalUser className="h-3 w-3 text-muted" />
                         {rx.patientName}
                       </div>
-                      <div className="text-[11px] text-muted">
-                        {rx.patientMrn && <span className="font-mono mr-2 font-bold text-foreground">MRN: {rx.patientMrn}</span>}
+                      <div className="text-[11px] text-muted tabular-nums">
+                        {rx.patientMrn && <span className="font-mono mr-2 font-semibold text-foreground">MRN: {rx.patientMrn}</span>}
                         {rx.patientPhone && <span>Tel: {rx.patientPhone}</span>}
                       </div>
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-bold text-foreground flex items-center gap-1.5">
+                      <div className="font-semibold text-foreground flex items-center gap-1.5">
                         <FaUserDoctor className="h-3 w-3 text-muted" />
                         {rx.doctorName}
                       </div>
@@ -456,13 +398,13 @@ export function PharmacyPrescriptionsPage() {
                         {rx.items.slice(0, 3).map((item, idx) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-foreground"
+                            className="inline-flex items-center rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
                           >
                             {item.itemName} ({item.quantityPrescribed} {item.unitType})
                           </span>
                         ))}
                         {rx.items.length > 3 && (
-                          <span className="text-[10px] text-muted font-bold self-center">
+                          <span className="text-[10px] text-muted font-semibold self-center">
                             +{rx.items.length - 3} {t('more')}
                           </span>
                         )}
@@ -476,7 +418,7 @@ export function PharmacyPrescriptionsPage() {
                         {rx.status !== 'COMPLETED' && (
                           <Button
                             size="sm"
-                            className="h-7 gap-1 px-2.5 text-xs font-bold rounded-xl shadow-xs cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 text-white hover:from-emerald-700 hover:to-teal-700 active:scale-95"
+                            className="h-7 gap-1 px-2.5 text-xs font-semibold"
                             onClick={() => navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(rx.prescriptionNumber)}`)}
                           >
                             <FaCashRegister className="h-3 w-3" />
@@ -487,7 +429,7 @@ export function PharmacyPrescriptionsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          className="h-7 gap-1 px-2 text-xs font-bold rounded-xl cursor-pointer"
+                          className="h-7 gap-1 px-2.5 text-xs font-semibold"
                           onClick={() => setActivePrescription(rx)}
                         >
                           <FaNotesMedical className="h-3 w-3 text-primary" />
@@ -611,7 +553,7 @@ export function PharmacyPrescriptionsPage() {
                 <div className="flex gap-2 pt-1 border-t border-border">
                   {activePrescription.status !== 'COMPLETED' && (
                     <Button
-                      className="flex-1 h-8 text-xs font-bold rounded-xl gap-1.5 cursor-pointer bg-gradient-to-r from-emerald-600 to-teal-600 text-white"
+                      className="flex-1 h-8 text-xs font-semibold gap-1.5"
                       onClick={() => {
                         navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(activePrescription.prescriptionNumber)}`);
                       }}

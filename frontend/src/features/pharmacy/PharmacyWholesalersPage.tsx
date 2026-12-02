@@ -27,6 +27,7 @@ import {
   FaFileInvoiceDollar,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyKpiCard, PharmacySectionBar } from './PharmacyUi';
 
 export function PharmacyWholesalersPage() {
   const t = useT();
@@ -158,152 +159,115 @@ export function PharmacyWholesalersPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* Top Banner & Quick Action */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/20">
-            <FaBuilding className="h-6 w-6" />
-          </div>
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight text-foreground sm:text-lg">
-              {t('Wholesalers & Resellers Directory')}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted leading-relaxed">
-              {t(
-                'Procurement drug distributors (DDA licensed suppliers & credit terms) and institutional wholesale clients (Reseller clinics).'
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {activeTab === 'WHOLESALERS' ? (
+      {/* Top Section Header */}
+      <PharmacySectionBar
+        title={t('Wholesalers & Resellers Directory')}
+        subtitle={t('Procurement drug distributors (DDA licensed suppliers & credit terms) and institutional wholesale clients (Reseller clinics).')}
+        icon={<FaBuilding className="h-5 w-5" />}
+        actions={
+          activeTab === 'WHOLESALERS' ? (
             <Button
+              size="sm"
               onClick={() => setIsWModalOpen(true)}
-              className="h-8 rounded-xl text-xs font-bold gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+              className="h-8 text-xs font-semibold gap-1.5"
             >
               <FaPlus className="h-3 w-3" />
               <span>{t('Add Wholesaler')}</span>
             </Button>
           ) : (
             <Button
+              size="sm"
               onClick={() => setIsRModalOpen(true)}
-              className="h-8 rounded-xl text-xs font-bold gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+              className="h-8 text-xs font-semibold gap-1.5"
             >
               <FaPlus className="h-3 w-3" />
               <span>{t('Add Reseller Account')}</span>
             </Button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
-      {/* Modern Flaticon KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {/* Card 1: Wholesaler Suppliers */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Wholesale Suppliers')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
-              <FaTruckRampBox className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {totalWholesalers}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaShieldHalved className="h-3 w-3 text-emerald-500" />
-            <span>{t('{num} verified DDA certified', { num: certifiedDdaCount })}</span>
-          </div>
-        </div>
-
-        {/* Card 2: Avg Credit Period */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Avg Credit Term')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 dark:bg-indigo-950/50 dark:border-indigo-800/50 dark:text-indigo-300 shadow-2xs">
-              <FaCalendarDays className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {avgCreditDays} <span className="text-sm font-semibold text-muted">{t('Days')}</span>
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('Standard supplier repayment window')}</span>
-          </div>
-        </div>
-
-        {/* Card 3: Institutional Resellers */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Reseller Clients')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 border border-purple-200/80 text-purple-600 dark:bg-purple-950/50 dark:border-purple-800/50 dark:text-purple-300 shadow-2xs">
-              <FaBuilding className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {totalResellers}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaPercent className="h-3 w-3 text-purple-500" />
-            <span>{t('Sub-clinics & bulk wholesale buyers')}</span>
-          </div>
-        </div>
-
-        {/* Card 4: Receivables from Resellers */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Credit Receivables')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800/50 dark:text-amber-300 shadow-2xs">
-              <FaCreditCard className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            Rs. {totalReceivables.toLocaleString()}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaFileInvoiceDollar className="h-3 w-3 text-amber-500" />
-            <span>{t('Outstanding ledger from reseller accounts')}</span>
-          </div>
-        </div>
+        <PharmacyKpiCard
+          label={t('Wholesale Suppliers')}
+          value={totalWholesalers}
+          icon={<FaTruckRampBox className="h-4 w-4" />}
+          tone="primary"
+          subtitle={
+            <>
+              <FaShieldHalved className="h-3 w-3 text-success" />
+              <span>{t('{num} verified DDA certified', { num: certifiedDdaCount })}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Avg Credit Term')}
+          value={
+            <>
+              {avgCreditDays} <span className="text-sm font-semibold text-muted">{t('Days')}</span>
+            </>
+          }
+          icon={<FaCalendarDays className="h-4 w-4" />}
+          tone="neutral"
+          subtitle={t('Standard supplier repayment window')}
+        />
+        <PharmacyKpiCard
+          label={t('Reseller Clients')}
+          value={totalResellers}
+          icon={<FaBuilding className="h-4 w-4" />}
+          tone="primary"
+          subtitle={
+            <>
+              <FaPercent className="h-3 w-3 text-primary" />
+              <span>{t('Sub-clinics & bulk wholesale buyers')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Credit Receivables')}
+          value={`Rs. ${totalReceivables.toLocaleString()}`}
+          icon={<FaCreditCard className="h-4 w-4" />}
+          tone="warning"
+          highlight={totalReceivables > 0}
+          subtitle={
+            <>
+              <FaFileInvoiceDollar className="h-3 w-3 text-warning" />
+              <span>{t('Outstanding ledger from reseller accounts')}</span>
+            </>
+          }
+        />
       </div>
 
       {/* Segmented Tab Switcher, Search Bar & Grid/Table Toggle */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-2xs">
-        <div className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
+        <div className="inline-flex rounded-lg border border-border bg-surface-muted/60 p-0.5">
           <button
             onClick={() => setActiveTab('WHOLESALERS')}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+            className={`flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'WHOLESALERS'
-                ? 'bg-primary text-primary-foreground shadow-xs'
+                ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <FaTruckRampBox className="h-3.5 w-3.5" />
             <span>{t('Suppliers / Wholesalers')}</span>
-            <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${activeTab === 'WHOLESALERS' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface text-muted'}`}>
+            <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${activeTab === 'WHOLESALERS' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface text-muted'}`}>
               {wholesalers?.length || 0}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('RESELLERS')}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+            className={`flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'RESELLERS'
-                ? 'bg-primary text-primary-foreground shadow-xs'
+                ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <FaBuilding className="h-3.5 w-3.5" />
             <span>{t('Reseller Clients')}</span>
-            <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${activeTab === 'RESELLERS' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface text-muted'}`}>
+            <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${activeTab === 'RESELLERS' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface text-muted'}`}>
               {resellers?.length || 0}
             </span>
           </button>
@@ -320,26 +284,26 @@ export function PharmacyWholesalersPage() {
                   ? t('Search supplier, PAN, DDA...')
                   : t('Search reseller clinic, contact...')
               }
-              className="pl-9 text-xs h-8 rounded-xl"
+              className="pl-9 text-xs h-8"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-2 text-muted hover:text-foreground"
+                className="absolute right-2.5 top-2 text-muted hover:text-foreground cursor-pointer"
               >
                 <FaXmark className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          <div className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-0.5">
+          <div className="inline-flex rounded-lg border border-border bg-surface-muted/60 p-0.5">
             <button
               type="button"
               onClick={() => setViewMode('GRID')}
               title={t('Card Grid View')}
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'GRID' ? 'bg-surface text-foreground shadow-2xs font-bold' : 'text-muted hover:text-foreground'
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'GRID' ? 'bg-surface text-foreground shadow-sm font-bold' : 'text-muted hover:text-foreground'
               }`}
             >
               <FaTableCellsLarge className="h-3.5 w-3.5" />
@@ -348,8 +312,8 @@ export function PharmacyWholesalersPage() {
               type="button"
               onClick={() => setViewMode('TABLE')}
               title={t('Data Table View')}
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'TABLE' ? 'bg-surface text-foreground shadow-2xs font-bold' : 'text-muted hover:text-foreground'
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'TABLE' ? 'bg-surface text-foreground shadow-sm font-bold' : 'text-muted hover:text-foreground'
               }`}
             >
               <FaTableList className="h-3.5 w-3.5" />
@@ -389,7 +353,7 @@ export function PharmacyWholesalersPage() {
                 return (
                   <div
                     key={w.id}
-                    className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:border-primary/50 hover:shadow-md transition space-y-3"
+                    className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-surface p-4 shadow-sm hover:border-primary/50 hover:shadow-md transition space-y-3"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
@@ -480,7 +444,7 @@ export function PharmacyWholesalersPage() {
               })}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-2xs">
+            <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-sm">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border bg-surface-muted/50 text-[11px] font-bold uppercase tracking-wider text-muted">
                   <tr>
@@ -595,7 +559,7 @@ export function PharmacyWholesalersPage() {
                 return (
                   <div
                     key={r.id}
-                    className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:border-primary/50 hover:shadow-md transition space-y-3"
+                    className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-surface p-4 shadow-sm hover:border-primary/50 hover:shadow-md transition space-y-3"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
@@ -683,7 +647,7 @@ export function PharmacyWholesalersPage() {
               })}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-2xs">
+            <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-sm">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border bg-surface-muted/50 text-[11px] font-bold uppercase tracking-wider text-muted">
                   <tr>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   FaCashRegister,
@@ -16,18 +16,17 @@ import {
   FaShieldHalved,
   FaTags,
   FaPrescriptionBottleMedical,
-  FaRotate,
-  FaBoxesStacked,
 } from 'react-icons/fa6';
+import { Button } from '@/components/ui/Button';
 import { useT } from '@/i18n';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 
 interface NavItem {
   to: string;
   label: string;
+  title: string;
   icon: typeof FaCashRegister;
-  badge?: string;
-  badgeTone?: 'primary' | 'danger' | 'warning' | 'neutral';
+  group: 'dispensing' | 'inventory' | 'safety';
 }
 
 export function PharmacyHeader() {
@@ -36,142 +35,177 @@ export function PharmacyHeader() {
   const [labelModalOpen, setLabelModalOpen] = useState(false);
 
   const navItems: NavItem[] = [
+    // Group 1: Dispensing
     {
       to: '/app/pharmacy/pos',
-      label: t('POS Counter'),
+      label: t('POS'),
+      title: t('POS Counter & Billing'),
       icon: FaCashRegister,
+      group: 'dispensing',
     },
     {
       to: '/app/pharmacy/sales',
-      label: t('Sales & Invoices'),
+      label: t('Sales'),
+      title: t('Sales & Tax Invoices'),
       icon: FaFileInvoiceDollar,
+      group: 'dispensing',
     },
     {
       to: '/app/pharmacy/prescriptions',
-      label: t('Doctor Rx (E-Prescriptions)'),
+      label: t('Doctor Rx'),
+      title: t('Doctor E-Prescriptions Queue'),
       icon: FaFilePrescription,
+      group: 'dispensing',
     },
     {
       to: '/app/pharmacy/ward-indents',
-      label: t('Ward Indents & IPD'),
+      label: t('Ward IPD'),
+      title: t('Ward Indents & IPD Requisitions'),
       icon: FaBedPulse,
+      group: 'dispensing',
     },
+    // Group 2: Inventory
     {
       to: '/app/pharmacy/medicines',
-      label: t('Medicines & Catalog'),
+      label: t('Medicines'),
+      title: t('Medicines & Formulary Catalog'),
       icon: FaCapsules,
+      group: 'inventory',
     },
     {
       to: '/app/pharmacy/purchases',
-      label: t('Purchases & Inward (GRN)'),
+      label: t('Purchases'),
+      title: t('Purchases & Stock Inward (GRN)'),
       icon: FaTruckRampBox,
+      group: 'inventory',
     },
     {
       to: '/app/pharmacy/transfers',
-      label: t('Satellite & Transfers'),
+      label: t('Transfers'),
+      title: t('Satellite Stores & Stock Transfers'),
       icon: FaRightLeft,
+      group: 'inventory',
     },
     {
       to: '/app/pharmacy/reorder',
-      label: t('Re-Order Intelligence & PO'),
+      label: t('Reorder & PO'),
+      title: t('Re-Order Intelligence & Purchase Orders'),
       icon: FaBoxesPacking,
+      group: 'inventory',
     },
     {
       to: '/app/pharmacy/wholesalers',
-      label: t('Wholesalers & Resellers'),
+      label: t('Wholesalers'),
+      title: t('Wholesalers & Institutional Resellers'),
       icon: FaBuilding,
+      group: 'inventory',
     },
+    // Group 3: Safety & Care
     {
       to: '/app/pharmacy/expiry',
-      label: t('Expiry & FEFO Tracker'),
+      label: t('Expiry'),
+      title: t('Expiry & FEFO Quarantine Tracker'),
       icon: FaHourglassHalf,
+      group: 'safety',
     },
     {
       to: '/app/pharmacy/returns',
-      label: t('Returns & Credit Notes'),
+      label: t('Returns'),
+      title: t('Sales Returns & Supplier Debit Notes'),
       icon: FaRotateLeft,
+      group: 'safety',
     },
     {
       to: '/app/pharmacy/refills',
-      label: t('Refill Tracker & SMS'),
+      label: t('Refills'),
+      title: t('Chronic Medication Refill Tracker & SMS'),
       icon: FaBell,
+      group: 'safety',
     },
     {
       to: '/app/pharmacy/narcotics',
-      label: t('Narcotics & Schedule H'),
+      label: t('Narcotics'),
+      title: t('Narcotics & Schedule H DDA Register'),
       icon: FaShieldHalved,
+      group: 'safety',
     },
   ];
 
   return (
-    <div className="space-y-3 pb-1" data-print-hide>
-      {/* Top Banner with Badges */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-sm ring-2 ring-primary/20">
-            <FaPrescriptionBottleMedical className="h-5 w-5" />
+    <div
+      className="overflow-hidden rounded-xl border border-border bg-surface shadow-card"
+      data-print-hide
+    >
+      {/* Top Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+            <FaPrescriptionBottleMedical className="h-4 w-4" />
           </div>
-          <div>
-            <h1 className="text-lg font-extrabold tracking-tight text-foreground sm:text-xl">
+          <div className="min-w-0">
+            <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg truncate">
               {t('Hospital Pharmacy & Dispensary')}
             </h1>
-            <p className="text-xs text-muted">
-              {t('Hospital-grade POS dispensing, FEFO batch tracking, IRD VAT compliance & inventory')}
+            <p className="text-xs text-muted truncate">
+              {t('Clinical POS dispensing, FEFO batch inventory, IPD ward supply & IRD VAT billing')}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/80 px-2.5 py-0.5 font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300 shadow-2xs">
-            <FaShieldHalved className="h-3 w-3 text-emerald-600" />
-            {t('DDA Nepal Standard')}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+            <FaShieldHalved className="h-3 w-3 text-success" />
+            <span>{t('DDA · FEFO · IRD VAT')}</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50/80 px-2.5 py-0.5 font-bold text-sky-800 dark:border-sky-800/40 dark:bg-sky-950/40 dark:text-sky-300 shadow-2xs">
-            <FaRotate className="h-2.5 w-2.5 text-sky-600" />
-            {t('FEFO Auto-Deduction')}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-200/80 bg-purple-50/80 px-2.5 py-0.5 font-bold text-purple-800 dark:border-purple-800/40 dark:bg-purple-950/40 dark:text-purple-300 shadow-2xs">
-            <FaBoxesStacked className="h-2.5 w-2.5 text-purple-600" />
-            {t('Dual-Unit (Pack ↔ Tab)')}
-          </span>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => setLabelModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50/90 px-3 py-1 text-[11px] font-extrabold text-amber-900 transition hover:bg-amber-100 hover:border-amber-400 dark:border-amber-700/50 dark:bg-amber-950/50 dark:text-amber-300 shadow-xs cursor-pointer active:scale-95"
+            className="h-8 gap-1.5 text-xs font-semibold"
           >
-            <FaTags className="h-3 w-3 text-amber-600 dark:text-amber-400" />
-            {t('Thermal Label Maker')}
-          </button>
+            <FaTags className="h-3.5 w-3.5 text-primary" />
+            <span>{t('Thermal Labels')}</span>
+          </Button>
         </div>
       </div>
 
-      {/* Modern Navigation Tabs with Flaticons */}
-      <nav className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-surface/80 p-1.5 shadow-xs backdrop-blur-sm [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-        {navItems.map((item) => {
+      {/* Sleek Single-Row Sub-Navigation Strip */}
+      <nav
+        aria-label={t('Pharmacy sections')}
+        className="flex items-center gap-0.5 overflow-x-auto bg-surface px-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+      >
+        {navItems.map((item, idx) => {
           const isActive = location.pathname.startsWith(item.to);
           const Icon = item.icon;
+          const prevGroup = idx > 0 ? navItems[idx - 1]?.group : item.group;
+          const showDivider = idx > 0 && prevGroup !== item.group;
+
           return (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                isActive
-                  ? 'bg-primary text-primary-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
-              }`}
-            >
-              <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
-              <span className="whitespace-nowrap">{item.label}</span>
-              {item.badge && (
+            <Fragment key={item.to}>
+              {showDivider && (
                 <span
-                  className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                    isActive ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface-muted text-foreground'
-                  }`}
-                >
-                  {item.badge}
-                </span>
+                  aria-hidden="true"
+                  className="mx-1 h-4 w-px shrink-0 bg-border"
+                />
               )}
-            </Link>
+              <Link
+                to={item.to}
+                title={item.title}
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-xs transition-colors ${
+                  isActive
+                    ? 'border-primary bg-primary/5 font-semibold text-primary'
+                    : 'border-transparent font-medium text-muted-foreground hover:border-border hover:text-foreground'
+                }`}
+              >
+                <Icon
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isActive ? 'text-primary' : 'text-muted'
+                  }`}
+                />
+                <span>{item.label}</span>
+              </Link>
+            </Fragment>
           );
         })}
       </nav>

@@ -32,6 +32,7 @@ import {
   FaSuitcaseMedical,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import {
   WardIndent,
@@ -264,149 +265,98 @@ export function PharmacyWardIndentsPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* Modern Flaticon KPI Cards for Inpatient Requisitions */}
+      {/* KPI Cards for Inpatient Requisitions */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
-        {/* Card 1: Pending Indents */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Pending Dispense')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800/50 dark:text-amber-300 shadow-2xs">
-              <FaClock className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {summary?.pendingCount ?? 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaBedPulse className="h-3 w-3 text-amber-500" />
-            <span>{t('Awaiting central pharmacy fulfillment')}</span>
-          </div>
-        </div>
-
-        {/* Card 2: STAT / Emergency Orders */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('STAT Emergency')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 border border-rose-200/80 text-rose-600 dark:bg-rose-950/50 dark:border-rose-800/50 dark:text-rose-300 shadow-2xs">
-              <FaTriangleExclamation className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {summary?.statUrgentCount ?? 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-400">
-            {(summary?.statUrgentCount ?? 0) > 0 ? (
-              <span className="animate-pulse">{t('Immediate bedside dispense required')}</span>
+        <PharmacyKpiCard
+          label={t('Pending Dispense')}
+          value={summary?.pendingCount ?? 0}
+          icon={<FaClock className="h-4 w-4" />}
+          tone="warning"
+          highlight={(summary?.pendingCount ?? 0) > 0}
+          subtitle={
+            <>
+              <FaBedPulse className="h-3 w-3 text-warning" />
+              <span>{t('Awaiting central pharmacy fulfillment')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('STAT Emergency')}
+          value={summary?.statUrgentCount ?? 0}
+          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          tone="danger"
+          highlight={(summary?.statUrgentCount ?? 0) > 0}
+          subtitle={
+            (summary?.statUrgentCount ?? 0) > 0 ? (
+              <span className="font-semibold text-danger">{t('Immediate bedside dispense required')}</span>
             ) : (
-              <span className="text-muted font-normal">{t('Zero critical stat orders')}</span>
-            )}
-          </div>
-        </div>
-
-        {/* Card 3: Today's Ward Dispenses */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Dispensed Today')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
-              <FaCircleCheck className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {summary?.dispensedTodayCount ?? 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaHospitalUser className="h-3 w-3 text-emerald-500" />
-            <span>{t('Ward indents completed')}</span>
-          </div>
-        </div>
-
-        {/* Card 4: IPD Medication Billing Posted */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('IPD Drug Charges Posted')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 dark:bg-indigo-950/50 dark:border-indigo-800/50 dark:text-indigo-300 shadow-2xs">
-              <FaFileInvoiceDollar className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            Rs. {(summary?.totalWardBillingToday ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('Automatically posted to patient bed bills')}</span>
-          </div>
-        </div>
+              <span>{t('Zero critical stat orders')}</span>
+            )
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Dispensed Today')}
+          value={summary?.dispensedTodayCount ?? 0}
+          icon={<FaCircleCheck className="h-4 w-4" />}
+          tone="success"
+          subtitle={
+            <>
+              <FaHospitalUser className="h-3 w-3 text-success" />
+              <span>{t('Ward indents completed')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('IPD Drug Charges Posted')}
+          value={`Rs. ${(summary?.totalWardBillingToday ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          tone="primary"
+          subtitle={t('Automatically posted to patient bed bills')}
+        />
       </div>
 
       {/* Filter Toolbar & Actions */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-xs">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Status Pills */}
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedStatus === 'ALL'}
             onClick={() => setSelectedStatus('ALL')}
-            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedStatus === 'ALL'
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'border border-border bg-surface-muted/60 text-muted hover:bg-surface-muted hover:text-foreground'
-            }`}
           >
             {t('All Indents')}
-          </button>
+          </PharmacyFilterPill>
 
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedStatus === 'PENDING'}
             onClick={() => setSelectedStatus('PENDING')}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedStatus === 'PENDING'
-                ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-400/40'
-                : 'border border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-100 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-300'
-            }`}
+            tone="warning"
           >
             <FaClock className="h-3 w-3" />
             <span>{t('Pending Dispense')}</span>
-          </button>
+          </PharmacyFilterPill>
 
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedStatus === 'DISPENSED'}
             onClick={() => setSelectedStatus('DISPENSED')}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedStatus === 'DISPENSED'
-                ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-400/40'
-                : 'border border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300'
-            }`}
           >
             <FaCircleCheck className="h-3 w-3" />
             <span>{t('Dispensed')}</span>
-          </button>
+          </PharmacyFilterPill>
 
-          {/* Urgency Quick Toggle */}
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedUrgency === 'STAT_EMERGENCY'}
             onClick={() => setSelectedUrgency(selectedUrgency === 'STAT_EMERGENCY' ? 'ALL' : 'STAT_EMERGENCY')}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedUrgency === 'STAT_EMERGENCY'
-                ? 'bg-rose-600 text-white shadow-xs ring-2 ring-rose-400/40'
-                : 'border border-rose-200 bg-rose-50/80 text-rose-800 hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-300'
-            }`}
+            tone="danger"
           >
             <FaTriangleExclamation className="h-3 w-3" />
             <span>{t('STAT Emergency Only')}</span>
-          </button>
+          </PharmacyFilterPill>
 
           {/* Ward Select */}
           <div className="w-48">
             <select
               value={selectedWard}
               onChange={(e) => setSelectedWard(e.target.value)}
-              className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="h-8 w-full rounded-lg border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             >
               {WARDS.map((w) => (
                 <option key={w} value={w}>
@@ -425,13 +375,13 @@ export function PharmacyWardIndentsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Search patient, MRN, indent...')}
-              className="pl-9 pr-7 text-xs h-8 rounded-xl font-medium"
+              className="pl-9 pr-7 text-xs h-8 font-medium"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground"
+                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground cursor-pointer"
               >
                 <FaXmark className="h-3 w-3" />
               </button>
@@ -442,15 +392,16 @@ export function PharmacyWardIndentsPage() {
             variant="secondary"
             size="sm"
             onClick={() => refetchIndents()}
-            className="h-8 rounded-xl text-xs font-bold gap-1 text-muted hover:text-foreground"
+            className="h-8 text-xs font-semibold gap-1"
             title={t('Refresh ward queue')}
           >
             <FaArrowRotateRight className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
           </Button>
 
           <Button
+            size="sm"
             onClick={() => setNewIndentModalOpen(true)}
-            className="h-8 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700 active:scale-95"
+            className="h-8 text-xs font-semibold gap-1.5"
           >
             <FaPlus className="h-3 w-3" />
             <span>{t('New Ward Indent')}</span>
@@ -459,10 +410,10 @@ export function PharmacyWardIndentsPage() {
       </div>
 
       {/* Ward Requisitions Table */}
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-foreground">
-            <thead className="border-b border-border/80 bg-surface-muted/60 text-[11px] font-black uppercase tracking-wider text-muted">
+          <table className="w-full text-left text-xs text-foreground">
+            <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-4 py-3.5">
                   <div className="flex items-center gap-1.5">
@@ -640,7 +591,7 @@ export function PharmacyWardIndentsPage() {
                           <Button
                             size="sm"
                             onClick={() => setFulfillModalIndent(indent)}
-                            className="h-7 px-2.5 text-xs font-extrabold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                            className="h-7 px-2.5 text-xs font-semibold gap-1 bg-success text-success-foreground hover:bg-success/90"
                           >
                             <FaPrescriptionBottleMedical className="h-3 w-3" />
                             {t('Fulfill & Dispense')}
@@ -652,10 +603,10 @@ export function PharmacyWardIndentsPage() {
                           variant="secondary"
                           size="sm"
                           onClick={() => prepareThermalLabels(indent)}
-                          className="h-7 px-2 text-xs font-bold text-amber-900 border-amber-300 bg-amber-50 hover:bg-amber-100 hover:border-amber-400 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                          className="h-7 px-2 text-xs font-semibold"
                           title={t('Print 5-rights bedside barcode thermal stickers for nurse administration')}
                         >
-                          <FaTags className="mr-1 h-3 w-3 text-amber-600" />
+                          <FaTags className="mr-1 h-3 w-3 text-primary" />
                           {t('5-Rights Labels')}
                         </Button>
 
@@ -811,7 +762,7 @@ export function PharmacyWardIndentsPage() {
                 {newIndentForm.items.map((item, idx) => (
                   <div
                     key={idx}
-                    className="flex flex-col sm:flex-row items-start sm:items-center gap-2 rounded-xl border border-border/80 bg-surface p-2 shadow-2xs"
+                    className="flex flex-col sm:flex-row items-start sm:items-center gap-2 rounded-xl border border-border/80 bg-surface p-2 shadow-sm"
                   >
                     {/* Item Select */}
                     <div className="flex-1 w-full">
@@ -919,7 +870,8 @@ export function PharmacyWardIndentsPage() {
               </Button>
               <Button
                 type="submit"
-                className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700"
+                size="sm"
+                className="h-8 text-xs font-semibold gap-1.5"
               >
                 <FaCheck className="h-3 w-3" />
                 {t('Submit Ward Requisition')}
@@ -1017,7 +969,8 @@ export function PharmacyWardIndentsPage() {
               <Button
                 onClick={handleFulfillIndent}
                 disabled={isFulfilling}
-                className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md hover:from-emerald-700 hover:to-teal-700"
+                size="sm"
+                className="h-8 text-xs font-semibold gap-1.5 bg-success text-success-foreground hover:bg-success/90"
               >
                 <FaCircleCheck className="h-3 w-3" />
                 {isFulfilling ? t('Deducting FEFO Stock...') : t('Confirm Dispense & Post to IPD Bill')}

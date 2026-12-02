@@ -698,21 +698,21 @@ export function PharmacyPosPage() {
       <PharmacyHeader />
 
       {/* POS Toolbar & Hotkeys Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-surface p-3 shadow-xs" data-print-hide>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 shadow-card" data-print-hide>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
             <ShoppingCart className="h-4 w-4" />
           </span>
           <span className="text-sm font-bold text-foreground">
             {t('Counter Billing & Dispensing Desk')}
           </span>
           <Badge tone="info" variant="subtle">
-            {t('FEFO FIFO Active')}
+            {t('FEFO Auto-Batch')}
           </Badge>
 
           {/* Hardware Scanner Active Badge */}
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300">
-            <Scan className="h-3 w-3 animate-pulse text-emerald-600" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-0.5 text-[11px] font-semibold text-success">
+            <Scan className="h-3 w-3 animate-pulse" />
             <span>{lastScannedCode ? `Last: ${lastScannedCode}` : t('Scanner Ready')}</span>
           </span>
         </div>
@@ -724,10 +724,10 @@ export function PharmacyPosPage() {
             type="button"
             onClick={() => setIsSoundEnabled(!isSoundEnabled)}
             title={t('Toggle Scanner Sound Chime (F7)')}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition ${
+            className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer ${
               isSoundEnabled
-                ? 'bg-primary/10 text-primary border border-primary/20'
-                : 'bg-surface-muted text-muted hover:text-foreground'
+                ? 'border-primary/25 bg-primary/10 text-primary'
+                : 'border-border bg-surface-muted text-muted hover:text-foreground'
             }`}
           >
             {isSoundEnabled ? <Volume2 className="h-3.5 w-3.5 text-primary" /> : <VolumeX className="h-3.5 w-3.5 text-muted" />}
@@ -739,15 +739,15 @@ export function PharmacyPosPage() {
             type="button"
             onClick={() => setIsFastCounterMode(!isFastCounterMode)}
             title={t('Toggle Fast Counter Express Mode (F8)')}
-            className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+            className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
               isFastCounterMode
-                ? 'bg-amber-500 text-white shadow-xs'
-                : 'bg-surface-muted text-muted hover:text-foreground'
+                ? 'border-warning bg-warning text-warning-foreground shadow-sm'
+                : 'border-border bg-surface-muted text-muted hover:text-foreground'
             }`}
           >
             <Zap className="h-3.5 w-3.5" />
             <span>{t('Fast Counter')}</span>
-            <span className="font-mono text-[10px] opacity-75">F8</span>
+            <span className="font-mono text-[10px] opacity-80">F8</span>
           </button>
 
           {/* Hold Cart (F10) */}
@@ -759,7 +759,7 @@ export function PharmacyPosPage() {
             onClick={handleHoldCart}
             className="h-7 text-xs gap-1 font-semibold"
           >
-            <PauseCircle className="h-3.5 w-3.5 text-amber-600" />
+            <PauseCircle className="h-3.5 w-3.5 text-warning" />
             <span>{t('Hold (F10)')}</span>
           </Button>
 
@@ -768,15 +768,15 @@ export function PharmacyPosPage() {
             <button
               type="button"
               onClick={() => setIsHeldModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-purple-300 bg-purple-50 px-2.5 py-1 text-xs font-bold text-purple-800 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-300 animate-pulse"
+              className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary/15 transition-colors cursor-pointer"
             >
-              <PlayCircle className="h-3.5 w-3.5 text-purple-600" />
+              <PlayCircle className="h-3.5 w-3.5" />
               <span>{t('Recall Held ({n})', { n: heldCarts.length })}</span>
             </button>
           )}
 
           {/* Hotkey Guide */}
-          <div className="hidden xl:flex items-center gap-1.5 pl-2 text-[11px] text-muted border-l border-border/80">
+          <div className="hidden xl:flex items-center gap-1.5 pl-2 text-[11px] text-muted border-l border-border">
             <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono font-bold text-foreground">F2</span>
             <span>Search</span>
             <span className="text-border">·</span>
@@ -789,17 +789,17 @@ export function PharmacyPosPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12" data-print-hide>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start" data-print-hide>
         {/* Left Side: Product Catalog & Search (Responsive based on Fast Counter Mode) */}
         <div className={`space-y-4 ${isFastCounterMode ? 'lg:col-span-5' : 'lg:col-span-7'}`}>
           {isFastCounterMode && (
-            <div className="rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50/60 p-2.5 text-xs font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300 flex items-center justify-center gap-2 animate-in fade-in">
-              <Scan className="h-4 w-4 text-emerald-600 animate-pulse" />
+            <div className="rounded-xl border border-dashed border-success/50 bg-success/10 p-2.5 text-xs font-semibold text-success flex items-center justify-center gap-2">
+              <Scan className="h-4 w-4 animate-pulse" />
               <span>{t('FAST COUNTER ACTIVE: Barcode scanner will auto-add medicines to bill without clicking')}</span>
             </div>
           )}
           {/* Search bar & Category chips */}
-          <div className="rounded-xl border border-border/80 bg-surface p-3.5 shadow-xs space-y-3">
+          <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-3">
             <div className="relative">
               <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted" />
               <Input
@@ -807,21 +807,21 @@ export function PharmacyPosPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('Search by brand name, generic formula, barcode, or rack... (Press F2)')}
-                className="pl-10 text-sm h-10 shadow-xs"
+                className="pl-10 text-sm h-10"
                 autoFocus
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-3 top-3 text-xs text-muted hover:text-foreground"
+                  className="absolute right-3 top-3 text-xs text-muted hover:text-foreground cursor-pointer"
                 >
                   ✕
                 </button>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               {[
                 { id: 'ALL', label: t('All Products') },
                 { id: 'ALLOPATHIC', label: t('Allopathic / Rx') },
@@ -834,10 +834,10 @@ export function PharmacyPosPage() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  className={`rounded-lg border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                     selectedCategory === cat.id
-                      ? 'bg-primary-600 text-white shadow-xs'
-                      : 'bg-surface-muted text-muted hover:bg-surface-elevated hover:text-foreground'
+                      ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                      : 'border-border bg-surface-muted/70 text-muted-foreground hover:bg-surface-muted hover:text-foreground'
                   }`}
                 >
                   {cat.label}
@@ -850,11 +850,11 @@ export function PharmacyPosPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {itemsLoading && !itemsPage ? (
               <div className="col-span-full py-12 text-center text-muted">
-                <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
+                <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                 <p className="mt-2 text-sm">{t('Scanning pharmacy items...')}</p>
               </div>
             ) : filteredItems.length === 0 ? (
-              <div className="col-span-full rounded-xl border border-dashed border-border p-12 text-center text-muted space-y-2">
+              <div className="col-span-full rounded-xl border border-dashed border-border bg-surface p-12 text-center text-muted space-y-2">
                 <Pill className="mx-auto h-8 w-8 text-muted/60" />
                 <p className="font-semibold text-foreground">{t('No matching medicines or products found')}</p>
                 <p className="text-xs">{t('Try adjusting your search query or category filter.')}</p>
@@ -863,6 +863,7 @@ export function PharmacyPosPage() {
               filteredItems.map((item) => {
                 const isOutOfStock = item.totalStockUnits <= 0;
                 const isLowStock = !isOutOfStock && item.totalStockUnits < item.minStockLevel;
+                const inCartLine = cart.find((c) => c.item.id === item.id);
 
                 return (
                   <div
@@ -871,14 +872,16 @@ export function PharmacyPosPage() {
                     className={`group relative flex flex-col justify-between rounded-xl border p-3.5 transition-all duration-150 ${
                       isOutOfStock
                         ? 'border-border/50 bg-surface-muted/40 opacity-60 cursor-not-allowed'
-                        : 'border-border/80 bg-surface hover:border-primary-500 hover:shadow-md cursor-pointer'
+                        : inCartLine
+                          ? 'border-primary/60 bg-primary/[0.03] ring-1 ring-primary/15 shadow-card cursor-pointer'
+                          : 'border-border bg-surface hover:border-primary/50 hover:shadow-md cursor-pointer'
                     }`}
                   >
                     <div>
                       {/* Top status badges */}
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
-                          <h4 className="font-bold text-sm text-foreground truncate group-hover:text-primary-600 transition">
+                          <h4 className="font-bold text-sm text-foreground truncate group-hover:text-primary transition-colors">
                             {item.name}
                           </h4>
                           {item.genericName && (
@@ -886,29 +889,36 @@ export function PharmacyPosPage() {
                           )}
                         </div>
 
-                        {item.isVatApplicable ? (
-                          <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-300">
-                            13% VAT
-                          </span>
-                        ) : (
-                          <span className="shrink-0 rounded-full border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted">
-                            0% Exempt
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1 shrink-0">
+                          {inCartLine && (
+                            <Badge tone="info" variant="subtle">
+                              {t('In Cart')} ×{inCartLine.quantity}
+                            </Badge>
+                          )}
+                          {item.isVatApplicable ? (
+                            <span className="rounded-md border border-warning/25 bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">
+                              13% VAT
+                            </span>
+                          ) : (
+                            <span className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              0% Exempt
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Stock info and rack location */}
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs tabular-nums">
                         {isOutOfStock ? (
                           <span className="inline-flex items-center gap-1 font-bold text-danger">
                             ● {t('Out of Stock')}
                           </span>
                         ) : isLowStock ? (
-                          <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+                          <span className="inline-flex items-center gap-1 font-semibold text-warning">
                             ● {item.totalStockPacks} {item.packUnit} ({item.totalStockUnits} {item.dispensingUnit})
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+                          <span className="inline-flex items-center gap-1 font-medium text-success">
                             ✓ {item.totalStockPacks} {item.packUnit} ({item.totalStockUnits} {item.dispensingUnit})
                           </span>
                         )}
@@ -923,8 +933,8 @@ export function PharmacyPosPage() {
                     </div>
 
                     {/* Bottom Pricing & Action */}
-                    <div className="mt-3.5 flex items-center justify-between border-t border-border/60 pt-2 text-xs">
-                      <div>
+                    <div className="mt-3.5 flex items-center justify-between border-t border-border pt-2.5 text-xs">
+                      <div className="tabular-nums">
                         {item.packSize > 1 ? (
                           <>
                             <span className="font-bold text-foreground">
@@ -963,10 +973,10 @@ export function PharmacyPosPage() {
         </div>
 
         {/* Right Side: Dispensing Counter / Active Cart */}
-        <div className={`space-y-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'}`}>
-          <div className="flex flex-col rounded-xl border border-border/80 bg-surface p-4 shadow-sm space-y-4">
+        <div className={`space-y-4 lg:sticky lg:top-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'}`}>
+          <div className="flex flex-col rounded-xl border border-border bg-surface p-4 shadow-card space-y-4">
             {/* Customer & Prescriber Header */}
-            <div className="space-y-2 border-b border-border/60 pb-3">
+            <div className="space-y-2 border-b border-border pb-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-muted">
                   {t('Customer / Patient')}
@@ -976,16 +986,16 @@ export function PharmacyPosPage() {
                   <button
                     type="button"
                     onClick={() => setIsRxModalOpen(true)}
-                    className="flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded-md px-2 py-0.5 hover:bg-amber-100 transition shadow-xs"
+                    className="flex items-center gap-1 rounded-md border border-warning/30 bg-warning/15 px-2 py-0.5 text-xs font-bold text-warning hover:bg-warning/20 transition-colors cursor-pointer"
                   >
-                    <ClipboardList className="h-3.5 w-3.5 text-amber-600" />
+                    <ClipboardList className="h-3.5 w-3.5" />
                     {t('Pull Rx')}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setIsPatientModalOpen(true)}
-                    className="flex items-center gap-1 text-xs font-semibold text-primary-600 hover:text-primary-700 hover:underline"
+                    className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
                   >
                     <User className="h-3.5 w-3.5" />
                     {t('Lookup Patient')}
@@ -995,7 +1005,7 @@ export function PharmacyPosPage() {
                     <button
                       type="button"
                       onClick={resetToWalkIn}
-                      className="text-xs text-muted hover:text-foreground"
+                      className="text-xs text-muted hover:text-foreground cursor-pointer"
                     >
                       ({t('Reset')})
                     </button>
@@ -1004,15 +1014,15 @@ export function PharmacyPosPage() {
               </div>
 
               {activeRxNumber && (
-                <div className="flex items-center justify-between rounded-lg bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300/80 px-2.5 py-1.5 text-xs">
-                  <span className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-200">
-                    <ClipboardList className="h-3.5 w-3.5 text-amber-600" />
+                <div className="flex items-center justify-between rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-xs">
+                  <span className="flex items-center gap-1.5 font-bold text-foreground">
+                    <ClipboardList className="h-3.5 w-3.5 text-warning" />
                     Rx: {activeRxNumber}
                   </span>
                   <button
                     type="button"
                     onClick={() => setActiveRxNumber(null)}
-                    className="text-[11px] text-amber-700 hover:underline font-semibold"
+                    className="text-[11px] font-semibold text-warning hover:underline cursor-pointer"
                   >
                     {t('Detach')}
                   </button>
@@ -1043,7 +1053,7 @@ export function PharmacyPosPage() {
                 <select
                   value={doctorName}
                   onChange={(e) => setDoctorName(e.target.value)}
-                  className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground focus:border-primary-500 focus:outline-none"
+                  className="w-full rounded-md border border-input bg-surface px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
                 >
                   <option value="">{t('— Self / OPD Walk-in (No Doctor) —')}</option>
                   {doctorsData?.content?.map((d) => (
@@ -1059,7 +1069,7 @@ export function PharmacyPosPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <h3 className="font-bold text-sm text-foreground">{t('Dispense Items')}</h3>
-                <span className="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-bold text-primary-700 dark:bg-primary-950 dark:text-primary-300">
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary tabular-nums">
                   {cart.length}
                 </span>
               </div>
@@ -1068,7 +1078,7 @@ export function PharmacyPosPage() {
                 <button
                   type="button"
                   onClick={clearCart}
-                  className="flex items-center gap-1 text-xs text-danger hover:underline font-medium"
+                  className="flex items-center gap-1 text-xs text-danger hover:underline font-medium cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" />
                   {t('Clear Cart')}
@@ -1081,20 +1091,20 @@ export function PharmacyPosPage() {
               {cart.length === 0 ? (
                 <div className="flex min-h-[140px] flex-col items-center justify-center rounded-lg border border-dashed border-border text-center text-muted">
                   <ShoppingCart className="h-6 w-6 text-muted/50 mb-1" />
-                  <p className="text-xs font-medium">{t('No items in counter cart')}</p>
-                  <p className="text-[11px] text-muted/80">{t('Select medicines from the left to start dispensing')}</p>
+                  <p className="text-xs font-medium text-foreground">{t('No items in counter cart')}</p>
+                  <p className="text-[11px] text-muted">{t('Select medicines from the left to start dispensing')}</p>
                 </div>
               ) : (
                 cart.map((line) => (
                   <div
                     key={line.item.id}
-                    className="rounded-lg border border-border/80 bg-surface-muted/30 p-2.5 text-xs shadow-2xs space-y-2"
+                    className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="font-bold text-foreground">{line.item.name}</span>
                         {line.item.isVatApplicable && (
-                          <span className="ml-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                          <span className="ml-1.5 text-[10px] font-bold text-warning">
                             (13% VAT)
                           </span>
                         )}
@@ -1106,14 +1116,14 @@ export function PharmacyPosPage() {
                           type="button"
                           title={t('Print Bedside Thermal Label')}
                           onClick={() => handlePrintCartLineLabel(line)}
-                          className="text-muted hover:text-primary transition p-1 rounded hover:bg-surface-muted"
+                          className="text-muted hover:text-primary transition-colors p-1 rounded hover:bg-surface-muted cursor-pointer"
                         >
                           <Tag className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => removeFromCart(line.item.id)}
-                          className="text-muted hover:text-danger transition p-1 rounded hover:bg-surface-muted"
+                          className="text-muted hover:text-danger transition-colors p-1 rounded hover:bg-surface-muted cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1127,9 +1137,9 @@ export function PharmacyPosPage() {
                           <button
                             type="button"
                             onClick={() => updateLineUnit(line.item.id, 'PACK')}
-                            className={`rounded px-2 py-0.5 text-[11px] font-semibold transition ${
+                            className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                               line.unitType === 'PACK'
-                                ? 'bg-primary-600 text-white shadow-2xs'
+                                ? 'bg-primary text-primary-foreground shadow-sm'
                                 : 'text-muted hover:text-foreground'
                             }`}
                           >
@@ -1138,9 +1148,9 @@ export function PharmacyPosPage() {
                           <button
                             type="button"
                             onClick={() => updateLineUnit(line.item.id, 'UNIT')}
-                            className={`rounded px-2 py-0.5 text-[11px] font-semibold transition ${
+                            className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                               line.unitType === 'UNIT'
-                                ? 'bg-primary-600 text-white shadow-2xs'
+                                ? 'bg-primary text-primary-foreground shadow-sm'
                                 : 'text-muted hover:text-foreground'
                             }`}
                           >
@@ -1153,11 +1163,11 @@ export function PharmacyPosPage() {
 
                       <div className="flex items-center gap-2">
                         {/* Stepper buttons */}
-                        <div className="flex items-center rounded-md border border-border bg-surface">
+                        <div className="flex items-center rounded-md border border-input bg-surface">
                           <button
                             type="button"
                             onClick={() => decrementQty(line.item.id)}
-                            className="px-2 py-1 text-muted hover:bg-surface-muted hover:text-foreground transition rounded-l"
+                            className="px-2 py-1 text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-l cursor-pointer"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
@@ -1166,18 +1176,18 @@ export function PharmacyPosPage() {
                             min="1"
                             value={line.quantity}
                             onChange={(e) => updateLineQty(line.item.id, parseInt(e.target.value) || 1)}
-                            className="w-10 text-center font-bold text-xs bg-transparent border-0 focus:outline-none"
+                            className="w-10 text-center font-bold text-xs bg-transparent border-0 focus:outline-none tabular-nums"
                           />
                           <button
                             type="button"
                             onClick={() => incrementQty(line.item.id)}
-                            className="px-2 py-1 text-muted hover:bg-surface-muted hover:text-foreground transition rounded-r"
+                            className="px-2 py-1 text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-r cursor-pointer"
                           >
                             <Plus className="h-3 w-3" />
                           </button>
                         </div>
 
-                        <span className="font-extrabold text-foreground min-w-[70px] text-right">
+                        <span className="font-bold text-foreground min-w-[70px] text-right tabular-nums">
                           Rs. {line.totalPrice.toFixed(2)}
                         </span>
                       </div>
@@ -1189,7 +1199,7 @@ export function PharmacyPosPage() {
                       <select
                         value={line.dosageInstruction}
                         onChange={(e) => updateLineDosage(line.item.id, e.target.value)}
-                        className="w-full rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-foreground focus:border-primary-500 focus:outline-none"
+                        className="w-full rounded border border-input bg-surface px-2 py-0.5 text-[11px] text-foreground focus:border-primary focus:outline-none"
                       >
                         {DOSAGE_PRESETS.map((p) => (
                           <option key={p} value={p}>
@@ -1204,22 +1214,22 @@ export function PharmacyPosPage() {
             </div>
 
             {/* Financial Summary */}
-            <div className="space-y-1.5 border-t border-border/80 pt-3 text-xs">
+            <div className="space-y-1.5 border-t border-border pt-3 text-xs tabular-nums">
               <div className="flex justify-between text-muted">
                 <span>{t('Subtotal (Item Total)')}</span>
                 <span>Rs. {subtotal.toFixed(2)}</span>
               </div>
 
               {vatTotal > 0 && (
-                <div className="flex justify-between font-semibold text-amber-600 dark:text-amber-400">
+                <div className="flex justify-between font-semibold text-warning">
                   <span>{t('VAT 13% (Cosmetics / Taxable)')}</span>
                   <span>+ Rs. {vatTotal.toFixed(2)}</span>
                 </div>
               )}
 
-              <div className="flex justify-between text-sm font-black text-foreground border-t border-border/80 pt-2">
+              <div className="flex justify-between text-sm font-bold text-foreground border-t border-border pt-2">
                 <span>{t('Net Grand Total')}</span>
-                <span className="text-primary-600 dark:text-primary-400">Rs. {grandTotal.toFixed(2)}</span>
+                <span className="text-primary font-extrabold">Rs. {grandTotal.toFixed(2)}</span>
               </div>
             </div>
 
@@ -1242,10 +1252,10 @@ export function PharmacyPosPage() {
                       key={mode.id}
                       type="button"
                       onClick={() => setPaymentMethod(mode.id as any)}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-lg py-2 font-bold transition ${
+                      className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 font-bold transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-primary-600 text-white shadow-xs'
-                          : 'border border-border bg-surface-muted/50 text-muted hover:bg-surface-muted hover:text-foreground'
+                          ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                          : 'border-border bg-surface-muted/60 text-muted-foreground hover:bg-surface-muted hover:text-foreground'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -1256,14 +1266,14 @@ export function PharmacyPosPage() {
               </div>
 
               {activeIpd && (
-                <div className="mt-2 rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-xs dark:border-indigo-900/60 dark:bg-indigo-950/30 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-semibold text-indigo-900 dark:text-indigo-200">
-                    <BedDouble className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                <div className="mt-2 rounded-lg border border-primary/25 bg-primary/5 p-2.5 text-xs space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-semibold text-primary">
+                    <BedDouble className="h-3.5 w-3.5" />
                     <span>
                       {t('Active IPD Stay')}: {activeIpd.wardName} · {t('Bed')} {activeIpd.bedNumber}
                     </span>
                   </div>
-                  <label className="flex items-center gap-2 cursor-pointer font-bold text-indigo-950 dark:text-indigo-100">
+                  <label className="flex items-center gap-2 cursor-pointer font-semibold text-foreground">
                     <input
                       type="checkbox"
                       checked={chargeToIpd}
@@ -1272,7 +1282,7 @@ export function PharmacyPosPage() {
                         setChargeToIpd(checked);
                         if (checked) setPaymentMethod('CREDIT');
                       }}
-                      className="rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500"
+                      className="rounded border-input accent-primary"
                     />
                     <span>{t('Post directly to IPD Folio (Bill on Discharge)')}</span>
                   </label>
@@ -1282,9 +1292,9 @@ export function PharmacyPosPage() {
 
             {/* Cash Tendered Calculator (Active on CASH) */}
             {!(activeIpd && chargeToIpd) && paymentMethod === 'CASH' && grandTotal > 0 && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5 text-xs dark:border-emerald-900/50 dark:bg-emerald-950/20 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-emerald-900 dark:text-emerald-200">
+              <div className="rounded-lg border border-success/25 bg-success/5 p-2.5 text-xs space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
                     {t('Cash Received from Customer:')}
                   </span>
                   <div className="w-28">
@@ -1294,7 +1304,7 @@ export function PharmacyPosPage() {
                       value={tenderAmount}
                       onChange={(e) => setTenderAmount(e.target.value)}
                       placeholder={grandTotal.toFixed(0)}
-                      className="text-right font-bold text-xs h-7"
+                      className="text-right font-bold text-xs h-7 tabular-nums"
                     />
                   </div>
                 </div>
@@ -1304,7 +1314,7 @@ export function PharmacyPosPage() {
                   <button
                     type="button"
                     onClick={() => setTenderAmount(grandTotal)}
-                    className="rounded border border-emerald-300 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-gray-800 dark:text-emerald-300"
+                    className="rounded border border-success/30 bg-surface px-2 py-0.5 text-[10px] font-bold text-success hover:bg-success/10 transition-colors cursor-pointer"
                   >
                     {t('Exact')}
                   </button>
@@ -1313,7 +1323,7 @@ export function PharmacyPosPage() {
                       key={note}
                       type="button"
                       onClick={() => setTenderAmount(note)}
-                      className="rounded border border-emerald-300 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-gray-800 dark:text-emerald-300"
+                      className="rounded border border-success/30 bg-surface px-2 py-0.5 text-[10px] font-bold text-success hover:bg-success/10 transition-colors cursor-pointer tabular-nums"
                     >
                       Rs. {note}
                     </button>
@@ -1321,9 +1331,9 @@ export function PharmacyPosPage() {
                 </div>
 
                 {parsedTender > 0 && (
-                  <div className="flex justify-between items-center border-t border-emerald-200/80 pt-1.5 font-bold text-emerald-900 dark:text-emerald-200">
+                  <div className="flex justify-between items-center border-t border-success/20 pt-1.5 font-bold text-foreground tabular-nums">
                     <span>{t('Change to Return:')}</span>
-                    <span className="text-sm font-extrabold text-emerald-700 dark:text-emerald-400">
+                    <span className="text-sm font-extrabold text-success">
                       Rs. {changeDue.toFixed(2)}
                     </span>
                   </div>
@@ -1332,16 +1342,16 @@ export function PharmacyPosPage() {
             )}
 
             {/* Refill Reminder */}
-            <div className="rounded-lg border border-border bg-surface-muted/30 p-2.5 text-xs">
+            <div className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs">
               <label className="flex items-center gap-2 cursor-pointer font-medium text-foreground">
                 <input
                   type="checkbox"
                   checked={enableRefillReminder}
                   onChange={(e) => setEnableRefillReminder(e.target.checked)}
-                  className="rounded border-border text-primary-600 focus:ring-primary-500"
+                  className="rounded border-input accent-primary"
                 />
                 <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 text-primary-600" />
+                  <Clock className="h-3.5 w-3.5 text-primary" />
                   {t('Send SMS Refill Reminder when course ends')}
                 </span>
               </label>
@@ -1365,26 +1375,26 @@ export function PharmacyPosPage() {
               <div className="space-y-2">
                 {/* 1. Critical Severe Contraindications */}
                 {safetyResult.hasSevereContraindication && (
-                  <div className="rounded-xl border-2 border-red-500 bg-red-50 p-3.5 text-xs text-red-950 dark:border-red-600 dark:bg-red-950/40 dark:text-red-200 space-y-2.5 shadow-sm">
-                    <div className="flex items-center gap-2 font-black text-red-700 dark:text-red-400">
-                      <ShieldAlert className="h-5 w-5 shrink-0 animate-pulse text-red-600" />
+                  <div className="rounded-xl border-2 border-danger/60 bg-danger/10 p-3.5 text-xs text-foreground space-y-2.5">
+                    <div className="flex items-center gap-2 font-bold text-danger">
+                      <ShieldAlert className="h-5 w-5 shrink-0 animate-pulse" />
                       <span>{t('CRITICAL DRUG CONTRAINDICATION DETECTED')}</span>
                     </div>
 
-                    <div className="space-y-2 divide-y divide-red-200 dark:divide-red-800/40 text-[11px]">
+                    <div className="space-y-2 divide-y divide-danger/20 text-[11px]">
                       {safetyResult.interactions
                         .filter((i) => i.severity === 'SEVERE_CONTRAINDICATED')
                         .map((alert, idx) => (
                           <div key={idx} className="pt-1.5 space-y-1">
-                            <div className="font-bold text-red-900 dark:text-red-100 flex items-center justify-between">
+                            <div className="font-bold text-foreground flex items-center justify-between">
                               <span>
                                 {alert.drugAName} ↔ {alert.drugBName}
                               </span>
                               <Badge tone="danger">{t('Contraindicated')}</Badge>
                             </div>
-                            <p className="font-semibold text-red-800 dark:text-red-300">{alert.interactionTitle}</p>
-                            <p className="text-red-700 dark:text-red-400">{alert.clinicalEffect}</p>
-                            <div className="rounded bg-white/70 p-1.5 font-medium text-red-900 dark:bg-gray-900/60 dark:text-red-200 border border-red-200 dark:border-red-800">
+                            <p className="font-semibold text-danger">{alert.interactionTitle}</p>
+                            <p className="text-muted-foreground">{alert.clinicalEffect}</p>
+                            <div className="rounded bg-surface p-1.5 font-medium text-foreground border border-danger/25">
                               <span className="font-bold">{t('Advice:')} </span>
                               {alert.recommendation}
                             </div>
@@ -1393,13 +1403,13 @@ export function PharmacyPosPage() {
                     </div>
 
                     {/* Pharmacist Authorization Override Checkbox */}
-                    <div className="border-t border-red-200 dark:border-red-800/60 pt-2">
-                      <label className="flex items-start gap-2 cursor-pointer font-bold text-red-900 dark:text-red-200">
+                    <div className="border-t border-danger/25 pt-2">
+                      <label className="flex items-start gap-2 cursor-pointer font-bold text-foreground">
                         <input
                           type="checkbox"
                           checked={overrideSevereWarning}
                           onChange={(e) => setOverrideSevereWarning(e.target.checked)}
-                          className="mt-0.5 rounded border-red-400 text-red-600 focus:ring-red-500"
+                          className="mt-0.5 rounded border-danger accent-danger"
                         />
                         <span>
                           {t('Authorized Pharmacist Override: Confirmed with Prescribing Doctor & Patient Monitored')}
@@ -1411,14 +1421,14 @@ export function PharmacyPosPage() {
 
                 {/* 2. Patient Drug Allergy Warnings */}
                 {safetyResult.hasAllergyWarning && (
-                  <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200 space-y-1.5">
-                    <div className="flex items-center gap-2 font-bold text-rose-800 dark:text-rose-300">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                  <div className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-foreground space-y-1.5">
+                    <div className="flex items-center gap-2 font-bold text-danger">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
                       <span>{t('Patient Known Drug Allergy Alert')}</span>
                     </div>
                     {safetyResult.allergies.map((allergy, idx) => (
                       <div key={idx} className="text-[11px] pl-6">
-                        <span className="font-bold">{allergy.itemName}</span> {t('matches known allergy')} <span className="font-mono font-bold text-red-600">[{allergy.allergenGeneric}]</span>. {allergy.reactionDetails || ''}
+                        <span className="font-bold">{allergy.itemName}</span> {t('matches known allergy')} <span className="font-mono font-bold text-danger">[{allergy.allergenGeneric}]</span>. {allergy.reactionDetails || ''}
                       </div>
                     ))}
                   </div>
@@ -1426,9 +1436,9 @@ export function PharmacyPosPage() {
 
                 {/* 3. Moderate Interactions & Counseling Tips */}
                 {!safetyResult.hasSevereContraindication && safetyResult.interactions.some((i) => i.severity === 'MODERATE_MONITOR') && (
-                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 space-y-1.5">
-                    <div className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                  <div className="rounded-xl border border-warning/35 bg-warning/10 p-3 text-xs text-foreground space-y-1.5">
+                    <div className="flex items-center gap-2 font-bold text-warning">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
                       <span>{t('Moderate Interaction · Patient Counseling Advised')}</span>
                     </div>
                     {safetyResult.interactions
@@ -1443,8 +1453,8 @@ export function PharmacyPosPage() {
 
                 {/* 4. Safety Verified Pill */}
                 {!safetyResult.hasSevereContraindication && !safetyResult.hasAllergyWarning && safetyResult.interactions.length === 0 && (
-                  <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/30 dark:text-emerald-300">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  <div className="flex items-center gap-1.5 rounded-lg border border-success/25 bg-success/10 px-2.5 py-1.5 text-[11px] font-semibold text-success">
+                    <ShieldCheck className="h-3.5 w-3.5" />
                     <span>{t('Clinical Safety Verified · 0 Known Contraindications')}</span>
                   </div>
                 )}
@@ -1454,16 +1464,13 @@ export function PharmacyPosPage() {
             {/* Checkout Action Button */}
             <Button
               onClick={handleCheckout}
+              variant={safetyResult?.hasSevereContraindication && !overrideSevereWarning ? 'danger' : 'primary'}
               disabled={
                 cart.length === 0 ||
                 isSubmitting ||
                 (safetyResult?.hasSevereContraindication === true && !overrideSevereWarning)
               }
-              className={`w-full text-sm font-extrabold py-3 shadow-md ${
-                safetyResult?.hasSevereContraindication && !overrideSevereWarning
-                  ? 'bg-red-600 hover:bg-red-700 text-white cursor-not-allowed'
-                  : ''
-              }`}
+              className="w-full h-11 text-sm font-bold shadow-sm tabular-nums"
             >
               <Printer className="mr-2 h-4 w-4" />
               {isSubmitting
@@ -1509,7 +1516,7 @@ export function PharmacyPosPage() {
                 pendingRxData.content.map((rx) => (
                   <div
                     key={rx.id}
-                    className="flex items-center justify-between p-3 rounded-lg border border-border hover:border-primary-500 bg-surface hover:bg-surface-muted/50 transition cursor-pointer"
+                    className="flex items-center justify-between p-3 rounded-lg border border-border hover:border-primary/60 bg-surface hover:bg-surface-muted/50 transition-colors cursor-pointer"
                     onClick={() => {
                       applyPrescriptionToCart(rx);
                       setIsRxModalOpen(false);
@@ -1564,7 +1571,7 @@ export function PharmacyPosPage() {
           size="md"
         >
           <div className="space-y-4">
-            <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border bg-gray-50 p-3 shadow-inner dark:bg-gray-900">
+            <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border bg-surface-muted p-3 shadow-inner">
               <PharmacyReceiptPrint receipt={receipt} />
             </div>
 
@@ -1608,11 +1615,11 @@ export function PharmacyPosPage() {
               heldCarts.map((held) => (
                 <div
                   key={held.id}
-                  className="flex items-center justify-between rounded-xl border border-border/80 bg-surface p-3 shadow-xs hover:border-primary/50 transition"
+                  className="flex items-center justify-between rounded-xl border border-border bg-surface p-3 shadow-card hover:border-primary/50 transition-colors"
                 >
                   <div>
                     <div className="flex items-center gap-2 font-bold text-foreground text-xs">
-                      <span className="font-mono text-purple-700 dark:text-purple-300">{held.id}</span>
+                      <span className="font-mono text-primary">{held.id}</span>
                       <span>·</span>
                       <span>{held.customerName}</span>
                       {held.customerPhone && <span className="text-muted font-normal">({held.customerPhone})</span>}
@@ -1623,13 +1630,13 @@ export function PharmacyPosPage() {
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="font-black text-foreground text-xs">
+                    <span className="font-bold text-foreground text-xs tabular-nums">
                       Rs. {held.grandTotal.toFixed(2)}
                     </span>
                     <Button
                       size="sm"
                       onClick={() => handleRecallCart(held)}
-                      className="h-7 text-xs font-bold gap-1"
+                      className="h-7 text-xs font-semibold gap-1"
                     >
                       <PlayCircle className="h-3.5 w-3.5" />
                       {t('Restore')}

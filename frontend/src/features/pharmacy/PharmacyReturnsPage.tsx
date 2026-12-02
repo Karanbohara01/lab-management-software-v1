@@ -3,6 +3,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { SaleReceipt, SaleReturn, PharmacyBatch, SupplierReturn } from './types';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
 import { PharmacyCreditNotePrint } from './PharmacyCreditNotePrint';
 import { PharmacyDebitNotePrint } from './PharmacyDebitNotePrint';
 import { Input } from '@/components/ui/Input';
@@ -248,95 +249,63 @@ export function PharmacyReturnsPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* 3 Modern Flaticon KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3" data-print-hide>
-        {/* Card 1: Credit Notes Issued */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Customer Credit Notes')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 border border-red-200/80 text-red-600 dark:bg-red-950/50 dark:border-red-800/50 dark:text-red-300 shadow-2xs">
-              <FaRotateLeft className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {salesReturnPage?.totalElements || 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaReceipt className="h-3 w-3 text-red-500" />
-            <span>{t('IRD Anusuchi-7 sales returns issued')}</span>
-          </div>
-        </div>
-
-        {/* Card 2: Total Disbursed Refunds */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Total Customer Refund Value')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
-              <FaFileInvoiceDollar className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            Rs. {(salesReturnPage?.content || [])
-              .reduce((acc, c) => acc + (c.netRefundAmount || 0), 0)
-              .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-            <span>{t('Restored to inventory / shelf stock')}</span>
-          </div>
-        </div>
-
-        {/* Card 3: Supplier Debit Notes */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Wholesaler Debit Claims')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
-              <FaBuilding className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {supplierReturnPage?.totalElements || 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaBoxesStacked className="h-3 w-3 text-blue-500" />
-            <span>{t('Near-expiry & recall distributor returns')}</span>
-          </div>
-        </div>
+        <PharmacyKpiCard
+          label={t('Customer Credit Notes')}
+          value={salesReturnPage?.totalElements || 0}
+          icon={<FaRotateLeft className="h-4 w-4" />}
+          tone="danger"
+          subtitle={
+            <>
+              <FaReceipt className="h-3 w-3 text-danger" />
+              <span>{t('IRD Anusuchi-7 sales returns issued')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Total Customer Refund Value')}
+          value={`Rs. ${(salesReturnPage?.content || [])
+            .reduce((acc, c) => acc + (c.netRefundAmount || 0), 0)
+            .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          tone="success"
+          subtitle={<span className="font-semibold text-success">{t('Restored to inventory / shelf stock')}</span>}
+        />
+        <PharmacyKpiCard
+          label={t('Wholesaler Debit Claims')}
+          value={supplierReturnPage?.totalElements || 0}
+          icon={<FaBuilding className="h-4 w-4" />}
+          tone="primary"
+          subtitle={
+            <>
+              <FaBoxesStacked className="h-3 w-3 text-primary" />
+              <span>{t('Near-expiry & recall distributor returns')}</span>
+            </>
+          }
+        />
       </div>
 
       {/* Main Tab Controller & Toolbar */}
       <div
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-xs"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card"
         data-print-hide
       >
-        <div className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-0.5 text-xs shadow-2xs">
-          <button
+        <div className="flex flex-wrap items-center gap-1.5">
+          <PharmacyFilterPill
+            active={activeTab === 'SALES_RETURN'}
             onClick={() => setActiveTab('SALES_RETURN')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-bold transition cursor-pointer active:scale-95 ${
-              activeTab === 'SALES_RETURN'
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'text-muted hover:text-foreground hover:bg-surface-muted'
-            }`}
           >
             <FaRotateLeft className="h-3.5 w-3.5" />
             <span>{t('Customer Credit Note (Sales Return)')}</span>
-          </button>
-          <button
+          </PharmacyFilterPill>
+          <PharmacyFilterPill
+            active={activeTab === 'SUPPLIER_RETURN'}
             onClick={() => setActiveTab('SUPPLIER_RETURN')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-bold transition cursor-pointer active:scale-95 ${
-              activeTab === 'SUPPLIER_RETURN'
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'text-muted hover:text-foreground hover:bg-surface-muted'
-            }`}
           >
             <FaBuilding className="h-3.5 w-3.5" />
             <span>{t('Wholesaler Debit Note (Drug Return)')}</span>
-          </button>
+          </PharmacyFilterPill>
         </div>
 
         <div className="text-xs text-muted font-medium">
@@ -352,7 +321,7 @@ export function PharmacyReturnsPage() {
           {/* Left Column: Invoice Lookup & Return Table */}
           <div className="space-y-4 lg:col-span-8">
             {/* Invoice Finder Card */}
-            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs space-y-3">
+            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-card space-y-3">
               <h3 className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider text-muted">
                 <FaMagnifyingGlass className="h-3.5 w-3.5 text-primary" />
                 {t('1. Lookup Original Dispense Invoice')}
@@ -395,7 +364,7 @@ export function PharmacyReturnsPage() {
 
             {/* Return Items Selection Table */}
             {loadedReceipt && (
-              <div className="rounded-2xl border border-border/80 bg-surface shadow-xs overflow-hidden">
+              <div className="rounded-2xl border border-border/80 bg-surface shadow-card overflow-hidden">
                 <div className="p-3 bg-surface-muted/40 border-b border-border/80 flex items-center justify-between">
                   <h4 className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
                     <FaBoxesStacked className="h-3.5 w-3.5 text-primary" />
@@ -486,7 +455,7 @@ export function PharmacyReturnsPage() {
             )}
 
             {/* Recent Sales Return Audit Log */}
-            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs space-y-3">
+            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-card space-y-3">
               <h3 className="text-xs font-extrabold text-foreground flex items-center gap-1.5 uppercase tracking-wider text-muted">
                 <FaFileLines className="h-3.5 w-3.5 text-primary" />
                 {t('Recent Credit Notes (फिर्ता बिल सूची)')}
@@ -546,7 +515,7 @@ export function PharmacyReturnsPage() {
 
           {/* Right Column: Refund Checkout Summary */}
           <div className="space-y-4 lg:col-span-4">
-            <div className="sticky top-20 rounded-2xl border border-border/80 bg-surface p-4 shadow-xs space-y-3">
+            <div className="sticky top-20 rounded-2xl border border-border/80 bg-surface p-4 shadow-card space-y-3">
               <h3 className="text-sm font-extrabold text-foreground border-b border-border pb-2 flex items-center gap-1.5">
                 <FaReceipt className="h-3.5 w-3.5 text-primary" />
                 {t('Credit Note Refund Summary')}
@@ -605,7 +574,8 @@ export function PharmacyReturnsPage() {
               </div>
 
               <Button
-                className="w-full h-9 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md hover:from-red-700 hover:to-rose-700 active:scale-95 cursor-pointer disabled:opacity-50"
+                variant="danger"
+                className="w-full h-9 text-xs font-semibold gap-1.5"
                 disabled={!loadedReceipt || selectedLines.length === 0 || isSubmitting}
                 onClick={handleSubmitReturn}
               >
@@ -623,7 +593,7 @@ export function PharmacyReturnsPage() {
           {/* Left Column: Batch Selection & List */}
           <div className="space-y-4 lg:col-span-8">
             {/* Wholesaler & Batch Picker Card */}
-            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs space-y-3">
+            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-card space-y-3">
               <h3 className="text-xs font-extrabold text-foreground flex items-center gap-1.5 uppercase tracking-wider text-muted">
                 <FaBuilding className="h-3.5 w-3.5 text-primary" />
                 {t('1. Select Distributor & Defective / Near-Expiry Batches')}
@@ -703,7 +673,7 @@ export function PharmacyReturnsPage() {
             </div>
 
             {/* Added Batches to Return Table */}
-            <div className="rounded-2xl border border-border/80 bg-surface shadow-xs overflow-hidden">
+            <div className="rounded-2xl border border-border/80 bg-surface shadow-card overflow-hidden">
               <div className="p-3 bg-surface-muted/40 border-b border-border/80 flex items-center justify-between">
                 <h4 className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
                   <FaBoxesStacked className="h-3.5 w-3.5 text-primary" />
@@ -765,7 +735,7 @@ export function PharmacyReturnsPage() {
             </div>
 
             {/* Recent Supplier Debit Notes List */}
-            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-xs space-y-3">
+            <div className="rounded-2xl border border-border/80 bg-surface p-4 shadow-card space-y-3">
               <h3 className="text-xs font-extrabold text-foreground flex items-center gap-1.5 uppercase tracking-wider text-muted">
                 <FaFileLines className="h-3.5 w-3.5 text-primary" />
                 {t('Recent Wholesaler Debit Notes')}
@@ -819,7 +789,7 @@ export function PharmacyReturnsPage() {
 
           {/* Right Column: Supplier Debit Summary */}
           <div className="space-y-4 lg:col-span-4">
-            <div className="sticky top-20 rounded-2xl border border-border/80 bg-surface p-4 shadow-xs space-y-3">
+            <div className="sticky top-20 rounded-2xl border border-border/80 bg-surface p-4 shadow-card space-y-3">
               <h3 className="text-sm font-extrabold text-foreground border-b border-border pb-2 flex items-center gap-1.5">
                 <FaFileInvoiceDollar className="h-3.5 w-3.5 text-primary" />
                 {t('Debit Note Claim Summary')}
@@ -864,7 +834,7 @@ export function PharmacyReturnsPage() {
               </div>
 
               <Button
-                className="w-full h-9 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700 active:scale-95 cursor-pointer disabled:opacity-50"
+                className="w-full h-9 text-xs font-semibold gap-1.5"
                 disabled={!wholesalerId || supplierReturnItems.length === 0 || isSubmitting}
                 onClick={handleSubmitSupplierReturn}
               >

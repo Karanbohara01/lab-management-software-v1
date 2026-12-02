@@ -23,6 +23,7 @@ import {
   FaShieldHalved,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyKpiCard } from './PharmacyUi';
 import { PharmacyGrnPrintSheet } from './PharmacyGrnPrintSheet';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
@@ -228,66 +229,43 @@ export function PharmacyPurchasesPage() {
 
       {/* KPI Stats Cards */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3" data-print-hide>
-        {/* Card 1: Total GRNs */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Total Inward Receipts (GRN)')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
-              <FaTruckRampBox className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {stats.totalPurchasesCount}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaCircleCheck className="h-3 w-3 text-emerald-500" />
-            <span>{t('Verified inward entries & batches')}</span>
-          </div>
-        </div>
-
-        {/* Card 2: Total Procurement Spend */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Total Procurement Spend')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
-              <FaFileInvoiceDollar className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            Rs. {stats.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-            <span>{t('Effective wholesale rates with bonus stock')}</span>
-          </div>
-        </div>
-
-        {/* Card 3: Active Wholesalers */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Active Wholesalers & Distributors')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 dark:bg-indigo-950/50 dark:border-indigo-800/50 dark:text-indigo-300 shadow-2xs">
-              <FaBuilding className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {stats.totalSuppliers}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaShieldHalved className="h-3 w-3 text-indigo-500" />
-            <span>{t('DDA registered pharmaceutical vendors')}</span>
-          </div>
-        </div>
+        <PharmacyKpiCard
+          label={t('Total Inward Receipts (GRN)')}
+          value={stats.totalPurchasesCount}
+          icon={<FaTruckRampBox className="h-4 w-4" />}
+          tone="primary"
+          subtitle={
+            <>
+              <FaCircleCheck className="h-3 w-3 text-success" />
+              <span>{t('Verified inward entries & batches')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Total Procurement Spend')}
+          value={`Rs. ${stats.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          tone="success"
+          highlight
+          subtitle={<span className="font-semibold text-success">{t('Effective wholesale rates with bonus stock')}</span>}
+        />
+        <PharmacyKpiCard
+          label={t('Active Wholesalers & Distributors')}
+          value={stats.totalSuppliers}
+          icon={<FaBuilding className="h-4 w-4" />}
+          tone="neutral"
+          subtitle={
+            <>
+              <FaShieldHalved className="h-3 w-3 text-primary" />
+              <span>{t('DDA registered pharmaceutical vendors')}</span>
+            </>
+          }
+        />
       </div>
 
       {/* Action Toolbar & Search */}
       <div
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-xs"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card"
         data-print-hide
       >
         <div className="relative sm:w-80">
@@ -296,14 +274,15 @@ export function PharmacyPurchasesPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('Search by GRN#, wholesaler, distributor invoice...')}
-            className="pl-9 text-xs h-8 rounded-xl font-medium"
+            className="pl-9 text-xs h-8 font-medium"
           />
         </div>
 
         <div className="flex items-center gap-2">
           <Button
+            size="sm"
             onClick={openCreateModal}
-            className="h-8 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700 active:scale-95 cursor-pointer"
+            className="h-8 text-xs font-semibold gap-1.5"
           >
             <FaPlus className="h-3 w-3" />
             <span>{t('New Stock Inward Entry (GRN)')}</span>
@@ -312,10 +291,10 @@ export function PharmacyPurchasesPage() {
       </div>
 
       {/* Inward Purchases Table */}
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs" data-print-hide>
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-foreground">
-            <thead className="border-b border-border/80 bg-surface-muted/60 text-[11px] font-black uppercase tracking-wider text-muted">
+            <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-4 py-3.5">{t('GRN / Inward Voucher')}</th>
                 <th className="px-4 py-3.5">{t('Wholesaler / Supplier')}</th>
@@ -572,7 +551,7 @@ export function PharmacyPurchasesPage() {
                   return (
                     <div
                       key={idx}
-                      className="rounded-xl border border-border/80 bg-surface p-3 space-y-2.5 shadow-2xs hover:border-primary/50 transition"
+                      className="rounded-xl border border-border/80 bg-surface p-3 space-y-2.5 shadow-sm hover:border-primary/50 transition"
                     >
                       <div className="flex items-center justify-between border-b border-border/50 pb-1.5">
                         <span className="font-black text-xs text-primary flex items-center gap-1">
@@ -721,7 +700,7 @@ export function PharmacyPurchasesPage() {
             </div>
 
             {/* Total Inward Summary */}
-            <div className="rounded-xl border border-border/80 p-3 bg-surface space-y-1.5 text-xs shadow-2xs">
+            <div className="rounded-xl border border-border/80 p-3 bg-surface space-y-1.5 text-xs shadow-sm">
               <div className="flex justify-between text-muted">
                 <span>{t('Medicines Net Subtotal:')}</span>
                 <span className="font-mono font-bold">Rs. {modalCalculations.subtotal.toFixed(2)}</span>
@@ -751,10 +730,10 @@ export function PharmacyPurchasesPage() {
 
             {/* Modal Actions */}
             <div className="flex justify-end gap-2 pt-2 border-t border-border">
-              <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setIsModalOpen(false)}>
                 {t('Cancel')}
               </Button>
-              <Button type="submit" className="gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md hover:from-blue-700 hover:to-indigo-700">
+              <Button type="submit" size="sm" className="gap-1.5 font-semibold">
                 <FaCheck className="h-3 w-3" />
                 {t('Verify & Inward Stock to Inventory')}
               </Button>

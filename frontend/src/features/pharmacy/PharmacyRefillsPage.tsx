@@ -19,6 +19,7 @@ import {
   FaCheck,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
 import { pharmacyApi } from './api';
 import type { RefillSchedule, RefillStats, CreateRefillScheduleRequest } from './types';
 import { useT } from '@/i18n';
@@ -168,78 +169,57 @@ export function PharmacyRefillsPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* Modern Flaticon KPI Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {/* Card 1: Total Scheduled */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-3.5 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-muted uppercase tracking-wider">{t('Total Scheduled')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
-              <FaCalendarDays className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-foreground">{stats.totalScheduled}</div>
-          <div className="mt-0.5 text-[10px] text-muted font-medium">{t('Active chronic regimens')}</div>
-        </div>
-
-        {/* Card 2: Due This Week */}
-        <div className="relative overflow-hidden rounded-2xl border border-amber-200/80 bg-amber-50/40 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-amber-900/40 dark:bg-amber-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">{t('Due This Week')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100/80 border border-amber-300 text-amber-700 dark:bg-amber-900/50 dark:border-amber-800 dark:text-amber-300 shadow-2xs">
-              <FaClock className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-amber-900 dark:text-amber-100">{stats.dueThisWeek}</div>
-          <div className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-300 font-semibold">{t('Approaching medication end')}</div>
-        </div>
-
-        {/* Card 3: Overdue Refills */}
-        <div className="relative overflow-hidden rounded-2xl border border-red-200/80 bg-red-50/40 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-red-900/40 dark:bg-red-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-red-800 dark:text-red-300 uppercase tracking-wider">{t('Overdue Refills')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-100/80 border border-red-300 text-red-700 dark:bg-red-900/50 dark:border-red-800 dark:text-red-300 shadow-2xs">
-              <FaTriangleExclamation className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-red-900 dark:text-red-100">{stats.overdue}</div>
-          <div className="mt-0.5 text-[10px] text-red-700 dark:text-red-300 font-semibold">{t('Missed compliance date')}</div>
-        </div>
-
-        {/* Card 4: Reminders Sent */}
-        <div className="relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-indigo-900/40 dark:bg-indigo-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-indigo-800 dark:text-indigo-300 uppercase tracking-wider">{t('Reminders Dispatched')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-100/80 border border-indigo-300 text-indigo-700 dark:bg-indigo-900/50 dark:border-indigo-800 dark:text-indigo-300 shadow-2xs">
-              <FaCommentSms className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-indigo-900 dark:text-indigo-100">{stats.remindersSent}</div>
-          <div className="mt-0.5 text-[10px] text-indigo-700 dark:text-indigo-300 font-semibold">{t('Automated SMS & WhatsApp alerts')}</div>
-        </div>
-
-        {/* Card 5: Completed Refills */}
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-emerald-900/40 dark:bg-emerald-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">{t('Adherence Rate')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100/80 border border-emerald-300 text-emerald-700 dark:bg-emerald-900/50 dark:border-emerald-800 dark:text-emerald-300 shadow-2xs">
-              <FaCircleCheck className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-emerald-900 dark:text-emerald-100">{stats.completedRefills}</div>
-          <div className="mt-0.5 text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold">{t('Refills dispensed successfully')}</div>
-        </div>
+      {/* KPI Metric Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <PharmacyKpiCard
+          label={t('Total Scheduled')}
+          value={stats.totalScheduled}
+          icon={<FaCalendarDays className="h-4 w-4" />}
+          tone="primary"
+          subtitle={t('Active chronic regimens')}
+        />
+        <PharmacyKpiCard
+          label={t('Due This Week')}
+          value={stats.dueThisWeek}
+          icon={<FaClock className="h-4 w-4" />}
+          tone="warning"
+          highlight={stats.dueThisWeek > 0}
+          subtitle={t('Approaching medication end')}
+        />
+        <PharmacyKpiCard
+          label={t('Overdue Refills')}
+          value={stats.overdue}
+          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          tone="danger"
+          highlight={stats.overdue > 0}
+          subtitle={t('Missed compliance date')}
+        />
+        <PharmacyKpiCard
+          label={t('Reminders Dispatched')}
+          value={stats.remindersSent}
+          icon={<FaCommentSms className="h-4 w-4" />}
+          tone="primary"
+          subtitle={t('Automated SMS & WhatsApp alerts')}
+        />
+        <PharmacyKpiCard
+          label={t('Adherence Rate')}
+          value={stats.completedRefills}
+          icon={<FaCircleCheck className="h-4 w-4" />}
+          tone="success"
+          highlight={stats.completedRefills > 0}
+          subtitle={t('Refills dispensed successfully')}
+        />
       </div>
 
       {/* Main Header and Filter Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-xs">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
         <div className="relative flex-1 max-w-md">
           <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
           <Input
             placeholder={t('Search by patient name, phone, or medicine...')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-8 text-xs rounded-xl font-medium"
+            className="pl-9 h-8 text-xs font-medium"
           />
         </div>
 
@@ -252,23 +232,19 @@ export function PharmacyRefillsPage() {
             { id: 'REMINDER_SENT', label: t('SMS Alerted') },
             { id: 'REFILLED', label: t('Refilled') },
           ].map((tab) => (
-            <button
+            <PharmacyFilterPill
               key={tab.id}
+              active={statusFilter === tab.id}
               onClick={() => setStatusFilter(tab.id)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer active:scale-95 ${
-                statusFilter === tab.id
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'border border-border bg-surface-muted/60 text-muted hover:text-foreground hover:bg-surface-muted'
-              }`}
             >
               {tab.label}
-            </button>
+            </PharmacyFilterPill>
           ))}
 
           <Button
             size="sm"
             onClick={() => setShowCreateModal(true)}
-            className="h-8 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700 active:scale-95 cursor-pointer ml-1"
+            className="h-8 text-xs font-semibold gap-1.5 ml-1"
           >
             <FaPlus className="h-3 w-3" />
             {t('New Refill Schedule')}
@@ -277,7 +253,7 @@ export function PharmacyRefillsPage() {
       </div>
 
       {/* Refills Table */}
-      <div className="rounded-2xl border border-border/80 bg-surface shadow-xs overflow-hidden">
+      <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-surface-muted/60 text-muted font-black text-[11px] uppercase tracking-wider border-b border-border/80">
@@ -509,9 +485,10 @@ export function PharmacyRefillsPage() {
                 {t('Send via WhatsApp')}
               </a>
               <Button
+                size="sm"
                 onClick={() => handleSendReminder(previewRefill)}
                 disabled={sendingId === previewRefill.id}
-                className="gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md hover:from-blue-700 hover:to-indigo-700"
+                className="gap-1.5 font-semibold"
               >
                 {sendingId === previewRefill.id ? (
                   <FaRotate className="h-3 w-3 animate-spin" />
@@ -615,10 +592,10 @@ export function PharmacyRefillsPage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-border">
-              <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)}>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setShowCreateModal(false)}>
                 {t('Cancel')}
               </Button>
-              <Button type="submit" className="gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md hover:from-blue-700 hover:to-indigo-700">
+              <Button type="submit" size="sm" className="gap-1.5 font-semibold">
                 <FaCheck className="h-3 w-3" />
                 {t('Schedule Chronic Reminder')}
               </Button>

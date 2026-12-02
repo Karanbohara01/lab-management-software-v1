@@ -21,6 +21,7 @@ import {
   FaTruckRampBox,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
 import { PharmacyPoPrintSheet } from './PharmacyPoPrintSheet';
 import { pharmacyApi } from './api';
 import type {
@@ -242,97 +243,64 @@ export function PharmacyReorderPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* 6 Modern Flaticon KPI Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-6" data-print-hide>
-        {/* Card 1: Monitored Drugs */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-3.5 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-muted uppercase tracking-wider">{t('Monitored')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
-              <FaBoxesPacking className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-foreground">{summary.totalMonitoredItems}</div>
-          <div className="mt-0.5 text-[10px] text-muted font-medium">{t('Active drug catalogue')}</div>
-        </div>
-
-        {/* Card 2: Out of Stock */}
-        <div className="relative overflow-hidden rounded-2xl border border-red-300/80 bg-red-50/50 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-red-900/40 dark:bg-red-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-red-800 dark:text-red-300 uppercase tracking-wider">{t('Out of Stock')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-100/80 border border-red-300 text-red-700 dark:bg-red-900/50 dark:border-red-800 dark:text-red-300 shadow-2xs">
-              <FaTriangleExclamation className="h-3.5 w-3.5 animate-pulse" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-red-900 dark:text-red-100">{summary.outOfStockCount}</div>
-          <div className="mt-0.5 text-[10px] text-red-700 dark:text-red-300 font-semibold">{t('Zero units in inventory')}</div>
-        </div>
-
-        {/* Card 3: Critical (≤ 3 Days) */}
-        <div className="relative overflow-hidden rounded-2xl border border-amber-300/80 bg-amber-50/50 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-amber-900/40 dark:bg-amber-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">{t('Critical (≤3d)')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100/80 border border-amber-300 text-amber-700 dark:bg-amber-900/50 dark:border-amber-800 dark:text-amber-300 shadow-2xs">
-              <FaHourglassHalf className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-amber-900 dark:text-amber-100">{summary.criticalUrgentCount}</div>
-          <div className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-300 font-semibold">{t('Imminent stockout risk')}</div>
-        </div>
-
-        {/* Card 4: Below ROP */}
-        <div className="relative overflow-hidden rounded-2xl border border-purple-200/80 bg-purple-50/50 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-purple-900/40 dark:bg-purple-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-purple-800 dark:text-purple-300 uppercase tracking-wider">{t('Below ROP')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-100/80 border border-purple-300 text-purple-700 dark:bg-purple-900/50 dark:border-purple-800 dark:text-purple-300 shadow-2xs">
-              <FaArrowTrendDown className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-purple-900 dark:text-purple-100">{summary.reorderRecommendedCount}</div>
-          <div className="mt-0.5 text-[10px] text-purple-700 dark:text-purple-300 font-semibold">{t('Reorder point reached')}</div>
-        </div>
-
-        {/* Card 5: Optimal Stock */}
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-emerald-900/40 dark:bg-emerald-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">{t('Optimal Stock')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100/80 border border-emerald-300 text-emerald-700 dark:bg-emerald-900/50 dark:border-emerald-800 dark:text-emerald-300 shadow-2xs">
-              <FaCircleCheck className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-2xl font-black tracking-tight text-emerald-900 dark:text-emerald-100">{summary.optimalCount}</div>
-          <div className="mt-0.5 text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold">{t('Healthy inventory buffer')}</div>
-        </div>
-
-        {/* Card 6: Est. Procurement Budget */}
-        <div className="relative overflow-hidden rounded-2xl border border-blue-200/80 bg-blue-50/50 p-3.5 shadow-2xs hover:shadow-xs transition dark:border-blue-900/40 dark:bg-blue-950/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-blue-800 dark:text-blue-300 uppercase tracking-wider">{t('Est. PO Budget')}</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-100/80 border border-blue-300 text-blue-700 dark:bg-blue-900/50 dark:border-blue-800 dark:text-blue-300 shadow-2xs">
-              <FaFileInvoiceDollar className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-1.5 text-xl font-black tracking-tight text-blue-900 dark:text-blue-100">
-            Rs. {summary.estimatedTotalProcurementCost.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-          </div>
-          <div className="mt-0.5 text-[10px] text-blue-700 dark:text-blue-300 font-semibold">{t('To restore 30-day buffer')}</div>
-        </div>
+      {/* KPI Metric Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-print-hide>
+        <PharmacyKpiCard
+          label={t('Monitored')}
+          value={summary.totalMonitoredItems}
+          icon={<FaBoxesPacking className="h-4 w-4" />}
+          tone="primary"
+          subtitle={t('Active drug catalogue')}
+        />
+        <PharmacyKpiCard
+          label={t('Out of Stock')}
+          value={summary.outOfStockCount}
+          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          tone="danger"
+          highlight={summary.outOfStockCount > 0}
+          subtitle={t('Zero units in inventory')}
+        />
+        <PharmacyKpiCard
+          label={t('Critical (≤3d)')}
+          value={summary.criticalUrgentCount}
+          icon={<FaHourglassHalf className="h-4 w-4" />}
+          tone="warning"
+          highlight={summary.criticalUrgentCount > 0}
+          subtitle={t('Imminent stockout risk')}
+        />
+        <PharmacyKpiCard
+          label={t('Below ROP')}
+          value={summary.reorderRecommendedCount}
+          icon={<FaArrowTrendDown className="h-4 w-4" />}
+          tone="warning"
+          subtitle={t('Reorder point reached')}
+        />
+        <PharmacyKpiCard
+          label={t('Optimal Stock')}
+          value={summary.optimalCount}
+          icon={<FaCircleCheck className="h-4 w-4" />}
+          tone="success"
+          highlight
+          subtitle={t('Healthy inventory buffer')}
+        />
+        <PharmacyKpiCard
+          label={t('Est. PO Budget')}
+          value={`Rs. ${summary.estimatedTotalProcurementCost.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          tone="primary"
+          subtitle={t('To restore 30-day buffer')}
+        />
       </div>
 
       {/* Main Tab Controller & Toolbar */}
       <div
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-xs"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card"
         data-print-hide
       >
-        {/* Subview Toggle */}
-        <div className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-0.5 text-xs shadow-2xs">
-          <button
+        <div className="flex flex-wrap items-center gap-1.5">
+          <PharmacyFilterPill
+            active={activeTab === 'RECOMMENDATIONS'}
             onClick={() => setActiveTab('RECOMMENDATIONS')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-bold transition cursor-pointer active:scale-95 ${
-              activeTab === 'RECOMMENDATIONS'
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'text-muted hover:text-foreground hover:bg-surface-muted'
-            }`}
           >
             <FaBoxesPacking className="h-3.5 w-3.5" />
             <span>
@@ -340,18 +308,14 @@ export function PharmacyReorderPage() {
                 count: recommendations.filter((r) => r.urgency !== 'OPTIMAL').length,
               })}
             </span>
-          </button>
-          <button
+          </PharmacyFilterPill>
+          <PharmacyFilterPill
+            active={activeTab === 'PURCHASE_ORDERS'}
             onClick={() => setActiveTab('PURCHASE_ORDERS')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-bold transition cursor-pointer active:scale-95 ${
-              activeTab === 'PURCHASE_ORDERS'
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'text-muted hover:text-foreground hover:bg-surface-muted'
-            }`}
           >
             <FaFileLines className="h-3.5 w-3.5" />
             <span>{t('Purchase Orders ({count})', { count: purchaseOrders.length })}</span>
-          </button>
+          </PharmacyFilterPill>
         </div>
 
         <div className="flex items-center gap-2">
@@ -359,7 +323,7 @@ export function PharmacyReorderPage() {
             variant="secondary"
             size="sm"
             onClick={loadData}
-            className="h-8 rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
+            className="h-8 text-xs font-semibold gap-1.5"
           >
             <FaRotate className="h-3 w-3" />
             {t('Refresh')}
@@ -370,7 +334,7 @@ export function PharmacyReorderPage() {
               size="sm"
               onClick={() => openPoModal()}
               disabled={selectedItemIds.size === 0}
-              className="h-8 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700 cursor-pointer active:scale-95 disabled:opacity-50"
+              className="h-8 text-xs font-semibold gap-1.5"
             >
               <FaPlus className="h-3 w-3" />
               {t('Generate PO ({n})', { n: selectedItemIds.size })}
@@ -383,7 +347,7 @@ export function PharmacyReorderPage() {
       {activeTab === 'RECOMMENDATIONS' && (
         <div className="space-y-3" data-print-hide>
           {/* Filter Bar */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-surface p-3 sm:flex-row sm:items-center sm:justify-between shadow-xs">
+          <div className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-surface p-3 sm:flex-row sm:items-center sm:justify-between shadow-card">
             <div className="relative flex-1 max-w-sm">
               <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
               <Input
@@ -421,9 +385,9 @@ export function PharmacyReorderPage() {
                   <button
                     key={tab.id}
                     onClick={() => setUrgencyFilter(tab.id)}
-                    className={`rounded-xl px-2.5 py-1 text-xs font-bold transition shadow-2xs cursor-pointer active:scale-95 ${
+                    className={`rounded-xl px-2.5 py-1 text-xs font-bold transition shadow-sm cursor-pointer active:scale-95 ${
                       urgencyFilter === tab.id
-                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        ? 'bg-primary text-primary-foreground shadow-card'
                         : 'border border-border bg-surface-muted/60 text-muted hover:text-foreground hover:bg-surface-muted'
                     }`}
                   >
@@ -462,7 +426,7 @@ export function PharmacyReorderPage() {
           </div>
 
           {/* Recommendations Table */}
-          <div className="rounded-2xl border border-border/80 bg-surface shadow-xs overflow-hidden">
+          <div className="rounded-2xl border border-border/80 bg-surface shadow-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-surface-muted/60 text-muted font-black text-[11px] uppercase tracking-wider border-b border-border/80">
@@ -651,7 +615,7 @@ export function PharmacyReorderPage() {
 
       {/* View 2: Purchase Orders History */}
       {activeTab === 'PURCHASE_ORDERS' && (
-        <div className="rounded-2xl border border-border/80 bg-surface shadow-xs overflow-hidden" data-print-hide>
+        <div className="rounded-2xl border border-border/80 bg-surface shadow-card overflow-hidden" data-print-hide>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-surface-muted/60 text-muted font-black text-[11px] uppercase tracking-wider border-b border-border/80">
@@ -816,7 +780,7 @@ export function PharmacyReorderPage() {
             </div>
 
             {/* Items Table */}
-            <div className="rounded-xl border border-border/80 overflow-hidden shadow-2xs">
+            <div className="rounded-xl border border-border/80 overflow-hidden shadow-sm">
               <table className="w-full text-left text-xs">
                 <thead className="bg-surface-muted/60 text-muted font-bold border-b border-border/80 text-[11px] uppercase">
                   <tr>
@@ -898,7 +862,7 @@ export function PharmacyReorderPage() {
               >
                 {t('Cancel')}
               </Button>
-              <Button type="submit" size="sm" className="gap-1.5 font-extrabold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700">
+              <Button type="submit" size="sm" className="gap-1.5 font-semibold">
                 <FaPaperPlane className="h-3 w-3" />
                 {t('Confirm & Issue Purchase Order')}
               </Button>
@@ -957,7 +921,7 @@ export function PharmacyReorderPage() {
             </div>
 
             {/* Purchase Order Preview */}
-            <div className="max-h-[68vh] overflow-y-auto rounded-xl border border-border/80 bg-white shadow-xs">
+            <div className="max-h-[68vh] overflow-y-auto rounded-xl border border-border/80 bg-white shadow-card">
               <PharmacyPoPrintSheet po={viewPo} isPrintDocument={false} />
             </div>
           </div>

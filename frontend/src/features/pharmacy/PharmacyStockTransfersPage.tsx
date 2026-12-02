@@ -29,6 +29,7 @@ import {
   FaBoxOpen,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import {
   StockTransfer,
@@ -230,148 +231,101 @@ export function PharmacyStockTransfersPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* Modern Flaticon KPI Cards for Satellite & Inter-Store Transfers */}
+      {/* KPI Cards for Satellite & Inter-Store Transfers */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
-        {/* Card 1: Requisitions Requested */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Pending Dispatch')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800/50 dark:text-amber-300 shadow-2xs">
-              <FaClock className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {summary?.requestedCount ?? 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaRightLeft className="h-3 w-3 text-amber-500" />
-            <span>{t('Replenishment requests awaiting main store issue')}</span>
-          </div>
-        </div>
-
-        {/* Card 2: Stock In Transit */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('In-Transit (Gate Pass)')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 border border-sky-200/80 text-sky-600 dark:bg-sky-950/50 dark:border-sky-800/50 dark:text-sky-300 shadow-2xs">
-              <FaTruckFast className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {summary?.inTransitCount ?? 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-sky-600 dark:text-sky-400">
-            {(summary?.inTransitCount ?? 0) > 0 ? (
-              <span className="animate-pulse">{t('Consignments moving between hospital stores')}</span>
+        <PharmacyKpiCard
+          label={t('Pending Dispatch')}
+          value={summary?.requestedCount ?? 0}
+          icon={<FaClock className="h-4 w-4" />}
+          tone="warning"
+          highlight={(summary?.requestedCount ?? 0) > 0}
+          subtitle={
+            <>
+              <FaRightLeft className="h-3 w-3 text-warning" />
+              <span>{t('Replenishment requests awaiting main store issue')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('In-Transit (Gate Pass)')}
+          value={summary?.inTransitCount ?? 0}
+          icon={<FaTruckFast className="h-4 w-4" />}
+          tone="primary"
+          highlight={(summary?.inTransitCount ?? 0) > 0}
+          subtitle={
+            (summary?.inTransitCount ?? 0) > 0 ? (
+              <span className="font-semibold text-primary">{t('Consignments moving between hospital stores')}</span>
             ) : (
-              <span className="text-muted font-normal">{t('Zero stock in transit')}</span>
-            )}
-          </div>
-        </div>
-
-        {/* Card 3: Received Transfers */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Transfers Completed')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
-              <FaCircleCheck className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {summary?.receivedCount ?? 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaBoxOpen className="h-3 w-3 text-emerald-500" />
-            <span>{t('Successfully acknowledged at satellite counters')}</span>
-          </div>
-        </div>
-
-        {/* Card 4: Active Hospital Stores */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Hospital Stores & Depots')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 border border-purple-200/80 text-purple-600 dark:bg-purple-950/50 dark:border-purple-800/50 dark:text-purple-300 shadow-2xs">
-              <FaBuildingColumns className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {stores.length || 5}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('Main Warehouse + Satellite Dispensaries')}</span>
-          </div>
-        </div>
+              <span>{t('Zero stock in transit')}</span>
+            )
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Transfers Completed')}
+          value={summary?.receivedCount ?? 0}
+          icon={<FaCircleCheck className="h-4 w-4" />}
+          tone="success"
+          subtitle={
+            <>
+              <FaBoxOpen className="h-3 w-3 text-success" />
+              <span>{t('Successfully acknowledged at satellite counters')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Hospital Stores & Depots')}
+          value={stores.length}
+          icon={<FaBuildingColumns className="h-4 w-4" />}
+          tone="neutral"
+          subtitle={
+            stores.length === 0
+              ? t('No satellite stores configured yet')
+              : t('Main Warehouse + Satellite Dispensaries')
+          }
+        />
       </div>
 
       {/* Filter Toolbar & Actions */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-xs">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Status Pills */}
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedStatus === 'ALL'}
             onClick={() => setSelectedStatus('ALL')}
-            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedStatus === 'ALL'
-                ? 'bg-primary text-primary-foreground shadow-xs'
-                : 'border border-border bg-surface-muted/60 text-muted hover:bg-surface-muted hover:text-foreground'
-            }`}
           >
             {t('All Transfers')}
-          </button>
+          </PharmacyFilterPill>
 
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedStatus === 'REQUESTED'}
             onClick={() => setSelectedStatus('REQUESTED')}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedStatus === 'REQUESTED'
-                ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-400/40'
-                : 'border border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-100 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-300'
-            }`}
+            tone="warning"
           >
             <FaClock className="h-3 w-3" />
             <span>{t('Requested')}</span>
-          </button>
+          </PharmacyFilterPill>
 
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedStatus === 'DISPATCHED_IN_TRANSIT'}
             onClick={() => setSelectedStatus('DISPATCHED_IN_TRANSIT')}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedStatus === 'DISPATCHED_IN_TRANSIT'
-                ? 'bg-sky-600 text-white shadow-xs ring-2 ring-sky-400/40'
-                : 'border border-sky-200 bg-sky-50/80 text-sky-800 hover:bg-sky-100 dark:border-sky-900/40 dark:bg-sky-950/40 dark:text-sky-300'
-            }`}
           >
             <FaTruckFast className="h-3 w-3" />
             <span>{t('In Transit')}</span>
-          </button>
+          </PharmacyFilterPill>
 
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={selectedStatus === 'RECEIVED'}
             onClick={() => setSelectedStatus('RECEIVED')}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs cursor-pointer ${
-              selectedStatus === 'RECEIVED'
-                ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-400/40'
-                : 'border border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-300'
-            }`}
           >
             <FaCircleCheck className="h-3 w-3" />
             <span>{t('Received')}</span>
-          </button>
+          </PharmacyFilterPill>
 
           {/* Store Filters */}
           <div className="w-44">
             <select
               value={selectedSourceStore}
               onChange={(e) => setSelectedSourceStore(e.target.value)}
-              className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="h-8 w-full rounded-lg border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             >
               <option value="ALL">{t('From: All Stores')}</option>
               {stores.map((s: PharmacyStore) => (
@@ -386,7 +340,7 @@ export function PharmacyStockTransfersPage() {
             <select
               value={selectedDestStore}
               onChange={(e) => setSelectedDestStore(e.target.value)}
-              className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="h-8 w-full rounded-lg border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             >
               <option value="ALL">{t('To: All Stores')}</option>
               {stores.map((s: PharmacyStore) => (
@@ -406,13 +360,13 @@ export function PharmacyStockTransfersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Search STO number, store...')}
-              className="pl-9 pr-7 text-xs h-8 rounded-xl font-medium"
+              className="pl-9 pr-7 text-xs h-8 font-medium"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground"
+                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground cursor-pointer"
               >
                 <FaXmark className="h-3 w-3" />
               </button>
@@ -423,15 +377,16 @@ export function PharmacyStockTransfersPage() {
             variant="secondary"
             size="sm"
             onClick={() => refetchTransfers()}
-            className="h-8 rounded-xl text-xs font-bold gap-1 text-muted hover:text-foreground"
+            className="h-8 text-xs font-semibold gap-1"
             title={t('Refresh transfers queue')}
           >
             <FaArrowRotateRight className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
           </Button>
 
           <Button
+            size="sm"
             onClick={() => setNewTransferModalOpen(true)}
-            className="h-8 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700 active:scale-95"
+            className="h-8 text-xs font-semibold gap-1.5"
           >
             <FaPlus className="h-3 w-3" />
             <span>{t('New Stock Requisition (STO)')}</span>
@@ -440,10 +395,10 @@ export function PharmacyStockTransfersPage() {
       </div>
 
       {/* Stock Transfers Table */}
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-foreground">
-            <thead className="border-b border-border/80 bg-surface-muted/60 text-[11px] font-black uppercase tracking-wider text-muted">
+          <table className="w-full text-left text-xs text-foreground">
+            <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr>
                 <th className="px-4 py-3.5">
                   <div className="flex items-center gap-1.5">
@@ -599,7 +554,7 @@ export function PharmacyStockTransfersPage() {
                           <Button
                             size="sm"
                             onClick={() => setDispatchModalTransfer(st)}
-                            className="h-7 px-2.5 text-xs font-extrabold gap-1 bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
+                            className="h-7 px-2.5 text-xs font-semibold gap-1"
                           >
                             <FaTruckFast className="h-3 w-3" />
                             {t('Dispatch')}
@@ -611,7 +566,7 @@ export function PharmacyStockTransfersPage() {
                           <Button
                             size="sm"
                             onClick={() => setReceiveModalTransfer(st)}
-                            className="h-7 px-2.5 text-xs font-extrabold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                            className="h-7 px-2.5 text-xs font-semibold gap-1 bg-success text-success-foreground hover:bg-success/90"
                           >
                             <FaCircleCheck className="h-3 w-3" />
                             {t('Receive Inward')}
@@ -747,7 +702,7 @@ export function PharmacyStockTransfersPage() {
                 {newTransferForm.items.map((item, idx) => (
                   <div
                     key={idx}
-                    className="flex flex-col sm:flex-row items-start sm:items-center gap-2 rounded-xl border border-border/80 bg-surface p-2 shadow-2xs"
+                    className="flex flex-col sm:flex-row items-start sm:items-center gap-2 rounded-xl border border-border/80 bg-surface p-2 shadow-sm"
                   >
                     <div className="flex-1 w-full">
                       <select
@@ -823,7 +778,8 @@ export function PharmacyStockTransfersPage() {
               </Button>
               <Button
                 type="submit"
-                className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700"
+                size="sm"
+                className="h-8 text-xs font-semibold gap-1.5"
               >
                 <FaCheck className="h-3 w-3" />
                 {t('Submit Stock Transfer Order')}
@@ -914,7 +870,8 @@ export function PharmacyStockTransfersPage() {
               <Button
                 onClick={handleDispatch}
                 disabled={isSubmitting}
-                className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700"
+                size="sm"
+                className="h-8 text-xs font-semibold gap-1.5"
               >
                 <FaTruckFast className="h-3 w-3" />
                 {isSubmitting ? t('Dispatching...') : t('Confirm Dispatch (Issue Gate Pass)')}
@@ -966,7 +923,8 @@ export function PharmacyStockTransfersPage() {
               <Button
                 onClick={handleReceive}
                 disabled={isSubmitting}
-                className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md hover:from-emerald-700 hover:to-teal-700"
+                size="sm"
+                className="h-8 text-xs font-semibold gap-1.5 bg-success text-success-foreground hover:bg-success/90"
               >
                 <FaCircleCheck className="h-3 w-3" />
                 {isSubmitting ? t('Confirming...') : t('Acknowledge & Accept Consignment')}
@@ -979,7 +937,7 @@ export function PharmacyStockTransfersPage() {
       {/* Modal 4: Printable Transfer Voucher / Gate Pass */}
       {viewVoucherTransfer && (() => {
         const voucherContent = (
-          <div className="rounded-xl border border-border/80 bg-white p-6 text-black shadow-xs space-y-4 print:border-0 print:rounded-none print:shadow-none print:p-2">
+          <div className="rounded-xl border border-border/80 bg-white p-6 text-black shadow-card space-y-4 print:border-0 print:rounded-none print:shadow-none print:p-2">
               <div className="border-b border-black/20 pb-4 flex items-start justify-between">
                 <div>
                   <h2 className="text-lg font-black tracking-tight uppercase">LIMS HOSPITAL PHARMACY</h2>
@@ -1065,7 +1023,8 @@ export function PharmacyStockTransfersPage() {
                   </Button>
                   <Button
                     onClick={printVoucher}
-                    className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md hover:from-blue-700 hover:to-indigo-700"
+                    size="sm"
+                    className="h-8 text-xs font-semibold gap-1.5"
                   >
                     <FaPrint className="h-3 w-3" />
                     {t('Print Transfer Voucher')}

@@ -4,6 +4,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { NarcoticLog, PharmacyItem, PharmacyBatch } from './types';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyKpiCard, PharmacySectionBar } from './PharmacyUi';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import { PharmacyDdaRegisterPrint } from './PharmacyDdaRegisterPrint';
 import { PharmacyDdaSlipPrint } from './PharmacyDdaSlipPrint';
@@ -186,127 +187,82 @@ export function PharmacyNarcoticsPage() {
         {/* Shared Pharmacy Sub-Navigation */}
         <PharmacyHeader />
 
-      {/* Top DDA Compliance Hero Alert Banner */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-300 bg-red-50/80 p-4 shadow-xs dark:border-red-950/60 dark:bg-red-950/20"
-        data-print-hide
-      >
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-600 text-white shadow-sm ring-2 ring-red-400/40">
-            <FaBiohazard className="h-6 w-6" />
-          </div>
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight text-red-950 dark:text-red-100 sm:text-lg">
-              {t('Narcotics & Schedule H Drug Register (लागु तथा मनोद्विपक औषधि अभिलेख)')}
-            </h2>
-            <p className="mt-0.5 text-xs text-red-800 dark:text-red-300">
-              {t(
-                'Department of Drug Administration (DDA Nepal) statutory compliance under Drug Act 2035. Mandatory logging of Patient KYC, Doctor NMC No., and batch balance tracking.'
-              )}
-            </p>
-          </div>
-        </div>
+      {/* Top DDA Compliance Bar */}
+      <PharmacySectionBar
+        tone="danger"
+        title={t('Narcotics & Schedule H Drug Register (लागु तथा मनोद्विपक औषधि अभिलेख)')}
+        subtitle={t('Department of Drug Administration (DDA Nepal) statutory compliance under Drug Act 2035. Mandatory logging of Patient KYC, Doctor NMC No., and batch balance tracking.')}
+        icon={<FaBiohazard className="h-5 w-5" />}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handlePrintRegister}
+              className="h-8 text-xs font-semibold gap-1.5"
+            >
+              <FaPrint className="h-3 w-3 text-danger" />
+              {t('Print DDA Inspection Register')}
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setIsModalOpen(true)}
+              className="h-8 text-xs font-semibold gap-1.5"
+            >
+              <FaPlus className="h-3 w-3" />
+              <span>{t('Record Controlled Dispense')}</span>
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={handlePrintRegister}
-            className="h-8 rounded-xl border-red-300 bg-white text-xs font-bold text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200 cursor-pointer active:scale-95"
-          >
-            <FaPrint className="mr-1.5 h-3 w-3 text-red-600" />
-            {t('Print DDA Inspection Register')}
-          </Button>
-
-          <Button
-            onClick={() => setIsModalOpen(true)}
-            className="h-8 rounded-xl text-xs font-extrabold gap-1.5 bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md hover:from-red-700 hover:to-rose-700 active:scale-95"
-          >
-            <FaPlus className="h-3 w-3" />
-            <span>{t('Record Controlled Dispense')}</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Modern Flaticon KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4" data-print-hide>
-        {/* Card 1: Dispensations Logged */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Controlled Dispenses')}
+        <PharmacyKpiCard
+          label={t('Controlled Dispenses')}
+          value={logsPage?.totalElements || 0}
+          icon={<FaBiohazard className="h-4 w-4" />}
+          tone="danger"
+          highlight={(logsPage?.totalElements || 0) > 0}
+          subtitle={
+            <>
+              <FaClock className="h-3 w-3 text-danger" />
+              <span>{t('Strict statutory entries retained')}</span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Schedule H / Narcotics')}
+          value={controlledItemsCount || 0}
+          icon={<FaPills className="h-4 w-4" />}
+          tone="primary"
+          subtitle={t('Active formulary controlled drugs')}
+        />
+        <PharmacyKpiCard
+          label={t('NMC Doctor Regs')}
+          value="100%"
+          icon={<FaUserDoctor className="h-4 w-4" />}
+          tone="success"
+          subtitle={
+            <span className="inline-flex items-center gap-1 font-semibold text-success">
+              <FaCircleCheck className="h-3 w-3" />
+              {t('NMC verified on every dispense')}
             </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 border border-red-200/80 text-red-600 dark:bg-red-950/50 dark:border-red-800/50 dark:text-red-300 shadow-2xs">
-              <FaBiohazard className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {logsPage?.totalElements || 0}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaClock className="h-3 w-3 text-red-500" />
-            <span>{t('Strict statutory entries retained')}</span>
-          </div>
-        </div>
-
-        {/* Card 2: Monitored Formulations */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Schedule H / Narcotics')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 border border-purple-200/80 text-purple-600 dark:bg-purple-950/50 dark:border-purple-800/50 dark:text-purple-300 shadow-2xs">
-              <FaPills className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {controlledItemsCount || 8}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('Active formulary controlled drugs')}</span>
-          </div>
-        </div>
-
-        {/* Card 3: Doctor NMC Verifications */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('NMC Doctor Regs')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
-              <FaUserDoctor className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            100%
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-            <FaCircleCheck className="h-3 w-3" />
-            <span>{t('NMC verified on every dispense')}</span>
-          </div>
-        </div>
-
-        {/* Card 4: DDA Legal Retention */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('DDA Retention Standard')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 dark:bg-blue-950/50 dark:border-blue-800/50 dark:text-blue-300 shadow-2xs">
-              <FaShieldHalved className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            3 {t('Years')}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('Permanent government audit log')}</span>
-          </div>
-        </div>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('DDA Retention Standard')}
+          value={`3 ${t('Years')}`}
+          icon={<FaShieldHalved className="h-4 w-4" />}
+          tone="neutral"
+          subtitle={t('Permanent government audit log')}
+        />
       </div>
 
       {/* Search and Audit Bar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-3 shadow-xs"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3 shadow-card"
         data-print-hide
       >
         <div className="relative flex-1 max-w-md">
@@ -315,29 +271,29 @@ export function PharmacyNarcoticsPage() {
             placeholder={t('Search by patient, buyer, doctor, NMC No, or prescription...')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 text-xs h-8 rounded-xl font-medium"
+            className="pl-9 text-xs h-8 font-medium"
           />
         </div>
 
         <div className="flex items-center gap-2 text-xs text-muted">
-          <FaShieldHalved className="h-4 w-4 text-emerald-600" />
+          <FaShieldHalved className="h-4 w-4 text-success" />
           <span>{t('Audit Trail Entries')}:</span>
-          <strong className="text-foreground font-mono font-bold">
+          <strong className="text-foreground font-mono font-bold tabular-nums">
             {logsPage?.totalElements || 0} {t('Logs')}
           </strong>
         </div>
       </div>
 
       {/* Main Controlled Drug Ledger Table */}
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-foreground">
-            <thead className="border-b border-border/80 bg-surface-muted/60 text-[11px] font-black uppercase tracking-wider text-muted">
+            <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr>
                 <th className="py-3 px-3.5">{t('Date & Time')}</th>
                 <th className="py-3 px-3.5">
                   <div className="flex items-center gap-1">
-                    <FaBiohazard className="h-3 w-3 text-red-500" />
+                    <FaBiohazard className="h-3 w-3 text-danger" />
                     <span>{t('Controlled Drug & Batch')}</span>
                   </div>
                 </th>
@@ -355,7 +311,7 @@ export function PharmacyNarcoticsPage() {
                 </th>
                 <th className="py-3 px-3.5">
                   <div className="flex items-center gap-1">
-                    <FaUserDoctor className="h-3 w-3 text-emerald-600" />
+                    <FaUserDoctor className="h-3 w-3 text-success" />
                     <span>{t('Prescribing Doctor (NMC)')}</span>
                   </div>
                 </th>
@@ -368,15 +324,15 @@ export function PharmacyNarcoticsPage() {
             <tbody className="divide-y divide-border/60">
               {logsPage?.content && logsPage.content.length > 0 ? (
                 logsPage.content.map((log) => (
-                  <tr key={log.id} className="hover:bg-red-50/20 transition dark:hover:bg-red-950/10">
-                    <td className="py-3 px-3.5 whitespace-nowrap text-muted">
-                      <div className="font-bold text-foreground">{new Date(log.logDate).toLocaleDateString()}</div>
+                  <tr key={log.id} className="hover:bg-surface-muted/40 transition-colors">
+                    <td className="py-3 px-3.5 whitespace-nowrap text-muted tabular-nums">
+                      <div className="font-semibold text-foreground">{new Date(log.logDate).toLocaleDateString()}</div>
                       <div className="text-[10px] text-muted">
                         {new Date(log.logDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </div>
                     </td>
                     <td className="py-3 px-3.5">
-                      <div className="font-extrabold text-red-700 dark:text-red-400">{log.itemName}</div>
+                      <div className="font-bold text-danger">{log.itemName}</div>
                       <div className="text-[10px] text-muted flex items-center gap-1 font-mono">
                         <FaBarcode className="h-2.5 w-2.5" />
                         <span>{log.batchNumber}</span>
@@ -384,62 +340,60 @@ export function PharmacyNarcoticsPage() {
                       </div>
                     </td>
                     <td className="py-3 px-3.5">
-                      <div className="font-extrabold text-foreground">{log.patientName}</div>
+                      <div className="font-bold text-foreground">{log.patientName}</div>
                       {log.patientAgeGender && <div className="text-[10px] text-muted">{log.patientAgeGender}</div>}
                       {log.patientAddress && <div className="text-[10px] text-muted truncate max-w-[140px]">{log.patientAddress}</div>}
                     </td>
                     <td className="py-3 px-3.5">
-                      <div className="font-extrabold text-foreground">{log.buyerName} <span className="text-[10px] text-muted font-normal">({log.buyerRelation || 'SELF'})</span></div>
+                      <div className="font-bold text-foreground">{log.buyerName} <span className="text-[10px] text-muted font-normal">({log.buyerRelation || 'SELF'})</span></div>
                       <div className="text-[10px] text-muted font-mono">
                         {log.buyerIdType}: <span className="font-bold text-foreground">{log.buyerIdNumber || 'N/A'}</span>
                       </div>
                       {log.buyerContact && <div className="text-[10px] text-muted">{log.buyerContact}</div>}
                     </td>
                     <td className="py-3 px-3.5">
-                      <div className="font-extrabold text-foreground flex items-center gap-1">
-                        <FaUserDoctor className="h-3 w-3 text-emerald-600" />
+                      <div className="font-bold text-foreground flex items-center gap-1">
+                        <FaUserDoctor className="h-3 w-3 text-success" />
                         <span>{log.doctorName}</span>
                       </div>
-                      <div className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                      <div className="text-[10px] font-mono font-bold text-success">
                         NMC: {log.doctorNmcNumber}
                       </div>
                       {log.prescriptionNumber && (
                         <div className="text-[10px] text-muted font-mono">Rx: {log.prescriptionNumber}</div>
                       )}
                     </td>
-                    <td className="py-3 px-3.5 text-center font-black text-red-600">
+                    <td className="py-3 px-3.5 text-center font-bold text-danger tabular-nums">
                       {log.dispensedQuantity} {log.unitType}
                     </td>
-                    <td className="py-3 px-3.5 text-center font-mono font-bold text-foreground">
-                      <Badge tone={log.balanceStockUnits < 10 ? 'warning' : 'neutral'} className="font-bold">
+                    <td className="py-3 px-3.5 text-center font-mono font-bold text-foreground tabular-nums">
+                      <Badge tone={log.balanceStockUnits < 10 ? 'warning' : 'neutral'} variant="subtle">
                         {log.balanceStockUnits} {log.unitType}
                       </Badge>
                     </td>
                     <td className="py-3 px-3.5">
-                      <div className="font-bold text-foreground">{log.pharmacistName}</div>
+                      <div className="font-semibold text-foreground">{log.pharmacistName}</div>
                       {log.pharmacistNpcNumber && (
                         <div className="text-[10px] text-muted font-mono">NPC: {log.pharmacistNpcNumber}</div>
                       )}
                     </td>
                     <td className="py-3 px-3.5 text-right" data-print-hide>
                       <div className="flex items-center justify-end gap-1">
-                        {/* 1-Click Warning Thermal Sticker */}
                         <Button
                           variant="secondary"
                           size="sm"
                           onClick={() => handlePrintWarningLabel(log)}
-                          className="h-6 px-1.5 text-[10px] font-bold text-red-800 border-red-300 bg-red-50 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/50"
+                          className="h-7 px-2 text-[11px] font-semibold"
                           title={t('Print statutory red warning thermal label for bottle')}
                         >
-                          <FaTags className="mr-1 h-2.5 w-2.5 text-red-600" />
+                          <FaTags className="mr-1 h-2.5 w-2.5 text-danger" />
                           {t('Label')}
                         </Button>
 
-                        {/* Certificate View */}
                         <Button
                           variant="secondary"
                           size="sm"
-                          className="h-6 px-1.5 text-[10px] font-bold"
+                          className="h-7 px-2 text-[11px] font-semibold"
                           onClick={() => setSelectedLog(log)}
                         >
                           <FaPrint className="mr-1 h-2.5 w-2.5 text-muted" />
@@ -453,18 +407,20 @@ export function PharmacyNarcoticsPage() {
                 <tr>
                   <td colSpan={9} className="py-14 text-center">
                     <div className="mx-auto flex flex-col items-center justify-center max-w-md">
-                      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 border border-red-200 text-red-600 shadow-sm dark:bg-red-950/40 dark:border-red-900/60">
+                      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-danger/10 border border-danger/20 text-danger">
                         <FaShieldHalved className="h-7 w-7" />
                       </div>
-                      <h3 className="text-base font-extrabold text-foreground">
+                      <h3 className="text-base font-bold text-foreground">
                         {t('No Controlled Drugs Dispensed')}
                       </h3>
                       <p className="mt-1 text-xs text-muted leading-relaxed">
                         {t('All Schedule H and narcotic medications dispensed under hospital prescription will strictly record into this legal register.')}
                       </p>
                       <Button
+                        variant="danger"
+                        size="sm"
                         onClick={() => setIsModalOpen(true)}
-                        className="mt-4 h-8 rounded-xl text-xs font-bold gap-1.5 bg-red-600 hover:bg-red-700 text-white"
+                        className="mt-4 h-8 text-xs font-semibold gap-1.5"
                       >
                         <FaPlus className="h-3 w-3" />
                         {t('Record Controlled Drug Dispense')}
@@ -726,7 +682,8 @@ export function PharmacyNarcoticsPage() {
               </Button>
               <Button
                 type="submit"
-                className="h-8 text-xs font-extrabold gap-1.5 bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md hover:from-red-700 hover:to-rose-700"
+                variant="danger"
+                className="h-8 text-xs font-semibold gap-1.5"
                 disabled={isSubmitting}
               >
                 <FaCheck className="h-3 w-3" />

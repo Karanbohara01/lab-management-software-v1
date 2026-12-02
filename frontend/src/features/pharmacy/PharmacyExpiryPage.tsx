@@ -28,6 +28,7 @@ import {
   FaXmark,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import { PharmacyBatch } from './types';
 
@@ -134,18 +135,18 @@ export function PharmacyExpiryPage() {
 
       {/* Critical Expired Alert Banner */}
       {filterMode === 'EXPIRED' && batchList.length > 0 && (
-        <div className="flex items-start sm:items-center gap-3 rounded-2xl border border-red-300 bg-red-50/90 p-4 text-xs text-red-900 shadow-sm dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white shadow-xs">
+        <div className="flex items-start sm:items-center gap-3 rounded-xl border border-danger/40 border-l-4 border-l-danger bg-surface p-4 text-xs text-foreground shadow-card">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-danger text-danger-foreground">
             <FaSkullCrossbones className="h-5 w-5" />
           </div>
           <div className="flex-1">
-            <h4 className="font-extrabold text-sm text-red-900 dark:text-red-100 flex items-center gap-1.5">
+            <h4 className="font-bold text-sm text-danger flex items-center gap-2">
               <span>{t('CRITICAL COMPLIANCE ALERT: Expired Inventory Detected!')}</span>
-              <span className="rounded-full bg-red-200 px-2 py-0.5 text-[10px] font-black text-red-900 dark:bg-red-800 dark:text-red-100">
+              <Badge tone="danger" variant="subtle">
                 {batchList.length} {t('Batches')}
-              </span>
+              </Badge>
             </h4>
-            <p className="mt-0.5 text-xs text-red-800 dark:text-red-300">
+            <p className="mt-0.5 text-xs text-muted">
               {t(
                 'These batches have passed their shelf life. Under hospital pharmacy SOPs, immediately quarantine them into the expired-drugs bin to prevent accidental patient dispensing.'
               )}
@@ -154,137 +155,90 @@ export function PharmacyExpiryPage() {
         </div>
       )}
 
-      {/* Modern Flaticon KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        {/* Card 1: Batches Monitored */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Batches Monitored')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 dark:bg-indigo-950/50 dark:border-indigo-800/50 dark:text-indigo-300 shadow-2xs">
-              <FaBoxesStacked className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {stats.totalCount}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <FaHourglassHalf className="h-3 w-3 text-indigo-500" />
-            <span>
-              {filterMode === 'EXPIRED'
-                ? t('Already past expiry date')
-                : t('Expiring within {days} days', { days: filterMode })}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 2: Units at Risk */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Remaining Units at Risk')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800/50 dark:text-amber-300 shadow-2xs">
-              <FaTriangleExclamation className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            {stats.totalUnits.toLocaleString()}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-400">
-            {stats.totalUnits > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-100/70 px-1.5 py-0.5 text-[10px] dark:bg-amber-900/50">
-                <FaCircleExclamation className="h-2.5 w-2.5" /> {t('Active Quarantine Needed')}
+        <PharmacyKpiCard
+          label={t('Batches Monitored')}
+          value={stats.totalCount}
+          icon={<FaBoxesStacked className="h-4 w-4" />}
+          tone="primary"
+          subtitle={
+            <>
+              <FaHourglassHalf className="h-3 w-3 text-primary" />
+              <span>
+                {filterMode === 'EXPIRED'
+                  ? t('Already past expiry date')
+                  : t('Expiring within {days} days', { days: filterMode })}
+              </span>
+            </>
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Remaining Units at Risk')}
+          value={stats.totalUnits.toLocaleString()}
+          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          tone={stats.totalUnits > 0 ? 'warning' : 'success'}
+          highlight={stats.totalUnits > 0}
+          subtitle={
+            stats.totalUnits > 0 ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-warning text-[11px]">
+                <FaCircleExclamation className="h-3 w-3" /> {t('Active Quarantine Needed')}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1 font-semibold text-success text-[11px]">
                 <FaCircleCheck className="h-3 w-3" /> {t('No units at risk')}
               </span>
-            )}
-          </div>
-        </div>
-
-        {/* Card 3: Estimated Valuation */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-surface p-4 shadow-2xs hover:shadow-xs transition">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted uppercase tracking-wider">
-              {t('Estimated Inventory Value')}
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 dark:bg-emerald-950/50 dark:border-emerald-800/50 dark:text-emerald-300 shadow-2xs">
-              <FaFileInvoiceDollar className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-2 text-2xl font-black tracking-tight text-foreground">
-            Rs. {stats.estimatedValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-            <span>{t('At effective purchase acquisition cost')}</span>
-          </div>
-        </div>
+            )
+          }
+        />
+        <PharmacyKpiCard
+          label={t('Estimated Inventory Value')}
+          value={`Rs. ${stats.estimatedValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          tone="success"
+          subtitle={t('At effective purchase acquisition cost')}
+        />
       </div>
 
-      {/* Modern Filter Tabs & Live Search Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-border/80 bg-surface p-3 shadow-xs">
+      {/* Filter Tabs & Live Search Bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Already Expired */}
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={filterMode === 'EXPIRED'}
             onClick={() => setFilterMode('EXPIRED')}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition shadow-2xs cursor-pointer active:scale-95 ${
-              filterMode === 'EXPIRED'
-                ? 'bg-red-600 text-white shadow-xs ring-2 ring-red-400/40'
-                : 'border border-red-200 bg-red-50/80 text-red-700 hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-300'
-            }`}
+            tone="danger"
           >
-            <FaSkullCrossbones className="h-3.5 w-3.5" />
+            <FaSkullCrossbones className="h-3 w-3" />
             <span>{t('Already Expired')}</span>
-          </button>
+          </PharmacyFilterPill>
 
-          {/* Within 30 Days */}
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={filterMode === '30'}
             onClick={() => setFilterMode('30')}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition shadow-2xs cursor-pointer active:scale-95 ${
-              filterMode === '30'
-                ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-400/40'
-                : 'border border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-100 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-300'
-            }`}
+            tone="warning"
           >
-            <FaTriangleExclamation className="h-3.5 w-3.5" />
+            <FaTriangleExclamation className="h-3 w-3" />
             <span>{t('Within 30 Days')}</span>
-          </button>
+          </PharmacyFilterPill>
 
-          {/* Within 60 Days */}
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={filterMode === '60'}
             onClick={() => setFilterMode('60')}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition shadow-2xs cursor-pointer active:scale-95 ${
-              filterMode === '60'
-                ? 'bg-primary text-primary-foreground shadow-xs ring-2 ring-primary/40'
-                : 'border border-border bg-surface-muted/60 text-muted hover:bg-surface-muted hover:text-foreground'
-            }`}
           >
-            <FaHourglassHalf className="h-3.5 w-3.5" />
+            <FaHourglassHalf className="h-3 w-3" />
             <span>{t('Within 60 Days')}</span>
-          </button>
+          </PharmacyFilterPill>
 
-          {/* Within 90 Days */}
-          <button
-            type="button"
+          <PharmacyFilterPill
+            active={filterMode === '90'}
             onClick={() => setFilterMode('90')}
-            className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition shadow-2xs cursor-pointer active:scale-95 ${
-              filterMode === '90'
-                ? 'bg-indigo-600 text-white shadow-xs ring-2 ring-indigo-400/40'
-                : 'border border-border bg-surface-muted/60 text-muted hover:bg-surface-muted hover:text-foreground'
-            }`}
           >
-            <FaCalendarDays className="h-3.5 w-3.5" />
+            <FaCalendarDays className="h-3 w-3" />
             <span>{t('Within 90 Days')}</span>
-          </button>
+          </PharmacyFilterPill>
         </div>
 
-        {/* Search Bar with Flaticon & Quick Clear */}
+        {/* Search Bar & Quick Sync */}
         <div className="flex items-center gap-2">
           <div className="relative sm:w-72">
             <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
@@ -292,13 +246,13 @@ export function PharmacyExpiryPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Search batch, drug, rack...')}
-              className="pl-9 pr-7 text-xs h-8 rounded-xl font-medium"
+              className="pl-9 pr-7 text-xs h-8 font-medium"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground"
+                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground cursor-pointer"
               >
                 <FaXmark className="h-3 w-3" />
               </button>
@@ -309,7 +263,7 @@ export function PharmacyExpiryPage() {
             variant="secondary"
             size="sm"
             onClick={() => refetch()}
-            className="h-8 rounded-xl gap-1.5 text-xs font-bold text-muted hover:text-foreground"
+            className="h-8 gap-1.5 text-xs font-semibold"
             title={t('Refresh inventory batches')}
           >
             <FaArrowRotateRight className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
@@ -318,55 +272,55 @@ export function PharmacyExpiryPage() {
         </div>
       </div>
 
-      {/* Batches Table with Flaticons & Direct Thermal Label Printing */}
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
+      {/* Batches Table */}
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-foreground">
-            <thead className="border-b border-border/80 bg-surface-muted/60 text-[11px] font-black uppercase tracking-wider text-muted">
+          <table className="w-full text-left text-xs text-foreground">
+            <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <FaCapsules className="h-3 w-3 text-primary" />
                     <span>{t('Medicine / Formulation')}</span>
                   </div>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <FaBarcode className="h-3 w-3 text-muted" />
                     <span>{t('Batch Number')}</span>
                   </div>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
-                    <FaHourglassHalf className="h-3 w-3 text-amber-500" />
+                    <FaHourglassHalf className="h-3 w-3 text-warning" />
                     <span>{t('Expiry Date & Window')}</span>
                   </div>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <FaBoxesStacked className="h-3 w-3 text-muted" />
                     <span>{t('Remaining Stock')}</span>
                   </div>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <FaBuilding className="h-3 w-3 text-muted" />
                     <span>{t('Supplier Wholesaler')}</span>
                   </div>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <FaLocationDot className="h-3 w-3 text-muted" />
                     <span>{t('Rack Location')}</span>
                   </div>
                 </th>
-                <th className="px-4 py-3.5">
+                <th className="px-4 py-3">
                   <div className="flex items-center gap-1.5">
                     <FaShieldHalved className="h-3 w-3 text-muted" />
                     <span>{t('FEFO Status')}</span>
                   </div>
                 </th>
-                <th className="px-4 py-3.5 text-right">{t('Actions')}</th>
+                <th className="px-4 py-3 text-right">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -374,21 +328,20 @@ export function PharmacyExpiryPage() {
                 <tr>
                   <td colSpan={8} className="py-14 text-center text-muted">
                     <div className="inline-block h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    <p className="mt-2 text-xs font-bold text-foreground">{t('Auditing formulary batches via FEFO rules...')}</p>
+                    <p className="mt-2 text-xs font-semibold text-foreground">{t('Auditing formulary batches via FEFO rules...')}</p>
                   </td>
                 </tr>
               ) : filteredBatches.length === 0 ? (
-                /* Enhanced Medical Flaticon Empty State */
                 <tr>
                   <td colSpan={8} className="py-16 text-center">
                     <div className="mx-auto flex flex-col items-center justify-center max-w-md">
-                      <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 shadow-sm dark:bg-emerald-950/40 dark:border-emerald-800/50 dark:text-emerald-300">
-                        <FaShieldHalved className="h-8 w-8" />
-                        <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow-2xs">
-                          <FaCircleCheck className="h-3.5 w-3.5" />
+                      <div className="relative mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-success/10 border border-success/25 text-success">
+                        <FaShieldHalved className="h-7 w-7" />
+                        <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-success text-success-foreground">
+                          <FaCircleCheck className="h-3 w-3" />
                         </div>
                       </div>
-                      <h3 className="text-base font-extrabold text-foreground">
+                      <h3 className="text-base font-bold text-foreground">
                         {t('Formulary is 100% FEFO Compliant')}
                       </h3>
                       <p className="mt-1 text-xs text-muted leading-relaxed">
@@ -402,9 +355,9 @@ export function PharmacyExpiryPage() {
                             variant="secondary"
                             size="sm"
                             onClick={() => setFilterMode('90')}
-                            className="h-8 rounded-xl text-xs font-bold gap-1.5"
+                            className="h-8 text-xs font-semibold gap-1.5"
                           >
-                            <FaCalendarDays className="h-3 w-3 text-indigo-500" />
+                            <FaCalendarDays className="h-3 w-3 text-primary" />
                             {t('Expand Audit to 90 Days')}
                           </Button>
                         )}
@@ -415,9 +368,9 @@ export function PharmacyExpiryPage() {
                             setSelectedBatchForLabel(null);
                             setLabelModalOpen(true);
                           }}
-                          className="h-8 rounded-xl text-xs font-bold gap-1.5"
+                          className="h-8 text-xs font-semibold gap-1.5"
                         >
-                          <FaTags className="h-3 w-3 text-amber-600" />
+                          <FaTags className="h-3 w-3 text-primary" />
                           {t('Open Thermal Label Maker')}
                         </Button>
                       </div>
@@ -428,35 +381,35 @@ export function PharmacyExpiryPage() {
                 filteredBatches.map((b) => {
                   const daysInfo = getDaysLabel(b.expiryDate);
                   return (
-                    <tr key={b.id} className="hover:bg-surface-muted/40 transition">
+                    <tr key={b.id} className="hover:bg-surface-muted/40 transition-colors">
                       {/* Medicine Name */}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 border border-blue-200/60 text-blue-600 dark:bg-blue-950/40 dark:border-blue-800/40 dark:text-blue-300">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 border border-primary/20 text-primary">
                             <FaCapsules className="h-3.5 w-3.5" />
                           </div>
                           <div>
-                            <div className="font-extrabold text-foreground text-xs leading-snug">{b.itemName}</div>
+                            <div className="font-bold text-foreground text-xs leading-snug">{b.itemName}</div>
                             <div className="text-[11px] text-muted">{b.genericName || '—'}</div>
                           </div>
                         </div>
                       </td>
 
                       {/* Batch Number */}
-                      <td className="px-4 py-3 font-mono font-bold text-xs text-foreground">
-                        <span className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 border border-border/60">
+                      <td className="px-4 py-3 font-mono font-semibold text-xs text-foreground">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 border border-border">
                           <FaBarcode className="h-2.5 w-2.5 text-muted" />
                           {b.batchNumber}
                         </span>
                       </td>
 
                       {/* Expiry Date */}
-                      <td className="px-4 py-3 text-xs">
+                      <td className="px-4 py-3 text-xs tabular-nums">
                         <div
-                          className={`font-extrabold ${
+                          className={`font-bold ${
                             daysInfo.isExpired
-                              ? 'text-red-600 dark:text-red-400'
-                              : 'text-amber-600 dark:text-amber-400'
+                              ? 'text-danger'
+                              : 'text-warning'
                           }`}
                         >
                           {b.expiryDate}
@@ -467,8 +420,8 @@ export function PharmacyExpiryPage() {
                       </td>
 
                       {/* Stock Remaining */}
-                      <td className="px-4 py-3 text-xs">
-                        <div className="font-extrabold text-foreground">
+                      <td className="px-4 py-3 text-xs tabular-nums">
+                        <div className="font-bold text-foreground">
                           {b.remainingPacks} {t('Packs')}
                         </div>
                         <div className="text-[10px] text-muted font-medium">
@@ -487,7 +440,7 @@ export function PharmacyExpiryPage() {
                       {/* Rack Location */}
                       <td className="px-4 py-3 text-xs">
                         {b.rackLocation ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 font-bold text-foreground border border-border/60">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 font-semibold text-foreground border border-border">
                             <FaLocationDot className="h-2.5 w-2.5 text-primary" />
                             {b.rackLocation}
                           </span>
@@ -499,12 +452,12 @@ export function PharmacyExpiryPage() {
                       {/* FEFO Status Badge */}
                       <td className="px-4 py-3">
                         {b.isExpired ? (
-                          <Badge tone="danger" className="font-extrabold gap-1 text-[10px]">
-                            <FaSkullCrossbones className="h-2.5 w-2.5" /> EXPIRED
+                          <Badge tone="danger" variant="subtle" icon={<FaSkullCrossbones className="h-2.5 w-2.5" />}>
+                            EXPIRED
                           </Badge>
                         ) : (
-                          <Badge tone="warning" className="font-extrabold gap-1 text-[10px]">
-                            <FaHourglassHalf className="h-2.5 w-2.5" /> EXPIRING SOON
+                          <Badge tone="warning" variant="subtle" icon={<FaHourglassHalf className="h-2.5 w-2.5" />}>
+                            EXPIRING SOON
                           </Badge>
                         )}
                       </td>
@@ -512,24 +465,22 @@ export function PharmacyExpiryPage() {
                       {/* Actions */}
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Direct Thermal Print Label Button */}
                           <Button
                             variant="secondary"
                             size="sm"
                             onClick={() => handlePrintBatchLabel(b)}
-                            className="h-7 px-2 text-xs font-bold text-amber-900 border-amber-300 bg-amber-50 hover:bg-amber-100 hover:border-amber-400 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                            className="h-7 px-2 text-xs font-semibold"
                             title={t('Print 5-rights barcode thermal label for quarantine rack or bottle')}
                           >
-                            <FaPrint className="mr-1 h-3 w-3 text-amber-600" />
+                            <FaPrint className="mr-1 h-3 w-3 text-primary" />
                             {t('Label')}
                           </Button>
 
-                          {/* Write-off / Discard Button */}
                           <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => handleDiscard(b.id)}
-                            className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 h-7 px-2 text-xs font-bold"
+                            className="text-danger hover:bg-danger/10 h-7 px-2 text-xs font-semibold"
                             title={t('Write off remaining stock')}
                           >
                             <FaTrashCan className="mr-1 h-3 w-3" />

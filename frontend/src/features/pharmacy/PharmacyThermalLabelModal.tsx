@@ -409,14 +409,14 @@ export function PharmacyThermalLabelModal({
     >
       <div className="flex flex-col gap-3">
         {/* Top Ribbon: Roll Stock & Code Engine */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface-muted/40 px-3 py-1.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface-muted/40 px-3 py-1.5 shadow-sm">
           {/* Label Stock Selector */}
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-muted">
               <FaPrint className="text-primary h-3 w-3" />
               {t('Label Roll')}:
             </span>
-            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-2xs">
+            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-sm">
               {THERMAL_LABEL_PRESETS.map((preset) => {
                 const isSelected = selectedSize === preset.id;
                 return (
@@ -426,7 +426,7 @@ export function PharmacyThermalLabelModal({
                     onClick={() => setSelectedSize(preset.id)}
                     className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                       isSelected
-                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        ? 'bg-primary text-primary-foreground shadow-card'
                         : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
                     }`}
                   >
@@ -444,7 +444,7 @@ export function PharmacyThermalLabelModal({
           <div className="flex items-center gap-2">
             {/* Multiple Items Navigator */}
             {items.length > 1 && (
-              <div className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2 py-0.5 shadow-2xs">
+              <div className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2 py-0.5 shadow-sm">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -470,13 +470,13 @@ export function PharmacyThermalLabelModal({
             )}
 
             {/* Code Selector */}
-            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-2xs">
+            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-sm">
               <button
                 type="button"
                 onClick={() => setSelectedCodeType('QR')}
                 className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                   selectedCodeType === 'QR'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    ? 'bg-primary text-primary-foreground shadow-card'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -488,7 +488,7 @@ export function PharmacyThermalLabelModal({
                 onClick={() => setSelectedCodeType('BARCODE')}
                 className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                   selectedCodeType === 'BARCODE'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    ? 'bg-primary text-primary-foreground shadow-card'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -502,7 +502,7 @@ export function PharmacyThermalLabelModal({
         {/* Main Workstation: 2-Column Split */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
           {/* Left Column: Clean Medical Thermal Sticker Canvas */}
-          <div className="flex flex-col rounded-xl border border-border/80 bg-surface-muted/30 p-3 shadow-2xs lg:col-span-5">
+          <div className="flex flex-col rounded-xl border border-border/80 bg-surface-muted/30 p-3 shadow-sm lg:col-span-5">
             {/* Canvas Header & Zoom Controls */}
             <div className="flex items-center justify-between border-b border-border/70 pb-2 text-xs">
               <div className="flex items-center gap-1.5 font-bold tracking-tight text-foreground">
@@ -514,7 +514,7 @@ export function PharmacyThermalLabelModal({
               </div>
 
               {/* Interactive Zoom Bar */}
-              <div className="flex items-center gap-1 bg-surface border border-border/80 rounded-md p-0.5 shadow-2xs">
+              <div className="flex items-center gap-1 bg-surface border border-border/80 rounded-md p-0.5 shadow-sm">
                 <button
                   type="button"
                   onClick={() => setZoomLevel((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))}
@@ -545,7 +545,7 @@ export function PharmacyThermalLabelModal({
                   height: `${heightMm * zoomLevel}mm`,
                   maxWidth: '100%',
                 }}
-                className="relative shrink-0 rounded-xs bg-white text-black shadow-md border border-gray-300 transition-all duration-150"
+                className="relative shrink-0 rounded-sm bg-white text-black shadow-md border border-gray-300 transition-all duration-150"
               >
                 <div
                   style={{
@@ -569,12 +569,12 @@ export function PharmacyThermalLabelModal({
             </div>
 
             {/* 5-Rights Bedside Verification Strip */}
-            <div className="mt-2.5 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/90 dark:border-emerald-800/40 dark:bg-emerald-950/30 px-3 py-1.5 text-xs text-emerald-900 dark:text-emerald-200 shadow-2xs">
-              <div className="flex items-center gap-1.5 font-bold text-[11px] text-emerald-800 dark:text-emerald-300">
-                <FaShieldHalved className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <div className="mt-2.5 flex items-center justify-between rounded-lg border border-success/25 bg-success/10 px-3 py-1.5 text-xs text-success">
+              <div className="flex items-center gap-1.5 font-bold text-[11px]">
+                <FaShieldHalved className="h-3.5 w-3.5" />
                 <span>{t('Clinical 5-Rights Ready')}</span>
               </div>
-              <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold">
+              <span className="text-[10px] font-semibold">
                 Patient · Drug · Dose · Route · Time
               </span>
             </div>
@@ -583,7 +583,7 @@ export function PharmacyThermalLabelModal({
           {/* Right Column: Clean Structured Form with Flaticons */}
           <div className="flex flex-col gap-2.5 lg:col-span-7">
             {/* Group 1: Bilingual Quick Dosage Presets with Flat Medical Icons */}
-            <div className="rounded-xl border border-border/80 bg-surface p-2.5 shadow-2xs">
+            <div className="rounded-xl border border-border/80 bg-surface p-2.5 shadow-sm">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <FaPrescription className="h-3.5 w-3.5 text-primary" />
@@ -610,10 +610,10 @@ export function PharmacyThermalLabelModal({
                       type="button"
                       onClick={() => handleApplyPreset(preset)}
                       className={`flex items-center gap-2 rounded-lg border p-1.5 text-left transition active:scale-98 ${conf.border} ${conf.badge} ${
-                        isMatching ? 'ring-2 ring-primary shadow-xs font-bold' : ''
+                        isMatching ? 'ring-2 ring-primary shadow-card font-bold' : ''
                       }`}
                     >
-                      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white shadow-2xs dark:bg-black/30">
+                      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white shadow-sm dark:bg-black/30">
                         <Icon className={`h-3.5 w-3.5 ${conf.color}`} />
                       </div>
                       <div className="min-w-0 flex-1 leading-tight">
@@ -631,7 +631,7 @@ export function PharmacyThermalLabelModal({
             </div>
 
             {/* Group 2: Patient & Medication Input 3-Column Grid with Flaticons */}
-            <div className="rounded-xl border border-border/80 bg-surface p-2.5 shadow-2xs space-y-2">
+            <div className="rounded-xl border border-border/80 bg-surface p-2.5 shadow-sm space-y-2">
               <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 <FaPills className="h-3.5 w-3.5 text-primary" />
                 {t('Medicine & Patient Identifiers')}
@@ -715,7 +715,7 @@ export function PharmacyThermalLabelModal({
             </div>
 
             {/* Group 3: Direction Fields & Advisory */}
-            <div className="rounded-xl border border-border/80 bg-surface p-2.5 shadow-2xs space-y-1.5">
+            <div className="rounded-xl border border-border/80 bg-surface p-2.5 shadow-sm space-y-1.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div>
                   <label className="text-[10px] font-semibold text-muted flex items-center gap-1 mb-0.5">
@@ -836,8 +836,9 @@ export function PharmacyThermalLabelModal({
             )}
 
             <Button
+              size="sm"
               onClick={() => handlePrint(false)}
-              className="gap-2 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white font-black shadow-md text-xs h-8 px-4"
+              className="gap-2 font-semibold text-xs h-8 px-4"
             >
               <FaPrint className="h-3.5 w-3.5" />
               {t('Print Sticker (Thermal Roll)')}
