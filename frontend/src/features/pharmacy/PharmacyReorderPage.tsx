@@ -4,9 +4,7 @@ import {
   FaBoxesPacking,
   FaTriangleExclamation,
   FaHourglassHalf,
-  FaArrowTrendDown,
   FaCircleCheck,
-  FaFileInvoiceDollar,
   FaPlus,
   FaMagnifyingGlass,
   FaRotate,
@@ -20,8 +18,23 @@ import {
   FaWhatsapp,
   FaTruckRampBox,
 } from 'react-icons/fa6';
+import { FcStatistics } from 'react-icons/fc';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatAlertWarningIcon,
+  FlatCashMoneyIcon,
+  FlatCheckShieldIcon,
+  FlatExpiryHourglassIcon,
+  FlatReorderBoxIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyPoPrintSheet } from './PharmacyPoPrintSheet';
 import { pharmacyApi } from './api';
 import type {
@@ -239,23 +252,27 @@ export function PharmacyReorderPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* KPI Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-print-hide>
+      <PharmacyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <PharmacyKpiCard
           label={t('Monitored')}
           value={summary.totalMonitoredItems}
-          icon={<FaBoxesPacking className="h-4 w-4" />}
+          numericValue={summary.totalMonitoredItems}
+          loading={isLoading}
+          icon={<FlatReorderBoxIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={t('Active drug catalogue')}
         />
         <PharmacyKpiCard
           label={t('Out of Stock')}
           value={summary.outOfStockCount}
-          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          numericValue={summary.outOfStockCount}
+          loading={isLoading}
+          icon={<FlatAlertWarningIcon className="h-5 w-5" />}
           tone="danger"
           highlight={summary.outOfStockCount > 0}
           subtitle={t('Zero units in inventory')}
@@ -263,7 +280,9 @@ export function PharmacyReorderPage() {
         <PharmacyKpiCard
           label={t('Critical (≤3d)')}
           value={summary.criticalUrgentCount}
-          icon={<FaHourglassHalf className="h-4 w-4" />}
+          numericValue={summary.criticalUrgentCount}
+          loading={isLoading}
+          icon={<FlatExpiryHourglassIcon className="h-5 w-5" />}
           tone="warning"
           highlight={summary.criticalUrgentCount > 0}
           subtitle={t('Imminent stockout risk')}
@@ -271,14 +290,18 @@ export function PharmacyReorderPage() {
         <PharmacyKpiCard
           label={t('Below ROP')}
           value={summary.reorderRecommendedCount}
-          icon={<FaArrowTrendDown className="h-4 w-4" />}
+          numericValue={summary.reorderRecommendedCount}
+          loading={isLoading}
+          icon={<FcStatistics className="h-5 w-5" />}
           tone="warning"
           subtitle={t('Reorder point reached')}
         />
         <PharmacyKpiCard
           label={t('Optimal Stock')}
           value={summary.optimalCount}
-          icon={<FaCircleCheck className="h-4 w-4" />}
+          numericValue={summary.optimalCount}
+          loading={isLoading}
+          icon={<FlatCheckShieldIcon className="h-5 w-5" />}
           tone="success"
           highlight
           subtitle={t('Healthy inventory buffer')}
@@ -286,11 +309,14 @@ export function PharmacyReorderPage() {
         <PharmacyKpiCard
           label={t('Est. PO Budget')}
           value={`Rs. ${summary.estimatedTotalProcurementCost.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          numericValue={summary.estimatedTotalProcurementCost}
+          formatValue={(n) => `Rs. ${Math.round(n).toLocaleString('en-IN')}`}
+          loading={isLoading}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={t('To restore 30-day buffer')}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Main Tab Controller & Toolbar */}
       <div
@@ -457,24 +483,15 @@ export function PharmacyReorderPage() {
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {isLoading ? (
-                    <tr>
-                      <td colSpan={9} className="py-12 text-center text-muted">
-                        <FaRotate className="mx-auto h-5 w-5 animate-spin text-primary mb-2" />
-                        {t('Analyzing consumption rates and stock levels...')}
-                      </td>
-                    </tr>
+                    <PharmacyTableSkeleton columns={9} rows={6} />
                   ) : recommendations.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-muted">
-                        <div className="mx-auto flex flex-col items-center justify-center max-w-sm">
-                          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40">
-                            <FaCircleCheck className="h-6 w-6" />
-                          </div>
-                          <p className="font-extrabold text-foreground text-sm">{t('All stock levels are optimal!')}</p>
-                          <p className="text-xs text-muted max-w-sm mx-auto mt-0.5">
-                            {t('No drugs currently breach their Re-Order Point. Inventory velocity is balanced.')}
-                          </p>
-                        </div>
+                      <td colSpan={9}>
+                        <PharmacyEmptyState
+                          icon={<FlatCheckShieldIcon className="h-8 w-8" />}
+                          title={t('All stock levels are optimal!')}
+                          subtitle={t('No drugs currently breach their Re-Order Point. Inventory velocity is balanced.')}
+                        />
                       </td>
                     </tr>
                   ) : (
@@ -630,18 +647,16 @@ export function PharmacyReorderPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {purchaseOrders.length === 0 ? (
+                {isLoading ? (
+                  <PharmacyTableSkeleton columns={7} rows={5} />
+                ) : purchaseOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-muted">
-                      <div className="mx-auto flex flex-col items-center justify-center max-w-sm">
-                        <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-muted text-muted">
-                          <FaFileLines className="h-6 w-6 opacity-60" />
-                        </div>
-                        <p className="font-extrabold text-foreground text-sm">{t('No purchase orders yet')}</p>
-                        <p className="text-xs text-muted max-w-sm mx-auto mt-0.5">
-                          {t('Switch to Reorder Intelligence tab and click "Generate PO" to create distributor purchase orders.')}
-                        </p>
-                      </div>
+                    <td colSpan={7}>
+                      <PharmacyEmptyState
+                        icon={<FlatReorderBoxIcon className="h-8 w-8" />}
+                        title={t('No purchase orders yet')}
+                        subtitle={t('Switch to Reorder Intelligence tab and click "Generate PO" to create distributor purchase orders.')}
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -934,7 +949,7 @@ export function PharmacyReorderPage() {
           <PharmacyPoPrintSheet po={viewPo} isPrintDocument={true} />
         </div>
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

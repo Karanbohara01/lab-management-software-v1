@@ -10,8 +10,6 @@ import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import {
   FaCapsules,
-  FaBoxesStacked,
-  FaTriangleExclamation,
   FaBarcode,
   FaTags,
   FaPlus,
@@ -21,15 +19,28 @@ import {
   FaLocationDot,
   FaXmark,
   FaCheck,
-  FaPercent,
   FaLayerGroup,
   FaTableList,
   FaTableCellsLarge,
-  FaShieldHalved,
   FaSuitcaseMedical,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard, PharmacySectionBar } from './PharmacyUi';
+import {
+  PharmacyCardGridSkeleton,
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacySectionBar,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatAlertWarningIcon,
+  FlatCapsuleIcon,
+  FlatCashMoneyIcon,
+  FlatCheckShieldIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 
@@ -219,7 +230,7 @@ export function PharmacyMedicinesPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
@@ -227,7 +238,7 @@ export function PharmacyMedicinesPage() {
       <PharmacySectionBar
         title={t('Medicines & Formulary Catalog (औषधि सूची)')}
         subtitle={t('Hospital formulary of drugs, skincare, and medical supplies with HS codes, Nepal IRD VAT rates, and shelf locations.')}
-        icon={<FaCapsules className="h-5 w-5" />}
+        icon={<FlatCapsuleIcon className="h-5 w-5" />}
         actions={
           <Button
             size="sm"
@@ -241,11 +252,13 @@ export function PharmacyMedicinesPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <PharmacyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Formulary Catalog')}
           value={stats.total}
-          icon={<FaBoxesStacked className="h-4 w-4" />}
+          numericValue={stats.total}
+          loading={loading && !page}
+          icon={<FlatCapsuleIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={
             <>
@@ -257,26 +270,32 @@ export function PharmacyMedicinesPage() {
         <PharmacyKpiCard
           label={t('Allopathic / Rx')}
           value={stats.allopathic}
-          icon={<FaShieldHalved className="h-4 w-4" />}
+          numericValue={stats.allopathic}
+          loading={loading && !page}
+          icon={<FlatCheckShieldIcon className="h-5 w-5" />}
           tone="success"
           subtitle={<span className="font-semibold text-success">{t('0% Tax Exempt (Life-saving)')}</span>}
         />
         <PharmacyKpiCard
           label={t('Skincare & Derm')}
           value={stats.skincare}
-          icon={<FaPercent className="h-4 w-4" />}
+          numericValue={stats.skincare}
+          loading={loading && !page}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="warning"
           subtitle={<span className="font-semibold text-warning">{t('13% Taxable VAT Items')}</span>}
         />
         <PharmacyKpiCard
           label={t('Low Stock Alert')}
           value={stats.lowStock}
-          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          numericValue={stats.lowStock}
+          loading={loading && !page}
+          icon={<FlatAlertWarningIcon className="h-5 w-5" />}
           tone="danger"
           highlight={stats.lowStock > 0}
           subtitle={<span>{t('Below minimum reorder level')}</span>}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Search and Category Filter Tabs */}
       <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-3">
@@ -365,26 +384,21 @@ export function PharmacyMedicinesPage() {
               </thead>
               <tbody className="divide-y divide-border/60">
                 {loading && !page ? (
-                  <tr>
-                    <td colSpan={8} className="py-16 text-center text-muted">
-                      <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                      <p className="mt-2 text-xs font-semibold">{t('Loading medicine catalog...')}</p>
-                    </td>
-                  </tr>
+                  <PharmacyTableSkeleton columns={8} rows={6} />
                 ) : filteredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-16 text-center text-muted">
-                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary mb-2">
-                        <FaCapsules className="h-6 w-6" />
-                      </div>
-                      <p className="font-bold text-sm text-foreground">{t('No medicines found.')}</p>
-                      <p className="text-xs text-muted max-w-sm mx-auto">
-                        {t('Add a new medicine or change your search/filter criteria.')}
-                      </p>
-                      <Button onClick={openCreateModal} size="sm" className="mt-3 h-8 text-xs font-semibold gap-1.5">
-                        <FaPlus className="h-3 w-3" />
-                        {t('Add Medicine')}
-                      </Button>
+                    <td colSpan={8}>
+                      <PharmacyEmptyState
+                        icon={<FlatCapsuleIcon className="h-8 w-8" />}
+                        title={t('No medicines found.')}
+                        subtitle={t('Add a new medicine or change your search/filter criteria.')}
+                        action={
+                          <Button onClick={openCreateModal} size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                            <FaPlus className="h-3 w-3" />
+                            {t('Add Medicine')}
+                          </Button>
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
@@ -514,6 +528,25 @@ export function PharmacyMedicinesPage() {
               </tbody>
             </table>
           </div>
+        </div>
+      ) : loading && !page ? (
+        <PharmacyCardGridSkeleton
+          count={6}
+          columnsClass="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        />
+      ) : filteredItems.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-surface">
+          <PharmacyEmptyState
+            icon={<FlatCapsuleIcon className="h-8 w-8" />}
+            title={t('No medicines found.')}
+            subtitle={t('Add a new medicine or change your search/filter criteria.')}
+            action={
+              <Button onClick={openCreateModal} size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                <FaPlus className="h-3 w-3" />
+                {t('Add Medicine')}
+              </Button>
+            }
+          />
         </div>
       ) : (
         /* Card Grid View */
@@ -919,7 +952,7 @@ export function PharmacyMedicinesPage() {
           initialItems={thermalItems}
         />
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

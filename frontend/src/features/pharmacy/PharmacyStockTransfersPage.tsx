@@ -28,8 +28,21 @@ import {
   FaArrowRight,
   FaBoxOpen,
 } from 'react-icons/fa6';
+import { FcClock } from 'react-icons/fc';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatCheckShieldIcon,
+  FlatTransferTruckIcon,
+  FlatWholesalerBuildingIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import {
   StockTransfer,
@@ -227,16 +240,18 @@ export function PharmacyStockTransfersPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* KPI Cards for Satellite & Inter-Store Transfers */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Pending Dispatch')}
           value={summary?.requestedCount ?? 0}
-          icon={<FaClock className="h-4 w-4" />}
+          numericValue={summary?.requestedCount ?? 0}
+          loading={loading && !transfersPage}
+          icon={<FcClock className="h-5 w-5" />}
           tone="warning"
           highlight={(summary?.requestedCount ?? 0) > 0}
           subtitle={
@@ -249,7 +264,9 @@ export function PharmacyStockTransfersPage() {
         <PharmacyKpiCard
           label={t('In-Transit (Gate Pass)')}
           value={summary?.inTransitCount ?? 0}
-          icon={<FaTruckFast className="h-4 w-4" />}
+          numericValue={summary?.inTransitCount ?? 0}
+          loading={loading && !transfersPage}
+          icon={<FlatTransferTruckIcon className="h-5 w-5" />}
           tone="primary"
           highlight={(summary?.inTransitCount ?? 0) > 0}
           subtitle={
@@ -263,7 +280,9 @@ export function PharmacyStockTransfersPage() {
         <PharmacyKpiCard
           label={t('Transfers Completed')}
           value={summary?.receivedCount ?? 0}
-          icon={<FaCircleCheck className="h-4 w-4" />}
+          numericValue={summary?.receivedCount ?? 0}
+          loading={loading && !transfersPage}
+          icon={<FlatCheckShieldIcon className="h-5 w-5" />}
           tone="success"
           subtitle={
             <>
@@ -275,7 +294,8 @@ export function PharmacyStockTransfersPage() {
         <PharmacyKpiCard
           label={t('Hospital Stores & Depots')}
           value={stores.length}
-          icon={<FaBuildingColumns className="h-4 w-4" />}
+          numericValue={stores.length}
+          icon={<FlatWholesalerBuildingIcon className="h-5 w-5" />}
           tone="neutral"
           subtitle={
             stores.length === 0
@@ -283,7 +303,7 @@ export function PharmacyStockTransfersPage() {
               : t('Main Warehouse + Satellite Dispensaries')
           }
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Filter Toolbar & Actions */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
@@ -441,33 +461,25 @@ export function PharmacyStockTransfersPage() {
             </thead>
             <tbody className="divide-y divide-border/60">
               {loading && !transfersPage ? (
-                <tr>
-                  <td colSpan={7} className="py-14 text-center text-muted">
-                    <div className="inline-block h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    <p className="mt-2 text-xs font-bold text-foreground">{t('Loading stock transfer orders...')}</p>
-                  </td>
-                </tr>
+                <PharmacyTableSkeleton columns={7} rows={6} />
               ) : transfers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 text-center">
-                    <div className="mx-auto flex flex-col items-center justify-center max-w-md">
-                      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-sm">
-                        <FaRightLeft className="h-7 w-7" />
-                      </div>
-                      <h3 className="text-base font-extrabold text-foreground">
-                        {t('No Stock Transfer Orders')}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted leading-relaxed">
-                        {t('No inter-store replenishment orders match your current filters. Create a new STO to transfer stock between satellite dispensaries.')}
-                      </p>
-                      <Button
-                        onClick={() => setNewTransferModalOpen(true)}
-                        className="mt-4 h-8 rounded-xl text-xs font-bold gap-1.5"
-                      >
-                        <FaPlus className="h-3 w-3" />
-                        {t('Create Stock Transfer Order')}
-                      </Button>
-                    </div>
+                  <td colSpan={7}>
+                    <PharmacyEmptyState
+                      icon={<FlatTransferTruckIcon className="h-8 w-8" />}
+                      title={t('No Stock Transfer Orders')}
+                      subtitle={t('No inter-store replenishment orders match your current filters. Create a new STO to transfer stock between satellite dispensaries.')}
+                      action={
+                        <Button
+                          onClick={() => setNewTransferModalOpen(true)}
+                          size="sm"
+                          className="h-8 text-xs font-semibold gap-1.5"
+                        >
+                          <FaPlus className="h-3 w-3" />
+                          {t('Create Stock Transfer Order')}
+                        </Button>
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -1051,7 +1063,7 @@ export function PharmacyStockTransfersPage() {
           initialItems={labelItems}
         />
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

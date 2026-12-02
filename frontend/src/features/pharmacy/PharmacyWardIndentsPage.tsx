@@ -18,7 +18,6 @@ import {
   FaMagnifyingGlass,
   FaXmark,
   FaTags,
-  FaFileInvoiceDollar,
   FaTrashCan,
   FaArrowRotateRight,
   FaBoxesStacked,
@@ -32,7 +31,20 @@ import {
   FaSuitcaseMedical,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatAlertWarningIcon,
+  FlatCashMoneyIcon,
+  FlatCheckShieldIcon,
+  FlatWardBedIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import {
   WardIndent,
@@ -261,16 +273,18 @@ export function PharmacyWardIndentsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* KPI Cards for Inpatient Requisitions */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Pending Dispense')}
           value={summary?.pendingCount ?? 0}
-          icon={<FaClock className="h-4 w-4" />}
+          numericValue={summary?.pendingCount ?? 0}
+          loading={loading && !indentsPage}
+          icon={<FlatWardBedIcon className="h-5 w-5" />}
           tone="warning"
           highlight={(summary?.pendingCount ?? 0) > 0}
           subtitle={
@@ -283,7 +297,9 @@ export function PharmacyWardIndentsPage() {
         <PharmacyKpiCard
           label={t('STAT Emergency')}
           value={summary?.statUrgentCount ?? 0}
-          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          numericValue={summary?.statUrgentCount ?? 0}
+          loading={loading && !indentsPage}
+          icon={<FlatAlertWarningIcon className="h-5 w-5" />}
           tone="danger"
           highlight={(summary?.statUrgentCount ?? 0) > 0}
           subtitle={
@@ -297,7 +313,9 @@ export function PharmacyWardIndentsPage() {
         <PharmacyKpiCard
           label={t('Dispensed Today')}
           value={summary?.dispensedTodayCount ?? 0}
-          icon={<FaCircleCheck className="h-4 w-4" />}
+          numericValue={summary?.dispensedTodayCount ?? 0}
+          loading={loading && !indentsPage}
+          icon={<FlatCheckShieldIcon className="h-5 w-5" />}
           tone="success"
           subtitle={
             <>
@@ -309,11 +327,14 @@ export function PharmacyWardIndentsPage() {
         <PharmacyKpiCard
           label={t('IPD Drug Charges Posted')}
           value={`Rs. ${(summary?.totalWardBillingToday ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          numericValue={summary?.totalWardBillingToday ?? 0}
+          formatValue={(n) => `Rs. ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          loading={loading && !indentsPage}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={t('Automatically posted to patient bed bills')}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Filter Toolbar & Actions */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
@@ -456,33 +477,25 @@ export function PharmacyWardIndentsPage() {
             </thead>
             <tbody className="divide-y divide-border/60">
               {loading && !indentsPage ? (
-                <tr>
-                  <td colSpan={7} className="py-14 text-center text-muted">
-                    <div className="inline-block h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    <p className="mt-2 text-xs font-bold text-foreground">{t('Scanning inpatient ward indents...')}</p>
-                  </td>
-                </tr>
+                <PharmacyTableSkeleton columns={7} rows={6} />
               ) : indents.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 text-center">
-                    <div className="mx-auto flex flex-col items-center justify-center max-w-md">
-                      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-sm">
-                        <FaBedPulse className="h-7 w-7" />
-                      </div>
-                      <h3 className="text-base font-extrabold text-foreground">
-                        {t('No Ward Indents Found')}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted leading-relaxed">
-                        {t('All inpatient ward drug requisitions have been processed, or no indents match your search filters.')}
-                      </p>
-                      <Button
-                        onClick={() => setNewIndentModalOpen(true)}
-                        className="mt-4 h-8 rounded-xl text-xs font-bold gap-1.5"
-                      >
-                        <FaPlus className="h-3 w-3" />
-                        {t('Create Inpatient Indent Requisition')}
-                      </Button>
-                    </div>
+                  <td colSpan={7}>
+                    <PharmacyEmptyState
+                      icon={<FlatWardBedIcon className="h-8 w-8" />}
+                      title={t('No Ward Indents Found')}
+                      subtitle={t('All inpatient ward drug requisitions have been processed, or no indents match your search filters.')}
+                      action={
+                        <Button
+                          onClick={() => setNewIndentModalOpen(true)}
+                          size="sm"
+                          className="h-8 text-xs font-semibold gap-1.5"
+                        >
+                          <FaPlus className="h-3 w-3" />
+                          {t('Create Inpatient Indent Requisition')}
+                        </Button>
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -989,7 +1002,7 @@ export function PharmacyWardIndentsPage() {
           initialItems={labelItems}
         />
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

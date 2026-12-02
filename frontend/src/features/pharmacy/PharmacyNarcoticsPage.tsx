@@ -3,8 +3,21 @@ import { flushSync } from 'react-dom';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { NarcoticLog, PharmacyItem, PharmacyBatch } from './types';
+import { FcLock } from 'react-icons/fc';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyKpiCard, PharmacySectionBar } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacySectionBar,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatCapsuleIcon,
+  FlatCheckShieldIcon,
+  FlatNarcoticsShieldIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import { PharmacyDdaRegisterPrint } from './PharmacyDdaRegisterPrint';
 import { PharmacyDdaSlipPrint } from './PharmacyDdaSlipPrint';
@@ -26,7 +39,6 @@ import {
   FaMagnifyingGlass,
   FaCircleCheck,
   FaTriangleExclamation,
-  FaPills,
   FaBarcode,
   FaCheck,
   FaClock,
@@ -67,7 +79,7 @@ export function PharmacyNarcoticsPage() {
   const [activePrintDocument, setActivePrintDocument] = useState<'REGISTER' | 'SLIP'>('REGISTER');
 
   // Queries
-  const { data: logsPage, refetch } = useQuery(
+  const { data: logsPage, loading: logsLoading, refetch } = useQuery(
     () => pharmacyApi.narcotics.list({ query: search, size: 50 }),
     [search]
   );
@@ -181,7 +193,7 @@ export function PharmacyNarcoticsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Interactive Screen UI (Hidden during window.print()) */}
       <div data-print-hide className="space-y-4">
         {/* Shared Pharmacy Sub-Navigation */}
@@ -192,7 +204,7 @@ export function PharmacyNarcoticsPage() {
         tone="danger"
         title={t('Narcotics & Schedule H Drug Register (लागु तथा मनोद्विपक औषधि अभिलेख)')}
         subtitle={t('Department of Drug Administration (DDA Nepal) statutory compliance under Drug Act 2035. Mandatory logging of Patient KYC, Doctor NMC No., and batch balance tracking.')}
-        icon={<FaBiohazard className="h-5 w-5" />}
+        icon={<FlatNarcoticsShieldIcon className="h-5 w-5" />}
         actions={
           <>
             <Button
@@ -218,11 +230,13 @@ export function PharmacyNarcoticsPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-4" data-print-hide>
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Controlled Dispenses')}
           value={logsPage?.totalElements || 0}
-          icon={<FaBiohazard className="h-4 w-4" />}
+          numericValue={logsPage?.totalElements || 0}
+          loading={logsLoading && !logsPage}
+          icon={<FlatNarcoticsShieldIcon className="h-5 w-5" />}
           tone="danger"
           highlight={(logsPage?.totalElements || 0) > 0}
           subtitle={
@@ -235,14 +249,16 @@ export function PharmacyNarcoticsPage() {
         <PharmacyKpiCard
           label={t('Schedule H / Narcotics')}
           value={controlledItemsCount || 0}
-          icon={<FaPills className="h-4 w-4" />}
+          numericValue={controlledItemsCount || 0}
+          loading={!itemsPage}
+          icon={<FlatCapsuleIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={t('Active formulary controlled drugs')}
         />
         <PharmacyKpiCard
           label={t('NMC Doctor Regs')}
           value="100%"
-          icon={<FaUserDoctor className="h-4 w-4" />}
+          icon={<FlatCheckShieldIcon className="h-5 w-5" />}
           tone="success"
           subtitle={
             <span className="inline-flex items-center gap-1 font-semibold text-success">
@@ -254,11 +270,11 @@ export function PharmacyNarcoticsPage() {
         <PharmacyKpiCard
           label={t('DDA Retention Standard')}
           value={`3 ${t('Years')}`}
-          icon={<FaShieldHalved className="h-4 w-4" />}
+          icon={<FcLock className="h-5 w-5" />}
           tone="neutral"
           subtitle={t('Permanent government audit log')}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Search and Audit Bar */}
       <div
@@ -322,7 +338,9 @@ export function PharmacyNarcoticsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {logsPage?.content && logsPage.content.length > 0 ? (
+              {logsLoading && !logsPage ? (
+                <PharmacyTableSkeleton columns={9} rows={6} />
+              ) : logsPage?.content && logsPage.content.length > 0 ? (
                 logsPage.content.map((log) => (
                   <tr key={log.id} className="hover:bg-surface-muted/40 transition-colors">
                     <td className="py-3 px-3.5 whitespace-nowrap text-muted tabular-nums">
@@ -405,27 +423,23 @@ export function PharmacyNarcoticsPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={9} className="py-14 text-center">
-                    <div className="mx-auto flex flex-col items-center justify-center max-w-md">
-                      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-danger/10 border border-danger/20 text-danger">
-                        <FaShieldHalved className="h-7 w-7" />
-                      </div>
-                      <h3 className="text-base font-bold text-foreground">
-                        {t('No Controlled Drugs Dispensed')}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted leading-relaxed">
-                        {t('All Schedule H and narcotic medications dispensed under hospital prescription will strictly record into this legal register.')}
-                      </p>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        onClick={() => setIsModalOpen(true)}
-                        className="mt-4 h-8 text-xs font-semibold gap-1.5"
-                      >
-                        <FaPlus className="h-3 w-3" />
-                        {t('Record Controlled Drug Dispense')}
-                      </Button>
-                    </div>
+                  <td colSpan={9}>
+                    <PharmacyEmptyState
+                      icon={<FlatNarcoticsShieldIcon className="h-8 w-8" />}
+                      title={t('No Controlled Drugs Dispensed')}
+                      subtitle={t('All Schedule H and narcotic medications dispensed under hospital prescription will strictly record into this legal register.')}
+                      action={
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          onClick={() => setIsModalOpen(true)}
+                          className="h-8 text-xs font-semibold gap-1.5"
+                        >
+                          <FaPlus className="h-3 w-3" />
+                          {t('Record Controlled Drug Dispense')}
+                        </Button>
+                      }
+                    />
                   </td>
                 </tr>
               )}
@@ -750,7 +764,7 @@ export function PharmacyNarcoticsPage() {
           <PharmacyDdaSlipPrint log={selectedLog} isPrintDocument={false} />
         </div>
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

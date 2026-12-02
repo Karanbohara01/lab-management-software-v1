@@ -8,8 +8,6 @@ import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import {
-  FaTruckRampBox,
-  FaFileInvoiceDollar,
   FaBuilding,
   FaPlus,
   FaMagnifyingGlass,
@@ -23,7 +21,18 @@ import {
   FaShieldHalved,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatCashMoneyIcon,
+  FlatGrnInwardIcon,
+  FlatWholesalerBuildingIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyGrnPrintSheet } from './PharmacyGrnPrintSheet';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
@@ -223,16 +232,18 @@ export function PharmacyPurchasesPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* KPI Stats Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3" data-print-hide>
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <PharmacyKpiCard
           label={t('Total Inward Receipts (GRN)')}
           value={stats.totalPurchasesCount}
-          icon={<FaTruckRampBox className="h-4 w-4" />}
+          numericValue={stats.totalPurchasesCount}
+          loading={loading && !purchasesPage}
+          icon={<FlatGrnInwardIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={
             <>
@@ -244,7 +255,10 @@ export function PharmacyPurchasesPage() {
         <PharmacyKpiCard
           label={t('Total Procurement Spend')}
           value={`Rs. ${stats.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          numericValue={stats.totalAmount}
+          formatValue={(n) => `Rs. ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          loading={loading && !purchasesPage}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="success"
           highlight
           subtitle={<span className="font-semibold text-success">{t('Effective wholesale rates with bonus stock')}</span>}
@@ -252,7 +266,9 @@ export function PharmacyPurchasesPage() {
         <PharmacyKpiCard
           label={t('Active Wholesalers & Distributors')}
           value={stats.totalSuppliers}
-          icon={<FaBuilding className="h-4 w-4" />}
+          numericValue={stats.totalSuppliers}
+          loading={loading && !purchasesPage}
+          icon={<FlatWholesalerBuildingIcon className="h-5 w-5" />}
           tone="neutral"
           subtitle={
             <>
@@ -261,7 +277,7 @@ export function PharmacyPurchasesPage() {
             </>
           }
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Action Toolbar & Search */}
       <div
@@ -308,22 +324,15 @@ export function PharmacyPurchasesPage() {
             </thead>
             <tbody className="divide-y divide-border/60">
               {loading && !purchasesPage ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted">
-                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    <p className="mt-2 text-xs">{t('Loading inward stock records...')}</p>
-                  </td>
-                </tr>
+                <PharmacyTableSkeleton columns={8} rows={6} />
               ) : filteredPurchases.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted">
-                    <div className="mx-auto flex flex-col items-center justify-center max-w-sm">
-                      <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-muted text-muted">
-                        <FaTruckRampBox className="h-6 w-6 opacity-60" />
-                      </div>
-                      <p className="font-extrabold text-foreground text-sm">{t('No purchase records found.')}</p>
-                      <p className="text-xs text-muted mt-0.5">{t('Click "New Stock Inward Entry (GRN)" to receive supplier delivery.')}</p>
-                    </div>
+                  <td colSpan={8}>
+                    <PharmacyEmptyState
+                      icon={<FlatGrnInwardIcon className="h-8 w-8" />}
+                      title={t('No purchase records found.')}
+                      subtitle={t('Click "New Stock Inward Entry (GRN)" to receive supplier delivery.')}
+                    />
                   </td>
                 </tr>
               ) : (
@@ -784,7 +793,7 @@ export function PharmacyPurchasesPage() {
           <PharmacyGrnPrintSheet purchase={selectedPurchaseForGrn} isPrintDocument={true} />
         </div>
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

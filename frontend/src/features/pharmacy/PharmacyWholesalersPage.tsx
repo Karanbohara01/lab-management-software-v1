@@ -16,9 +16,7 @@ import {
   FaLocationDot,
   FaShieldHalved,
   FaMagnifyingGlass,
-  FaCreditCard,
   FaWhatsapp,
-  FaCalendarDays,
   FaPercent,
   FaTableList,
   FaTableCellsLarge,
@@ -26,8 +24,20 @@ import {
   FaXmark,
   FaFileInvoiceDollar,
 } from 'react-icons/fa6';
+import { FcCalendar, FcOrganization } from 'react-icons/fc';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyKpiCard, PharmacySectionBar } from './PharmacyUi';
+import {
+  PharmacyCardGridSkeleton,
+  PharmacyEmptyState,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacySectionBar,
+} from './PharmacyUi';
+import {
+  FlatCashMoneyIcon,
+  FlatWholesalerBuildingIcon,
+} from './PharmacyFlatIcons';
 
 export function PharmacyWholesalersPage() {
   const t = useT();
@@ -155,7 +165,7 @@ export function PharmacyWholesalersPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
@@ -163,7 +173,7 @@ export function PharmacyWholesalersPage() {
       <PharmacySectionBar
         title={t('Wholesalers & Resellers Directory')}
         subtitle={t('Procurement drug distributors (DDA licensed suppliers & credit terms) and institutional wholesale clients (Reseller clinics).')}
-        icon={<FaBuilding className="h-5 w-5" />}
+        icon={<FlatWholesalerBuildingIcon className="h-5 w-5" />}
         actions={
           activeTab === 'WHOLESALERS' ? (
             <Button
@@ -188,11 +198,13 @@ export function PharmacyWholesalersPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <PharmacyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Wholesale Suppliers')}
           value={totalWholesalers}
-          icon={<FaTruckRampBox className="h-4 w-4" />}
+          numericValue={totalWholesalers}
+          loading={wLoading && !wholesalers}
+          icon={<FlatWholesalerBuildingIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={
             <>
@@ -208,14 +220,17 @@ export function PharmacyWholesalersPage() {
               {avgCreditDays} <span className="text-sm font-semibold text-muted">{t('Days')}</span>
             </>
           }
-          icon={<FaCalendarDays className="h-4 w-4" />}
+          loading={wLoading && !wholesalers}
+          icon={<FcCalendar className="h-5 w-5" />}
           tone="neutral"
           subtitle={t('Standard supplier repayment window')}
         />
         <PharmacyKpiCard
           label={t('Reseller Clients')}
           value={totalResellers}
-          icon={<FaBuilding className="h-4 w-4" />}
+          numericValue={totalResellers}
+          loading={rLoading && !resellers}
+          icon={<FcOrganization className="h-5 w-5" />}
           tone="primary"
           subtitle={
             <>
@@ -227,7 +242,10 @@ export function PharmacyWholesalersPage() {
         <PharmacyKpiCard
           label={t('Credit Receivables')}
           value={`Rs. ${totalReceivables.toLocaleString()}`}
-          icon={<FaCreditCard className="h-4 w-4" />}
+          numericValue={totalReceivables}
+          formatValue={(n) => `Rs. ${Math.round(n).toLocaleString()}`}
+          loading={rLoading && !resellers}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="warning"
           highlight={totalReceivables > 0}
           subtitle={
@@ -237,7 +255,7 @@ export function PharmacyWholesalersPage() {
             </>
           }
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Segmented Tab Switcher, Search Bar & Grid/Table Toggle */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
@@ -326,23 +344,23 @@ export function PharmacyWholesalersPage() {
       {activeTab === 'WHOLESALERS' && (
         <>
           {wLoading && !wholesalers ? (
-            <div className="py-16 text-center text-muted">
-              <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              <p className="mt-2 text-xs font-semibold">{t('Loading wholesalers...')}</p>
-            </div>
+            <PharmacyCardGridSkeleton
+              count={6}
+              columnsClass="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            />
           ) : filteredWholesalers.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted space-y-2 bg-surface">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/40">
-                <FaTruckRampBox className="h-6 w-6" />
-              </div>
-              <p className="font-bold text-sm text-foreground">{t('No wholesalers found')}</p>
-              <p className="text-xs text-muted max-w-sm mx-auto">
-                {t('Add your first pharmaceutical distributor to manage purchase orders, invoices, and stock receipts.')}
-              </p>
-              <Button onClick={() => setIsWModalOpen(true)} className="mt-3 h-8 text-xs font-bold gap-1.5 rounded-xl">
-                <FaPlus className="h-3 w-3" />
-                {t('Add Wholesaler')}
-              </Button>
+            <div className="rounded-xl border border-dashed border-border bg-surface">
+              <PharmacyEmptyState
+                icon={<FlatWholesalerBuildingIcon className="h-8 w-8" />}
+                title={t('No wholesalers found')}
+                subtitle={t('Add your first pharmaceutical distributor to manage purchase orders, invoices, and stock receipts.')}
+                action={
+                  <Button onClick={() => setIsWModalOpen(true)} size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                    <FaPlus className="h-3 w-3" />
+                    {t('Add Wholesaler')}
+                  </Button>
+                }
+              />
             </div>
           ) : viewMode === 'GRID' ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -530,23 +548,23 @@ export function PharmacyWholesalersPage() {
       {activeTab === 'RESELLERS' && (
         <>
           {rLoading && !resellers ? (
-            <div className="py-16 text-center text-muted">
-              <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              <p className="mt-2 text-xs font-semibold">{t('Loading resellers...')}</p>
-            </div>
+            <PharmacyCardGridSkeleton
+              count={6}
+              columnsClass="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            />
           ) : filteredResellers.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted space-y-2 bg-surface">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-50 text-purple-600 dark:bg-purple-950/40">
-                <FaBuilding className="h-6 w-6" />
-              </div>
-              <p className="font-bold text-sm text-foreground">{t('No reseller accounts found')}</p>
-              <p className="text-xs text-muted max-w-sm mx-auto">
-                {t('Add sub-clinics, external pharmacies or health posts for institutional pricing and credit terms.')}
-              </p>
-              <Button onClick={() => setIsRModalOpen(true)} className="mt-3 h-8 text-xs font-bold gap-1.5 rounded-xl">
-                <FaPlus className="h-3 w-3" />
-                {t('Add Reseller Account')}
-              </Button>
+            <div className="rounded-xl border border-dashed border-border bg-surface">
+              <PharmacyEmptyState
+                icon={<FcOrganization className="h-8 w-8" />}
+                title={t('No reseller accounts found')}
+                subtitle={t('Add sub-clinics, external pharmacies or health posts for institutional pricing and credit terms.')}
+                action={
+                  <Button onClick={() => setIsRModalOpen(true)} size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                    <FaPlus className="h-3 w-3" />
+                    {t('Add Reseller Account')}
+                  </Button>
+                }
+              />
             </div>
           ) : viewMode === 'GRID' ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -987,7 +1005,7 @@ export function PharmacyWholesalersPage() {
           </form>
         </Modal>
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

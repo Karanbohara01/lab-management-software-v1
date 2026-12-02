@@ -3,7 +3,19 @@ import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { SaleReceipt } from './types';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatCashMoneyIcon,
+  FlatInvoiceReceiptIcon,
+} from './PharmacyFlatIcons';
+import { FcStatistics } from 'react-icons/fc';
 import { PharmacyReceiptPrint } from './PharmacyReceiptPrint';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
@@ -13,7 +25,6 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useT } from '@/i18n';
 import {
-  Receipt,
   Search,
   Printer,
   Calendar,
@@ -23,8 +34,6 @@ import {
   Stethoscope,
   Filter,
   Tag,
-  Banknote,
-  Percent,
 } from 'lucide-react';
 
 export function PharmacySalesPage() {
@@ -78,22 +87,27 @@ export function PharmacySalesPage() {
   const totalVatCollected = filteredSales.reduce((acc, s) => acc + s.vatAmount, 0);
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       <PharmacyHeader />
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3" data-print-hide>
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <PharmacyKpiCard
           label={t('Total Invoices')}
           value={totalSalesCount}
-          icon={<Receipt className="h-4 w-4" />}
+          numericValue={totalSalesCount}
+          loading={loading && !salesPage}
+          icon={<FlatInvoiceReceiptIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={t('Dispense receipts & tax bills')}
         />
         <PharmacyKpiCard
           label={t('Total Revenue')}
           value={`Rs. ${totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          icon={<Banknote className="h-4 w-4" />}
+          numericValue={totalRevenue}
+          formatValue={(n) => `Rs. ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          loading={loading && !salesPage}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="success"
           highlight
           subtitle={t('Net billed pharmacy collections')}
@@ -101,11 +115,14 @@ export function PharmacySalesPage() {
         <PharmacyKpiCard
           label={t('VAT Collected (13%)')}
           value={`Rs. ${totalVatCollected.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          icon={<Percent className="h-4 w-4" />}
+          numericValue={totalVatCollected}
+          formatValue={(n) => `Rs. ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          loading={loading && !salesPage}
+          icon={<FcStatistics className="h-5 w-5" />}
           tone="warning"
           subtitle={t('Taxable derm, surgical & OTC goods')}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Search and Filters Bar */}
       <div
@@ -161,118 +178,122 @@ export function PharmacySalesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredSales.map((sale) => (
-                <tr
-                  key={sale.id}
-                  className="hover:bg-surface-muted/40 transition-colors"
-                >
-                  <td className="py-3 px-4 font-mono font-bold text-primary">
-                    {sale.invoiceNumber}
-                  </td>
-                  <td className="py-3 px-4 text-muted whitespace-nowrap tabular-nums">
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="h-3 w-3" />
-                      <span>{new Date(sale.createdAt).toLocaleDateString()}</span>
-                      <span className="text-[10px] text-muted/80">
-                        {new Date(sale.createdAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                      <User className="h-3.5 w-3.5 text-muted" />
-                      <span>{sale.customerName}</span>
-                    </div>
-                    {sale.customerPhone && (
-                      <div className="flex items-center gap-1 text-[11px] text-muted tabular-nums">
-                        <Phone className="h-2.5 w-2.5" />
-                        <span>{sale.customerPhone}</span>
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 text-muted">
-                    {sale.doctorName ? (
-                      <div className="flex items-center gap-1 text-foreground">
-                        <Stethoscope className="h-3 w-3 text-muted" />
-                        <span>{sale.doctorName}</span>
-                      </div>
-                    ) : (
-                      <span className="italic text-muted">{t('Direct OTC')}</span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <span className="rounded-full bg-surface-muted border border-border px-2 py-0.5 text-[11px] font-semibold text-foreground tabular-nums">
-                      {sale.items.length} {sale.items.length === 1 ? 'item' : 'items'}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <Badge
-                      variant="subtle"
-                      tone={
-                        sale.paymentMethod === 'CASH'
-                          ? 'success'
-                          : sale.paymentMethod === 'QR_FONEPAY'
-                          ? 'info'
-                          : sale.paymentMethod === 'CARD'
-                          ? 'neutral'
-                          : 'warning'
-                      }
-                    >
-                      <CreditCard className="mr-1 h-3 w-3 inline" />
-                      {sale.paymentMethod}
-                    </Badge>
-                  </td>
-                  <td className="py-3 px-4">
-                    {sale.returnStatus === 'FULL' ? (
-                      <Badge variant="subtle" tone="danger">{t('Fully Returned')}</Badge>
-                    ) : sale.returnStatus === 'PARTIAL' ? (
-                      <Badge variant="subtle" tone="warning">{t('Partial Return')}</Badge>
-                    ) : (
-                      <Badge variant="subtle" tone="neutral">{t('Dispensed')}</Badge>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 text-right font-bold text-foreground tabular-nums">
-                    Rs. {sale.netTotal.toFixed(2)}
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Button
-                        variant="secondary"
-                        className="h-7 px-2 text-xs font-semibold"
-                        title={t('Print Thermal Medication Labels')}
-                        onClick={() => handlePrintInvoiceLabels(sale)}
-                      >
-                        <Tag className="h-3.5 w-3.5 text-primary" />
-                        <span className="hidden sm:inline ml-1">{t('Labels')}</span>
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        className="h-7 px-2.5 text-xs font-semibold"
-                        onClick={() => setActiveReceipt(sale)}
-                      >
-                        <Printer className="mr-1.5 h-3.5 w-3.5" />
-                        {t('Receipt')}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {filteredSales.length === 0 && !loading && (
+              {loading && !salesPage ? (
+                <PharmacyTableSkeleton columns={9} rows={6} />
+              ) : filteredSales.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-muted">
-                    <Receipt className="mx-auto h-8 w-8 text-muted/50 mb-2" />
-                    <p className="font-semibold text-sm text-foreground">{t('No pharmacy sales found')}</p>
-                    <p className="text-xs text-muted">
-                      {search
-                        ? t('Try adjusting your search criteria.')
-                        : t('Dispense medicines at the POS counter to generate invoices.')}
-                    </p>
+                  <td colSpan={9}>
+                    <PharmacyEmptyState
+                      icon={<FlatInvoiceReceiptIcon className="h-8 w-8" />}
+                      title={t('No pharmacy sales found')}
+                      subtitle={
+                        search
+                          ? t('Try adjusting your search criteria.')
+                          : t('Dispense medicines at the POS counter to generate invoices.')
+                      }
+                    />
                   </td>
                 </tr>
+              ) : (
+                filteredSales.map((sale) => (
+                  <tr
+                    key={sale.id}
+                    className="hover:bg-surface-muted/40 transition-colors"
+                  >
+                    <td className="py-3 px-4 font-mono font-bold text-primary">
+                      {sale.invoiceNumber}
+                    </td>
+                    <td className="py-3 px-4 text-muted whitespace-nowrap tabular-nums">
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="h-3 w-3" />
+                        <span>{new Date(sale.createdAt).toLocaleDateString()}</span>
+                        <span className="text-[10px] text-muted/80">
+                          {new Date(sale.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                        <User className="h-3.5 w-3.5 text-muted" />
+                        <span>{sale.customerName}</span>
+                      </div>
+                      {sale.customerPhone && (
+                        <div className="flex items-center gap-1 text-[11px] text-muted tabular-nums">
+                          <Phone className="h-2.5 w-2.5" />
+                          <span>{sale.customerPhone}</span>
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-muted">
+                      {sale.doctorName ? (
+                        <div className="flex items-center gap-1 text-foreground">
+                          <Stethoscope className="h-3 w-3 text-muted" />
+                          <span>{sale.doctorName}</span>
+                        </div>
+                      ) : (
+                        <span className="italic text-muted">{t('Direct OTC')}</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      <span className="rounded-full bg-surface-muted border border-border px-2 py-0.5 text-[11px] font-semibold text-foreground tabular-nums">
+                        {sale.items.length} {sale.items.length === 1 ? 'item' : 'items'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <Badge
+                        variant="subtle"
+                        tone={
+                          sale.paymentMethod === 'CASH'
+                            ? 'success'
+                            : sale.paymentMethod === 'QR_FONEPAY'
+                            ? 'info'
+                            : sale.paymentMethod === 'CARD'
+                            ? 'neutral'
+                            : 'warning'
+                        }
+                      >
+                        <CreditCard className="mr-1 h-3 w-3 inline" />
+                        {sale.paymentMethod}
+                      </Badge>
+                    </td>
+                    <td className="py-3 px-4">
+                      {sale.returnStatus === 'FULL' ? (
+                        <Badge variant="subtle" tone="danger">{t('Fully Returned')}</Badge>
+                      ) : sale.returnStatus === 'PARTIAL' ? (
+                        <Badge variant="subtle" tone="warning">{t('Partial Return')}</Badge>
+                      ) : (
+                        <Badge variant="subtle" tone="neutral">{t('Dispensed')}</Badge>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right font-bold text-foreground tabular-nums">
+                      Rs. {sale.netTotal.toFixed(2)}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          variant="secondary"
+                          className="h-7 px-2 text-xs font-semibold"
+                          title={t('Print Thermal Medication Labels')}
+                          onClick={() => handlePrintInvoiceLabels(sale)}
+                        >
+                          <Tag className="h-3.5 w-3.5 text-primary" />
+                          <span className="hidden sm:inline ml-1">{t('Labels')}</span>
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          className="h-7 px-2.5 text-xs font-semibold"
+                          onClick={() => setActiveReceipt(sale)}
+                        >
+                          <Printer className="mr-1.5 h-3.5 w-3.5" />
+                          {t('Receipt')}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
@@ -332,7 +353,7 @@ export function PharmacySalesPage() {
           initialItems={labelModalItems}
         />
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

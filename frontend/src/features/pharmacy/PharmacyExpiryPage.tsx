@@ -9,7 +9,6 @@ import { useT } from '@/i18n';
 import {
   FaBoxesStacked,
   FaTriangleExclamation,
-  FaFileInvoiceDollar,
   FaSkullCrossbones,
   FaHourglassHalf,
   FaCalendarDays,
@@ -28,7 +27,20 @@ import {
   FaXmark,
 } from 'react-icons/fa6';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatAlertWarningIcon,
+  FlatCashMoneyIcon,
+  FlatCheckShieldIcon,
+  FlatExpiryHourglassIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import { PharmacyBatch } from './types';
 
@@ -129,15 +141,15 @@ export function PharmacyExpiryPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* Critical Expired Alert Banner */}
       {filterMode === 'EXPIRED' && batchList.length > 0 && (
         <div className="flex items-start sm:items-center gap-3 rounded-xl border border-danger/40 border-l-4 border-l-danger bg-surface p-4 text-xs text-foreground shadow-card">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-danger text-danger-foreground">
-            <FaSkullCrossbones className="h-5 w-5" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-danger/25 bg-danger/10">
+            <FlatAlertWarningIcon className="h-5 w-5" />
           </div>
           <div className="flex-1">
             <h4 className="font-bold text-sm text-danger flex items-center gap-2">
@@ -156,11 +168,13 @@ export function PharmacyExpiryPage() {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <PharmacyKpiCard
           label={t('Batches Monitored')}
           value={stats.totalCount}
-          icon={<FaBoxesStacked className="h-4 w-4" />}
+          numericValue={stats.totalCount}
+          loading={loading && !batches}
+          icon={<FlatExpiryHourglassIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={
             <>
@@ -176,7 +190,10 @@ export function PharmacyExpiryPage() {
         <PharmacyKpiCard
           label={t('Remaining Units at Risk')}
           value={stats.totalUnits.toLocaleString()}
-          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          numericValue={stats.totalUnits}
+          formatValue={(n) => Math.round(n).toLocaleString()}
+          loading={loading && !batches}
+          icon={stats.totalUnits > 0 ? <FlatAlertWarningIcon className="h-5 w-5" /> : <FlatCheckShieldIcon className="h-5 w-5" />}
           tone={stats.totalUnits > 0 ? 'warning' : 'success'}
           highlight={stats.totalUnits > 0}
           subtitle={
@@ -194,11 +211,14 @@ export function PharmacyExpiryPage() {
         <PharmacyKpiCard
           label={t('Estimated Inventory Value')}
           value={`Rs. ${stats.estimatedValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          numericValue={stats.estimatedValue}
+          formatValue={(n) => `Rs. ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          loading={loading && !batches}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="success"
           subtitle={t('At effective purchase acquisition cost')}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Filter Tabs & Live Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
@@ -325,56 +345,46 @@ export function PharmacyExpiryPage() {
             </thead>
             <tbody className="divide-y divide-border/60">
               {loading && !batches ? (
-                <tr>
-                  <td colSpan={8} className="py-14 text-center text-muted">
-                    <div className="inline-block h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    <p className="mt-2 text-xs font-semibold text-foreground">{t('Auditing formulary batches via FEFO rules...')}</p>
-                  </td>
-                </tr>
+                <PharmacyTableSkeleton columns={8} rows={6} />
               ) : filteredBatches.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-16 text-center">
-                    <div className="mx-auto flex flex-col items-center justify-center max-w-md">
-                      <div className="relative mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-success/10 border border-success/25 text-success">
-                        <FaShieldHalved className="h-7 w-7" />
-                        <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-success text-success-foreground">
-                          <FaCircleCheck className="h-3 w-3" />
-                        </div>
-                      </div>
-                      <h3 className="text-base font-bold text-foreground">
-                        {t('Formulary is 100% FEFO Compliant')}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted leading-relaxed">
-                        {filterMode === 'EXPIRED'
+                  <td colSpan={8}>
+                    <PharmacyEmptyState
+                      icon={<FlatCheckShieldIcon className="h-8 w-8" />}
+                      title={t('Formulary is 100% FEFO Compliant')}
+                      subtitle={
+                        filterMode === 'EXPIRED'
                           ? t('Zero expired drugs found in dispensing racks. All medications are compliant with hospital safety standards.')
-                          : t('No batches expiring within {days} days were found. Your hospital stock is safely within shelf-life thresholds.', { days: filterMode })}
-                      </p>
-                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                        {filterMode !== '90' && (
+                          : t('No batches expiring within {days} days were found. Your hospital stock is safely within shelf-life thresholds.', { days: filterMode })
+                      }
+                      action={
+                        <>
+                          {filterMode !== '90' && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setFilterMode('90')}
+                              className="h-8 text-xs font-semibold gap-1.5"
+                            >
+                              <FaCalendarDays className="h-3 w-3 text-primary" />
+                              {t('Expand Audit to 90 Days')}
+                            </Button>
+                          )}
                           <Button
                             variant="secondary"
                             size="sm"
-                            onClick={() => setFilterMode('90')}
+                            onClick={() => {
+                              setSelectedBatchForLabel(null);
+                              setLabelModalOpen(true);
+                            }}
                             className="h-8 text-xs font-semibold gap-1.5"
                           >
-                            <FaCalendarDays className="h-3 w-3 text-primary" />
-                            {t('Expand Audit to 90 Days')}
+                            <FaTags className="h-3 w-3 text-primary" />
+                            {t('Open Thermal Label Maker')}
                           </Button>
-                        )}
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedBatchForLabel(null);
-                            setLabelModalOpen(true);
-                          }}
-                          className="h-8 text-xs font-semibold gap-1.5"
-                        >
-                          <FaTags className="h-3 w-3 text-primary" />
-                          {t('Open Thermal Label Maker')}
-                        </Button>
-                      </div>
-                    </div>
+                        </>
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -532,7 +542,7 @@ export function PharmacyExpiryPage() {
           }
         />
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import { doctorsApi } from '@/features/doctors/api';
@@ -20,7 +21,6 @@ import {
   ShoppingCart,
   Trash2,
   Printer,
-  Pill,
   Plus,
   Minus,
   User,
@@ -45,7 +45,18 @@ import {
   Tag,
   BedDouble,
 } from 'lucide-react';
+import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { PharmacyHeader } from './PharmacyHeader';
+import {
+  PharmacyCardGridSkeleton,
+  PharmacyEmptyState,
+  PharmacyPageMotion,
+} from './PharmacyUi';
+import {
+  FlatCapsuleIcon,
+  FlatPosRegisterIcon,
+  FlatRxClipboardIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyReceiptPrint } from './PharmacyReceiptPrint';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
@@ -693,15 +704,15 @@ export function PharmacyPosPage() {
   }, [handleBarcodeScanned, handleCheckout, handleHoldCart]);
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* POS Toolbar & Hotkeys Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 shadow-card" data-print-hide>
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
-            <ShoppingCart className="h-4 w-4" />
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface-muted/60">
+            <FlatPosRegisterIcon className="h-5 w-5" />
           </span>
           <span className="text-sm font-bold text-foreground">
             {t('Counter Billing & Dispensing Desk')}
@@ -849,27 +860,33 @@ export function PharmacyPosPage() {
           {/* Medicines Grid */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {itemsLoading && !itemsPage ? (
-              <div className="col-span-full py-12 text-center text-muted">
-                <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                <p className="mt-2 text-sm">{t('Scanning pharmacy items...')}</p>
-              </div>
+              <PharmacyCardGridSkeleton
+                count={6}
+                columnsClass="col-span-full grid grid-cols-1 gap-3 sm:grid-cols-2"
+              />
             ) : filteredItems.length === 0 ? (
-              <div className="col-span-full rounded-xl border border-dashed border-border bg-surface p-12 text-center text-muted space-y-2">
-                <Pill className="mx-auto h-8 w-8 text-muted/60" />
-                <p className="font-semibold text-foreground">{t('No matching medicines or products found')}</p>
-                <p className="text-xs">{t('Try adjusting your search query or category filter.')}</p>
+              <div className="col-span-full rounded-xl border border-dashed border-border bg-surface">
+                <PharmacyEmptyState
+                  icon={<FlatCapsuleIcon className="h-8 w-8" />}
+                  title={t('No matching medicines or products found')}
+                  subtitle={t('Try adjusting your search query or category filter.')}
+                />
               </div>
             ) : (
               filteredItems.map((item) => {
                 const isOutOfStock = item.totalStockUnits <= 0;
                 const isLowStock = !isOutOfStock && item.totalStockUnits < item.minStockLevel;
                 const inCartLine = cart.find((c) => c.item.id === item.id);
+                const skipMotion = isTestEnv();
 
                 return (
-                  <div
+                  <motion.div
                     key={item.id}
+                    whileHover={!isOutOfStock && !skipMotion ? { y: -2 } : undefined}
+                    whileTap={!isOutOfStock && !skipMotion ? { scale: 0.985 } : undefined}
+                    transition={SPRING_SNAPPY}
                     onClick={() => !isOutOfStock && addToCart(item)}
-                    className={`group relative flex flex-col justify-between rounded-xl border p-3.5 transition-all duration-150 ${
+                    className={`group relative flex flex-col justify-between rounded-xl border p-3.5 transition-colors duration-150 ${
                       isOutOfStock
                         ? 'border-border/50 bg-surface-muted/40 opacity-60 cursor-not-allowed'
                         : inCartLine
@@ -965,7 +982,7 @@ export function PharmacyPosPage() {
                         {t('Add')}
                       </Button>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })
             )}
@@ -1090,16 +1107,22 @@ export function PharmacyPosPage() {
             <div className="max-h-[300px] min-h-[140px] space-y-2.5 overflow-y-auto pr-1">
               {cart.length === 0 ? (
                 <div className="flex min-h-[140px] flex-col items-center justify-center rounded-lg border border-dashed border-border text-center text-muted">
-                  <ShoppingCart className="h-6 w-6 text-muted/50 mb-1" />
+                  <FlatPosRegisterIcon className="h-8 w-8 mb-1.5 opacity-80" />
                   <p className="text-xs font-medium text-foreground">{t('No items in counter cart')}</p>
                   <p className="text-[11px] text-muted">{t('Select medicines from the left to start dispensing')}</p>
                 </div>
               ) : (
-                cart.map((line) => (
-                  <div
-                    key={line.item.id}
-                    className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs space-y-2"
-                  >
+                <AnimatePresence mode="popLayout">
+                  {cart.map((line) => (
+                    <motion.div
+                      key={line.item.id}
+                      layout
+                      initial={isTestEnv() ? false : { opacity: 0, x: 12, scale: 0.98 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                      exit={isTestEnv() ? undefined : { opacity: 0, x: -14, scale: 0.96 }}
+                      transition={SPRING_SNAPPY}
+                      className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs space-y-2"
+                    >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="font-bold text-foreground">{line.item.name}</span>
@@ -1208,8 +1231,10 @@ export function PharmacyPosPage() {
                         ))}
                       </select>
                     </div>
-                  </div>
+                  </motion.div>
                 ))
+                }
+                </AnimatePresence>
               )}
             </div>
 
@@ -1464,6 +1489,7 @@ export function PharmacyPosPage() {
             {/* Checkout Action Button */}
             <Button
               onClick={handleCheckout}
+              loading={isSubmitting}
               variant={safetyResult?.hasSevereContraindication && !overrideSevereWarning ? 'danger' : 'primary'}
               disabled={
                 cart.length === 0 ||
@@ -1472,7 +1498,7 @@ export function PharmacyPosPage() {
               }
               className="w-full h-11 text-sm font-bold shadow-sm tabular-nums"
             >
-              <Printer className="mr-2 h-4 w-4" />
+              {!isSubmitting && <Printer className="mr-2 h-4 w-4" />}
               {isSubmitting
                 ? t('Processing Dispense...')
                 : safetyResult?.hasSevereContraindication && !overrideSevereWarning
@@ -1544,11 +1570,11 @@ export function PharmacyPosPage() {
                   </div>
                 ))
               ) : (
-                <div className="p-8 text-center text-muted">
-                  <ClipboardList className="mx-auto h-8 w-8 text-muted/40 mb-2" />
-                  <p className="font-semibold text-foreground">{t('No pending doctor prescriptions')}</p>
-                  <p className="text-xs">{t('All prescriptions have already been dispensed or none are logged.')}</p>
-                </div>
+                <PharmacyEmptyState
+                  icon={<FlatRxClipboardIcon className="h-8 w-8" />}
+                  title={t('No pending doctor prescriptions')}
+                  subtitle={t('All prescriptions have already been dispensed or none are logged.')}
+                />
               )}
             </div>
           </div>
@@ -1657,7 +1683,7 @@ export function PharmacyPosPage() {
           initialItems={labelModalItems}
         />
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

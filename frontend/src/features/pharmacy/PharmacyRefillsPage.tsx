@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  FaBell,
   FaClock,
   FaTriangleExclamation,
   FaCommentSms,
@@ -13,13 +12,25 @@ import {
   FaMagnifyingGlass,
   FaRotate,
   FaPaperPlane,
-  FaCalendarDays,
   FaCartShopping,
   FaWhatsapp,
   FaCheck,
 } from 'react-icons/fa6';
+import { FcClock, FcSms } from 'react-icons/fc';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatAlertWarningIcon,
+  FlatCheckShieldIcon,
+  FlatRefillBellIcon,
+} from './PharmacyFlatIcons';
 import { pharmacyApi } from './api';
 import type { RefillSchedule, RefillStats, CreateRefillScheduleRequest } from './types';
 import { useT } from '@/i18n';
@@ -165,23 +176,27 @@ export function PharmacyRefillsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* KPI Metric Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <PharmacyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <PharmacyKpiCard
           label={t('Total Scheduled')}
           value={stats.totalScheduled}
-          icon={<FaCalendarDays className="h-4 w-4" />}
+          numericValue={stats.totalScheduled}
+          loading={isLoading}
+          icon={<FlatRefillBellIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={t('Active chronic regimens')}
         />
         <PharmacyKpiCard
           label={t('Due This Week')}
           value={stats.dueThisWeek}
-          icon={<FaClock className="h-4 w-4" />}
+          numericValue={stats.dueThisWeek}
+          loading={isLoading}
+          icon={<FcClock className="h-5 w-5" />}
           tone="warning"
           highlight={stats.dueThisWeek > 0}
           subtitle={t('Approaching medication end')}
@@ -189,7 +204,9 @@ export function PharmacyRefillsPage() {
         <PharmacyKpiCard
           label={t('Overdue Refills')}
           value={stats.overdue}
-          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          numericValue={stats.overdue}
+          loading={isLoading}
+          icon={<FlatAlertWarningIcon className="h-5 w-5" />}
           tone="danger"
           highlight={stats.overdue > 0}
           subtitle={t('Missed compliance date')}
@@ -197,19 +214,23 @@ export function PharmacyRefillsPage() {
         <PharmacyKpiCard
           label={t('Reminders Dispatched')}
           value={stats.remindersSent}
-          icon={<FaCommentSms className="h-4 w-4" />}
+          numericValue={stats.remindersSent}
+          loading={isLoading}
+          icon={<FcSms className="h-5 w-5" />}
           tone="primary"
           subtitle={t('Automated SMS & WhatsApp alerts')}
         />
         <PharmacyKpiCard
           label={t('Adherence Rate')}
           value={stats.completedRefills}
-          icon={<FaCircleCheck className="h-4 w-4" />}
+          numericValue={stats.completedRefills}
+          loading={isLoading}
+          icon={<FlatCheckShieldIcon className="h-5 w-5" />}
           tone="success"
           highlight={stats.completedRefills > 0}
           subtitle={t('Refills dispensed successfully')}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Main Header and Filter Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
@@ -268,24 +289,15 @@ export function PharmacyRefillsPage() {
             </thead>
             <tbody className="divide-y divide-border/60">
               {isLoading ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted">
-                    <FaRotate className="mx-auto h-5 w-5 animate-spin text-primary mb-2" />
-                    {t('Loading refill schedules...')}
-                  </td>
-                </tr>
+                <PharmacyTableSkeleton columns={6} rows={6} />
               ) : filteredRefills.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center">
-                    <div className="mx-auto flex flex-col items-center justify-center max-w-sm">
-                      <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-muted text-muted">
-                        <FaBell className="h-6 w-6 opacity-60" />
-                      </div>
-                      <p className="font-extrabold text-foreground text-sm">{t('No refill schedules found')}</p>
-                      <p className="text-xs text-muted max-w-sm mx-auto mt-1">
-                        {t('When dispensing chronic maintenance medications at POS, schedule automated SMS reminders to keep patient adherence high.')}
-                      </p>
-                    </div>
+                  <td colSpan={6}>
+                    <PharmacyEmptyState
+                      icon={<FlatRefillBellIcon className="h-8 w-8" />}
+                      title={t('No refill schedules found')}
+                      subtitle={t('When dispensing chronic maintenance medications at POS, schedule automated SMS reminders to keep patient adherence high.')}
+                    />
                   </td>
                 </tr>
               ) : (
@@ -603,7 +615,7 @@ export function PharmacyRefillsPage() {
           </form>
         </Modal>
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

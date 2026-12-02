@@ -3,7 +3,17 @@ import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { SaleReceipt, SaleReturn, PharmacyBatch, SupplierReturn } from './types';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard } from './PharmacyUi';
+import {
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+} from './PharmacyUi';
+import {
+  FlatCashMoneyIcon,
+  FlatReturnsArrowsIcon,
+  FlatWholesalerBuildingIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyCreditNotePrint } from './PharmacyCreditNotePrint';
 import { PharmacyDebitNotePrint } from './PharmacyDebitNotePrint';
 import { Input } from '@/components/ui/Input';
@@ -245,16 +255,17 @@ export function PharmacyReturnsPage() {
   );
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3" data-print-hide>
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <PharmacyKpiCard
           label={t('Customer Credit Notes')}
           value={salesReturnPage?.totalElements || 0}
-          icon={<FaRotateLeft className="h-4 w-4" />}
+          numericValue={salesReturnPage?.totalElements || 0}
+          icon={<FlatReturnsArrowsIcon className="h-5 w-5" />}
           tone="danger"
           subtitle={
             <>
@@ -268,14 +279,15 @@ export function PharmacyReturnsPage() {
           value={`Rs. ${(salesReturnPage?.content || [])
             .reduce((acc, c) => acc + (c.netRefundAmount || 0), 0)
             .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          icon={<FaFileInvoiceDollar className="h-4 w-4" />}
+          icon={<FlatCashMoneyIcon className="h-5 w-5" />}
           tone="success"
           subtitle={<span className="font-semibold text-success">{t('Restored to inventory / shelf stock')}</span>}
         />
         <PharmacyKpiCard
           label={t('Wholesaler Debit Claims')}
           value={supplierReturnPage?.totalElements || 0}
-          icon={<FaBuilding className="h-4 w-4" />}
+          numericValue={supplierReturnPage?.totalElements || 0}
+          icon={<FlatWholesalerBuildingIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={
             <>
@@ -284,7 +296,7 @@ export function PharmacyReturnsPage() {
             </>
           }
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Main Tab Controller & Toolbar */}
       <div
@@ -917,7 +929,7 @@ export function PharmacyReturnsPage() {
           <PharmacyDebitNotePrint debitNote={selectedDebitNoteForView} isPrintDocument={true} />
         </div>
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 

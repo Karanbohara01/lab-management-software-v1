@@ -3,8 +3,22 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { Prescription } from './types';
+import { FcClock } from 'react-icons/fc';
 import { PharmacyHeader } from './PharmacyHeader';
-import { PharmacyFilterPill, PharmacyKpiCard, PharmacySectionBar } from './PharmacyUi';
+import {
+  PharmacyEmptyState,
+  PharmacyFilterPill,
+  PharmacyKpiCard,
+  PharmacyKpiGrid,
+  PharmacyPageMotion,
+  PharmacySectionBar,
+  PharmacyTableSkeleton,
+} from './PharmacyUi';
+import {
+  FlatAlertWarningIcon,
+  FlatCheckShieldIcon,
+  FlatRxClipboardIcon,
+} from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 import { Input } from '@/components/ui/Input';
@@ -15,7 +29,6 @@ import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import {
-  FaFilePrescription,
   FaUserDoctor,
   FaHospitalUser,
   FaCashRegister,
@@ -221,7 +234,7 @@ export function PharmacyPrescriptionsPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <PharmacyPageMotion>
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
@@ -229,7 +242,7 @@ export function PharmacyPrescriptionsPage() {
       <PharmacySectionBar
         title={t('Doctor E-Prescriptions & Clinical Rx Queue')}
         subtitle={t('Receive doctor prescriptions, audit clinical drug orders, print thermal bottle labels, and dispense in 1-click at POS.')}
-        icon={<FaFilePrescription className="h-5 w-5" />}
+        icon={<FlatRxClipboardIcon className="h-5 w-5" />}
         actions={
           <Button
             size="sm"
@@ -243,18 +256,22 @@ export function PharmacyPrescriptionsPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <PharmacyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Total Prescriptions')}
           value={totalPrescriptions}
-          icon={<FaFilePrescription className="h-4 w-4" />}
+          numericValue={totalPrescriptions}
+          loading={loading}
+          icon={<FlatRxClipboardIcon className="h-5 w-5" />}
           tone="primary"
           subtitle={t('OPD & clinical electronic orders')}
         />
         <PharmacyKpiCard
           label={t('Pending Dispense')}
           value={pendingCount}
-          icon={<FaClock className="h-4 w-4" />}
+          numericValue={pendingCount}
+          loading={loading}
+          icon={<FcClock className="h-5 w-5" />}
           tone="warning"
           highlight={pendingCount > 0}
           subtitle={t('Awaiting POS counter fulfillment')}
@@ -262,7 +279,9 @@ export function PharmacyPrescriptionsPage() {
         <PharmacyKpiCard
           label={t('Partially Dispensed')}
           value={partialCount}
-          icon={<FaTriangleExclamation className="h-4 w-4" />}
+          numericValue={partialCount}
+          loading={loading}
+          icon={<FlatAlertWarningIcon className="h-5 w-5" />}
           tone="primary"
           highlight={partialCount > 0}
           subtitle={t('Multi-course refill remaining')}
@@ -270,12 +289,14 @@ export function PharmacyPrescriptionsPage() {
         <PharmacyKpiCard
           label={t('Completed Dispense')}
           value={completedCount}
-          icon={<FaCircleCheck className="h-4 w-4" />}
+          numericValue={completedCount}
+          loading={loading}
+          icon={<FlatCheckShieldIcon className="h-5 w-5" />}
           tone="success"
           highlight={completedCount > 0}
           subtitle={t('Fully checked out and receipted')}
         />
-      </div>
+      </PharmacyKpiGrid>
 
       {/* Search and Status Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
@@ -334,26 +355,21 @@ export function PharmacyPrescriptionsPage() {
             </thead>
             <tbody className="divide-y divide-border/60">
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center text-muted">
-                    <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                    <p className="mt-2 text-xs font-semibold">{t('Loading electronic prescriptions...')}</p>
-                  </td>
-                </tr>
+                <PharmacyTableSkeleton columns={7} rows={6} />
               ) : prescriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 text-center text-muted">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary mb-2">
-                      <FaFilePrescription className="h-6 w-6" />
-                    </div>
-                    <p className="font-bold text-sm text-foreground">{t('No E-Prescriptions found')}</p>
-                    <p className="text-xs text-muted max-w-sm mx-auto">
-                      {t('Click "Issue New E-Prescription" to create one or adjust your filter criteria.')}
-                    </p>
-                    <Button onClick={() => setIsCreateModalOpen(true)} size="sm" className="mt-3 h-8 text-xs font-semibold gap-1.5">
-                      <FaPlus className="h-3 w-3" />
-                      {t('Issue Prescription')}
-                    </Button>
+                  <td colSpan={7}>
+                    <PharmacyEmptyState
+                      icon={<FlatRxClipboardIcon className="h-8 w-8" />}
+                      title={t('No E-Prescriptions found')}
+                      subtitle={t('Click "Issue New E-Prescription" to create one or adjust your filter criteria.')}
+                      action={
+                        <Button onClick={() => setIsCreateModalOpen(true)} size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                          <FaPlus className="h-3 w-3" />
+                          {t('Issue Prescription')}
+                        </Button>
+                      }
+                    />
                   </td>
                 </tr>
               ) : (
@@ -862,7 +878,7 @@ export function PharmacyPrescriptionsPage() {
           initialItems={labelModalItems}
         />
       )}
-    </div>
+    </PharmacyPageMotion>
   );
 }
 
