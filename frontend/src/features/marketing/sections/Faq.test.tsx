@@ -28,7 +28,7 @@ describe('Faq', () => {
     render(<Faq />);
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Frequently Asked Questions');
     expect(screen.queryByText(/^FAQ$/)).toBeNull();
-    expect(screen.getByText('Quick answers about how LIMS works in your laboratory.')).toBeInTheDocument();
+    expect(screen.getByText('Quick answers about how LIMS works across your clinic, lab, or hospital.')).toBeInTheDocument();
   });
 
   it('starts with only the first four questions', () => {

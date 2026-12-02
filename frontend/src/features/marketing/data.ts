@@ -1,3 +1,18 @@
+import type { ComponentType } from 'react';
+import {
+  FlatDashDuesIcon,
+  FlatDashIpdBedIcon,
+  FlatDashLabIcon,
+  FlatDashOpdIcon,
+  FlatDashPatientsIcon,
+  FlatDashPharmacyIcon,
+  FlatDashRadiologyIcon,
+  FlatDashReportsIcon,
+  FlatDashRevenueIcon,
+} from '@/features/dashboard/components/DashboardFlatIcons';
+import { FlatCatalogFlaskIcon, FlatSampleTubeIcon } from '@/features/pathology/PathologyFlatIcons';
+import { FlatPlatformRolesIcon } from '@/features/platform/PlatformFlatIcons';
+
 export const PRODUCT_NAME = 'LIMS';
 
 /**
@@ -86,6 +101,8 @@ export const TEAM_CONTACTS: TeamContact[] = [
 export interface Feature {
   /** Illustration under `public/marketing/features/` (160×160 transparent PNG). */
   image: string;
+  /** Cohesive Rose multi-tone flat icon when rendered in the marketing suite. */
+  icon?: ComponentType<{ className?: string }>;
   title: string;
   description: string;
   /** The on-page section that covers this feature — where the navbar's features menu jumps to. */
@@ -93,15 +110,90 @@ export interface Feature {
 }
 
 export const FEATURES: Feature[] = [
-  { image: '/marketing/features/patient-management.png', title: 'Patient management', description: 'Complete digital patient records, history, referrals and previous reports.', href: '/#product' },
-  { image: '/marketing/features/laboratory-workflow.png', title: 'Laboratory workflow', description: 'Manage orders, samples, results and verification in one connected flow.', href: '/#how-it-works' },
-  { image: '/marketing/features/barcode-tracking.png', title: 'Barcode tracking', description: 'Track every specimen from collection through to completion.', href: '/#samples' },
-  { image: '/marketing/features/result-management.png', title: 'Result management', description: 'Enter, flag, verify and approve results with reference ranges built in.', href: '/#results' },
-  { image: '/marketing/features/professional-reports.png', title: 'Professional reports', description: 'Generate clear, print-ready pathology reports with your letterhead.', href: '/#reports' },
-  { image: '/marketing/features/billing-payments.png', title: 'Billing & payments', description: 'Invoices, discounts, tax, partial payments, balances and refunds.', href: '/#billing' },
-  { image: '/marketing/features/ird-e-billing.png', title: 'IRD / e-Billing', description: 'Track the electronic billing submission workflow, status and retries.', href: '/#ebilling' },
-  { image: '/marketing/features/inventory.png', title: 'Inventory', description: 'Reagents, kits and consumables with batches, stock levels and expiry.', href: '/#inventory' },
-  { image: '/marketing/features/role-based-access.png', title: 'Role-based access', description: 'Give each team member exactly the access their job needs — nothing more.', href: '/#security' },
+  {
+    image: '/marketing/features/patient-management.png',
+    icon: FlatDashOpdIcon,
+    title: 'Outpatient (OPD) & EMR',
+    description: 'Token queues, nursing triage vitals, SOAP consultation EMR, and Queue TV display.',
+    href: '/#features',
+  },
+  {
+    image: '/marketing/features/laboratory-workflow.png',
+    icon: FlatDashLabIcon,
+    title: 'Pathology & LIMS',
+    description: 'Manage orders, samples, analyzer results, verification, and QC in one connected flow.',
+    href: '/#how-it-works',
+  },
+  {
+    image: '/marketing/features/result-management.png',
+    icon: FlatDashRadiologyIcon,
+    title: 'Radiology & PACS',
+    description: 'Modality worklists, DICOM study capture, and structured radiologist reporting.',
+    href: '/#features',
+  },
+  {
+    image: '/marketing/features/inventory.png',
+    icon: FlatDashIpdBedIcon,
+    title: 'Inpatient (IPD) & Beds',
+    description: 'Live ward bed census matrix, admissions, nursing vitals, deposits, and discharge clearance.',
+    href: '/#features',
+  },
+  {
+    image: '/marketing/features/billing-payments.png',
+    icon: FlatDashPharmacyIcon,
+    title: 'Pharmacy POS & Rx',
+    description: 'Counter POS, Doctor Rx e-queue, IPD ward indents, expiry tracking, and narcotics register.',
+    href: '/#features',
+  },
+  {
+    image: '/marketing/features/patient-management.png',
+    icon: FlatDashPatientsIcon,
+    title: 'Patient 360° Records',
+    description: 'Unified timeline across OPD visits, lab reports, imaging, IPD stays, and pharmacy bills.',
+    href: '/#product',
+  },
+  {
+    image: '/marketing/features/barcode-tracking.png',
+    icon: FlatSampleTubeIcon,
+    title: 'Barcode Sample Tracking',
+    description: 'Track every specimen with Code 128 barcodes from collection through sign-off.',
+    href: '/#samples',
+  },
+  {
+    image: '/marketing/features/professional-reports.png',
+    icon: FlatDashReportsIcon,
+    title: 'Professional Reports',
+    description: 'Generate print- and PDF-ready pathology & imaging reports on your letterhead.',
+    href: '/#reports',
+  },
+  {
+    image: '/marketing/features/billing-payments.png',
+    icon: FlatDashRevenueIcon,
+    title: 'Unified Billing & Payments',
+    description: 'Consolidated invoices, discounts, partial dues, eSewa/Khalti, and refunds across departments.',
+    href: '/#billing',
+  },
+  {
+    image: '/marketing/features/ird-e-billing.png',
+    icon: FlatDashDuesIcon,
+    title: 'IRD / CBMS e-Billing',
+    description: 'Track electronic tax billing submissions, credit notes, status, and retry queues.',
+    href: '/#ebilling',
+  },
+  {
+    image: '/marketing/features/inventory.png',
+    icon: FlatCatalogFlaskIcon,
+    title: 'Inventory & Purchasing',
+    description: 'Reagents, pharmacy batches, GRN purchases, reorder POs, and satellite store transfers.',
+    href: '/#inventory',
+  },
+  {
+    image: '/marketing/features/role-based-access.png',
+    icon: FlatPlatformRolesIcon,
+    title: 'SMS, WhatsApp & RBAC',
+    description: 'Automated report & token alerts, 8 roles, 40+ permissions, and full audit history.',
+    href: '/#security',
+  },
 ];
 
 export const WORKFLOW_STEPS = [
@@ -119,37 +211,71 @@ export const WORKFLOW_STEPS = [
 ];
 
 export const TRADITIONAL_WORKFLOW = [
-  'Paper records',
-  'Manual entry',
-  'Disconnected systems',
-  'Unclear sample status',
+  'Paper OPD tokens & charts',
+  'Manual duplicate entry',
+  'Disconnected lab, scan & pharmacy apps',
+  'Unclear sample or bed status',
   'Delayed reporting',
-  'Fragmented financials',
+  'Fragmented department financials',
 ];
 
 export const CONNECTED_WORKFLOW = [
-  'Digital records',
-  'Connected orders',
-  'Live sample tracking',
-  'Centralized results',
-  'Professional reports',
-  'Integrated billing',
+  'Unified Patient 360° records',
+  '1-click OPD to Lab / Scan / Rx',
+  'Live specimen, bed & study tracking',
+  'Verified pathology & radiology reports',
+  'Connected Pharmacy POS & stock',
+  'Hospital-wide billing & IRD e-Billing',
 ];
 
 export interface Role {
   title: string;
   /** Illustration under `public/marketing/roles/` (160×160 transparent PNG). */
   image: string;
+  icon?: ComponentType<{ className?: string }>;
   flow: string[];
   blurb: string;
 }
 
 export const ROLES: Role[] = [
-  { title: 'Receptionist', image: '/marketing/roles/receptionist.png', flow: ['Patients', 'Orders', 'Billing'], blurb: 'Register a patient and raise a priced order in under a minute.' },
-  { title: 'Lab technician', image: '/marketing/roles/lab-technician.png', flow: ['Samples', 'Processing', 'Results'], blurb: 'Scan a barcode, receive the sample, enter results fast.' },
-  { title: 'Pathologist', image: '/marketing/roles/pathologist.png', flow: ['Review', 'Verify', 'Approve'], blurb: 'Review flagged values and authorise reports without hunting through screens.' },
-  { title: 'Accountant', image: '/marketing/roles/accountant.png', flow: ['Invoices', 'Payments', 'Refunds', 'e-Billing'], blurb: 'Trace every invoice, payment and submission from one place.' },
-  { title: 'Administrator', image: '/marketing/roles/administrator.png', flow: ['Users', 'Inventory', 'Reports', 'Audit'], blurb: 'See the whole operation and control who can do what.' },
+  {
+    title: 'Reception & Front Desk',
+    image: '/marketing/roles/receptionist.png',
+    flow: ['Patients', 'OPD Token', 'Orders', 'Billing'],
+    blurb: 'Register patients, issue OPD tokens, raise diagnostic orders, and collect payments fast.',
+  },
+  {
+    title: 'Doctors & Nursing (OPD / IPD)',
+    image: '/marketing/roles/pathologist.png',
+    icon: FlatDashOpdIcon,
+    flow: ['Triage', 'EMR', 'Rx / Lab / Scan', 'Admit'],
+    blurb: 'Capture triage vitals, write SOAP notes, order lab/radiology, prescribe meds, or admit to IPD.',
+  },
+  {
+    title: 'Lab Technician & Pathologist',
+    image: '/marketing/roles/lab-technician.png',
+    flow: ['Samples', 'Results', 'Verify', 'Approve'],
+    blurb: 'Scan specimen barcodes, enter results quickly, and authorize flagged reports with confidence.',
+  },
+  {
+    title: 'Pharmacist',
+    image: '/marketing/roles/accountant.png',
+    icon: FlatDashPharmacyIcon,
+    flow: ['Doctor Rx', 'Counter POS', 'Ward Indents', 'Stock'],
+    blurb: 'Dispense doctor prescriptions in 1 click, run counter POS, and track batch expiry & narcotics.',
+  },
+  {
+    title: 'Accountant',
+    image: '/marketing/roles/accountant.png',
+    flow: ['Invoices', 'eSewa / Khalti', 'Refunds', 'IRD e-Billing'],
+    blurb: 'Reconcile Lab, OPD, IPD, Radiology & Pharmacy dues with full IRD e-billing logs.',
+  },
+  {
+    title: 'Hospital Administrator',
+    image: '/marketing/roles/administrator.png',
+    flow: ['Multi-Dept KPIs', 'Users', 'Inventory', 'Audit'],
+    blurb: 'Monitor bed census, lab turnaround, pharmacy stock, and staff permissions across branches.',
+  },
 ];
 
 export interface Plan {
@@ -164,40 +290,40 @@ export interface Plan {
 export const PLANS: Plan[] = [
   {
     name: 'Starter',
-    audience: 'For small laboratories',
+    audience: 'For pathology labs & diagnostic clinics',
     tagline: 'Flat monthly rate — no per-report fees, ever.',
     features: [
-      'Patients, orders & results',
-      'Sample tracking with barcodes',
-      'Professional reports',
-      'Basic billing',
+      'Patients, lab orders & barcode tracking',
+      'Result verification & professional PDF reports',
+      'Billing, payments & refunds',
+      'Basic reagent inventory',
       'Up to 5 users',
     ],
   },
   {
     name: 'Professional',
-    audience: 'For growing diagnostic centers',
-    tagline: 'Scoped to your test volume, locked in for 12 months.',
+    audience: 'For polyclinics & diagnostic centers',
+    tagline: 'Scoped to your clinic volume, locked in for 12 months.',
     highlighted: true,
     features: [
       'Everything in Starter',
-      'Full billing, payments & refunds',
-      'IRD / e-Billing workflow',
-      'Inventory & purchasing',
-      'Analytics & audit log',
+      'Outpatient (OPD) tokens, triage & Doctor EMR',
+      'Pharmacy POS, Doctor Rx queue & expiry tracker',
+      'IRD / e-Billing & eSewa / Khalti payments',
+      'SMS/WhatsApp alerts, analytics & audit log',
       'Up to 25 users',
     ],
   },
   {
     name: 'Enterprise',
-    audience: 'For hospitals & multi-branch labs',
-    tagline: 'Custom multi-branch pricing, billed centrally.',
+    audience: 'For multispecialty hospitals & multi-branch networks',
+    tagline: 'Custom hospital & multi-branch pricing, billed centrally.',
     features: [
       'Everything in Professional',
-      'Multi-branch support',
-      'Advanced role configuration',
-      'Priority onboarding & support',
-      'Custom report templates',
+      'Inpatient (IPD) bed census, wards & discharge',
+      'Radiology & PACS / DICOM reporting workstation',
+      'Multi-branch & satellite pharmacy transfers',
+      'Custom roles, templates & priority onboarding',
       'Unlimited users',
     ],
   },
@@ -211,7 +337,15 @@ export interface Faq {
 export const FAQS: Faq[] = [
   {
     q: `What is ${PRODUCT_NAME}?`,
-    a: `${PRODUCT_NAME} is a laboratory information management system that connects patients, lab orders, billing, samples, results, reports and daily operations in one platform built for pathology labs, diagnostic centers and hospital laboratories.`,
+    a: `${PRODUCT_NAME} is a unified hospital, clinic, and laboratory operating system that connects Outpatient (OPD), Pathology LIMS, Radiology & PACS, Inpatient (IPD), Pharmacy POS, unified billing, and daily operations in one platform built for pathology labs, polyclinics, diagnostic centers, and multispecialty hospitals.`,
+  },
+  {
+    q: 'Can we start with Pathology Lab only and enable OPD, IPD, Radiology or Pharmacy later?',
+    a: 'Yes. Permissions and modules are modular — standalone pathology labs can run patients, lab orders, samples, results, reports, and billing cleanly on Day 1, and clinics or hospitals can activate OPD, Radiology, IPD, and Pharmacy without migrating to a new system.',
+  },
+  {
+    q: 'How do OPD, Lab, Radiology, Pharmacy, and IPD work together?',
+    a: 'All departments share one Patient 360° record and master billing ledger. From the Doctor Desk during an OPD consultation, clinicians can send lab orders, radiology requests, and e-prescriptions straight to each department queue or admit the patient to an IPD ward bed in one click.',
   },
   {
     q: 'Can it manage multiple laboratory departments?',
@@ -252,8 +386,8 @@ export const FAQS: Faq[] = [
 ];
 
 export const FOOTER_COLUMNS: { heading: string; links: string[] }[] = [
-  { heading: 'Product', links: ['Features', 'Workflow', 'Billing', 'Reports', 'Inventory', 'e-Billing'] },
-  { heading: 'Solutions', links: ['Pathology Labs', 'Diagnostic Centers', 'Hospital Laboratories', 'Multi-Branch Labs'] },
+  { heading: 'Product', links: ['OPD & EMR', 'Pathology LIMS', 'Radiology & PACS', 'Inpatient (IPD)', 'Pharmacy POS', 'IRD e-Billing'] },
+  { heading: 'Solutions', links: ['Pathology Labs', 'Polyclinics & OPD', 'Diagnostic Centers', 'Multispecialty Hospitals'] },
   { heading: 'Resources', links: ['Documentation', 'FAQ', 'Help Center'] },
   { heading: 'Company', links: ['About', 'Contact', 'Careers'] },
   { heading: 'Legal', links: ['Privacy', 'Terms', 'Data Protection'] },

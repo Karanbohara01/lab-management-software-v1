@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { PRODUCT_NAME } from './data';
 
-const DEFAULT_TITLE = `Pathology Management Software | ${PRODUCT_NAME}`;
+const DEFAULT_TITLE = `Hospital, Clinic & Pathology Management Software | ${PRODUCT_NAME}`;
 const DEFAULT_DESCRIPTION =
-  'LIMS is a laboratory information management system for pathology labs, diagnostic centers and hospital laboratories — patients, orders, samples, results, reports, billing and e-Billing in one connected platform.';
+  'LIMS is a unified hospital, clinic, and laboratory operating system — Outpatient (OPD), Pathology LIMS, Radiology & PACS, Inpatient (IPD), Pharmacy POS, eSewa/Khalti, and IRD e-Billing in one connected platform.';
 
 function upsertMeta(key: 'name' | 'property', keyValue: string, content: string) {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${key}="${keyValue}"]`);

@@ -36,7 +36,7 @@ export function Faq() {
           <Reveal>
             <SectionHeading
               title="Frequently Asked Questions"
-              lead="Quick answers about how LIMS works in your laboratory."
+              lead="Quick answers about how LIMS works across your clinic, lab, or hospital."
             />
           </Reveal>
 

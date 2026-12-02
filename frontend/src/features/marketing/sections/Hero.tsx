@@ -4,6 +4,23 @@ import { RequestDemoButton } from '../components/RequestDemo';
 import { SCIENCE_TEXTURE } from '../components/Photo';
 import { HeroCollage } from '../components/HeroCollage';
 import { useHeroParallax } from '../components/useHeroParallax';
+import {
+  FlatDashIpdBedIcon,
+  FlatDashLabIcon,
+  FlatDashOpdIcon,
+  FlatDashPharmacyIcon,
+  FlatDashRadiologyIcon,
+  FlatDashRevenueIcon,
+} from '@/features/dashboard/components/DashboardFlatIcons';
+
+const HERO_SUITE_PILLS = [
+  { label: 'OPD', Icon: FlatDashOpdIcon },
+  { label: 'Pathology', Icon: FlatDashLabIcon },
+  { label: 'Radiology', Icon: FlatDashRadiologyIcon },
+  { label: 'IPD', Icon: FlatDashIpdBedIcon },
+  { label: 'Pharmacy', Icon: FlatDashPharmacyIcon },
+  { label: 'IRD Billing', Icon: FlatDashRevenueIcon },
+];
 
 export function Hero() {
   const glowRef = useHeroParallax<HTMLDivElement>(0.12, 36);
@@ -25,17 +42,17 @@ export function Hero() {
       <div className="mx-auto grid max-w-page items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
         <div className="min-w-0">
           <Reveal trigger="mount" delay={0}>
-            <Eyebrow>Laboratory information management</Eyebrow>
+            <Eyebrow>Hospital & Diagnostic Operating System</Eyebrow>
           </Reveal>
           <Reveal trigger="mount" delay={60}>
             <h1 className="mt-5 max-w-[18ch] text-balance text-display-1 font-bold text-foreground">
-              The operating system for modern laboratories.
+              The operating system for modern hospitals & labs.
             </h1>
           </Reveal>
           <Reveal trigger="mount" delay={120}>
             <p className="mt-5 max-w-xl text-pretty text-lead text-muted">
-              Manage patients, laboratory orders, samples, results, reports, billing, payments and
-              e-Billing workflows from one connected platform.
+              Unify Outpatient (OPD), Pathology LIMS, Radiology &amp; PACS, Inpatient (IPD),
+              Pharmacy POS, and IRD e-Billing in one connected platform.
             </p>
           </Reveal>
           <Reveal trigger="mount" delay={180}>
@@ -48,8 +65,20 @@ export function Hero() {
           </Reveal>
           <Reveal trigger="mount" delay={220}>
             <p className="mt-6 text-caption text-muted">
-              Built for pathology labs, diagnostic centers and hospital laboratories.
+              Built for multispecialty hospitals, polyclinics, diagnostic centers, and pathology labs across Nepal.
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {HERO_SUITE_PILLS.map(({ label, Icon }) => (
+                <a
+                  key={label}
+                  href="#features"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/90 px-2.5 py-1 text-xs font-semibold text-foreground shadow-sm transition-colors hover:border-rose-400/50 hover:bg-rose-500/5"
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </a>
+              ))}
+            </div>
           </Reveal>
         </div>
 

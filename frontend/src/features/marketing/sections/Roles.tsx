@@ -13,30 +13,21 @@ export function Roles() {
         <SectionHeading
           eyebrow="Role-based experience"
           size="lg"
-          title="Built around the people who run your laboratory."
+          title="Built around every team in your hospital & lab."
           lead="Every role sees a focused workspace — the queues, actions and information that role needs, and nothing else."
         />
       </Reveal>
 
-      {/* 6-column grid system:
-          - Row 1 (Clinical): 3 cards spanning 2 columns each (1/3 width)
-          - Row 2 (Operations): 2 cards spanning 3 columns each (1/2 width)
-          Outer edges align perfectly flush on left and right, with zero awkward gaps. */}
-      <div className="mt-12 grid grid-cols-1 md:grid-cols-6 gap-5">
+      {/* Uniform 3x2 grid on desktop (md: 2x3) across all 6 clinical, diagnostic, and administrative roles. */}
+      <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-6">
         {ROLES.map((role, i) => {
-          const colSpan =
-            i < 3
-              ? 'md:col-span-3 lg:col-span-2'
-              : i === 4
-              ? 'md:col-span-6 lg:col-span-3'
-              : 'md:col-span-3 lg:col-span-3';
-
+          const FlatIcon = role.icon;
           return (
             <Reveal
               key={role.title}
               delay={staggerDelay(i)}
               as="div"
-              className={cn('w-full', colSpan)}
+              className="w-full md:col-span-3 lg:col-span-2"
             >
               <div
                 className={cn(
@@ -47,16 +38,22 @@ export function Roles() {
                 )}
               >
                 <div className="flex items-center gap-4">
-                  <img
-                    src={role.image}
-                    width={160}
-                    height={160}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    draggable={false}
-                    className="h-[5.5rem] w-[5.5rem] shrink-0 select-none object-contain transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                  />
+                  {FlatIcon ? (
+                    <span className="flex h-[5.5rem] w-[5.5rem] shrink-0 items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-500/10 transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
+                      <FlatIcon className="h-14 w-14" />
+                    </span>
+                  ) : (
+                    <img
+                      src={role.image}
+                      width={160}
+                      height={160}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      draggable={false}
+                      className="h-[5.5rem] w-[5.5rem] shrink-0 select-none object-contain transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                    />
+                  )}
                   <div className="min-w-0">
                     <h3 className={TYPE.h3}>{role.title}</h3>
                     <p className={cn('mt-1.5', TYPE.bodySm)}>{role.blurb}</p>

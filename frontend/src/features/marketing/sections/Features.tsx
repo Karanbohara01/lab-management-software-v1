@@ -10,8 +10,8 @@ export function Features() {
         <Reveal>
           <SectionHeading
             eyebrow="Capabilities"
-            title="Everything a laboratory runs on, in one place."
-            lead="Each module is built for the way labs actually work — and every module connects to the next."
+            title="Everything a hospital & laboratory runs on, in one place."
+            lead="From OPD tokens and pathology samples to radiology scans, IPD beds, pharmacy POS, and IRD e-billing — every module connects to the next."
           />
         </Reveal>
       </div>

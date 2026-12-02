@@ -21,8 +21,8 @@ export function FinalCta() {
             <div className="relative">
               <SectionHeading
                 align="center"
-                title="Ready to modernize your laboratory?"
-                lead="Connect patients, samples, results, reports, billing, payments and daily laboratory operations in one platform."
+                title="Ready to modernize your hospital or laboratory?"
+                lead="Unify OPD, pathology, radiology, IPD, pharmacy, billing, and IRD e-billing in one connected platform."
                 className="max-w-xl"
               />
               <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">

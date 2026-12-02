@@ -78,19 +78,28 @@ export function FeaturesMenu({ item, linkClassName }: { item: NavItem; linkClass
         )}
       >
         <div className="rounded-xl border border-border bg-surface p-3 shadow-popover">
-          <ul aria-label={item.label} className="grid grid-flow-col grid-rows-5 gap-x-4 gap-y-1">
-            {FEATURES.map((feature) => (
-              <li key={feature.title}>
-                <Link
-                  to={feature.href}
-                  onClick={hideNow}
-                  className="group flex items-center gap-3 rounded-lg p-2 text-body-sm font-medium text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <FeatureIcon src={feature.image} className="h-10 w-10" imgClassName="h-8 w-8" />
-                  {feature.title}
-                </Link>
-              </li>
-            ))}
+          <ul aria-label={item.label} className="grid grid-flow-col grid-rows-6 gap-x-4 gap-y-1">
+            {FEATURES.map((feature) => {
+              const FlatIcon = feature.icon;
+              return (
+                <li key={feature.title}>
+                  <Link
+                    to={feature.href}
+                    onClick={hideNow}
+                    className="group flex items-center gap-3 rounded-lg p-2 text-body-sm font-medium text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {FlatIcon ? (
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10">
+                        <FlatIcon className="h-6 w-6" />
+                      </span>
+                    ) : (
+                      <FeatureIcon src={feature.image} className="h-10 w-10" imgClassName="h-8 w-8" />
+                    )}
+                    {feature.title}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </div>

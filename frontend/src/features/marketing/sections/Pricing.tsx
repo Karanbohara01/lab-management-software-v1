@@ -46,8 +46,8 @@ export function Pricing() {
       <Reveal>
         <SectionHeading
           eyebrow="Pricing"
-          title="A plan for every size of laboratory."
-          lead="Transparent tiers, no per-report fees. We'll scope the right plan with you during the demo."
+          title="A plan for every lab, clinic, and hospital."
+          lead="Transparent tiers, no per-report fees. We'll scope the right modules with you during the demo."
           align="center"
         />
       </Reveal>

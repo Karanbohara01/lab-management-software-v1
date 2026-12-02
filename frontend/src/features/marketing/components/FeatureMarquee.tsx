@@ -168,19 +168,28 @@ export function FeatureMarquee() {
             aria-hidden={copy > 0 || undefined}
             className="flex shrink-0 items-stretch gap-4 pr-4"
           >
-            {FEATURES.map((feature) => (
-              <li
-                key={`${copy}-${feature.title}`}
-                className={cn(
-                  'group flex w-[280px] shrink-0 flex-col rounded-xl border border-border bg-surface p-5 transition-shadow hover:shadow-card sm:w-[320px]',
-                  reduced && 'snap-start',
-                )}
-              >
-                <FeatureIcon src={feature.image} className="h-14 w-14" imgClassName="h-11 w-11" />
-                <h3 className={cn('mt-4', TYPE.h4)}>{feature.title}</h3>
-                <p className={cn('mt-1.5', TYPE.bodySm)}>{feature.description}</p>
-              </li>
-            ))}
+            {FEATURES.map((feature) => {
+              const FlatIcon = feature.icon;
+              return (
+                <li
+                  key={`${copy}-${feature.title}`}
+                  className={cn(
+                    'group flex w-[280px] shrink-0 flex-col rounded-xl border border-border bg-surface p-5 transition-shadow hover:shadow-card sm:w-[320px]',
+                    reduced && 'snap-start',
+                  )}
+                >
+                  {FlatIcon ? (
+                    <span className="flex h-14 w-14 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10 transition-transform duration-200 group-hover:scale-105">
+                      <FlatIcon className="h-9 w-9" />
+                    </span>
+                  ) : (
+                    <FeatureIcon src={feature.image} className="h-14 w-14" imgClassName="h-11 w-11" />
+                  )}
+                  <h3 className={cn('mt-4', TYPE.h4)}>{feature.title}</h3>
+                  <p className={cn('mt-1.5', TYPE.bodySm)}>{feature.description}</p>
+                </li>
+              );
+            })}
           </ul>
         ))}
       </div>

@@ -22,7 +22,7 @@ export function MarketingFooter() {
               <BrandWordmark className="h-6" />
             </Link>
             <p className="mt-4 max-w-xs text-pretty text-body-sm text-muted">
-              The connected platform for pathology labs, diagnostic centers and hospital laboratories.
+              The connected platform for pathology labs, polyclinics, diagnostic centers, and multispecialty hospitals.
             </p>
             <ul className="mt-4 space-y-2 text-body-sm text-muted">
               <li className="flex items-center gap-2"><FcComments className="h-4 w-4" aria-hidden /> hello@labos.example</li>
@@ -51,7 +51,7 @@ export function MarketingFooter() {
           <p>© {new Date().getFullYear()} {PRODUCT_NAME}. All rights reserved.</p>
           {/* Privacy/Terms/Data Protection already live in the Legal column above — repeating them
               here said nothing new. A short brand line earns the slot instead. */}
-          <p className="font-medium text-primary">Built for Nepali laboratories</p>
+          <p className="font-medium text-primary">Built for Nepali hospitals, clinics &amp; laboratories</p>
         </div>
       </div>
     </footer>

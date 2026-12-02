@@ -45,12 +45,12 @@ function TopBar({
     >
       <div className="mx-auto flex h-9 max-w-page items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/85">Diagnostic Laboratory Management System</span>
+          <span className="font-medium text-foreground/85">Complete Hospital &amp; Diagnostic Operating System</span>
           <span className="hidden text-border/80 xl:inline" aria-hidden>
             ·
           </span>
           <span className="hidden text-muted-foreground/75 xl:inline">
-            Complete diagnostic workflow, instrument interfacing &amp; IRD compliance
+            OPD, Pathology, Radiology/PACS, IPD, Pharmacy &amp; IRD e-Billing
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -77,7 +77,7 @@ function TopBar({
             aria-expanded={contactsOpen}
             aria-controls={CONTACTS_PANEL_ID}
             onClick={onToggleContacts}
-            className={cn(TOP_LINK, contactsOpen && 'bg-surface text-foreground font-semibold shadow-xs')}
+            className={cn(TOP_LINK, contactsOpen && 'bg-surface text-foreground font-semibold shadow-sm')}
           >
             More
             <ChevronDown

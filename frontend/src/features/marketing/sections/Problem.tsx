@@ -10,12 +10,12 @@ import { CONNECTED_WORKFLOW, IMAGES, TRADITIONAL_WORKFLOW } from '../data';
 
 /** Each pain point gets its own icon. */
 const PAIN_POINTS: { text: string; icon: IconType }[] = [
-  { text: 'Paper-heavy workflows and duplicate data entry', icon: FcDocument },
-  { text: 'Billing disconnected from the laboratory', icon: FcMoneyTransfer },
-  { text: 'No clear view of where a sample is', icon: FcBinoculars },
-  { text: 'Result verification that slips through the cracks', icon: FcApproval },
-  { text: 'Reports scattered across machines and folders', icon: FcOpenedFolder },
-  { text: 'Financial records that never quite reconcile', icon: FcDatabase },
+  { text: 'Paper OPD tokens, queues & scattered doctor notes', icon: FcDocument },
+  { text: 'Lab, radiology & pharmacy billing that never talk', icon: FcMoneyTransfer },
+  { text: 'No live tracking of lab samples or imaging scans', icon: FcBinoculars },
+  { text: 'Result verification and critical callbacks missed', icon: FcApproval },
+  { text: 'Pharmacy stock, batches & ward indents disconnected', icon: FcOpenedFolder },
+  { text: 'IPD dues & multi-department revenue that never reconcile', icon: FcDatabase },
 ];
 
 export function Problem() {
@@ -25,11 +25,12 @@ export function Problem() {
         <div>
           <Reveal>
             <h2 className="max-w-3xl text-balance text-display-2 text-foreground">
-              Laboratory operations shouldn&apos;t depend on <span className="text-primary">disconnected systems.</span>
+              Hospital &amp; lab operations shouldn&apos;t depend on{' '}
+              <span className="text-primary">disconnected systems.</span>
             </h2>
             <p className="mt-5 max-w-xl text-pretty text-lead text-muted">
-              Most labs run on a patchwork of registers, spreadsheets, a billing package and a reporting tool that
-              don&apos;t talk to each other. The cost is time, errors and lost revenue.
+              Most clinics and hospitals juggle separate software for OPD tokens, lab reporting,
+              radiology, pharmacy POS, and IPD billing — costing time, errors, and leaked revenue.
             </p>
           </Reveal>
 
