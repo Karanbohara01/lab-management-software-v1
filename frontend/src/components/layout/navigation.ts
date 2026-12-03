@@ -33,6 +33,10 @@ import {
   FlatCommOptOutIcon,
   FlatCommOverviewIcon,
   FlatCommSendSmsIcon,
+  FlatDermCatalogIcon,
+  FlatDermDeskIcon,
+  FlatDermLaserIcon,
+  FlatDermPhotoIcon,
   FlatFinCommissionIcon,
   FlatFinCorrectionsIcon,
   FlatFinInvoicesIcon,
@@ -121,6 +125,15 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Nursing Triage', to: '/app/opd/triage', icon: FlatTriageVitalsIcon, anyPermission: [PERMISSIONS.OPD_READ] },
       { label: 'Doctor Desk', to: '/app/opd/doctor-desk', icon: FlatDoctorDeskIcon, anyPermission: [PERMISSIONS.OPD_READ] },
       { label: 'Queue TV Display', to: '/app/opd/display', icon: FlatQueueTvIcon, anyPermission: [PERMISSIONS.OPD_READ] },
+    ],
+  },
+  {
+    heading: 'Dermatology & Aesthetics',
+    items: [
+      { label: 'Consultations & EMR', to: '/app/dermatology', icon: FlatDermDeskIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
+      { label: 'Laser & Procedures', to: '/app/dermatology/procedures', icon: FlatDermLaserIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
+      { label: 'Before / After Gallery', to: '/app/dermatology/gallery', icon: FlatDermPhotoIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
+      { label: 'Procedure Catalog', to: '/app/dermatology/catalog', icon: FlatDermCatalogIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
     ],
   },
   {

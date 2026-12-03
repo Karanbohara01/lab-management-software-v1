@@ -52,7 +52,9 @@ public enum PermissionName {
 
     IPD_READ, IPD_WRITE, IPD_ADMIT, IPD_CLINICAL, IPD_DISCHARGE, IPD_BILLING,
 
-    OPD_READ, OPD_WRITE, OPD_TRIAGE, OPD_CONSULT;
+    OPD_READ, OPD_WRITE, OPD_TRIAGE, OPD_CONSULT,
+
+    DERMATOLOGY_READ, DERMATOLOGY_WRITE, DERMATOLOGY_CLINICAL, DERMATOLOGY_BILLING;
 
     /** Authority string form as used in {@code hasAuthority(...)} checks. */
     public String authority() {

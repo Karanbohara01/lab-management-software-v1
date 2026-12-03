@@ -1,0 +1,243 @@
+export type DermVisitType = 'CONSULTATION' | 'FOLLOW_UP' | 'LASER_SESSION' | 'AESTHETIC_PROCEDURE';
+export type DermVisitStatus =
+  | 'CHECKED_IN'
+  | 'IN_CONSULTATION'
+  | 'PROCEDURE_IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+export type DermSessionStatus =
+  | 'SCHEDULED'
+  | 'CONSENT_SIGNED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+export type DermPhotoPhase = 'BEFORE' | 'AFTER' | 'DERMOSCOPY' | 'FOLLOW_UP';
+export type DermCategory =
+  | 'LASER'
+  | 'PEEL'
+  | 'INJECTABLE'
+  | 'HAIR_PRP'
+  | 'FACIAL'
+  | 'SURGICAL'
+  | 'CONSULTATION';
+
+export interface DermStats {
+  totalVisitsToday: number;
+  activeProcedures: number;
+  completedSessionsToday: number;
+  totalPhotos: number;
+  collectedRevenueToday: number;
+  pendingDuesToday: number;
+}
+
+export interface DermCatalogItem {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  defaultSessions: number;
+  durationMinutes: number;
+  unitPrice: number;
+  packagePrice: number | null;
+  deviceName: string | null;
+  wavelengthNm: string | null;
+  contraindications: string | null;
+  active: boolean;
+}
+
+export interface DermCatalogRequest {
+  code: string;
+  name: string;
+  category: string;
+  defaultSessions: number;
+  durationMinutes: number;
+  unitPrice: number;
+  packagePrice?: number | null;
+  deviceName?: string;
+  wavelengthNm?: string;
+  contraindications?: string;
+}
+
+export interface DermVisit {
+  id: number;
+  visitNumber: string;
+  visitDate: string;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  patientPhone: string | null;
+  patientAgeGender: string | null;
+  doctorId: number | null;
+  doctorName: string;
+  status: DermVisitStatus;
+  visitType: DermVisitType;
+  fitzpatrickType: string | null;
+  skinType: string | null;
+  hairScalpType: string | null;
+  chiefComplaint: string | null;
+  lesionLocation: string | null;
+  lesionMorphology: string | null;
+  dermoscopyFindings: string | null;
+  diagnosis: string | null;
+  treatmentPlan: string | null;
+  homeCareRegimen: string | null;
+  sunscreenAdvice: string | null;
+  followUpDate: string | null;
+  consultationFee: number;
+  paidAmount: number;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paymentMethod: string | null;
+  createdAt: string;
+}
+
+export interface DermSession {
+  id: number;
+  sessionNumber: string;
+  visitId: number | null;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  procedureId: number | null;
+  procedureName: string;
+  category: string;
+  packageCode: string | null;
+  sessionIndex: number;
+  totalSessions: number;
+  scheduledDate: string;
+  performedAt: string | null;
+  performedBy: string | null;
+  status: DermSessionStatus;
+  bodyArea: string | null;
+  deviceUsed: string | null;
+  fluenceJCm2: string | null;
+  pulseWidthMs: string | null;
+  spotSizeMm: string | null;
+  wavelengthNm: string | null;
+  passesCount: number | null;
+  coolingMethod: string | null;
+  consentSigned: boolean;
+  patchTestDone: boolean;
+  postCareNotes: string | null;
+  adverseReaction: string | null;
+  feeAmount: number;
+  discountAmount: number;
+  paidAmount: number;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paymentMethod: string | null;
+}
+
+export interface DermPhoto {
+  id: number;
+  visitId: number | null;
+  sessionId: number | null;
+  patientId: number;
+  patientName: string;
+  patientMrn: string | null;
+  phase: DermPhotoPhase;
+  bodyArea: string | null;
+  caption: string | null;
+  takenDate: string;
+  fileName: string;
+  fileType: string;
+  fileSizeBytes: number;
+  createdAt: string;
+}
+
+export interface DermPrescriptionLink {
+  id: number;
+  visitId: number;
+  prescriptionId: number;
+  prescriptionNumber: string;
+  summary: string | null;
+  orderedBy: string | null;
+  createdAt: string;
+}
+
+export interface DermVisitDetail {
+  visit: DermVisit;
+  sessions: DermSession[];
+  photos: DermPhoto[];
+  prescriptions: DermPrescriptionLink[];
+}
+
+export interface CreateDermVisitRequest {
+  patientId?: number | null;
+  patientName?: string;
+  patientMrn?: string;
+  patientPhone?: string;
+  patientAgeGender?: string;
+  doctorId?: number | null;
+  doctorName?: string;
+  visitType?: string;
+  fitzpatrickType?: string;
+  chiefComplaint?: string;
+  consultationFee?: number;
+  collectPaymentNow?: boolean;
+  paymentMethod?: string;
+}
+
+export interface UpdateDermEmrRequest {
+  fitzpatrickType?: string;
+  skinType?: string;
+  hairScalpType?: string;
+  chiefComplaint?: string;
+  lesionLocation?: string;
+  lesionMorphology?: string;
+  dermoscopyFindings?: string;
+  diagnosis?: string;
+  treatmentPlan?: string;
+  homeCareRegimen?: string;
+  sunscreenAdvice?: string;
+  followUpDate?: string | null;
+  status?: string;
+}
+
+export interface CreateDermSessionRequest {
+  visitId?: number | null;
+  patientId: number;
+  procedureId?: number | null;
+  procedureName?: string;
+  category?: string;
+  scheduledDate?: string;
+  performedBy?: string;
+  bodyArea?: string;
+  deviceUsed?: string;
+  wavelengthNm?: string;
+  totalSessions?: number;
+  feeAmount?: number;
+  discountAmount?: number;
+  collectPaymentNow?: boolean;
+  paymentMethod?: string;
+}
+
+export interface UpdateDermSessionRequest {
+  status?: string;
+  bodyArea?: string;
+  deviceUsed?: string;
+  fluenceJCm2?: string;
+  pulseWidthMs?: string;
+  spotSizeMm?: string;
+  wavelengthNm?: string;
+  passesCount?: number | null;
+  coolingMethod?: string;
+  consentSigned?: boolean;
+  patchTestDone?: boolean;
+  performedBy?: string;
+  postCareNotes?: string;
+  adverseReaction?: string;
+}
+
+export interface CreateDermPrescriptionRequest {
+  diagnosis?: string;
+  validUntil?: string;
+  notes?: string;
+  items: {
+    itemId: number;
+    dosage: string;
+    frequency?: string;
+    durationDays?: number;
+    quantityPrescribed: number;
+    unitType?: string;
+    instructions?: string;
+  }[];
+}

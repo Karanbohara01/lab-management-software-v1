@@ -460,3 +460,65 @@ export function FlatSupportTicketIcon({ className = 'h-5 w-5' }: FlatIconProps) 
     </svg>
   );
 }
+
+/* ==================== DERMATOLOGY & AESTHETICS ==================== */
+
+export function FlatDermDeskIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <circle cx="24" cy="24" r="20" fill="#FFE4E6" />
+      <path d="M24 9c6.5 0 11 5.2 11 11.8 0 6.8-4.8 11.7-11 11.7S13 27.6 13 20.8C13 14.2 17.5 9 24 9z" fill="#FDE68A" stroke="#0F4C81" strokeWidth="2" />
+      <path d="M16 14.5c2.2-3.3 5.2-5 8-5 3 0 6 1.7 8 5" fill="#0F4C81" />
+      <circle cx="35.5" cy="34.5" r="7" fill="#F43F5E" />
+      <path d="M35.5 31.2v6.6M32.2 34.5h6.6" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function FlatDermLaserIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="8" y="8" width="18" height="10" rx="3" transform="rotate(28 8 8)" fill="#0F4C81" />
+      <path d="M20 19l11 9" stroke="#F43F5E" strokeWidth="3.5" strokeLinecap="round" strokeDasharray="3 3" />
+      <circle cx="35" cy="32" r="7.5" fill="#FFE4E6" stroke="#F43F5E" strokeWidth="2.2" />
+      <circle cx="35" cy="32" r="2.8" fill="#F43F5E" />
+      <path d="M28 38h14" stroke="#10B981" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function FlatDermPhotoIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="6" y="10" width="36" height="28" rx="5" fill="#0F4C81" />
+      <rect x="10" y="14" width="13" height="20" rx="2" fill="#FFE4E6" />
+      <rect x="25" y="14" width="13" height="20" rx="2" fill="#D1FAE5" />
+      <line x1="24" y1="10" x2="24" y2="38" stroke="#F43F5E" strokeWidth="2.5" />
+      <circle cx="16.5" cy="21" r="3" fill="#FB7185" />
+      <circle cx="31.5" cy="21" r="3" fill="#10B981" />
+    </svg>
+  );
+}
+
+export function FlatDermCatalogIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="9" y="7" width="30" height="34" rx="5" fill="#F8FAFC" stroke="#0F4C81" strokeWidth="2.2" />
+      <path d="M9 14a5 5 0 015-5h20a5 5 0 015 5v3H9v-3z" fill="#F43F5E" />
+      <path d="M15 24h18M15 31h12" stroke="#0F4C81" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="34" cy="32" r="5" fill="#10B981" />
+      <path d="M32 32l1.5 1.5L36.5 30" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function FlatDermEmrIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="8" y="6" width="32" height="36" rx="5" fill="#FFE4E6" stroke="#F43F5E" strokeWidth="2" />
+      <circle cx="24" cy="18" r="6" fill="#0F4C81" />
+      <path d="M15 30h18M15 36h13" stroke="#0F4C81" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M24 15v6M21 18h6" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}

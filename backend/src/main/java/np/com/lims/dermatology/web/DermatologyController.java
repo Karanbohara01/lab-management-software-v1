@@ -1,0 +1,187 @@
+package np.com.lims.dermatology.web;
+
+import jakarta.validation.Valid;
+import np.com.lims.common.api.PageResponse;
+import np.com.lims.dermatology.dto.DermatologyDtos.*;
+import np.com.lims.dermatology.service.DermatologyService;
+import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/dermatology")
+public class DermatologyController {
+
+    private final DermatologyService service;
+
+    public DermatologyController(DermatologyService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/stats")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public DermStatsResponse stats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return service.getStats(date);
+    }
+
+    // --- Catalog ---
+
+    @GetMapping("/catalog")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public List<CatalogResponse> listCatalog(
+            @RequestParam(required = false) String category,
+            @RequestParam(defaultValue = "false") boolean activeOnly) {
+        return service.listCatalog(category, activeOnly);
+    }
+
+    @PostMapping("/catalog")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public CatalogResponse createCatalogItem(@Valid @RequestBody CatalogRequest req) {
+        return service.createCatalogItem(req);
+    }
+
+    @PutMapping("/catalog/{id}")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public CatalogResponse updateCatalogItem(@PathVariable Long id, @Valid @RequestBody CatalogRequest req) {
+        return service.updateCatalogItem(id, req);
+    }
+
+    @PatchMapping("/catalog/{id}/toggle-active")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public CatalogResponse toggleCatalogActive(@PathVariable Long id) {
+        return service.toggleCatalogActive(id);
+    }
+
+    // --- Visits & EMR ---
+
+    @GetMapping("/visits")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public PageResponse<VisitResponse> listVisits(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate visitDate,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 30) Pageable pageable) {
+        return PageResponse.from(service.listVisits(visitDate, status, search, pageable));
+    }
+
+    @GetMapping("/visits/{id}")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public VisitDetailResponse visitDetail(@PathVariable Long id) {
+        return service.getVisitDetail(id);
+    }
+
+    @PostMapping("/visits")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_WRITE')")
+    public VisitResponse createVisit(@Valid @RequestBody CreateVisitRequest req) {
+        return service.createVisit(req);
+    }
+
+    @PatchMapping("/visits/{id}/status")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public VisitResponse updateVisitStatus(@PathVariable Long id, @RequestParam String status) {
+        return service.updateVisitStatus(id, status);
+    }
+
+    @PutMapping("/visits/{id}/emr")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_CLINICAL')")
+    public VisitResponse saveEmr(@PathVariable Long id, @Valid @RequestBody UpdateEmrRequest req) {
+        return service.saveEmr(id, req);
+    }
+
+    @PostMapping("/visits/{id}/collect-fee")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public VisitResponse collectVisitFee(@PathVariable Long id, @Valid @RequestBody CollectPaymentRequest req) {
+        return service.collectVisitFee(id, req);
+    }
+
+    @PostMapping("/visits/{id}/prescription")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_CLINICAL')")
+    public PrescriptionLinkResponse createPrescription(@PathVariable Long id, @Valid @RequestBody CreateDermPrescriptionRequest req) {
+        return service.createPrescription(id, req);
+    }
+
+    // --- Laser & Procedure Sessions ---
+
+    @GetMapping("/sessions")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public PageResponse<SessionResponse> listSessions(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 30) Pageable pageable) {
+        return PageResponse.from(service.listSessions(status, category, patientId, search, pageable));
+    }
+
+    @PostMapping("/sessions")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public SessionResponse createSession(@Valid @RequestBody CreateSessionRequest req) {
+        return service.createSession(req);
+    }
+
+    @PutMapping("/sessions/{id}")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public SessionResponse updateSession(@PathVariable Long id, @Valid @RequestBody UpdateSessionRequest req) {
+        return service.updateSession(id, req);
+    }
+
+    @PostMapping("/sessions/{id}/collect-payment")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public SessionResponse collectSessionPayment(@PathVariable Long id, @Valid @RequestBody CollectPaymentRequest req) {
+        return service.collectSessionPayment(id, req);
+    }
+
+    // --- Clinical Photos ---
+
+    @GetMapping("/photos")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public List<PhotoResponse> listPhotos(
+            @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) Long visitId,
+            @RequestParam(required = false) String phase) {
+        return service.listPhotos(patientId, visitId, phase);
+    }
+
+    @PostMapping(value = "/photos/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public PhotoResponse uploadPhoto(
+            @RequestParam Long patientId,
+            @RequestParam(required = false) Long visitId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(defaultValue = "BEFORE") String phase,
+            @RequestParam(required = false) String bodyArea,
+            @RequestParam(required = false) String caption,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate takenDate,
+            @RequestPart("file") MultipartFile file) {
+        return service.uploadPhoto(visitId, sessionId, patientId, phase, bodyArea, caption, takenDate, file);
+    }
+
+    @GetMapping("/photos/{id}/file")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public ResponseEntity<Resource> servePhotoFile(@PathVariable Long id) {
+        return service.servePhotoFile(id);
+    }
+
+    @DeleteMapping("/photos/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public void deletePhoto(@PathVariable Long id) {
+        service.deletePhoto(id);
+    }
+}

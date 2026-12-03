@@ -1,0 +1,36 @@
+package np.com.lims.dermatology.repository;
+
+import np.com.lims.dermatology.entity.DermVisit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@Repository
+public interface DermVisitRepository extends JpaRepository<DermVisit, Long> {
+
+    @Query("SELECT COUNT(v) FROM DermVisit v WHERE v.visitDate = :visitDate")
+    long countByVisitDate(@Param("visitDate") LocalDate visitDate);
+
+    List<DermVisit> findByVisitDate(LocalDate visitDate);
+
+    @Query("SELECT v FROM DermVisit v WHERE " +
+           "(:visitDate IS NULL OR v.visitDate = :visitDate) AND " +
+           "(:status IS NULL OR :status = '' OR v.status = :status) AND " +
+           "(:search IS NULL OR :search = '' OR LOWER(v.patientName) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "  OR LOWER(v.visitNumber) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "  OR LOWER(COALESCE(v.patientMrn, '')) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "  OR LOWER(COALESCE(v.diagnosis, '')) LIKE LOWER(CONCAT('%', :search, '%')) " +
+           "  OR LOWER(v.doctorName) LIKE LOWER(CONCAT('%', :search, '%'))) " +
+           "ORDER BY v.visitDate DESC, v.id DESC")
+    Page<DermVisit> searchVisits(
+            @Param("visitDate") LocalDate visitDate,
+            @Param("status") String status,
+            @Param("search") String search,
+            Pageable pageable);
+}

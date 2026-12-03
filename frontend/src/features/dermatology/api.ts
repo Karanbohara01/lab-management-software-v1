@@ -1,0 +1,99 @@
+import { httpClient } from '@/api/client';
+import type { PageResponse } from '@/types/api';
+import type {
+  CreateDermPrescriptionRequest,
+  CreateDermSessionRequest,
+  CreateDermVisitRequest,
+  DermCatalogItem,
+  DermCatalogRequest,
+  DermPhoto,
+  DermPrescriptionLink,
+  DermSession,
+  DermStats,
+  DermVisit,
+  DermVisitDetail,
+  UpdateDermEmrRequest,
+  UpdateDermSessionRequest,
+} from './types';
+
+export const dermatologyApi = {
+  stats: (date?: string) =>
+    httpClient.get<DermStats>('/dermatology/stats', { params: date ? { date } : undefined }).then((r) => r.data),
+
+  catalog: {
+    list: (params?: { category?: string; activeOnly?: boolean }) =>
+      httpClient.get<DermCatalogItem[]>('/dermatology/catalog', { params }).then((r) => r.data),
+    create: (payload: DermCatalogRequest) =>
+      httpClient.post<DermCatalogItem>('/dermatology/catalog', payload).then((r) => r.data),
+    update: (id: number, payload: DermCatalogRequest) =>
+      httpClient.put<DermCatalogItem>(`/dermatology/catalog/${id}`, payload).then((r) => r.data),
+    toggleActive: (id: number) =>
+      httpClient.patch<DermCatalogItem>(`/dermatology/catalog/${id}/toggle-active`).then((r) => r.data),
+  },
+
+  visits: {
+    list: (params?: { visitDate?: string; status?: string; search?: string; page?: number; size?: number }) =>
+      httpClient.get<PageResponse<DermVisit>>('/dermatology/visits', { params }).then((r) => r.data),
+    detail: (id: number) =>
+      httpClient.get<DermVisitDetail>(`/dermatology/visits/${id}`).then((r) => r.data),
+    create: (payload: CreateDermVisitRequest) =>
+      httpClient.post<DermVisit>('/dermatology/visits', payload).then((r) => r.data),
+    updateStatus: (id: number, status: string) =>
+      httpClient.patch<DermVisit>(`/dermatology/visits/${id}/status`, null, { params: { status } }).then((r) => r.data),
+    saveEmr: (id: number, payload: UpdateDermEmrRequest) =>
+      httpClient.put<DermVisit>(`/dermatology/visits/${id}/emr`, payload).then((r) => r.data),
+    collectFee: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<DermVisit>(`/dermatology/visits/${id}/collect-fee`, payload).then((r) => r.data),
+    createPrescription: (id: number, payload: CreateDermPrescriptionRequest) =>
+      httpClient.post<DermPrescriptionLink>(`/dermatology/visits/${id}/prescription`, payload).then((r) => r.data),
+  },
+
+  sessions: {
+    list: (params?: { status?: string; category?: string; patientId?: number; search?: string; page?: number; size?: number }) =>
+      httpClient.get<PageResponse<DermSession>>('/dermatology/sessions', { params }).then((r) => r.data),
+    create: (payload: CreateDermSessionRequest) =>
+      httpClient.post<DermSession>('/dermatology/sessions', payload).then((r) => r.data),
+    update: (id: number, payload: UpdateDermSessionRequest) =>
+      httpClient.put<DermSession>(`/dermatology/sessions/${id}`, payload).then((r) => r.data),
+    collectPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<DermSession>(`/dermatology/sessions/${id}/collect-payment`, payload).then((r) => r.data),
+  },
+
+  photos: {
+    list: (params?: { patientId?: number; visitId?: number; phase?: string }) =>
+      httpClient.get<DermPhoto[]>('/dermatology/photos', { params }).then((r) => r.data),
+    upload: (payload: {
+      patientId: number;
+      visitId?: number | null;
+      sessionId?: number | null;
+      phase: string;
+      bodyArea?: string;
+      caption?: string;
+      takenDate?: string;
+      file: File;
+    }) => {
+      const formData = new FormData();
+      formData.append('patientId', String(payload.patientId));
+      if (payload.visitId) formData.append('visitId', String(payload.visitId));
+      if (payload.sessionId) formData.append('sessionId', String(payload.sessionId));
+      formData.append('phase', payload.phase);
+      if (payload.bodyArea) formData.append('bodyArea', payload.bodyArea);
+      if (payload.caption) formData.append('caption', payload.caption);
+      if (payload.takenDate) formData.append('takenDate', payload.takenDate);
+      formData.append('file', payload.file);
+      return httpClient
+        .post<DermPhoto>('/dermatology/photos/upload', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        .then((r) => r.data);
+    },
+    getBlobUrl: async (photoId: number) => {
+      const res = await httpClient.get<Blob>(`/dermatology/photos/${photoId}/file`, {
+        responseType: 'blob',
+      });
+      return URL.createObjectURL(res.data);
+    },
+    remove: (photoId: number) =>
+      httpClient.delete(`/dermatology/photos/${photoId}`),
+  },
+};
