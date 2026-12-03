@@ -40,9 +40,15 @@ public class Invoice extends BaseEntity {
     @Column(name = "fiscal_year", nullable = false, length = 16)
     private String fiscalYear;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "lab_order_id", nullable = false, updatable = false)
+    @ManyToOne(fetch = FetchType.EAGER, optional = true)
+    @JoinColumn(name = "lab_order_id", nullable = true, updatable = false)
     private LabOrder order;
+
+    @Column(name = "source_module", nullable = false, length = 24)
+    private String sourceModule = "LAB";
+
+    @Column(name = "source_reference", length = 64)
+    private String sourceReference;
 
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "patient_id", nullable = false, updatable = false)
@@ -128,15 +134,36 @@ public class Invoice extends BaseEntity {
     protected Invoice() {
     }
 
+    public record LineInput(String code, String name, BigDecimal unitPrice, int quantity, BigDecimal lineDiscount) {
+    }
+
     public static Invoice openFor(LabOrder order, String fiscalYear) {
         Invoice invoice = new Invoice();
         invoice.order = order;
+        invoice.sourceModule = "LAB";
+        invoice.sourceReference = order.getOrderNumber();
         invoice.patient = order.getPatient();
         invoice.fiscalYear = fiscalYear;
         invoice.status = InvoiceStatus.DRAFT;
         order.getItems().forEach(item -> invoice.items.add(new InvoiceItem(invoice,
                 item.getTestCode(), item.getTestName(), item.getUnitPrice(), item.getQuantity(),
                 item.getLineDiscount())));
+        return invoice;
+    }
+
+    public static Invoice openForDepartment(Patient patient, String fiscalYear, String sourceModule,
+                                            String sourceReference, List<LineInput> lines) {
+        Invoice invoice = new Invoice();
+        invoice.order = null;
+        invoice.sourceModule = sourceModule;
+        invoice.sourceReference = sourceReference;
+        invoice.patient = patient;
+        invoice.fiscalYear = fiscalYear;
+        invoice.status = InvoiceStatus.DRAFT;
+        if (lines != null) {
+            lines.forEach(line -> invoice.items.add(new InvoiceItem(invoice,
+                    line.code(), line.name(), line.unitPrice(), line.quantity(), line.lineDiscount())));
+        }
         return invoice;
     }
 
@@ -287,6 +314,14 @@ public class Invoice extends BaseEntity {
 
     public LabOrder getOrder() {
         return order;
+    }
+
+    public String getSourceModule() {
+        return sourceModule;
+    }
+
+    public String getSourceReference() {
+        return sourceReference;
     }
 
     public Patient getPatient() {

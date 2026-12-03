@@ -1,4 +1,4 @@
-import { Building2, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Info, Printer } from 'lucide-react';
+import { Building2, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Sparkles, Info, Printer } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -94,7 +94,7 @@ export function RevenueDashboardPage() {
             <Card className="min-w-0">
               <CardHeader
                 title={t('Unified Hospital Revenue Rollup')}
-                description={t('Cross-department billed, collected, and outstanding totals across Pathology, OPD, IPD, Pharmacy, and Radiology.')}
+                description={t('Cross-department billed, collected, and outstanding totals across Pathology, OPD, IPD, Pharmacy, Radiology, and Dermatology.')}
                 action={
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
                     <Building2 className="h-3.5 w-3.5" aria-hidden />
@@ -103,7 +103,7 @@ export function RevenueDashboardPage() {
                 }
               />
               <CardBody>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
                   {[
                     {
                       key: 'pathology',
@@ -144,6 +144,17 @@ export function RevenueDashboardPage() {
                       tone: 'text-cyan-600 dark:text-cyan-400',
                       data: hospitalSummary.data.radiology,
                     },
+                    ...(hospitalSummary.data.dermatology
+                      ? [
+                          {
+                            key: 'dermatology',
+                            title: t('Dermatology'),
+                            icon: Sparkles,
+                            tone: 'text-pink-600 dark:text-pink-400',
+                            data: hospitalSummary.data.dermatology,
+                          },
+                        ]
+                      : []),
                   ].map((dept) => {
                     const Icon = dept.icon;
                     return (

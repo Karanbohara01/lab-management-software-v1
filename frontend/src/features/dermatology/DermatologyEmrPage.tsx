@@ -34,10 +34,12 @@ export function DermatologyEmrPage() {
   const { hasPermission } = useAuth();
   const canClinical = hasPermission(PERMISSIONS.DERMATOLOGY_CLINICAL);
   const canWrite = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || canClinical;
+  const canBill = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || hasPermission(PERMISSIONS.DERMATOLOGY_BILLING);
 
   const [tab, setTab] = useState<EmrTab>('emr');
   const [printSummaryOpen, setPrintSummaryOpen] = useState(false);
   const [printReceiptOpen, setPrintReceiptOpen] = useState(false);
+  const [issuingVisitInvoice, setIssuingVisitInvoice] = useState(false);
 
   const { data: detail, loading, error, refetch } = useQuery(
     () => (id ? dermatologyApi.visits.detail(id) : Promise.reject('Invalid visit ID')),
@@ -346,6 +348,39 @@ export function DermatologyEmrPage() {
             <Badge tone={visit.paymentStatus === 'PAID' ? 'success' : 'danger'}>
               Fee {formatMoney(visit.consultationFee)} · {visit.paymentStatus}
             </Badge>
+            {visit.invoiceId ? (
+              <Link
+                to={`/app/invoices/${visit.invoiceId}`}
+                className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
+              >
+                IRD {visit.invoiceNumber}
+              </Link>
+            ) : (
+              canBill &&
+              visit.patientId &&
+              visit.consultationFee > 0 &&
+              visit.status !== 'CANCELLED' && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={issuingVisitInvoice}
+                  onClick={async () => {
+                    setIssuingVisitInvoice(true);
+                    try {
+                      const updated = await dermatologyApi.visits.issueInvoice(visit.id);
+                      toast.success(t('Issued IRD Tax Invoice {num}', { num: updated.invoiceNumber ?? '' }));
+                      refetch();
+                    } catch (err) {
+                      toast.error(err instanceof ApiError ? err.message : t('Failed to issue IRD tax invoice'));
+                    } finally {
+                      setIssuingVisitInvoice(false);
+                    }
+                  }}
+                >
+                  {t('Issue IRD Bill')}
+                </Button>
+              )
+            )}
           </div>
 
           <div className="flex flex-wrap gap-1.5">

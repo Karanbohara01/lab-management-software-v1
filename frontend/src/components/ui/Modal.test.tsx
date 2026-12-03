@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Modal, ModalCancelButton } from './Modal';
@@ -72,5 +73,27 @@ describe('Modal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(onClose).not.toHaveBeenCalled();
     expect(askStrip()).not.toBeNull();
+  });
+
+  it('keeps focus on the active input when parent state updates re-create onClose', () => {
+    function ControlledForm() {
+      const [, setClosed] = useState(false);
+      const [first, setFirst] = useState('');
+      const [second, setSecond] = useState('');
+      return (
+        <Modal open onClose={() => setClosed(true)} title="Book Session">
+          <input aria-label="First field" value={first} onChange={(e) => setFirst(e.target.value)} />
+          <input aria-label="Second field" value={second} onChange={(e) => setSecond(e.target.value)} />
+        </Modal>
+      );
+    }
+
+    render(<ControlledForm />);
+    const secondInput = screen.getByLabelText('Second field');
+    secondInput.focus();
+    expect(document.activeElement).toBe(secondInput);
+
+    fireEvent.change(secondInput, { target: { value: 'F' } });
+    expect(document.activeElement).toBe(secondInput);
   });
 });

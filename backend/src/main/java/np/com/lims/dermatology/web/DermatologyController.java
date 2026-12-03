@@ -119,6 +119,14 @@ public class DermatologyController {
         return service.collectVisitFee(id, req);
     }
 
+    @PostMapping("/visits/{id}/issue-invoice")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_BILLING', 'PERM_DERMATOLOGY_WRITE', 'PERM_INVOICE_WRITE')")
+    public VisitResponse issueVisitInvoice(@PathVariable Long id,
+                                           @RequestBody(required = false) IssueDermInvoiceRequest req) {
+        return service.issueVisitInvoice(id, req);
+    }
+
     @PostMapping("/visits/{id}/prescription")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_CLINICAL')")
@@ -169,6 +177,14 @@ public class DermatologyController {
     @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
     public SessionResponse collectSessionPayment(@PathVariable Long id, @Valid @RequestBody CollectPaymentRequest req) {
         return service.collectSessionPayment(id, req);
+    }
+
+    @PostMapping("/sessions/{id}/issue-invoice")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_BILLING', 'PERM_DERMATOLOGY_WRITE', 'PERM_INVOICE_WRITE')")
+    public SessionResponse issueSessionInvoice(@PathVariable Long id,
+                                               @RequestBody(required = false) IssueDermInvoiceRequest req) {
+        return service.issueSessionInvoice(id, req);
     }
 
     @PostMapping("/sessions/{id}/next-session")

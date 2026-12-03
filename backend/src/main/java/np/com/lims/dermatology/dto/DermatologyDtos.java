@@ -118,6 +118,8 @@ public final class DermatologyDtos {
             BigDecimal paidAmount,
             String paymentStatus,
             String paymentMethod,
+            Long invoiceId,
+            String invoiceNumber,
             Instant createdAt
     ) {}
 
@@ -198,7 +200,9 @@ public final class DermatologyDtos {
             BigDecimal discountAmount,
             BigDecimal paidAmount,
             String paymentStatus,
-            String paymentMethod
+            String paymentMethod,
+            Long invoiceId,
+            String invoiceNumber
     ) {}
 
     public record PhotoResponse(
@@ -261,5 +265,11 @@ public final class DermatologyDtos {
             LocalDate validUntil,
             String notes,
             @NotEmpty List<DermPrescriptionItemRequest> items
+    ) {}
+
+    public record IssueDermInvoiceRequest(
+            BigDecimal taxRate,
+            String buyerPan,
+            String notes
     ) {}
 }

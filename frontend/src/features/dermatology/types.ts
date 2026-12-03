@@ -87,6 +87,8 @@ export interface DermVisit {
   paidAmount: number;
   paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
   paymentMethod: string | null;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
   createdAt: string;
 }
 
@@ -124,6 +126,14 @@ export interface DermSession {
   paidAmount: number;
   paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
   paymentMethod: string | null;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
+}
+
+export interface IssueDermInvoiceRequest {
+  taxRate?: number | null;
+  buyerPan?: string;
+  notes?: string;
 }
 
 export interface DermPhoto {

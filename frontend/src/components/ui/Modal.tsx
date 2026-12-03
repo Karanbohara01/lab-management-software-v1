@@ -69,6 +69,9 @@ export function Modal({
     else onClose();
   }, [confirmClose, onClose]);
 
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+
   // A modal that reopens shouldn't still be asking about the last time it closed.
   useEffect(() => {
     if (!open) setAsking(false);
@@ -86,7 +89,7 @@ export function Modal({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        requestClose();
+        requestCloseRef.current();
         return;
       }
       if (e.key === 'Tab') {
@@ -113,7 +116,7 @@ export function Modal({
       document.body.style.overflow = '';
       previouslyFocused?.focus();
     };
-  }, [open, requestClose]);
+  }, [open]);
 
   if (!open) return null;
 

@@ -46,8 +46,9 @@ export interface RefundEntry {
 export interface InvoiceListItem {
   id: number;
   invoiceNumber: string | null;
-  orderId: number;
-  orderNumber: string;
+  sourceModule?: string;
+  orderId: number | null;
+  orderNumber: string | null;
   patientId: number;
   patientName: string;
   patientMrn: string;
@@ -62,8 +63,9 @@ export interface InvoiceDetail {
   id: number;
   invoiceNumber: string | null;
   fiscalYear: string;
-  orderId: number;
-  orderNumber: string;
+  sourceModule?: string;
+  orderId: number | null;
+  orderNumber: string | null;
   patientId: number;
   patientName: string;
   patientMrn: string;

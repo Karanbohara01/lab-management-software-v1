@@ -285,7 +285,7 @@ public final class RevenueDtos {
     ) {
     }
 
-    /** Cross-department financial rollup across Pathology, IPD, Pharmacy POS, and Radiology. */
+    /** Cross-department financial rollup across Pathology, OPD, IPD, Pharmacy POS, Radiology, and Dermatology. */
     public record DepartmentRevenue(
             String department,
             long transactionCount,
@@ -302,6 +302,7 @@ public final class RevenueDtos {
             DepartmentRevenue ipd,
             DepartmentRevenue pharmacy,
             DepartmentRevenue radiology,
+            DepartmentRevenue dermatology,
             BigDecimal grandTotalBilled,
             BigDecimal grandTotalCollected,
             BigDecimal grandTotalOutstanding

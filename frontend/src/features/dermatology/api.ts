@@ -14,6 +14,7 @@ import type {
   DermStats,
   DermVisit,
   DermVisitDetail,
+  IssueDermInvoiceRequest,
   UpdateDermEmrRequest,
   UpdateDermSessionRequest,
 } from './types';
@@ -50,6 +51,8 @@ export const dermatologyApi = {
       httpClient.put<DermVisit>(`/dermatology/visits/${id}/emr`, payload).then((r) => r.data),
     collectFee: (id: number, payload: { amount: number; paymentMethod?: string }) =>
       httpClient.post<DermVisit>(`/dermatology/visits/${id}/collect-fee`, payload).then((r) => r.data),
+    issueInvoice: (id: number, payload?: IssueDermInvoiceRequest) =>
+      httpClient.post<DermVisit>(`/dermatology/visits/${id}/issue-invoice`, payload ?? {}).then((r) => r.data),
     createPrescription: (id: number, payload: CreateDermPrescriptionRequest) =>
       httpClient.post<DermPrescriptionLink>(`/dermatology/visits/${id}/prescription`, payload).then((r) => r.data),
     orderLab: (id: number, payload: CreateDermLabOrderRequest) =>
@@ -69,6 +72,8 @@ export const dermatologyApi = {
       httpClient.put<DermSession>(`/dermatology/sessions/${id}`, payload).then((r) => r.data),
     collectPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
       httpClient.post<DermSession>(`/dermatology/sessions/${id}/collect-payment`, payload).then((r) => r.data),
+    issueInvoice: (id: number, payload?: IssueDermInvoiceRequest) =>
+      httpClient.post<DermSession>(`/dermatology/sessions/${id}/issue-invoice`, payload ?? {}).then((r) => r.data),
   },
 
   photos: {

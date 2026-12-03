@@ -284,7 +284,7 @@ export interface RevenueReport {
 }
 
 export interface DepartmentRevenue {
-  department: 'PATHOLOGY' | 'OPD' | 'IPD' | 'PHARMACY' | 'RADIOLOGY';
+  department: 'PATHOLOGY' | 'OPD' | 'IPD' | 'PHARMACY' | 'RADIOLOGY' | 'DERMATOLOGY';
   transactionCount: number;
   billed: number;
   collected: number;
@@ -298,6 +298,7 @@ export interface HospitalRevenueSummary {
   ipd: DepartmentRevenue;
   pharmacy: DepartmentRevenue;
   radiology: DepartmentRevenue;
+  dermatology?: DepartmentRevenue;
   grandTotalBilled: number;
   grandTotalCollected: number;
   grandTotalOutstanding: number;

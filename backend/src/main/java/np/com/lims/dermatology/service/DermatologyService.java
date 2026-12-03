@@ -1,5 +1,9 @@
 package np.com.lims.dermatology.service;
 
+import np.com.lims.billing.InvoiceService;
+import np.com.lims.billing.dto.BillingDtos;
+import np.com.lims.billing.entity.Invoice;
+import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.model.Priority;
@@ -65,6 +69,7 @@ public class DermatologyService {
     private final DoctorRepository doctorRepository;
     private final PharmacyPrescriptionService pharmacyPrescriptionService;
     private final LabOrderService labOrderService;
+    private final InvoiceService invoiceService;
 
     public DermatologyService(
             DermProcedureCatalogRepository catalogRepository,
@@ -75,7 +80,8 @@ public class DermatologyService {
             PatientRepository patientRepository,
             DoctorRepository doctorRepository,
             PharmacyPrescriptionService pharmacyPrescriptionService,
-            LabOrderService labOrderService) {
+            LabOrderService labOrderService,
+            InvoiceService invoiceService) {
         this.catalogRepository = catalogRepository;
         this.visitRepository = visitRepository;
         this.sessionRepository = sessionRepository;
@@ -85,6 +91,7 @@ public class DermatologyService {
         this.doctorRepository = doctorRepository;
         this.pharmacyPrescriptionService = pharmacyPrescriptionService;
         this.labOrderService = labOrderService;
+        this.invoiceService = invoiceService;
     }
 
     @Transactional(readOnly = true)
@@ -317,14 +324,57 @@ public class DermatologyService {
 
     public VisitResponse collectVisitFee(Long id, CollectPaymentRequest req) {
         DermVisit visit = requireVisit(id);
-        BigDecimal newPaid = visit.getPaidAmount().add(req.amount()).min(visit.getConsultationFee());
+        BigDecimal previousPaid = visit.getPaidAmount();
+        BigDecimal newPaid = previousPaid.add(req.amount()).min(visit.getConsultationFee());
+        String method = req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH";
         visit.setPaidAmount(newPaid);
-        visit.setPaymentMethod(req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH");
+        visit.setPaymentMethod(method);
         if (newPaid.compareTo(visit.getConsultationFee()) >= 0) {
             visit.setPaymentStatus("PAID");
         } else if (newPaid.compareTo(BigDecimal.ZERO) > 0) {
             visit.setPaymentStatus("PARTIAL");
         }
+        DermVisit saved = visitRepository.save(visit);
+        syncLinkedInvoicePayment(saved.getInvoiceId(), newPaid.subtract(previousPaid), method, saved.getVisitNumber());
+        return toVisitResponse(saved);
+    }
+
+    public VisitResponse issueVisitInvoice(Long id, IssueDermInvoiceRequest req) {
+        DermVisit visit = requireVisit(id);
+        if ("CANCELLED".equals(visit.getStatus())) {
+            throw ApiException.conflict("Cannot issue an IRD tax invoice for a cancelled visit");
+        }
+        if (visit.getInvoiceId() != null) {
+            throw ApiException.conflict("IRD tax invoice already issued: " + visit.getInvoiceNumber());
+        }
+        if (visit.getPatientId() == null) {
+            throw ApiException.conflict("Link a registered patient (MRN) before issuing an IRD tax invoice");
+        }
+        if (visit.getConsultationFee() == null || visit.getConsultationFee().signum() <= 0) {
+            throw ApiException.conflict("Cannot issue an IRD tax invoice for a zero-fee consultation");
+        }
+
+        Patient patient = TenantGuard.owned(patientRepository.findById(visit.getPatientId()), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", visit.getPatientId()));
+
+        String lineName = truncate("Dermatology Consultation — " + visit.getDoctorName(), 160);
+        Invoice.LineInput line = new Invoice.LineInput("DERM-CONSULT", lineName, visit.getConsultationFee(), 1, BigDecimal.ZERO);
+
+        Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
+                patient,
+                "DERMATOLOGY",
+                visit.getVisitNumber(),
+                List.of(line),
+                DiscountType.NONE,
+                BigDecimal.ZERO,
+                req != null ? req.taxRate() : null,
+                req != null ? req.buyerPan() : null,
+                req != null ? req.notes() : null,
+                visit.getPaidAmount(),
+                mapPaymentMethod(visit.getPaymentMethod()));
+
+        visit.setInvoiceId(invoice.getId());
+        visit.setInvoiceNumber(invoice.getInvoiceNumber());
         return toVisitResponse(visitRepository.save(visit));
     }
 
@@ -495,14 +545,61 @@ public class DermatologyService {
     public SessionResponse collectSessionPayment(Long id, CollectPaymentRequest req) {
         DermProcedureSession s = requireSession(id);
         BigDecimal net = s.getFeeAmount().subtract(s.getDiscountAmount()).max(BigDecimal.ZERO);
-        BigDecimal newPaid = s.getPaidAmount().add(req.amount()).min(net);
+        BigDecimal previousPaid = s.getPaidAmount();
+        BigDecimal newPaid = previousPaid.add(req.amount()).min(net);
+        String method = req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH";
         s.setPaidAmount(newPaid);
-        s.setPaymentMethod(req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH");
+        s.setPaymentMethod(method);
         if (newPaid.compareTo(net) >= 0) {
             s.setPaymentStatus("PAID");
         } else if (newPaid.compareTo(BigDecimal.ZERO) > 0) {
             s.setPaymentStatus("PARTIAL");
         }
+        DermProcedureSession saved = sessionRepository.save(s);
+        syncLinkedInvoicePayment(saved.getInvoiceId(), newPaid.subtract(previousPaid), method, saved.getSessionNumber());
+        return toSessionResponse(saved);
+    }
+
+    public SessionResponse issueSessionInvoice(Long id, IssueDermInvoiceRequest req) {
+        DermProcedureSession s = requireSession(id);
+        if ("CANCELLED".equals(s.getStatus())) {
+            throw ApiException.conflict("Cannot issue an IRD tax invoice for a cancelled procedure session");
+        }
+        if (s.getInvoiceId() != null) {
+            throw ApiException.conflict("IRD tax invoice already issued: " + s.getInvoiceNumber());
+        }
+        if (s.getPatientId() == null) {
+            throw ApiException.conflict("Link a registered patient (MRN) before issuing an IRD tax invoice");
+        }
+        BigDecimal net = s.getFeeAmount().subtract(s.getDiscountAmount()).max(BigDecimal.ZERO);
+        if (net.signum() <= 0) {
+            throw ApiException.conflict("Cannot issue an IRD tax invoice for a zero-amount session");
+        }
+
+        Patient patient = TenantGuard.owned(patientRepository.findById(s.getPatientId()), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", s.getPatientId()));
+
+        String cat = s.getCategory() != null && !s.getCategory().isBlank() ? s.getCategory().trim().toUpperCase() : "PROC";
+        String lineCode = truncate("DERM-" + cat, 32);
+        String areaSuffix = s.getBodyArea() != null && !s.getBodyArea().isBlank() ? " (" + s.getBodyArea().trim() + ")" : "";
+        String lineName = truncate(s.getProcedureName() + areaSuffix, 160);
+        Invoice.LineInput line = new Invoice.LineInput(lineCode, lineName, s.getFeeAmount(), 1, s.getDiscountAmount());
+
+        Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
+                patient,
+                "DERMATOLOGY",
+                s.getSessionNumber(),
+                List.of(line),
+                DiscountType.NONE,
+                BigDecimal.ZERO,
+                req != null ? req.taxRate() : null,
+                req != null ? req.buyerPan() : null,
+                req != null ? req.notes() : null,
+                s.getPaidAmount(),
+                mapPaymentMethod(s.getPaymentMethod()));
+
+        s.setInvoiceId(invoice.getId());
+        s.setInvoiceNumber(invoice.getInvoiceNumber());
         return toSessionResponse(sessionRepository.save(s));
     }
 
@@ -735,6 +832,39 @@ public class DermatologyService {
         );
     }
 
+    private void syncLinkedInvoicePayment(Long invoiceId, BigDecimal delta, String method, String ref) {
+        if (invoiceId == null || delta == null || delta.signum() <= 0) {
+            return;
+        }
+        BillingDtos.Detail inv = invoiceService.get(invoiceId);
+        if (inv.balance() != null && inv.balance().signum() > 0) {
+            BigDecimal payAmt = delta.min(inv.balance());
+            if (payAmt.signum() > 0) {
+                invoiceService.recordPayment(invoiceId, new BillingDtos.PaymentRequest(
+                        payAmt, mapPaymentMethod(method), ref, "Synced from Dermatology"));
+            }
+        }
+    }
+
+    private static PaymentMethod mapPaymentMethod(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return PaymentMethod.CASH;
+        }
+        return switch (raw.trim().toUpperCase()) {
+            case "CARD" -> PaymentMethod.CARD;
+            case "BANK_TRANSFER", "BANK" -> PaymentMethod.BANK_TRANSFER;
+            case "DIGITAL_WALLET", "ESEWA", "KHALTI", "FONEPAY", "QR" -> PaymentMethod.DIGITAL_WALLET;
+            case "CHEQUE" -> PaymentMethod.CHEQUE;
+            case "CREDIT" -> PaymentMethod.CREDIT;
+            default -> PaymentMethod.CASH;
+        };
+    }
+
+    private static String truncate(String value, int maxLen) {
+        if (value == null) return "";
+        return value.length() <= maxLen ? value : value.substring(0, maxLen);
+    }
+
     private VisitResponse toVisitResponse(DermVisit v) {
         return new VisitResponse(
                 v.getId(), v.getVisitNumber(), v.getVisitDate(),
@@ -745,6 +875,7 @@ public class DermatologyService {
                 v.getDermoscopyFindings(), v.getDiagnosis(), v.getTreatmentPlan(),
                 v.getHomeCareRegimen(), v.getSunscreenAdvice(), v.getFollowUpDate(),
                 v.getConsultationFee(), v.getPaidAmount(), v.getPaymentStatus(), v.getPaymentMethod(),
+                v.getInvoiceId(), v.getInvoiceNumber(),
                 v.getCreatedAt()
         );
     }
@@ -759,7 +890,8 @@ public class DermatologyService {
                 s.getBodyArea(), s.getDeviceUsed(), s.getFluenceJCm2(), s.getPulseWidthMs(),
                 s.getSpotSizeMm(), s.getWavelengthNm(), s.getPassesCount(), s.getCoolingMethod(),
                 s.isConsentSigned(), s.isPatchTestDone(), s.getPostCareNotes(), s.getAdverseReaction(),
-                s.getFeeAmount(), s.getDiscountAmount(), s.getPaidAmount(), s.getPaymentStatus(), s.getPaymentMethod()
+                s.getFeeAmount(), s.getDiscountAmount(), s.getPaidAmount(), s.getPaymentStatus(), s.getPaymentMethod(),
+                s.getInvoiceId(), s.getInvoiceNumber()
         );
     }
 

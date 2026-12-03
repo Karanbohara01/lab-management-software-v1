@@ -49,6 +49,9 @@ public class CommissionService {
     @Transactional
     public void earnOnInvoiceIssued(Invoice invoice) {
         LabOrder order = invoice.getOrder();
+        if (order == null) {
+            return;
+        }
         Doctor doctor = order.getReferringDoctor();
         if (doctor == null || doctor.getCommissionRate() == null || doctor.getCommissionRate().signum() <= 0) {
             return;

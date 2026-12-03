@@ -217,9 +217,16 @@ export function InvoiceDetailPage() {
           <CardHeader
             title={t('Line items')}
             description={
-              <LinkFrom to={`/app/orders/${inv.orderId}`} className="hover:underline">
-                {t('Order {number}', { number: inv.orderNumber })}
-              </LinkFrom>
+              inv.orderId != null ? (
+                <LinkFrom to={`/app/orders/${inv.orderId}`} className="hover:underline">
+                  {t('Order {number}', { number: inv.orderNumber ?? '' })}
+                </LinkFrom>
+              ) : (
+                <span>
+                  {inv.sourceModule === 'DERMATOLOGY' ? t('Dermatology Ref') : t('Ref')}{' '}
+                  {inv.orderNumber ?? '—'}
+                </span>
+              )
             }
           />
           <div className="overflow-x-auto">

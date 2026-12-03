@@ -9,7 +9,9 @@ import np.com.lims.billing.dto.BillingDtos.SalesBookRow;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.InvoiceItem;
 import np.com.lims.billing.entity.InvoiceStatus;
+import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.billing.entity.PaymentStatus;
+import np.com.lims.patient.entity.Patient;
 import np.com.lims.commission.CommissionService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
@@ -140,6 +142,54 @@ public class InvoiceService {
         auditService.record(MODULE, "ISSUE", "Invoice", id,
                 "Issued invoice " + number, null, detail(invoice));
         return detail(invoice);
+    }
+
+    /**
+     * Creates, prices, issues, and registers an IRD/CBMS tax invoice for a non-lab clinical
+     * department (such as Dermatology & Aesthetics), optionally syncing an already-collected fee.
+     */
+    @Transactional
+    public Invoice createAndIssueDepartmentInvoice(Patient patient,
+                                                   String sourceModule,
+                                                   String sourceReference,
+                                                   List<Invoice.LineInput> lines,
+                                                   DiscountType discountType,
+                                                   BigDecimal discountValue,
+                                                   BigDecimal taxRate,
+                                                   String buyerPan,
+                                                   String notes,
+                                                   BigDecimal alreadyPaidAmount,
+                                                   PaymentMethod paymentMethod) {
+        String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(java.time.Instant.now());
+        Invoice invoice = Invoice.openForDepartment(patient, fiscalYear, sourceModule, sourceReference, lines);
+        BigDecimal effectiveTaxRate = taxRate != null
+                ? taxRate
+                : laboratoryProfileService.require().getDefaultTaxRate();
+        reprice(invoice, discountType != null ? discountType : DiscountType.NONE,
+                discountValue != null ? discountValue : BigDecimal.ZERO,
+                effectiveTaxRate != null ? effectiveTaxRate : BigDecimal.ZERO);
+        invoice.setNotes(trimToNull(notes));
+        invoice.setBuyerPan(trimToNull(buyerPan));
+        String number = nextInvoiceNumber(fiscalYear);
+        invoice.issue(CurrentUser.username(), number, fiscalYear);
+        Invoice saved = invoiceRepository.save(invoice);
+        irdSubmissionService.onInvoiceIssued(saved);
+
+        if (alreadyPaidAmount != null && alreadyPaidAmount.signum() > 0 && saved.balance().signum() > 0) {
+            BigDecimal payAmt = alreadyPaidAmount.min(saved.balance());
+            if (payAmt.signum() > 0) {
+                saved.recordPayment(payAmt,
+                        paymentMethod != null ? paymentMethod : PaymentMethod.CASH,
+                        trimToNull(sourceReference),
+                        "Synced from " + sourceModule,
+                        CurrentUser.username());
+                saved = invoiceRepository.save(saved);
+            }
+        }
+
+        auditService.record(MODULE, "ISSUE", "Invoice", saved.getId(),
+                "Issued " + sourceModule + " tax invoice " + number + " for " + sourceReference, null, detail(saved));
+        return saved;
     }
 
     @Transactional

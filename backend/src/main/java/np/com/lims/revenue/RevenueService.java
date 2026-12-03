@@ -378,13 +378,13 @@ public class RevenueService {
     @Transactional(readOnly = true)
     public HospitalRevenueSummary hospitalSummary(Range range, Long branchId) {
         Scope scope = scope(range, branchId);
-        Summary lab = summary(range, branchId);
+        Object[] labRow = queries.labOnlyRollup(scope);
         DepartmentRevenue pathology = new DepartmentRevenue(
                 "PATHOLOGY",
-                lab.billing().invoiceCount(),
-                lab.billing().totalBilled(),
-                lab.netCollected(),
-                lab.outstanding().amount());
+                count(labRow[0]),
+                money(labRow[1]),
+                money(labRow[2]),
+                money(labRow[3]));
 
         Object[] ipdRow = queries.ipdRollup(scope.orgId(), scope.from(), scope.to());
         DepartmentRevenue ipd = new DepartmentRevenue(
@@ -402,14 +402,19 @@ public class RevenueService {
         DepartmentRevenue opd = new DepartmentRevenue(
                 "OPD", count(opdRow[0]), money(opdRow[1]), money(opdRow[2]), money(opdRow[3]));
 
-        BigDecimal totalBilled = pathology.billed().add(opd.billed()).add(ipd.billed()).add(pharmacy.billed()).add(radiology.billed());
-        BigDecimal totalCollected = pathology.collected().add(opd.collected()).add(ipd.collected()).add(pharmacy.collected())
-                .add(radiology.collected());
-        BigDecimal totalOutstanding = pathology.outstanding().add(opd.outstanding()).add(ipd.outstanding()).add(pharmacy.outstanding())
-                .add(radiology.outstanding());
+        Object[] dermRow = queries.dermatologyRollup(scope.orgId(), scope.from(), scope.to());
+        DepartmentRevenue dermatology = new DepartmentRevenue(
+                "DERMATOLOGY", count(dermRow[0]), money(dermRow[1]), money(dermRow[2]), money(dermRow[3]));
+
+        BigDecimal totalBilled = pathology.billed().add(opd.billed()).add(ipd.billed())
+                .add(pharmacy.billed()).add(radiology.billed()).add(dermatology.billed());
+        BigDecimal totalCollected = pathology.collected().add(opd.collected()).add(ipd.collected())
+                .add(pharmacy.collected()).add(radiology.collected()).add(dermatology.collected());
+        BigDecimal totalOutstanding = pathology.outstanding().add(opd.outstanding()).add(ipd.outstanding())
+                .add(pharmacy.outstanding()).add(radiology.outstanding()).add(dermatology.outstanding());
 
         return new HospitalRevenueSummary(
-                Period.from(range), pathology, opd, ipd, pharmacy, radiology,
+                Period.from(range), pathology, opd, ipd, pharmacy, radiology, dermatology,
                 totalBilled, totalCollected, totalOutstanding);
     }
 

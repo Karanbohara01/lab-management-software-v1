@@ -100,6 +100,12 @@ public class DermVisit extends BaseEntity {
     @Column(name = "payment_method", length = 30)
     private String paymentMethod;
 
+    @Column(name = "invoice_id")
+    private Long invoiceId;
+
+    @Column(name = "invoice_number", length = 32)
+    private String invoiceNumber;
+
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
@@ -325,5 +331,21 @@ public class DermVisit extends BaseEntity {
 
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
+    }
+
+    public Long getInvoiceId() {
+        return invoiceId;
+    }
+
+    public void setInvoiceId(Long invoiceId) {
+        this.invoiceId = invoiceId;
+    }
+
+    public String getInvoiceNumber() {
+        return invoiceNumber;
+    }
+
+    public void setInvoiceNumber(String invoiceNumber) {
+        this.invoiceNumber = invoiceNumber;
     }
 }

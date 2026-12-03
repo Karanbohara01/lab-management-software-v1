@@ -1,5 +1,8 @@
 package np.com.lims.dermatology;
 
+import np.com.lims.billing.InvoiceService;
+import np.com.lims.billing.entity.Invoice;
+import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.dermatology.dto.DermatologyDtos.*;
@@ -13,6 +16,7 @@ import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.dermatology.service.DermatologyService;
 import np.com.lims.doctor.DoctorRepository;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Gender;
 import np.com.lims.patient.entity.Patient;
@@ -35,6 +39,8 @@ class DermatologyServiceTest {
 
     private List<DermProcedureCatalog> savedCatalog;
     private AtomicInteger maxPkgIndex;
+    private DermVisit visitStub;
+    private DermVisit walkInVisitStub;
     private DermProcedureSession sessionStub;
     private DermatologyService service;
 
@@ -66,16 +72,42 @@ class DermatologyServiceTest {
         ReflectionTestUtils.setField(patient, "organizationId", 1L);
 
         sessionStub = new DermProcedureSession();
+        sessionStub.setSessionNumber("PROC-20261205-001-ABCD");
         sessionStub.setPatientId(10L);
         sessionStub.setPatientName("Sita Rai");
         sessionStub.setPatientMrn("MRN-1001");
         sessionStub.setProcedureName("Diode Laser Hair Removal");
         sessionStub.setCategory("LASER");
+        sessionStub.setFeeAmount(new BigDecimal("4500.00"));
         sessionStub.setPackageCode("PKG-20261205-ABCD");
         sessionStub.setSessionIndex(1);
         sessionStub.setTotalSessions(2);
         ReflectionTestUtils.setField(sessionStub, "id", 99L);
         ReflectionTestUtils.setField(sessionStub, "organizationId", 1L);
+
+        visitStub = new DermVisit();
+        visitStub.setVisitNumber("DERM-20261205-001-WXYZ");
+        visitStub.setVisitDate(LocalDate.of(2026, 12, 5));
+        visitStub.setPatientId(10L);
+        visitStub.setPatientName("Sita Rai");
+        visitStub.setPatientMrn("MRN-1001");
+        visitStub.setDoctorName("Dr. Sunita Gurung");
+        visitStub.setConsultationFee(new BigDecimal("1000.00"));
+        visitStub.setPaidAmount(new BigDecimal("1000.00"));
+        visitStub.setPaymentStatus("PAID");
+        visitStub.setPaymentMethod("CASH");
+        ReflectionTestUtils.setField(visitStub, "id", 77L);
+        ReflectionTestUtils.setField(visitStub, "organizationId", 1L);
+
+        walkInVisitStub = new DermVisit();
+        walkInVisitStub.setVisitNumber("DERM-20261205-002-WALK");
+        walkInVisitStub.setVisitDate(LocalDate.of(2026, 12, 5));
+        walkInVisitStub.setPatientId(null);
+        walkInVisitStub.setPatientName("Walk-In Patient");
+        walkInVisitStub.setDoctorName("Dr. Sunita Gurung");
+        walkInVisitStub.setConsultationFee(new BigDecimal("800.00"));
+        ReflectionTestUtils.setField(walkInVisitStub, "id", 78L);
+        ReflectionTestUtils.setField(walkInVisitStub, "organizationId", 1L);
 
         DermProcedureCatalogRepository catalogRepo = repoProxy(DermProcedureCatalogRepository.class, (proxy, method, args) ->
                 switch (method.getName()) {
@@ -93,6 +125,12 @@ class DermatologyServiceTest {
         DermVisitRepository visitRepo = repoProxy(DermVisitRepository.class, (proxy, method, args) ->
                 switch (method.getName()) {
                     case "countByVisitDate" -> 2L;
+                    case "findById" -> {
+                        Long idArg = (Long) args[0];
+                        if (Long.valueOf(77L).equals(idArg)) yield Optional.of(visitStub);
+                        if (Long.valueOf(78L).equals(idArg)) yield Optional.of(walkInVisitStub);
+                        yield Optional.empty();
+                    }
                     case "save" -> args[0];
                     default -> null;
                 });
@@ -109,6 +147,26 @@ class DermatologyServiceTest {
         PatientRepository patientRepo = repoProxy(PatientRepository.class, (proxy, method, args) ->
                 "findById".equals(method.getName()) ? Optional.of(patient) : null);
 
+        AtomicInteger invoiceSeq = new AtomicInteger(500);
+        InvoiceService invoiceServiceStub = new InvoiceService(null, null, null, null, null, null, null, null, null, null) {
+            @Override
+            public Invoice createAndIssueDepartmentInvoice(Patient p, String sourceModule, String sourceReference,
+                                                           List<Invoice.LineInput> lines, DiscountType discountType,
+                                                           BigDecimal discountValue, BigDecimal taxRate,
+                                                           String buyerPan, String notes,
+                                                           BigDecimal alreadyPaidAmount, PaymentMethod paymentMethod) {
+                int seq = invoiceSeq.incrementAndGet();
+                Invoice inv = Invoice.openForDepartment(p, "2082/83", sourceModule, sourceReference, lines);
+                BigDecimal sub = lines.stream().map(l -> l.unitPrice().multiply(BigDecimal.valueOf(l.quantity()))
+                        .subtract(l.lineDiscount() == null ? BigDecimal.ZERO : l.lineDiscount()))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                inv.applyPricing(DiscountType.NONE, BigDecimal.ZERO, BigDecimal.ZERO, sub, BigDecimal.ZERO, sub, BigDecimal.ZERO, sub);
+                inv.issue("tester", "INV-2082/83-000" + seq, "2082/83");
+                ReflectionTestUtils.setField(inv, "id", (long) seq);
+                return inv;
+            }
+        };
+
         service = new DermatologyService(
                 catalogRepo,
                 visitRepo,
@@ -118,7 +176,8 @@ class DermatologyServiceTest {
                 patientRepo,
                 repoProxy(DoctorRepository.class, (p, m, a) -> null),
                 null,
-                null
+                null,
+                invoiceServiceStub
         );
     }
 
@@ -178,5 +237,25 @@ class DermatologyServiceTest {
         List<CatalogResponse> result = service.seedStarterProtocols();
         assertEquals(7, savedCatalog.size());
         assertEquals(7, result.size());
+    }
+
+    @Test
+    void issueVisitInvoice_createsAndLinksIrdInvoice_andRejectsWalkInOrDuplicate() {
+        assertThrows(ApiException.class, () -> service.issueVisitInvoice(78L, null));
+
+        VisitResponse res = service.issueVisitInvoice(77L, new IssueDermInvoiceRequest(null, "600123456", "Consult bill"));
+        assertNotNull(res.invoiceId());
+        assertEquals("INV-2082/83-000501", res.invoiceNumber());
+
+        assertThrows(ApiException.class, () -> service.issueVisitInvoice(77L, null));
+    }
+
+    @Test
+    void issueSessionInvoice_createsAndLinksIrdInvoice() {
+        SessionResponse res = service.issueSessionInvoice(99L, null);
+        assertNotNull(res.invoiceId());
+        assertEquals("INV-2082/83-000501", res.invoiceNumber());
+
+        assertThrows(ApiException.class, () -> service.issueSessionInvoice(99L, null));
     }
 }

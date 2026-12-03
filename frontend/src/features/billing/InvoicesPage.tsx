@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CreditCard, Download } from 'lucide-react';
+import { CreditCard, Download, FileCheck2 } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -90,6 +90,9 @@ interface DermBillRow {
   paidAmount: number;
   dueAmount: number;
   paymentStatus: string;
+  status: string;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
 }
 
 type BillingSource = 'lab' | 'ipd' | 'radiology' | 'pharmacy' | 'dermatology';
@@ -111,6 +114,7 @@ export function InvoicesPage() {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('CASH');
   const [paying, setPaying] = useState(false);
+  const [issuingDermUid, setIssuingDermUid] = useState<string | null>(null);
 
   const { params, set } = useListParams(PARAMS);
   const source: BillingSource =
@@ -222,6 +226,9 @@ export function InvoicesPage() {
           paidAmount: v.paidAmount,
           dueAmount: v.status === 'CANCELLED' ? 0 : Math.max(0, v.consultationFee - v.paidAmount),
           paymentStatus: v.paymentStatus,
+          status: v.status,
+          invoiceId: v.invoiceId,
+          invoiceNumber: v.invoiceNumber,
         })),
         ...sessionsPage.content.map((s) => {
           const net = Math.max(0, s.feeAmount - s.discountAmount);
@@ -240,6 +247,9 @@ export function InvoicesPage() {
             paidAmount: s.paidAmount,
             dueAmount: s.status === 'CANCELLED' ? 0 : Math.max(0, net - s.paidAmount),
             paymentStatus: s.paymentStatus,
+            status: s.status,
+            invoiceId: s.invoiceId,
+            invoiceNumber: s.invoiceNumber,
           };
         }),
       ];
@@ -600,6 +610,22 @@ export function InvoicesPage() {
     },
   ];
 
+  const handleIssueDermInvoice = async (r: DermBillRow) => {
+    setIssuingDermUid(r.uid);
+    try {
+      const updated =
+        r.kind === 'DERM_VISIT'
+          ? await dermatologyApi.visits.issueInvoice(r.id)
+          : await dermatologyApi.sessions.issueInvoice(r.id);
+      toast.success(t('Issued IRD Tax Invoice {num}', { num: updated.invoiceNumber ?? '' }));
+      await refetchDerm();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to issue IRD invoice'));
+    } finally {
+      setIssuingDermUid(null);
+    }
+  };
+
   const dermRows = (dermData ?? []).filter((r) => (!params.unpaidOnly ? true : r.dueAmount > 0));
 
   const dermColumns: Column<DermBillRow>[] = [
@@ -654,20 +680,52 @@ export function InvoicesPage() {
       ),
     },
     {
+      key: 'ird',
+      header: t('IRD Tax Bill'),
+      cell: (r) =>
+        r.invoiceId ? (
+          <Link
+            to={`/app/invoices/${r.invoiceId}`}
+            className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-primary hover:underline"
+          >
+            <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
+            {r.invoiceNumber}
+          </Link>
+        ) : (
+          <span className="text-xs text-muted">{t('Not issued')}</span>
+        ),
+    },
+    {
       key: 'action',
       header: '',
-      cell: (r) =>
-        r.dueAmount > 0 ? (
-          <Button
-            size="sm"
-            onClick={() =>
-              openCollect({ kind: r.kind, id: r.id, ref: r.ref, patientName: r.patientName, balance: r.dueAmount })
-            }
-          >
-            <CreditCard className="h-3.5 w-3.5" aria-hidden />
-            {t('Collect')}
-          </Button>
-        ) : null,
+      cell: (r) => (
+        <div className="inline-flex items-center justify-end gap-1.5">
+          {!r.invoiceId && r.status !== 'CANCELLED' && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!r.patientId || r.netAmount <= 0}
+              loading={issuingDermUid === r.uid}
+              title={!r.patientId ? t('Link patient MRN first') : r.netAmount <= 0 ? t('Zero-amount bill') : t('Issue IRD Tax Invoice')}
+              onClick={() => handleIssueDermInvoice(r)}
+            >
+              <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
+              {t('Issue IRD Bill')}
+            </Button>
+          )}
+          {r.dueAmount > 0 && (
+            <Button
+              size="sm"
+              onClick={() =>
+                openCollect({ kind: r.kind, id: r.id, ref: r.ref, patientName: r.patientName, balance: r.dueAmount })
+              }
+            >
+              <CreditCard className="h-3.5 w-3.5" aria-hidden />
+              {t('Collect')}
+            </Button>
+          )}
+        </div>
+      ),
       className: 'text-right',
     },
   ];

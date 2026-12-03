@@ -128,7 +128,7 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    heading: 'Dermatology & Aesthetics',
+    heading: 'Dermatology',
     items: [
       { label: 'Consultations & EMR', to: '/app/dermatology', icon: FlatDermDeskIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
       { label: 'Laser & Procedures', to: '/app/dermatology/procedures', icon: FlatDermLaserIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },

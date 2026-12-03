@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, FileCheck2, Plus, Printer, Search, SlidersHorizontal, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
@@ -78,6 +79,20 @@ export function DermatologyProceduresPage() {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('CASH');
   const [payBusy, setPayBusy] = useState(false);
+  const [issuingSessionId, setIssuingSessionId] = useState<number | null>(null);
+
+  const handleIssueInvoice = async (s: DermSession) => {
+    setIssuingSessionId(s.id);
+    try {
+      const updated = await dermatologyApi.sessions.issueInvoice(s.id);
+      toast.success(t('Issued IRD Tax Invoice {num}', { num: updated.invoiceNumber ?? '' }));
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to issue IRD tax invoice'));
+    } finally {
+      setIssuingSessionId(null);
+    }
+  };
 
   const { data: sessionsPage, loading, error, refetch } = useQuery(
     () =>
@@ -364,15 +379,38 @@ export function DermatologyProceduresPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-mono text-xs font-semibold">{formatMoney(net)}</div>
-                        <Badge tone={s.paymentStatus === 'PAID' ? 'success' : s.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
-                          {s.paymentStatus}
-                        </Badge>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          <Badge tone={s.paymentStatus === 'PAID' ? 'success' : s.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
+                            {s.paymentStatus}
+                          </Badge>
+                          {s.invoiceId && (
+                            <Link
+                              to={`/app/invoices/${s.invoiceId}`}
+                              className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
+                            >
+                              <FileCheck2 className="h-3 w-3" aria-hidden />
+                              {s.invoiceNumber}
+                            </Link>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <Badge tone={SESSION_TONE[s.status] ?? 'neutral'}>{s.status.replace('_', ' ')}</Badge>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {canBill && !s.invoiceId && s.patientId && net > 0 && s.status !== 'CANCELLED' && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              loading={issuingSessionId === s.id}
+                              onClick={() => handleIssueInvoice(s)}
+                              title={t('Issue formal IRD / CBMS Tax Invoice')}
+                            >
+                              <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
+                              {t('IRD Bill')}
+                            </Button>
+                          )}
                           {canBill && due > 0 && (
                             <Button
                               variant="secondary"

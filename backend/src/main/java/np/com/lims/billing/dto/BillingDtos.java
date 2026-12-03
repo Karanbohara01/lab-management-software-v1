@@ -171,19 +171,22 @@ public final class BillingDtos {
         }
     }
 
-    public record ListItem(Long id, String invoiceNumber, Long orderId, String orderNumber,
+    public record ListItem(Long id, String invoiceNumber, String sourceModule, Long orderId, String orderNumber,
                            Long patientId, String patientName, String patientMrn,
                            InvoiceStatus status, PaymentStatus paymentStatus,
                            BigDecimal totalAmount, BigDecimal balance, Instant createdAt) {
         public static ListItem from(Invoice i) {
-            return new ListItem(i.getId(), i.getInvoiceNumber(), i.getOrder().getId(), i.getOrder().getOrderNumber(),
+            return new ListItem(i.getId(), i.getInvoiceNumber(),
+                    i.getSourceModule(),
+                    i.getOrder() == null ? null : i.getOrder().getId(),
+                    i.getOrder() != null ? i.getOrder().getOrderNumber() : i.getSourceReference(),
                     i.getPatient().getId(), PatientPrivacy.displayName(i.getPatient()), i.getPatient().getMrn(),
                     i.getStatus(), i.paymentStatus(), i.getTotalAmount(), i.balance(), i.getCreatedAt());
         }
     }
 
     public record Detail(
-            Long id, String invoiceNumber, String fiscalYear, Long orderId, String orderNumber,
+            Long id, String invoiceNumber, String fiscalYear, String sourceModule, Long orderId, String orderNumber,
             Long patientId, String patientName, String patientMrn, String patientGender, Integer patientAgeYears,
             String patientPhone, String patientAddress,
             Long referringDoctorId, String referringDoctorName, BigDecimal referringDoctorCommissionRate,
@@ -224,9 +227,12 @@ public final class BillingDtos {
          * assigned to a real order and nothing on the invoice said so.
          */
         public static Detail from(Invoice i, np.com.lims.settings.entity.LaboratoryProfile lab, BigDecimal commissionEarned) {
-            np.com.lims.doctor.entity.Doctor referringDoctor = i.getOrder().getReferringDoctor();
+            np.com.lims.doctor.entity.Doctor referringDoctor = i.getOrder() == null ? null : i.getOrder().getReferringDoctor();
             return new Detail(
-                    i.getId(), i.getInvoiceNumber(), i.getFiscalYear(), i.getOrder().getId(), i.getOrder().getOrderNumber(),
+                    i.getId(), i.getInvoiceNumber(), i.getFiscalYear(),
+                    i.getSourceModule(),
+                    i.getOrder() == null ? null : i.getOrder().getId(),
+                    i.getOrder() != null ? i.getOrder().getOrderNumber() : i.getSourceReference(),
                     i.getPatient().getId(), PatientPrivacy.displayName(i.getPatient()), i.getPatient().getMrn(),
                     i.getPatient().getGender().name(), i.getPatient().ageYears(),
                     i.getPatient().getPhone(), addressLine(i.getPatient().getAddress()),
