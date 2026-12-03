@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, Plus } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -80,7 +80,9 @@ export function InventoryPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="inventory"
         title={t('Inventory')}
         description={t('Reagents, kits and consumables — batches, stock levels and expiry.')}
         actions={

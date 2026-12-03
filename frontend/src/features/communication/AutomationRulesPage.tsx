@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { ErrorState, LoadingState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
@@ -14,7 +14,9 @@ export function AutomationRulesPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="communication"
+        active="automation"
         back={back}
         title={t('Automated notifications')}
         description={t('Every automated SMS is disabled by default — turn on only the ones this clinic wants to send.')}

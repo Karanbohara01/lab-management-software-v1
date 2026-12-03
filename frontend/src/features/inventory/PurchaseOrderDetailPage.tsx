@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Ban, PackageCheck, Pencil, Send } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -64,7 +64,9 @@ export function PurchaseOrderDetailPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="purchase-orders"
         back={back}
         title={po.poNumber}
         description={`${po.supplierName}${po.expectedDate ? ` · ${t('expected {date}', { date: formatDate(po.expectedDate) })}` : ''}`}

@@ -1,5 +1,5 @@
 import { Download, Printer } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -63,7 +63,9 @@ export function SalesBookPage() {
   return (
     <>
       <div data-print-hide>
-        <PageHeader
+        <SectionWorkspaceHeader
+          section="finance"
+          active="sales-book"
           title={t('Sales book')}
           description={t('Monthly sales register (Anusuchi-7 of the e-invoice procedure) — every issued invoice, taxable/non-taxable/export split, discount and tax.')}
           actions={

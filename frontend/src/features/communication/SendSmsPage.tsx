@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { MessageSquareOff } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -28,7 +28,9 @@ export function SendSmsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="communication"
+        active="send"
         back={back}
         title={t('Send SMS')}
         description={t('Send a one-off message to any phone number — from a patient record, SMS is sent from that record directly.')}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -104,7 +104,9 @@ export function IrdSubmissionsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="finance"
+        active="ird"
         title={t('IRD / e-Billing')}
         description={t('Track electronic submission of issued invoices to IRD / CBMS.')}
         actions={

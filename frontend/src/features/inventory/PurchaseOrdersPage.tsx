@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -65,7 +65,9 @@ export function PurchaseOrdersPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="purchase-orders"
         title={t('Purchase orders')}
         description={t('Order stock from suppliers and receive it into inventory.')}
         actions={canWrite ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" aria-hidden /> {t('New PO')}</Button> : undefined}

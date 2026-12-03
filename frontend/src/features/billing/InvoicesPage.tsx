@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CreditCard, Download } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -518,7 +518,9 @@ export function InvoicesPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="finance"
+        active="invoices"
         title={t('Invoices')}
         description={t('Centralized billing across Laboratory, Inpatient (IPD), Radiology, and Pharmacy.')}
         actions={

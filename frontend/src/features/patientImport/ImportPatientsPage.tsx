@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, RefreshCw, Upload, X } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
@@ -210,7 +210,9 @@ export function ImportPatientsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="patients"
         back={back}
         title={t('Import patients')}
         description={t(

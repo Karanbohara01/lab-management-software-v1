@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Download, Library, Plus, Upload } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -85,7 +85,9 @@ export function TestCatalogPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="tests"
         title={t('Test catalog')}
         description={t('Configure tests, their specimen requirements, pricing and result parameters.')}
         actions={

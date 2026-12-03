@@ -6,23 +6,25 @@ import {
   Database,
   RefreshCw,
 } from 'lucide-react';
+import type { ComponentType } from 'react';
 import {
-  FcManager,
-  FcLock,
-  FcGlobe,
-  FcFactory,
-  FcBiotech,
-  FcPackage,
-  FcSurvey,
-  FcSettings,
-  FcDatabase,
-  FcDiploma1,
-  FcMoneyTransfer,
-  FcSms,
-  FcCellPhone,
-} from 'react-icons/fc';
-import type { IconType } from 'react-icons';
-import { PageHeader } from '@/components/PageHeader';
+  FlatCommConfigIcon,
+  FlatCommSendSmsIcon,
+  FlatFinInvoicesIcon,
+  FlatFinIrdIcon,
+  FlatFinSalesBookIcon,
+  FlatIpdWardsIcon,
+  FlatOpsControlIcon,
+  FlatOpsInventoryIcon,
+} from '@/components/ui/SectionFlatIcons';
+import { FlatCatalogFlaskIcon } from '@/features/pathology/PathologyFlatIcons';
+import {
+  FlatPlatformCatalogIcon,
+  FlatPlatformClinicsIcon,
+  FlatPlatformLeadershipIcon,
+  FlatPlatformRolesIcon,
+} from '@/features/platform/PlatformFlatIcons';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -61,21 +63,23 @@ export function ControlCenterPage() {
     { label: t('Active tests'), value: status.activeTests, icon: TestTubes, to: '/app/tests' },
   ];
 
-  const managementCards: { label: string; description: string; icon: IconType; to: string }[] = [
-    { label: t('Users'), description: t('Accounts, roles, enable/disable, reset password'), icon: FcManager, to: '/app/users' },
-    { label: t('Roles'), description: t('Review permissions granted per role'), icon: FcLock, to: '/app/roles' },
-    { label: t('Branches'), description: t('Locations, contact details, active status'), icon: FcGlobe, to: '/app/branches' },
-    { label: t('Departments'), description: t('Lab departments backing the test catalog'), icon: FcFactory, to: '/app/departments' },
-    { label: t('Test catalog'), description: t('Analytes, profiles, reference ranges'), icon: FcBiotech, to: '/app/tests' },
-    { label: t('Inventory'), description: t('Stock, suppliers, purchase orders'), icon: FcPackage, to: '/app/inventory' },
-    { label: t('Audit log'), description: t('Every change, before/after, who and when'), icon: FcSurvey, to: '/app/audit' },
-    { label: t('Laboratory settings'), description: t('Letterhead, fiscal year, tax, branding'), icon: FcSettings, to: '/app/settings' },
-    { label: t('Backups'), description: t('Run and download database backups'), icon: FcDatabase, to: '/app/backups' },
+  const managementCards: { label: string; description: string; icon: ComponentType<{ className?: string }>; to: string }[] = [
+    { label: t('Users'), description: t('Accounts, roles, enable/disable, reset password'), icon: FlatPlatformLeadershipIcon, to: '/app/users' },
+    { label: t('Roles'), description: t('Review permissions granted per role'), icon: FlatPlatformRolesIcon, to: '/app/roles' },
+    { label: t('Branches'), description: t('Locations, contact details, active status'), icon: FlatPlatformClinicsIcon, to: '/app/branches' },
+    { label: t('Departments'), description: t('Lab departments backing the test catalog'), icon: FlatIpdWardsIcon, to: '/app/departments' },
+    { label: t('Test catalog'), description: t('Analytes, profiles, reference ranges'), icon: FlatCatalogFlaskIcon, to: '/app/tests' },
+    { label: t('Inventory'), description: t('Stock, suppliers, purchase orders'), icon: FlatOpsInventoryIcon, to: '/app/inventory' },
+    { label: t('Audit log'), description: t('Every change, before/after, who and when'), icon: FlatFinSalesBookIcon, to: '/app/audit' },
+    { label: t('Laboratory settings'), description: t('Letterhead, fiscal year, tax, branding'), icon: FlatOpsControlIcon, to: '/app/settings' },
+    { label: t('Backups'), description: t('Run and download database backups'), icon: FlatPlatformCatalogIcon, to: '/app/backups' },
   ];
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="control"
         title={t('Control center')}
         description={t('{labName} · FY {fiscalYear}', { labName: status.labName, fiscalYear: status.fiscalYear })}
         actions={
@@ -96,7 +100,7 @@ export function ControlCenterPage() {
           />
           <CardBody className="space-y-3">
             <IntegrationRow
-              icon={FcDiploma1}
+              icon={FlatFinIrdIcon}
               label={t('IRD / CBMS e-billing')}
               configured={status.irdConfigured}
               detail={status.irdEnvironment ?? undefined}
@@ -105,19 +109,19 @@ export function ControlCenterPage() {
             {status.paymentProviders.map((p) => (
               <IntegrationRow
                 key={p.name}
-                icon={FcMoneyTransfer}
+                icon={FlatFinInvoicesIcon}
                 label={t('{name} online payment', { name: p.name })}
                 configured={p.configured}
                 onClick={() => navigate('/app/invoices')}
               />
             ))}
             <IntegrationRow
-              icon={FcSms}
+              icon={FlatCommSendSmsIcon}
               label={t('SMS report delivery')}
               configured={status.smsConfigured}
               detail={status.smsConfigured ? (status.smsProvider ?? undefined) : undefined}
             />
-            <IntegrationRow icon={FcCellPhone} label={t('WhatsApp report delivery')} configured={status.whatsappConfigured} />
+            <IntegrationRow icon={FlatCommConfigIcon} label={t('WhatsApp report delivery')} configured={status.whatsappConfigured} />
           </CardBody>
         </Card>
 
@@ -178,7 +182,7 @@ function IntegrationRow({
   detail,
   onClick,
 }: {
-  icon: IconType;
+  icon: ComponentType<{ className?: string }>;
   label: string;
   configured: boolean;
   detail?: string;

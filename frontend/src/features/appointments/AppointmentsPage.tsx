@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -82,7 +82,9 @@ export function AppointmentsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="appointments"
         title={t('Appointments')}
         description={t('Booked time slots for a patient visit. Converting one into a lab order happens at arrival.')}
         actions={

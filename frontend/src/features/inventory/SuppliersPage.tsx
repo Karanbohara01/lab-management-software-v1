@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -51,7 +51,9 @@ export function SuppliersPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="suppliers"
         title={t('Suppliers')}
         description={t('Vendors that supply reagents, kits and consumables.')}
         actions={

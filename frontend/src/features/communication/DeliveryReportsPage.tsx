@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock, HelpCircle, XCircle } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { DataTable, type Column } from '@/components/ui/DataTable';
@@ -33,7 +33,9 @@ export function DeliveryReportsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="communication"
+        active="delivery"
         back={back}
         title={t('Delivery reports')}
         description={t('What "sent" actually means for each provider — this system never marks a message delivered just because the gateway accepted it.')}

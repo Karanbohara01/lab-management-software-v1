@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -52,7 +52,9 @@ export function CorrectionsReportPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="finance"
+        active="corrections"
         title={t('Corrections report')}
         description={t("Every bill cancelled this month — its validity ended and, if it had already been filed with IRD, whether it's been reversed with a credit note (दफा ६(ठ) of the e-invoice procedure). Distinct from the general audit log, which mixes every kind of action together.")}
         actions={

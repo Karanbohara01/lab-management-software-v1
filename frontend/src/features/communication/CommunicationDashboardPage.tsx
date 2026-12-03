@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock, MessageSquare, Megaphone, XCircle, Gauge } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -16,7 +16,9 @@ export function CommunicationDashboardPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="communication"
+        active="overview"
         back={back}
         title={t('Communication')}
         description={t('Real delivery activity, credit usage, and gateway status — nothing on this page is estimated.')}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Minus, Pencil, PackagePlus, Trash2 } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -66,7 +66,9 @@ export function InventoryItemDetailPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="inventory"
         back={back}
         title={item.name}
         description={`${item.code} · ${t(CATEGORY_LABEL[item.category])}${item.departmentName ? ` · ${item.departmentName}` : ''}`}

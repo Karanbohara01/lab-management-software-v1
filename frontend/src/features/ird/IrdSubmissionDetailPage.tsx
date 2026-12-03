@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Ban, RefreshCw, Send, ClipboardCheck, Receipt, Printer } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -100,7 +100,9 @@ export function IrdSubmissionDetailPage() {
         </div>
       )}
       <div data-print-hide>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="finance"
+        active="ird"
         back={back}
         title={t('IRD submission · {invoiceNumber}', { invoiceNumber: sub.invoiceNumber ?? '' })}
         description={`${sub.patientName} · ${sub.patientMrn}`}

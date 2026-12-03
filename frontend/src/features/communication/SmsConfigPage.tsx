@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -77,7 +77,9 @@ export function SmsConfigPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="communication"
+        active="config"
         back={back}
         title={t('SMS configuration')}
         description={t('Samaya SMS is the preferred provider when configured; Sparrow SMS is used otherwise.')}

@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -65,7 +65,9 @@ export function MasterBillPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="finance"
+        active="master-bill"
         title={t('Master bill report')}
         description={t("Every bill issued this month, including later-cancelled ones (Anusuchi-5 of the e-invoice procedure). Customer PAN is blank when the patient didn't supply one; VAT-refund amount is always blank — this system doesn't integrate a payment gateway to compute a refund.")}
         actions={

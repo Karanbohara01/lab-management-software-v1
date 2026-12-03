@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Ban, Banknote, CreditCard, Pencil, Printer, RotateCcw, Send } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -141,7 +141,9 @@ export function InvoiceDetailPage() {
   return (
     <>
       <div data-print-hide>
-        <PageHeader
+        <SectionWorkspaceHeader
+          section="finance"
+          active="invoices"
           back={back}
           title={inv.invoiceNumber ?? t('Draft invoice')}
           description={`${inv.patientName} · ${inv.patientMrn}`}

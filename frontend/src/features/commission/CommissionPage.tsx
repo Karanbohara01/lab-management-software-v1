@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -31,7 +31,9 @@ export function CommissionPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="finance"
+        active="commission"
         title={t('Referring doctor commission')}
         description={t(
           'Commission earned automatically when an invoice from a referred order is issued, as a % of the taxable amount. Payouts are recorded separately as a running balance, not matched invoice-by-invoice.',

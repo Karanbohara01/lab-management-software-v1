@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -56,7 +56,12 @@ export function RefundsPage() {
 
   return (
     <>
-      <PageHeader title={t('Refunds')} description={t('Review and approve refund requests raised against invoices.')} />
+      <SectionWorkspaceHeader
+        section="finance"
+        active="refunds"
+        title={t('Refunds')}
+        description={t('Review and approve refund requests raised against invoices.')}
+      />
 
       <Card>
         <div className="border-b border-border p-4">

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Headphones } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
@@ -328,7 +328,7 @@ export function HelpPage() {
 
   return (
     <>
-      <PageHeader title={t('Help')} description={t("A guide to how LIMS's workflow fits together, screen by screen.")} />
+      <SectionWorkspaceHeader section="support" active="help" title={t('Help')} description={t("A guide to how LIMS's workflow fits together, screen by screen.")} />
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className="lg:col-span-1">
           <nav className="p-2">

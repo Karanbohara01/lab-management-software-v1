@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -85,7 +85,9 @@ export function LaboratorySettingsPage() {
   return (
     <>
       {unsavedDialog}
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="control"
         back={back}
         title={t('Laboratory profile')}
         description={t('Identity and letterhead used on generated reports.')}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Plus, Search, BookOpen } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -161,7 +161,9 @@ export function ClinicSupportPage() {
 
   return (
     <div className="space-y-6 pb-16">
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="support"
+        active="support"
         title={t('Support & Inquiries')}
         description={t('Communicate directly with the software superadmin for technical assistance, bugs, device integration, and requests.')}
         actions={

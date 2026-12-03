@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Ban, CalendarClock, CheckCircle2, Stethoscope, UserX } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -54,7 +54,9 @@ export function AppointmentDetailPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="appointments"
         back={back}
         title={appointment.appointmentNumber}
         description={formatDateTime(appointment.scheduledAt)}

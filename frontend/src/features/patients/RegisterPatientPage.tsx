@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useLocation, useParams } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -635,7 +635,9 @@ export function RegisterPatientPage() {
   return (
     <>
       {unsavedDialog}
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="patients"
         back={back}
         title={isEdit ? t('Edit patient · {mrn}', { mrn: existing.data?.mrn ?? '' }) : t('Register patient')}
         description={

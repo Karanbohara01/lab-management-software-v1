@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
@@ -94,7 +94,9 @@ export function AnalyticsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="analytics"
         title={t('Analytics')}
         description={t('Revenue, workload and referral trends.')}
         actions={

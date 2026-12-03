@@ -1,5 +1,5 @@
 import { Building2, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Info, Printer } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
@@ -50,7 +50,9 @@ export function RevenueDashboardPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="finance"
+        active="revenue"
         title={t('Revenue')}
         description={t('Billed, collected and outstanding — aggregated from invoices, payments and refunds.')}
         actions={

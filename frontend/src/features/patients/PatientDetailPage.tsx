@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BedDouble, CreditCard, FilePlus2, GitMerge, Link2, Pencil, Printer, ShieldAlert, Star } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Tabs } from '@/components/ui/Tabs';
@@ -165,7 +165,9 @@ export function PatientDetailPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="patients"
         back={back}
         title={`${patient.salutation ? `${patient.salutation} ` : ''}${patient.fullName}`}
         description={`${patient.mrn} · ${formatGender(patient.gender)}${patient.ageYears != null ? ` · ${patient.ageYears}y` : ''} · ${categoryLabel(patient.category)}`}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { Card } from '@/components/ui/Card';
 import { DataTable } from '@/components/ui/DataTable';
@@ -31,7 +31,9 @@ export function RolesPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="operations"
+        active="control"
         back={back}
         title={t('Roles & permissions')}
         description={t('The permission set for each role. Permissions are enforced on the backend for every request.')}

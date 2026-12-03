@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -112,7 +112,7 @@ export function SmsHistoryPage() {
 
   return (
     <>
-      <PageHeader back={back} title={t('SMS history')} description={t('Every SMS attempt — manual, automated or campaign-sent — has a record here.')} />
+      <SectionWorkspaceHeader section="communication" active="history" back={back} title={t('SMS history')} description={t('Every SMS attempt — manual, automated or campaign-sent — has a record here.')} />
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">

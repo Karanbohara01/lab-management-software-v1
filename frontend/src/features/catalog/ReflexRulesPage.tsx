@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -95,7 +95,9 @@ export function ReflexRulesPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="reflex"
         title={t('Reflex testing rules')}
         description={t(
           "When a test's result comes back abnormal or critical, suggest ordering a follow-up test. Suggestion only — nothing is ever auto-ordered or auto-billed; staff see it as a notification and add the test themselves if appropriate.",

@@ -1,5 +1,5 @@
 import { Plus, ShieldAlert, Star, Upload } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -87,7 +87,9 @@ export function PatientsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="frontDesk"
+        active="patients"
         title={t('Patients')}
         description={t('Register patients and open a longitudinal view of their orders, invoices and reports.')}
         actions={

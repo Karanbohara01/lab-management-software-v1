@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget, useNavigateFrom } from '@/lib/navigation';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -96,7 +96,7 @@ export function CampaignBuilderPage() {
 
   return (
     <>
-      <PageHeader back={back} title={t('New SMS campaign')} description={t('Message many patients at once, sent in rate-limited background batches.')} />
+      <SectionWorkspaceHeader section="communication" active="campaigns" back={back} title={t('New SMS campaign')} description={t('Message many patients at once, sent in rate-limited background batches.')} />
 
       {error && (
         <div className="mb-4">

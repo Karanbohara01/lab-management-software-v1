@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
+import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -69,7 +69,9 @@ export function SmsCampaignsPage() {
 
   return (
     <>
-      <PageHeader
+      <SectionWorkspaceHeader
+        section="communication"
+        active="campaigns"
         title={t('Bulk SMS campaigns')}
         description={t('Message many patients at once, sent in the background in rate-limited batches.')}
         actions={
