@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Plus, Search, SlidersHorizontal, Wallet } from 'lucide-react';
+import { CheckCircle2, FileCheck2, Plus, Printer, Search, SlidersHorizontal, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -19,6 +19,7 @@ import { ApiError } from '@/types/api';
 import { useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
+import { DermConsentPrintModal, DermReceiptModal } from './DermPrintModal';
 import type { DermSession } from './types';
 
 const SESSION_TONE: Record<string, 'warning' | 'info' | 'success' | 'danger' | 'neutral'> = {
@@ -49,8 +50,10 @@ export function DermatologyProceduresPage() {
   const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().slice(0, 10));
   const [feeAmount, setFeeAmount] = useState('');
   const [discountAmount, setDiscountAmount] = useState('0');
+  const [usePackagePrice, setUsePackagePrice] = useState(false);
   const [collectNow, setCollectNow] = useState(false);
   const [booking, setBooking] = useState(false);
+  const [bookingNextId, setBookingNextId] = useState<number | null>(null);
 
   // Laser parameter / completion modal
   const [editSession, setEditSession] = useState<DermSession | null>(null);
@@ -70,6 +73,8 @@ export function DermatologyProceduresPage() {
 
   // Collect payment modal
   const [paySession, setPaySession] = useState<DermSession | null>(null);
+  const [receiptSession, setReceiptSession] = useState<DermSession | null>(null);
+  const [consentSession, setConsentSession] = useState<DermSession | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('CASH');
   const [payBusy, setPayBusy] = useState(false);
@@ -94,11 +99,50 @@ export function DermatologyProceduresPage() {
     [bookOpen, patientQuery],
   );
 
+  const selectedCatalogItem = (catalog ?? []).find((c) => String(c.id) === procedureId);
+
   const handleProcedureSelect = (idStr: string) => {
     setProcedureId(idStr);
     const found = (catalog ?? []).find((c) => String(c.id) === idStr);
     if (found) {
+      const hasPkg = (found.defaultSessions ?? 1) > 1 && found.packagePrice != null;
+      setUsePackagePrice(false);
       setFeeAmount(String(found.unitPrice));
+      if (!hasPkg) setUsePackagePrice(false);
+    } else {
+      setUsePackagePrice(false);
+    }
+  };
+
+  const handlePackageToggle = (checked: boolean) => {
+    setUsePackagePrice(checked);
+    if (!selectedCatalogItem) return;
+    if (checked) {
+      const pkgFee =
+        selectedCatalogItem.packagePrice ??
+        selectedCatalogItem.unitPrice * (selectedCatalogItem.defaultSessions || 1);
+      setFeeAmount(String(pkgFee));
+    } else {
+      setFeeAmount(String(selectedCatalogItem.unitPrice));
+    }
+  };
+
+  const handleBookNextSession = async (s: DermSession) => {
+    setBookingNextId(s.id);
+    try {
+      const created = await dermatologyApi.sessions.bookNextSession(s.id);
+      toast.success(
+        t('Booked session {idx}/{total} ({num})', {
+          idx: created.sessionIndex,
+          total: created.totalSessions,
+          num: created.sessionNumber,
+        }),
+      );
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Could not schedule next package session'));
+    } finally {
+      setBookingNextId(null);
     }
   };
 
@@ -115,8 +159,10 @@ export function DermatologyProceduresPage() {
         procedureId: Number(procedureId),
         bodyArea: bodyArea || undefined,
         scheduledDate,
+        totalSessions: usePackagePrice ? selectedCatalogItem?.defaultSessions : 1,
         feeAmount: feeAmount ? Number(feeAmount) : undefined,
         discountAmount: Number(discountAmount) || 0,
+        usePackagePrice,
         collectPaymentNow: collectNow,
         paymentMethod: 'CASH',
       });
@@ -277,7 +323,14 @@ export function DermatologyProceduresPage() {
                     <tr key={s.id} className="hover:bg-surface-muted/40">
                       <td className="px-4 py-3">
                         <div className="font-mono text-xs font-semibold text-foreground">{s.sessionNumber}</div>
-                        <div className="text-[11px] text-muted">{s.scheduledDate} · #{s.sessionIndex}/{s.totalSessions}</div>
+                        <div className="text-[11px] text-muted">
+                          {s.scheduledDate} · #{s.sessionIndex}/{s.totalSessions}
+                        </div>
+                        {s.packageCode && (
+                          <div className="mt-0.5 inline-block rounded bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                            {s.packageCode}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-foreground">{s.patientName}</div>
@@ -331,6 +384,33 @@ export function DermatologyProceduresPage() {
                             >
                               <Wallet className="h-3.5 w-3.5" aria-hidden />
                               {t('Pay')}
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setReceiptSession(s)}
+                            title={t('Print Receipt')}
+                          >
+                            <Printer className="h-3.5 w-3.5" aria-hidden />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConsentSession(s)}
+                            title={t('Print Informed Consent Form')}
+                          >
+                            <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
+                          </Button>
+                          {canWrite && s.packageCode && s.sessionIndex < s.totalSessions && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={bookingNextId === s.id}
+                              onClick={() => handleBookNextSession(s)}
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden />
+                              {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
                             </Button>
                           )}
                           {canWrite && (
@@ -389,6 +469,32 @@ export function DermatologyProceduresPage() {
             ]}
             required
           />
+
+          {selectedCatalogItem && (selectedCatalogItem.defaultSessions ?? 1) > 1 && (
+            <label className="flex items-center justify-between gap-3 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={usePackagePrice}
+                  onChange={(e) => handlePackageToggle(e.target.checked)}
+                  className="h-4 w-4 rounded border-input text-rose-600 focus:ring-rose-500"
+                />
+                <div>
+                  <div className="font-semibold text-foreground">
+                    {t('Book Full {n}-Session Package', { n: selectedCatalogItem.defaultSessions })}
+                  </div>
+                  <div className="text-muted">
+                    {t('Assigns shared package code & unlocks prepaid follow-up sessions')}
+                  </div>
+                </div>
+              </div>
+              {selectedCatalogItem.packagePrice != null && (
+                <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                  {formatMoney(selectedCatalogItem.packagePrice)}
+                </span>
+              )}
+            </label>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
@@ -542,6 +648,30 @@ export function DermatologyProceduresPage() {
           </div>
         </form>
       </Modal>
+
+      {receiptSession && (
+        <DermReceiptModal
+          open={true}
+          onClose={() => setReceiptSession(null)}
+          refNumber={receiptSession.sessionNumber}
+          date={receiptSession.scheduledDate}
+          patientName={receiptSession.patientName}
+          patientMrn={receiptSession.patientMrn}
+          providerName={receiptSession.performedBy}
+          itemTitle={receiptSession.procedureName}
+          itemSubtitle={`${receiptSession.category}${receiptSession.bodyArea ? ` · ${receiptSession.bodyArea}` : ''}`}
+          feeAmount={receiptSession.feeAmount}
+          discountAmount={receiptSession.discountAmount}
+          paidAmount={receiptSession.paidAmount}
+          paymentStatus={receiptSession.paymentStatus}
+          paymentMethod={receiptSession.paymentMethod}
+        />
+      )}
+
+      <DermConsentPrintModal
+        session={consentSession}
+        onClose={() => setConsentSession(null)}
+      />
     </>
   );
 }

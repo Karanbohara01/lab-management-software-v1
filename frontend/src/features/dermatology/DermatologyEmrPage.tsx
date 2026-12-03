@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, FileText, Pill, Plus, Save, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, FlaskConical, Link2, Pill, Plus, Printer, Save, Sparkles, Upload } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { pharmacyApi } from '@/features/pharmacy/api';
+import { patientsApi } from '@/features/patients/api';
+import { testCatalogApi } from '@/features/catalog/api';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -20,6 +22,7 @@ import { useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermBlobImage, DermPhotoCard } from './DermPhotoCard';
+import { DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
 
 type EmrTab = 'emr' | 'procedures' | 'photos' | 'rx';
 
@@ -33,6 +36,8 @@ export function DermatologyEmrPage() {
   const canWrite = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || canClinical;
 
   const [tab, setTab] = useState<EmrTab>('emr');
+  const [printSummaryOpen, setPrintSummaryOpen] = useState(false);
+  const [printReceiptOpen, setPrintReceiptOpen] = useState(false);
 
   const { data: detail, loading, error, refetch } = useQuery(
     () => (id ? dermatologyApi.visits.detail(id) : Promise.reject('Invalid visit ID')),
@@ -77,6 +82,28 @@ export function DermatologyEmrPage() {
   const { data: medPage } = useQuery(
     () => (tab === 'rx' ? pharmacyApi.items.list({ query: rxQuery || undefined, size: 15 }) : Promise.resolve(null)),
     [tab, rxQuery],
+  );
+
+  // Walk-in linking state
+  const [linkPatientQuery, setLinkPatientQuery] = useState('');
+  const [linkPatientId, setLinkPatientId] = useState('');
+  const [linkingPatient, setLinkingPatient] = useState(false);
+  const { data: linkCandidates } = useQuery(
+    () =>
+      detail && !detail.visit.patientId
+        ? patientsApi.list({ query: linkPatientQuery || undefined, activeOnly: true, size: 15 })
+        : Promise.resolve(null),
+    [detail?.visit.patientId, linkPatientQuery],
+  );
+
+  // Lab order state
+  const [labQuery, setLabQuery] = useState('');
+  const [selectedTests, setSelectedTests] = useState<{ id: number; name: string; code: string; price: number }[]>([]);
+  const [labNotes, setLabNotes] = useState('');
+  const [orderingLab, setOrderingLab] = useState(false);
+  const { data: labCatalogPage } = useQuery(
+    () => (tab === 'rx' ? testCatalogApi.list({ query: labQuery || undefined, activeOnly: true, size: 15 }) : Promise.resolve(null)),
+    [tab, labQuery],
   );
 
   useEffect(() => {
@@ -206,6 +233,41 @@ export function DermatologyEmrPage() {
     }
   };
 
+  const handleLinkPatient = async () => {
+    if (!linkPatientId) return;
+    setLinkingPatient(true);
+    try {
+      await dermatologyApi.visits.linkPatient(visit.id, Number(linkPatientId));
+      toast.success(t('Walk-in visit linked to registered patient MRN'));
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to link patient'));
+    } finally {
+      setLinkingPatient(false);
+    }
+  };
+
+  const handleOrderLab = async () => {
+    if (selectedTests.length === 0) return;
+    setOrderingLab(true);
+    try {
+      const created = await dermatologyApi.visits.orderLab(visit.id, {
+        testIds: selectedTests.map((x) => x.id),
+        priority: 'ROUTINE',
+        clinicalNotes: labNotes || undefined,
+        confirmOrder: true,
+      });
+      toast.success(t('Lab order {num} placed', { num: created.prescriptionNumber }));
+      setSelectedTests([]);
+      setLabNotes('');
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Could not place lab order'));
+    } finally {
+      setOrderingLab(false);
+    }
+  };
+
   const beforePhoto = photos.find((p) => p.phase === 'BEFORE');
   const afterPhoto = photos.find((p) => p.phase === 'AFTER');
 
@@ -215,14 +277,64 @@ export function DermatologyEmrPage() {
         title={`${visit.patientName} · ${visit.visitNumber}`}
         description={`${visit.doctorName} · ${visit.patientMrn || 'WALK-IN'}${visit.patientAgeGender ? ` · ${visit.patientAgeGender}` : ''}`}
         actions={
-          <Link to="/app/dermatology">
-            <Button variant="secondary" size="sm">
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              {t('Back to Queue')}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setPrintReceiptOpen(true)}>
+              <Printer className="h-4 w-4" aria-hidden />
+              {t('Receipt')}
             </Button>
-          </Link>
+            <Button variant="secondary" size="sm" onClick={() => setPrintSummaryOpen(true)}>
+              <Printer className="h-4 w-4" aria-hidden />
+              {t('Print Summary & Regimen')}
+            </Button>
+            <Link to="/app/dermatology">
+              <Button variant="secondary" size="sm">
+                <ArrowLeft className="h-4 w-4" aria-hidden />
+                {t('Back to Queue')}
+              </Button>
+            </Link>
+          </div>
         }
       />
+
+      {/* Walk-in MRN Linking Banner */}
+      {!visit.patientId && canWrite && (
+        <Card className="mb-4 border-amber-500/35 bg-amber-500/5 p-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-sm font-bold text-amber-800 dark:text-amber-300">
+                <Link2 className="h-4 w-4" aria-hidden />
+                {t('Walk-in Visit (No Linked MRN)')}
+              </div>
+              <p className="text-xs text-muted">
+                {t('Link this visit to a Master Patient Record (MRN) to enable 1-click Lab Orders, Laser Sessions & Clinical Photo History.')}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <Input
+                placeholder={t('Search patient…')}
+                value={linkPatientQuery}
+                onChange={(e) => setLinkPatientQuery(e.target.value)}
+                className="w-44"
+              />
+              <Select
+                value={linkPatientId}
+                onChange={(e) => setLinkPatientId(e.target.value)}
+                options={[
+                  { value: '', label: t('Choose MRN…') },
+                  ...(linkCandidates?.content ?? []).map((p) => ({
+                    value: String(p.id),
+                    label: `${p.fullName} (${p.mrn})`,
+                  })),
+                ]}
+                className="w-60"
+              />
+              <Button size="sm" onClick={handleLinkPatient} loading={linkingPatient} disabled={!linkPatientId}>
+                {t('Link Patient')}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Patient Clinical Banner + Tab Bar */}
       <Card className="mb-5 p-4">
@@ -242,7 +354,7 @@ export function DermatologyEmrPage() {
                 { id: 'emr', label: t('Skin & Hair EMR'), icon: FileText },
                 { id: 'procedures', label: `${t('Laser & Procedures')} (${sessions.length})`, icon: Sparkles },
                 { id: 'photos', label: `${t('Before / After Photos')} (${photos.length})`, icon: Upload },
-                { id: 'rx', label: `${t('Topical & Oral Rx')} (${prescriptions.length})`, icon: Pill },
+                { id: 'rx', label: `${t('Rx & Lab Orders')} (${prescriptions.length})`, icon: Pill },
               ] as const
             ).map((tItem) => {
               const Icon = tItem.icon;
@@ -522,128 +634,263 @@ export function DermatologyEmrPage() {
       )}
 
       {tab === 'rx' && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Card>
-            <CardHeader title={t('Topical Skincare, Medicated & Oral Rx')} description={t('Sends directly to Pharmacy Doctor Rx Queue')} />
-            <CardBody className="space-y-3">
-              {prescriptions.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-bold uppercase text-muted">{t('Issued Prescriptions')}</div>
-                  {prescriptions.map((rx) => (
-                    <div key={rx.id} className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
-                      <div className="font-mono font-semibold text-foreground">{rx.prescriptionNumber}</div>
-                      <div className="mt-0.5 text-muted">{rx.summary}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {canClinical && (
-                <>
-                  <Input
-                    label={t('Search Pharmacy Stock / Topicals / Sunscreen')}
-                    placeholder={t('e.g., Sunscreen, Adapalene, Minoxidil, Cetirizine…')}
-                    value={rxQuery}
-                    onChange={(e) => setRxQuery(e.target.value)}
-                  />
-                  <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-                    {(medPage?.content ?? []).map((item) => (
-                      <div key={item.id} className="flex items-center justify-between px-3 py-2 text-xs">
-                        <div>
-                          <div className="font-semibold text-foreground">{item.name}</div>
-                          <div className="text-muted">{item.genericName} · {item.dosageForm}</div>
+        <div className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card>
+              <CardHeader title={t('Topical Skincare, Medicated & Oral Rx')} description={t('Sends directly to Pharmacy Doctor Rx Queue')} />
+              <CardBody className="space-y-3">
+                {prescriptions.filter((p) => p.linkType !== 'LAB_ORDER').length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold uppercase text-muted">{t('Issued Prescriptions')}</div>
+                    {prescriptions
+                      .filter((p) => p.linkType !== 'LAB_ORDER')
+                      .map((rx) => (
+                        <div key={rx.id} className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+                          <div className="font-mono font-semibold text-foreground">{rx.prescriptionNumber}</div>
+                          <div className="mt-0.5 text-muted">{rx.summary}</div>
                         </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            setRxCart((prev) => [
-                              ...prev,
-                              {
-                                itemId: item.id,
-                                name: item.name,
-                                dosage: 'Apply pea-sized nightly / 1 tab OD',
-                                frequency: 'Once Daily',
-                                durationDays: 14,
-                                quantityPrescribed: 1,
-                              },
-                            ])
-                          }
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden />
-                          {t('Add')}
-                        </Button>
+                      ))}
+                  </div>
+                )}
+
+                {canClinical && (
+                  <>
+                    <Input
+                      label={t('Search Pharmacy Stock / Topicals / Sunscreen')}
+                      placeholder={t('e.g., Sunscreen, Adapalene, Minoxidil, Cetirizine…')}
+                      value={rxQuery}
+                      onChange={(e) => setRxQuery(e.target.value)}
+                    />
+                    <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                      {(medPage?.content ?? []).map((item) => (
+                        <div key={item.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                          <div>
+                            <div className="font-semibold text-foreground">{item.name}</div>
+                            <div className="text-muted">{item.genericName} · {item.dosageForm}</div>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              setRxCart((prev) => [
+                                ...prev,
+                                {
+                                  itemId: item.id,
+                                  name: item.name,
+                                  dosage: 'Apply pea-sized nightly / 1 tab OD',
+                                  frequency: 'Once Daily',
+                                  durationDays: 14,
+                                  quantityPrescribed: 1,
+                                },
+                              ])
+                            }
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden />
+                            {t('Add')}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader title={t('Rx Cart')} />
+              <CardBody className="space-y-3">
+                {rxCart.length === 0 ? (
+                  <p className="text-sm text-muted">{t('Select skincare / dermatology medications from the left to build an e-prescription.')}</p>
+                ) : (
+                  <>
+                    {rxCart.map((c, idx) => (
+                      <div key={`${c.itemId}-${idx}`} className="space-y-2 rounded-lg border border-border p-3 text-xs">
+                        <div className="flex items-center justify-between font-semibold text-foreground">
+                          <span>{c.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setRxCart((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-rose-600 hover:underline"
+                          >
+                            {t('Remove')}
+                          </button>
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-3">
+                          <Input
+                            label={t('Dosage / Application')}
+                            value={c.dosage}
+                            onChange={(e) =>
+                              setRxCart((prev) => prev.map((row, i) => (i === idx ? { ...row, dosage: e.target.value } : row)))
+                            }
+                          />
+                          <Input
+                            label={t('Days')}
+                            type="number"
+                            min="1"
+                            value={String(c.durationDays)}
+                            onChange={(e) =>
+                              setRxCart((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, durationDays: Number(e.target.value) || 7 } : row)),
+                              )
+                            }
+                          />
+                          <Input
+                            label={t('Qty')}
+                            type="number"
+                            min="1"
+                            value={String(c.quantityPrescribed)}
+                            onChange={(e) =>
+                              setRxCart((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, quantityPrescribed: Number(e.target.value) || 1 } : row)),
+                              )
+                            }
+                          />
+                        </div>
                       </div>
                     ))}
-                  </div>
-                </>
-              )}
-            </CardBody>
-          </Card>
+                    <Input label={t('Pharmacist / Patient Notes')} value={rxNotes} onChange={(e) => setRxNotes(e.target.value)} />
+                    <Button loading={submittingRx} onClick={handleSubmitRx} className="w-full">
+                      <Pill className="h-4 w-4" aria-hidden />
+                      {t('Send E-Prescription to Pharmacy')}
+                    </Button>
+                  </>
+                )}
+              </CardBody>
+            </Card>
+          </div>
 
-          <Card>
-            <CardHeader title={t('Rx Cart')} />
-            <CardBody className="space-y-3">
-              {rxCart.length === 0 ? (
-                <p className="text-sm text-muted">{t('Select skincare / dermatology medications from the left to build an e-prescription.')}</p>
-              ) : (
-                <>
-                  {rxCart.map((c, idx) => (
-                    <div key={`${c.itemId}-${idx}`} className="space-y-2 rounded-lg border border-border p-3 text-xs">
-                      <div className="flex items-center justify-between font-semibold text-foreground">
-                        <span>{c.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => setRxCart((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-rose-600 hover:underline"
-                        >
-                          {t('Remove')}
-                        </button>
-                      </div>
-                      <div className="grid gap-2 sm:grid-cols-3">
-                        <Input
-                          label={t('Dosage / Application')}
-                          value={c.dosage}
-                          onChange={(e) =>
-                            setRxCart((prev) => prev.map((row, i) => (i === idx ? { ...row, dosage: e.target.value } : row)))
-                          }
-                        />
-                        <Input
-                          label={t('Days')}
-                          type="number"
-                          min="1"
-                          value={String(c.durationDays)}
-                          onChange={(e) =>
-                            setRxCart((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, durationDays: Number(e.target.value) || 7 } : row)),
-                            )
-                          }
-                        />
-                        <Input
-                          label={t('Qty')}
-                          type="number"
-                          min="1"
-                          value={String(c.quantityPrescribed)}
-                          onChange={(e) =>
-                            setRxCart((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, quantityPrescribed: Number(e.target.value) || 1 } : row)),
-                            )
-                          }
-                        />
-                      </div>
+          {/* 1-Click Pathology / Histopathology Lab Orders */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card>
+              <CardHeader
+                title={t('Pathology, Hair-Loss Panel & Histopathology Orders')}
+                description={t('Order baseline LFT / Lipid Profile (pre-Isotretinoin), Ferritin / TSH, or Skin Biopsy straight to Laboratory')}
+              />
+              <CardBody className="space-y-3">
+                {prescriptions.filter((p) => p.linkType === 'LAB_ORDER').length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold uppercase text-muted">{t('Placed Lab Orders')}</div>
+                    {prescriptions
+                      .filter((p) => p.linkType === 'LAB_ORDER')
+                      .map((lo) => (
+                        <div key={lo.id} className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs">
+                          <Link to={`/app/orders/${lo.prescriptionId}`} className="font-mono font-semibold text-primary hover:underline">
+                            {lo.prescriptionNumber}
+                          </Link>
+                          <div className="mt-0.5 text-muted">{lo.summary}</div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+
+                {canClinical && (
+                  <>
+                    <Input
+                      label={t('Search Lab Test Catalog')}
+                      placeholder={t('e.g., LFT, Lipid, CBC, Ferritin, TSH, Biopsy…')}
+                      value={labQuery}
+                      onChange={(e) => setLabQuery(e.target.value)}
+                    />
+                    <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                      {(labCatalogPage?.content ?? []).map((test) => {
+                        const already = selectedTests.some((s) => s.id === test.id);
+                        return (
+                          <div key={test.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                            <div>
+                              <div className="font-semibold text-foreground">{test.name}</div>
+                              <div className="text-muted">{test.code} · {test.departmentName} · {formatMoney(test.price)}</div>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={already}
+                              onClick={() =>
+                                setSelectedTests((prev) => [...prev, { id: test.id, name: test.name, code: test.code, price: test.price }])
+                              }
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden />
+                              {already ? t('Added') : t('Add')}
+                            </Button>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ))}
-                  <Input label={t('Pharmacist / Patient Notes')} value={rxNotes} onChange={(e) => setRxNotes(e.target.value)} />
-                  <Button loading={submittingRx} onClick={handleSubmitRx} className="w-full">
-                    <Pill className="h-4 w-4" aria-hidden />
-                    {t('Send E-Prescription to Pharmacy')}
-                  </Button>
-                </>
-              )}
-            </CardBody>
-          </Card>
+                  </>
+                )}
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader title={t('Selected Lab Tests')} />
+              <CardBody className="space-y-3">
+                {selectedTests.length === 0 ? (
+                  <p className="text-sm text-muted">{t('Select tests from the laboratory catalog to place a confirmed lab order.')}</p>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      {selectedTests.map((tItem) => (
+                        <div key={tItem.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-xs">
+                          <div>
+                            <span className="font-semibold text-foreground">{tItem.name}</span>
+                            <span className="ml-2 font-mono text-muted">{tItem.code}</span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-mono font-semibold">{formatMoney(tItem.price)}</span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTests((prev) => prev.filter((x) => x.id !== tItem.id))}
+                              className="text-rose-600 hover:underline"
+                            >
+                              {t('Remove')}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <Input
+                      label={t('Clinical Indication / Notes')}
+                      value={labNotes}
+                      onChange={(e) => setLabNotes(e.target.value)}
+                      placeholder="Baseline pre-isotretinoin workup / Hair loss panel"
+                    />
+                    <Button
+                      loading={orderingLab}
+                      onClick={handleOrderLab}
+                      disabled={!visit.patientId}
+                      className="w-full"
+                    >
+                      <FlaskConical className="h-4 w-4" aria-hidden />
+                      {visit.patientId ? t('Place Confirmed Lab Order') : t('Link Patient MRN Above First')}
+                    </Button>
+                  </>
+                )}
+              </CardBody>
+            </Card>
+          </div>
         </div>
       )}
+
+      <DermSummaryPrintModal
+        open={printSummaryOpen}
+        onClose={() => setPrintSummaryOpen(false)}
+        detail={detail}
+      />
+
+      <DermReceiptModal
+        open={printReceiptOpen}
+        onClose={() => setPrintReceiptOpen(false)}
+        refNumber={visit.visitNumber}
+        date={visit.visitDate}
+        patientName={visit.patientName}
+        patientMrn={visit.patientMrn}
+        providerName={visit.doctorName}
+        itemTitle={`${t('Dermatology')} · ${visit.visitType.replace(/_/g, ' ')}`}
+        itemSubtitle={visit.chiefComplaint}
+        feeAmount={visit.consultationFee}
+        paidAmount={visit.paidAmount}
+        paymentStatus={visit.paymentStatus}
+        paymentMethod={visit.paymentMethod}
+      />
     </>
   );
 }

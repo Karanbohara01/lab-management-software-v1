@@ -7,6 +7,7 @@ import { dashboardApi } from '../api';
 import { formatMoney } from '@/lib/money';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { opdApi } from '@/features/opd/api';
+import { dermatologyApi } from '@/features/dermatology/api';
 import { resultsApi } from '@/features/results/api';
 import { samplesApi } from '@/features/samples/api';
 import { analyticsApi } from '@/features/analytics/api';
@@ -19,6 +20,7 @@ import {
   FlatDashPharmacyIcon,
   FlatDashRadiologyIcon,
 } from '../components/DashboardFlatIcons';
+import { FlatDermDeskIcon } from '@/components/ui/SectionFlatIcons';
 import { HospitalCareFlow } from '../components/HospitalCareFlow';
 import { KpiHero } from '../components/KpiHero';
 import { ActionCenter } from '../components/ActionCenter';
@@ -58,6 +60,11 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     () => (canOpd ? opdApi.stats().catch(() => null) : Promise.resolve(null)),
     [canOpd],
   );
+  const canDerm = hasPermission(PERMISSIONS.DERMATOLOGY_READ);
+  const dermStatsQ = useQuery(
+    () => (canDerm ? dermatologyApi.stats().catch(() => null) : Promise.resolve(null)),
+    [canDerm],
+  );
 
   const refreshAll = () => {
     onRefresh();
@@ -66,11 +73,13 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     analyticsQ.refetch();
     hospitalQ.refetch();
     opdStatsQ.refetch();
+    dermStatsQ.refetch();
   };
 
   const resultCounts = resultsSummaryQ.data ?? {};
   const samplesCounts = samplesSummaryQ.data ?? {};
   const showOpdTile = Boolean(canOpd && opdStatsQ.data);
+  const showDermTile = Boolean(canDerm && dermStatsQ.data);
 
   return (
     <>
@@ -95,8 +104,8 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
       {hospitalQ.data && (
         <div
           className={
-            showOpdTile
-              ? 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+            showOpdTile || showDermTile
+              ? 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
               : 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
           }
         >
@@ -122,6 +131,30 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               </div>
               <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
                 <FlatDashOpdIcon className="h-9 w-9" />
+              </span>
+            </motion.button>
+          )}
+
+          {showDermTile && dermStatsQ.data && (
+            <motion.button
+              type="button"
+              onClick={() => navigate('/app/dermatology')}
+              whileHover={skipMotion ? undefined : { y: -3 }}
+              whileTap={skipMotion ? undefined : { scale: 0.985 }}
+              transition={SPRING_SNAPPY}
+              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
+            >
+              <div>
+                <div className="text-xs font-semibold text-muted">Dermatology & Laser</div>
+                <div className="mt-1 text-lg font-bold text-foreground">
+                  {dermStatsQ.data.totalVisitsToday} Visits · {dermStatsQ.data.activeProcedures} Active
+                </div>
+                <div className="text-[11px] text-rose-600 dark:text-rose-400">
+                  {dermStatsQ.data.completedSessionsToday} done · {dermStatsQ.data.totalPhotos} photos
+                </div>
+              </div>
+              <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
+                <FlatDermDeskIcon className="h-9 w-9" />
               </span>
             </motion.button>
           )}

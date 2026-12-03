@@ -64,6 +64,12 @@ public class DermatologyController {
         return service.toggleCatalogActive(id);
     }
 
+    @PostMapping("/catalog/seed-defaults")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public List<CatalogResponse> seedStarterProtocols() {
+        return service.seedStarterProtocols();
+    }
+
     // --- Visits & EMR ---
 
     @GetMapping("/visits")
@@ -74,6 +80,12 @@ public class DermatologyController {
             @RequestParam(required = false) String search,
             @PageableDefault(size = 30) Pageable pageable) {
         return PageResponse.from(service.listVisits(visitDate, status, search, pageable));
+    }
+
+    @GetMapping("/visits/by-patient/{patientId}")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public List<VisitResponse> visitsByPatient(@PathVariable Long patientId) {
+        return service.getVisitsByPatient(patientId);
     }
 
     @GetMapping("/visits/{id}")
@@ -114,6 +126,19 @@ public class DermatologyController {
         return service.createPrescription(id, req);
     }
 
+    @PostMapping("/visits/{id}/lab-order")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_CLINICAL')")
+    public PrescriptionLinkResponse orderLab(@PathVariable Long id, @Valid @RequestBody CreateDermLabOrderRequest req) {
+        return service.orderLabTests(id, req);
+    }
+
+    @PostMapping("/visits/{id}/link-patient")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public VisitResponse linkPatient(@PathVariable Long id, @Valid @RequestBody LinkPatientRequest req) {
+        return service.linkPatient(id, req.patientId());
+    }
+
     // --- Laser & Procedure Sessions ---
 
     @GetMapping("/sessions")
@@ -144,6 +169,15 @@ public class DermatologyController {
     @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
     public SessionResponse collectSessionPayment(@PathVariable Long id, @Valid @RequestBody CollectPaymentRequest req) {
         return service.collectSessionPayment(id, req);
+    }
+
+    @PostMapping("/sessions/{id}/next-session")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public SessionResponse bookNextPackageSession(
+            @PathVariable Long id,
+            @RequestBody(required = false) BookNextPackageSessionRequest req) {
+        return service.bookNextPackageSession(id, req);
     }
 
     // --- Clinical Photos ---

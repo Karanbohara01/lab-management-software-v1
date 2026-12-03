@@ -2,6 +2,7 @@ package np.com.lims.dermatology.service;
 
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
+import np.com.lims.common.model.Priority;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
@@ -18,6 +19,9 @@ import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.order.LabOrderService;
+import np.com.lims.order.dto.OrderDtos;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
 import np.com.lims.pharmacy.dto.PharmacyDtos;
@@ -43,6 +47,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @Service
@@ -59,6 +64,7 @@ public class DermatologyService {
     private final PatientRepository patientRepository;
     private final DoctorRepository doctorRepository;
     private final PharmacyPrescriptionService pharmacyPrescriptionService;
+    private final LabOrderService labOrderService;
 
     public DermatologyService(
             DermProcedureCatalogRepository catalogRepository,
@@ -68,7 +74,8 @@ public class DermatologyService {
             DermPrescriptionLinkRepository prescriptionLinkRepository,
             PatientRepository patientRepository,
             DoctorRepository doctorRepository,
-            PharmacyPrescriptionService pharmacyPrescriptionService) {
+            PharmacyPrescriptionService pharmacyPrescriptionService,
+            LabOrderService labOrderService) {
         this.catalogRepository = catalogRepository;
         this.visitRepository = visitRepository;
         this.sessionRepository = sessionRepository;
@@ -77,6 +84,7 @@ public class DermatologyService {
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
         this.pharmacyPrescriptionService = pharmacyPrescriptionService;
+        this.labOrderService = labOrderService;
     }
 
     @Transactional(readOnly = true)
@@ -147,6 +155,29 @@ public class DermatologyService {
         return toCatalogResponse(catalogRepository.save(item));
     }
 
+    public List<CatalogResponse> seedStarterProtocols() {
+        TenantContext.require();
+        List<CatalogRequest> defaults = List.of(
+                new CatalogRequest("LHR-FULL", "Diode Laser Hair Removal (Full Face)", "LASER", 6, 30, new BigDecimal("4500.00"), new BigDecimal("22000.00"), "Triple-Wavelength Diode Laser", "755/808/1064 nm", "Pregnancy, photosensitizing drugs, active herpes simplex, recent sunburn"),
+                new CatalogRequest("QSW-TONE", "Q-Switched Nd:YAG Laser Toning", "LASER", 4, 25, new BigDecimal("5000.00"), new BigDecimal("17500.00"), "Spectra Q-Switched Nd:YAG", "1064 nm", "Recent isotretinoin (<6m), keloid tendency, active melasma flare"),
+                new CatalogRequest("CO2-FRAC", "CO2 Fractional Acne Scar Resurfacing", "LASER", 3, 45, new BigDecimal("9500.00"), new BigDecimal("25000.00"), "Fractional CO2 Laser", "10600 nm", "Active cystic acne, isotretinoin within 6 months, Fitzpatrick VI caution"),
+                new CatalogRequest("PRP-HAIR", "PRP Hair Restoration Therapy", "HAIR_PRP", 4, 45, new BigDecimal("6500.00"), new BigDecimal("22000.00"), "Double-Spin Centrifuge + DermaPen", null, "Thrombocytopenia, anticoagulant therapy, scalp infection"),
+                new CatalogRequest("PEEL-GA", "Glycolic / Salicylic Chemical Peel", "PEEL", 4, 20, new BigDecimal("2500.00"), new BigDecimal("8500.00"), "Medical Grade AHA/BHA Solution", null, "Retinoid use within 5 days, aspirin allergy (SA), compromised skin barrier"),
+                new CatalogRequest("HYDRA-MD", "HydraFacial MD Vortex Glow", "FACIAL", 1, 40, new BigDecimal("5500.00"), new BigDecimal("5500.00"), "HydraFacial MD Tower", null, "Active cystic pustular acne, recent resurfacing <2 weeks"),
+                new CatalogRequest("MNRF-SCAR", "Microneedling RF (MNRF) Rejuvenation", "LASER", 3, 45, new BigDecimal("11000.00"), new BigDecimal("29000.00"), "Gold-Tipped Insulated MNRF", "RF Fractional", "Pacemaker, pregnancy, active skin infection, metal implants in area"),
+                new CatalogRequest("BIOPSY-EXC", "Punch Skin Biopsy / Excision", "SURGICAL", 1, 30, new BigDecimal("3500.00"), null, "Sterile 4mm Punch + Histopathology", null, "Bleeding disorder, lidocaine hypersensitivity")
+        );
+        for (CatalogRequest req : defaults) {
+            if (!catalogRepository.existsByCodeIgnoreCase(req.code())) {
+                DermProcedureCatalog item = new DermProcedureCatalog();
+                applyCatalogFields(item, req, req.code());
+                item.setActive(true);
+                catalogRepository.save(item);
+            }
+        }
+        return listCatalog(null, false);
+    }
+
     private static void applyCatalogFields(DermProcedureCatalog item, CatalogRequest req, String code) {
         item.setCode(code);
         item.setName(req.name().trim());
@@ -169,6 +200,13 @@ public class DermatologyService {
     }
 
     @Transactional(readOnly = true)
+    public List<VisitResponse> getVisitsByPatient(Long patientId) {
+        return visitRepository.findByPatientIdOrderByVisitDateDescIdDesc(patientId).stream()
+                .map(this::toVisitResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public VisitDetailResponse getVisitDetail(Long id) {
         DermVisit visit = requireVisit(id);
         List<SessionResponse> sessions = sessionRepository.findByVisitIdOrderByIdAsc(id).stream()
@@ -187,7 +225,7 @@ public class DermatologyService {
         TenantContext.require();
         LocalDate today = LocalDate.now();
         long seq = visitRepository.countByVisitDate(today) + 1;
-        String visitNumber = String.format("DERM-%s-%03d", today.format(DateTimeFormatter.BASIC_ISO_DATE), seq);
+        String visitNumber = String.format("DERM-%s-%03d-%s", today.format(DateTimeFormatter.BASIC_ISO_DATE), seq, randomTag());
 
         DermVisit visit = new DermVisit();
         visit.setVisitNumber(visitNumber);
@@ -311,7 +349,7 @@ public class DermatologyService {
 
         LocalDate schedDate = req.scheduledDate() != null ? req.scheduledDate() : LocalDate.now();
         long seq = sessionRepository.countByScheduledDate(schedDate) + 1;
-        String sessionNumber = String.format("PROC-%s-%03d", schedDate.format(DateTimeFormatter.BASIC_ISO_DATE), seq);
+        String sessionNumber = String.format("PROC-%s-%03d-%s", schedDate.format(DateTimeFormatter.BASIC_ISO_DATE), seq, randomTag());
 
         DermProcedureSession s = new DermProcedureSession();
         s.setSessionNumber(sessionNumber);
@@ -326,8 +364,12 @@ public class DermatologyService {
             s.setCategory(req.category() != null && !req.category().isBlank() ? req.category().trim().toUpperCase() : catalogItem.getCategory());
             s.setDeviceUsed(req.deviceUsed() != null && !req.deviceUsed().isBlank() ? req.deviceUsed() : catalogItem.getDeviceName());
             s.setWavelengthNm(req.wavelengthNm() != null && !req.wavelengthNm().isBlank() ? req.wavelengthNm() : catalogItem.getWavelengthNm());
-            s.setTotalSessions(req.totalSessions() != null && req.totalSessions() > 0 ? req.totalSessions() : catalogItem.getDefaultSessions());
-            s.setFeeAmount(req.feeAmount() != null ? req.feeAmount().max(BigDecimal.ZERO) : catalogItem.getUnitPrice());
+            int total = req.totalSessions() != null && req.totalSessions() > 0 ? req.totalSessions() : catalogItem.getDefaultSessions();
+            s.setTotalSessions(total);
+            BigDecimal defaultFee = Boolean.TRUE.equals(req.usePackagePrice())
+                    ? (catalogItem.getPackagePrice() != null ? catalogItem.getPackagePrice() : catalogItem.getUnitPrice().multiply(BigDecimal.valueOf(total)))
+                    : catalogItem.getUnitPrice();
+            s.setFeeAmount(req.feeAmount() != null ? req.feeAmount().max(BigDecimal.ZERO) : defaultFee);
         } else {
             if (req.procedureName() == null || req.procedureName().isBlank()) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "Procedure name is required");
@@ -340,7 +382,21 @@ public class DermatologyService {
             s.setFeeAmount(req.feeAmount() != null ? req.feeAmount().max(BigDecimal.ZERO) : BigDecimal.ZERO);
         }
 
-        s.setSessionIndex(1);
+        if (req.packageCode() != null && !req.packageCode().isBlank()) {
+            String pkg = req.packageCode().trim().toUpperCase();
+            int nextIndex = sessionRepository.findMaxSessionIndexByPackageCode(pkg) + 1;
+            s.setPackageCode(pkg);
+            s.setSessionIndex(nextIndex);
+            if (req.feeAmount() == null) {
+                s.setFeeAmount(BigDecimal.ZERO);
+            }
+        } else if (Boolean.TRUE.equals(req.usePackagePrice()) && s.getTotalSessions() > 1) {
+            s.setPackageCode(String.format("PKG-%s-%s", schedDate.format(DateTimeFormatter.BASIC_ISO_DATE), randomTag()));
+            s.setSessionIndex(1);
+        } else {
+            s.setSessionIndex(1);
+        }
+
         s.setScheduledDate(schedDate);
         s.setPerformedBy(req.performedBy() != null && !req.performedBy().isBlank() ? req.performedBy() : CurrentUser.username());
         s.setBodyArea(req.bodyArea());
@@ -356,12 +412,58 @@ public class DermatologyService {
             s.setPaymentMethod(req.paymentMethod() != null ? req.paymentMethod() : "CASH");
         } else if (net.compareTo(BigDecimal.ZERO) == 0) {
             s.setPaymentStatus("PAID");
+            if (s.getPackageCode() != null && s.getSessionIndex() > 1) {
+                s.setPaymentMethod("PACKAGE");
+            }
         } else {
             s.setPaidAmount(BigDecimal.ZERO);
             s.setPaymentStatus("UNPAID");
         }
 
         return toSessionResponse(sessionRepository.save(s));
+    }
+
+    public SessionResponse bookNextPackageSession(Long existingSessionId, BookNextPackageSessionRequest req) {
+        DermProcedureSession prev = requireSession(existingSessionId);
+        String pkg = prev.getPackageCode();
+        if (pkg == null || pkg.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Session is not part of a multi-session package");
+        }
+        int nextIdx = sessionRepository.findMaxSessionIndexByPackageCode(pkg) + 1;
+        if (nextIdx > prev.getTotalSessions()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "All sessions in this package are already scheduled");
+        }
+
+        LocalDate schedDate = req != null && req.scheduledDate() != null ? req.scheduledDate() : LocalDate.now().plusWeeks(3);
+        long seq = sessionRepository.countByScheduledDate(schedDate) + 1;
+        String sessionNumber = String.format("PROC-%s-%03d-%s", schedDate.format(DateTimeFormatter.BASIC_ISO_DATE), seq, randomTag());
+
+        DermProcedureSession next = new DermProcedureSession();
+        next.setSessionNumber(sessionNumber);
+        next.setVisitId(prev.getVisitId());
+        next.setPatientId(prev.getPatientId());
+        next.setPatientName(prev.getPatientName());
+        next.setPatientMrn(prev.getPatientMrn());
+        next.setProcedureId(prev.getProcedureId());
+        next.setProcedureName(prev.getProcedureName());
+        next.setCategory(prev.getCategory());
+        next.setPackageCode(pkg);
+        next.setSessionIndex(nextIdx);
+        next.setTotalSessions(prev.getTotalSessions());
+        next.setScheduledDate(schedDate);
+        next.setPerformedBy(req != null && req.performedBy() != null && !req.performedBy().isBlank() ? req.performedBy() : prev.getPerformedBy());
+        next.setBodyArea(req != null && req.bodyArea() != null && !req.bodyArea().isBlank() ? req.bodyArea() : prev.getBodyArea());
+        next.setDeviceUsed(prev.getDeviceUsed());
+        next.setWavelengthNm(prev.getWavelengthNm());
+        next.setCoolingMethod(prev.getCoolingMethod());
+        next.setStatus("SCHEDULED");
+        next.setFeeAmount(BigDecimal.ZERO);
+        next.setDiscountAmount(BigDecimal.ZERO);
+        next.setPaidAmount(BigDecimal.ZERO);
+        next.setPaymentStatus("PAID");
+        next.setPaymentMethod("PACKAGE");
+
+        return toSessionResponse(sessionRepository.save(next));
     }
 
     public SessionResponse updateSession(Long id, UpdateSessionRequest req) {
@@ -518,11 +620,76 @@ public class DermatologyService {
 
         DermPrescriptionLink link = new DermPrescriptionLink();
         link.setVisitId(visitId);
+        link.setLinkType("PHARMACY_RX");
         link.setPrescriptionId(created.id());
         link.setPrescriptionNumber(created.prescriptionNumber());
         link.setSummary(summary);
         link.setOrderedBy(visit.getDoctorName());
         return toRxLinkResponse(prescriptionLinkRepository.save(link));
+    }
+
+    public PrescriptionLinkResponse orderLabTests(Long visitId, CreateDermLabOrderRequest req) {
+        DermVisit visit = requireVisit(visitId);
+        if (visit.getPatientId() == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                    "Walk-in patient must be linked to a Master Patient Record (MRN) before ordering Lab Tests.");
+        }
+
+        Priority priority = Priority.ROUTINE;
+        if (req.priority() != null) {
+            try {
+                priority = Priority.valueOf(req.priority().trim().toUpperCase());
+            } catch (IllegalArgumentException ignored) {}
+        }
+
+        List<OrderDtos.ItemRequest> items = req.testIds().stream()
+                .distinct()
+                .map(testId -> new OrderDtos.ItemRequest(testId, 1, BigDecimal.ZERO))
+                .toList();
+
+        OrderDtos.SaveRequest orderReq = new OrderDtos.SaveRequest(
+                visit.getPatientId(),
+                visit.getDoctorId(),
+                null,
+                null,
+                req.clinicalNotes() != null && !req.clinicalNotes().isBlank()
+                        ? req.clinicalNotes()
+                        : ("Dermatology Visit " + visit.getVisitNumber() + (visit.getDiagnosis() != null ? " - " + visit.getDiagnosis() : "")),
+                priority,
+                items,
+                DiscountType.NONE,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                Boolean.TRUE.equals(req.confirmOrder()),
+                false,
+                null
+        );
+
+        OrderDtos.Detail created = labOrderService.create(orderReq);
+        String summary = created.items().stream()
+                .map(OrderDtos.ItemResponse::testName)
+                .collect(Collectors.joining(", "));
+
+        DermPrescriptionLink link = new DermPrescriptionLink();
+        link.setVisitId(visitId);
+        link.setLinkType("LAB_ORDER");
+        link.setPrescriptionId(created.id());
+        link.setPrescriptionNumber(created.orderNumber());
+        link.setSummary(summary);
+        link.setOrderedBy(visit.getDoctorName());
+        return toRxLinkResponse(prescriptionLinkRepository.save(link));
+    }
+
+    public VisitResponse linkPatient(Long visitId, Long patientId) {
+        DermVisit visit = requireVisit(visitId);
+        Patient p = TenantGuard.owned(patientRepository.findById(patientId), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", patientId));
+        visit.setPatientId(p.getId());
+        visit.setPatientName(p.getFullName());
+        visit.setPatientMrn(p.getMrn());
+        visit.setPatientPhone(p.getPhone());
+        visit.setPatientAgeGender(formatAgeGender(p));
+        return toVisitResponse(visitRepository.save(visit));
     }
 
     // ================= HELPERS =================
@@ -535,6 +702,16 @@ public class DermatologyService {
     private DermProcedureSession requireSession(Long id) {
         return TenantGuard.owned(sessionRepository.findById(id), DermProcedureSession::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Dermatology session", id));
+    }
+
+    private static String randomTag() {
+        final String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        StringBuilder sb = new StringBuilder(4);
+        for (int i = 0; i < 4; i++) {
+            sb.append(chars.charAt(rng.nextInt(chars.length())));
+        }
+        return sb.toString();
     }
 
     private static String formatAgeGender(Patient p) {
@@ -597,7 +774,7 @@ public class DermatologyService {
 
     private PrescriptionLinkResponse toRxLinkResponse(DermPrescriptionLink l) {
         return new PrescriptionLinkResponse(
-                l.getId(), l.getVisitId(), l.getPrescriptionId(),
+                l.getId(), l.getVisitId(), l.getLinkType(), l.getPrescriptionId(),
                 l.getPrescriptionNumber(), l.getSummary(), l.getOrderedBy(), l.getCreatedAt()
         );
     }

@@ -19,6 +19,9 @@ public class DermPrescriptionLink extends BaseEntity {
     @Column(name = "visit_id", nullable = false)
     private Long visitId;
 
+    @Column(name = "link_type", nullable = false, length = 30)
+    private String linkType = "PHARMACY_RX";
+
     @Column(name = "prescription_id", nullable = false)
     private Long prescriptionId;
 
@@ -48,6 +51,14 @@ public class DermPrescriptionLink extends BaseEntity {
 
     public void setVisitId(Long visitId) {
         this.visitId = visitId;
+    }
+
+    public String getLinkType() {
+        return linkType;
+    }
+
+    public void setLinkType(String linkType) {
+        this.linkType = linkType;
     }
 
     public Long getPrescriptionId() {

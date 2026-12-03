@@ -1,6 +1,8 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
+import { compressClinicalImage } from './compressImage';
 import type {
+  CreateDermLabOrderRequest,
   CreateDermPrescriptionRequest,
   CreateDermSessionRequest,
   CreateDermVisitRequest,
@@ -29,11 +31,15 @@ export const dermatologyApi = {
       httpClient.put<DermCatalogItem>(`/dermatology/catalog/${id}`, payload).then((r) => r.data),
     toggleActive: (id: number) =>
       httpClient.patch<DermCatalogItem>(`/dermatology/catalog/${id}/toggle-active`).then((r) => r.data),
+    seedDefaults: () =>
+      httpClient.post<DermCatalogItem[]>('/dermatology/catalog/seed-defaults').then((r) => r.data),
   },
 
   visits: {
     list: (params?: { visitDate?: string; status?: string; search?: string; page?: number; size?: number }) =>
       httpClient.get<PageResponse<DermVisit>>('/dermatology/visits', { params }).then((r) => r.data),
+    byPatient: (patientId: number) =>
+      httpClient.get<DermVisit[]>(`/dermatology/visits/by-patient/${patientId}`).then((r) => r.data),
     detail: (id: number) =>
       httpClient.get<DermVisitDetail>(`/dermatology/visits/${id}`).then((r) => r.data),
     create: (payload: CreateDermVisitRequest) =>
@@ -46,6 +52,10 @@ export const dermatologyApi = {
       httpClient.post<DermVisit>(`/dermatology/visits/${id}/collect-fee`, payload).then((r) => r.data),
     createPrescription: (id: number, payload: CreateDermPrescriptionRequest) =>
       httpClient.post<DermPrescriptionLink>(`/dermatology/visits/${id}/prescription`, payload).then((r) => r.data),
+    orderLab: (id: number, payload: CreateDermLabOrderRequest) =>
+      httpClient.post<DermPrescriptionLink>(`/dermatology/visits/${id}/lab-order`, payload).then((r) => r.data),
+    linkPatient: (id: number, patientId: number) =>
+      httpClient.post<DermVisit>(`/dermatology/visits/${id}/link-patient`, { patientId }).then((r) => r.data),
   },
 
   sessions: {
@@ -53,6 +63,8 @@ export const dermatologyApi = {
       httpClient.get<PageResponse<DermSession>>('/dermatology/sessions', { params }).then((r) => r.data),
     create: (payload: CreateDermSessionRequest) =>
       httpClient.post<DermSession>('/dermatology/sessions', payload).then((r) => r.data),
+    bookNextSession: (id: number, payload?: { scheduledDate?: string; bodyArea?: string; performedBy?: string }) =>
+      httpClient.post<DermSession>(`/dermatology/sessions/${id}/next-session`, payload ?? {}).then((r) => r.data),
     update: (id: number, payload: UpdateDermSessionRequest) =>
       httpClient.put<DermSession>(`/dermatology/sessions/${id}`, payload).then((r) => r.data),
     collectPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
@@ -62,7 +74,7 @@ export const dermatologyApi = {
   photos: {
     list: (params?: { patientId?: number; visitId?: number; phase?: string }) =>
       httpClient.get<DermPhoto[]>('/dermatology/photos', { params }).then((r) => r.data),
-    upload: (payload: {
+    upload: async (payload: {
       patientId: number;
       visitId?: number | null;
       sessionId?: number | null;
@@ -72,6 +84,7 @@ export const dermatologyApi = {
       takenDate?: string;
       file: File;
     }) => {
+      const optimizedFile = await compressClinicalImage(payload.file);
       const formData = new FormData();
       formData.append('patientId', String(payload.patientId));
       if (payload.visitId) formData.append('visitId', String(payload.visitId));
@@ -80,7 +93,7 @@ export const dermatologyApi = {
       if (payload.bodyArea) formData.append('bodyArea', payload.bodyArea);
       if (payload.caption) formData.append('caption', payload.caption);
       if (payload.takenDate) formData.append('takenDate', payload.takenDate);
-      formData.append('file', payload.file);
+      formData.append('file', optimizedFile);
       return httpClient
         .post<DermPhoto>('/dermatology/photos/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Plus, Search, Wallet } from 'lucide-react';
+import { ArrowRight, Plus, Printer, Search, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -20,6 +20,7 @@ import { ApiError } from '@/types/api';
 import { useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
+import { DermReceiptModal } from './DermPrintModal';
 import {
   FlatDermCatalogIcon,
   FlatDermDeskIcon,
@@ -85,6 +86,7 @@ export function DermatologyQueuePage() {
 
   // Fee collection modal state
   const [feeVisit, setFeeVisit] = useState<DermVisit | null>(null);
+  const [receiptVisit, setReceiptVisit] = useState<DermVisit | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('CASH');
   const [payBusy, setPayBusy] = useState(false);
@@ -370,6 +372,14 @@ export function DermatologyQueuePage() {
                               {t('Collect')}
                             </Button>
                           )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setReceiptVisit(v)}
+                            title={t('Print Receipt')}
+                          >
+                            <Printer className="h-3.5 w-3.5" aria-hidden />
+                          </Button>
                           <Button size="sm" onClick={() => navigate(`/app/dermatology/visit/${v.id}`)}>
                             {t('Open EMR')}
                             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
@@ -552,6 +562,24 @@ export function DermatologyQueuePage() {
           </div>
         </form>
       </Modal>
+
+      {receiptVisit && (
+        <DermReceiptModal
+          open={true}
+          onClose={() => setReceiptVisit(null)}
+          refNumber={receiptVisit.visitNumber}
+          date={receiptVisit.visitDate}
+          patientName={receiptVisit.patientName}
+          patientMrn={receiptVisit.patientMrn}
+          providerName={receiptVisit.doctorName}
+          itemTitle={`${t('Dermatology')} · ${receiptVisit.visitType.replace(/_/g, ' ')}`}
+          itemSubtitle={receiptVisit.chiefComplaint}
+          feeAmount={receiptVisit.consultationFee}
+          paidAmount={receiptVisit.paidAmount}
+          paymentStatus={receiptVisit.paymentStatus}
+          paymentMethod={receiptVisit.paymentMethod}
+        />
+      )}
     </>
   );
 }

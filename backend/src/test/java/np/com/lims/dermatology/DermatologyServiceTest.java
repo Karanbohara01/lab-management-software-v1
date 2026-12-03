@@ -1,0 +1,182 @@
+package np.com.lims.dermatology;
+
+import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.dermatology.dto.DermatologyDtos.*;
+import np.com.lims.dermatology.entity.DermProcedureCatalog;
+import np.com.lims.dermatology.entity.DermProcedureSession;
+import np.com.lims.dermatology.entity.DermVisit;
+import np.com.lims.dermatology.repository.DermClinicalPhotoRepository;
+import np.com.lims.dermatology.repository.DermPrescriptionLinkRepository;
+import np.com.lims.dermatology.repository.DermProcedureCatalogRepository;
+import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
+import np.com.lims.dermatology.repository.DermVisitRepository;
+import np.com.lims.dermatology.service.DermatologyService;
+import np.com.lims.doctor.DoctorRepository;
+import np.com.lims.patient.PatientRepository;
+import np.com.lims.patient.entity.Gender;
+import np.com.lims.patient.entity.Patient;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DermatologyServiceTest {
+
+    private List<DermProcedureCatalog> savedCatalog;
+    private AtomicInteger maxPkgIndex;
+    private DermProcedureSession sessionStub;
+    private DermatologyService service;
+
+    @SuppressWarnings("unchecked")
+    private static <T> T repoProxy(Class<T> iface, java.lang.reflect.InvocationHandler handler) {
+        return (T) Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, handler);
+    }
+
+    @BeforeEach
+    void setUp() {
+        TenantContext.set(1L);
+        savedCatalog = new ArrayList<>();
+        maxPkgIndex = new AtomicInteger(0);
+
+        DermProcedureCatalog lhrCatalog = new DermProcedureCatalog();
+        lhrCatalog.setCode("LHR-FULL");
+        lhrCatalog.setName("Diode Laser Hair Removal");
+        lhrCatalog.setCategory("LASER");
+        lhrCatalog.setDefaultSessions(6);
+        lhrCatalog.setUnitPrice(new BigDecimal("4500.00"));
+        lhrCatalog.setPackagePrice(new BigDecimal("22000.00"));
+        lhrCatalog.setDeviceName("Diode 808");
+        lhrCatalog.setWavelengthNm("808 nm");
+        ReflectionTestUtils.setField(lhrCatalog, "id", 5L);
+        ReflectionTestUtils.setField(lhrCatalog, "organizationId", 1L);
+
+        Patient patient = Patient.register("MRN-1001", "Sita Rai", Gender.FEMALE);
+        ReflectionTestUtils.setField(patient, "id", 10L);
+        ReflectionTestUtils.setField(patient, "organizationId", 1L);
+
+        sessionStub = new DermProcedureSession();
+        sessionStub.setPatientId(10L);
+        sessionStub.setPatientName("Sita Rai");
+        sessionStub.setPatientMrn("MRN-1001");
+        sessionStub.setProcedureName("Diode Laser Hair Removal");
+        sessionStub.setCategory("LASER");
+        sessionStub.setPackageCode("PKG-20261205-ABCD");
+        sessionStub.setSessionIndex(1);
+        sessionStub.setTotalSessions(2);
+        ReflectionTestUtils.setField(sessionStub, "id", 99L);
+        ReflectionTestUtils.setField(sessionStub, "organizationId", 1L);
+
+        DermProcedureCatalogRepository catalogRepo = repoProxy(DermProcedureCatalogRepository.class, (proxy, method, args) ->
+                switch (method.getName()) {
+                    case "findById" -> Optional.of(lhrCatalog);
+                    case "existsByCodeIgnoreCase" -> "LHR-FULL".equalsIgnoreCase(String.valueOf(args[0]));
+                    case "save" -> {
+                        DermProcedureCatalog c = (DermProcedureCatalog) args[0];
+                        savedCatalog.add(c);
+                        yield c;
+                    }
+                    case "findFiltered" -> savedCatalog;
+                    default -> null;
+                });
+
+        DermVisitRepository visitRepo = repoProxy(DermVisitRepository.class, (proxy, method, args) ->
+                switch (method.getName()) {
+                    case "countByVisitDate" -> 2L;
+                    case "save" -> args[0];
+                    default -> null;
+                });
+
+        DermProcedureSessionRepository sessionRepo = repoProxy(DermProcedureSessionRepository.class, (proxy, method, args) ->
+                switch (method.getName()) {
+                    case "countByScheduledDate" -> 0L;
+                    case "findById" -> Optional.of(sessionStub);
+                    case "findMaxSessionIndexByPackageCode" -> maxPkgIndex.get();
+                    case "save" -> args[0];
+                    default -> null;
+                });
+
+        PatientRepository patientRepo = repoProxy(PatientRepository.class, (proxy, method, args) ->
+                "findById".equals(method.getName()) ? Optional.of(patient) : null);
+
+        service = new DermatologyService(
+                catalogRepo,
+                visitRepo,
+                sessionRepo,
+                repoProxy(DermClinicalPhotoRepository.class, (p, m, a) -> null),
+                repoProxy(DermPrescriptionLinkRepository.class, (p, m, a) -> null),
+                patientRepo,
+                repoProxy(DoctorRepository.class, (p, m, a) -> null),
+                null,
+                null
+        );
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+    }
+
+    @Test
+    void createVisit_generatesCollisionSafeNumberAndPaymentStatus() {
+        CreateVisitRequest req = new CreateVisitRequest(
+                null, "Aarav Shrestha", null, "9841000000", "29Y / MALE",
+                null, "Dr. Sunita Gurung", "CONSULTATION", "TYPE_IV", "Melasma",
+                new BigDecimal("800.00"), true, "CASH"
+        );
+
+        VisitResponse res = service.createVisit(req);
+        assertTrue(res.visitNumber().matches("DERM-\\d{8}-003-[A-Z2-9]{4}"));
+        assertEquals("PAID", res.paymentStatus());
+        assertEquals(new BigDecimal("800.00"), res.paidAmount());
+        assertEquals("TYPE_IV", res.fitzpatrickType());
+    }
+
+    @Test
+    void createSessionWithPackage_assignsPackageCodeAndPackagePrice() {
+        CreateSessionRequest req = new CreateSessionRequest(
+                null, 10L, 5L, null, null, LocalDate.of(2026, 12, 5),
+                "Dr. Bista", "Full Face", null, null, 6, null, BigDecimal.ZERO, true, "CASH", true, null
+        );
+
+        SessionResponse res = service.createSession(req);
+        assertNotNull(res.packageCode());
+        assertTrue(res.packageCode().startsWith("PKG-20261205-"));
+        assertEquals(1, res.sessionIndex());
+        assertEquals(6, res.totalSessions());
+        assertEquals(new BigDecimal("22000.00"), res.feeAmount());
+        assertEquals("PAID", res.paymentStatus());
+    }
+
+    @Test
+    void bookNextPackageSession_incrementsIndexAndRejectsWhenComplete() {
+        maxPkgIndex.set(1);
+        SessionResponse next = service.bookNextPackageSession(
+                99L, new BookNextPackageSessionRequest(LocalDate.of(2026, 12, 26), "Full Face", "Dr. Bista"));
+        assertEquals(2, next.sessionIndex());
+        assertEquals(2, next.totalSessions());
+        assertEquals("PACKAGE", next.paymentMethod());
+        assertEquals("PAID", next.paymentStatus());
+        assertEquals(BigDecimal.ZERO, next.feeAmount());
+
+        maxPkgIndex.set(2);
+        assertThrows(ApiException.class, () -> service.bookNextPackageSession(99L, null));
+    }
+
+    @Test
+    void seedStarterProtocols_skipsExistingAndInsertsMissing() {
+        List<CatalogResponse> result = service.seedStarterProtocols();
+        assertEquals(7, savedCatalog.size());
+        assertEquals(7, result.size());
+    }
+}

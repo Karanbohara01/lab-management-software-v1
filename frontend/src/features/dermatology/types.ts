@@ -146,11 +146,19 @@ export interface DermPhoto {
 export interface DermPrescriptionLink {
   id: number;
   visitId: number;
+  linkType: 'PHARMACY_RX' | 'LAB_ORDER';
   prescriptionId: number;
   prescriptionNumber: string;
   summary: string | null;
   orderedBy: string | null;
   createdAt: string;
+}
+
+export interface CreateDermLabOrderRequest {
+  testIds: number[];
+  priority?: string;
+  clinicalNotes?: string;
+  confirmOrder?: boolean;
 }
 
 export interface DermVisitDetail {
@@ -208,6 +216,8 @@ export interface CreateDermSessionRequest {
   discountAmount?: number;
   collectPaymentNow?: boolean;
   paymentMethod?: string;
+  usePackagePrice?: boolean;
+  packageCode?: string;
 }
 
 export interface UpdateDermSessionRequest {

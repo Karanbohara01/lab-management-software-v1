@@ -143,7 +143,9 @@ public final class DermatologyDtos {
             BigDecimal feeAmount,
             BigDecimal discountAmount,
             Boolean collectPaymentNow,
-            String paymentMethod
+            String paymentMethod,
+            Boolean usePackagePrice,
+            String packageCode
     ) {}
 
     public record UpdateSessionRequest(
@@ -219,11 +221,29 @@ public final class DermatologyDtos {
     public record PrescriptionLinkResponse(
             Long id,
             Long visitId,
+            String linkType,
             Long prescriptionId,
             String prescriptionNumber,
             String summary,
             String orderedBy,
             Instant createdAt
+    ) {}
+
+    public record CreateDermLabOrderRequest(
+            @NotEmpty List<Long> testIds,
+            String priority,
+            String clinicalNotes,
+            Boolean confirmOrder
+    ) {}
+
+    public record LinkPatientRequest(
+            @NotNull Long patientId
+    ) {}
+
+    public record BookNextPackageSessionRequest(
+            LocalDate scheduledDate,
+            String bodyArea,
+            String performedBy
     ) {}
 
     public record DermPrescriptionItemRequest(

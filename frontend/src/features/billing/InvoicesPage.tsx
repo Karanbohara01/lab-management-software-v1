@@ -29,6 +29,7 @@ import { radiologyApi } from '@/features/radiology/api';
 import type { RadiologyOrder } from '@/features/radiology/types';
 import { pharmacyApi } from '@/features/pharmacy/api';
 import type { SaleReceipt } from '@/features/pharmacy/types';
+import { dermatologyApi } from '@/features/dermatology/api';
 import { invoicesApi } from './api';
 import {
   INVOICE_STATUS_TONE,
@@ -74,10 +75,29 @@ function computePharmBalance(s: SaleReceipt) {
   return { paid, due };
 }
 
-type BillingSource = 'lab' | 'ipd' | 'radiology' | 'pharmacy';
+interface DermBillRow {
+  uid: string;
+  kind: 'DERM_VISIT' | 'DERM_SESSION';
+  id: number;
+  ref: string;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  categoryLabel: string;
+  description: string;
+  date: string;
+  netAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  paymentStatus: string;
+}
+
+type BillingSource = 'lab' | 'ipd' | 'radiology' | 'pharmacy' | 'dermatology';
 type CollectTarget =
   | { kind: 'RADIOLOGY'; id: number; ref: string; patientName: string; balance: number }
-  | { kind: 'PHARMACY'; id: number; ref: string; patientName: string; balance: number };
+  | { kind: 'PHARMACY'; id: number; ref: string; patientName: string; balance: number }
+  | { kind: 'DERM_VISIT'; id: number; ref: string; patientName: string; balance: number }
+  | { kind: 'DERM_SESSION'; id: number; ref: string; patientName: string; balance: number };
 
 export function InvoicesPage() {
   const t = useT();
@@ -94,7 +114,10 @@ export function InvoicesPage() {
 
   const { params, set } = useListParams(PARAMS);
   const source: BillingSource =
-    params.source === 'ipd' || params.source === 'radiology' || params.source === 'pharmacy'
+    params.source === 'ipd' ||
+    params.source === 'radiology' ||
+    params.source === 'pharmacy' ||
+    params.source === 'dermatology'
       ? (params.source as BillingSource)
       : 'lab';
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
@@ -171,6 +194,61 @@ export function InvoicesPage() {
     [source, params.q, params.unpaidOnly, params.page],
   );
 
+  const {
+    data: dermData,
+    loading: dermLoading,
+    error: dermError,
+    refetch: refetchDerm,
+  } = useQuery(
+    async () => {
+      if (source !== 'dermatology') return null;
+      const [visitsPage, sessionsPage] = await Promise.all([
+        dermatologyApi.visits.list({ search: params.q || undefined, size: 50 }),
+        dermatologyApi.sessions.list({ search: params.q || undefined, size: 50 }),
+      ]);
+      const rows: DermBillRow[] = [
+        ...visitsPage.content.map((v) => ({
+          uid: `visit-${v.id}`,
+          kind: 'DERM_VISIT' as const,
+          id: v.id,
+          ref: v.visitNumber,
+          patientId: v.patientId,
+          patientName: v.patientName,
+          patientMrn: v.patientMrn,
+          categoryLabel: 'Consultation',
+          description: v.chiefComplaint || v.visitType.replace(/_/g, ' '),
+          date: v.visitDate,
+          netAmount: v.consultationFee,
+          paidAmount: v.paidAmount,
+          dueAmount: v.status === 'CANCELLED' ? 0 : Math.max(0, v.consultationFee - v.paidAmount),
+          paymentStatus: v.paymentStatus,
+        })),
+        ...sessionsPage.content.map((s) => {
+          const net = Math.max(0, s.feeAmount - s.discountAmount);
+          return {
+            uid: `session-${s.id}`,
+            kind: 'DERM_SESSION' as const,
+            id: s.id,
+            ref: s.sessionNumber,
+            patientId: s.patientId,
+            patientName: s.patientName,
+            patientMrn: s.patientMrn,
+            categoryLabel: s.category,
+            description: s.procedureName,
+            date: s.scheduledDate,
+            netAmount: net,
+            paidAmount: s.paidAmount,
+            dueAmount: s.status === 'CANCELLED' ? 0 : Math.max(0, net - s.paidAmount),
+            paymentStatus: s.paymentStatus,
+          };
+        }),
+      ];
+      rows.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      return rows;
+    },
+    [source, params.q],
+  );
+
   const openCollect = (target: CollectTarget) => {
     setCollectTarget(target);
     setPayAmount(String(target.balance));
@@ -190,9 +268,15 @@ export function InvoicesPage() {
       if (collectTarget.kind === 'RADIOLOGY') {
         await radiologyApi.orders.recordPayment(collectTarget.id, { amount: amt, paymentMethod: payMethod });
         await refetchRad();
-      } else {
+      } else if (collectTarget.kind === 'PHARMACY') {
         await pharmacyApi.dispense.collectPayment(collectTarget.id, { amount: amt, paymentMethod: payMethod });
         await refetchPharm();
+      } else if (collectTarget.kind === 'DERM_VISIT') {
+        await dermatologyApi.visits.collectFee(collectTarget.id, { amount: amt, paymentMethod: payMethod });
+        await refetchDerm();
+      } else {
+        await dermatologyApi.sessions.collectPayment(collectTarget.id, { amount: amt, paymentMethod: payMethod });
+        await refetchDerm();
       }
       toast.success(t('Payment recorded'));
       setCollectTarget(null);
@@ -516,13 +600,85 @@ export function InvoicesPage() {
     },
   ];
 
+  const dermRows = (dermData ?? []).filter((r) => (!params.unpaidOnly ? true : r.dueAmount > 0));
+
+  const dermColumns: Column<DermBillRow>[] = [
+    { key: 'ref', header: t('Ref #'), cell: (r) => <span className="font-mono text-xs font-semibold">{r.ref}</span> },
+    {
+      key: 'patient',
+      header: t('Patient'),
+      cell: (r) => (
+        <span>
+          {r.patientId ? (
+            <Link to={`/app/patients/${r.patientId}`} className="font-medium text-primary hover:underline">
+              {r.patientName}
+            </Link>
+          ) : (
+            <span className="font-medium">{r.patientName}</span>
+          )}
+          {r.patientMrn && <span className="ml-2 font-mono text-xs text-muted">{r.patientMrn}</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'service',
+      header: t('Service / Procedure'),
+      cell: (r) => (
+        <div>
+          <span className="text-xs font-medium text-foreground">{r.description}</span>
+          <span className="ml-2 text-[11px] text-muted">({r.categoryLabel})</span>
+        </div>
+      ),
+      hideOnMobile: true,
+    },
+    { key: 'date', header: t('Date'), cell: (r) => r.date, hideOnMobile: true },
+    { key: 'total', header: t('Net Fee'), cell: (r) => formatMoney(r.netAmount), className: 'text-right' },
+    { key: 'paid', header: t('Paid'), cell: (r) => formatMoney(r.paidAmount), className: 'text-right', hideOnMobile: true },
+    {
+      key: 'due',
+      header: t('Due'),
+      cell: (r) => (
+        <span className={r.dueAmount > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-muted'}>
+          {formatMoney(r.dueAmount)}
+        </span>
+      ),
+      className: 'text-right',
+    },
+    {
+      key: 'status',
+      header: t('Payment'),
+      cell: (r) => (
+        <Badge tone={r.paymentStatus === 'PAID' ? 'success' : r.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
+          {r.paymentStatus}
+        </Badge>
+      ),
+    },
+    {
+      key: 'action',
+      header: '',
+      cell: (r) =>
+        r.dueAmount > 0 ? (
+          <Button
+            size="sm"
+            onClick={() =>
+              openCollect({ kind: r.kind, id: r.id, ref: r.ref, patientName: r.patientName, balance: r.dueAmount })
+            }
+          >
+            <CreditCard className="h-3.5 w-3.5" aria-hidden />
+            {t('Collect')}
+          </Button>
+        ) : null,
+      className: 'text-right',
+    },
+  ];
+
   return (
     <>
       <SectionWorkspaceHeader
         section="finance"
         active="invoices"
         title={t('Invoices')}
-        description={t('Centralized billing across Laboratory, Inpatient (IPD), Radiology, and Pharmacy.')}
+        description={t('Centralized billing across Laboratory, Inpatient (IPD), Radiology, Pharmacy, and Dermatology.')}
         actions={
           source === 'lab' ? (
             <div className="flex items-center gap-2">
@@ -549,6 +705,7 @@ export function InvoicesPage() {
           { id: 'ipd', label: t('Inpatient (IPD) Bills') },
           { id: 'radiology', label: t('Radiology Bills') },
           { id: 'pharmacy', label: t('Pharmacy Bills & Credit') },
+          { id: 'dermatology', label: t('Dermatology & Laser Bills') },
         ]}
         value={source}
         onChange={(next) => set({ source: next, page: 1 })}
@@ -680,25 +837,38 @@ export function InvoicesPage() {
               </>
             )
           )
-        ) : pharmLoading && !pharmPage ? (
-          <TableSkeleton columns={pharmColumns.length} />
-        ) : pharmError ? (
-          <ErrorState message={pharmError} onRetry={refetchPharm} />
-        ) : !pharmPage || pharmPage.content.length === 0 ? (
+        ) : source === 'pharmacy' ? (
+          pharmLoading && !pharmPage ? (
+            <TableSkeleton columns={pharmColumns.length} />
+          ) : pharmError ? (
+            <ErrorState message={pharmError} onRetry={refetchPharm} />
+          ) : !pharmPage || pharmPage.content.length === 0 ? (
+            <EmptyState
+              title={t('No pharmacy bills found')}
+              message={params.unpaidOnly ? t('No unpaid pharmacy credit bills.') : t('Counter POS bills appear here.')}
+            />
+          ) : (
+            <>
+              <DataTable columns={pharmColumns} rows={pharmPage.content} rowKey={(s) => s.id} />
+              <Pagination
+                page={pharmPage.page}
+                totalPages={pharmPage.totalPages}
+                totalElements={pharmPage.totalElements}
+                onPageChange={(p) => set({ page: p + 1 })}
+              />
+            </>
+          )
+        ) : dermLoading && !dermData ? (
+          <TableSkeleton columns={dermColumns.length} />
+        ) : dermError ? (
+          <ErrorState message={dermError} onRetry={refetchDerm} />
+        ) : dermRows.length === 0 ? (
           <EmptyState
-            title={t('No pharmacy bills found')}
-            message={params.unpaidOnly ? t('No unpaid pharmacy credit bills.') : t('Counter POS bills appear here.')}
+            title={t('No dermatology bills found')}
+            message={params.unpaidOnly ? t('All dermatology consultations and laser sessions are paid.') : t('Dermatology consultations and laser procedure bills appear here.')}
           />
         ) : (
-          <>
-            <DataTable columns={pharmColumns} rows={pharmPage.content} rowKey={(s) => s.id} />
-            <Pagination
-              page={pharmPage.page}
-              totalPages={pharmPage.totalPages}
-              totalElements={pharmPage.totalElements}
-              onPageChange={(p) => set({ page: p + 1 })}
-            />
-          </>
+          <DataTable columns={dermColumns} rows={dermRows} rowKey={(r) => r.uid} />
         )}
       </Card>
 

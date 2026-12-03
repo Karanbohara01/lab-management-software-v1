@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Edit2, Plus, Power } from 'lucide-react';
+import { Edit2, Plus, Power, Sparkles } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -124,6 +124,20 @@ export function DermatologyCatalogPage() {
     }
   };
 
+  const [seeding, setSeeding] = useState(false);
+  const handleSeedDefaults = async () => {
+    setSeeding(true);
+    try {
+      await dermatologyApi.catalog.seedDefaults();
+      toast.success(t('Starter Dermatology & Laser protocols loaded'));
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Could not load starter protocols'));
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   return (
     <>
       <DermatologyHeader
@@ -131,10 +145,16 @@ export function DermatologyCatalogPage() {
         description={t('Configure skin treatments, multi-session laser packages, wavelength specs & contraindications')}
         actions={
           canEdit && (
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t('Add Procedure')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={handleSeedDefaults} loading={seeding}>
+                <Sparkles className="h-4 w-4" aria-hidden />
+                {t('Load Starter Protocols')}
+              </Button>
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {t('Add Procedure')}
+              </Button>
+            </div>
           )
         }
       />
