@@ -6,6 +6,7 @@ import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { patientsApi } from '@/features/patients/api';
+import { inventoryApi } from '@/features/inventory/api';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -21,7 +22,8 @@ import { useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermConsentPrintModal, DermReceiptModal } from './DermPrintModal';
-import type { DermSession } from './types';
+import { InjectionMapEditor, parseInjectionMap } from './InjectionMapEditor';
+import type { DermSession, InjectionPoint } from './types';
 
 const SESSION_TONE: Record<string, 'warning' | 'info' | 'success' | 'danger' | 'neutral'> = {
   SCHEDULED: 'warning',
@@ -38,6 +40,7 @@ export function DermatologyProceduresPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || hasPermission(PERMISSIONS.DERMATOLOGY_CLINICAL);
   const canBill = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || hasPermission(PERMISSIONS.DERMATOLOGY_BILLING);
+  const canReadInventory = hasPermission(PERMISSIONS.INVENTORY_READ);
 
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -70,7 +73,15 @@ export function DermatologyProceduresPage() {
   const [patchTestDone, setPatchTestDone] = useState(true);
   const [postCareNotes, setPostCareNotes] = useState('');
   const [adverseReaction, setAdverseReaction] = useState('');
+  const [consumableItemId, setConsumableItemId] = useState('');
+  const [consumableQty, setConsumableQty] = useState('');
+  const [injectionPoints, setInjectionPoints] = useState<InjectionPoint[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const { data: inventoryPage } = useQuery(
+    () => (editSession && canReadInventory ? inventoryApi.list({ activeOnly: true, size: 100 }).catch(() => null) : Promise.resolve(null)),
+    [editSession?.id, canReadInventory],
+  );
 
   // Collect payment modal
   const [paySession, setPaySession] = useState<DermSession | null>(null);
@@ -193,7 +204,7 @@ export function DermatologyProceduresPage() {
 
   const openEditModal = (s: DermSession) => {
     setEditSession(s);
-    setStatus(s.status === 'SCHEDULED' ? 'COMPLETED' : s.status);
+    setStatus(s.status === 'SCHEDULED' || s.status === 'CONSENT_SIGNED' ? 'COMPLETED' : s.status);
     setDeviceUsed(s.deviceUsed ?? '');
     setWavelengthNm(s.wavelengthNm ?? '');
     setFluenceJCm2(s.fluenceJCm2 ?? '');
@@ -205,6 +216,9 @@ export function DermatologyProceduresPage() {
     setPatchTestDone(s.patchTestDone);
     setPostCareNotes(s.postCareNotes ?? 'Apply SPF 50+ every 3 hours; avoid direct sun & harsh actives for 5 days.');
     setAdverseReaction(s.adverseReaction ?? '');
+    setConsumableItemId(s.consumableItemId != null ? String(s.consumableItemId) : '');
+    setConsumableQty(s.consumableQty != null ? String(s.consumableQty) : '');
+    setInjectionPoints(parseInjectionMap(s.injectionMapJson));
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -225,6 +239,9 @@ export function DermatologyProceduresPage() {
         patchTestDone,
         postCareNotes: postCareNotes || undefined,
         adverseReaction: adverseReaction || undefined,
+        consumableItemId: editSession.consumableDeducted ? undefined : (consumableItemId ? Number(consumableItemId) : 0),
+        consumableQty: editSession.consumableDeducted ? undefined : (consumableQty ? Number(consumableQty) : 0),
+        injectionMapJson: injectionPoints.length > 0 ? JSON.stringify(injectionPoints) : '',
       });
       toast.success(t('Laser parameters & session updated'));
       setEditSession(null);
@@ -371,7 +388,7 @@ export function DermatologyProceduresPage() {
                       </td>
                       <td className="px-4 py-3 text-xs">
                         <div className={s.consentSigned ? 'text-emerald-600' : 'text-muted'}>
-                          {s.consentSigned ? '✓ Consent' : '○ No Consent'}
+                          {s.consentSignedAt ? '✓ Digital Consent' : s.consentSigned ? '✓ Consent' : '○ No Consent'}
                         </div>
                         <div className={s.patchTestDone ? 'text-emerald-600' : 'text-muted'}>
                           {s.patchTestDone ? '✓ Patch Test' : '○ Patch Test'}
@@ -650,6 +667,52 @@ export function DermatologyProceduresPage() {
             placeholder="Mild perifollicular erythema (expected endpoint)"
           />
 
+          <div className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-foreground">
+                {t('Consumable Stock Auto-Deduction (FEFO on Complete)')}
+              </span>
+              {editSession?.consumableDeducted && (
+                <Badge tone="success">{t('Deducted via FEFO')}</Badge>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+              <Select
+                label={t('Consumable / Kit / Vial')}
+                value={consumableItemId}
+                disabled={!!editSession?.consumableDeducted}
+                onChange={(e) => {
+                  setConsumableItemId(e.target.value);
+                  if (e.target.value && !consumableQty) setConsumableQty('1');
+                }}
+                options={[
+                  { value: '', label: t('None') },
+                  ...(inventoryPage?.content ?? []).map((inv) => ({
+                    value: String(inv.id),
+                    label: `${inv.name} (${inv.quantityOnHand} ${inv.unit})`,
+                  })),
+                ]}
+              />
+              <Input
+                label={t('Qty Used')}
+                type="number"
+                min="0"
+                step="0.01"
+                disabled={!!editSession?.consumableDeducted}
+                value={consumableQty}
+                onChange={(e) => setConsumableQty(e.target.value)}
+                placeholder="1"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-xs font-bold uppercase tracking-wide text-foreground">
+              {t('Aesthetic Injection & Treatment Site Map (Botox / Filler / PRP)')}
+            </div>
+            <InjectionMapEditor value={injectionPoints} onChange={setInjectionPoints} />
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setEditSession(null)}>
               {t('Close')}
@@ -709,6 +772,7 @@ export function DermatologyProceduresPage() {
       <DermConsentPrintModal
         session={consentSession}
         onClose={() => setConsentSession(null)}
+        onConsentSigned={() => refetch()}
       />
     </>
   );

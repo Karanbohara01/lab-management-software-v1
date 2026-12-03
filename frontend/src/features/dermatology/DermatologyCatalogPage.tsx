@@ -4,6 +4,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
+import { inventoryApi } from '@/features/inventory/api';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -37,6 +38,7 @@ export function DermatologyCatalogPage() {
   const toast = useToast();
   const { hasPermission } = useAuth();
   const canEdit = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || hasPermission(PERMISSIONS.DERMATOLOGY_BILLING);
+  const canReadInventory = hasPermission(PERMISSIONS.INVENTORY_READ);
 
   const [category, setCategory] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,7 +56,14 @@ export function DermatologyCatalogPage() {
     deviceName: '',
     wavelengthNm: '',
     contraindications: '',
+    consumableItemId: null,
+    consumableQty: null,
   });
+
+  const { data: inventoryPage } = useQuery(
+    () => (modalOpen && canReadInventory ? inventoryApi.list({ activeOnly: true, size: 100 }).catch(() => null) : Promise.resolve(null)),
+    [modalOpen, canReadInventory],
+  );
 
   const { data, loading, error, refetch } = useQuery(
     () => dermatologyApi.catalog.list({ category: category || undefined }),
@@ -74,6 +83,8 @@ export function DermatologyCatalogPage() {
       deviceName: '',
       wavelengthNm: '',
       contraindications: '',
+      consumableItemId: null,
+      consumableQty: null,
     });
     setModalOpen(true);
   };
@@ -91,6 +102,8 @@ export function DermatologyCatalogPage() {
       deviceName: item.deviceName ?? '',
       wavelengthNm: item.wavelengthNm ?? '',
       contraindications: item.contraindications ?? '',
+      consumableItemId: item.consumableItemId ?? null,
+      consumableQty: item.consumableQty ?? null,
     });
     setModalOpen(true);
   };
@@ -335,6 +348,35 @@ export function DermatologyCatalogPage() {
             rows={2}
             placeholder="Isotretinoin in last 6 months, pregnancy, active sunburn..."
           />
+          <div className="grid gap-3 rounded-lg border border-border bg-surface-muted/40 p-3 sm:grid-cols-[2fr_1fr]">
+            <Select
+              label={t('Auto-Deduct Consumable Stock (FEFO)')}
+              value={form.consumableItemId != null ? String(form.consumableItemId) : ''}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  consumableItemId: e.target.value ? Number(e.target.value) : null,
+                  consumableQty: e.target.value && !form.consumableQty ? 1 : form.consumableQty,
+                })
+              }
+              options={[
+                { value: '', label: t('None (no automatic stock deduction)') },
+                ...(inventoryPage?.content ?? []).map((inv) => ({
+                  value: String(inv.id),
+                  label: `${inv.name} (${inv.code} · ${inv.quantityOnHand} ${inv.unit})`,
+                })),
+              ]}
+            />
+            <Input
+              label={t('Qty / Session')}
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.consumableQty != null ? String(form.consumableQty) : ''}
+              onChange={(e) => setForm({ ...form, consumableQty: e.target.value ? Number(e.target.value) : null })}
+              placeholder="e.g., 1"
+            />
+          </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               {t('Cancel')}

@@ -1,10 +1,16 @@
-import { Printer } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, PenTool, Printer } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { PrintPortal } from '@/components/ui/PrintPortal';
+import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { settingsApi } from '@/features/settings/api';
 import { formatMoney } from '@/lib/money';
+import { ApiError } from '@/types/api';
+import { dermatologyApi } from './api';
+import { SignaturePad } from './SignaturePad';
 import type { DermSession, DermVisitDetail } from './types';
 
 export interface DermReceiptProps {
@@ -377,12 +383,26 @@ function ConsentPrintBody({
 
       <div className="mt-8 grid grid-cols-2 gap-8 border-t border-slate-200 pt-6 text-xs">
         <div>
-          <div className="h-10 border-b border-slate-400" />
-          <div className="mt-1 font-semibold text-slate-900">Patient / Guardian Signature</div>
-          <div className="text-[10px] text-slate-500">Date: {session.scheduledDate}</div>
+          <div className="flex h-16 items-end border-b border-slate-400 pb-1">
+            {session.consentSignatureData && (
+              <img
+                src={session.consentSignatureData}
+                alt="Patient digital signature"
+                className="max-h-14 object-contain"
+              />
+            )}
+          </div>
+          <div className="mt-1 font-semibold text-slate-900">
+            {session.consentSignedBy ? `Signed by: ${session.consentSignedBy}` : 'Patient / Guardian Signature'}
+          </div>
+          <div className="text-[10px] text-slate-500">
+            {session.consentSignedAt
+              ? `Digitally captured: ${new Date(session.consentSignedAt).toLocaleString()}`
+              : `Date: ${session.scheduledDate}`}
+          </div>
         </div>
         <div>
-          <div className="h-10 border-b border-slate-400" />
+          <div className="h-16 border-b border-slate-400" />
           <div className="mt-1 font-semibold text-slate-900">Physician / Laser Specialist Signature</div>
           <div className="text-[10px] text-slate-500">{session.performedBy || 'Verified Clinician'}</div>
         </div>
@@ -394,21 +414,53 @@ function ConsentPrintBody({
 export function DermConsentPrintModal({
   session,
   onClose,
+  onConsentSigned,
 }: {
   session: DermSession | null;
   onClose: () => void;
+  onConsentSigned?: (updated: DermSession) => void;
 }) {
+  const toast = useToast();
   const { data: branding } = useQuery(() => settingsApi.getBranding().catch(() => null), []);
   const clinicName = branding?.name || 'Clinic & Dermatology Center';
 
-  if (!session) return null;
+  const [activeSession, setActiveSession] = useState<DermSession | null>(session);
+  const [signedBy, setSignedBy] = useState(session?.patientName ?? '');
+  const [sigDataUrl, setSigDataUrl] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setActiveSession(session);
+    setSignedBy(session?.patientName ?? '');
+    setSigDataUrl(null);
+  }, [session]);
+
+  if (!activeSession) return null;
+
+  const handleSaveSignature = async () => {
+    if (!sigDataUrl) return;
+    setSaving(true);
+    try {
+      const updated = await dermatologyApi.sessions.signConsent(activeSession.id, {
+        signatureDataUrl: sigDataUrl,
+        signedBy: signedBy.trim() || activeSession.patientName,
+      });
+      setActiveSession(updated);
+      toast.success('Digital informed consent captured');
+      onConsentSigned?.(updated);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to save signature');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <>
       <Modal
         open={true}
         onClose={onClose}
-        title={`Laser & Procedure Consent · ${session.sessionNumber}`}
+        title={`Laser & Procedure Consent · ${activeSession.sessionNumber}`}
         size="xl"
         footer={
           <div className="flex w-full justify-end gap-2">
@@ -420,11 +472,37 @@ export function DermConsentPrintModal({
           </div>
         }
       >
-        <ConsentPrintBody clinicName={clinicName} session={session} />
+        <div className="space-y-4">
+          <ConsentPrintBody clinicName={clinicName} session={activeSession} />
+
+          {!activeSession.consentSignatureData && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 dark:border-rose-900/50 dark:bg-rose-950/20">
+              <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+                <PenTool className="h-3.5 w-3.5" aria-hidden />
+                Digital Touch-Signature Capture (Paperless Tablet / Kiosk Mode)
+              </div>
+              <div className="mb-3 max-w-xs">
+                <Input
+                  label="Signatory Name"
+                  value={signedBy}
+                  onChange={(e) => setSignedBy(e.target.value)}
+                  placeholder="Patient or Legal Guardian Name"
+                />
+              </div>
+              <SignaturePad onChange={setSigDataUrl} />
+              <div className="mt-2 flex justify-end">
+                <Button size="sm" onClick={handleSaveSignature} loading={saving} disabled={!sigDataUrl}>
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                  Save Digital Signature
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
       <PrintPortal>
         <div className="p-4">
-          <ConsentPrintBody clinicName={clinicName} session={session} />
+          <ConsentPrintBody clinicName={clinicName} session={activeSession} />
         </div>
       </PrintPortal>
     </>

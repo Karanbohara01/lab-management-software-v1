@@ -187,6 +187,12 @@ public class DermatologyController {
         return service.issueSessionInvoice(id, req);
     }
 
+    @PostMapping("/sessions/{id}/sign-consent")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public SessionResponse signConsent(@PathVariable Long id, @Valid @RequestBody SignConsentRequest req) {
+        return service.signConsent(id, req);
+    }
+
     @PostMapping("/sessions/{id}/next-session")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")

@@ -2,6 +2,7 @@ package np.com.lims.dermatology.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Lob;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import np.com.lims.common.audit.BaseEntity;
@@ -92,6 +93,16 @@ public class DermProcedureSession extends BaseEntity {
     @Column(name = "consent_signed", nullable = false)
     private boolean consentSigned = false;
 
+    @Lob
+    @Column(name = "consent_signature_data", columnDefinition = "LONGTEXT")
+    private String consentSignatureData;
+
+    @Column(name = "consent_signed_at")
+    private Instant consentSignedAt;
+
+    @Column(name = "consent_signed_by", length = 160)
+    private String consentSignedBy;
+
     @Column(name = "patch_test_done", nullable = false)
     private boolean patchTestDone = false;
 
@@ -100,6 +111,19 @@ public class DermProcedureSession extends BaseEntity {
 
     @Column(name = "adverse_reaction", length = 300)
     private String adverseReaction;
+
+    @Column(name = "consumable_item_id")
+    private Long consumableItemId;
+
+    @Column(name = "consumable_qty", precision = 10, scale = 2)
+    private BigDecimal consumableQty;
+
+    @Column(name = "consumable_deducted", nullable = false)
+    private boolean consumableDeducted = false;
+
+    @Lob
+    @Column(name = "injection_map_json", columnDefinition = "LONGTEXT")
+    private String injectionMapJson;
 
     @Column(name = "fee_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal feeAmount = BigDecimal.ZERO;
@@ -403,5 +427,61 @@ public class DermProcedureSession extends BaseEntity {
 
     public void setInvoiceNumber(String invoiceNumber) {
         this.invoiceNumber = invoiceNumber;
+    }
+
+    public String getConsentSignatureData() {
+        return consentSignatureData;
+    }
+
+    public void setConsentSignatureData(String consentSignatureData) {
+        this.consentSignatureData = consentSignatureData;
+    }
+
+    public Instant getConsentSignedAt() {
+        return consentSignedAt;
+    }
+
+    public void setConsentSignedAt(Instant consentSignedAt) {
+        this.consentSignedAt = consentSignedAt;
+    }
+
+    public String getConsentSignedBy() {
+        return consentSignedBy;
+    }
+
+    public void setConsentSignedBy(String consentSignedBy) {
+        this.consentSignedBy = consentSignedBy;
+    }
+
+    public Long getConsumableItemId() {
+        return consumableItemId;
+    }
+
+    public void setConsumableItemId(Long consumableItemId) {
+        this.consumableItemId = consumableItemId;
+    }
+
+    public BigDecimal getConsumableQty() {
+        return consumableQty;
+    }
+
+    public void setConsumableQty(BigDecimal consumableQty) {
+        this.consumableQty = consumableQty;
+    }
+
+    public boolean isConsumableDeducted() {
+        return consumableDeducted;
+    }
+
+    public void setConsumableDeducted(boolean consumableDeducted) {
+        this.consumableDeducted = consumableDeducted;
+    }
+
+    public String getInjectionMapJson() {
+        return injectionMapJson;
+    }
+
+    public void setInjectionMapJson(String injectionMapJson) {
+        this.injectionMapJson = injectionMapJson;
     }
 }

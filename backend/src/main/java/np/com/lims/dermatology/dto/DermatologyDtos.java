@@ -34,8 +34,17 @@ public final class DermatologyDtos {
             BigDecimal packagePrice,
             String deviceName,
             String wavelengthNm,
-            String contraindications
-    ) {}
+            String contraindications,
+            Long consumableItemId,
+            BigDecimal consumableQty
+    ) {
+        public CatalogRequest(String code, String name, String category, Integer defaultSessions,
+                              Integer durationMinutes, BigDecimal unitPrice, BigDecimal packagePrice,
+                              String deviceName, String wavelengthNm, String contraindications) {
+            this(code, name, category, defaultSessions, durationMinutes, unitPrice, packagePrice,
+                    deviceName, wavelengthNm, contraindications, null, null);
+        }
+    }
 
     public record CatalogResponse(
             Long id,
@@ -49,6 +58,8 @@ public final class DermatologyDtos {
             String deviceName,
             String wavelengthNm,
             String contraindications,
+            Long consumableItemId,
+            BigDecimal consumableQty,
             boolean active
     ) {}
 
@@ -164,7 +175,10 @@ public final class DermatologyDtos {
             Boolean patchTestDone,
             String performedBy,
             String postCareNotes,
-            String adverseReaction
+            String adverseReaction,
+            Long consumableItemId,
+            BigDecimal consumableQty,
+            String injectionMapJson
     ) {}
 
     public record SessionResponse(
@@ -193,9 +207,16 @@ public final class DermatologyDtos {
             Integer passesCount,
             String coolingMethod,
             boolean consentSigned,
+            String consentSignatureData,
+            Instant consentSignedAt,
+            String consentSignedBy,
             boolean patchTestDone,
             String postCareNotes,
             String adverseReaction,
+            Long consumableItemId,
+            BigDecimal consumableQty,
+            boolean consumableDeducted,
+            String injectionMapJson,
             BigDecimal feeAmount,
             BigDecimal discountAmount,
             BigDecimal paidAmount,
@@ -271,5 +292,10 @@ public final class DermatologyDtos {
             BigDecimal taxRate,
             String buyerPan,
             String notes
+    ) {}
+
+    public record SignConsentRequest(
+            @NotBlank String signatureDataUrl,
+            String signedBy
     ) {}
 }

@@ -240,6 +240,16 @@ lims:
     # are never auto-deleted — that retention decision is left to whoever administers the disk.
     directory: ${BACKUP_DIRECTORY:./backups}
     cron: ${BACKUP_CRON:0 0 2 * * *}
+  dermatology:
+    photo-storage:
+      # Clinical Before/After photo storage backend: DATABASE (default), LOCAL_DISK, or S3 (AWS S3 / Cloudflare R2).
+      provider: ${DERM_PHOTO_STORAGE_PROVIDER:DATABASE}
+      local-dir: ${DERM_PHOTO_LOCAL_DIR:./uploads/dermatology}
+      s3-endpoint: ${DERM_PHOTO_S3_ENDPOINT:}
+      s3-bucket: ${DERM_PHOTO_S3_BUCKET:}
+      s3-region: ${DERM_PHOTO_S3_REGION:auto}
+      s3-access-key: ${DERM_PHOTO_S3_ACCESS_KEY:}
+      s3-secret-key: ${DERM_PHOTO_S3_SECRET_KEY:}
   billing:
     # Recurring PLATFORM billing — what a clinic owes this deployment for its own subscription
     # (see np.com.lims.platform.SubscriptionBillingService; unrelated to np.com.lims.billing,

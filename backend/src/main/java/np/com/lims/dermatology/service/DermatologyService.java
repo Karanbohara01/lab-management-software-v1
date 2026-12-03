@@ -10,7 +10,10 @@ import np.com.lims.common.model.Priority;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.communication.PatientFollowUpService;
+import np.com.lims.communication.dto.CommunicationDtos;
 import np.com.lims.dermatology.dto.DermatologyDtos.*;
+import np.com.lims.dermatology.storage.DermPhotoStorageService;
 import np.com.lims.dermatology.entity.DermClinicalPhoto;
 import np.com.lims.dermatology.entity.DermPrescriptionLink;
 import np.com.lims.dermatology.entity.DermProcedureCatalog;
@@ -23,6 +26,8 @@ import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.inventory.InventoryItemService;
+import np.com.lims.inventory.dto.InventoryDtos;
 import np.com.lims.order.LabOrderService;
 import np.com.lims.order.dto.OrderDtos;
 import np.com.lims.order.entity.DiscountType;
@@ -70,6 +75,9 @@ public class DermatologyService {
     private final PharmacyPrescriptionService pharmacyPrescriptionService;
     private final LabOrderService labOrderService;
     private final InvoiceService invoiceService;
+    private final DermPhotoStorageService photoStorageService;
+    private final PatientFollowUpService patientFollowUpService;
+    private final InventoryItemService inventoryItemService;
 
     public DermatologyService(
             DermProcedureCatalogRepository catalogRepository,
@@ -81,7 +89,10 @@ public class DermatologyService {
             DoctorRepository doctorRepository,
             PharmacyPrescriptionService pharmacyPrescriptionService,
             LabOrderService labOrderService,
-            InvoiceService invoiceService) {
+            InvoiceService invoiceService,
+            DermPhotoStorageService photoStorageService,
+            PatientFollowUpService patientFollowUpService,
+            InventoryItemService inventoryItemService) {
         this.catalogRepository = catalogRepository;
         this.visitRepository = visitRepository;
         this.sessionRepository = sessionRepository;
@@ -92,6 +103,9 @@ public class DermatologyService {
         this.pharmacyPrescriptionService = pharmacyPrescriptionService;
         this.labOrderService = labOrderService;
         this.invoiceService = invoiceService;
+        this.photoStorageService = photoStorageService;
+        this.patientFollowUpService = patientFollowUpService;
+        this.inventoryItemService = inventoryItemService;
     }
 
     @Transactional(readOnly = true)
@@ -196,6 +210,8 @@ public class DermatologyService {
         item.setDeviceName(req.deviceName());
         item.setWavelengthNm(req.wavelengthNm());
         item.setContraindications(req.contraindications());
+        item.setConsumableItemId(req.consumableItemId());
+        item.setConsumableQty(req.consumableQty() != null && req.consumableQty().signum() > 0 ? req.consumableQty() : null);
     }
 
     // ================= VISITS & EMR =================
@@ -300,6 +316,7 @@ public class DermatologyService {
 
     public VisitResponse saveEmr(Long id, UpdateEmrRequest req) {
         DermVisit visit = requireVisit(id);
+        LocalDate previousFollowUp = visit.getFollowUpDate();
         visit.setFitzpatrickType(req.fitzpatrickType());
         visit.setSkinType(req.skinType());
         visit.setHairScalpType(req.hairScalpType());
@@ -319,7 +336,18 @@ public class DermatologyService {
         } else if ("CHECKED_IN".equals(visit.getStatus())) {
             visit.setStatus("IN_CONSULTATION");
         }
-        return toVisitResponse(visitRepository.save(visit));
+        DermVisit saved = visitRepository.save(visit);
+
+        if (req.followUpDate() != null
+                && !req.followUpDate().isBefore(LocalDate.now())
+                && !req.followUpDate().equals(previousFollowUp)) {
+            String reason = saved.getDiagnosis() != null && !saved.getDiagnosis().isBlank()
+                    ? "Dermatology follow-up (" + truncate(saved.getDiagnosis(), 80) + ")"
+                    : "Dermatology & Skin Clinic follow-up";
+            scheduleAutoFollowUpReminder(saved.getPatientId(), req.followUpDate(), reason);
+        }
+
+        return toVisitResponse(saved);
     }
 
     public VisitResponse collectVisitFee(Long id, CollectPaymentRequest req) {
@@ -420,6 +448,8 @@ public class DermatologyService {
                     ? (catalogItem.getPackagePrice() != null ? catalogItem.getPackagePrice() : catalogItem.getUnitPrice().multiply(BigDecimal.valueOf(total)))
                     : catalogItem.getUnitPrice();
             s.setFeeAmount(req.feeAmount() != null ? req.feeAmount().max(BigDecimal.ZERO) : defaultFee);
+            s.setConsumableItemId(catalogItem.getConsumableItemId());
+            s.setConsumableQty(catalogItem.getConsumableQty());
         } else {
             if (req.procedureName() == null || req.procedureName().isBlank()) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "Procedure name is required");
@@ -470,7 +500,17 @@ public class DermatologyService {
             s.setPaymentStatus("UNPAID");
         }
 
-        return toSessionResponse(sessionRepository.save(s));
+        DermProcedureSession saved = sessionRepository.save(s);
+        if (saved.getScheduledDate() != null && saved.getScheduledDate().isAfter(LocalDate.now())) {
+            LocalDate reminderDate = saved.getScheduledDate().minusDays(1);
+            scheduleAutoFollowUpReminder(
+                    saved.getPatientId(),
+                    reminderDate,
+                    "Dermatology / Laser Session #" + saved.getSessionIndex() + "/" + saved.getTotalSessions()
+                            + " (" + saved.getProcedureName() + ") on " + saved.getScheduledDate()
+            );
+        }
+        return toSessionResponse(saved);
     }
 
     public SessionResponse bookNextPackageSession(Long existingSessionId, BookNextPackageSessionRequest req) {
@@ -506,6 +546,8 @@ public class DermatologyService {
         next.setDeviceUsed(prev.getDeviceUsed());
         next.setWavelengthNm(prev.getWavelengthNm());
         next.setCoolingMethod(prev.getCoolingMethod());
+        next.setConsumableItemId(prev.getConsumableItemId());
+        next.setConsumableQty(prev.getConsumableQty());
         next.setStatus("SCHEDULED");
         next.setFeeAmount(BigDecimal.ZERO);
         next.setDiscountAmount(BigDecimal.ZERO);
@@ -513,7 +555,37 @@ public class DermatologyService {
         next.setPaymentStatus("PAID");
         next.setPaymentMethod("PACKAGE");
 
-        return toSessionResponse(sessionRepository.save(next));
+        DermProcedureSession savedNext = sessionRepository.save(next);
+        if (savedNext.getScheduledDate() != null && savedNext.getScheduledDate().isAfter(LocalDate.now())) {
+            scheduleAutoFollowUpReminder(
+                    savedNext.getPatientId(),
+                    savedNext.getScheduledDate().minusDays(1),
+                    "Laser Package Session #" + savedNext.getSessionIndex() + "/" + savedNext.getTotalSessions()
+                            + " (" + savedNext.getProcedureName() + ") on " + savedNext.getScheduledDate()
+            );
+        }
+        return toSessionResponse(savedNext);
+    }
+
+    public SessionResponse signConsent(Long id, SignConsentRequest req) {
+        DermProcedureSession s = requireSession(id);
+        if ("CANCELLED".equals(s.getStatus())) {
+            throw ApiException.conflict("Cannot capture consent signature for a cancelled session");
+        }
+        String sig = req.signatureDataUrl() != null ? req.signatureDataUrl().trim() : "";
+        if (!sig.startsWith("data:image/png;base64,") || sig.length() > 350_000) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Valid PNG touch signature is required");
+        }
+        s.setConsentSigned(true);
+        s.setConsentSignatureData(sig);
+        s.setConsentSignedAt(Instant.now());
+        s.setConsentSignedBy(req.signedBy() != null && !req.signedBy().isBlank()
+                ? req.signedBy().trim()
+                : s.getPatientName());
+        if ("SCHEDULED".equals(s.getStatus())) {
+            s.setStatus("CONSENT_SIGNED");
+        }
+        return toSessionResponse(sessionRepository.save(s));
     }
 
     public SessionResponse updateSession(Long id, UpdateSessionRequest req) {
@@ -531,6 +603,16 @@ public class DermatologyService {
         if (req.performedBy() != null && !req.performedBy().isBlank()) s.setPerformedBy(req.performedBy());
         if (req.postCareNotes() != null) s.setPostCareNotes(req.postCareNotes());
         if (req.adverseReaction() != null) s.setAdverseReaction(req.adverseReaction());
+        if (req.injectionMapJson() != null) s.setInjectionMapJson(req.injectionMapJson());
+
+        if (!s.isConsumableDeducted()) {
+            if (req.consumableItemId() != null) {
+                s.setConsumableItemId(req.consumableItemId() > 0 ? req.consumableItemId() : null);
+            }
+            if (req.consumableQty() != null) {
+                s.setConsumableQty(req.consumableQty().signum() > 0 ? req.consumableQty() : null);
+            }
+        }
 
         if (req.status() != null && !req.status().isBlank()) {
             String nextStatus = req.status().trim().toUpperCase();
@@ -539,6 +621,24 @@ public class DermatologyService {
                 s.setPerformedAt(Instant.now());
             }
         }
+
+        if ("COMPLETED".equals(s.getStatus())
+                && !s.isConsumableDeducted()
+                && s.getConsumableItemId() != null
+                && s.getConsumableQty() != null
+                && s.getConsumableQty().signum() > 0
+                && inventoryItemService != null) {
+            inventoryItemService.issueStock(
+                    s.getConsumableItemId(),
+                    new InventoryDtos.IssueStockRequest(
+                            s.getConsumableQty(),
+                            "Dermatology procedure: " + truncate(s.getProcedureName(), 200),
+                            s.getSessionNumber()
+                    )
+            );
+            s.setConsumableDeducted(true);
+        }
+
         return toSessionResponse(sessionRepository.save(s));
     }
 
@@ -649,10 +749,21 @@ public class DermatologyService {
         photo.setFileName(StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "photo.jpg"));
         photo.setFileType(contentType);
         photo.setFileSizeBytes(file.getSize());
+        byte[] bytes;
         try {
-            photo.setFileData(file.getBytes());
+            bytes = file.getBytes();
         } catch (IOException e) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "Failed to read uploaded image");
+        }
+        if (photoStorageService != null) {
+            DermPhotoStorageService.StoredObject stored = photoStorageService.store(
+                    TenantContext.require(), patient.getId(), photo.getFileName(), contentType, bytes);
+            photo.setStorageProvider(stored.provider());
+            photo.setStorageKey(stored.storageKey());
+            photo.setFileData(stored.dbBytes());
+        } else {
+            photo.setStorageProvider(DermPhotoStorageService.PROVIDER_DATABASE);
+            photo.setFileData(bytes);
         }
         return toPhotoResponse(photoRepository.save(photo));
     }
@@ -661,20 +772,28 @@ public class DermatologyService {
     public ResponseEntity<Resource> servePhotoFile(Long id) {
         DermClinicalPhoto photo = TenantGuard.owned(photoRepository.findById(id), DermClinicalPhoto::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Clinical photo", id));
-        ByteArrayResource resource = new ByteArrayResource(photo.getFileData());
+        byte[] bytes = photoStorageService != null
+                ? photoStorageService.load(photo.getStorageProvider(), photo.getStorageKey(), photo.getFileData())
+                : photo.getFileData();
+        ByteArrayResource resource = new ByteArrayResource(bytes);
         String disposition = "inline; filename*=UTF-8''"
                 + URLEncoder.encode(photo.getFileName(), StandardCharsets.UTF_8).replace("+", "%20");
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
                 .contentType(MediaType.parseMediaType(photo.getFileType()))
-                .contentLength(photo.getFileSizeBytes())
+                .contentLength(bytes.length)
                 .body(resource);
     }
 
     public void deletePhoto(Long id) {
         DermClinicalPhoto photo = TenantGuard.owned(photoRepository.findById(id), DermClinicalPhoto::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Clinical photo", id));
+        String provider = photo.getStorageProvider();
+        String key = photo.getStorageKey();
         photoRepository.delete(photo);
+        if (photoStorageService != null) {
+            photoStorageService.delete(provider, key);
+        }
     }
 
     // ================= E-PRESCRIPTION INTEGRATION =================
@@ -828,8 +947,22 @@ public class DermatologyService {
                 c.getId(), c.getCode(), c.getName(), c.getCategory(),
                 c.getDefaultSessions(), c.getDurationMinutes(),
                 c.getUnitPrice(), c.getPackagePrice(), c.getDeviceName(),
-                c.getWavelengthNm(), c.getContraindications(), c.isActive()
+                c.getWavelengthNm(), c.getContraindications(),
+                c.getConsumableItemId(), c.getConsumableQty(),
+                c.isActive()
         );
+    }
+
+    private void scheduleAutoFollowUpReminder(Long patientId, LocalDate dueDate, String reason) {
+        if (patientFollowUpService == null || patientId == null || dueDate == null) {
+            return;
+        }
+        try {
+            patientFollowUpService.create(new CommunicationDtos.FollowUpRequest(
+                    patientId, dueDate, truncate(reason, 250)));
+        } catch (RuntimeException ignored) {
+            // Never fail clinical charting or procedure scheduling if SMS follow-up creation fails
+        }
     }
 
     private void syncLinkedInvoicePayment(Long invoiceId, BigDecimal delta, String method, String ref) {
@@ -889,7 +1022,9 @@ public class DermatologyService {
                 s.getScheduledDate(), s.getPerformedAt(), s.getPerformedBy(), s.getStatus(),
                 s.getBodyArea(), s.getDeviceUsed(), s.getFluenceJCm2(), s.getPulseWidthMs(),
                 s.getSpotSizeMm(), s.getWavelengthNm(), s.getPassesCount(), s.getCoolingMethod(),
-                s.isConsentSigned(), s.isPatchTestDone(), s.getPostCareNotes(), s.getAdverseReaction(),
+                s.isConsentSigned(), s.getConsentSignatureData(), s.getConsentSignedAt(), s.getConsentSignedBy(),
+                s.isPatchTestDone(), s.getPostCareNotes(), s.getAdverseReaction(),
+                s.getConsumableItemId(), s.getConsumableQty(), s.isConsumableDeducted(), s.getInjectionMapJson(),
                 s.getFeeAmount(), s.getDiscountAmount(), s.getPaidAmount(), s.getPaymentStatus(), s.getPaymentMethod(),
                 s.getInvoiceId(), s.getInvoiceNumber()
         );

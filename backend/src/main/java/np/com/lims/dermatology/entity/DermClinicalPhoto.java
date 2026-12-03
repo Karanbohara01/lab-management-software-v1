@@ -58,10 +58,16 @@ public class DermClinicalPhoto extends BaseEntity {
     @Column(name = "file_size_bytes", nullable = false)
     private Long fileSizeBytes;
 
+    @Column(name = "storage_provider", nullable = false, length = 24)
+    private String storageProvider = "DATABASE";
+
+    @Column(name = "storage_key", length = 512)
+    private String storageKey;
+
     @Lob
     @Basic(fetch = FetchType.LAZY)
     @JsonIgnore
-    @Column(name = "file_data", nullable = false, columnDefinition = "LONGBLOB")
+    @Column(name = "file_data", nullable = true, columnDefinition = "LONGBLOB")
     private byte[] fileData;
 
     @PrePersist
@@ -177,5 +183,21 @@ public class DermClinicalPhoto extends BaseEntity {
 
     public void setFileData(byte[] fileData) {
         this.fileData = fileData;
+    }
+
+    public String getStorageProvider() {
+        return storageProvider;
+    }
+
+    public void setStorageProvider(String storageProvider) {
+        this.storageProvider = storageProvider;
+    }
+
+    public String getStorageKey() {
+        return storageKey;
+    }
+
+    public void setStorageKey(String storageKey) {
+        this.storageKey = storageKey;
     }
 }

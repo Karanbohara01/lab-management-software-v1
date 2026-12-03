@@ -74,6 +74,8 @@ export const dermatologyApi = {
       httpClient.post<DermSession>(`/dermatology/sessions/${id}/collect-payment`, payload).then((r) => r.data),
     issueInvoice: (id: number, payload?: IssueDermInvoiceRequest) =>
       httpClient.post<DermSession>(`/dermatology/sessions/${id}/issue-invoice`, payload ?? {}).then((r) => r.data),
+    signConsent: (id: number, payload: { signatureDataUrl: string; signedBy?: string }) =>
+      httpClient.post<DermSession>(`/dermatology/sessions/${id}/sign-consent`, payload).then((r) => r.data),
   },
 
   photos: {

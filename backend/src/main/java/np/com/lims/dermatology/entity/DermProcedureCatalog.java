@@ -48,6 +48,12 @@ public class DermProcedureCatalog extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String contraindications;
 
+    @Column(name = "consumable_item_id")
+    private Long consumableItemId;
+
+    @Column(name = "consumable_qty", precision = 10, scale = 2)
+    private BigDecimal consumableQty;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -148,5 +154,21 @@ public class DermProcedureCatalog extends BaseEntity {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public Long getConsumableItemId() {
+        return consumableItemId;
+    }
+
+    public void setConsumableItemId(Long consumableItemId) {
+        this.consumableItemId = consumableItemId;
+    }
+
+    public BigDecimal getConsumableQty() {
+        return consumableQty;
+    }
+
+    public void setConsumableQty(BigDecimal consumableQty) {
+        this.consumableQty = consumableQty;
     }
 }

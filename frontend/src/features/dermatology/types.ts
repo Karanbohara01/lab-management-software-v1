@@ -42,6 +42,8 @@ export interface DermCatalogItem {
   deviceName: string | null;
   wavelengthNm: string | null;
   contraindications: string | null;
+  consumableItemId: number | null;
+  consumableQty: number | null;
   active: boolean;
 }
 
@@ -56,6 +58,8 @@ export interface DermCatalogRequest {
   deviceName?: string;
   wavelengthNm?: string;
   contraindications?: string;
+  consumableItemId?: number | null;
+  consumableQty?: number | null;
 }
 
 export interface DermVisit {
@@ -118,9 +122,16 @@ export interface DermSession {
   passesCount: number | null;
   coolingMethod: string | null;
   consentSigned: boolean;
+  consentSignatureData: string | null;
+  consentSignedAt: string | null;
+  consentSignedBy: string | null;
   patchTestDone: boolean;
   postCareNotes: string | null;
   adverseReaction: string | null;
+  consumableItemId: number | null;
+  consumableQty: number | null;
+  consumableDeducted: boolean;
+  injectionMapJson: string | null;
   feeAmount: number;
   discountAmount: number;
   paidAmount: number;
@@ -245,6 +256,18 @@ export interface UpdateDermSessionRequest {
   performedBy?: string;
   postCareNotes?: string;
   adverseReaction?: string;
+  consumableItemId?: number | null;
+  consumableQty?: number | null;
+  injectionMapJson?: string | null;
+}
+
+export interface InjectionPoint {
+  id: string;
+  x: number;
+  y: number;
+  zone: string;
+  units: string;
+  product?: string;
 }
 
 export interface CreateDermPrescriptionRequest {

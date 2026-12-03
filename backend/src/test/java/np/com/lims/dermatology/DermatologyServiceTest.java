@@ -5,6 +5,9 @@ import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.communication.PatientFollowUpService;
+import np.com.lims.communication.dto.CommunicationDtos;
+import np.com.lims.communication.entity.FollowUpStatus;
 import np.com.lims.dermatology.dto.DermatologyDtos.*;
 import np.com.lims.dermatology.entity.DermProcedureCatalog;
 import np.com.lims.dermatology.entity.DermProcedureSession;
@@ -15,7 +18,11 @@ import np.com.lims.dermatology.repository.DermProcedureCatalogRepository;
 import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.dermatology.service.DermatologyService;
+import np.com.lims.dermatology.storage.DermPhotoStorageProperties;
+import np.com.lims.dermatology.storage.DermPhotoStorageService;
 import np.com.lims.doctor.DoctorRepository;
+import np.com.lims.inventory.InventoryItemService;
+import np.com.lims.inventory.dto.InventoryDtos;
 import np.com.lims.order.entity.DiscountType;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Gender;
@@ -38,6 +45,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class DermatologyServiceTest {
 
     private List<DermProcedureCatalog> savedCatalog;
+    private List<CommunicationDtos.FollowUpRequest> scheduledFollowUps;
+    private List<String> deductedStocks;
     private AtomicInteger maxPkgIndex;
     private DermVisit visitStub;
     private DermVisit walkInVisitStub;
@@ -53,6 +62,8 @@ class DermatologyServiceTest {
     void setUp() {
         TenantContext.set(1L);
         savedCatalog = new ArrayList<>();
+        scheduledFollowUps = new ArrayList<>();
+        deductedStocks = new ArrayList<>();
         maxPkgIndex = new AtomicInteger(0);
 
         DermProcedureCatalog lhrCatalog = new DermProcedureCatalog();
@@ -167,6 +178,24 @@ class DermatologyServiceTest {
             }
         };
 
+        PatientFollowUpService followUpStub = new PatientFollowUpService(null, null, null) {
+            @Override
+            public CommunicationDtos.FollowUpResponse create(CommunicationDtos.FollowUpRequest request) {
+                scheduledFollowUps.add(request);
+                return new CommunicationDtos.FollowUpResponse(
+                        1L, request.patientId(), "Sita Rai", request.dueDate(), request.reason(),
+                        FollowUpStatus.PENDING, null, java.time.Instant.now());
+            }
+        };
+
+        InventoryItemService inventoryStub = new InventoryItemService(null, null, null, null, null, null, null) {
+            @Override
+            public InventoryDtos.ItemDetail issueStock(Long itemId, InventoryDtos.IssueStockRequest request) {
+                deductedStocks.add(itemId + ":" + request.quantity() + ":" + request.reference());
+                return null;
+            }
+        };
+
         service = new DermatologyService(
                 catalogRepo,
                 visitRepo,
@@ -177,7 +206,10 @@ class DermatologyServiceTest {
                 repoProxy(DoctorRepository.class, (p, m, a) -> null),
                 null,
                 null,
-                invoiceServiceStub
+                invoiceServiceStub,
+                new DermPhotoStorageService(new DermPhotoStorageProperties()),
+                followUpStub,
+                inventoryStub
         );
     }
 
@@ -257,5 +289,51 @@ class DermatologyServiceTest {
         assertEquals("INV-2082/83-000501", res.invoiceNumber());
 
         assertThrows(ApiException.class, () -> service.issueSessionInvoice(99L, null));
+    }
+
+    @Test
+    void signConsent_storesPngSignatureAndAdvancesStatus() {
+        assertThrows(ApiException.class, () -> service.signConsent(99L, new SignConsentRequest("not-a-png", "Sita")));
+
+        SessionResponse signed = service.signConsent(99L, new SignConsentRequest("data:image/png;base64,iVBORw0KGgo=", "Sita Rai"));
+        assertTrue(signed.consentSigned());
+        assertEquals("Sita Rai", signed.consentSignedBy());
+        assertNotNull(signed.consentSignedAt());
+        assertEquals("CONSENT_SIGNED", signed.status());
+    }
+
+    @Test
+    void saveEmr_withFutureFollowUpDate_schedulesAutoSmsReminder() {
+        LocalDate followUp = LocalDate.now().plusDays(14);
+        service.saveEmr(77L, new UpdateEmrRequest(
+                "TYPE_IV", "COMBINATION", null, null, null, null, null,
+                "Melasma", null, null, null, followUp, "COMPLETED"));
+        assertEquals(1, scheduledFollowUps.size());
+        assertEquals(10L, scheduledFollowUps.get(0).patientId());
+        assertEquals(followUp, scheduledFollowUps.get(0).dueDate());
+        assertTrue(scheduledFollowUps.get(0).reason().contains("Melasma"));
+    }
+
+    @Test
+    void updateSession_completeDeductsConsumableOnce_andPersistsInjectionMap() {
+        String mapJson = "[{\"id\":\"1\",\"x\":50,\"y\":40,\"zone\":\"Glabella\",\"units\":\"12U\"}]";
+        SessionResponse completed = service.updateSession(99L, new UpdateSessionRequest(
+                "COMPLETED", "Upper Face", "30G Syringe", null, null, null, null, null, null,
+                true, true, "Dr. Bista", "No rubbing for 4h", null,
+                42L, new BigDecimal("1.00"), mapJson
+        ));
+
+        assertTrue(completed.consumableDeducted());
+        assertEquals(mapJson, completed.injectionMapJson());
+        assertEquals(1, deductedStocks.size());
+        assertEquals("42:1.00:PROC-20261205-001-ABCD", deductedStocks.get(0));
+
+        // Second save must not double-deduct
+        service.updateSession(99L, new UpdateSessionRequest(
+                "COMPLETED", "Upper Face", "30G Syringe", null, null, null, null, null, null,
+                true, true, "Dr. Bista", "Updated notes", null,
+                42L, new BigDecimal("1.00"), mapJson
+        ));
+        assertEquals(1, deductedStocks.size());
     }
 }
