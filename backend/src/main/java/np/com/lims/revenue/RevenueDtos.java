@@ -303,6 +303,7 @@ public final class RevenueDtos {
             DepartmentRevenue pharmacy,
             DepartmentRevenue radiology,
             DepartmentRevenue dermatology,
+            DepartmentRevenue dental,
             BigDecimal grandTotalBilled,
             BigDecimal grandTotalCollected,
             BigDecimal grandTotalOutstanding

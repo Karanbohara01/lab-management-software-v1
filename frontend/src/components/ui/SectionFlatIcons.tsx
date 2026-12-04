@@ -522,3 +522,57 @@ export function FlatDermEmrIcon({ className = 'h-5 w-5' }: FlatIconProps) {
     </svg>
   );
 }
+
+export function FlatDentalDeskIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="6" y="6" width="36" height="36" rx="10" fill="#E0F2FE" />
+      <path
+        d="M17 13c-3.5 0-6 2.9-6 7 0 4.5 2 8.2 3.2 12.2.8 2.6 2 4.8 3.6 4.8 1.5 0 2.3-2.5 3.1-5.2.6-2 1.7-2.8 3.1-2.8s2.5.8 3.1 2.8c.8 2.7 1.6 5.2 3.1 5.2 1.6 0 2.8-2.2 3.6-4.8 1.2-4 3.2-7.7 3.2-12.2 0-4.1-2.5-7-6-7-2.2 0-3.9 1.1-7 1.1S19.2 13 17 13z"
+        fill="#FFFFFF"
+        stroke="#0284C7"
+        strokeWidth="2.4"
+      />
+      <circle cx="34" cy="14" r="5" fill="#0F4C81" />
+      <path d="M34 11.5v5M31.5 14h5" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function FlatDentalToothIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="7" y="8" width="34" height="32" rx="6" fill="#F0F9FF" stroke="#0284C7" strokeWidth="2" />
+      <path d="M13 18h22M13 28h22" stroke="#BAE6FD" strokeWidth="2" strokeLinecap="round" />
+      <rect x="13" y="14" width="6" height="8" rx="2" fill="#0284C7" />
+      <rect x="21" y="14" width="6" height="8" rx="2" fill="#10B981" />
+      <rect x="29" y="14" width="6" height="8" rx="2" fill="#F43F5E" />
+      <rect x="13" y="25" width="6" height="8" rx="2" fill="#0F4C81" />
+      <rect x="21" y="25" width="6" height="8" rx="2" fill="#0284C7" />
+      <rect x="29" y="25" width="6" height="8" rx="2" fill="#F59E0B" />
+    </svg>
+  );
+}
+
+export function FlatDentalImplantIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="7" y="7" width="34" height="34" rx="9" fill="#ECFDF5" />
+      <path d="M16 14c0-3 3-5 8-5s8 2 8 5l-2 8H18l-2-8z" fill="#FFFFFF" stroke="#0F4C81" strokeWidth="2.2" />
+      <path d="M20 23h8v14l-4 3-4-3V23z" fill="#0284C7" />
+      <path d="M19 27h10M19 31h10M19 35h10" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function FlatDentalCatalogIcon({ className = 'h-5 w-5' }: FlatIconProps) {
+  return (
+    <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+      <rect x="9" y="7" width="30" height="34" rx="5" fill="#F8FAFC" stroke="#0F4C81" strokeWidth="2.2" />
+      <path d="M9 14a5 5 0 015-5h20a5 5 0 015 5v3H9v-3z" fill="#0284C7" />
+      <path d="M15 24h18M15 31h12" stroke="#0F4C81" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="34" cy="32" r="5" fill="#10B981" />
+      <path d="M32 32l1.5 1.5L36.5 30" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

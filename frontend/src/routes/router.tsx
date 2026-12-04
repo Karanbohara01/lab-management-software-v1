@@ -121,6 +121,10 @@ export const router = createBrowserRouter([
       route('dermatology/procedures', lazyPage(() => import('@/features/dermatology/DermatologyProceduresPage'), 'DermatologyProceduresPage'), [P.DERMATOLOGY_READ]),
       route('dermatology/gallery', lazyPage(() => import('@/features/dermatology/DermatologyGalleryPage'), 'DermatologyGalleryPage'), [P.DERMATOLOGY_READ]),
       route('dermatology/catalog', lazyPage(() => import('@/features/dermatology/DermatologyCatalogPage'), 'DermatologyCatalogPage'), [P.DERMATOLOGY_READ]),
+      route('dental', lazyPage(() => import('@/features/dental/DentalQueuePage'), 'DentalQueuePage'), [P.DENTAL_READ]),
+      route('dental/visit/:visitId', lazyPage(() => import('@/features/dental/DentalEmrPage'), 'DentalEmrPage'), [P.DENTAL_READ]),
+      route('dental/treatments', lazyPage(() => import('@/features/dental/DentalTreatmentsPage'), 'DentalTreatmentsPage'), [P.DENTAL_READ]),
+      route('dental/catalog', lazyPage(() => import('@/features/dental/DentalCatalogPage'), 'DentalCatalogPage'), [P.DENTAL_READ]),
 
       route('invoices', lazyPage(() => import('@/features/billing/InvoicesPage'), 'InvoicesPage'), [P.INVOICE_READ]),
       route('invoices/:id', lazyPage(() => import('@/features/billing/InvoiceDetailPage'), 'InvoiceDetailPage'), [P.INVOICE_READ]),

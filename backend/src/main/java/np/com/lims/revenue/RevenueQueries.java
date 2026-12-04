@@ -511,6 +511,59 @@ public class RevenueQueries {
         };
     }
 
+    public Object[] dentalRollup(Long orgId, Instant from, Instant to) {
+        String fromStr = MYSQL_UTC.format(from);
+        String toStr = MYSQL_UTC.format(to);
+        Object[] visitsPeriod = (Object[]) em.createNativeQuery(
+                        "SELECT COUNT(*),"
+                        + " COALESCE(SUM(COALESCE(inv.total_amount, v.consultation_fee)), 0),"
+                        + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(v.paid_amount, v.consultation_fee))), 0)"
+                        + " FROM dental_visit v LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND COALESCE(inv.issued_at, v.created_at) >= :from"
+                        + " AND COALESCE(inv.issued_at, v.created_at) < :to")
+                .setParameter("orgId", orgId)
+                .setParameter("from", fromStr)
+                .setParameter("to", toStr)
+                .getSingleResult();
+        Object[] sessionsPeriod = (Object[]) em.createNativeQuery(
+                        "SELECT COUNT(*),"
+                        + " COALESCE(SUM(COALESCE(inv.total_amount, GREATEST(0, s.fee_amount - s.discount_amount))), 0),"
+                        + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(s.paid_amount, GREATEST(0, s.fee_amount - s.discount_amount)))), 0)"
+                        + " FROM dental_treatment_session s LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND COALESCE(inv.issued_at, s.created_at) >= :from"
+                        + " AND COALESCE(inv.issued_at, s.created_at) < :to")
+                .setParameter("orgId", orgId)
+                .setParameter("from", fromStr)
+                .setParameter("to", toStr)
+                .getSingleResult();
+        Object visitsDue = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount, v.consultation_fee)"
+                        + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), v.paid_amount))), 0)"
+                        + " FROM dental_visit v LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')")
+                .setParameter("orgId", orgId)
+                .getSingleResult();
+        Object sessionsDue = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount, GREATEST(0, s.fee_amount - s.discount_amount))"
+                        + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), s.paid_amount))), 0)"
+                        + " FROM dental_treatment_session s LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')")
+                .setParameter("orgId", orgId)
+                .getSingleResult();
+        return new Object[]{
+                count(visitsPeriod[0]) + count(sessionsPeriod[0]),
+                money(visitsPeriod[1]).add(money(sessionsPeriod[1])),
+                money(visitsPeriod[2]).add(money(sessionsPeriod[2])),
+                money(visitsDue).add(money(sessionsDue))
+        };
+    }
+
     // ----- helpers -----------------------------------------------------------------------------
 
     private static <Q extends Query> Q bind(Q q, Scope s) {

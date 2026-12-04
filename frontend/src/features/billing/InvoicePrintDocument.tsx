@@ -147,7 +147,7 @@ export function InvoicePrintDocument({ invoice }: { invoice: InvoiceDetail }) {
           </div>
           <div>
             <span className="font-semibold text-gray-700">
-              {invoice.sourceModule === 'DERMATOLOGY' ? 'Ref No.: ' : 'Order No.: '}
+              {invoice.sourceModule === 'DERMATOLOGY' || invoice.sourceModule === 'DENTAL' ? 'Ref No.: ' : 'Order No.: '}
             </span>
             {invoice.orderNumber ?? '—'}
           </div>

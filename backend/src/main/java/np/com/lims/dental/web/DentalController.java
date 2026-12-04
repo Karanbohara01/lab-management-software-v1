@@ -1,0 +1,200 @@
+package np.com.lims.dental.web;
+
+import jakarta.validation.Valid;
+import np.com.lims.common.api.PageResponse;
+import np.com.lims.dental.dto.DentalDtos.*;
+import np.com.lims.dental.service.DentalService;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/dental")
+public class DentalController {
+
+    private final DentalService service;
+
+    public DentalController(DentalService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/stats")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public DentalStatsResponse stats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return service.getStats(date);
+    }
+
+    // --- Catalog ---
+
+    @GetMapping("/catalog")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public List<CatalogResponse> listCatalog(
+            @RequestParam(required = false) String category,
+            @RequestParam(defaultValue = "false") boolean activeOnly) {
+        return service.listCatalog(category, activeOnly);
+    }
+
+    @PostMapping("/catalog")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_BILLING')")
+    public CatalogResponse createCatalogItem(@Valid @RequestBody CatalogRequest req) {
+        return service.createCatalogItem(req);
+    }
+
+    @PutMapping("/catalog/{id}")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_BILLING')")
+    public CatalogResponse updateCatalogItem(@PathVariable Long id, @Valid @RequestBody CatalogRequest req) {
+        return service.updateCatalogItem(id, req);
+    }
+
+    @PatchMapping("/catalog/{id}/toggle-active")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_BILLING')")
+    public CatalogResponse toggleCatalogActive(@PathVariable Long id) {
+        return service.toggleCatalogActive(id);
+    }
+
+    @PostMapping("/catalog/seed-defaults")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_BILLING')")
+    public List<CatalogResponse> seedStarterProtocols() {
+        return service.seedStarterProtocols();
+    }
+
+    // --- Visits & Odontogram EMR ---
+
+    @GetMapping("/visits")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public PageResponse<VisitResponse> listVisits(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate visitDate,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 30) Pageable pageable) {
+        return PageResponse.from(service.listVisits(visitDate, status, search, pageable));
+    }
+
+    @GetMapping("/visits/by-patient/{patientId}")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public List<VisitResponse> visitsByPatient(@PathVariable Long patientId) {
+        return service.getVisitsByPatient(patientId);
+    }
+
+    @GetMapping("/visits/{id}")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public VisitDetailResponse visitDetail(@PathVariable Long id) {
+        return service.getVisitDetail(id);
+    }
+
+    @PostMapping("/visits")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_DENTAL_WRITE')")
+    public VisitResponse createVisit(@Valid @RequestBody CreateVisitRequest req) {
+        return service.createVisit(req);
+    }
+
+    @PatchMapping("/visits/{id}/status")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public VisitResponse updateVisitStatus(@PathVariable Long id, @RequestParam String status) {
+        return service.updateVisitStatus(id, status);
+    }
+
+    @PutMapping("/visits/{id}/emr")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_CLINICAL')")
+    public VisitResponse saveEmr(@PathVariable Long id, @Valid @RequestBody UpdateEmrRequest req) {
+        return service.saveEmr(id, req);
+    }
+
+    @PostMapping("/visits/{id}/collect-fee")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_BILLING')")
+    public VisitResponse collectVisitFee(@PathVariable Long id, @Valid @RequestBody CollectPaymentRequest req) {
+        return service.collectVisitFee(id, req);
+    }
+
+    @PostMapping("/visits/{id}/issue-invoice")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE', 'PERM_INVOICE_WRITE')")
+    public VisitResponse issueVisitInvoice(@PathVariable Long id,
+                                           @RequestBody(required = false) IssueDentalInvoiceRequest req) {
+        return service.issueVisitInvoice(id, req);
+    }
+
+    @PostMapping("/visits/{id}/prescription")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_DENTAL_CLINICAL')")
+    public PrescriptionLinkResponse createPrescription(@PathVariable Long id, @Valid @RequestBody CreateDentalPrescriptionRequest req) {
+        return service.createPrescription(id, req);
+    }
+
+    @PostMapping("/visits/{id}/lab-order")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_DENTAL_CLINICAL')")
+    public PrescriptionLinkResponse orderLab(@PathVariable Long id, @Valid @RequestBody CreateDentalLabOrderRequest req) {
+        return service.orderLabTests(id, req);
+    }
+
+    @PostMapping("/visits/{id}/link-patient")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public VisitResponse linkPatient(@PathVariable Long id, @Valid @RequestBody LinkPatientRequest req) {
+        return service.linkPatient(id, req.patientId());
+    }
+
+    // --- Treatments & Ortho/Implant Packages ---
+
+    @GetMapping("/treatments")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public PageResponse<TreatmentResponse> listTreatments(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 30) Pageable pageable) {
+        return PageResponse.from(service.listTreatments(status, category, patientId, search, pageable));
+    }
+
+    @PostMapping("/treatments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public TreatmentResponse createTreatment(@Valid @RequestBody CreateTreatmentRequest req) {
+        return service.createTreatment(req);
+    }
+
+    @PutMapping("/treatments/{id}")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public TreatmentResponse updateTreatment(@PathVariable Long id, @Valid @RequestBody UpdateTreatmentRequest req) {
+        return service.updateTreatment(id, req);
+    }
+
+    @PostMapping("/treatments/{id}/collect-payment")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_BILLING')")
+    public TreatmentResponse collectTreatmentPayment(@PathVariable Long id, @Valid @RequestBody CollectPaymentRequest req) {
+        return service.collectTreatmentPayment(id, req);
+    }
+
+    @PostMapping("/treatments/{id}/issue-invoice")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE', 'PERM_INVOICE_WRITE')")
+    public TreatmentResponse issueTreatmentInvoice(@PathVariable Long id,
+                                                   @RequestBody(required = false) IssueDentalInvoiceRequest req) {
+        return service.issueTreatmentInvoice(id, req);
+    }
+
+    @PostMapping("/treatments/{id}/sign-consent")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public TreatmentResponse signConsent(@PathVariable Long id, @Valid @RequestBody SignConsentRequest req) {
+        return service.signConsent(id, req);
+    }
+
+    @PostMapping("/treatments/{id}/next-session")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public TreatmentResponse bookNextPackageSession(
+            @PathVariable Long id,
+            @RequestBody(required = false) BookNextPackageSessionRequest req) {
+        return service.bookNextPackageSession(id, req);
+    }
+}

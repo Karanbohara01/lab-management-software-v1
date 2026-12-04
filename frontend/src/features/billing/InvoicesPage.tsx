@@ -30,6 +30,7 @@ import type { RadiologyOrder } from '@/features/radiology/types';
 import { pharmacyApi } from '@/features/pharmacy/api';
 import type { SaleReceipt } from '@/features/pharmacy/types';
 import { dermatologyApi } from '@/features/dermatology/api';
+import { dentalApi } from '@/features/dental/api';
 import { invoicesApi } from './api';
 import {
   INVOICE_STATUS_TONE,
@@ -77,7 +78,7 @@ function computePharmBalance(s: SaleReceipt) {
 
 interface DermBillRow {
   uid: string;
-  kind: 'DERM_VISIT' | 'DERM_SESSION';
+  kind: 'DERM_VISIT' | 'DERM_SESSION' | 'DENTAL_VISIT' | 'DENTAL_TREATMENT';
   id: number;
   ref: string;
   patientId: number | null;
@@ -95,12 +96,14 @@ interface DermBillRow {
   invoiceNumber: string | null;
 }
 
-type BillingSource = 'lab' | 'ipd' | 'radiology' | 'pharmacy' | 'dermatology';
+type BillingSource = 'lab' | 'ipd' | 'radiology' | 'pharmacy' | 'dermatology' | 'dental';
 type CollectTarget =
   | { kind: 'RADIOLOGY'; id: number; ref: string; patientName: string; balance: number }
   | { kind: 'PHARMACY'; id: number; ref: string; patientName: string; balance: number }
   | { kind: 'DERM_VISIT'; id: number; ref: string; patientName: string; balance: number }
-  | { kind: 'DERM_SESSION'; id: number; ref: string; patientName: string; balance: number };
+  | { kind: 'DERM_SESSION'; id: number; ref: string; patientName: string; balance: number }
+  | { kind: 'DENTAL_VISIT'; id: number; ref: string; patientName: string; balance: number }
+  | { kind: 'DENTAL_TREATMENT'; id: number; ref: string; patientName: string; balance: number };
 
 export function InvoicesPage() {
   const t = useT();
@@ -121,7 +124,8 @@ export function InvoicesPage() {
     params.source === 'ipd' ||
     params.source === 'radiology' ||
     params.source === 'pharmacy' ||
-    params.source === 'dermatology'
+    params.source === 'dermatology' ||
+    params.source === 'dental'
       ? (params.source as BillingSource)
       : 'lab';
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
@@ -259,6 +263,67 @@ export function InvoicesPage() {
     [source, params.q],
   );
 
+  const {
+    data: dentalData,
+    loading: dentalLoading,
+    error: dentalError,
+    refetch: refetchDental,
+  } = useQuery(
+    async () => {
+      if (source !== 'dental') return null;
+      const [visitsPage, treatmentsPage] = await Promise.all([
+        dentalApi.visits.list({ search: params.q || undefined, size: 50 }),
+        dentalApi.treatments.list({ search: params.q || undefined, size: 50 }),
+      ]);
+      const rows: DermBillRow[] = [
+        ...visitsPage.content.map((v) => ({
+          uid: `dental-visit-${v.id}`,
+          kind: 'DENTAL_VISIT' as const,
+          id: v.id,
+          ref: v.visitNumber,
+          patientId: v.patientId,
+          patientName: v.patientName,
+          patientMrn: v.patientMrn,
+          categoryLabel: 'Consultation',
+          description: v.chiefComplaint || v.visitType.replace(/_/g, ' '),
+          date: v.visitDate,
+          netAmount: v.consultationFee,
+          paidAmount: v.paidAmount,
+          dueAmount: v.status === 'CANCELLED' ? 0 : Math.max(0, v.consultationFee - v.paidAmount),
+          paymentStatus: v.paymentStatus,
+          status: v.status,
+          invoiceId: v.invoiceId,
+          invoiceNumber: v.invoiceNumber,
+        })),
+        ...treatmentsPage.content.map((s) => {
+          const net = Math.max(0, s.feeAmount - s.discountAmount);
+          return {
+            uid: `dental-tx-${s.id}`,
+            kind: 'DENTAL_TREATMENT' as const,
+            id: s.id,
+            ref: s.sessionNumber,
+            patientId: s.patientId,
+            patientName: s.patientName,
+            patientMrn: s.patientMrn,
+            categoryLabel: s.category,
+            description: s.procedureName,
+            date: s.scheduledDate,
+            netAmount: net,
+            paidAmount: s.paidAmount,
+            dueAmount: s.status === 'CANCELLED' ? 0 : Math.max(0, net - s.paidAmount),
+            paymentStatus: s.paymentStatus,
+            status: s.status,
+            invoiceId: s.invoiceId,
+            invoiceNumber: s.invoiceNumber,
+          };
+        }),
+      ];
+      rows.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      return rows;
+    },
+    [source, params.q],
+  );
+
   const openCollect = (target: CollectTarget) => {
     setCollectTarget(target);
     setPayAmount(String(target.balance));
@@ -284,9 +349,15 @@ export function InvoicesPage() {
       } else if (collectTarget.kind === 'DERM_VISIT') {
         await dermatologyApi.visits.collectFee(collectTarget.id, { amount: amt, paymentMethod: payMethod });
         await refetchDerm();
-      } else {
+      } else if (collectTarget.kind === 'DERM_SESSION') {
         await dermatologyApi.sessions.collectPayment(collectTarget.id, { amount: amt, paymentMethod: payMethod });
         await refetchDerm();
+      } else if (collectTarget.kind === 'DENTAL_VISIT') {
+        await dentalApi.visits.collectFee(collectTarget.id, { amount: amt, paymentMethod: payMethod });
+        await refetchDental();
+      } else {
+        await dentalApi.treatments.collectPayment(collectTarget.id, { amount: amt, paymentMethod: payMethod });
+        await refetchDental();
       }
       toast.success(t('Payment recorded'));
       setCollectTarget(null);
@@ -616,9 +687,17 @@ export function InvoicesPage() {
       const updated =
         r.kind === 'DERM_VISIT'
           ? await dermatologyApi.visits.issueInvoice(r.id)
-          : await dermatologyApi.sessions.issueInvoice(r.id);
+          : r.kind === 'DERM_SESSION'
+            ? await dermatologyApi.sessions.issueInvoice(r.id)
+            : r.kind === 'DENTAL_VISIT'
+              ? await dentalApi.visits.issueInvoice(r.id)
+              : await dentalApi.treatments.issueInvoice(r.id);
       toast.success(t('Issued IRD Tax Invoice {num}', { num: updated.invoiceNumber ?? '' }));
-      await refetchDerm();
+      if (r.kind === 'DENTAL_VISIT' || r.kind === 'DENTAL_TREATMENT') {
+        await refetchDental();
+      } else {
+        await refetchDerm();
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Failed to issue IRD invoice'));
     } finally {
@@ -627,6 +706,7 @@ export function InvoicesPage() {
   };
 
   const dermRows = (dermData ?? []).filter((r) => (!params.unpaidOnly ? true : r.dueAmount > 0));
+  const dentalRows = (dentalData ?? []).filter((r) => (!params.unpaidOnly ? true : r.dueAmount > 0));
 
   const dermColumns: Column<DermBillRow>[] = [
     { key: 'ref', header: t('Ref #'), cell: (r) => <span className="font-mono text-xs font-semibold">{r.ref}</span> },
@@ -736,7 +816,7 @@ export function InvoicesPage() {
         section="finance"
         active="invoices"
         title={t('Invoices')}
-        description={t('Centralized billing across Laboratory, Inpatient (IPD), Radiology, Pharmacy, and Dermatology.')}
+        description={t('Centralized billing across Laboratory, Inpatient (IPD), Radiology, Pharmacy, Dermatology, and Dental.')}
         actions={
           source === 'lab' ? (
             <div className="flex items-center gap-2">
@@ -764,6 +844,7 @@ export function InvoicesPage() {
           { id: 'radiology', label: t('Radiology Bills') },
           { id: 'pharmacy', label: t('Pharmacy Bills & Credit') },
           { id: 'dermatology', label: t('Dermatology & Laser Bills') },
+          { id: 'dental', label: t('Dental & Oral Surgery Bills') },
         ]}
         value={source}
         onChange={(next) => set({ source: next, page: 1 })}
@@ -916,17 +997,30 @@ export function InvoicesPage() {
               />
             </>
           )
-        ) : dermLoading && !dermData ? (
+        ) : source === 'dermatology' ? (
+          dermLoading && !dermData ? (
+            <TableSkeleton columns={dermColumns.length} />
+          ) : dermError ? (
+            <ErrorState message={dermError} onRetry={refetchDerm} />
+          ) : dermRows.length === 0 ? (
+            <EmptyState
+              title={t('No dermatology bills found')}
+              message={params.unpaidOnly ? t('All dermatology consultations and laser sessions are paid.') : t('Dermatology consultations and laser procedure bills appear here.')}
+            />
+          ) : (
+            <DataTable columns={dermColumns} rows={dermRows} rowKey={(r) => r.uid} />
+          )
+        ) : dentalLoading && !dentalData ? (
           <TableSkeleton columns={dermColumns.length} />
-        ) : dermError ? (
-          <ErrorState message={dermError} onRetry={refetchDerm} />
-        ) : dermRows.length === 0 ? (
+        ) : dentalError ? (
+          <ErrorState message={dentalError} onRetry={refetchDental} />
+        ) : dentalRows.length === 0 ? (
           <EmptyState
-            title={t('No dermatology bills found')}
-            message={params.unpaidOnly ? t('All dermatology consultations and laser sessions are paid.') : t('Dermatology consultations and laser procedure bills appear here.')}
+            title={t('No dental bills found')}
+            message={params.unpaidOnly ? t('All dental consultations and treatments are paid.') : t('Dental consultations, ortho, and implant bills appear here.')}
           />
         ) : (
-          <DataTable columns={dermColumns} rows={dermRows} rowKey={(r) => r.uid} />
+          <DataTable columns={dermColumns} rows={dentalRows} rowKey={(r) => r.uid} />
         )}
       </Card>
 

@@ -33,6 +33,9 @@ import {
   FlatCommOptOutIcon,
   FlatCommOverviewIcon,
   FlatCommSendSmsIcon,
+  FlatDentalCatalogIcon,
+  FlatDentalDeskIcon,
+  FlatDentalImplantIcon,
   FlatDermCatalogIcon,
   FlatDermDeskIcon,
   FlatDermLaserIcon,
@@ -134,6 +137,14 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Laser & Procedures', to: '/app/dermatology/procedures', icon: FlatDermLaserIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
       { label: 'Before / After Gallery', to: '/app/dermatology/gallery', icon: FlatDermPhotoIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
       { label: 'Procedure Catalog', to: '/app/dermatology/catalog', icon: FlatDermCatalogIcon, anyPermission: [PERMISSIONS.DERMATOLOGY_READ] },
+    ],
+  },
+  {
+    heading: 'Dental & Oral Surgery',
+    items: [
+      { label: 'Consultations & Odontogram', to: '/app/dental', icon: FlatDentalDeskIcon, anyPermission: [PERMISSIONS.DENTAL_READ] },
+      { label: 'Treatments & Packages', to: '/app/dental/treatments', icon: FlatDentalImplantIcon, anyPermission: [PERMISSIONS.DENTAL_READ] },
+      { label: 'Dental Catalog', to: '/app/dental/catalog', icon: FlatDentalCatalogIcon, anyPermission: [PERMISSIONS.DENTAL_READ] },
     ],
   },
   {

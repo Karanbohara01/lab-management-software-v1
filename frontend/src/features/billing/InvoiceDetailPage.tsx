@@ -223,7 +223,11 @@ export function InvoiceDetailPage() {
                 </LinkFrom>
               ) : (
                 <span>
-                  {inv.sourceModule === 'DERMATOLOGY' ? t('Dermatology Ref') : t('Ref')}{' '}
+                  {inv.sourceModule === 'DERMATOLOGY'
+                    ? t('Dermatology Ref')
+                    : inv.sourceModule === 'DENTAL'
+                      ? t('Dental Ref')
+                      : t('Ref')}{' '}
                   {inv.orderNumber ?? '—'}
                 </span>
               )

@@ -8,6 +8,7 @@ import { formatMoney } from '@/lib/money';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { opdApi } from '@/features/opd/api';
 import { dermatologyApi } from '@/features/dermatology/api';
+import { dentalApi } from '@/features/dental/api';
 import { resultsApi } from '@/features/results/api';
 import { samplesApi } from '@/features/samples/api';
 import { analyticsApi } from '@/features/analytics/api';
@@ -20,7 +21,7 @@ import {
   FlatDashPharmacyIcon,
   FlatDashRadiologyIcon,
 } from '../components/DashboardFlatIcons';
-import { FlatDermDeskIcon } from '@/components/ui/SectionFlatIcons';
+import { FlatDentalDeskIcon, FlatDermDeskIcon } from '@/components/ui/SectionFlatIcons';
 import { HospitalCareFlow } from '../components/HospitalCareFlow';
 import { KpiHero } from '../components/KpiHero';
 import { ActionCenter } from '../components/ActionCenter';
@@ -65,6 +66,11 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     () => (canDerm ? dermatologyApi.stats().catch(() => null) : Promise.resolve(null)),
     [canDerm],
   );
+  const canDental = hasPermission(PERMISSIONS.DENTAL_READ);
+  const dentalStatsQ = useQuery(
+    () => (canDental ? dentalApi.stats().catch(() => null) : Promise.resolve(null)),
+    [canDental],
+  );
 
   const refreshAll = () => {
     onRefresh();
@@ -74,12 +80,14 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     hospitalQ.refetch();
     opdStatsQ.refetch();
     dermStatsQ.refetch();
+    dentalStatsQ.refetch();
   };
 
   const resultCounts = resultsSummaryQ.data ?? {};
   const samplesCounts = samplesSummaryQ.data ?? {};
   const showOpdTile = Boolean(canOpd && opdStatsQ.data);
   const showDermTile = Boolean(canDerm && dermStatsQ.data);
+  const showDentalTile = Boolean(canDental && dentalStatsQ.data);
 
   return (
     <>
@@ -104,7 +112,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
       {hospitalQ.data && (
         <div
           className={
-            showOpdTile || showDermTile
+            showOpdTile || showDermTile || showDentalTile
               ? 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
               : 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
           }
@@ -155,6 +163,30 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               </div>
               <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
                 <FlatDermDeskIcon className="h-9 w-9" />
+              </span>
+            </motion.button>
+          )}
+
+          {showDentalTile && dentalStatsQ.data && (
+            <motion.button
+              type="button"
+              onClick={() => navigate('/app/dental')}
+              whileHover={skipMotion ? undefined : { y: -3 }}
+              whileTap={skipMotion ? undefined : { scale: 0.985 }}
+              transition={SPRING_SNAPPY}
+              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-sky-400/60 hover:bg-surface-muted/40"
+            >
+              <div>
+                <div className="text-xs font-semibold text-muted">Dental & Oral Surgery</div>
+                <div className="mt-1 text-lg font-bold text-foreground">
+                  {dentalStatsQ.data.totalVisitsToday} Visits · {dentalStatsQ.data.activeTreatments} Active
+                </div>
+                <div className="text-[11px] text-sky-600 dark:text-sky-400">
+                  {dentalStatsQ.data.completedTreatmentsToday} done · {dentalStatsQ.data.activePackages} packages
+                </div>
+              </div>
+              <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
+                <FlatDentalDeskIcon className="h-9 w-9" />
               </span>
             </motion.button>
           )}

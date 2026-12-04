@@ -1,4 +1,4 @@
-import { Building2, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Sparkles, Info, Printer } from 'lucide-react';
+import { Building2, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Sparkles, Smile, Info, Printer } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -152,6 +152,17 @@ export function RevenueDashboardPage() {
                             icon: Sparkles,
                             tone: 'text-pink-600 dark:text-pink-400',
                             data: hospitalSummary.data.dermatology,
+                          },
+                        ]
+                      : []),
+                    ...(hospitalSummary.data.dental
+                      ? [
+                          {
+                            key: 'dental',
+                            title: t('Dental & Oral Surgery'),
+                            icon: Smile,
+                            tone: 'text-sky-600 dark:text-sky-400',
+                            data: hospitalSummary.data.dental,
                           },
                         ]
                       : []),

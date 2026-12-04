@@ -1,0 +1,78 @@
+import { httpClient } from '@/api/client';
+import type { PageResponse } from '@/types/api';
+import type {
+  CreateDentalLabOrderRequest,
+  CreateDentalPrescriptionRequest,
+  CreateDentalTreatmentRequest,
+  CreateDentalVisitRequest,
+  DentalCatalogItem,
+  DentalCatalogRequest,
+  DentalPrescriptionLink,
+  DentalStats,
+  DentalTreatment,
+  DentalVisit,
+  DentalVisitDetail,
+  IssueDentalInvoiceRequest,
+  UpdateDentalEmrRequest,
+  UpdateDentalTreatmentRequest,
+} from './types';
+
+export const dentalApi = {
+  stats: (date?: string) =>
+    httpClient.get<DentalStats>('/dental/stats', { params: date ? { date } : undefined }).then((r) => r.data),
+
+  catalog: {
+    list: (params?: { category?: string; activeOnly?: boolean }) =>
+      httpClient.get<DentalCatalogItem[]>('/dental/catalog', { params }).then((r) => r.data),
+    create: (payload: DentalCatalogRequest) =>
+      httpClient.post<DentalCatalogItem>('/dental/catalog', payload).then((r) => r.data),
+    update: (id: number, payload: DentalCatalogRequest) =>
+      httpClient.put<DentalCatalogItem>(`/dental/catalog/${id}`, payload).then((r) => r.data),
+    toggleActive: (id: number) =>
+      httpClient.patch<DentalCatalogItem>(`/dental/catalog/${id}/toggle-active`).then((r) => r.data),
+    seedDefaults: () =>
+      httpClient.post<DentalCatalogItem[]>('/dental/catalog/seed-defaults').then((r) => r.data),
+  },
+
+  visits: {
+    list: (params?: { visitDate?: string; status?: string; search?: string; page?: number; size?: number }) =>
+      httpClient.get<PageResponse<DentalVisit>>('/dental/visits', { params }).then((r) => r.data),
+    byPatient: (patientId: number) =>
+      httpClient.get<DentalVisit[]>(`/dental/visits/by-patient/${patientId}`).then((r) => r.data),
+    detail: (id: number) =>
+      httpClient.get<DentalVisitDetail>(`/dental/visits/${id}`).then((r) => r.data),
+    create: (payload: CreateDentalVisitRequest) =>
+      httpClient.post<DentalVisit>('/dental/visits', payload).then((r) => r.data),
+    updateStatus: (id: number, status: string) =>
+      httpClient.patch<DentalVisit>(`/dental/visits/${id}/status`, null, { params: { status } }).then((r) => r.data),
+    saveEmr: (id: number, payload: UpdateDentalEmrRequest) =>
+      httpClient.put<DentalVisit>(`/dental/visits/${id}/emr`, payload).then((r) => r.data),
+    collectFee: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<DentalVisit>(`/dental/visits/${id}/collect-fee`, payload).then((r) => r.data),
+    issueInvoice: (id: number, payload?: IssueDentalInvoiceRequest) =>
+      httpClient.post<DentalVisit>(`/dental/visits/${id}/issue-invoice`, payload ?? {}).then((r) => r.data),
+    createPrescription: (id: number, payload: CreateDentalPrescriptionRequest) =>
+      httpClient.post<DentalPrescriptionLink>(`/dental/visits/${id}/prescription`, payload).then((r) => r.data),
+    orderLab: (id: number, payload: CreateDentalLabOrderRequest) =>
+      httpClient.post<DentalPrescriptionLink>(`/dental/visits/${id}/lab-order`, payload).then((r) => r.data),
+    linkPatient: (id: number, patientId: number) =>
+      httpClient.post<DentalVisit>(`/dental/visits/${id}/link-patient`, { patientId }).then((r) => r.data),
+  },
+
+  treatments: {
+    list: (params?: { status?: string; category?: string; patientId?: number; search?: string; page?: number; size?: number }) =>
+      httpClient.get<PageResponse<DentalTreatment>>('/dental/treatments', { params }).then((r) => r.data),
+    create: (payload: CreateDentalTreatmentRequest) =>
+      httpClient.post<DentalTreatment>('/dental/treatments', payload).then((r) => r.data),
+    bookNextSession: (id: number, payload?: { scheduledDate?: string; toothNumbers?: string; performedBy?: string }) =>
+      httpClient.post<DentalTreatment>(`/dental/treatments/${id}/next-session`, payload ?? {}).then((r) => r.data),
+    update: (id: number, payload: UpdateDentalTreatmentRequest) =>
+      httpClient.put<DentalTreatment>(`/dental/treatments/${id}`, payload).then((r) => r.data),
+    collectPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<DentalTreatment>(`/dental/treatments/${id}/collect-payment`, payload).then((r) => r.data),
+    issueInvoice: (id: number, payload?: IssueDentalInvoiceRequest) =>
+      httpClient.post<DentalTreatment>(`/dental/treatments/${id}/issue-invoice`, payload ?? {}).then((r) => r.data),
+    signConsent: (id: number, payload: { signatureDataUrl: string; signedBy?: string }) =>
+      httpClient.post<DentalTreatment>(`/dental/treatments/${id}/sign-consent`, payload).then((r) => r.data),
+  },
+};
