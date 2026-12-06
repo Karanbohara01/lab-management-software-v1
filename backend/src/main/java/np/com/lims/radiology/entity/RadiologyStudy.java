@@ -73,13 +73,13 @@ public class RadiologyStudy extends BaseEntity {
     private String status = "ACQUIRED"; // ACQUIRED, IN_REVIEW, REPORTED
 
     @OneToMany(mappedBy = "study", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @org.hibernate.annotations.BatchSize(size = 50)
     private List<RadiologyImage> images = new ArrayList<>();
 
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            this.organizationId = TenantContext.require();
         }
         if (studyDate == null) {
             this.studyDate = Instant.now();

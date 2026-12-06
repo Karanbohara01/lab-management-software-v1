@@ -1,6 +1,11 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.pharmacy.dto.PharmacyDtos.CreatePurchaseRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.PurchaseItemRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.PurchaseSummaryDto;
@@ -20,26 +25,43 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class PharmacyPurchaseService {
+
+    private static final String MODULE = "PHARMACY";
+
+    /**
+     * Per-organization goods-received-note counter. Named distinctly from {@code PHARM_PO}
+     * (purchase orders raised in {@link PharmacyReorderService}) because a GRN is the receipt of
+     * stock against a supplier invoice, not the order for it — the two are different documents
+     * with different legal weight for the IRD purchase register.
+     */
+    private static final String GRN_SEQUENCE = "PHARM_PURCHASE";
+    private static final String GRN_PREFIX = "PGRN";
 
     private final PharmacyPurchaseRepository purchaseRepository;
     private final PharmacyWholesalerRepository wholesalerRepository;
     private final PharmacyItemRepository itemRepository;
     private final PharmacyBatchRepository batchRepository;
+    private final SequenceService sequenceService;
+    private final AuditService auditService;
+    private final AppClock clock;
 
     public PharmacyPurchaseService(PharmacyPurchaseRepository purchaseRepository,
                                    PharmacyWholesalerRepository wholesalerRepository,
                                    PharmacyItemRepository itemRepository,
-                                   PharmacyBatchRepository batchRepository) {
+                                   PharmacyBatchRepository batchRepository,
+                                   SequenceService sequenceService,
+                                   AuditService auditService,
+                                   AppClock clock) {
         this.purchaseRepository = purchaseRepository;
         this.wholesalerRepository = wholesalerRepository;
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -48,22 +70,32 @@ public class PharmacyPurchaseService {
                 .map(this::toSummary);
     }
 
+    /**
+     * Records a goods receipt (GRN) against a wholesaler invoice and opens one stock batch per
+     * line. Runs in one transaction so the GRN number, the batches and the purchase rows commit or
+     * roll back together — {@link SequenceService} is MANDATORY-propagation for exactly that reason.
+     */
     @Transactional
     public PurchaseSummaryDto createPurchase(CreatePurchaseRequest req) {
         if (req.items() == null || req.items().isEmpty()) {
             throw ApiException.badRequest("Purchase must have at least one line item");
         }
+        // The purchase and every batch it opens stamp organization_id from the tenant context on
+        // persist; insist on a tenant up front so stock can never be filed under a default org.
+        TenantContext.require();
 
-        PharmacyWholesaler wholesaler = wholesalerRepository.findById(req.wholesalerId())
-                .orElseThrow(() -> ApiException.notFound("Wholesaler not found: " + req.wholesalerId()));
+        PharmacyWholesaler wholesaler = TenantGuard.owned(
+                        wholesalerRepository.findById(req.wholesalerId()), PharmacyWholesaler::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Wholesaler", req.wholesalerId()));
 
         PharmacyPurchase p = new PharmacyPurchase();
-        String poNumber = "PO-" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMM")) + "-" + (1000 + ThreadLocalRandom.current().nextInt(9000));
-        p.setPurchaseNumber(poNumber);
+        // Gap-free per-organization counter (row-locked) — a random suffix collided across
+        // concurrent receipts and across clinics, and gave the purchase register no order.
+        p.setPurchaseNumber(sequenceService.nextFormatted(GRN_SEQUENCE, GRN_PREFIX, 6));
         p.setWholesaler(wholesaler);
         p.setWholesalerInvoiceNo(req.wholesalerInvoiceNo());
         p.setInvoiceDate(req.invoiceDate());
-        p.setReceivedDate(req.receivedDate() != null ? req.receivedDate() : LocalDate.now());
+        p.setReceivedDate(req.receivedDate() != null ? req.receivedDate() : clock.today());
 
         BigDecimal carrierCharges = req.carrierCharges() != null ? req.carrierCharges() : BigDecimal.ZERO;
         BigDecimal otherCharges = req.otherCharges() != null ? req.otherCharges() : BigDecimal.ZERO;
@@ -85,8 +117,9 @@ public class PharmacyPurchaseService {
         }
 
         for (PurchaseItemRequest itemReq : req.items()) {
-            PharmacyItem item = itemRepository.findById(itemReq.itemId())
-                    .orElseThrow(() -> ApiException.notFound("Medicine not found: " + itemReq.itemId()));
+            PharmacyItem item = TenantGuard.owned(
+                            itemRepository.findById(itemReq.itemId()), PharmacyItem::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("Medicine", itemReq.itemId()));
 
             int billedPacks = itemReq.billedPackQty();
             int freePacks = itemReq.freePackQty() != null ? itemReq.freePackQty() : 0;
@@ -188,7 +221,13 @@ public class PharmacyPurchaseService {
         p.setPaymentStatus("UNPAID");
 
         PharmacyPurchase saved = purchaseRepository.save(p);
-        return toSummary(saved);
+        PurchaseSummaryDto summary = toSummary(saved);
+        auditService.record(MODULE, "PURCHASE_RECEIVE", "PharmacyPurchase", saved.getId(),
+                "Received GRN " + saved.getPurchaseNumber() + " from " + wholesaler.getName()
+                        + " (invoice " + saved.getWholesalerInvoiceNo() + "): " + summary.itemCount()
+                        + " line(s), net " + saved.getNetTotal(),
+                null, summary);
+        return summary;
     }
 
     private PurchaseSummaryDto toSummary(PharmacyPurchase p) {

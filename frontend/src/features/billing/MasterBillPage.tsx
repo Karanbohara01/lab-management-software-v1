@@ -1,4 +1,5 @@
-import { Download } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
+import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -54,6 +55,8 @@ export function MasterBillPage() {
   const t = useT();
   const { params, set } = useListParams(PARAMS);
   const { year, month } = params;
+  // The register is a finance document, so it follows the invoice stationery setting.
+  const { branding } = usePrintBranding();
 
   const { data, loading, error, refetch } = useQuery(
     () => invoicesApi.masterBill({ year, month }),
@@ -65,6 +68,7 @@ export function MasterBillPage() {
 
   return (
     <>
+      <div data-print-hide>
       <SectionWorkspaceHeader
         section="finance"
         active="master-bill"
@@ -110,6 +114,10 @@ export function MasterBillPage() {
               <Download className="h-4 w-4" aria-hidden />
               {t('Export XML')}
             </Button>
+            <Button onClick={() => window.print()} disabled={!data || data.length === 0}>
+              <Printer className="h-4 w-4" aria-hidden />
+              {t('Print')}
+            </Button>
           </div>
         }
       />
@@ -134,8 +142,16 @@ export function MasterBillPage() {
           </div>
         </div>
       </Card>
+      </div>
 
-      <Card>
+      <Card id="report-print">
+        <div className="hidden p-4 print:block">
+          <PrintLetterhead
+            preprinted={branding ? !branding.printInvoiceLetterhead : false}
+            documentTitle={t('Master Bill Report')}
+            documentSubtitle={t('Master Bill — {month} {year}', { month: t(MONTHS[month - 1] ?? ''), year })}
+          />
+        </div>
         {loading && !data ? (
           <LoadingState />
         ) : error ? (

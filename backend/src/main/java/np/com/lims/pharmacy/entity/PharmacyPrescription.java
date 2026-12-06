@@ -3,6 +3,7 @@ package np.com.lims.pharmacy.entity;
 import jakarta.persistence.*;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 
 import java.time.LocalDate;
@@ -56,14 +57,15 @@ public class PharmacyPrescription extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @BatchSize(size = 50)
     @OneToMany(mappedBy = "prescription", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PharmacyPrescriptionItem> items = new ArrayList<>();
 
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            // Fail loudly rather than silently filing the row under organization 1 when no tenant is bound.
+            this.organizationId = TenantContext.require();
         }
     }
 

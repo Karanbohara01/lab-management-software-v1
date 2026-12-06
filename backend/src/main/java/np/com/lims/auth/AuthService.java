@@ -1,8 +1,10 @@
 package np.com.lims.auth;
 
 import np.com.lims.auth.dto.CurrentUserResponse;
+import np.com.lims.auth.dto.DownloadTokenResponse;
 import np.com.lims.auth.dto.ForgotPasswordRequest;
 import np.com.lims.auth.dto.LoginRequest;
+import np.com.lims.auth.dto.LogoutRequest;
 import np.com.lims.auth.dto.ResetPasswordRequest;
 import np.com.lims.auth.dto.TokenResponse;
 import np.com.lims.auth.entity.PasswordResetToken;
@@ -29,6 +31,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -40,12 +43,21 @@ public class AuthService {
     private static final Duration RESET_TOKEN_TTL = Duration.ofHours(1);
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /**
+     * Upper bound on how many same-named accounts one login attempt will bcrypt against. See
+     * {@link #selectCandidates} — with a 12-round bcrypt at ~250 ms a hit, an attacker who could
+     * register "admin" at many clinics would otherwise turn every wrong password for "admin" into
+     * seconds of CPU on the login thread.
+     */
+    static final int MAX_LOGIN_CANDIDATES = 5;
+
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptLimiter loginAttemptLimiter;
     private final PasswordResetTokenRepository resetTokenRepository;
     private final PasswordResetAttemptLimiter resetAttemptLimiter;
+    private final RefreshTokenDenylist refreshTokenDenylist;
     private final EmailGateway emailGateway;
     private final AuditService auditService;
     private final String publicUrl;
@@ -56,6 +68,7 @@ public class AuthService {
                        LoginAttemptLimiter loginAttemptLimiter,
                        PasswordResetTokenRepository resetTokenRepository,
                        PasswordResetAttemptLimiter resetAttemptLimiter,
+                       RefreshTokenDenylist refreshTokenDenylist,
                        EmailGateway emailGateway,
                        AuditService auditService,
                        @Value("${lims.app.public-url}") String publicUrl) {
@@ -65,6 +78,7 @@ public class AuthService {
         this.loginAttemptLimiter = loginAttemptLimiter;
         this.resetTokenRepository = resetTokenRepository;
         this.resetAttemptLimiter = resetAttemptLimiter;
+        this.refreshTokenDenylist = refreshTokenDenylist;
         this.emailGateway = emailGateway;
         this.auditService = auditService;
         this.publicUrl = publicUrl;
@@ -94,6 +108,8 @@ public class AuthService {
      *       JWT's subject as the user's numeric, globally-unique ID rather than their username, so
      *       this same ambiguity can never resurface on every subsequent authenticated request via
      *       {@code JwtAuthenticationFilter} — only this one login step ever needs to disambiguate.
+     *       {@link #selectCandidates} bounds how many of those candidates actually get a bcrypt
+     *       check.
      *   </li>
      * </ol>
      */
@@ -105,8 +121,8 @@ public class AuthService {
         if (candidates.isEmpty()) {
             userRepository.findByEmailIgnoreCase(request.username()).ifPresent(candidates::add);
         }
-        User user = candidates.stream()
-                .filter(u -> u.isEnabled() && passwordEncoder.matches(request.password(), u.getPasswordHash()))
+        User user = selectCandidates(candidates, request.username()).stream()
+                .filter(u -> passwordEncoder.matches(request.password(), u.getPasswordHash()))
                 .findFirst()
                 .orElse(null);
 
@@ -121,15 +137,108 @@ public class AuthService {
         return issueTokens(user);
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Narrows the same-named accounts to the ones worth a bcrypt check, cheapest filter first.
+     * Semantics are unchanged from "try every enabled candidate" in the common case, and bounded
+     * in the pathological one:
+     * <ul>
+     *   <li>Disabled accounts are dropped before any hashing — they could never log in, and
+     *       hashing against them only told an attacker (via timing) that the name exists.</li>
+     *   <li>Exactly one enabled match — by far the normal case — is checked alone. No ordering,
+     *       no cap, one bcrypt.</li>
+     *   <li>Several enabled matches are ordered so that accounts whose stored username equals the
+     *       submitted one byte-for-byte come first (the person typed what they registered; the
+     *       case-insensitive query is only there because clinics' "Admin" and "admin" collide),
+     *       then capped at {@link #MAX_LOGIN_CANDIDATES}. Order within each group is whatever the
+     *       database returned, so the cap is deterministic across the attempts of one session.</li>
+     * </ul>
+     * The cap is a denial-of-service bound, not a correctness rule: a sixth clinic that picked the
+     * same username as five others AND typed it in a different case than registered falls outside
+     * it, and that admin's fix is to log in with their email address instead, which is unique.
+     */
+    static List<User> selectCandidates(List<User> candidates, String submittedUsername) {
+        List<User> enabled = candidates.stream().filter(User::isEnabled).toList();
+        if (enabled.size() <= 1) {
+            return enabled;
+        }
+        String submitted = submittedUsername == null ? "" : submittedUsername.trim();
+        return enabled.stream()
+                .sorted(Comparator.comparing((User u) -> !submitted.equals(u.getUsername())))
+                .limit(MAX_LOGIN_CANDIDATES)
+                .toList();
+    }
+
+    /**
+     * Exchanges a refresh token for a new pair and <b>rotates</b>: the presented token's
+     * {@code jti} goes on the {@link RefreshTokenDenylist} before the new pair is issued, so each
+     * refresh token is good for one refresh (plus the short rotation grace the denylist explains).
+     * A denylisted {@code jti} is rejected as {@code TOKEN_INVALID} — indistinguishable from a
+     * forged or tampered token on purpose, so a replay reveals nothing about why it failed.
+     *
+     * <p>Not {@code readOnly}: the denylist write is part of this transaction, so a failure to
+     * record the rotation also withholds the new pair rather than leaving two live tokens.
+     */
+    @Transactional
     public TokenResponse refresh(String refreshToken) {
-        Long userId = parseUserId(jwtService.parseSubject(refreshToken, TokenType.REFRESH));
+        JwtService.ParsedToken parsed = jwtService.parse(refreshToken, TokenType.REFRESH);
+        if (refreshTokenDenylist.isRevoked(parsed.jti())) {
+            throw new ApiException(ErrorCode.TOKEN_INVALID, "Token is invalid");
+        }
+        Long userId = parseUserId(parsed.subject());
         User user = userRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.TOKEN_INVALID, "Token is invalid"));
         if (!user.isEnabled()) {
             throw new ApiException(ErrorCode.ACCESS_DENIED, "Account is disabled");
         }
+        refreshTokenDenylist.revoke(parsed.jti(), userId, RefreshTokenDenylist.Reason.ROTATION, expiryOf(parsed));
         return issueTokens(user);
+    }
+
+    /**
+     * Revokes the refresh token the client hands back. Never fails from the caller's point of
+     * view: no body, an already-expired token or a token we did not sign all mean there is nothing
+     * left to revoke, and the client is clearing its own storage regardless — a 4xx here would
+     * only make the sign-out button look broken. Runs unauthenticated (see
+     * {@code AuthController.logout}), so the user for the audit row comes from the token, not the
+     * security context.
+     */
+    @Transactional
+    public void logout(LogoutRequest request) {
+        String refreshToken = request == null ? null : request.refreshToken();
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return;
+        }
+        JwtService.ParsedToken parsed;
+        try {
+            parsed = jwtService.parse(refreshToken.trim(), TokenType.REFRESH);
+        } catch (ApiException ex) {
+            log.debug("Logout presented an unusable refresh token ({}); nothing to revoke", ex.errorCode());
+            return;
+        }
+        Long userId;
+        try {
+            userId = parseUserId(parsed.subject());
+        } catch (ApiException ex) {
+            // A pre-id-subject token from before the filter switched to numeric ids: it cannot be
+            // tied to a user row, and it will not be accepted by refresh() either.
+            return;
+        }
+        refreshTokenDenylist.revoke(parsed.jti(), userId, RefreshTokenDenylist.Reason.LOGOUT, expiryOf(parsed));
+
+        userRepository.findWithRolesById(userId).ifPresent(user ->
+                withTenant(user.getOrganizationId(), () -> auditService.record(MODULE, "LOGOUT", "User",
+                        user.getId(), "Signed out " + user.getUsername(), null, null)));
+    }
+
+    /**
+     * Mints the short-lived token {@code JwtAuthenticationFilter} accepts as {@code ?token=} on a
+     * GET. The expiry is read back from the minted token rather than recomputed so the client
+     * sees exactly what the server will enforce.
+     */
+    public DownloadTokenResponse downloadToken(Long userId) {
+        String token = jwtService.issueDownloadToken(String.valueOf(userId));
+        Instant expiresAt = jwtService.parse(token, TokenType.DOWNLOAD).expiresAt();
+        return new DownloadTokenResponse(token, expiresAt);
     }
 
     @Transactional(readOnly = true)
@@ -196,7 +305,7 @@ public class AuthService {
 
     /**
      * {@code AuditService} (like every tenant-owned write) stamps {@code organization_id} from
-     * {@link TenantContext}, which is never set for these two unauthenticated endpoints — so it's
+     * {@link TenantContext}, which is never set for these unauthenticated endpoints — so it's
      * set explicitly here, scoped to just the audit call, then cleared. Same technique as
      * {@code IrdSubmissionService.autoRetrySweep}'s per-row tenant switch.
      */
@@ -234,6 +343,15 @@ public class AuthService {
         String refresh = jwtService.issueRefreshToken(subject);
         return TokenResponse.bearer(access, refresh, jwtService.accessTokenTtlSeconds(),
                 CurrentUserResponse.from(user));
+    }
+
+    /**
+     * Every token we mint carries {@code exp}, so the fallback is only reached for a token signed
+     * with our key by something other than {@code JwtService} — kept so a denylist row can still
+     * be written (and eventually purged) rather than failing the revocation.
+     */
+    private static Instant expiryOf(JwtService.ParsedToken parsed) {
+        return parsed.expiresAt() != null ? parsed.expiresAt() : Instant.now().plus(Duration.ofDays(7));
     }
 
     private static Long parseUserId(String subject) {

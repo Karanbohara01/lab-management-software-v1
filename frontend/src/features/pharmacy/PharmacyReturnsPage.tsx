@@ -49,6 +49,14 @@ interface ReturnCartLine {
   totalRefund: number;
 }
 
+const REFUND_METHODS = ['CASH', 'ORIGINAL_PAYMENT', 'STORE_CREDIT', 'IPD_LEDGER'] as const;
+type RefundMethod = (typeof REFUND_METHODS)[number];
+
+/** Narrows a <select> value to a refund method, so an unexpected option never reaches the request. */
+function isRefundMethod(value: string): value is RefundMethod {
+  return (REFUND_METHODS as readonly string[]).includes(value);
+}
+
 export function PharmacyReturnsPage() {
   const t = useT();
   const toast = useToast();
@@ -60,7 +68,7 @@ export function PharmacyReturnsPage() {
   const [loadedReceipt, setLoadedReceipt] = useState<SaleReceipt | null>(null);
   const [searchingInvoice, setSearchingInvoice] = useState(false);
   const [returnCart, setReturnCart] = useState<ReturnCartLine[]>([]);
-  const [refundMethod, setRefundMethod] = useState<'CASH' | 'ORIGINAL_PAYMENT' | 'STORE_CREDIT' | 'IPD_LEDGER'>('CASH');
+  const [refundMethod, setRefundMethod] = useState<RefundMethod>('CASH');
   const [returnReason, setReturnReason] = useState('Patient Discharged / Excess Prescription');
   const [returnNotes, setReturnNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -539,7 +547,10 @@ export function PharmacyReturnsPage() {
                   <select
                     className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                     value={refundMethod}
-                    onChange={(e: any) => setRefundMethod(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (isRefundMethod(next)) setRefundMethod(next);
+                    }}
                   >
                     <option value="CASH">Cash Refund (नगद फिर्ता)</option>
                     <option value="ORIGINAL_PAYMENT">Original Payment Method (Fonepay / Card)</option>
@@ -634,7 +645,7 @@ export function PharmacyReturnsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Original Inward Bill / PO Number')}</label>
                   <Input
-                    placeholder="e.g. GRN-2081-0023 / INV-8991"
+                    placeholder={t('e.g. GRN-2081-0023 / INV-8991')}
                     value={supplierBillNo}
                     onChange={(e) => setSupplierBillNo(e.target.value)}
                     className="h-8 rounded-xl text-xs font-mono font-bold"

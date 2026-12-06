@@ -18,7 +18,7 @@ import { ErrorState, LoadingState, EmptyState } from '@/components/ui/PageState'
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermConsentPrintModal, DermReceiptModal } from './DermPrintModal';
@@ -733,11 +733,11 @@ export function DermatologyProceduresPage() {
             label={t('Payment Method')}
             value={payMethod}
             onChange={(e) => setPayMethod(e.target.value)}
-            options={[
+            options={tOpts([
               { value: 'CASH', label: 'CASH' },
               { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
               { value: 'CARD', label: 'Card' },
-            ]}
+            ])}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setPaySession(null)}>

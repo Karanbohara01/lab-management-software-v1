@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -27,4 +28,10 @@ public interface PharmacyBatchRepository extends JpaRepository<PharmacyBatch, Lo
     List<PharmacyBatch> findNearExpiryBatches(@Param("today") LocalDate today, @Param("inDays") LocalDate inDays);
 
     java.util.Optional<PharmacyBatch> findFirstByItemIdOrderByCreatedAtDesc(Long itemId);
+
+    /** Active batches that still hold stock â€” the dashboard's stock-on-hand set, without loading every batch ever received. */
+    List<PharmacyBatch> findByIsActiveTrueAndRemainingUnitsGreaterThan(int units);
+
+    /** Active batches for the given items only â€” one page of the item list, not the whole table. */
+    List<PharmacyBatch> findByIsActiveTrueAndItemIdIn(Collection<Long> itemIds);
 }

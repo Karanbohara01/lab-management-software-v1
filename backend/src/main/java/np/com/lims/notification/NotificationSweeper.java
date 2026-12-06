@@ -1,6 +1,8 @@
 package np.com.lims.notification;
 
+import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.inventory.InventoryItemService;
 import np.com.lims.inventory.dto.InventoryDtos.ItemListItem;
 import np.com.lims.notification.entity.Notification;
@@ -15,6 +17,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
 
 /**
  * Periodically raises notifications for standing conditions (low/expiring stock, verification
@@ -31,6 +35,14 @@ import org.springframework.transaction.annotation.Transactional;
  * the moment {@link Notification}'s {@code @PrePersist} hit {@code TenantContext.require()} with
  * nothing set — meaning, before this fix, the sweep never actually wrote a single notification row
  * once more than one organization existed; it only ever looked like it worked.
+ *
+ * <h2>One node at a time</h2>
+ * The whole sweep runs under {@link SchedulerLock} ("notification-sweep"): dedup in
+ * {@link NotificationService#publish} is a read-then-insert with no unique key behind it, so two
+ * backend instances sweeping in the same minute would each pass the "already raised?" check and
+ * double every alert. The daily dedup keys below use {@link AppClock#today()} rather than
+ * {@code LocalDate.now()} so a TAT breach is re-raised once per Nepali calendar day, not once per
+ * UTC day (the container's JVM default), which rolled over at 05:45 local.
  */
 @Component
 public class NotificationSweeper {
@@ -42,22 +54,32 @@ public class NotificationSweeper {
     private final InventoryItemService inventoryItemService;
     private final TestResultRepository resultRepository;
     private final OrganizationRepository organizationRepository;
+    private final SchedulerLock schedulerLock;
+    private final AppClock appClock;
     private final NotificationSweeper self;
 
     public NotificationSweeper(NotificationService notificationService,
                                InventoryItemService inventoryItemService,
                                TestResultRepository resultRepository,
                                OrganizationRepository organizationRepository,
+                               SchedulerLock schedulerLock,
+                               AppClock appClock,
                                @Lazy NotificationSweeper self) {
         this.notificationService = notificationService;
         this.inventoryItemService = inventoryItemService;
         this.resultRepository = resultRepository;
         this.organizationRepository = organizationRepository;
+        this.schedulerLock = schedulerLock;
+        this.appClock = appClock;
         this.self = self;
     }
 
-    @Scheduled(cron = "${lims.notifications.sweep-cron:0 0 */2 * * *}")
+    @Scheduled(cron = "${lims.notifications.sweep-cron:0 0 */2 * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
     public void sweep() {
+        schedulerLock.runExclusive("notification-sweep", Duration.ofHours(1), this::sweepAllOrganizations);
+    }
+
+    private void sweepAllOrganizations() {
         log.debug("Running notification sweep");
         for (Long orgId : organizationRepository.findActiveIds()) {
             TenantContext.set(orgId);
@@ -117,7 +139,7 @@ public class NotificationSweeper {
                     "Results awaiting verification",
                     pending + " results are entered and waiting to be verified",
                     "/results", "RESULT_VERIFY",
-                    "backlog:" + java.time.LocalDate.now());
+                    "backlog:" + appClock.today());
         }
     }
 
@@ -142,7 +164,7 @@ public class NotificationSweeper {
                     r.getPatient().getFullName() + " (" + r.getPatient().getMrn() + ") — "
                             + r.getTestCode() + " was due " + r.getDueAt() + ", still " + r.getStatus(),
                     "/results/" + r.getId(), targetPermission,
-                    "tat:" + r.getId() + ":" + java.time.LocalDate.now());
+                    "tat:" + r.getId() + ":" + appClock.today());
         }
     }
 }

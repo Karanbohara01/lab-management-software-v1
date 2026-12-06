@@ -1,0 +1,54 @@
+// Nepali for the dashboard and analytics pages. Owned by the dashboard workflow agent.
+import type { Dictionary } from '../translate';
+
+export const dashboard: Dictionary = {
+  // ---- admin overview (roles/AdminDashboard) ----------------------------------------------
+  "Here's what needs attention across your laboratory today.":
+    'आज तपाईंको प्रयोगशालामा ध्यान दिनुपर्ने कुराहरू यी हुन्।',
+  'Outpatient (OPD)': 'बहिरङ्ग विभाग (OPD)',
+  '{queue} Queue · {consult} Consult': '{queue} लाइनमा · {consult} परामर्शमा',
+  '{count} visits today': 'आज {count} भेटहरू',
+  '{count} urgent': '{count} आकस्मिक',
+  'Dermatology & Laser': 'छाला रोग र लेजर',
+  '{visits} Visits · {active} Active': '{visits} भेट · {active} सक्रिय',
+  '{done} done · {photos} photos': '{done} सम्पन्न · {photos} फोटो',
+  'Dental & Oral Surgery': 'दन्त र मुख शल्यक्रिया',
+  '{done} done · {packages} packages': '{done} सम्पन्न · {packages} प्याकेज',
+  'IPD Occupancy & Admitted': 'IPD बेड प्रयोग र भर्ना',
+  '{occupied} / {total} Beds': '{occupied} / {total} बेड',
+  '{count} active inpatients': '{count} भर्ना रहेका बिरामी',
+  'Radiology Worklist': 'रेडियोलोजी कार्यसूची',
+  '{scans} Scan · {reports} Report': '{scans} स्क्यान · {reports} रिपोर्ट',
+  '{total} total orders · {critical} critical': 'जम्मा {total} अर्डर · {critical} गम्भीर',
+  'Pharmacy & Prescriptions': 'फार्मेसी र प्रेस्क्रिप्सन',
+  '{count} Pending Rx': '{count} Rx बाँकी',
+  '{count} total dispensed bills': 'जम्मा {count} वितरण बिल',
+  'Hospital-Wide Dues': 'अस्पतालभरिको बाँकी रकम',
+  'Lab · IPD · Radiology · Pharmacy': 'ल्याब · IPD · रेडियोलोजी · फार्मेसी',
+
+  // ---- hospital-wide patient journey ribbon (components/HospitalCareFlow) -----------------
+  'Hospital care flow': 'अस्पतालको बिरामी प्रवाह',
+  'Care flow': 'सेवा प्रवाह',
+  'Reception & OPD': 'रिसेप्सन र OPD',
+  'Token, triage, consult': 'टोकन, ट्रायाज, परामर्श',
+  'Orders, samples, results': 'अर्डर, नमूना, नतिजा',
+  Radiology: 'रेडियोलोजी',
+  'Scans & reports': 'स्क्यान र रिपोर्ट',
+  Pharmacy: 'फार्मेसी',
+  'Rx queue & dispensing': 'Rx लाइन र वितरण',
+  'Inpatient (IPD)': 'भर्ना बिरामी (IPD)',
+  'Beds & admissions': 'बेड र भर्ना',
+  'Invoices & dues': 'इनभ्वाइस र बाँकी',
+
+  // ---- pathologist worklist (components/queues/ResultsToAuthorize) ------------------------
+  'Results to approve': 'स्वीकृत गर्ने नतिजाहरू',
+  'Nothing is waiting on approval.': 'स्वीकृतिको लागि केही पर्खाइमा छैन।',
+
+  // ---- laboratory pipeline (components/WorkflowPipeline) ----------------------------------
+  'Needs attention': 'ध्यान दिनुपर्ने',
+  'Result approval': 'नतिजा स्वीकृति',
+
+  // ---- pathologist dashboard header (roles/PathologistDashboard) --------------------------
+  'Critical results, pending approvals and reports to sign.':
+    'गम्भीर नतिजाहरू, बाँकी स्वीकृति र हस्ताक्षर गर्नुपर्ने रिपोर्टहरू।',
+};

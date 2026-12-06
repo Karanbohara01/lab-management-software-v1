@@ -93,19 +93,19 @@ export function RadiologyHeader() {
         <div className="hidden md:flex items-center gap-2 text-xs">
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
             <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>DR-1 (Room 101): Online</span>
+            <span>DR-1 (Room 101): {t('Online')}</span>
           </div>
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
             <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>USG Voluson: Ready</span>
+            <span>USG Voluson: {t('Ready')}</span>
           </div>
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
             <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>CT 128: Standby</span>
+            <span>CT 128: {t('Standby')}</span>
           </div>
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
             <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>MRI 1.5T: Ready</span>
+            <span>MRI 1.5T: {t('Ready')}</span>
           </div>
         </div>
       </div>

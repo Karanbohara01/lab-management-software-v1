@@ -143,7 +143,7 @@ export function ReportGenerationModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={t('Close dialog')}
             className="absolute right-4 top-4 rounded-md p-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors"
           >
             <X className="h-5 w-5" />
@@ -185,9 +185,9 @@ export function ReportGenerationModal({
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
               {patientName && orderNumber
-                ? `${patientName} · Order ${orderNumber}`
+                ? t('{patient} · Order {order}', { patient: patientName, order: orderNumber })
                 : orderNumber
-                  ? `Order ${orderNumber}`
+                  ? t('Order {order}', { order: orderNumber })
                   : t('Compiling verified results and clinical reference ranges')}
             </p>
           </div>
@@ -205,27 +205,27 @@ export function ReportGenerationModal({
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {patientName && orderNumber
-                  ? `${patientName} · Order ${orderNumber}`
+                  ? t('{patient} · Order {order}', { patient: patientName, order: orderNumber })
                   : orderNumber
-                    ? `Order ${orderNumber}`
+                    ? t('Order {order}', { order: orderNumber })
                     : t('Diagnostic report compiled')}
               </p>
             </div>
 
             {/* Clean Metadata Summary */}
             <div className="mb-5 rounded-xl border border-border/70 bg-surface-muted/30 p-3.5 text-center">
-              <div className="text-xs text-muted-foreground">Report Number</div>
+              <div className="text-xs text-muted-foreground">{t('Report Number')}</div>
               <div className="mt-0.5 font-mono text-base font-bold text-foreground">
                 {report.reportNumber}
               </div>
               <div className="mt-2 flex items-center justify-center gap-2">
                 <Badge tone="success">{report.status}</Badge>
                 {report.reportType === 'PRELIMINARY' && (
-                  <Badge tone="warning">Preliminary</Badge>
+                  <Badge tone="warning">{t('Preliminary')}</Badge>
                 )}
                 {report.tests && report.tests.length > 0 && (
                   <span className="text-xs text-muted-foreground">
-                    · {report.tests.length} {report.tests.length === 1 ? 'test' : 'tests'}
+                    · {t(report.tests.length === 1 ? '{count} test' : '{count} tests', { count: report.tests.length })}
                   </span>
                 )}
               </div>

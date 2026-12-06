@@ -11,6 +11,7 @@ import np.com.lims.platform.entity.OrganizationStatus;
 import np.com.lims.platform.entity.Subscription;
 import np.com.lims.platform.entity.SubscriptionPlan;
 import np.com.lims.platform.entity.SubscriptionStatus;
+import np.com.lims.security.StrongPassword;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -46,7 +47,8 @@ public final class PlatformDtos {
             @NotBlank @Size(max = 64) String adminUsername,
             @NotBlank @Email @Size(max = 160) String adminEmail,
             @NotBlank @Size(max = 160) String adminFullName,
-            @NotBlank @Size(min = 8, max = 100) String adminPassword
+            /** Same policy and message as the reset-password flow — see {@link StrongPassword}. */
+            @StrongPassword String adminPassword
     ) {
     }
 

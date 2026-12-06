@@ -36,6 +36,10 @@ public final class PatientPortalDtos {
         }
     }
 
-    public record PortalLinkResponse(String url) {
+    /**
+     * Staff-facing: the shareable link plus when it stops working (V119). {@code url} is the only
+     * field older clients read, so adding {@code expiresAt} is a compatible widening.
+     */
+    public record PortalLinkResponse(String url, Instant expiresAt) {
     }
 }

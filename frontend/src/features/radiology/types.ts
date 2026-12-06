@@ -23,6 +23,16 @@ export interface RadiologyProcedure {
   isActive: boolean;
 }
 
+/** How soon an imaging order must be done. Mirrors the backend `RadiologyUrgency` enum. */
+export type RadiologyUrgency = 'ROUTINE' | 'URGENT' | 'STAT_EMERGENCY';
+
+export const RADIOLOGY_URGENCIES: readonly RadiologyUrgency[] = ['ROUTINE', 'URGENT', 'STAT_EMERGENCY'];
+
+/** Narrows a raw `<select>` value to {@link RadiologyUrgency}; anything else is rejected rather than cast. */
+export function isRadiologyUrgency(value: string): value is RadiologyUrgency {
+  return (RADIOLOGY_URGENCIES as readonly string[]).includes(value);
+}
+
 export interface RadiologyOrderItem {
   id?: number;
   orderId?: number;
@@ -45,7 +55,7 @@ export interface RadiologyOrder {
   referringDoctorId?: number;
   referringDoctorName?: string;
   clinicalIndication?: string;
-  urgency: 'ROUTINE' | 'URGENT' | 'STAT_EMERGENCY';
+  urgency: RadiologyUrgency;
   isPregnant: boolean;
   serumCreatinine?: number;
   contrastAllergyHistory?: string;
@@ -70,7 +80,7 @@ export interface CreateRadiologyOrderRequest {
   referringDoctorId?: number;
   referringDoctorName?: string;
   clinicalIndication?: string;
-  urgency?: 'ROUTINE' | 'URGENT' | 'STAT_EMERGENCY';
+  urgency?: RadiologyUrgency;
   isPregnant?: boolean;
   serumCreatinine?: number;
   contrastAllergyHistory?: string;

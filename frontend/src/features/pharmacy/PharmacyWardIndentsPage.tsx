@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import {
   FaBedPulse,
   FaHospitalUser,
@@ -46,6 +47,7 @@ import {
   FlatWardBedIcon,
 } from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
+import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 import {
   WardIndent,
   WardUrgency,
@@ -102,7 +104,7 @@ export function PharmacyWardIndentsPage() {
   const [newIndentModalOpen, setNewIndentModalOpen] = useState(false);
   const [fulfillModalIndent, setFulfillModalIndent] = useState<WardIndent | null>(null);
   const [thermalLabelModalOpen, setThermalLabelModalOpen] = useState(false);
-  const [labelItems, setLabelItems] = useState<any[]>([]);
+  const [labelItems, setLabelItems] = useState<PharmacyThermalLabelData[]>([]);
 
   // Fetch summary metrics
   const { data: summary, refetch: refetchSummary } = useQuery(
@@ -210,8 +212,8 @@ export function PharmacyWardIndentsPage() {
         clinicalNotes: '',
         items: [{ itemId: 0, requestedQty: 1, dosageInstruction: '1 Tab Twice Daily (दिनको २ पटक)', route: 'ORAL' }],
       });
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to create ward indent'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to create ward indent'));
     }
   };
 
@@ -234,8 +236,8 @@ export function PharmacyWardIndentsPage() {
 
       // Offer immediate 5-Rights Bedside Thermal Label Print
       prepareThermalLabels(updated);
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to fulfill ward indent'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to fulfill ward indent'));
     } finally {
       setIsFulfilling(false);
     }
@@ -249,8 +251,8 @@ export function PharmacyWardIndentsPage() {
       toast.success(t('Ward indent requisition cancelled'));
       refetchIndents();
       refetchSummary();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to cancel ward indent'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to cancel ward indent'));
     }
   };
 
@@ -566,11 +568,11 @@ export function PharmacyWardIndentsPage() {
                         </span>
                       ) : indent.urgency === 'URGENT' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200">
-                          <FaClock className="h-2.5 w-2.5 text-amber-600" /> URGENT
+                          <FaClock className="h-2.5 w-2.5 text-amber-600" /> {t('URGENT')}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-[10px] font-bold text-muted border border-border">
-                          ROUTINE
+                          {t('ROUTINE')}
                         </span>
                       )}
                     </td>
@@ -580,7 +582,7 @@ export function PharmacyWardIndentsPage() {
                       {indent.status === 'DISPENSED' ? (
                         <div>
                           <Badge tone="success" className="font-extrabold gap-1 text-[10px]">
-                            <FaCircleCheck className="h-2.5 w-2.5" /> DISPENSED
+                            <FaCircleCheck className="h-2.5 w-2.5" /> {t('DISPENSED')}
                           </Badge>
                           <div className="text-[10px] text-muted mt-0.5 font-bold">
                             Rs. {indent.totalBillAmount.toFixed(2)}
@@ -588,7 +590,7 @@ export function PharmacyWardIndentsPage() {
                         </div>
                       ) : indent.status === 'CANCELLED' ? (
                         <Badge tone="neutral" className="font-extrabold text-[10px]">
-                          CANCELLED
+                          {t('CANCELLED')}
                         </Badge>
                       ) : (
                         <Badge tone="warning" className="font-extrabold gap-1 text-[10px]">
@@ -679,7 +681,7 @@ export function PharmacyWardIndentsPage() {
                 <Input
                   value={newIndentForm.bedNumber || ''}
                   onChange={(e) => setNewIndentForm({ ...newIndentForm, bedNumber: e.target.value })}
-                  placeholder="e.g. Bed 104 / ICU-03"
+                  placeholder={t('e.g. Bed 104 / ICU-03')}
                   className="h-8 text-xs"
                 />
               </div>
@@ -692,7 +694,7 @@ export function PharmacyWardIndentsPage() {
                   required
                   value={newIndentForm.patientName}
                   onChange={(e) => setNewIndentForm({ ...newIndentForm, patientName: e.target.value })}
-                  placeholder="e.g. Ram Bahadur Thapa"
+                  placeholder={t('e.g. Ram Bahadur Thapa')}
                   className="h-8 text-xs font-bold"
                 />
               </div>
@@ -704,7 +706,7 @@ export function PharmacyWardIndentsPage() {
                 <Input
                   value={newIndentForm.patientMrn || ''}
                   onChange={(e) => setNewIndentForm({ ...newIndentForm, patientMrn: e.target.value })}
-                  placeholder="e.g. MRN-2026-089"
+                  placeholder={t('e.g. MRN-2026-089')}
                   className="h-8 text-xs font-mono"
                 />
               </div>
@@ -734,7 +736,7 @@ export function PharmacyWardIndentsPage() {
                 <Input
                   value={newIndentForm.doctorName || ''}
                   onChange={(e) => setNewIndentForm({ ...newIndentForm, doctorName: e.target.value })}
-                  placeholder="e.g. Dr. A. Sharma"
+                  placeholder={t('e.g. Dr. A. Sharma')}
                   className="h-8 text-xs"
                 />
               </div>
@@ -746,7 +748,7 @@ export function PharmacyWardIndentsPage() {
                 <Input
                   value={newIndentForm.requestedBy || ''}
                   onChange={(e) => setNewIndentForm({ ...newIndentForm, requestedBy: e.target.value })}
-                  placeholder="e.g. Staff Nurse Sita"
+                  placeholder={t('e.g. Staff Nurse Sita')}
                   className="h-8 text-xs"
                 />
               </div>
@@ -800,7 +802,7 @@ export function PharmacyWardIndentsPage() {
                         min="1"
                         value={item.requestedQty}
                         onChange={(e) => handleItemChange(idx, { requestedQty: Number(e.target.value) })}
-                        placeholder="Qty"
+                        placeholder={t('Qty')}
                         className="h-8 text-xs font-bold text-center"
                       />
                     </div>
@@ -825,7 +827,7 @@ export function PharmacyWardIndentsPage() {
                       <Input
                         value={item.dosageInstruction || ''}
                         onChange={(e) => handleItemChange(idx, { dosageInstruction: e.target.value })}
-                        placeholder="e.g. 1 Tablet TDS after food"
+                        placeholder={t('e.g. 1 Tablet TDS after food')}
                         className="h-8 text-xs"
                       />
                       <div className="flex flex-wrap gap-1">
@@ -866,7 +868,7 @@ export function PharmacyWardIndentsPage() {
               <Input
                 value={newIndentForm.clinicalNotes || ''}
                 onChange={(e) => setNewIndentForm({ ...newIndentForm, clinicalNotes: e.target.value })}
-                placeholder="e.g. Post-operative antibiotic prophylaxis, pain management"
+                placeholder={t('e.g. Post-operative antibiotic prophylaxis, pain management')}
                 className="h-8 text-xs"
               />
             </div>
@@ -962,7 +964,7 @@ export function PharmacyWardIndentsPage() {
               <Input
                 value={fulfillPharmacist}
                 onChange={(e) => setFulfillPharmacist(e.target.value)}
-                placeholder="e.g. Central Inpatient Pharmacist"
+                placeholder={t('e.g. Central Inpatient Pharmacist')}
                 className="h-8 text-xs font-bold"
               />
               <p className="text-[10px] text-muted">

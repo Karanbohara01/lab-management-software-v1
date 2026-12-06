@@ -3,8 +3,10 @@ package np.com.lims.auth.web;
 import jakarta.validation.Valid;
 import np.com.lims.auth.AuthService;
 import np.com.lims.auth.dto.CurrentUserResponse;
+import np.com.lims.auth.dto.DownloadTokenResponse;
 import np.com.lims.auth.dto.ForgotPasswordRequest;
 import np.com.lims.auth.dto.LoginRequest;
+import np.com.lims.auth.dto.LogoutRequest;
 import np.com.lims.auth.dto.RefreshRequest;
 import np.com.lims.auth.dto.ResetPasswordRequest;
 import np.com.lims.auth.dto.TokenResponse;
@@ -33,6 +35,11 @@ public class AuthController {
         return authService.login(request);
     }
 
+    /**
+     * Public/unauthenticated and rate limited per client IP ({@code RateLimitFilter}). Rotates:
+     * the presented refresh token is revoked and a fresh pair returned, so the client must store
+     * BOTH tokens from the response.
+     */
     @PostMapping("/refresh")
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return authService.refresh(request.refreshToken());
@@ -43,11 +50,30 @@ public class AuthController {
         return authService.currentUser(principal.getUserId());
     }
 
-    /** Stateless logout: the client discards its tokens. Endpoint exists for a consistent client contract. */
+    /**
+     * Revokes the refresh token in the body so it can never be exchanged again; the access token
+     * simply runs out within its TTL. Public ({@code SecurityConfig.PUBLIC_ENDPOINTS}) on purpose:
+     * a client whose access token has already expired must still be able to end its session, and
+     * the refresh token itself — signed by us, verified before anything is written — is the proof
+     * of possession. The body is optional so older clients that post nothing still get their 204
+     * (they are then only logged out on their own side).
+     */
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout() {
-        // no server-side session/token store yet; Phase 7 may add refresh-token revocation.
+    public void logout(@RequestBody(required = false) LogoutRequest request) {
+        authService.logout(request);
+    }
+
+    /**
+     * Mints a two-minute {@code TokenType.DOWNLOAD} token for the caller — the ONLY credential
+     * {@code JwtAuthenticationFilter} accepts as a {@code ?token=} query parameter (GET only).
+     * Clients call this right before opening a file URL in a new tab or an {@code <img src>},
+     * where no Authorization header can be set. See {@code TokenType.DOWNLOAD} for why the access
+     * token is no longer accepted there.
+     */
+    @PostMapping("/download-token")
+    public DownloadTokenResponse downloadToken(@AuthenticationPrincipal AppUserDetails principal) {
+        return authService.downloadToken(principal.getUserId());
     }
 
     /**

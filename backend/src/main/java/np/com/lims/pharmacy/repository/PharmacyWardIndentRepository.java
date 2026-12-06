@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,6 +37,11 @@ public interface PharmacyWardIndentRepository extends JpaRepository<PharmacyWard
             Pageable pageable);
 
     List<PharmacyWardIndent> findByStatusOrderByCreatedAtDesc(String status);
+
+    /** Sum of bills for indents dispensed in {@code [from, to)} â€” computed in SQL so the summary does not load every dispensed indent ever. */
+    @Query("select coalesce(sum(i.totalBillAmount), 0) from PharmacyWardIndent i " +
+           "where i.status = 'DISPENSED' and i.dispensedAt >= :from and i.dispensedAt < :to")
+    BigDecimal sumDispensedBillBetween(@Param("from") Instant from, @Param("to") Instant to);
 
     long countByStatus(String status);
 

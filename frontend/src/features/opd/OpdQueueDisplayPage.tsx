@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { Button } from '@/components/ui/Button';
 import { isTestEnv } from '@/components/ui/motion';
+import { useT } from '@/i18n';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
 import {
@@ -21,6 +22,7 @@ import {
 } from './OpdUi';
 
 export function OpdQueueDisplayPage() {
+  const t = useT();
   const { data: queue = [], loading, refetch } = useQuery(() => opdApi.visits.queue(), []);
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString());
   const [fullscreen, setFullscreen] = useState(false);
@@ -64,10 +66,12 @@ export function OpdQueueDisplayPage() {
           </div>
           <div>
             <div className="flex items-center gap-3">
-              <h2 className="text-lg font-black tracking-tight">OPD Waiting Lounge — Live Token Board</h2>
+              <h2 className="text-lg font-black tracking-tight">{t('OPD Waiting Lounge — Live Token Board')}</h2>
               <OpdAnimatedEcgWave className="hidden md:block h-5 w-16" />
             </div>
-            <p className="text-xs opacity-85">Auto-refreshes every 15 seconds · Watch your token arrow to proceed to your room</p>
+            <p className="text-xs opacity-85">
+              {t('Auto-refreshes every 15 seconds · Watch your token arrow to proceed to your room')}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -79,7 +83,7 @@ export function OpdQueueDisplayPage() {
             className="h-8 gap-1 text-xs"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-            Refresh
+            {t('Refresh')}
           </Button>
           <Button
             size="sm"
@@ -88,14 +92,14 @@ export function OpdQueueDisplayPage() {
             className="h-8 gap-1 text-xs"
           >
             {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            {fullscreen ? 'Exit TV Mode' : 'TV Fullscreen'}
+            {fullscreen ? t('Exit TV Mode') : t('TV Fullscreen')}
           </Button>
         </div>
       </div>
 
       {loading && queue.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
-          <OpdPulseLoader label="Connecting to OPD Queue Display..." />
+          <OpdPulseLoader label={t('Connecting to OPD Queue Display...')} />
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -104,7 +108,7 @@ export function OpdQueueDisplayPage() {
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full bg-rose-500 animate-ping" />
               <h3 className="text-sm font-black uppercase tracking-wider text-foreground">
-                Now Serving in Consultation ({nowServing.length})
+                {t('Now Serving in Consultation ({n})', { n: nowServing.length })}
               </h3>
             </div>
 
@@ -112,8 +116,8 @@ export function OpdQueueDisplayPage() {
               <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
                 <OpdEmptyState
                   icon={<FlatDoctorDeskIcon className="h-8 w-8" />}
-                  title="No active tokens in consultation right now"
-                  description="Doctors will call the next triaged token shortly."
+                  title={t('No active tokens in consultation right now')}
+                  description={t('Doctors will call the next triaged token shortly.')}
                 />
               </div>
             ) : (
@@ -143,7 +147,7 @@ export function OpdQueueDisplayPage() {
                       </div>
                       <p className="mt-3 text-lg font-extrabold text-foreground truncate">{v.patientName}</p>
                       <p className="text-xs font-semibold text-muted truncate">
-                        {v.doctorName} · {v.departmentName || 'General Medicine'}
+                        {v.doctorName} · {v.departmentName || t('General Medicine')}
                       </p>
                     </motion.div>
                   ))}
@@ -157,13 +161,13 @@ export function OpdQueueDisplayPage() {
             <div className="flex items-center gap-2">
               <FlatTokenTicketIcon className="h-5 w-5" />
               <h3 className="text-sm font-black uppercase tracking-wider text-foreground">
-                Up Next in Queue ({upNext.length})
+                {t('Up Next in Queue ({n})', { n: upNext.length })}
               </h3>
             </div>
 
             <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
               {upNext.length === 0 ? (
-                <div className="p-6 text-center text-xs text-muted">No other patients currently waiting.</div>
+                <div className="p-6 text-center text-xs text-muted">{t('No other patients currently waiting.')}</div>
               ) : (
                 <ul className="divide-y divide-border/70">
                   {upNext.map((v, idx) => (
@@ -183,7 +187,7 @@ export function OpdQueueDisplayPage() {
                       <div className="flex flex-col items-end gap-1 shrink-0">
                         <OpdPriorityBadge priority={v.triagePriority} />
                         <span className="text-[10px] font-semibold text-muted">
-                          {v.status === 'VITALS_DONE' ? 'Triaged Ready →' : 'Triage Desk →'}
+                          {v.status === 'VITALS_DONE' ? t('Triaged Ready →') : t('Triage Desk →')}
                         </span>
                       </div>
                     </li>

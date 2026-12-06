@@ -129,9 +129,17 @@ public class Patient extends BaseEntity {
     @Column(length = 1000)
     private String notes;
 
-    /** Null until first requested — see {@link np.com.lims.patient.PatientPortalService#ensureToken}. */
+    /** Null until first requested — see {@link np.com.lims.patient.PatientPortalService#linkFor}. */
     @Column(name = "portal_token", length = 64, unique = true)
     private String portalToken;
+
+    /**
+     * When {@link #portalToken} stops opening the portal (V119). Always set together with the
+     * token; a token with no expiry is treated as already expired rather than as perpetual, so a
+     * row that somehow ends up half-written fails closed.
+     */
+    @Column(name = "portal_token_expires_at")
+    private java.time.Instant portalTokenExpiresAt;
 
     @Column(nullable = false)
     private boolean vip = false;
@@ -545,8 +553,31 @@ public class Patient extends BaseEntity {
         return portalToken;
     }
 
-    public void setPortalToken(String portalToken) {
-        this.portalToken = portalToken;
+    public java.time.Instant getPortalTokenExpiresAt() {
+        return portalTokenExpiresAt;
+    }
+
+    // --- portal link -----------------------------------------------------------------
+
+    /** Replaces the portal credential outright: every link previously shared stops working. */
+    public void issuePortalToken(String token, java.time.Instant expiresAt) {
+        this.portalToken = token;
+        this.portalTokenExpiresAt = expiresAt;
+    }
+
+    /**
+     * Slides the expiry forward without touching the token, so a link the patient already has
+     * keeps working. Only meaningful while a token exists; a no-op otherwise.
+     */
+    public void extendPortalToken(java.time.Instant expiresAt) {
+        if (this.portalToken != null) {
+            this.portalTokenExpiresAt = expiresAt;
+        }
+    }
+
+    /** True while the portal token exists and has not yet expired at {@code now}. */
+    public boolean isPortalTokenValidAt(java.time.Instant now) {
+        return portalToken != null && portalTokenExpiresAt != null && now.isBefore(portalTokenExpiresAt);
     }
 
     public boolean isVip() {

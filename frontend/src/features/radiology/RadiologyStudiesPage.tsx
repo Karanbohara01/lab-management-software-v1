@@ -70,11 +70,11 @@ export function RadiologyStudiesPage() {
               className="px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-700 focus:outline-none focus:border-cyan-500"
             >
               <option value="ALL">{t('All Modalities')}</option>
-              <option value="XRAY">Digital X-Ray (DR)</option>
-              <option value="USG">Ultrasound & Doppler</option>
-              <option value="CT">Computed Tomography (CT)</option>
-              <option value="MRI">Magnetic Resonance (MRI)</option>
-              <option value="MAMMOGRAPHY">Mammography</option>
+              <option value="XRAY">{t('Digital X-Ray (DR)')}</option>
+              <option value="USG">{t('Ultrasound & Doppler')}</option>
+              <option value="CT">{t('Computed Tomography (CT)')}</option>
+              <option value="MRI">{t('Magnetic Resonance (MRI)')}</option>
+              <option value="MAMMOGRAPHY">{t('Mammography')}</option>
             </select>
 
             <button
@@ -119,7 +119,7 @@ export function RadiologyStudiesPage() {
                     ) : (
                       <div className="text-neutral-600 flex flex-col items-center">
                         <FaXRay className="text-3xl mb-1" />
-                        <span className="text-[10px]">No Thumbnail</span>
+                        <span className="text-[10px]">{t('No Thumbnail')}</span>
                       </div>
                     )}
 
@@ -130,7 +130,7 @@ export function RadiologyStudiesPage() {
 
                     {/* Slices count */}
                     <span className="absolute bottom-3 right-3 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-black/80 text-white border border-neutral-700 backdrop-blur-xs">
-                      {st.slicesCount || 1} Slice(s)
+                      {t('{n} Slice(s)', { n: st.slicesCount || 1 })}
                     </span>
                   </div>
 
@@ -147,17 +147,17 @@ export function RadiologyStudiesPage() {
                       </div>
 
                       <h3 className="font-bold text-neutral-900 text-sm mt-1">
-                        {st.patientName || 'Patient Study'}
+                        {st.patientName || t('Patient Study')}
                       </h3>
                       <div className="text-neutral-500 text-[11px]">
                         {st.patientMrn ? `MRN: ${st.patientMrn} • ` : ''}
-                        {st.bodyPart} ({st.techniqueProtocol || 'Standard View'})
+                        {st.bodyPart} ({st.techniqueProtocol || t('Standard View')})
                       </div>
                     </div>
 
                     <div className="pt-3 border-t border-neutral-100 flex items-center justify-between text-[11px]">
                       <span className="text-neutral-500">
-                        Tech: <strong className="text-neutral-700">{st.technologistName || 'Radiographer'}</strong>
+                        {t('Tech')}: <strong className="text-neutral-700">{st.technologistName || t('Radiographer')}</strong>
                       </span>
 
                       <div className="flex items-center gap-1.5">
@@ -167,7 +167,7 @@ export function RadiologyStudiesPage() {
                           className="px-2.5 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-lg font-semibold flex items-center gap-1 shadow-xs transition-colors"
                         >
                           <FaEye className="text-[10px]" />
-                          PACS View
+                          {t('PACS View')}
                         </button>
                         <button
                           type="button"
@@ -175,7 +175,7 @@ export function RadiologyStudiesPage() {
                           className="px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg font-semibold flex items-center gap-1 shadow-xs transition-colors"
                         >
                           <FaFileWaveform className="text-[10px]" />
-                          Report
+                          {t('Report')}
                         </button>
                       </div>
                     </div>

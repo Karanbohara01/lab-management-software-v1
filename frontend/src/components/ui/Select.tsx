@@ -29,8 +29,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           id={selectId}
           aria-invalid={!!error || undefined}
           className={cn(
-            'h-10 w-full rounded-md border bg-surface px-3 text-base text-foreground',
-            'focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+            'h-10 w-full rounded-md border bg-surface px-3 text-base text-foreground shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] transition-colors duration-150',
+            'hover:border-muted/60 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
             error ? 'border-danger' : 'border-input',
             className,
           )}

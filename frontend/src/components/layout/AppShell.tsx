@@ -75,7 +75,7 @@ export function AppShell() {
 
   return (
     <PageTitleProvider>
-      <div className="flex min-h-screen bg-background">
+      <div className="flex min-h-screen bg-background bg-[radial-gradient(ellipse_at_top,_hsl(var(--primary)/0.035),_transparent_55%)]">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
@@ -100,7 +100,7 @@ export function AppShell() {
         {drawerOpen && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div
-              className="absolute inset-0 bg-foreground/40 animate-fade-in"
+              className="absolute inset-0 bg-foreground/45 backdrop-blur-[2px] animate-fade-in"
               onClick={() => setDrawerOpen(false)}
               aria-hidden
             />
@@ -132,7 +132,7 @@ export function AppShell() {
             ) : (
               <motion.div
                 key={location.pathname}
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={SPRING_SMOOTH}
               >

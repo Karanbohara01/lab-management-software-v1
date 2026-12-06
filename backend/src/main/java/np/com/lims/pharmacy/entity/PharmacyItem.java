@@ -82,8 +82,8 @@ public class PharmacyItem extends BaseEntity {
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            // Fail loudly rather than silently filing the row under organization 1 when no tenant is bound.
+            this.organizationId = TenantContext.require();
         }
     }
 

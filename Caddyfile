@@ -6,5 +6,65 @@
 # Set DOMAIN in .env.prod (e.g. DOMAIN=limssoftwarenepal.com) — docker-compose.prod.yml passes it
 # through as an env var Caddy substitutes here.
 {$DOMAIN}, www.{$DOMAIN} {
+	# Compress on the edge. nginx behind us serves the Vite bundle uncompressed and the backend's
+	# JSON (report lists, invoice ledgers) is highly compressible — this is a 3-5x saving on the
+	# wire for the clinics on slow connections. zstd is tried first where the browser offers it.
+	encode gzip zstd
+
+	# Browser-side security headers. These are set once here rather than in nginx so they apply to
+	# every response, including the /api/ ones nginx only proxies. `defer` makes Caddy add them
+	# after the upstream response so nothing upstream can accidentally override them.
+	header {
+		# One year, and cover www. too. Only ever reached over HTTPS (Caddy redirects :80 itself),
+		# so this is safe to send from day one. No `preload` — that's irrevocable for months.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Stops a browser sniffing an uploaded "image" into a script. nginx sets the same header
+		# on the static files it serves itself; this one covers the proxied /api/ responses too.
+		X-Content-Type-Options "nosniff"
+		# Nothing in this app is meant to be framed by another site. frame-ancestors in the CSP
+		# below says the same thing for browsers that read CSP; this is the legacy fallback.
+		X-Frame-Options "DENY"
+		# Full referrer within our own origin (the app's own analytics/back-links), origin-only
+		# when following a link out (patient-report URLs carry nothing sensitive in the path, but
+		# there's no reason a third party should see them at all).
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# camera=(self): the app has no getUserMedia call today (checked frontend/src — clinical
+		# photos come in through <input accept="image/*">, which the OS picker handles outside
+		# this policy, and the consent SignaturePad is a plain canvas). Kept at self rather than
+		# () so an in-browser capture added later isn't silently blocked by a header nobody
+		# remembers; microphone and geolocation are genuinely never used.
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		# Content-Security-Policy — REPORT-ONLY for now. In this mode nothing is blocked; the
+		# browser only logs each would-be violation to its devtools console (no report-uri is set
+		# because there's no collector to send reports to). Built from what the app actually
+		# loads, per frontend/index.html and frontend/src:
+		#   script-src  'self' plus 'unsafe-inline' for the one inline theme/locale bootstrap
+		#               <script> in index.html. Vite does not hash it. To drop 'unsafe-inline'
+		#               when enforcing, replace it with the script's sha256 — e.g.
+		#               `openssl dgst -sha256 -binary <script-body> | openssl base64` — and
+		#               re-compute it whenever that inline script changes (it has, twice).
+		#   style-src   Tailwind/React inline styles need 'unsafe-inline'; Google Fonts CSS.
+		#   font-src    fonts.gstatic.com (Inter / Noto Sans Devanagari / JetBrains Mono).
+		#   img-src     data: (logos, barcodes, thermal labels, pharmacy labels) and blob:
+		#               (compressed photo previews, SignaturePad output); images.unsplash.com is
+		#               the radiology module's placeholder study image and goes away with it.
+		#   frame-src   blob: — prescription and patient-document PDF previews are rendered in an
+		#               <iframe src={blobUrl}>; 'self' for anything served from /api/.
+		#   connect-src 'self' only — every API call is same-origin via nginx's /api/ proxy.
+		#               Khalti is a full-page redirect (window.location), not an XHR.
+		#   form-action eSewa is a real HTML form POST (src/features/payments/api.ts) to whichever
+		#               host ESEWA_FORM_ACTION points at — both sandbox and live are listed.
+		#   worker-src  blob: for any bundled worker; print windows (window.open('')) inherit
+		#               this policy and only write inline HTML, covered by the inline allowances.
+		# To promote: open the live site, use every module for a day with the devtools console
+		# open and filter on "Content-Security-Policy", add anything legitimately missing, then
+		# rename this header to Content-Security-Policy. Keep Report-Only alongside the enforcing
+		# header for the first week — a report-only violation then means a gap that was missed.
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://images.unsplash.com; frame-src 'self' blob:; connect-src 'self'; form-action 'self' https://rc-epay.esewa.com.np https://epay.esewa.com.np; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		# Caddy adds Server: Caddy by default. Nobody needs to know.
+		-Server
+		defer
+	}
+
 	reverse_proxy frontend:8080
 }

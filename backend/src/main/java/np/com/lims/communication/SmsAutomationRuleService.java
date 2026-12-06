@@ -2,6 +2,7 @@ package np.com.lims.communication;
 
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.communication.dto.CommunicationDtos.AutomationRuleResponse;
 import np.com.lims.communication.dto.CommunicationDtos.AutomationRuleUpdateRequest;
 import np.com.lims.communication.entity.SmsAutomationEvent;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -54,8 +56,10 @@ public class SmsAutomationRuleService {
     public AutomationRuleResponse update(SmsAutomationEvent eventType, AutomationRuleUpdateRequest request) {
         SmsAutomationRule rule = repository.findByEventType(eventType)
                 .orElseGet(() -> SmsAutomationRule.createFor(eventType));
+        // Guarded: findById bypasses the tenant filter, and a rule pointing at another clinic's
+        // template would text this clinic's patients with the other clinic's wording and lab name.
         SmsTemplate template = request.templateId() == null ? null
-                : templateRepository.findById(request.templateId())
+                : TenantGuard.owned(templateRepository.findById(request.templateId()), SmsTemplate::getOrganizationId)
                         .orElseThrow(() -> ApiException.notFound("SmsTemplate", request.templateId()));
         if (request.enabled() && template == null) {
             throw new ApiException(np.com.lims.common.exception.ErrorCode.VALIDATION_FAILED,
@@ -66,12 +70,23 @@ public class SmsAutomationRuleService {
             throw new ApiException(np.com.lims.common.exception.ErrorCode.VALIDATION_FAILED,
                     "Set how many hours before the appointment the reminder should be sent.");
         }
+        Map<String, Object> before = rule.getId() == null ? null : snapshot(rule);
         rule.update(request.enabled(), template, request.reminderOffsetHours());
         rule = repository.save(rule);
         auditService.record(MODULE, request.enabled() ? "ENABLE_AUTOMATION" : "DISABLE_AUTOMATION",
                 "SmsAutomationRule", rule.getId(), (request.enabled() ? "Enabled" : "Disabled")
-                        + " automated SMS for " + label(eventType), null, null);
+                        + " automated SMS for " + label(eventType), before, snapshot(rule));
         return toResponse(rule);
+    }
+
+    /** The audit snapshot — which template a rule used and whether it was on is what an "unexpected SMS" investigation needs. */
+    private static Map<String, Object> snapshot(SmsAutomationRule r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("eventType", r.getEventType().name());
+        m.put("enabled", r.isEnabled());
+        m.put("templateId", r.getTemplate() == null ? null : r.getTemplate().getId());
+        m.put("reminderOffsetHours", r.getReminderOffsetHours());
+        return m;
     }
 
     private AutomationRuleResponse virtualResponse(SmsAutomationEvent event) {

@@ -127,7 +127,7 @@ export function Modal({
           initial={skipMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.18 }}
-          className="absolute inset-0 bg-foreground/40 backdrop-blur-sm"
+          className="absolute inset-0 bg-foreground/45 backdrop-blur-[3px]"
           onClick={requestClose}
           aria-hidden
         />
@@ -141,12 +141,12 @@ export function Modal({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={SPRING_SNAPPY}
           className={cn(
-            'relative z-10 flex max-h-[92vh] w-full flex-col rounded-t-xl bg-surface shadow-popover sm:rounded-xl',
+            'relative z-10 flex max-h-[92vh] w-full flex-col rounded-t-xl border border-border/80 bg-surface shadow-popover sm:rounded-xl',
             SIZES[size],
             className,
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          <div className="flex items-start justify-between gap-4 border-b border-border/80 bg-surface-muted/25 px-5 py-4">
             <div>
               <h2 id="modal-title" className="text-heading-4 text-foreground">
                 {title}

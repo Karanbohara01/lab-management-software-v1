@@ -10,7 +10,7 @@ vi.mock('./api', () => ({
       list: vi.fn(),
       upload: vi.fn(),
       downloadUrl: vi.fn(
-        (pid, did, inline) => `/api/patients/${pid}/documents/${did}/download${inline ? '?inline=true' : ''}`
+        async (pid, did, inline) => `/api/patients/${pid}/documents/${did}/download${inline ? '?inline=true' : ''}`
       ),
       delete: vi.fn(),
     },

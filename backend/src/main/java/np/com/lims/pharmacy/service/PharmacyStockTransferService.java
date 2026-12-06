@@ -1,6 +1,9 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.pharmacy.dto.PharmacyDtos.*;
 import np.com.lims.pharmacy.entity.*;
 import np.com.lims.pharmacy.repository.*;
@@ -11,32 +14,50 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
+/**
+ * Inter-store stock movements (central store to satellite/ward pharmacy and back).
+ *
+ * <p>Transfer numbers come from {@link SequenceService} ("PHARM_TRANSFER", per organization) rather
+ * than the date plus four hex characters of a UUID the module shipped with: 16 bits of randomness
+ * gives roughly a 1-in-100 chance of a duplicate once a store issues ~35 transfers in a day, and a
+ * duplicate transfer number is indistinguishable from a re-dispatch on the receiving side.
+ *
+ * <p>Every primary-key load goes through {@link TenantGuard} because {@code findById} bypasses the
+ * Hibernate tenant filter; every state change is written to the audit trail under module
+ * {@value #MODULE} so a disputed dispatch or receipt can be traced to an actor.
+ */
 @Service
 public class PharmacyStockTransferService {
+
+    private static final String MODULE = "PHARMACY";
+    private static final String TRANSFER_SEQUENCE = "PHARM_TRANSFER";
 
     private final PharmacyStoreRepository storeRepository;
     private final PharmacyStockTransferRepository transferRepository;
     private final PharmacyStockTransferItemRepository transferItemRepository;
     private final PharmacyItemRepository itemRepository;
     private final PharmacyBatchRepository batchRepository;
+    private final SequenceService sequenceService;
+    private final AuditService auditService;
 
     public PharmacyStockTransferService(
             PharmacyStoreRepository storeRepository,
             PharmacyStockTransferRepository transferRepository,
             PharmacyStockTransferItemRepository transferItemRepository,
             PharmacyItemRepository itemRepository,
-            PharmacyBatchRepository batchRepository) {
+            PharmacyBatchRepository batchRepository,
+            SequenceService sequenceService,
+            AuditService auditService) {
         this.storeRepository = storeRepository;
         this.transferRepository = transferRepository;
         this.transferItemRepository = transferItemRepository;
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -64,14 +85,11 @@ public class PharmacyStockTransferService {
             throw ApiException.badRequest("Source store and destination store cannot be the same location.");
         }
 
-        PharmacyStore sourceStore = storeRepository.findById(req.sourceStoreId())
-                .orElseThrow(() -> ApiException.notFound("Source store not found with id: " + req.sourceStoreId()));
-
-        PharmacyStore destStore = storeRepository.findById(req.destinationStoreId())
-                .orElseThrow(() -> ApiException.notFound("Destination store not found with id: " + req.destinationStoreId()));
+        PharmacyStore sourceStore = loadStore(req.sourceStoreId(), "Source store");
+        PharmacyStore destStore = loadStore(req.destinationStoreId(), "Destination store");
 
         PharmacyStockTransfer transfer = new PharmacyStockTransfer();
-        transfer.setTransferNumber(generateTransferNumber());
+        transfer.setTransferNumber(sequenceService.nextFormatted(TRANSFER_SEQUENCE, "STO", 6));
         transfer.setSourceStore(sourceStore);
         transfer.setDestinationStore(destStore);
         transfer.setTransferType(req.transferType() != null ? req.transferType() : "REPLENISHMENT");
@@ -82,7 +100,7 @@ public class PharmacyStockTransferService {
         transfer.setTotalItemsCount(req.items().size());
 
         for (CreateStockTransferItemRequest itemReq : req.items()) {
-            PharmacyItem item = itemRepository.findById(itemReq.itemId())
+            PharmacyItem item = TenantGuard.owned(itemRepository.findById(itemReq.itemId()), PharmacyItem::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Medication item not found with id: " + itemReq.itemId()));
 
             PharmacyStockTransferItem transferItem = new PharmacyStockTransferItem();
@@ -104,7 +122,12 @@ public class PharmacyStockTransferService {
         }
 
         PharmacyStockTransfer saved = transferRepository.save(transfer);
-        return toDto(saved);
+        StockTransferDto dto = toDto(saved);
+        auditService.record(MODULE, "TRANSFER_CREATE", "PharmacyStockTransfer", saved.getId(),
+                "Requested stock transfer " + saved.getTransferNumber() + " from " + sourceStore.getStoreCode()
+                        + " to " + destStore.getStoreCode() + " (" + saved.getTotalItemsCount() + " items)",
+                null, dto);
+        return dto;
     }
 
     @Transactional(readOnly = true)
@@ -118,19 +141,17 @@ public class PharmacyStockTransferService {
 
     @Transactional(readOnly = true)
     public StockTransferDto getTransferById(Long id) {
-        PharmacyStockTransfer transfer = transferRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Stock transfer not found with id: " + id));
-        return toDto(transfer);
+        return toDto(loadTransfer(id));
     }
 
     @Transactional
     public StockTransferDto dispatchTransfer(Long id, DispatchStockTransferRequest req) {
-        PharmacyStockTransfer transfer = transferRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Stock transfer not found with id: " + id));
+        PharmacyStockTransfer transfer = loadTransfer(id);
 
         if (!"REQUESTED".equalsIgnoreCase(transfer.getStatus()) && !"APPROVED".equalsIgnoreCase(transfer.getStatus())) {
             throw ApiException.conflict("Transfer " + transfer.getTransferNumber() + " is already in state: " + transfer.getStatus());
         }
+        StockTransferDto before = toDto(transfer);
 
         BigDecimal totalDispatchCost = BigDecimal.ZERO;
 
@@ -218,17 +239,22 @@ public class PharmacyStockTransferService {
         transfer.setTotalTransferCost(totalDispatchCost);
 
         PharmacyStockTransfer saved = transferRepository.save(transfer);
-        return toDto(saved);
+        StockTransferDto after = toDto(saved);
+        auditService.record(MODULE, "TRANSFER_DISPATCH", "PharmacyStockTransfer", saved.getId(),
+                "Dispatched stock transfer " + saved.getTransferNumber() + " from "
+                        + saved.getSourceStore().getStoreCode() + " (cost " + totalDispatchCost + ")",
+                before, after);
+        return after;
     }
 
     @Transactional
     public StockTransferDto receiveTransfer(Long id, ReceiveStockTransferRequest req) {
-        PharmacyStockTransfer transfer = transferRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Stock transfer not found with id: " + id));
+        PharmacyStockTransfer transfer = loadTransfer(id);
 
         if (!"DISPATCHED_IN_TRANSIT".equalsIgnoreCase(transfer.getStatus())) {
             throw ApiException.conflict("Cannot receive transfer. Current status: " + transfer.getStatus());
         }
+        StockTransferDto before = toDto(transfer);
 
         for (PharmacyStockTransferItem item : transfer.getItems()) {
             item.setReceivedQty(item.getDispatchedQty());
@@ -245,7 +271,12 @@ public class PharmacyStockTransferService {
         }
 
         PharmacyStockTransfer saved = transferRepository.save(transfer);
-        return toDto(saved);
+        StockTransferDto after = toDto(saved);
+        auditService.record(MODULE, "TRANSFER_RECEIVE", "PharmacyStockTransfer", saved.getId(),
+                "Received stock transfer " + saved.getTransferNumber() + " at "
+                        + saved.getDestinationStore().getStoreCode(),
+                before, after);
+        return after;
     }
 
     @Transactional(readOnly = true)
@@ -258,10 +289,15 @@ public class PharmacyStockTransferService {
         return new StockTransferSummaryDto(requested, inTransit, received, stores);
     }
 
-    private String generateTransferNumber() {
-        String datePart = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String randPart = UUID.randomUUID().toString().substring(0, 4).toUpperCase();
-        return "STO-" + datePart + "-" + randPart;
+    /** Tenant-guarded primary-key load: {@code findById} alone would hand back another clinic's transfer. */
+    private PharmacyStockTransfer loadTransfer(Long id) {
+        return TenantGuard.owned(transferRepository.findById(id), PharmacyStockTransfer::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Stock transfer not found with id: " + id));
+    }
+
+    private PharmacyStore loadStore(Long id, String role) {
+        return TenantGuard.owned(storeRepository.findById(id), PharmacyStore::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound(role + " not found with id: " + id));
     }
 
     private StockTransferDto toDto(PharmacyStockTransfer t) {

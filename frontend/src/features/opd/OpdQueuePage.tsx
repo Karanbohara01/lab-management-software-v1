@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { isTestEnv } from '@/components/ui/motion';
+import { useT, tOpts, type Opt } from '@/i18n';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { opdApi } from './api';
@@ -52,7 +53,15 @@ function localIsoToday(): string {
   return `${y}-${m}-${d}`;
 }
 
+const PAYMENT_METHOD_OPTIONS: Opt<string>[] = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'DIGITAL_WALLET', label: 'FonePay / eSewa / Khalti' },
+  { value: 'CARD', label: 'Card' },
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+];
+
 export function OpdQueuePage() {
+  const t = useT();
   const navigate = useNavigate();
   const toast = useToast();
   const skipMotion = isTestEnv();
@@ -133,11 +142,11 @@ export function OpdQueuePage() {
         amount: Number(payAmount) || 0,
         paymentMethod: payMethod,
       });
-      toast.success(`Collected OPD fee for ${feeVisit.tokenDisplay}`);
+      toast.success(t('Collected OPD fee for {token}', { token: feeVisit.tokenDisplay }));
       setFeeVisit(null);
       refreshAll();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to collect fee');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to collect fee'));
     } finally {
       setPayBusy(false);
     }
@@ -168,7 +177,7 @@ export function OpdQueuePage() {
             className="h-8 gap-1.5 text-xs font-semibold"
           >
             <FlatReceptionDeskIcon className="h-4 w-4" />
-            Register OPD Visit
+            {t('Register OPD Visit')}
           </Button>
         }
       />
@@ -176,56 +185,58 @@ export function OpdQueuePage() {
       {/* KPI Strip */}
       <OpdKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <OpdKpiCard
-          label="Total Tokens"
+          label={t('Total Tokens')}
           numericValue={stats?.totalVisitsToday ?? 0}
-          subtitle="Registered today"
+          subtitle={t('Registered today')}
           icon={<FlatTokenTicketIcon className="h-5 w-5" />}
           tone="primary"
           loading={statsLoading && !stats}
         />
         <OpdKpiCard
-          label="Waiting"
+          label={t('Waiting')}
           numericValue={stats?.waitingCount ?? 0}
-          subtitle="Next → Nursing Triage"
+          subtitle={t('Next → Nursing Triage')}
           icon={<FlatHeartPulseIcon className="h-5 w-5" />}
           tone="warning"
           highlight={(stats?.waitingCount ?? 0) > 0}
           loading={statsLoading && !stats}
         />
         <OpdKpiCard
-          label="Triage Done"
+          label={t('Triage Done')}
           numericValue={stats?.vitalsDoneCount ?? 0}
-          subtitle="Next → Doctor Consult"
+          subtitle={t('Next → Doctor Consult')}
           icon={<FlatTriageVitalsIcon className="h-5 w-5" />}
           tone="primary"
           loading={statsLoading && !stats}
         />
         <OpdKpiCard
-          label="In Consultation"
+          label={t('In Consultation')}
           numericValue={stats?.inConsultationCount ?? 0}
-          subtitle={stats?.emergencyCount ? `${stats.emergencyCount} Urgent/Emerg` : 'Active rooms'}
+          subtitle={
+            stats?.emergencyCount ? t('{n} Urgent/Emerg', { n: stats.emergencyCount }) : t('Active rooms')
+          }
           icon={<FlatDoctorDeskIcon className="h-5 w-5" />}
           tone={stats?.emergencyCount ? 'danger' : 'success'}
           highlight
           loading={statsLoading && !stats}
         />
         <OpdKpiCard
-          label="Completed"
+          label={t('Completed')}
           numericValue={(stats?.completedCount ?? 0) + (stats?.admittedCount ?? 0)}
-          subtitle={stats?.admittedCount ? `${stats.admittedCount} admitted IPD` : 'Signed off'}
+          subtitle={stats?.admittedCount ? t('{n} admitted IPD', { n: stats.admittedCount }) : t('Signed off')}
           icon={<FlatCheckInIcon className="h-5 w-5" />}
           tone="success"
           loading={statsLoading && !stats}
         />
         <OpdKpiCard
-          label="OPD Fees Paid"
+          label={t('OPD Fees Paid')}
           value={formatMoney(stats?.collectedFeeToday ?? 0)}
           numericValue={Number(stats?.collectedFeeToday ?? 0)}
           formatValue={(n) => formatMoney(n)}
           subtitle={
             (stats?.pendingFeeToday ?? 0) > 0
-              ? `Due: ${formatMoney(stats?.pendingFeeToday ?? 0)}`
-              : 'All cleared'
+              ? t('Due: {amount}', { amount: formatMoney(stats?.pendingFeeToday ?? 0) })
+              : t('All cleared')
           }
           icon={<FlatFeeCoinIcon className="h-5 w-5" />}
           tone="success"
@@ -237,22 +248,22 @@ export function OpdQueuePage() {
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           <OpdFilterPill active={statusFilter === ''} onClick={() => setStatusFilter('')}>
-            All Visits
+            {t('All Visits')}
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'WAITING'} onClick={() => setStatusFilter('WAITING')} tone="warning">
-            1. Waiting
+            {t('1. Waiting')}
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'VITALS_DONE'} onClick={() => setStatusFilter('VITALS_DONE')}>
-            2. Triage Done
+            {t('2. Triage Done')}
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'IN_CONSULTATION'} onClick={() => setStatusFilter('IN_CONSULTATION')}>
-            3. In Consult
+            {t('3. In Consult')}
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'COMPLETED'} onClick={() => setStatusFilter('COMPLETED')}>
-            4. Completed
+            {t('4. Completed')}
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'ADMITTED_TO_IPD'} onClick={() => setStatusFilter('ADMITTED_TO_IPD')} tone="danger">
-            Admitted IPD
+            {t('Admitted IPD')}
           </OpdFilterPill>
         </div>
 
@@ -261,14 +272,16 @@ export function OpdQueuePage() {
             type="date"
             value={visitDate}
             onChange={(e) => setVisitDate(e.target.value)}
+            aria-label={t('Visit date')}
             className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <select
             value={doctorFilter}
             onChange={(e) => setDoctorFilter(e.target.value)}
+            aria-label={t('Doctor')}
             className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           >
-            <option value="">All Doctors</option>
+            <option value="">{t('All Doctors')}</option>
             {doctors.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.fullName}
@@ -278,7 +291,7 @@ export function OpdQueuePage() {
           <div className="w-56">
             <Input
               leadingIcon={<Search className="h-3.5 w-3.5" aria-hidden />}
-              placeholder="Search token, patient, MRN..."
+              placeholder={t('Search token, patient, MRN...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -292,13 +305,13 @@ export function OpdQueuePage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr>
-                <th className="px-4 py-3">Token & Visit</th>
-                <th className="px-4 py-3">Patient</th>
-                <th className="px-4 py-3">Consultant & Room</th>
-                <th className="px-4 py-3">Priority & Vitals</th>
-                <th className="px-4 py-3">OPD Fee</th>
-                <th className="px-4 py-3">Flow & Status</th>
-                <th className="px-4 py-3 text-right">Next Direction</th>
+                <th className="px-4 py-3">{t('Token & Visit')}</th>
+                <th className="px-4 py-3">{t('Patient')}</th>
+                <th className="px-4 py-3">{t('Consultant & Room')}</th>
+                <th className="px-4 py-3">{t('Priority & Vitals')}</th>
+                <th className="px-4 py-3">{t('OPD Fee')}</th>
+                <th className="px-4 py-3">{t('Flow & Status')}</th>
+                <th className="px-4 py-3 text-right">{t('Next Direction')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -309,12 +322,14 @@ export function OpdQueuePage() {
                   <td colSpan={7}>
                     <OpdEmptyState
                       icon={<FlatTokenTicketIcon className="h-7 w-7" />}
-                      title="No OPD visits found"
-                      description="Register a new outpatient visit to assign a queue token, record nursing triage vitals, and start doctor consultation."
+                      title={t('No OPD visits found')}
+                      description={t(
+                        'Register a new outpatient visit to assign a queue token, record nursing triage vitals, and start doctor consultation.',
+                      )}
                       action={
                         <Button size="sm" onClick={() => setRegisterOpen(true)} className="gap-1.5">
                           <FlatReceptionDeskIcon className="h-4 w-4" />
-                          Register First OPD Visit
+                          {t('Register First OPD Visit')}
                         </Button>
                       }
                     />
@@ -353,7 +368,7 @@ export function OpdQueuePage() {
                       <td className="px-4 py-3">
                         <div className="font-bold text-foreground">{v.patientName}</div>
                         <div className="mt-0.5 text-[11px] text-muted">
-                          <span className="font-mono">{v.patientMrn || 'WALK-IN'}</span>
+                          <span className="font-mono">{v.patientMrn || t('WALK-IN')}</span>
                           {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''}
                         </div>
                         {v.chiefComplaint && (
@@ -366,7 +381,7 @@ export function OpdQueuePage() {
                       <td className="px-4 py-3">
                         <div className="font-semibold text-foreground">{v.doctorName}</div>
                         <div className="mt-0.5 text-[11px] text-muted">
-                          {v.departmentName || 'General Medicine'} ·{' '}
+                          {v.departmentName || t('General Medicine')} ·{' '}
                           <span className="font-semibold text-foreground">{v.roomNumber || 'OPD-101'}</span>
                         </div>
                       </td>
@@ -402,7 +417,7 @@ export function OpdQueuePage() {
                               )}
                             </div>
                           ) : (
-                            <span className="text-[11px] italic text-muted">Awaiting vitals</span>
+                            <span className="text-[11px] italic text-muted">{t('Awaiting vitals')}</span>
                           )}
                         </div>
                       </td>
@@ -411,7 +426,7 @@ export function OpdQueuePage() {
                         <div className="font-bold text-foreground">{formatMoney(v.netFee)}</div>
                         {v.paymentStatus === 'PAID' ? (
                           <span className="text-[10px] font-semibold text-success">
-                            Paid ({v.paymentMethod || 'CASH'})
+                            {t('Paid ({method})', { method: v.paymentMethod || 'CASH' })}
                           </span>
                         ) : (
                           <button
@@ -420,7 +435,7 @@ export function OpdQueuePage() {
                             className="mt-0.5 inline-flex items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning hover:bg-warning/25"
                           >
                             <Wallet className="h-3 w-3" />
-                            Collect {formatMoney(due)}
+                            {t('Collect {amount}', { amount: formatMoney(due) })}
                           </button>
                         )}
                       </td>
@@ -443,7 +458,7 @@ export function OpdQueuePage() {
                                 className="h-7 gap-1 px-2.5 text-[11px]"
                               >
                                 <FlatTriageVitalsIcon className="h-3.5 w-3.5" />
-                                Triage Vitals
+                                {t('Triage Vitals')}
                                 <ArrowRight className="h-3 w-3" aria-hidden />
                               </Button>
                               <Button
@@ -452,7 +467,7 @@ export function OpdQueuePage() {
                                 onClick={() => handleCallFromQueue(v)}
                                 className="h-7 px-2 text-[11px]"
                               >
-                                Consult
+                                {t('Consult')}
                               </Button>
                             </>
                           ) : v.status === 'VITALS_DONE' ? (
@@ -463,7 +478,7 @@ export function OpdQueuePage() {
                                 onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
                                 className="h-7 px-2 text-[11px]"
                               >
-                                Vitals
+                                {t('Vitals')}
                               </Button>
                               <Button
                                 size="sm"
@@ -472,7 +487,7 @@ export function OpdQueuePage() {
                                 className="h-7 gap-1 px-2.5 text-[11px]"
                               >
                                 <FlatDoctorDeskIcon className="h-3.5 w-3.5" />
-                                Call Doctor
+                                {t('Call Doctor')}
                                 <ArrowRight className="h-3 w-3" aria-hidden />
                               </Button>
                             </>
@@ -484,7 +499,7 @@ export function OpdQueuePage() {
                               className="h-7 gap-1 px-2.5 text-[11px]"
                             >
                               <FlatStethoscopeIcon className="h-3.5 w-3.5" />
-                              Continue EMR
+                              {t('Continue EMR')}
                               <ArrowRight className="h-3 w-3" aria-hidden />
                             </Button>
                           ) : (
@@ -495,13 +510,14 @@ export function OpdQueuePage() {
                               className="h-7 gap-1 px-2.5 text-[11px]"
                             >
                               <FlatClipboardNoteIcon className="h-3.5 w-3.5" />
-                              View Summary
+                              {t('View Summary')}
                             </Button>
                           )}
                           <Button
                             size="sm"
                             variant="ghost"
-                            title="Print Token Slip"
+                            title={t('Print Token Slip')}
+                            aria-label={t('Print Token Slip')}
                             onClick={() => setSlipVisit(v)}
                             className="h-7 w-7 p-0"
                           >
@@ -535,7 +551,7 @@ export function OpdQueuePage() {
       <Modal
         open={Boolean(feeVisit)}
         onClose={() => setFeeVisit(null)}
-        title={`Collect OPD Fee — ${feeVisit?.tokenDisplay ?? ''}`}
+        title={t('Collect OPD Fee — {token}', { token: feeVisit?.tokenDisplay ?? '' })}
         size="md"
       >
         {feeVisit && (
@@ -545,12 +561,15 @@ export function OpdQueuePage() {
               <div>
                 <p className="font-bold text-foreground">{feeVisit.patientName}</p>
                 <p className="text-muted">
-                  Net Fee: {formatMoney(feeVisit.netFee)} · Already Paid: {formatMoney(feeVisit.paidAmount)}
+                  {t('Net Fee: {net} · Already Paid: {paid}', {
+                    net: formatMoney(feeVisit.netFee),
+                    paid: formatMoney(feeVisit.paidAmount),
+                  })}
                 </p>
               </div>
             </div>
             <Input
-              label="Amount Receiving (NPR)"
+              label={t('Amount Receiving (NPR)')}
               type="number"
               min="0"
               step="0.01"
@@ -559,25 +578,26 @@ export function OpdQueuePage() {
               required
             />
             <div>
-              <label className="mb-1 block text-xs font-semibold text-foreground">Payment Method</label>
+              <label className="mb-1 block text-xs font-semibold text-foreground">{t('Payment Method')}</label>
               <select
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value)}
                 className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
               >
-                <option value="CASH">Cash</option>
-                <option value="DIGITAL_WALLET">FonePay / eSewa / Khalti</option>
-                <option value="CARD">Card</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
+                {tOpts(PAYMENT_METHOD_OPTIONS).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="secondary" onClick={() => setFeeVisit(null)}>
-                Cancel
+                {t('Cancel')}
               </Button>
               <Button type="submit" disabled={payBusy} className="gap-1.5">
                 <FlatCheckInIcon className="h-4 w-4" />
-                {payBusy ? 'Recording…' : 'Confirm Payment'}
+                {payBusy ? t('Recording…') : t('Confirm Payment')}
               </Button>
             </div>
           </form>

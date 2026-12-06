@@ -41,6 +41,26 @@ async function refreshAccessToken(): Promise<string> {
   return data.accessToken;
 }
 
+function isRateLimited(err: unknown): err is AxiosError<ApiErrorBody> {
+  return axios.isAxiosError(err) && err.response?.status === 429;
+}
+
+function rateLimitedError(err: AxiosError<ApiErrorBody>, path: string | undefined): ApiError {
+  const body = err.response?.data;
+  if (body?.code) return new ApiError(body);
+  const retryAfter = err.response?.headers?.['retry-after'];
+  const seconds = typeof retryAfter === 'string' ? parseInt(retryAfter, 10) : NaN;
+  return new ApiError({
+    code: 'RATE_LIMITED',
+    message: Number.isFinite(seconds)
+      ? `Too many requests. Please try again in ${seconds} second${seconds === 1 ? '' : 's'}.`
+      : 'Too many requests. Please try again shortly.',
+    status: 429,
+    path: path ?? '',
+    timestamp: new Date().toISOString(),
+  });
+}
+
 httpClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiErrorBody>) => {
@@ -57,7 +77,12 @@ httpClient.interceptors.response.use(
         const newToken = await refreshPromise;
         original.headers.set('Authorization', `Bearer ${newToken}`);
         return httpClient(original);
-      } catch {
+      } catch (refreshError) {
+        // A rate-limited refresh is not an invalid session: keep the tokens, surface the 429 and
+        // let the caller retry after the window instead of logging the user out.
+        if (isRateLimited(refreshError)) {
+          return Promise.reject(rateLimitedError(refreshError, original?.url));
+        }
         tokenStorage.clear();
         onSessionExpired?.();
         return Promise.reject(new ApiError(sessionExpiredBody(original?.url)));

@@ -1,0 +1,82 @@
+// Nepali for the pharmacy module's list and register pages (medicines, purchases, expiry, narcotics, wholesalers). Owned by the pharmacy workflow agent.
+import type { Dictionary } from '../translate';
+
+export const pharmacyPages: Dictionary = {
+  // Letterhead / print attribution
+  'Generated via LIMS Clinical EHR & E-Prescription Suite': 'LIMS क्लिनिकल EHR र ई-प्रेस्क्रिप्शन सुइटमार्फत उत्पन्न गरिएको',
+
+  // Action titles (tooltips)
+  'Generate thermal rack & batch stickers': 'थर्मल र्याक र ब्याच स्टिकर जेनरेट गर्नुहोस्',
+  'Open WhatsApp Direct Chat': 'WhatsApp डाइरेक्ट च्याट खोल्नुहोस्',
+  'Receive into stock inward GRN': 'स्टक इनवार्ड GRN मा प्राप्त गर्नुहोस्',
+  'Send Purchase Order to Wholesaler via WhatsApp': 'WhatsApp मार्फत थोक विक्रेतालाई खरिद आदेश पठाउनुहोस्',
+
+  // Status / badge text
+  EXPIRED: 'म्याद सकिएको',
+  'EXPIRING SOON': 'म्याद सकिन लागेको',
+  'Inward Verified': 'इनवार्ड प्रमाणित',
+  URGENT: 'अत्यावश्यक',
+  ROUTINE: 'नियमित',
+  DISPENSED: 'वितरण गरियो',
+  CANCELLED: 'रद्द गरियो',
+  'No DDA Listed': 'DDA सूचीकृत छैन',
+
+  // Form field placeholders
+  'Follow-up after 5 days with CBC test report...': '5 दिनपछि CBC रिपोर्टसहित फलोअप...',
+  'ID No. or Mobile': 'आइडी नं. वा मोबाइल',
+  'In-charge / Doctor': 'इन्चार्ज / डाक्टर',
+  'Manager / Sales Rep': 'म्यानेजर / सेल्स प्रतिनिधि',
+  'MRN #': 'MRN नं.',
+  'Mobile 98xxxxxxxx': 'मोबाइल 98xxxxxxxx',
+  'Optional indication (e.g. Post-operative acute pain management, palliative care)':
+    'वैकल्पिक सङ्केत (जस्तै: शल्यक्रिया-पछिको तीव्र पीडा व्यवस्थापन, प्यालिएटिव केयर)',
+  'Remarks / Indication': 'कैफियत / सङ्केत',
+  'Scan or enter barcode': 'बारकोड स्क्यान गर्नुहोस् वा राख्नुहोस्',
+  'After food with warm water': 'तातो पानीसँग खानापछि',
+  '1 Tab': '1 ट्याब',
+  '3004.90.00 (Medicines) or 3304.99.00 (Cosmetics)': '3004.90.00 (औषधि) वा 3304.99.00 (कस्मेटिक्स)',
+  '9-digit PAN': '9-अङ्कको PAN',
+
+  // "e.g." example placeholders
+  'e.g. 1 Tablet TDS after food': 'जस्तै: खानापछि 1 ट्याब्लेट TDS',
+  'e.g. 1 Tablet daily morning after meals (बिहान १ चक्की खानापछि)': 'जस्तै: बिहान १ चक्की खानापछि दैनिक सेवन',
+  'e.g. 10': 'जस्तै: 10',
+  'e.g. 45Y / Male': 'जस्तै: 45 वर्ष / पुरुष',
+  'e.g. 500mg, 100ml, 5%': 'जस्तै: 500mg, 100ml, 5%',
+  'e.g. 9841234567': 'जस्तै: 9841234567',
+  'e.g. AX2910': 'जस्तै: AX2910',
+  'e.g. Acute upper respiratory infection, mild hypertension': 'जस्तै: तीव्र माथिल्लो श्वासनली सङ्क्रमण, सामान्य उच्च रक्तचाप',
+  'e.g. Amlodipine 5mg': 'जस्तै: Amlodipine 5mg',
+  'e.g. Azithral 500, Cetaphil Cleanser': 'जस्तै: Azithral 500, Cetaphil Cleanser',
+  'e.g. Azithromycin 500mg': 'जस्तै: Azithromycin 500mg',
+  'e.g. Balaju, Kathmandu': 'जस्तै: बालाजु, काठमाडौं',
+  'e.g. Bed 104 / ICU-03': 'जस्तै: बेड 104 / ICU-03',
+  'e.g. Central Inpatient Pharmacist': 'जस्तै: केन्द्रीय इनपेशेन्ट फार्मासिस्ट',
+  'e.g. Central Warehouse Pharmacist': 'जस्तै: केन्द्रीय वेयरहाउस फार्मासिस्ट',
+  'e.g. Cipla, Sun Pharma, Galderma': 'जस्तै: Cipla, Sun Pharma, Galderma',
+  'e.g. City Health Post, LifeCare Polyclinic': 'जस्तै: City Health Post, LifeCare Polyclinic',
+  'e.g. DDA-2081/KTM-44': 'जस्तै: DDA-2081/KTM-44',
+  'e.g. Dr. A. Sharma': 'जस्तै: डा. ए. शर्मा',
+  'e.g. Dr. Bikash Sharma': 'जस्तै: डा. विकास शर्मा',
+  'e.g. Dr. Rajesh Shrestha': 'जस्तै: डा. राजेश श्रेष्ठ',
+  'e.g. Essential Hypertension maintenance (Blood Pressure)': 'जस्तै: एसेन्शियल हाइपरटेन्शन मेन्टेनेन्स (रक्तचाप)',
+  'e.g. GRN-2081-0023 / INV-8991': 'जस्तै: GRN-2081-0023 / INV-8991',
+  'e.g. INV-2081-992': 'जस्तै: INV-2081-992',
+  'e.g. MRN-2026-089': 'जस्तै: MRN-2026-089',
+  'e.g. NMC-14522': 'जस्तै: NMC-14522',
+  'e.g. Nepal Medicos Wholesalers Pvt. Ltd.': 'जस्तै: Nepal Medicos Wholesalers Pvt. Ltd.',
+  'e.g. Please supply batches expiring after 2027 only': 'जस्तै: कृपया 2027 पछि मात्र म्याद सकिने ब्याच उपलब्ध गराउनुहोस्',
+  'e.g. Post-operative antibiotic prophylaxis, pain management': 'जस्तै: शल्यक्रिया-पछिको एन्टिबायोटिक प्रोफिलेक्सिस, पीडा व्यवस्थापन',
+  'e.g. Pulchowk, Lalitpur': 'जस्तै: पुल्चोक, ललितपुर',
+  'e.g. RX-2026-904': 'जस्तै: RX-2026-904',
+  'e.g. Rack A-1, Drawer 3, Refrigerator': 'जस्तै: र्याक A-1, दराज 3, रेफ्रिजरेटर',
+  'e.g. Ram Bahadur Thapa': 'जस्तै: राम बहादुर थापा',
+  'e.g. Ramesh Thapa': 'जस्तै: रमेश थापा',
+  'e.g. Satellite Store In-Charge': 'जस्तै: स्याटेलाइट स्टोर इन्चार्ज',
+  'e.g. Staff Nurse Sita': 'जस्तै: स्टाफ नर्स सीता',
+  'e.g. Sub-Store In-Charge': 'जस्तै: सब-स्टोर इन्चार्ज',
+  'e.g. Sunita Thapa': 'जस्तै: सुनिता थापा',
+  'e.g. Tripureshwor, Kathmandu': 'जस्तै: त्रिपुरेश्वर, काठमाडौं',
+  'e.g. Urgent ICU restocking for night shift': 'जस्तै: राती सिफ्टको लागि अत्यावश्यक ICU पुनर्भण्डारण',
+  'e.g. Verified cold chain intact': 'जस्तै: कोल्ड चेन सुरक्षित रहेको प्रमाणित',
+};

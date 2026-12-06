@@ -32,5 +32,22 @@ public interface IpdAdmissionRepository extends JpaRepository<IpdAdmission, Long
                                         Pageable pageable);
 
     long countByStatus(String status);
+
+    /**
+     * Admissions of ONE organization, by explicit id rather than relying on the Hibernate tenantFilter.
+     * The filter is enabled on the Session only by {@code TenantFilterInterceptor} for HTTP requests; on a
+     * scheduler thread (the midnight bed-charge job) {@code findByStatus} returns every clinic's inpatients
+     * no matter what {@code TenantContext} holds, which is exactly how bed charges used to land on the
+     * wrong organization. Job code must use this finder.
+     */
+    List<IpdAdmission> findByOrganizationIdAndStatus(Long organizationId, String status);
+
+    /**
+     * Every organization that currently has at least one admission in {@code status} — the per-tenant
+     * iteration list for the bed-charge job. Deliberately NOT filtered by tenant: it is only meaningful
+     * from a scheduler thread where no filter is active, and it returns ids, never rows.
+     */
+    @Query("SELECT DISTINCT a.organizationId FROM IpdAdmission a WHERE a.status = :status")
+    List<Long> findDistinctOrganizationIdsByStatus(@Param("status") String status);
 }
 

@@ -9,6 +9,8 @@ import {
   FaXRay,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { useToast } from '@/components/ui/toast';
 import { radiologyApi } from './api';
 import type {
@@ -26,6 +28,9 @@ export function RadiologyReportingPage() {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canReport = hasPermission(PERMISSIONS.RADIOLOGY_REPORT) || hasPermission(PERMISSIONS.RADIOLOGY_VERIFY);
+  const canVerify = hasPermission(PERMISSIONS.RADIOLOGY_VERIFY);
   const [searchParams] = useSearchParams();
   const orderIdParam = searchParams.get('orderId');
 
@@ -49,7 +54,7 @@ export function RadiologyReportingPage() {
   const [radiologistNmcNo, setRadiologistNmcNo] = useState('NMC-8419');
   const [clinicalHistory, setClinicalHistory] = useState('');
   const [technique, setTechnique] = useState('');
-  const [comparison, setComparison] = useState('No prior relevant imaging available for comparison.');
+  const [comparison, setComparison] = useState(t('No prior relevant imaging available for comparison.'));
   const [findings, setFindings] = useState('');
   const [impression, setImpression] = useState('');
   const [recommendations, setRecommendations] = useState('');
@@ -112,7 +117,7 @@ export function RadiologyReportingPage() {
             slicesCount: 1,
             studyDate: currentOrder?.createdAt || new Date().toISOString(),
             status: 'ACQUIRED',
-            patientName: currentOrder?.patientName || 'Demo Patient',
+            patientName: currentOrder?.patientName || t('Demo Patient'),
             patientMrn: currentOrder?.patientMrn || 'MRN-001',
             patientAgeGender: currentOrder?.patientAgeGender || '40Y / M',
             images: [
@@ -122,7 +127,7 @@ export function RadiologyReportingPage() {
                 imageUrl:
                   'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=80',
                 instanceNumber: 1,
-                seriesDescription: 'Chest PA Digital Radiograph',
+                seriesDescription: t('Chest PA Digital Radiograph'),
               },
             ],
           };
@@ -191,7 +196,7 @@ export function RadiologyReportingPage() {
   const handleSaveReport = async (status: 'DRAFT' | 'FINAL') => {
     if (!selectedOrderId || !study) return;
     if (!findings.trim() || !impression.trim()) {
-      alert('Please fill both Findings and Impression before saving.');
+      alert(t('Please fill both Findings and Impression before saving.'));
       return;
     }
 
@@ -219,13 +224,13 @@ export function RadiologyReportingPage() {
       setReport(saved);
       setSuccessMessage(
         status === 'FINAL'
-          ? 'Diagnostic Report Verified & Signed Off Successfully!'
-          : 'Report draft saved successfully.'
+          ? t('Diagnostic Report Verified & Signed Off Successfully!')
+          : t('Report draft saved successfully.')
       );
       setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err) {
       console.error('Error saving report:', err);
-      alert('Failed to save report. Please verify connection.');
+      alert(t('Failed to save report. Please verify connection.'));
     } finally {
       setSaving(false);
     }
@@ -233,7 +238,7 @@ export function RadiologyReportingPage() {
 
   const handlePrint = () => {
     if (!findings.trim() && !impression.trim() && !report) {
-      toast.error('Please apply a template or write Findings & Impression before printing.');
+      toast.error(t('Please apply a template or write Findings & Impression before printing.'));
       return;
     }
     window.print();
@@ -248,7 +253,7 @@ export function RadiologyReportingPage() {
           orderId: currentOrder?.id ?? report?.orderId ?? 0,
           reportNumber: report?.reportNumber ?? `DRAFT-${currentOrder?.orderNumber || 'RAD'}`,
           radiologistId: report?.radiologistId,
-          radiologistName: radiologistName || report?.radiologistName || 'Consultant Radiologist',
+          radiologistName: radiologistName || report?.radiologistName || t('Consultant Radiologist'),
           radiologistNmcNo: radiologistNmcNo || report?.radiologistNmcNo,
           clinicalHistory: clinicalHistory || report?.clinicalHistory,
           technique: technique || report?.technique,
@@ -281,12 +286,12 @@ export function RadiologyReportingPage() {
               type="button"
               onClick={() => navigate('/app/radiology')}
               className="p-1.5 text-neutral-400 hover:text-white bg-neutral-700/50 hover:bg-neutral-700 rounded-lg transition-colors"
-              title="Back to Worklist"
+              title={t('Back to Worklist')}
             >
               <FaArrowLeft />
             </button>
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-neutral-400">Order:</span>
+              <span className="font-semibold text-neutral-400">{t('Order')}:</span>
               <select
                 value={selectedOrderId || ''}
                 onChange={(e) => setSelectedOrderId(parseInt(e.target.value, 10))}
@@ -305,7 +310,7 @@ export function RadiologyReportingPage() {
           {/* Template Quick Populator */}
           <div className="flex items-center gap-2">
             <FaSliders className="text-cyan-400" />
-            <span className="font-semibold text-neutral-300">Quick Template:</span>
+            <span className="font-semibold text-neutral-300">{t('Quick Template')}:</span>
             <select
               value={selectedTemplateId}
               onChange={(e) => handleApplyTemplate(e.target.value)}
@@ -324,21 +329,23 @@ export function RadiologyReportingPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !canReport}
+              title={canReport ? undefined : t('Requires RADIOLOGY_REPORT permission')}
               onClick={() => handleSaveReport('DRAFT')}
               className="px-3 py-1.5 bg-neutral-700 hover:bg-neutral-600 text-neutral-200 rounded-xl font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               <FaFloppyDisk />
-              Save Draft
+              {t('Save Draft')}
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !canVerify}
+              title={canVerify ? undefined : t('Requires RADIOLOGY_VERIFY permission')}
               onClick={() => handleSaveReport('FINAL')}
               className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold shadow-md flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               <FaCircleCheck />
-              Sign Off & Verify
+              {t('Sign Off & Verify')}
             </button>
             <button
               type="button"
@@ -346,7 +353,7 @@ export function RadiologyReportingPage() {
               className="px-3 py-1.5 bg-white text-neutral-900 hover:bg-neutral-200 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-colors"
             >
               <FaPrint />
-              Print Report
+              {t('Print Report')}
             </button>
           </div>
         </div>
@@ -368,7 +375,7 @@ export function RadiologyReportingPage() {
             ) : (
               <div className="flex-1 flex items-center justify-center text-neutral-500 text-xs">
                 <FaXRay className="text-3xl mb-2" />
-                Select an order with an acquired imaging study.
+                {t('Select an order with an acquired imaging study.')}
               </div>
             )}
           </div>
@@ -383,11 +390,11 @@ export function RadiologyReportingPage() {
                 </div>
                 <div>
                   <div className="font-bold text-neutral-100 text-sm">
-                    {currentOrder?.patientName || 'Patient Name'}
+                    {currentOrder?.patientName || t('Patient Name')}
                   </div>
                   <div className="text-neutral-400 text-[11px]">
-                    MRN: {currentOrder?.patientMrn || 'N/A'} • {currentOrder?.patientAgeGender || 'Adult'} •{' '}
-                    Exam: {currentOrder?.items[0]?.procedureName || 'Radiology Study'}
+                    {t('MRN')}: {currentOrder?.patientMrn || t('N/A')} • {currentOrder?.patientAgeGender || t('Adult')} •{' '}
+                    {t('Exam')}: {currentOrder?.items[0]?.procedureName || t('Radiology Study')}
                   </div>
                 </div>
               </div>
@@ -400,7 +407,7 @@ export function RadiologyReportingPage() {
                       : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                   }`}
                 >
-                  {report?.status || 'NEW DRAFT'}
+                  {report?.status || t('NEW DRAFT')}
                 </span>
                 {report?.reportNumber && (
                   <div className="font-mono text-[10px] text-neutral-400 mt-0.5">
@@ -416,7 +423,7 @@ export function RadiologyReportingPage() {
               <div className="grid grid-cols-2 gap-3 p-3 bg-neutral-900/60 rounded-xl border border-neutral-700/60">
                 <div>
                   <label className="block text-neutral-400 font-semibold mb-1">
-                    Reporting Radiologist
+                    {t('Reporting Radiologist')}
                   </label>
                   <input
                     type="text"
@@ -427,7 +434,7 @@ export function RadiologyReportingPage() {
                 </div>
                 <div>
                   <label className="block text-neutral-400 font-semibold mb-1">
-                    NMC Registration #
+                    {t('NMC Registration #')}
                   </label>
                   <input
                     type="text"
@@ -442,25 +449,25 @@ export function RadiologyReportingPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-neutral-300 font-bold mb-1">
-                    Clinical Indication / History
+                    {t('Clinical Indication / History')}
                   </label>
                   <textarea
                     rows={2}
                     value={clinicalHistory}
                     onChange={(e) => setClinicalHistory(e.target.value)}
-                    placeholder="Patient presentation, history, symptoms..."
+                    placeholder={t('Patient presentation, history, symptoms...')}
                     className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-cyan-500 leading-normal"
                   />
                 </div>
                 <div>
                   <label className="block text-neutral-300 font-bold mb-1">
-                    Technique & Protocol
+                    {t('Technique & Protocol')}
                   </label>
                   <textarea
                     rows={2}
                     value={technique}
                     onChange={(e) => setTechnique(e.target.value)}
-                    placeholder="Scan protocol, views, slice thickness..."
+                    placeholder={t('Scan protocol, views, slice thickness...')}
                     className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-cyan-500 leading-normal"
                   />
                 </div>
@@ -469,9 +476,9 @@ export function RadiologyReportingPage() {
               {/* Findings */}
               <div>
                 <label className="block text-neutral-200 font-bold mb-1 flex items-center justify-between">
-                  <span>Detailed Findings *</span>
+                  <span>{t('Detailed Findings *')}</span>
                   <span className="text-[10px] text-neutral-400 font-normal">
-                    Organ-by-organ anatomical observation
+                    {t('Organ-by-organ anatomical observation')}
                   </span>
                 </label>
                 <textarea
@@ -479,7 +486,7 @@ export function RadiologyReportingPage() {
                   required
                   value={findings}
                   onChange={(e) => setFindings(e.target.value)}
-                  placeholder="TRACHEA & MEDIASTINUM: ...&#10;LUNGS: ...&#10;CARDIAC SILHOUETTE: ...&#10;PLEURA & CP ANGLES: ..."
+                  placeholder={t('TRACHEA & MEDIASTINUM: ...&#10;LUNGS: ...&#10;CARDIAC SILHOUETTE: ...&#10;PLEURA & CP ANGLES: ...')}
                   className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 font-mono text-xs focus:outline-none focus:border-cyan-500 leading-relaxed"
                 />
               </div>
@@ -487,14 +494,14 @@ export function RadiologyReportingPage() {
               {/* Impression */}
               <div>
                 <label className="block text-neutral-200 font-bold mb-1">
-                  Diagnostic Impression / Conclusion *
+                  {t('Diagnostic Impression / Conclusion *')}
                 </label>
                 <textarea
                   rows={3}
                   required
                   value={impression}
                   onChange={(e) => setImpression(e.target.value)}
-                  placeholder="Summary conclusion / core radiological diagnosis..."
+                  placeholder={t('Summary conclusion / core radiological diagnosis...')}
                   className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-cyan-200 font-bold text-xs focus:outline-none focus:border-cyan-500 leading-normal"
                 />
               </div>
@@ -503,33 +510,33 @@ export function RadiologyReportingPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-neutral-300 font-bold mb-1">
-                    Recommendations & Advice
+                    {t('Recommendations & Advice')}
                   </label>
                   <input
                     type="text"
                     value={recommendations}
                     onChange={(e) => setRecommendations(e.target.value)}
-                    placeholder="e.g. Clinical correlation, follow up scan in 3 months"
+                    placeholder={t('e.g. Clinical correlation, follow up scan in 3 months')}
                     className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-cyan-500"
                   />
                 </div>
 
                 <div>
                   <label className="block text-neutral-300 font-bold mb-1">
-                    BI-RADS / Category (Optional)
+                    {t('BI-RADS / Category (Optional)')}
                   </label>
                   <select
                     value={biRadsScore}
                     onChange={(e) => setBiRadsScore(e.target.value)}
                     className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-cyan-500"
                   >
-                    <option value="">None / Not Applicable</option>
-                    <option value="BI-RADS 1 (Negative)">BI-RADS 1 (Negative)</option>
-                    <option value="BI-RADS 2 (Benign)">BI-RADS 2 (Benign)</option>
-                    <option value="BI-RADS 3 (Probably Benign)">BI-RADS 3 (Probably Benign)</option>
-                    <option value="BI-RADS 4A (Low Suspicion)">BI-RADS 4A (Low Suspicion)</option>
-                    <option value="BI-RADS 4B (Moderate Suspicion)">BI-RADS 4B (Moderate Suspicion)</option>
-                    <option value="BI-RADS 5 (Highly Suggestive)">BI-RADS 5 (Highly Suggestive)</option>
+                    <option value="">{t('None / Not Applicable')}</option>
+                    <option value="BI-RADS 1 (Negative)">{t('BI-RADS 1 (Negative)')}</option>
+                    <option value="BI-RADS 2 (Benign)">{t('BI-RADS 2 (Benign)')}</option>
+                    <option value="BI-RADS 3 (Probably Benign)">{t('BI-RADS 3 (Probably Benign)')}</option>
+                    <option value="BI-RADS 4A (Low Suspicion)">{t('BI-RADS 4A (Low Suspicion)')}</option>
+                    <option value="BI-RADS 4B (Moderate Suspicion)">{t('BI-RADS 4B (Moderate Suspicion)')}</option>
+                    <option value="BI-RADS 5 (Highly Suggestive)">{t('BI-RADS 5 (Highly Suggestive)')}</option>
                   </select>
                 </div>
               </div>
@@ -543,19 +550,19 @@ export function RadiologyReportingPage() {
                     onChange={(e) => setIsCritical(e.target.checked)}
                     className="rounded text-red-600 focus:ring-red-500"
                   />
-                  <span>⚠️ Flag as Critical Radiology Finding (Immediate Notification Required)</span>
+                  <span>⚠️ {t('Flag as Critical Radiology Finding (Immediate Notification Required)')}</span>
                 </label>
 
                 {isCritical && (
                   <div className="pt-2 border-t border-red-800/40">
                     <label className="block text-red-200 text-xs font-semibold mb-1">
-                      Critical Result Verbally Communicated To:
+                      {t('Critical Result Verbally Communicated To')}:
                     </label>
                     <input
                       type="text"
                       value={criticalNotifiedTo}
                       onChange={(e) => setCriticalNotifiedTo(e.target.value)}
-                      placeholder="e.g. Dr. P. Maharjan (Attending Neurologist) via Phone"
+                      placeholder={t('e.g. Dr. P. Maharjan (Attending Neurologist) via Phone')}
                       className="w-full px-3 py-1.5 bg-neutral-900 border border-red-800 rounded-lg text-neutral-200 focus:outline-none"
                     />
                   </div>

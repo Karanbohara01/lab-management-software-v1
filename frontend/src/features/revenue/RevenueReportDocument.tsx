@@ -1,12 +1,32 @@
+import { PrintLetterhead } from '@/components/print';
+import type { Branding } from '@/features/settings/api';
 import { formatAmount } from '@/lib/money';
 import {
   PAYER_TYPE_LABEL,
   PATIENT_CATEGORY_LABEL,
   PAYMENT_METHOD_LABEL,
   type HospitalRevenueSummary,
+  type LabHeader,
   type RevenueReport,
 } from './types';
 import { getLocale, LOCALE_TAG, translate, useT } from '@/i18n';
+
+/** The laboratory header the report payload carries, in the shape the shared print letterhead reads. */
+function brandingFromLab(lab: LabHeader): Branding {
+  return {
+    name: lab.name,
+    logoDataUri: lab.logoDataUri,
+    addressLine: lab.addressLine,
+    city: lab.city,
+    phone: lab.phone,
+    email: lab.email,
+    panNumber: lab.panNumber,
+    accreditationNumber: null,
+    reportFooter: null,
+    printReportLetterhead: lab.printLetterhead,
+    printInvoiceLetterhead: lab.printLetterhead,
+  };
+}
 
 /* ------------------------------------------------------------------------------------------------
  * A4 revenue report.
@@ -116,46 +136,29 @@ export function RevenueReportDocument({
           '"; font-size: 8px; color: #666; } } }'}
       </style>
 
-      <div id="report-print" className="mx-auto max-w-[800px] bg-white p-6 text-[9px] text-black">
+      {/* Its own print selector — not the laboratory report's `#report-print` — so the print
+          stylesheet can tell the two documents apart. */}
+      <div id="revenue-report-print" className="mx-auto max-w-[800px] bg-white p-6 text-[9px] text-black">
         {/* ---------- A. Laboratory information ---------- */}
-        <header className={`flex items-start gap-4 border-b-2 border-gray-800 pb-2 ${lab.printLetterhead ? 'justify-between' : 'justify-end'}`}>
-          {lab.printLetterhead && (
-            <div className="flex items-start gap-3">
-              {lab.logoDataUri && <img src={lab.logoDataUri} alt="" className="h-12 w-12 object-contain" />}
-              <div>
-                <h1 className="text-[15px] font-bold uppercase leading-tight tracking-wide text-black">{lab.name}</h1>
-                <p className="text-[8.5px] leading-snug text-gray-700">
-                  {[lab.addressLine, lab.city].filter(Boolean).join(', ')}
-                </p>
-                <p className="text-[8.5px] leading-snug text-gray-700">
-                  {[
-                    lab.phone && t('Tel: {phone}', { phone: lab.phone }),
-                    lab.email,
-                    lab.panNumber && t('PAN: {pan}', { pan: lab.panNumber }),
-                  ]
-                    .filter(Boolean)
-                    .join('  ·  ')}
-                </p>
-              </div>
-            </div>
-          )}
-          <div className="text-right">
-            <p className="inline-block border border-gray-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-black">
-              {title}
-            </p>
-            <p className="mt-1 text-[8.5px] font-semibold text-black">{periodText(period.from, period.to)}</p>
-            <p className="text-[7.5px] leading-snug text-gray-600">
-              {t(period.days === 1 ? '{count} day' : '{count} days', { count: period.days })} ·{' '}
-              {t('days as they fall in')} {period.zone.replace('_', ' ')}
-            </p>
-            <p className="text-[7.5px] leading-snug text-gray-600">
-              {branchName ? t('Branch: {branch}', { branch: branchName }) : t('All branches')}
-            </p>
-            <p className="text-[7.5px] leading-snug text-gray-600">
-              {t('Generated {time} by {user}', { time: dt(summary.generatedAt), user: summary.generatedBy })}
-            </p>
-          </div>
-        </header>
+        <PrintLetterhead
+          branding={brandingFromLab(lab)}
+          preprinted={!lab.printLetterhead}
+          variant="compact"
+          documentTitle={title}
+          documentSubtitle={periodText(period.from, period.to)}
+        />
+        <div className="text-right">
+          <p className="text-[7.5px] leading-snug text-gray-600">
+            {t(period.days === 1 ? '{count} day' : '{count} days', { count: period.days })} ·{' '}
+            {t('days as they fall in')} {period.zone.replace('_', ' ')}
+          </p>
+          <p className="text-[7.5px] leading-snug text-gray-600">
+            {branchName ? t('Branch: {branch}', { branch: branchName }) : t('All branches')}
+          </p>
+          <p className="text-[7.5px] leading-snug text-gray-600">
+            {t('Generated {time} by {user}', { time: dt(summary.generatedAt), user: summary.generatedBy })}
+          </p>
+        </div>
 
         {/* ---------- Hospital-wide cross-department rollup ---------- */}
         {hospitalSummary && (

@@ -14,9 +14,6 @@ import java.util.List;
 @Repository
 public interface DermVisitRepository extends JpaRepository<DermVisit, Long> {
 
-    @Query("SELECT COUNT(v) FROM DermVisit v WHERE v.visitDate = :visitDate")
-    long countByVisitDate(@Param("visitDate") LocalDate visitDate);
-
     List<DermVisit> findByVisitDate(LocalDate visitDate);
 
     List<DermVisit> findByPatientIdOrderByVisitDateDescIdDesc(Long patientId);

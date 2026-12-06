@@ -61,12 +61,17 @@ public class PatientDocumentController {
         PatientDocument doc = service.get(patientId, documentId);
         ByteArrayResource resource = new ByteArrayResource(doc.getFileData());
 
-        String disposition = (inline ? "inline" : "attachment") + "; filename*=UTF-8''"
+        // Attachment unless the caller asks for inline AND the stored type is one a browser can
+        // only display passively (PDF/images). Combined with nosniff this means an uploaded file
+        // can never be interpreted as HTML/script in the application's own origin.
+        boolean renderInline = inline && PatientDocumentService.inlineAllowed(doc.getFileType());
+        String disposition = (renderInline ? "inline" : "attachment") + "; filename*=UTF-8''"
                 + URLEncoder.encode(doc.getFileName(), StandardCharsets.UTF_8).replace("+", "%20");
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
-                .contentType(MediaType.parseMediaType(doc.getFileType()))
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(PatientDocumentService.downloadContentType(doc.getFileType()))
                 .contentLength(doc.getFileSizeBytes())
                 .body(resource);
     }

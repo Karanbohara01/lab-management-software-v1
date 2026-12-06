@@ -1,7 +1,31 @@
 import { Fragment, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import type { ReportDetail, ReportParameterLine } from './types';
+import { PrintLetterhead } from '@/components/print';
+import type { Branding } from '@/features/settings/api';
+import { useT } from '@/i18n';
+import type { LabHeader, ReportDetail, ReportParameterLine } from './types';
 import { adToBs } from '@/lib/nepaliDate';
+
+/**
+ * The laboratory header the report payload carries — the clinic as it was when the report was
+ * generated — in the shape the shared print letterhead reads. A public page (the verify route, the
+ * patient portal) has no signed-in clinic, so this payload copy is the only identity it can print.
+ */
+function brandingFromLab(lab: LabHeader): Branding {
+  return {
+    name: lab.name,
+    logoDataUri: lab.logoDataUri,
+    addressLine: lab.addressLine,
+    city: lab.city,
+    phone: lab.phone,
+    email: lab.email,
+    panNumber: lab.panNumber,
+    accreditationNumber: lab.accreditationNumber,
+    reportFooter: lab.reportFooter,
+    printReportLetterhead: lab.printLetterhead,
+    printInvoiceLetterhead: lab.printLetterhead,
+  };
+}
 
 /**
  * Renders the report's verification URL as a scannable QR code, generated entirely client-side
@@ -26,8 +50,9 @@ function VerificationQr({ url }: { url: string }) {
     };
   }, [url]);
 
+  const t = useT();
   if (!dataUri) return null;
-  return <img src={dataUri} alt="Scan to verify this report" className="h-[70px] w-[70px]" />;
+  return <img src={dataUri} alt={t('Scan to verify this report')} className="h-[70px] w-[70px]" />;
 }
 
 function flagMark(flag: ReportParameterLine['flag']): { text: string; className: string } | null {
@@ -52,6 +77,7 @@ function dt(iso: string | null): string {
 }
 
 export function ReportDocument({ report, isPreview = false }: { report: ReportDetail; isPreview?: boolean }) {
+  const t = useT();
   const lab = report.laboratory;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const verificationUrl = `${origin}/verify/${report.verificationToken}`;
@@ -80,64 +106,50 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             per-test patient-identification row further down is what actually repeats per page. */}
         <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />
         <div className="p-6">
-        <header className={`flex items-start border-b-2 border-[hsl(var(--brand-700))] pb-3 ${lab.printLetterhead ? 'justify-between' : 'justify-end'}`}>
-        {lab.printLetterhead && (
-          <div className="flex items-center gap-3">
-            {lab.logoDataUri && <img src={lab.logoDataUri} alt="" className="h-12 w-12 object-contain" />}
-            <div>
-              <h1 className="text-base font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">{lab.name}</h1>
-              <p className="text-xs text-gray-600">
-                {[lab.addressLine, lab.city].filter(Boolean).join(', ')}
-              </p>
-              <p className="text-xs text-gray-600">
-                {[lab.phone && `Tel: ${lab.phone}`, lab.email, lab.panNumber && `PAN: ${lab.panNumber}`]
-                  .filter(Boolean)
-                  .join('  ·  ')}
-              </p>
-              {lab.accreditationNumber && (
-                <p className="text-xs text-gray-600">Accreditation No: {lab.accreditationNumber}</p>
-              )}
-            </div>
-          </div>
-        )}
-        <div className="text-right">
-          <p className="inline-block rounded bg-[hsl(var(--brand-700))] px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">
-            {report.reportType === 'PRELIMINARY' ? 'PRELIMINARY REPORT' : 'LABORATORY REPORT'}
+        {/* The clinic identity is the one the report payload carries — the laboratory as it was
+            when this report was generated — so a public verify/portal view with no signed-in
+            clinic prints the same masthead the issuing desk did. */}
+        <PrintLetterhead
+          branding={brandingFromLab(lab)}
+          preprinted={!lab.printLetterhead}
+          documentTitle={report.reportType === 'PRELIMINARY' ? t('PRELIMINARY REPORT') : t('LABORATORY REPORT')}
+          documentSubtitle={report.reportNumber}
+        />
+        {report.reportVersion > 1 && (
+          <p className="mt-1 text-right text-xs font-semibold text-red-600">
+            {t('Amended · v{version}', { version: report.reportVersion })}
           </p>
-          <p className="mt-1 text-xs text-gray-600">{report.reportNumber}</p>
-          {report.reportVersion > 1 && <p className="text-xs font-semibold text-red-600">Amended · v{report.reportVersion}</p>}
-        </div>
-      </header>
+        )}
 
       {report.reportType === 'PRELIMINARY' && (
         <p className="mt-2 border border-red-600 bg-red-50 px-2 py-1 text-center text-[11px] font-bold uppercase text-red-700">
-          Preliminary — not all requested tests are reported yet. A final report will follow.
+          {t('Preliminary — not all requested tests are reported yet. A final report will follow.')}
         </p>
       )}
       {report.tests.some((test) => test.parameters.some((p) => p.value == null)) && (
         <p className="mt-2 border border-amber-600 bg-amber-50 px-2 py-1 text-center text-[11px] font-semibold text-amber-800">
-          Some parameters in this report were not performed — they are marked “Not performed” below.
+          {t('Some parameters in this report were not performed — they are marked “Not performed” below.')}
         </p>
       )}
 
       <section className="mt-3 grid grid-cols-2 gap-x-8 gap-y-1 bg-gray-50 p-2.5 text-xs">
-        <Line label="Patient" value={report.patientName} />
-        <Line label="Referred by" value={report.referringDoctorName ?? '—'} />
-        <Line label="MRN" value={report.patientMrn} />
-        <Line label="Order no." value={report.orderNumber} />
+        <Line label={t('Patient')} value={report.patientName} />
+        <Line label={t('Referred by')} value={report.referringDoctorName ?? '—'} />
+        <Line label={t('MRN')} value={report.patientMrn} />
+        <Line label={t('Order no.')} value={report.orderNumber} />
         <Line
-          label="Age / Sex"
-          value={`${report.patientAgeYears != null ? (report.patientAgeYears === 0 ? 'Infant (<1 yr)' : `${report.patientAgeYears} yrs`) : '—'} / ${report.patientGender}`}
+          label={t('Age / Sex')}
+          value={`${report.patientAgeYears != null ? (report.patientAgeYears === 0 ? t('Infant (<1 yr)') : t('{age} yrs', { age: report.patientAgeYears })) : '—'} / ${report.patientGender}`}
         />
         <Line
-          label="Report date"
+          label={t('Report date')}
           value={`${dt(report.generatedAt)}${adToBs(report.generatedAt) ? ` (${adToBs(report.generatedAt)!.formatted} BS)` : ''}`}
         />
       </section>
 
       {report.hasCritical && (
         <p className="my-2 border border-red-600 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">
-          ⚠ Critical value present — verbal notification protocol applies.
+          {t('⚠ Critical value present — verbal notification protocol applies.')}
         </p>
       )}
 
@@ -149,9 +161,9 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
           </div>
           <p className="break-after-avoid text-[11px] text-gray-600">
             {[
-              test.method && `Method: ${test.method}`,
-              test.specimen && `Specimen: ${test.specimen.replace(/_/g, ' ')}`,
-              test.accessionNumber && `Accession: ${test.accessionNumber}`,
+              test.method && `${t('Method')}: ${test.method}`,
+              test.specimen && `${t('Specimen')}: ${test.specimen.replace(/_/g, ' ')}`,
+              test.accessionNumber && `${t('Accession')}: ${test.accessionNumber}`,
             ]
               .filter(Boolean)
               .join('   ')}
@@ -160,9 +172,9 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             <p className="break-after-avoid text-[11px] text-gray-600">
               {[
                 test.collectedAt &&
-                  `Collected: ${dt(test.collectedAt)}${adToBs(test.collectedAt) ? ` (${adToBs(test.collectedAt)!.formatted} BS)` : ''}`,
+                  `${t('Collected')}: ${dt(test.collectedAt)}${adToBs(test.collectedAt) ? ` (${adToBs(test.collectedAt)!.formatted} BS)` : ''}`,
                 test.receivedAt &&
-                  `Received: ${dt(test.receivedAt)}${adToBs(test.receivedAt) ? ` (${adToBs(test.receivedAt)!.formatted} BS)` : ''}`,
+                  `${t('Received')}: ${dt(test.receivedAt)}${adToBs(test.receivedAt) ? ` (${adToBs(test.receivedAt)!.formatted} BS)` : ''}`,
               ]
                 .filter(Boolean)
                 .join('   ')}
@@ -183,10 +195,10 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
                 </td>
               </tr>
               <tr className="border-b-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left">
-                <th className="py-1 pl-1 text-[hsl(var(--brand-900))]">Investigation</th>
-                <th className="py-1 text-[hsl(var(--brand-900))]">Result</th>
-                <th className="py-1 text-[hsl(var(--brand-900))]">Unit</th>
-                <th className="py-1 text-[hsl(var(--brand-900))]">Reference range</th>
+                <th className="py-1 pl-1 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
+                <th className="py-1 text-[hsl(var(--brand-900))]">{t('Result')}</th>
+                <th className="py-1 text-[hsl(var(--brand-900))]">{t('Unit')}</th>
+                <th className="py-1 text-[hsl(var(--brand-900))]">{t('Reference range')}</th>
               </tr>
             </thead>
             <tbody>
@@ -212,7 +224,7 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
                         {/* A parameter only reaches a report without a value through a documented
                             incomplete-result override — say so explicitly, since a bare dash
                             beside a reference range reads like a normal finding. */}
-                        {p.value ?? <span className="font-normal italic text-gray-500">Not performed</span>}
+                        {p.value ?? <span className="font-normal italic text-gray-500">{t('Not performed')}</span>}
                         {mark && <span className={`ml-1 ${mark.className}`}>{mark.text}</span>}
                       </td>
                       <td className="py-1">{p.unit ?? ''}</td>
@@ -232,9 +244,9 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             </tbody>
           </table>
 
-          {test.comment && <p className="mt-1 text-[11px] italic">Comment: {test.comment}</p>}
+          {test.comment && <p className="mt-1 text-[11px] italic">{t('Comment')}: {test.comment}</p>}
           <p className="mt-1 text-[11px] text-gray-600">
-            Verified by {test.verifiedBy ?? '—'} · Approved by {test.approvedBy ?? '—'}
+            {t('Verified by')} {test.verifiedBy ?? '—'} · {t('Approved by')} {test.approvedBy ?? '—'}
             {test.approvedAt ? ` · ${dt(test.approvedAt)}` : ''}
           </p>
         </section>
@@ -247,7 +259,7 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
               <div key={`${s.title}-${i}`} className="text-center">
                 <div className="flex h-8 w-40 items-end justify-center border-b border-gray-500">
                   {s.signatureDataUri && (
-                    <img src={s.signatureDataUri} alt="Signature" className="max-h-8 max-w-full object-contain" />
+                    <img src={s.signatureDataUri} alt={t('Signature')} className="max-h-8 max-w-full object-contain" />
                   )}
                 </div>
                 <p>{s.title}</p>
@@ -257,16 +269,16 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         )}
         {report.signedBy && (
           <p className="mt-1">
-            Electronically signed by <span className="font-semibold">{report.signedBy}</span>
+            {t('Electronically signed by')} <span className="font-semibold">{report.signedBy}</span>
             {report.signerCredentials ? `, ${report.signerCredentials}` : ''}
-            {report.signedAt ? ` on ${new Date(report.signedAt).toLocaleString()}` : ''}.
+            {report.signedAt ? ` ${t('on {date}', { date: new Date(report.signedAt).toLocaleString() })}` : ''}.
           </p>
         )}
         {report.verificationToken && (
           <div className="mt-2 flex items-start gap-3 break-inside-avoid">
             <VerificationQr url={verificationUrl} />
             <p className="flex-1">
-              Scan to verify, or visit{' '}
+              {t('Scan to verify, or visit')}{' '}
               <span className="font-mono">
                 {typeof window !== 'undefined' ? window.location.origin : ''}/verify/{report.verificationToken}
               </span>
@@ -281,7 +293,7 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         )}
         {lab.reportFooter && <p>{lab.reportFooter}</p>}
         <p className="mt-1">
-          Report {report.reportNumber} · {report.reportType} · Status: {report.status}
+          {t('Report')} {report.reportNumber} · {report.reportType} · {t('Status')}: {report.status}
           {report.status === 'DELIVERED' && report.deliveryMethod
             ? ` (${report.deliveryMethod}${report.deliveryRecipient ? ` → ${report.deliveryRecipient}` : ''})`
             : ''}

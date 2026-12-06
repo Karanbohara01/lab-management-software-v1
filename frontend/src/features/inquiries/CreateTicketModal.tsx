@@ -177,7 +177,7 @@ export function CreateTicketModal({ open, onClose, onCreated }: CreateTicketModa
             ref={fileInputRef}
             type="file"
             className="hidden"
-            accept="image/*,.pdf,.txt,.log,.csv,.json"
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx"
             onChange={(e) => {
               if (e.target.files?.[0]) {
                 handleFileChange(e.target.files[0]);

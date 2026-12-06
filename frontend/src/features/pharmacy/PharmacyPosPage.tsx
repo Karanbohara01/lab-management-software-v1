@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import {
   Search,
   ShoppingCart,
@@ -62,6 +63,8 @@ import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 import { playScanSuccessSound, playScanErrorSound, playCheckoutDingSound } from './posAudio';
 
+type PosPaymentMethod = 'CASH' | 'QR_FONEPAY' | 'CARD' | 'CREDIT';
+
 interface HeldCart {
   id: string;
   heldAt: string;
@@ -69,7 +72,7 @@ interface HeldCart {
   customerPhone?: string;
   selectedPatientId?: number;
   doctorName: string;
-  paymentMethod: 'CASH' | 'QR_FONEPAY' | 'CARD' | 'CREDIT';
+  paymentMethod: PosPaymentMethod;
   cart: CartLine[];
   subtotal: number;
   grandTotal: number;
@@ -229,9 +232,10 @@ export function PharmacyPosPage() {
     };
   }, [selectedPatientId]);
 
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'QR_FONEPAY' | 'CARD' | 'CREDIT'>('CASH');
+  const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>('CASH');
   const [tenderAmount, setTenderAmount] = useState<number | string>('');
   const [refillDays, setRefillDays] = useState<number>(0);
+  const [discountInput, setDiscountInput] = useState<string>('');
   const [enableRefillReminder, setEnableRefillReminder] = useState(false);
   const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -433,16 +437,27 @@ export function PharmacyPosPage() {
 
   const subtotal = useMemo(() => cart.reduce((acc, c) => acc + c.totalPrice, 0), [cart]);
 
+  // Bill-level discount entered at the counter (rupees), clamped to the subtotal. The server
+  // spreads it across lines proportionally and recomputes VAT on the discounted base; the
+  // preview below mirrors that so the on-screen total matches the printed receipt.
+  const discountAmount = useMemo(() => {
+    const parsed = parseFloat(discountInput);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return Math.min(Math.round(parsed * 100) / 100, subtotal);
+  }, [discountInput, subtotal]);
+  const discountRatio = subtotal > 0 ? discountAmount / subtotal : 0;
+
   const vatTotal = useMemo(() => {
     return cart.reduce((acc, c) => {
       if (c.item.isVatApplicable && c.item.vatPercentage > 0) {
-        return acc + (c.totalPrice * c.item.vatPercentage) / 100;
+        const discountedLine = c.totalPrice * (1 - discountRatio);
+        return acc + (discountedLine * c.item.vatPercentage) / 100;
       }
       return acc;
     }, 0);
-  }, [cart]);
+  }, [cart, discountRatio]);
 
-  const grandTotal = subtotal + vatTotal;
+  const grandTotal = Math.max(0, subtotal - discountAmount + vatTotal);
 
   // Tender cash calculations
   const parsedTender = typeof tenderAmount === 'number' ? tenderAmount : parseFloat(tenderAmount) || 0;
@@ -481,12 +496,14 @@ export function PharmacyPosPage() {
         chargeToIpd: postToIpd || undefined,
         ipdAdmissionId: postToIpd ? activeIpd!.id : undefined,
         refillReminderDays: enableRefillReminder && refillDays > 0 ? refillDays : undefined,
+        discountAmount: discountAmount > 0 ? discountAmount : undefined,
         items: itemsPayload,
       });
 
       setReceipt(res);
       setCart([]);
       setTenderAmount('');
+      setDiscountInput('');
 
       // Auto-schedule chronic refill tracking and SMS reminders if selected
       if (enableRefillReminder && refillDays > 0 && customerPhone.trim()) {
@@ -523,8 +540,8 @@ export function PharmacyPosPage() {
       toast.success(t('Bill #{inv} dispensed successfully!', { inv: res.invoiceNumber }));
       if (isSoundEnabled) playCheckoutDingSound();
       refetchItems();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to complete sale'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to complete sale'));
     } finally {
       setIsSubmitting(false);
     }
@@ -1245,6 +1262,29 @@ export function PharmacyPosPage() {
                 <span>Rs. {subtotal.toFixed(2)}</span>
               </div>
 
+              <div className="flex justify-between items-center text-muted">
+                <label htmlFor="pos-discount" className="flex-1">
+                  {t('Discount (Rs.)')}
+                </label>
+                <input
+                  id="pos-discount"
+                  type="number"
+                  min={0}
+                  max={subtotal}
+                  step="0.01"
+                  value={discountInput}
+                  onChange={(e) => setDiscountInput(e.target.value)}
+                  placeholder="0.00"
+                  className="w-24 rounded-lg border border-border bg-surface px-2 py-1 text-right text-xs tabular-nums text-foreground focus:border-primary focus:outline-none"
+                />
+              </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between font-semibold text-success">
+                  <span>{t('Bill Discount')}</span>
+                  <span>- Rs. {discountAmount.toFixed(2)}</span>
+                </div>
+              )}
+
               {vatTotal > 0 && (
                 <div className="flex justify-between font-semibold text-warning">
                   <span>{t('VAT 13% (Cosmetics / Taxable)')}</span>
@@ -1264,19 +1304,19 @@ export function PharmacyPosPage() {
                 {t('Payment Mode')}
               </span>
               <div className="grid grid-cols-4 gap-1.5 text-xs">
-                {[
+                {([
                   { id: 'CASH', label: t('Cash'), icon: Banknote },
                   { id: 'QR_FONEPAY', label: t('Fonepay'), icon: QrCode },
                   { id: 'CARD', label: t('Card'), icon: CreditCard },
                   { id: 'CREDIT', label: t('Credit'), icon: Building },
-                ].map((mode) => {
+                ] as const).map((mode) => {
                   const Icon = mode.icon;
                   const isSelected = paymentMethod === mode.id;
                   return (
                     <button
                       key={mode.id}
                       type="button"
-                      onClick={() => setPaymentMethod(mode.id as any)}
+                      onClick={() => setPaymentMethod(mode.id)}
                       className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 font-bold transition-colors cursor-pointer ${
                         isSelected
                           ? 'border-primary bg-primary text-primary-foreground shadow-sm'

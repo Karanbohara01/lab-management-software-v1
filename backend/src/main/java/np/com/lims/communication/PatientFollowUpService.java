@@ -2,6 +2,7 @@ package np.com.lims.communication;
 
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.communication.dto.CommunicationDtos.FollowUpRequest;
 import np.com.lims.communication.dto.CommunicationDtos.FollowUpResponse;
 import np.com.lims.communication.entity.PatientFollowUp;
@@ -12,7 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** Minimal CRUD for "come back by this date" reminders — set from the Patient detail page or report release. */
+/**
+ * Minimal CRUD for "come back by this date" reminders — set from the Patient detail page or report release.
+ *
+ * <p>Every primary-key load here goes through {@link TenantGuard}: {@code findById} is an
+ * {@code EntityManager.find()} underneath and bypasses the Hibernate tenant filter, so without the
+ * guard a follow-up (or the patient it points at) from another clinic could be read, completed or
+ * cancelled by numeric id.
+ */
 @Service
 public class PatientFollowUpService {
 
@@ -31,14 +39,15 @@ public class PatientFollowUpService {
 
     @Transactional(readOnly = true)
     public List<FollowUpResponse> listForPatient(Long patientId) {
-        Patient patient = patientRepository.findById(patientId).orElseThrow(() -> ApiException.notFound("Patient", patientId));
+        Patient patient = TenantGuard.owned(patientRepository.findById(patientId), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", patientId));
         return repository.findByPatientIdOrderByDueDateDesc(patientId).stream()
                 .map(f -> toResponse(f, patient.getFullName())).toList();
     }
 
     @Transactional
     public FollowUpResponse create(FollowUpRequest request) {
-        Patient patient = patientRepository.findById(request.patientId())
+        Patient patient = TenantGuard.owned(patientRepository.findById(request.patientId()), Patient::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Patient", request.patientId()));
         PatientFollowUp followUp = PatientFollowUp.schedule(patient.getId(), request.dueDate(), request.reason());
         followUp = repository.save(followUp);
@@ -62,7 +71,8 @@ public class PatientFollowUpService {
     }
 
     private PatientFollowUp load(Long id) {
-        return repository.findById(id).orElseThrow(() -> ApiException.notFound("PatientFollowUp", id));
+        return TenantGuard.owned(repository.findById(id), PatientFollowUp::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("PatientFollowUp", id));
     }
 
     private static FollowUpResponse toResponse(PatientFollowUp f, String patientName) {

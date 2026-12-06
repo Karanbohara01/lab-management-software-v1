@@ -4,17 +4,22 @@ import jakarta.validation.Valid;
 import np.com.lims.common.api.PageResponse;
 import np.com.lims.dermatology.dto.DermatologyDtos.*;
 import np.com.lims.dermatology.service.DermatologyService;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -228,10 +233,37 @@ public class DermatologyController {
         return service.uploadPhoto(visitId, sessionId, patientId, phase, bodyArea, caption, takenDate, file);
     }
 
+    /**
+     * The service hands back bytes plus metadata ({@link DermatologyService.PhotoFile}) and this
+     * method turns them into the HTTP response. The split is deliberate: the service performs the
+     * possibly slow S3 / NAS read with no database transaction open, and header shapes belong to
+     * the web layer. {@code nosniff} together with the image-only upload filter means a stored
+     * file can never be interpreted as HTML or script inside the application's own origin.
+     */
     @GetMapping("/photos/{id}/file")
     @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
     public ResponseEntity<Resource> servePhotoFile(@PathVariable Long id) {
-        return service.servePhotoFile(id);
+        DermatologyService.PhotoFile photo = service.getPhotoFile(id);
+        String disposition = "inline; filename*=UTF-8''"
+                + URLEncoder.encode(photo.fileName(), StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(storedMediaType(photo.contentType()))
+                .contentLength(photo.bytes().length)
+                .body(new ByteArrayResource(photo.bytes()));
+    }
+
+    /**
+     * Stored types were validated as {@code image/*} at upload time, but a malformed value on a
+     * legacy row must degrade to a generic download rather than turn a chart view into a 500.
+     */
+    private static MediaType storedMediaType(String stored) {
+        try {
+            return MediaType.parseMediaType(stored);
+        } catch (InvalidMediaTypeException e) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
     }
 
     @DeleteMapping("/photos/{id}")

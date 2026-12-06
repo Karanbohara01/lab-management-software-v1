@@ -4,7 +4,10 @@ import np.com.lims.billing.InvoiceRepository;
 import np.com.lims.billing.dto.BillingDtos;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.InvoiceStatus;
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalInvoiceLine;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalLinkResponse;
 import np.com.lims.patient.dto.PatientPortalDtos.PortalReportLine;
@@ -16,12 +19,18 @@ import np.com.lims.report.entity.Report;
 import np.com.lims.report.entity.ReportStatus;
 import np.com.lims.settings.LaboratoryProfileService;
 import np.com.lims.settings.ReportSignatoryRepository;
+import np.com.lims.settings.entity.LaboratoryProfile;
+import np.com.lims.settings.entity.ReportSignatory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Patient self-service portal: a real patient has no LabOS login, so every method here is reached
@@ -32,29 +41,44 @@ import java.util.List;
  * preliminary/unreleased GENERATED one) and only non-draft invoices are ever visible here, and
  * every id-scoped lookup double-checks the resolved patient actually owns that report/invoice
  * before returning it — a token is per-patient, not a blanket "any report" key.
+ *
+ * <p>Since V119 the token also expires ({@link #TOKEN_LIFETIME} from the last time staff fetched
+ * the link), so a link forwarded or printed long ago cannot open the patient's whole history for
+ * ever; {@link #rotatePortalToken} exists for the case where staff know a link went to the wrong
+ * hands and want the old one dead immediately.
  */
 @Service
 public class PatientPortalService {
+
+    private static final String MODULE = "PATIENT";
+
+    /** How long a portal link stays valid after staff last fetched (or rotated) it. */
+    static final Duration TOKEN_LIFETIME = Duration.ofDays(90);
 
     private final PatientRepository patientRepository;
     private final ReportRepository reportRepository;
     private final InvoiceRepository invoiceRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final ReportSignatoryRepository signatoryRepository;
+    private final AuditService auditService;
+    private final AppClock clock;
     private final String publicUrl;
+    private final SecureRandom random = new SecureRandom();
 
     private static final EnumSet<ReportStatus> VISIBLE_REPORT_STATUSES =
             EnumSet.of(ReportStatus.RELEASED, ReportStatus.DELIVERED);
 
     public PatientPortalService(PatientRepository patientRepository, ReportRepository reportRepository,
                                 InvoiceRepository invoiceRepository, LaboratoryProfileService laboratoryProfileService,
-                                ReportSignatoryRepository signatoryRepository,
-                                @Value("${lims.app.public-url}") String publicUrl) {
+                                ReportSignatoryRepository signatoryRepository, AuditService auditService,
+                                AppClock clock, @Value("${lims.app.public-url}") String publicUrl) {
         this.patientRepository = patientRepository;
         this.reportRepository = reportRepository;
         this.invoiceRepository = invoiceRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.signatoryRepository = signatoryRepository;
+        this.auditService = auditService;
+        this.clock = clock;
         this.publicUrl = publicUrl;
     }
 
@@ -62,16 +86,44 @@ public class PatientPortalService {
      * Generates the patient's portal token the first time it's needed (e.g. a staff member
      * clicking "Copy portal link" on the patient page) and returns the existing one on every
      * later call — never rotates an existing token, since that would silently break any link
-     * already shared with the patient.
+     * already shared with the patient. What every call DOES do is push the expiry out to
+     * {@link #TOKEN_LIFETIME} from now, so a patient who is still being seen keeps a working
+     * link while one nobody has asked for in three months quietly stops opening.
      */
     @Transactional
     public PortalLinkResponse linkFor(Long patientId) {
-        Patient patient = patientRepository.findById(patientId)
-                .orElseThrow(() -> ApiException.notFound("Patient", patientId));
+        Patient patient = requireOwnedPatient(patientId);
+        Instant expiresAt = clock.instant().plus(TOKEN_LIFETIME);
         if (patient.getPortalToken() == null) {
-            patient.setPortalToken(newToken());
+            patient.issuePortalToken(newToken(), expiresAt);
+            auditService.record(MODULE, "PORTAL_LINK_ISSUE", "Patient", patientId,
+                    "Issued portal link for patient " + patient.getMrn(), null, expirySnapshot(expiresAt));
+        } else {
+            Instant previous = patient.getPortalTokenExpiresAt();
+            patient.extendPortalToken(expiresAt);
+            auditService.record(MODULE, "PORTAL_LINK_EXTEND", "Patient", patientId,
+                    "Extended portal link for patient " + patient.getMrn(),
+                    expirySnapshot(previous), expirySnapshot(expiresAt));
         }
-        return new PortalLinkResponse(publicUrl.replaceAll("/+$", "") + "/portal/" + patient.getPortalToken());
+        return linkResponse(patient);
+    }
+
+    /**
+     * Replaces the token outright, invalidating every link previously shared for this patient.
+     * The staff-side remedy for "that link went to the wrong number" — distinct from
+     * {@link #linkFor}, which must never break a link the patient already holds.
+     */
+    @Transactional
+    public PortalLinkResponse rotatePortalToken(Long patientId) {
+        Patient patient = requireOwnedPatient(patientId);
+        boolean hadToken = patient.getPortalToken() != null;
+        Instant expiresAt = clock.instant().plus(TOKEN_LIFETIME);
+        patient.issuePortalToken(newToken(), expiresAt);
+        auditService.record(MODULE, "PORTAL_TOKEN_ROTATE", "Patient", patientId,
+                (hadToken ? "Rotated" : "Issued") + " portal link for patient " + patient.getMrn()
+                        + (hadToken ? " (previous link revoked)" : ""),
+                null, expirySnapshot(expiresAt));
+        return linkResponse(patient);
     }
 
     @Transactional(readOnly = true)
@@ -108,9 +160,41 @@ public class PatientPortalService {
         return BillingDtos.Detail.from(invoice, laboratoryProfile(patient));
     }
 
+    /**
+     * An expired token is reported exactly like an unknown one: the portal is unauthenticated, so
+     * distinguishing "never existed" from "existed, lapsed" would tell a guesser which strings were
+     * once real credentials.
+     */
     private Patient resolve(String token) {
-        return patientRepository.findByPortalToken(token)
+        if (token == null || token.isBlank()) {
+            throw ApiException.notFound("Patient portal link", token);
+        }
+        Patient patient = patientRepository.findByPortalToken(token)
                 .orElseThrow(() -> ApiException.notFound("Patient portal link", token));
+        if (!patient.isPortalTokenValidAt(clock.instant())) {
+            throw ApiException.notFound("Patient portal link", token);
+        }
+        return patient;
+    }
+
+    /**
+     * Staff-side loads go by primary key, which bypasses the Hibernate tenant filter (see
+     * {@link TenantGuard}) — without this guard a clinic could mint a portal link, and so read the
+     * full history, for any other clinic's patient by guessing a numeric id.
+     */
+    private Patient requireOwnedPatient(Long patientId) {
+        return TenantGuard.owned(patientRepository.findById(patientId), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", patientId));
+    }
+
+    private PortalLinkResponse linkResponse(Patient patient) {
+        return new PortalLinkResponse(publicUrl.replaceAll("/+$", "") + "/portal/" + patient.getPortalToken(),
+                patient.getPortalTokenExpiresAt());
+    }
+
+    /** Audit snapshot: the expiry only — the token itself is a credential and must never be logged. */
+    private static Map<String, Object> expirySnapshot(Instant expiresAt) {
+        return expiresAt == null ? null : Map.of("portalTokenExpiresAt", expiresAt.toString());
     }
 
     /**
@@ -121,7 +205,7 @@ public class PatientPortalService {
      * lookup, from the already-resolved (and already ownership-checked) patient's own
      * organization — never left set afterward, since this thread is pooled and reused.
      */
-    private np.com.lims.settings.entity.LaboratoryProfile laboratoryProfile(Patient patient) {
+    private LaboratoryProfile laboratoryProfile(Patient patient) {
         np.com.lims.common.tenant.TenantContext.set(patient.getOrganizationId());
         try {
             return laboratoryProfileService.require();
@@ -130,19 +214,20 @@ public class PatientPortalService {
         }
     }
 
-    /** Same manual tenant-scoping as {@link #laboratoryProfile}, for the report's signature lines. */
-    private List<np.com.lims.settings.entity.ReportSignatory> reportSignatories(Patient patient) {
-        np.com.lims.common.tenant.TenantContext.set(patient.getOrganizationId());
-        try {
-            return signatoryRepository.findAllByOrderByDisplayOrderAscIdAsc();
-        } finally {
-            np.com.lims.common.tenant.TenantContext.clear();
-        }
+    /**
+     * Signature lines for the report, by the patient's organization explicitly. The Hibernate
+     * tenant filter is only enabled per authenticated request, so on this unauthenticated path the
+     * unscoped finder returned every clinic's signatories and the report printed with other
+     * clinics' pathologists under it — the org-scoped finder is what {@code ReportService} uses for
+     * the equally unauthenticated verification link.
+     */
+    private List<ReportSignatory> reportSignatories(Patient patient) {
+        return signatoryRepository.findAllByOrganizationIdOrderByDisplayOrderAscIdAsc(patient.getOrganizationId());
     }
 
-    private static String newToken() {
+    private String newToken() {
         byte[] b = new byte[16];
-        new java.security.SecureRandom().nextBytes(b);
+        random.nextBytes(b);
         StringBuilder sb = new StringBuilder();
         for (byte x : b) sb.append(String.format("%02x", x));
         return sb.toString();

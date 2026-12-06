@@ -48,8 +48,7 @@ public class IpdClinicalNote extends BaseEntity {
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            this.organizationId = TenantContext.require();
         }
         if (recordedAt == null) {
             this.recordedAt = Instant.now();

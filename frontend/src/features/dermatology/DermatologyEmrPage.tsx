@@ -18,7 +18,7 @@ import { ErrorState, LoadingState } from '@/components/ui/PageState';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermBlobImage, DermPhotoCard } from './DermPhotoCard';
@@ -425,27 +425,27 @@ export function DermatologyEmrPage() {
                 label={t('Fitzpatrick Phototype')}
                 value={fitzpatrickType}
                 onChange={(e) => setFitzpatrickType(e.target.value)}
-                options={[
+                options={tOpts([
                   { value: 'TYPE_I', label: 'Type I' },
                   { value: 'TYPE_II', label: 'Type II' },
                   { value: 'TYPE_III', label: 'Type III' },
                   { value: 'TYPE_IV', label: 'Type IV' },
                   { value: 'TYPE_V', label: 'Type V' },
                   { value: 'TYPE_VI', label: 'Type VI' },
-                ]}
+                ])}
               />
               <Select
                 label={t('Skin Type')}
                 value={skinType}
                 onChange={(e) => setSkinType(e.target.value)}
-                options={[
+                options={tOpts([
                   { value: 'NORMAL', label: 'Normal' },
                   { value: 'DRY', label: 'Dry / Barrier-compromised' },
                   { value: 'OILY', label: 'Oily / Seborrheic' },
                   { value: 'COMBINATION', label: 'Combination' },
                   { value: 'SENSITIVE', label: 'Sensitive / Rosacea-prone' },
                   { value: 'ACNE_PRONE', label: 'Acne-prone' },
-                ]}
+                ])}
               />
               <Input
                 label={t('Hair & Scalp Assessment')}
@@ -640,12 +640,12 @@ export function DermatologyEmrPage() {
                       label={t('Phase')}
                       value={photoPhase}
                       onChange={(e) => setPhotoPhase(e.target.value)}
-                      options={[
+                      options={tOpts([
                         { value: 'BEFORE', label: 'BEFORE' },
                         { value: 'AFTER', label: 'AFTER' },
                         { value: 'DERMOSCOPY', label: 'DERMOSCOPY' },
                         { value: 'FOLLOW_UP', label: 'FOLLOW_UP' },
-                      ]}
+                      ])}
                     />
                     <Input label={t('Area')} value={photoArea} onChange={(e) => setPhotoArea(e.target.value)} placeholder="Malar cheek / Scalp" />
                     <Input label={t('Caption')} value={photoCaption} onChange={(e) => setPhotoCaption(e.target.value)} placeholder="Baseline pre-laser" />

@@ -1,34 +1,61 @@
 package np.com.lims.ipd.service;
 
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.ipd.dto.IpdDtos.*;
 import np.com.lims.ipd.entity.*;
 import np.com.lims.ipd.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.Year;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * Inpatient department: wards, beds, admissions, the per-admission folio (charges + deposits) and
+ * discharge.
+ *
+ * <h2>Tenant safety</h2>
+ * Every primary-key load of an IPD entity goes through {@link TenantGuard#owned} because
+ * {@code JpaRepository.findById} is an {@code EntityManager.find()} that the Hibernate
+ * {@code tenantFilter} does not cover — without the guard {@code POST /ipd/charges/{id}/void}
+ * would void another clinic's charge by numeric id. New rows always carry the owning admission's
+ * {@code organizationId} explicitly (the entities' {@code @PrePersist} only backstops that with
+ * {@link TenantContext#require()}), so a row can never silently default to organization 1.
+ *
+ * <h2>Audit</h2>
+ * Every state change on a folio or an admission (admit, transfer, charge, void, deposit, settle,
+ * discharge summary sign-off, discharge) is recorded through {@link AuditService} under module
+ * {@code IPD}; snapshots are small maps/records and never include contact details.
+ */
 @Service
 @Transactional
 public class IpdService {
 
     private static final Logger log = LoggerFactory.getLogger(IpdService.class);
+    private static final String MODULE = "IPD";
+    private static final String STATUS_ADMITTED = "ADMITTED";
     private static final Set<String> CRITICAL_CATEGORIES = Set.of("ICU", "CCU", "NICU");
 
     private final IpdWardRepository wardRepository;
@@ -44,6 +71,17 @@ public class IpdService {
     private final IpdHandoverRepository handoverRepository;
     private final SequenceService sequenceService;
     private final SmsAutomationTriggerService smsTriggerService;
+    private final AuditService auditService;
+    private final SchedulerLock schedulerLock;
+    private final AppClock appClock;
+    /**
+     * The transactional proxy of this bean, so the scheduled bed-charge run can open a fresh
+     * {@code REQUIRES_NEW} transaction per organization — a direct {@code this.} call would bypass
+     * the proxy and run every organization inside one shared transaction (see
+     * {@code NotificationSweeper} for why that silently discards every other clinic's work when
+     * one throws).
+     */
+    private final IpdService self;
 
     public IpdService(IpdWardRepository wardRepository,
                       IpdBedRepository bedRepository,
@@ -57,7 +95,11 @@ public class IpdService {
                       IpdDepositRepository depositRepository,
                       IpdHandoverRepository handoverRepository,
                       SequenceService sequenceService,
-                      SmsAutomationTriggerService smsTriggerService) {
+                      SmsAutomationTriggerService smsTriggerService,
+                      AuditService auditService,
+                      SchedulerLock schedulerLock,
+                      AppClock appClock,
+                      @Lazy IpdService self) {
         this.wardRepository = wardRepository;
         this.bedRepository = bedRepository;
         this.admissionRepository = admissionRepository;
@@ -71,6 +113,10 @@ public class IpdService {
         this.handoverRepository = handoverRepository;
         this.sequenceService = sequenceService;
         this.smsTriggerService = smsTriggerService;
+        this.auditService = auditService;
+        this.schedulerLock = schedulerLock;
+        this.appClock = appClock;
+        this.self = self;
     }
 
     // ---------------------------------------------------------------- stats
@@ -87,7 +133,7 @@ public class IpdService {
                 .count();
         double rate = total == 0 ? 0 : Math.round(occupied * 1000.0 / total) / 10.0;
         return new IpdStatsResponse(total, occupied, vacant, cleaning, critical, rate,
-                admissionRepository.countByStatus("ADMITTED"));
+                admissionRepository.countByStatus(STATUS_ADMITTED));
     }
 
     // ---------------------------------------------------------------- wards
@@ -98,6 +144,7 @@ public class IpdService {
 
     public WardResponse createWard(WardRequest req) {
         IpdWard w = new IpdWard();
+        w.setOrganizationId(TenantContext.require());
         w.setCode(req.code().trim().toUpperCase());
         w.setName(req.name().trim());
         w.setCategory(req.category());
@@ -119,9 +166,9 @@ public class IpdService {
     }
 
     public BedResponse createBed(BedRequest req) {
-        IpdWard ward = wardRepository.findById(req.wardId())
-                .orElseThrow(() -> ApiException.notFound("Ward", req.wardId()));
+        IpdWard ward = findWard(req.wardId());
         IpdBed bed = new IpdBed();
+        bed.setOrganizationId(ward.getOrganizationId());
         bed.setWard(ward);
         bed.setBedNumber(req.bedNumber().trim().toUpperCase());
         bed.setRoomNumber(req.roomNumber());
@@ -133,7 +180,7 @@ public class IpdService {
     }
 
     public BedResponse updateBedStatus(Long bedId, String status) {
-        IpdBed bed = bedRepository.findById(bedId).orElseThrow(() -> ApiException.notFound("Bed", bedId));
+        IpdBed bed = findBed(bedId);
         if ("OCCUPIED".equals(bed.getStatus()) && !"OCCUPIED".equals(status)) {
             throw ApiException.invalidTransition("Bed is occupied; discharge or transfer the patient first.");
         }
@@ -161,16 +208,19 @@ public class IpdService {
     }
 
     public AdmissionResponse admit(AdmissionCreateRequest req) {
-        IpdBed bed = bedRepository.findById(req.bedId()).orElseThrow(() -> ApiException.notFound("Bed", req.bedId()));
+        Long organizationId = TenantContext.require();
+        IpdBed bed = findBed(req.bedId());
         if (!"VACANT".equals(bed.getStatus())) {
             throw ApiException.conflict("Bed " + bed.getBedNumber() + " is not vacant.");
         }
-        IpdWard ward = wardRepository.findById(req.wardId()).orElseThrow(() -> ApiException.notFound("Ward", req.wardId()));
+        IpdWard ward = findWard(req.wardId());
 
-        int year = Year.now().getValue();
+        LocalDate today = appClock.today();
+        int year = today.getYear();
         String admNo = sequenceService.nextOrCreateFormatted("IPD_ADMISSION_" + year, "IPD-" + year + "-%05d");
 
         IpdAdmission a = new IpdAdmission();
+        a.setOrganizationId(organizationId);
         a.setAdmissionNumber(admNo);
         a.setPatientId(req.patientId());
         a.setPatientName(req.patientName());
@@ -194,14 +244,17 @@ public class IpdService {
         a.setInitialDepositAmount(deposit);
         a.setTotalDepositsPaid(deposit);
         a.setRunningChargesTotal(BigDecimal.ZERO);
-        a.setStatus("ADMITTED");
+        a.setStatus(STATUS_ADMITTED);
         a.setAllergies(req.allergies());
         a.setDietOrder(req.dietOrder() != null && !req.dietOrder().isBlank() ? req.dietOrder() : "Regular Diet");
         a.setCodeStatus(req.codeStatus() != null && !req.codeStatus().isBlank() ? req.codeStatus() : "FULL_CODE");
         a.setInsuranceProvider(req.insuranceProvider());
         a.setInsurancePolicyNo(req.insurancePolicyNo());
         a.setCreditLimit(req.creditLimit() != null ? req.creditLimit() : BigDecimal.ZERO);
-        a.setLastBedChargeDate(LocalDate.now());
+        // Day 1 is billed below, so the midnight job must not post a second bed charge for today.
+        // Same clock as the job (AppClock, clinic zone) — a JVM-default-zone date here would roll
+        // over at 05:45 local and let the job double-bill admissions made between midnight and then.
+        a.setLastBedChargeDate(today);
         a.setNotes(req.notes());
         a = admissionRepository.save(a);
 
@@ -210,9 +263,11 @@ public class IpdService {
         bedRepository.save(bed);
 
         // Initial deposit receipt
+        IpdDeposit initialDeposit = null;
         if (deposit.signum() > 0) {
             String rcpt = sequenceService.nextOrCreateFormatted("IPD_RECEIPT_" + year, "IPD-RCPT-" + year + "-%05d");
             IpdDeposit d = new IpdDeposit();
+            d.setOrganizationId(a.getOrganizationId());
             d.setAdmissionId(a.getId());
             d.setReceiptNumber(rcpt);
             d.setAmount(deposit);
@@ -220,13 +275,22 @@ public class IpdService {
             d.setReceivedBy("Admission Desk");
             d.setReceivedAt(Instant.now());
             d.setNotes("Initial admission advance deposit");
-            depositRepository.save(d);
+            initialDeposit = depositRepository.save(d);
         }
 
         // Day-1 bed tariff
         if (bed.getDailyRate() != null && bed.getDailyRate().signum() > 0) {
             addChargeInternal(a, "BED_CHARGE", ward.getName() + " - Bed " + bed.getBedNumber() + " (Day 1)",
                     BigDecimal.ONE, bed.getDailyRate());
+        }
+        auditService.record(MODULE, "ADMIT", "IpdAdmission", a.getId(),
+                "Admitted " + a.getAdmissionNumber() + " to " + ward.getName() + " bed " + bed.getBedNumber(),
+                null, admissionSnapshot(a));
+        if (initialDeposit != null) {
+            auditService.record(MODULE, "DEPOSIT", "IpdDeposit", initialDeposit.getId(),
+                    "Initial deposit " + initialDeposit.getReceiptNumber() + " of " + initialDeposit.getAmount()
+                            + " on " + a.getAdmissionNumber(),
+                    null, toDepositResponse(initialDeposit));
         }
         smsTriggerService.ipdAdmitted(a);
         return toAdmissionResponse(a);
@@ -252,14 +316,15 @@ public class IpdService {
 
     public AdmissionResponse transfer(BedTransferRequest req) {
         IpdAdmission a = findAdmission(req.admissionId());
-        if (!"ADMITTED".equals(a.getStatus())) {
+        if (!STATUS_ADMITTED.equals(a.getStatus())) {
             throw ApiException.invalidTransition("Only currently admitted patients can be transferred.");
         }
-        IpdBed toBed = bedRepository.findById(req.toBedId()).orElseThrow(() -> ApiException.notFound("Bed", req.toBedId()));
-        IpdWard toWard = wardRepository.findById(req.toWardId()).orElseThrow(() -> ApiException.notFound("Ward", req.toWardId()));
+        IpdBed toBed = findBed(req.toBedId());
+        IpdWard toWard = findWard(req.toWardId());
         if (!"VACANT".equals(toBed.getStatus())) {
             throw ApiException.conflict("Destination bed " + toBed.getBedNumber() + " is not vacant.");
         }
+        Map<String, Object> before = admissionSnapshot(a);
         IpdBed fromBed = a.getBed();
         IpdWard fromWard = a.getWard();
 
@@ -277,6 +342,7 @@ public class IpdService {
         admissionRepository.save(a);
 
         IpdBedTransfer t = new IpdBedTransfer();
+        t.setOrganizationId(a.getOrganizationId());
         t.setAdmission(a);
         t.setFromWard(fromWard);
         t.setFromBed(fromBed);
@@ -285,7 +351,13 @@ public class IpdService {
         t.setTransferReason(req.transferReason());
         t.setTransferredBy(req.transferredBy());
         t.setTransferredAt(Instant.now());
-        transferRepository.save(t);
+        t = transferRepository.save(t);
+        auditService.record(MODULE, "TRANSFER_BED", "IpdAdmission", a.getId(),
+                "Transferred " + a.getAdmissionNumber() + " from "
+                        + (fromWard != null ? fromWard.getName() : "?") + "/" + (fromBed != null ? fromBed.getBedNumber() : "?")
+                        + " to " + toWard.getName() + "/" + toBed.getBedNumber()
+                        + " (transfer #" + t.getId() + "): " + req.transferReason(),
+                before, admissionSnapshot(a));
         return toAdmissionResponse(a);
     }
 
@@ -296,8 +368,9 @@ public class IpdService {
     }
 
     public ClinicalNoteResponse addNote(Long admissionId, ClinicalNoteRequest req) {
-        findAdmission(admissionId);
+        IpdAdmission a = findAdmission(admissionId);
         IpdClinicalNote n = new IpdClinicalNote();
+        n.setOrganizationId(a.getOrganizationId());
         n.setAdmissionId(admissionId);
         n.setNoteType(req.noteType() != null ? req.noteType() : "DOCTOR_ROUND");
         n.setDoctorName(req.doctorName());
@@ -317,8 +390,9 @@ public class IpdService {
     }
 
     public VitalSignResponse addVital(Long admissionId, VitalSignRequest req) {
-        findAdmission(admissionId);
+        IpdAdmission a = findAdmission(admissionId);
         IpdVitalSign v = new IpdVitalSign();
+        v.setOrganizationId(a.getOrganizationId());
         v.setAdmissionId(admissionId);
         v.setTemperatureC(req.temperatureC());
         v.setPulseBpm(req.pulseBpm());
@@ -403,8 +477,9 @@ public class IpdService {
     }
 
     public MedicationAdminResponse scheduleMedication(Long admissionId, MedicationAdminRequest req) {
-        findAdmission(admissionId);
+        IpdAdmission a = findAdmission(admissionId);
         IpdMedicationAdmin m = new IpdMedicationAdmin();
+        m.setOrganizationId(a.getOrganizationId());
         m.setAdmissionId(admissionId);
         m.setMedicationName(req.medicationName());
         m.setDose(req.dose());
@@ -417,7 +492,8 @@ public class IpdService {
     }
 
     public MedicationAdminResponse administerMedication(Long medId, MedicationAdminRequest req) {
-        IpdMedicationAdmin m = medicationRepository.findById(medId).orElseThrow(() -> ApiException.notFound("Medication record", medId));
+        IpdMedicationAdmin m = TenantGuard.owned(medicationRepository.findById(medId), IpdMedicationAdmin::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Medication record", medId));
         m.setStatus(req.status() != null ? req.status() : "GIVEN");
         m.setAdministeredTime(req.administeredTime() != null ? req.administeredTime() : Instant.now());
         m.setAdministeredBy(req.administeredBy());
@@ -438,10 +514,13 @@ public class IpdService {
     }
 
     public ChargeResponse voidCharge(Long chargeId, VoidChargeRequest req) {
-        IpdCharge c = chargeRepository.findById(chargeId).orElseThrow(() -> ApiException.notFound("Charge", chargeId));
+        // Guarded: a charge id from another clinic must read as "not found", never be voided.
+        IpdCharge c = TenantGuard.owned(chargeRepository.findById(chargeId), IpdCharge::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Charge", chargeId));
         if (Boolean.TRUE.equals(c.getIsVoided())) {
             return toChargeResponse(c);
         }
+        ChargeResponse before = toChargeResponse(c);
         c.setIsVoided(true);
         c.setVoidReason(req.reason());
         c.setVoidedBy(req.voidedBy() != null && !req.voidedBy().isBlank() ? req.voidedBy() : "Staff");
@@ -453,6 +532,10 @@ public class IpdService {
         a.setRunningChargesTotal(updated.signum() < 0 ? BigDecimal.ZERO : updated);
         recalculateBillingStatus(a);
         admissionRepository.save(a);
+        auditService.record(MODULE, "CHARGE_VOID", "IpdCharge", c.getId(),
+                "Voided " + c.getChargeType() + " charge of " + c.getTotalAmount() + " on " + a.getAdmissionNumber()
+                        + ": " + req.reason(),
+                before, toChargeResponse(c));
         return toChargeResponse(c);
     }
 
@@ -467,12 +550,12 @@ public class IpdService {
         IpdAdmission target = null;
         if (ipdAdmissionId != null) {
             target = findAdmission(ipdAdmissionId);
-            if (!"ADMITTED".equals(target.getStatus())) {
+            if (!STATUS_ADMITTED.equals(target.getStatus())) {
                 throw ApiException.invalidTransition("Cannot bill to IPD admission " + target.getAdmissionNumber() + " because patient is already discharged.");
             }
         } else if (patientId != null) {
             target = admissionRepository.findByPatientIdOrderByAdmissionDateDesc(patientId).stream()
-                    .filter(adm -> "ADMITTED".equals(adm.getStatus()))
+                    .filter(adm -> STATUS_ADMITTED.equals(adm.getStatus()))
                     .findFirst()
                     .orElse(null);
         }
@@ -483,8 +566,16 @@ public class IpdService {
         return Optional.of(target.getId());
     }
 
+    /**
+     * The single place a folio line is created (manual, cross-department and the midnight bed job
+     * all come through here). The charge takes its organization from the admission it belongs to,
+     * not from the ambient tenant: on the scheduler thread the ambient value is whatever the job
+     * set for the current organization, and before this was explicit the entity fallback stamped
+     * every job-posted bed charge with organization 1 (repaired by migration V118).
+     */
     private IpdCharge addChargeInternal(IpdAdmission a, String type, String description, BigDecimal qty, BigDecimal unit) {
         IpdCharge c = new IpdCharge();
+        c.setOrganizationId(a.getOrganizationId());
         c.setAdmissionId(a.getId());
         c.setChargeType(type);
         c.setDescription(description);
@@ -498,6 +589,9 @@ public class IpdService {
         a.setRunningChargesTotal(a.getRunningChargesTotal().add(c.getTotalAmount()));
         recalculateBillingStatus(a);
         admissionRepository.save(a);
+        auditService.record(MODULE, "CHARGE_ADD", "IpdCharge", c.getId(),
+                type + " charge of " + c.getTotalAmount() + " on " + a.getAdmissionNumber() + ": " + description,
+                null, toChargeResponse(c));
         return c;
     }
 
@@ -513,10 +607,11 @@ public class IpdService {
             throw ApiException.badRequest("Deposit amount must be greater than zero.");
         }
         IpdAdmission a = findAdmission(admissionId);
-        int year = Year.now().getValue();
+        int year = appClock.today().getYear();
         String rcpt = sequenceService.nextOrCreateFormatted("IPD_RECEIPT_" + year, "IPD-RCPT-" + year + "-%05d");
 
         IpdDeposit d = new IpdDeposit();
+        d.setOrganizationId(a.getOrganizationId());
         d.setAdmissionId(admissionId);
         d.setReceiptNumber(rcpt);
         d.setAmount(req.amount());
@@ -531,6 +626,10 @@ public class IpdService {
         a.setTotalDepositsPaid(prev.add(req.amount()));
         recalculateBillingStatus(a);
         admissionRepository.save(a);
+        auditService.record(MODULE, "DEPOSIT", "IpdDeposit", d.getId(),
+                "Deposit " + d.getReceiptNumber() + " of " + d.getAmount() + " (" + d.getPaymentMethod() + ") on "
+                        + a.getAdmissionNumber(),
+                null, toDepositResponse(d));
         smsTriggerService.ipdDepositReceived(a, d);
         return toDepositResponse(d);
     }
@@ -538,7 +637,8 @@ public class IpdService {
     /** Applies optional discount, records settlement payment receipt, marks charges billed, and issues final IPD bill number. */
     public AdmissionResponse settleBill(Long admissionId, SettleBillRequest req) {
         IpdAdmission a = findAdmission(admissionId);
-        int year = Year.now().getValue();
+        Map<String, Object> before = admissionSnapshot(a);
+        int year = appClock.today().getYear();
 
         if (req.discountAmount() != null && req.discountAmount().signum() >= 0) {
             if (req.discountAmount().compareTo(a.getRunningChargesTotal()) > 0) {
@@ -554,6 +654,7 @@ public class IpdService {
         if (req.paymentAmount() != null && req.paymentAmount().signum() > 0) {
             String rcpt = sequenceService.nextOrCreateFormatted("IPD_RECEIPT_" + year, "IPD-RCPT-" + year + "-%05d");
             IpdDeposit d = new IpdDeposit();
+            d.setOrganizationId(a.getOrganizationId());
             d.setAdmissionId(admissionId);
             d.setReceiptNumber(rcpt);
             d.setAmount(req.paymentAmount());
@@ -586,6 +687,16 @@ public class IpdService {
         }
 
         IpdAdmission saved = admissionRepository.save(a);
+        if (settlementDeposit != null) {
+            auditService.record(MODULE, "DEPOSIT", "IpdDeposit", settlementDeposit.getId(),
+                    "Settlement payment " + settlementDeposit.getReceiptNumber() + " of " + settlementDeposit.getAmount()
+                            + " (" + settlementDeposit.getPaymentMethod() + ") on " + saved.getAdmissionNumber(),
+                    null, toDepositResponse(settlementDeposit));
+        }
+        auditService.record(MODULE, "SETTLE_BILL", "IpdAdmission", saved.getId(),
+                "Bill settlement on " + saved.getAdmissionNumber() + " -> " + saved.getBillingStatus()
+                        + (saved.getFinalBillNumber() != null ? " (" + saved.getFinalBillNumber() + ")" : ""),
+                before, admissionSnapshot(saved));
         if (settlementDeposit != null) {
             smsTriggerService.ipdDepositReceived(saved, settlementDeposit);
         }
@@ -621,8 +732,9 @@ public class IpdService {
     }
 
     public HandoverResponse addHandover(Long admissionId, HandoverRequest req) {
-        findAdmission(admissionId);
+        IpdAdmission a = findAdmission(admissionId);
         IpdHandover h = new IpdHandover();
+        h.setOrganizationId(a.getOrganizationId());
         h.setAdmissionId(admissionId);
         h.setShiftName(req.shiftName() != null && !req.shiftName().isBlank() ? req.shiftName() : "MORNING");
         h.setHandedOverBy(req.handedOverBy());
@@ -637,22 +749,74 @@ public class IpdService {
     }
 
     // --------------------------------------------------- daily bed postings
-    @Scheduled(cron = "0 5 0 * * *")
+    /**
+     * Midnight bed-tariff run, 00:05 clinic time (Asia/Kathmandu unless {@code lims.app.time-zone}
+     * says otherwise — on the JVM's UTC default this fired at 05:50 local).
+     *
+     * <p>Runs under {@link SchedulerLock} so a second backend instance cannot post the same day's
+     * charges again, and iterates organizations explicitly, one {@code REQUIRES_NEW} transaction
+     * each, for two reasons that were both live bugs: (1) the Hibernate tenantFilter is only enabled
+     * for HTTP requests, so on this thread a plain {@code findByStatus} saw every clinic's inpatients
+     * and the charges it saved all fell through to organization 1; (2) a single transaction across
+     * clinics meant one clinic's failure rolled back every other clinic's bed charges at commit.
+     * Deliberately NOT_SUPPORTED here so the class-level {@code @Transactional} does not hold one
+     * connection open for the whole run while each organization uses its own.
+     */
+    @Scheduled(cron = "${lims.ipd.bed-charge-cron:0 5 0 * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void scheduledMidnightBedCharges() {
-        DailyBillingRunResponse run = postDailyBedCharges();
-        if (run.postedCount() > 0) {
-            log.info("Midnight IPD bed tariff run posted {} bed charges totaling {}", run.postedCount(), run.totalAmountPosted());
+        schedulerLock.runExclusive("ipd-bed-charges", Duration.ofMinutes(30), this::postBedChargesForAllOrganizations);
+    }
+
+    private void postBedChargesForAllOrganizations() {
+        List<Long> organizationIds = admissionRepository.findDistinctOrganizationIdsByStatus(STATUS_ADMITTED);
+        int posted = 0;
+        BigDecimal total = BigDecimal.ZERO;
+        for (Long orgId : organizationIds) {
+            TenantContext.set(orgId);
+            try {
+                DailyBillingRunResponse run = self.postDailyBedChargesForOrganization(orgId);
+                posted += run.postedCount();
+                total = total.add(run.totalAmountPosted());
+            } catch (RuntimeException ex) {
+                log.warn("IPD bed tariff run failed for organization {}: {}", orgId, ex.toString());
+            } finally {
+                TenantContext.clear();
+            }
+        }
+        if (posted > 0) {
+            log.info("Midnight IPD bed tariff run posted {} bed charges totaling {} across {} organizations",
+                    posted, total, organizationIds.size());
         }
     }
 
-    /** Idempotent per admission per calendar day — safe to invoke manually or via midnight cron. */
+    /**
+     * One organization's bed-charge run in its own transaction. Public only so the scheduled loop
+     * can reach it through the transactional proxy ({@code self}); callers must have
+     * {@link TenantContext} set to {@code organizationId}, which the entities' {@code @PrePersist}
+     * and the audit rows rely on.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public DailyBillingRunResponse postDailyBedChargesForOrganization(Long organizationId) {
+        return postBedCharges(organizationId);
+    }
+
+    /**
+     * Manual trigger ({@code POST /ipd/billing/post-daily-bed-charges}) for the calling clinic only.
+     * Idempotent per admission per calendar day — safe to run after the cron, or twice.
+     */
     public DailyBillingRunResponse postDailyBedCharges() {
-        LocalDate today = LocalDate.now();
-        List<IpdAdmission> active = admissionRepository.findByStatus("ADMITTED");
+        return postBedCharges(TenantContext.require());
+    }
+
+    private DailyBillingRunResponse postBedCharges(Long organizationId) {
+        LocalDate today = appClock.today();
+        List<IpdAdmission> active = admissionRepository.findByOrganizationIdAndStatus(organizationId, STATUS_ADMITTED);
         int count = 0;
         BigDecimal total = BigDecimal.ZERO;
         for (IpdAdmission a : active) {
-            if (today.equals(a.getLastBedChargeDate())) {
+            // Already charged for today (or later — a clock correction must not re-bill either).
+            if (a.getLastBedChargeDate() != null && !a.getLastBedChargeDate().isBefore(today)) {
                 continue;
             }
             IpdBed bed = a.getBed();
@@ -678,8 +842,11 @@ public class IpdService {
 
     public DischargeSummaryResponse saveDischargeSummary(Long admissionId, DischargeSummaryRequest req) {
         IpdAdmission a = findAdmission(admissionId);
-        IpdDischargeSummary d = dischargeRepository.findByAdmissionId(admissionId).orElseGet(() -> {
+        Optional<IpdDischargeSummary> existing = dischargeRepository.findByAdmissionId(admissionId);
+        Map<String, Object> before = existing.map(this::dischargeSnapshot).orElse(null);
+        IpdDischargeSummary d = existing.orElseGet(() -> {
             IpdDischargeSummary n = new IpdDischargeSummary();
+            n.setOrganizationId(a.getOrganizationId());
             n.setAdmissionId(admissionId);
             n.setDischargeNumber(a.getAdmissionNumber().replace("IPD", "DC"));
             return n;
@@ -699,7 +866,12 @@ public class IpdService {
         d.setVerifiedByDoctor(req.verifiedByDoctor());
         d.setVerifiedAt(Instant.now());
         d.setDischargeDate(Instant.now());
-        return toDischargeResponse(dischargeRepository.save(d));
+        d = dischargeRepository.save(d);
+        auditService.record(MODULE, "DISCHARGE_SUMMARY_SIGN", "IpdDischargeSummary", d.getId(),
+                "Discharge summary " + d.getDischargeNumber() + " for " + a.getAdmissionNumber()
+                        + " signed by " + d.getVerifiedByDoctor(),
+                before, dischargeSnapshot(d));
+        return toDischargeResponse(d);
     }
 
     public AdmissionResponse finalizeDischarge(Long admissionId) {
@@ -709,6 +881,7 @@ public class IpdService {
         if ("DISCHARGED".equals(a.getStatus())) {
             return toAdmissionResponse(a);
         }
+        Map<String, Object> before = admissionSnapshot(a);
         a.setStatus("DISCHARGED");
         a.setDischargeDate(Instant.now());
         a.setDischargeType(d.getDischargeType());
@@ -719,13 +892,56 @@ public class IpdService {
             bed.setCurrentAdmissionId(null);
             bedRepository.save(bed);
         }
+        auditService.record(MODULE, "DISCHARGE", "IpdAdmission", a.getId(),
+                "Discharged " + a.getAdmissionNumber() + " (" + d.getDischargeType() + ")",
+                before, admissionSnapshot(a));
         smsTriggerService.ipdDischarged(a);
         return toAdmissionResponse(a);
     }
 
     // -------------------------------------------------------------- helpers
+    /** Tenant-guarded primary-key loads — see the class javadoc for why bare findById is unsafe here. */
     private IpdAdmission findAdmission(Long id) {
-        return admissionRepository.findById(id).orElseThrow(() -> ApiException.notFound("IPD admission", id));
+        return TenantGuard.owned(admissionRepository.findById(id), IpdAdmission::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("IPD admission", id));
+    }
+
+    private IpdWard findWard(Long id) {
+        return TenantGuard.owned(wardRepository.findById(id), IpdWard::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Ward", id));
+    }
+
+    private IpdBed findBed(Long id) {
+        return TenantGuard.owned(bedRepository.findById(id), IpdBed::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Bed", id));
+    }
+
+    /** Audit snapshot of the admission's ownership and folio state — no contact details. */
+    private Map<String, Object> admissionSnapshot(IpdAdmission a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("admissionNumber", a.getAdmissionNumber());
+        m.put("patientId", a.getPatientId());
+        m.put("status", a.getStatus());
+        m.put("wardId", a.getWard() != null ? a.getWard().getId() : null);
+        m.put("bedId", a.getBed() != null ? a.getBed().getId() : null);
+        m.put("runningChargesTotal", a.getRunningChargesTotal());
+        m.put("totalDepositsPaid", a.getTotalDepositsPaid());
+        m.put("discountAmount", a.getDiscountAmount());
+        m.put("billingStatus", a.getBillingStatus());
+        m.put("finalBillNumber", a.getFinalBillNumber());
+        m.put("dischargeType", a.getDischargeType());
+        return m;
+    }
+
+    private Map<String, Object> dischargeSnapshot(IpdDischargeSummary d) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("dischargeNumber", d.getDischargeNumber());
+        m.put("dischargeType", d.getDischargeType());
+        m.put("icd10Code", d.getIcd10Code());
+        m.put("conditionAtDischarge", d.getConditionAtDischarge());
+        m.put("verifiedByDoctor", d.getVerifiedByDoctor());
+        m.put("verifiedAt", d.getVerifiedAt());
+        return m;
     }
 
     private WardResponse toWardResponse(IpdWard w) {
@@ -738,7 +954,9 @@ public class IpdService {
 
     private BedResponse toBedResponse(IpdBed b) {
         IpdAdmission a = b.getCurrentAdmissionId() != null
-                ? admissionRepository.findById(b.getCurrentAdmissionId()).orElse(null) : null;
+                ? TenantGuard.owned(admissionRepository.findById(b.getCurrentAdmissionId()), IpdAdmission::getOrganizationId)
+                        .orElse(null)
+                : null;
         return new BedResponse(b.getId(), b.getWard().getId(), b.getWard().getName(), b.getBedNumber(),
                 b.getRoomNumber(), b.getBedType(), b.getDailyRate(), b.getStatus(), b.getCurrentAdmissionId(),
                 a != null ? a.getPatientName() : null, a != null ? a.getPatientMrn() : null,

@@ -115,7 +115,7 @@ export function ThermalLabelModal({
             label={t('Label Size')}
             value={preset}
             onChange={(e) => setPreset(e.target.value as LabelPreset)}
-            options={PRESETS.map((p) => ({ value: p.value, label: p.label }))}
+            options={PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
           />
           <Input
             label={t('Copies')}
@@ -131,7 +131,7 @@ export function ThermalLabelModal({
         {/* Live Visual Preview */}
         <div className="rounded-lg border border-border bg-surface-muted/50 p-6 flex flex-col items-center justify-center">
           <span className="text-xs text-muted mb-2 font-mono">
-            {selectedPreset.label} · 1:1 {t('Thermal Preview')}
+            {t(selectedPreset.label)} · {t('1:1 Thermal Preview')}
           </span>
           <div
             id="thermal-label-preview-target"

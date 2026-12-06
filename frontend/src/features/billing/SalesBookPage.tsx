@@ -1,4 +1,5 @@
 import { Download, Printer } from 'lucide-react';
+import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -43,6 +44,8 @@ export function SalesBookPage() {
   const t = useT();
   const { params, set } = useListParams(PARAMS);
   const { year, month } = params;
+  // The register is a finance document, so it follows the invoice stationery setting.
+  const { branding } = usePrintBranding();
 
   const { data, loading, error, refetch } = useQuery(
     () => invoicesApi.salesBook({ year, month }),
@@ -133,9 +136,11 @@ export function SalesBookPage() {
 
       <Card id="report-print">
         <div className="hidden p-4 print:block">
-          <p className="text-lg font-bold">
-            {t('Sales Book — {month} {year}', { month: t(MONTHS[month - 1] ?? ''), year })}
-          </p>
+          <PrintLetterhead
+            preprinted={branding ? !branding.printInvoiceLetterhead : false}
+            documentTitle={t('Sales Book')}
+            documentSubtitle={t('Sales Book — {month} {year}', { month: t(MONTHS[month - 1] ?? ''), year })}
+          />
         </div>
         {loading && !data ? (
           <LoadingState />

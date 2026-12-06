@@ -1,0 +1,67 @@
+# Weekly dependency bumps, one batch per ecosystem. Minor/patch updates are grouped into
+# a single PR so the queue doesn't fill with one-line bumps; majors still arrive on their
+# own so they can be reviewed (Spring Boot and Vite majors both need a hands-on upgrade).
+# The 5-PR cap per ecosystem keeps CI time bounded on a repo where every run builds two
+# Docker images and a MySQL-backed test suite.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(ci)"
+
+  # Base images for the two Dockerfiles (backend/Dockerfile, frontend/Dockerfile).
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      backend-docker-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(docker)"
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      frontend-docker-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(docker)"

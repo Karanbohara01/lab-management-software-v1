@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/i18n';
 import { Skeleton } from '@/components/ui/Skeleton';
 import {
   AnimatedNumber,
@@ -22,7 +23,7 @@ import {
   FlatStethoscopeIcon,
   FlatTriageVitalsIcon,
 } from './OpdFlatIcons';
-import type { OpdStats, OpdTriagePriority, OpdVisitStatus } from './types';
+import type { OpdStats, OpdTriagePriority, OpdVisitStatus, OpdVisitType } from './types';
 
 export type OpdTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 
@@ -170,6 +171,7 @@ export function OpdFlowPipeline({
   currentPath: string;
   stats?: OpdStats | null;
 }) {
+  const t = useT();
   const skipMotion = isTestEnv();
 
   const activeIndex = currentPath.startsWith('/app/opd/triage')
@@ -185,47 +187,42 @@ export function OpdFlowPipeline({
   const steps = [
     {
       step: 1,
-      title: 'Register & Token',
-      subtitle: 'Check-in & fee',
+      title: t('Register & Token'),
+      subtitle: t('Check-in & fee'),
       to: '/app/opd',
       count: stats?.waitingCount,
-      countLabel: 'waiting',
       icon: FlatReceptionDeskIcon,
     },
     {
       step: 2,
-      title: 'Nursing Triage',
-      subtitle: 'Vitals, BMI & acuity',
+      title: t('Nursing Triage'),
+      subtitle: t('Vitals, BMI & acuity'),
       to: '/app/opd/triage',
       count: stats?.vitalsDoneCount,
-      countLabel: 'triaged',
       icon: FlatTriageVitalsIcon,
     },
     {
       step: 3,
-      title: 'Doctor Desk',
-      subtitle: 'Call queued tokens',
+      title: t('Doctor Desk'),
+      subtitle: t('Call queued tokens'),
       to: '/app/opd/doctor-desk',
       count: stats?.inConsultationCount,
-      countLabel: 'active',
       icon: FlatDoctorDeskIcon,
     },
     {
       step: 4,
-      title: 'Consult EMR & Orders',
-      subtitle: 'SOAP, Rx, Lab, Scan',
+      title: t('Consult EMR & Orders'),
+      subtitle: t('SOAP, Rx, Lab, Scan'),
       to: '/app/opd/doctor-desk',
       count: undefined,
-      countLabel: '',
       icon: FlatRxPadIcon,
     },
     {
       step: 5,
-      title: 'Queue TV & Done',
-      subtitle: 'Live screen & slip',
+      title: t('Queue TV & Done'),
+      subtitle: t('Live screen & slip'),
       to: '/app/opd/display',
       count: stats ? stats.completedCount + stats.admittedCount : undefined,
-      countLabel: 'done',
       icon: FlatQueueTvIcon,
     },
   ];
@@ -233,10 +230,10 @@ export function OpdFlowPipeline({
   return (
     <div
       className="flex items-center gap-1.5 overflow-x-auto border-t border-border/70 bg-surface-muted/35 px-3 py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-      aria-label="OPD clinical workflow direction"
+      aria-label={t('OPD clinical workflow direction')}
     >
       <span className="hidden xl:inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-600">
-        OPD Flow
+        {t('OPD Flow')}
       </span>
       {steps.map((s, idx) => {
         const Icon = s.icon;
@@ -326,12 +323,13 @@ export function OpdVisitJourneyBar({
   status: OpdVisitStatus;
   variant?: 'compact' | 'full';
 }) {
+  const t = useT();
   const skipMotion = isTestEnv();
 
   if (status === 'CANCELLED') {
     return (
       <span className="inline-flex items-center rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-        Visit Cancelled
+        {t('Visit Cancelled')}
       </span>
     );
   }
@@ -345,14 +343,16 @@ export function OpdVisitJourneyBar({
           ? 2
           : 3;
 
+  // "Checked In" rather than "Registered": the latter is the patients module's registration-date
+  // label and carries that meaning in the dictionary.
   const labels =
     status === 'ADMITTED_TO_IPD'
-      ? ['Registered', 'Vitals Done', 'Doctor Consult', 'Admitted IPD']
-      : ['Registered', 'Vitals Done', 'Doctor Consult', 'Completed'];
+      ? [t('Checked In'), t('Vitals Done'), t('Doctor Consult'), t('Admitted IPD')]
+      : [t('Checked In'), t('Vitals Done'), t('Doctor Consult'), t('Completed')];
 
   if (variant === 'compact') {
     return (
-      <div className="flex items-center gap-1" title={`Stage: ${labels[stageIndex]}`}>
+      <div className="flex items-center gap-1" title={t('Stage: {stage}', { stage: labels[stageIndex] ?? '' })}>
         {labels.map((lbl, idx) => {
           const done = idx < stageIndex || (idx === 3 && stageIndex === 3);
           const current = idx === stageIndex && stageIndex < 3;
@@ -538,12 +538,14 @@ export function OpdFilterPill({
 }
 
 export function OpdPulseLoader({
-  label = 'Loading outpatient desk...',
+  label,
   className,
 }: {
   label?: string;
   className?: string;
 }) {
+  const t = useT();
+  const text = label ?? t('Loading outpatient desk...');
   return (
     <div className={cn('flex flex-col items-center justify-center py-12 px-4 text-center', className)}>
       <div className="relative flex h-14 w-14 items-center justify-center">
@@ -561,7 +563,7 @@ export function OpdPulseLoader({
           <FlatStethoscopeIcon className="h-6 w-6" />
         </motion.div>
       </div>
-      <p className="mt-3 text-xs font-semibold text-foreground">{label}</p>
+      <p className="mt-3 text-xs font-semibold text-foreground">{text}</p>
       <div className="mt-2 h-1 w-28 overflow-hidden rounded-full bg-surface-muted">
         <motion.div
           animate={{ x: ['-100%', '220%'] }}
@@ -674,12 +676,18 @@ const STATUS_STYLES: Record<OpdVisitStatus, { label: string; cls: string }> = {
   CANCELLED: { label: 'Cancelled', cls: 'bg-surface-muted text-muted-foreground border-border opacity-70' },
 };
 
+/** The English label of an OPD visit status, as a `t()` key. */
+export function opdStatusLabel(status: OpdVisitStatus): string {
+  return (STATUS_STYLES[status] ?? STATUS_STYLES.WAITING).label;
+}
+
 export function OpdStatusBadge({ status }: { status: OpdVisitStatus }) {
+  const t = useT();
   const cfg = STATUS_STYLES[status] ?? STATUS_STYLES.WAITING;
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold', cfg.cls)}>
       {status === 'IN_CONSULTATION' && <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />}
-      {cfg.label}
+      {t(cfg.label)}
     </span>
   );
 }
@@ -690,12 +698,30 @@ const PRIORITY_STYLES: Record<OpdTriagePriority, { label: string; cls: string }>
   EMERGENCY: { label: 'Emergency', cls: 'bg-danger text-danger-foreground border-danger shadow-sm' },
 };
 
+const VISIT_TYPE_LABELS: Record<OpdVisitType, string> = {
+  NEW: 'New Consultation',
+  FOLLOW_UP: 'Follow-Up Visit',
+  REVIEW: 'Report Review',
+  EMERGENCY: 'Emergency',
+};
+
+/** The English label of a visit type, as a `t()` key — the same wording the registration form offers. */
+export function opdVisitTypeLabel(type: OpdVisitType): string {
+  return VISIT_TYPE_LABELS[type] ?? type;
+}
+
+/** The English label of a triage priority, as a `t()` key. */
+export function opdPriorityLabel(priority: OpdTriagePriority): string {
+  return (PRIORITY_STYLES[priority] ?? PRIORITY_STYLES.ROUTINE).label;
+}
+
 export function OpdPriorityBadge({ priority }: { priority: OpdTriagePriority }) {
+  const t = useT();
   const cfg = PRIORITY_STYLES[priority] ?? PRIORITY_STYLES.ROUTINE;
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider', cfg.cls)}>
       {priority === 'EMERGENCY' && <FlatEmergencySirenIcon className="h-3.5 w-3.5" />}
-      {cfg.label}
+      {t(cfg.label)}
     </span>
   );
 }

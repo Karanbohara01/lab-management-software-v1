@@ -11,6 +11,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
@@ -48,14 +49,15 @@ public class PharmacySupplierReturn extends BaseEntity {
     @Column(length = 500)
     private String notes;
 
+    @BatchSize(size = 50)
     @OneToMany(mappedBy = "supplierReturn", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PharmacySupplierReturnItem> items = new ArrayList<>();
 
     @PrePersist
     public void prePersist() {
         if (this.organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            // Fail loudly rather than silently filing the row under organization 1 when no tenant is bound.
+            this.organizationId = TenantContext.require();
         }
     }
 

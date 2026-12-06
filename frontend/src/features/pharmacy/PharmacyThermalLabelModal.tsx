@@ -45,6 +45,12 @@ import {
   ADVISORY_WARNING_PRESETS,
 } from './PharmacyThermalLabel';
 import { useT } from '@/i18n';
+import { usePrintBranding } from '@/components/print';
+
+/** The printed label is assembled as an HTML string; clinic text from settings is escaped before it goes in. */
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
 
 interface PharmacyThermalLabelModalProps {
   open: boolean;
@@ -121,6 +127,8 @@ export function PharmacyThermalLabelModal({
   defaultSize = '100x50',
 }: PharmacyThermalLabelModalProps) {
   const t = useT();
+  // The clinic printed at the top of every label: the signed-in clinic, never a name typed here.
+  const { branding } = usePrintBranding();
 
   const [items, setItems] = useState<PharmacyThermalLabelData[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -162,7 +170,6 @@ export function PharmacyThermalLabelModal({
       setItems([
         {
           id: 1,
-          hospitalName: 'LIMS HOSPITAL DISPENSARY',
           patientName: 'Ram Bahadur Thapa',
           patientMrn: 'MRN-2026-089',
           patientAgeGender: '42M',
@@ -211,9 +218,16 @@ export function PharmacyThermalLabelModal({
 
     const printWindow = window.open('', '_blank', 'width=700,height=700');
     if (!printWindow) {
-      alert('Popup blocker prevented thermal print. Please allow popups for this site.');
+      alert(t('Popup blocker prevented thermal print. Please allow popups for this site.'));
       return;
     }
+
+    const hospital = escapeHtml(branding?.name ?? '');
+    const unitLine = escapeHtml(
+      [t('Bedside & inpatient dispense unit'), branding?.phone ? `${t('Tel')}: ${branding.phone}` : null]
+        .filter(Boolean)
+        .join(' · '),
+    );
 
     let labelsHtml = '';
     for (const item of targetItems) {
@@ -224,7 +238,6 @@ export function PharmacyThermalLabelModal({
         errorCorrectionLevel: 'M',
       });
 
-      const hospital = item.hospitalName || 'LIMS HOSPITAL DISPENSARY';
       const today = item.dispenseDate || new Date().toISOString().split('T')[0];
 
       let singleLabelInnerHtml = '';
@@ -236,22 +249,22 @@ export function PharmacyThermalLabelModal({
             <div style="border-bottom: 0.4mm solid #000; padding-bottom: 0.8mm; display: flex; justify-content: space-between; align-items: flex-start;">
               <div>
                 <div style="font-size: 3.2mm; font-weight: 900; text-transform: uppercase; letter-spacing: -0.2px;">${hospital}</div>
-                <div style="font-size: 2.1mm; font-weight: 600; color: #333;">Bedside Dispense Unit · Tel: 01-4455660</div>
+                <div style="font-size: 2.1mm; font-weight: 600; color: #333;">${unitLine}</div>
               </div>
               <div style="text-align: right; font-family: monospace; font-size: 2.2mm;">
-                <div>Date: ${today}</div>
-                <div style="font-weight: 900; font-size: 2.5mm;">MRN: ${item.patientMrn || 'NA'}</div>
+                <div>${t('Date')}: ${today}</div>
+                <div style="font-weight: 900; font-size: 2.5mm;">${t('MRN')}: ${item.patientMrn || 'NA'}</div>
               </div>
             </div>
 
             <!-- Patient Row -->
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 0.25mm solid #666; padding: 0.6mm 0; font-size: 2.5mm;">
               <div>
-                <span style="color: #444; font-weight: 600;">Patient: </span>
-                <strong style="font-size: 2.9mm; font-weight: 900;">${item.patientName || 'Walk-in Patient'}</strong>
+                <span style="color: #444; font-weight: 600;">${t('Patient')}: </span>
+                <strong style="font-size: 2.9mm; font-weight: 900;">${item.patientName || t('Walk-in Patient')}</strong>
                 ${item.patientAgeGender ? `<span style="font-weight: bold; margin-left: 1mm;">(${item.patientAgeGender})</span>` : ''}
               </div>
-              ${item.doctorName ? `<div style="font-size: 2.3mm;"><span style="color: #444;">Prescriber: </span><strong>${item.doctorName}</strong></div>` : ''}
+              ${item.doctorName ? `<div style="font-size: 2.3mm;"><span style="color: #444;">${t('Prescriber')}: </span><strong>${item.doctorName}</strong></div>` : ''}
             </div>
 
             <!-- Middle: Drug & Directions + QR Code -->
@@ -260,13 +273,13 @@ export function PharmacyThermalLabelModal({
                 <div style="display: flex; justify-content: space-between; align-items: baseline;">
                   <span style="font-size: 3.8mm; font-weight: 900; letter-spacing: -0.2px;">${item.drugName}</span>
                   <span style="font-size: 2.5mm; font-weight: 900; background: #000; color: #fff; padding: 0.3mm 1mm; border-radius: 0.4mm; margin-left: 2mm;">
-                    Qty: ${item.dispensedQty} ${item.dosageForm || 'Units'}
+                    ${t('Qty')}: ${item.dispensedQty} ${item.dosageForm || t('Units')}
                   </span>
                 </div>
                 ${item.genericName ? `<div style="font-size: 2.2mm; font-style: italic; color: #444;">${item.genericName}</div>` : ''}
 
                 <div style="margin-top: 1mm; border: 0.35mm solid #000; border-radius: 0.6mm; padding: 0.8mm 1.2mm; background: #f9f9f9;">
-                  <div style="font-size: 1.8mm; font-weight: 900; text-transform: uppercase; color: #444;">Dosage Directions (प्रयोग विधि):</div>
+                  <div style="font-size: 1.8mm; font-weight: 900; text-transform: uppercase; color: #444;">${t('Dosage directions')} (प्रयोग विधि):</div>
                   <div style="font-size: 2.8mm; font-weight: 900; line-height: 1.15;">${item.instructionsEn}</div>
                   ${item.instructionsNp ? `<div style="font-size: 2.6mm; font-weight: 800; color: #111; margin-top: 0.3mm;">${item.instructionsNp}</div>` : ''}
                 </div>
@@ -275,15 +288,15 @@ export function PharmacyThermalLabelModal({
               <!-- 5-Rights QR Code -->
               <div style="flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 0.3mm solid #000; border-radius: 0.6mm; padding: 1mm; background: #fff;">
                 <img src="${qrDataUri}" style="width: 19mm; height: 19mm; object-fit: contain; display: block;" alt="QR" />
-                <span style="font-size: 1.7mm; font-weight: 900; text-transform: uppercase; margin-top: 0.4mm; letter-spacing: 0.2px;">5-Rights Scan</span>
+                <span style="font-size: 1.7mm; font-weight: 900; text-transform: uppercase; margin-top: 0.4mm; letter-spacing: 0.2px;">${t('5-Rights Scan')}</span>
               </div>
             </div>
 
             <!-- Footer -->
             <div style="border-top: 0.35mm solid #000; padding-top: 0.6mm; display: flex; justify-content: space-between; align-items: center; font-size: 2.3mm;">
               <div style="font-family: monospace; font-weight: bold; display: flex; gap: 4mm;">
-                <span>Batch: ${item.batchNumber || 'NA'}</span>
-                <span>Exp: ${item.expiryDate || 'NA'}</span>
+                <span>${t('Batch')}: ${item.batchNumber || 'NA'}</span>
+                <span>${t('Exp')}: ${item.expiryDate || 'NA'}</span>
               </div>
               ${item.advisoryNote ? `<div style="font-weight: 900; font-size: 2.2mm;">⚠️ ${item.advisoryNote}</div>` : ''}
             </div>
@@ -303,7 +316,7 @@ export function PharmacyThermalLabelModal({
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 1mm; margin: auto 0;">
               <div style="flex: 1; max-width: ${widthMm - 14}mm; overflow: hidden; line-height: 1.1;">
                 <div style="display: flex; align-items: baseline; gap: 1mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                  <strong style="font-size: 2.3mm; font-weight: 900;">${item.patientName || 'Walk-in'}</strong>
+                  <strong style="font-size: 2.3mm; font-weight: 900;">${item.patientName || t('Walk-in')}</strong>
                   <span style="font-family: monospace; font-size: 1.8mm; color: #333;">#${item.patientMrn || 'NA'}</span>
                 </div>
 
@@ -312,7 +325,7 @@ export function PharmacyThermalLabelModal({
                     ${item.drugName}
                   </strong>
                   <span style="font-size: 2.0mm; font-weight: 900; background: #000; color: #fff; padding: 0.1mm 0.6mm; border-radius: 0.3mm;">
-                    Qty: ${item.dispensedQty}
+                    ${t('Qty')}: ${item.dispensedQty}
                   </span>
                 </div>
 
@@ -351,7 +364,7 @@ export function PharmacyThermalLabelModal({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Thermal Label - ${currentItem?.patientMrn || 'Pharmacy'}</title>
+          <title>${t('Thermal Label')} - ${currentItem?.patientMrn || t('Pharmacy')}</title>
           <style>
             @page {
               size: ${widthMm}mm ${heightMm}mm;
@@ -432,7 +445,7 @@ export function PharmacyThermalLabelModal({
                   >
                     <span className="font-mono">{preset.name}</span>
                     <span className="hidden sm:inline text-[10px] opacity-75">
-                      ({preset.id === '100x50' ? '4" Roll' : preset.id === '50x25' ? 'Vial/Strip' : preset.id === '50x35' ? 'Bottle' : 'IV/Bag'})
+                      ({preset.id === '100x50' ? t('4" Roll') : preset.id === '50x25' ? t('Vial/Strip') : preset.id === '50x35' ? t('Bottle') : t('IV/Bag')})
                     </span>
                   </button>
                 );
@@ -481,7 +494,7 @@ export function PharmacyThermalLabelModal({
                 }`}
               >
                 <FaQrcode className="h-3 w-3 text-sky-400" />
-                QR 5-Rights
+                {t('QR 5-Rights')}
               </button>
               <button
                 type="button"
@@ -519,7 +532,7 @@ export function PharmacyThermalLabelModal({
                   type="button"
                   onClick={() => setZoomLevel((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))}
                   className="rounded p-0.5 hover:bg-surface-muted text-muted hover:text-foreground transition"
-                  title="Zoom Out"
+                  title={t('Zoom Out')}
                 >
                   <ZoomOut className="h-3.5 w-3.5" />
                 </button>
@@ -530,7 +543,7 @@ export function PharmacyThermalLabelModal({
                   type="button"
                   onClick={() => setZoomLevel((z) => Math.min(1.8, +(z + 0.1).toFixed(2)))}
                   className="rounded p-0.5 hover:bg-surface-muted text-muted hover:text-foreground transition"
-                  title="Zoom In"
+                  title={t('Zoom In')}
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
                 </button>
@@ -574,9 +587,7 @@ export function PharmacyThermalLabelModal({
                 <FaShieldHalved className="h-3.5 w-3.5" />
                 <span>{t('Clinical 5-Rights Ready')}</span>
               </div>
-              <span className="text-[10px] font-semibold">
-                Patient · Drug · Dose · Route · Time
-              </span>
+              <span className="text-[10px] font-semibold">{t('Patient · Drug · Dose · Route · Time')}</span>
             </div>
           </div>
 
@@ -589,7 +600,7 @@ export function PharmacyThermalLabelModal({
                   <FaPrescription className="h-3.5 w-3.5 text-primary" />
                   {t('Quick Dosage Directions (द्रुत प्रयोग विधि)')}
                 </span>
-                <span className="text-[10px] font-semibold text-muted">1-Click Apply</span>
+                <span className="text-[10px] font-semibold text-muted">{t('1-Click Apply')}</span>
               </div>
 
               {/* Flaticon Preset Chips Grid */}
@@ -646,7 +657,7 @@ export function PharmacyThermalLabelModal({
                   <Input
                     value={currentItem.patientName || ''}
                     onChange={(e) => updateCurrentItem({ patientName: e.target.value })}
-                    placeholder="Patient Full Name"
+                    placeholder={t('Patient Full Name')}
                     className="h-7 text-xs font-medium"
                   />
                 </div>
@@ -658,7 +669,7 @@ export function PharmacyThermalLabelModal({
                   <Input
                     value={currentItem.drugName || ''}
                     onChange={(e) => updateCurrentItem({ drugName: e.target.value })}
-                    placeholder="Drug & Strength"
+                    placeholder={t('Drug & Strength')}
                     className="h-7 text-xs font-bold"
                   />
                 </div>
@@ -670,7 +681,7 @@ export function PharmacyThermalLabelModal({
                   <Input
                     value={currentItem.batchNumber || ''}
                     onChange={(e) => updateCurrentItem({ batchNumber: e.target.value })}
-                    placeholder="Lot / Batch"
+                    placeholder={t('Lot / Batch')}
                     className="h-7 text-xs font-mono font-semibold"
                   />
                 </div>
@@ -695,7 +706,7 @@ export function PharmacyThermalLabelModal({
                   <Input
                     value={currentItem.dispensedQty}
                     onChange={(e) => updateCurrentItem({ dispensedQty: e.target.value })}
-                    placeholder="10 Tabs"
+                    placeholder={t('10 Tabs')}
                     className="h-7 text-xs font-bold"
                   />
                 </div>
@@ -725,7 +736,7 @@ export function PharmacyThermalLabelModal({
                   <Input
                     value={currentItem.instructionsEn || ''}
                     onChange={(e) => updateCurrentItem({ instructionsEn: e.target.value })}
-                    placeholder="e.g. 1 Tablet Twice Daily After Meals"
+                    placeholder={t('e.g. 1 Tablet Twice Daily After Meals')}
                     className="h-7 text-xs font-medium"
                   />
                 </div>
@@ -756,21 +767,21 @@ export function PharmacyThermalLabelModal({
                       onClick={() => updateCurrentItem({ advisoryNote: 'Keep in Refrigerator 2-8°C (फ्रिजमा राख्नुहोस्)' })}
                       className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold text-sky-800 border border-sky-200 hover:bg-sky-100 transition"
                     >
-                      <FaSnowflake className="h-2 w-2 text-sky-500" /> Fridge 2-8°C
+                      <FaSnowflake className="h-2 w-2 text-sky-500" /> {t('Fridge 2-8°C')}
                     </button>
                     <button
                       type="button"
                       onClick={() => updateCurrentItem({ advisoryNote: 'Complete Full Course (औषधि पूरा खानुहोस्)' })}
                       className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition"
                     >
-                      <FaPills className="h-2 w-2 text-emerald-500" /> Full Course
+                      <FaPills className="h-2 w-2 text-emerald-500" /> {t('Full Course')}
                     </button>
                     <button
                       type="button"
                       onClick={() => updateCurrentItem({ advisoryNote: 'May Cause Drowsiness (झुम्म बनाउन सक्छ)' })}
                       className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-800 border border-amber-200 hover:bg-amber-100 transition"
                     >
-                      <FaMoon className="h-2 w-2 text-amber-500" /> Drowsiness
+                      <FaMoon className="h-2 w-2 text-amber-500" /> {t('Drowsiness')}
                     </button>
                   </div>
                 </div>
@@ -780,7 +791,7 @@ export function PharmacyThermalLabelModal({
                   onChange={(e) => updateCurrentItem({ advisoryNote: e.target.value })}
                   className="h-7 text-xs"
                   options={[
-                    { value: '', label: '-- No warning note --' },
+                    { value: '', label: t('-- No warning note --') },
                     ...ADVISORY_WARNING_PRESETS.map((w) => ({ value: w, label: w })),
                   ]}
                 />

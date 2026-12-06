@@ -1,5 +1,4 @@
 import { httpClient } from '@/api/client';
-import { tokenStorage } from '@/features/auth/tokenStorage';
 import type { PageResponse } from '@/types/api';
 import type {
   MatchCandidate,
@@ -19,6 +18,23 @@ export interface PatientQuery {
   activeOnly?: boolean;
   page?: number;
   size?: number;
+}
+
+/** Shape of `POST /auth/download-token` (see `DownloadTokenResponse` on the backend). */
+interface DownloadTokenResponse {
+  token: string;
+  /** ISO-8601 instant; two minutes after minting. */
+  expiresAt: string;
+}
+
+/**
+ * Mints the short-lived token the backend accepts as `?token=` on a GET. One token per URL:
+ * it is cheap to mint and the alternative — caching one and racing its two-minute expiry —
+ * produced flaky "open in new tab" clicks for no saving.
+ */
+async function mintDownloadToken(): Promise<string> {
+  const { data } = await httpClient.post<DownloadTokenResponse>('/auth/download-token');
+  return data.token;
 }
 
 export const patientsApi = {
@@ -49,7 +65,12 @@ export const patientsApi = {
 
   /** Generates (on first call) and returns this patient's self-service portal link, to share manually. */
   portalLink: (id: number) =>
-    httpClient.get<{ url: string }>(`/patients/${id}/portal-link`).then((r) => r.data),
+    httpClient.get<{ url: string; expiresAt: string | null }>(`/patients/${id}/portal-link`).then((r) => r.data),
+  /** Revokes the current portal token and mints a fresh link (the old one stops working immediately). */
+  rotatePortalLink: (id: number) =>
+    httpClient
+      .post<{ url: string; expiresAt: string | null }>(`/patients/${id}/portal-link/rotate`)
+      .then((r) => r.data),
 
   documents: {
     list: (patientId: number) =>
@@ -69,10 +90,17 @@ export const patientsApi = {
         .then((r) => r.data);
     },
 
-    downloadUrl: (patientId: number, documentId: number, inline = false) => {
-      const token = tokenStorage.getAccess();
-      const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
-      return `/api/patients/${patientId}/documents/${documentId}/download?inline=${inline}${tokenParam}`;
+    /**
+     * Builds a URL the browser can open WITHOUT an Authorization header (new tab, `<img src>`,
+     * `<a href>`). Async because it first mints a dedicated two-minute download token from
+     * `POST /auth/download-token`; the backend accepts only that token type as `?token=`, never
+     * the session's access token, so a 30-minute credential never lands in proxy logs or browser
+     * history. Mint right before use — a URL built earlier may already have expired. Prefer
+     * `download` / `getBlobUrl` (header-authenticated) wherever a fetch is possible.
+     */
+    downloadUrl: async (patientId: number, documentId: number, inline = false) => {
+      const token = await mintDownloadToken();
+      return `/api/patients/${patientId}/documents/${documentId}/download?inline=${inline}&token=${encodeURIComponent(token)}`;
     },
 
     download: async (patientId: number, documentId: number, fileName: string) => {

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import {
   FaBoxesStacked,
   FaTriangleExclamation,
@@ -91,8 +92,8 @@ export function PharmacyExpiryPage() {
       await pharmacyApi.batches.discard(id);
       toast.success(t('Batch stock written off successfully'));
       refetch();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to discard batch'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to discard batch'));
     }
   };
 
@@ -463,11 +464,11 @@ export function PharmacyExpiryPage() {
                       <td className="px-4 py-3">
                         {b.isExpired ? (
                           <Badge tone="danger" variant="subtle" icon={<FaSkullCrossbones className="h-2.5 w-2.5" />}>
-                            EXPIRED
+                            {t('EXPIRED')}
                           </Badge>
                         ) : (
                           <Badge tone="warning" variant="subtle" icon={<FaHourglassHalf className="h-2.5 w-2.5" />}>
-                            EXPIRING SOON
+                            {t('EXPIRING SOON')}
                           </Badge>
                         )}
                       </td>

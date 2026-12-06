@@ -65,6 +65,17 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/opd/doctor-desk': { title: 'OPD Doctor Desk', parent: '/app/opd' },
   '/app/opd/consult/:visitId': { title: 'OPD Consultation Workstation', parent: '/app/opd/doctor-desk' },
   '/app/opd/display': { title: 'OPD Queue TV Display', parent: '/app/opd' },
+
+  '/app/dermatology': { title: 'Dermatology' },
+  '/app/dermatology/visit/:visitId': { title: 'Dermatology visit', parent: '/app/dermatology' },
+  '/app/dermatology/procedures': { title: 'Procedures', parent: '/app/dermatology' },
+  '/app/dermatology/gallery': { title: 'Before & after gallery', parent: '/app/dermatology' },
+  '/app/dermatology/catalog': { title: 'Dermatology catalogue', parent: '/app/dermatology' },
+
+  '/app/dental': { title: 'Dental' },
+  '/app/dental/visit/:visitId': { title: 'Dental visit', parent: '/app/dental' },
+  '/app/dental/treatments': { title: 'Treatments', parent: '/app/dental' },
+  '/app/dental/catalog': { title: 'Dental catalogue', parent: '/app/dental' },
   '/app/qc': { title: 'Quality control' },
 
   '/app/invoices': { title: 'Invoices' },

@@ -13,7 +13,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ErrorState, LoadingState, EmptyState } from '@/components/ui/PageState';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermBlobImage, DermPhotoCard } from './DermPhotoCard';
@@ -202,12 +202,12 @@ export function DermatologyGalleryPage() {
               label={t('Photo Phase')}
               value={phase}
               onChange={(e) => setPhase(e.target.value)}
-              options={[
+              options={tOpts([
                 { value: 'BEFORE', label: 'BEFORE Treatment' },
                 { value: 'AFTER', label: 'AFTER Treatment' },
                 { value: 'DERMOSCOPY', label: 'DERMOSCOPY' },
                 { value: 'FOLLOW_UP', label: 'FOLLOW-UP' },
-              ]}
+              ])}
             />
             <Input
               label={t('Body / Facial Area')}

@@ -33,8 +33,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             aria-invalid={!!error || undefined}
             aria-describedby={describedBy}
             className={cn(
-              'h-10 w-full rounded-md border bg-surface px-3 text-base text-foreground',
-              'placeholder:text-muted focus-visible:ring-2 focus-visible:ring-ring',
+              'h-10 w-full rounded-md border bg-surface px-3 text-base text-foreground shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] transition-colors duration-150',
+              'placeholder:text-muted hover:border-muted/60 focus-visible:ring-2 focus-visible:ring-ring',
               'disabled:cursor-not-allowed disabled:opacity-60',
               leadingIcon && 'pl-9',
               error ? 'border-danger' : 'border-input',

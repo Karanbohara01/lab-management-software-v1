@@ -163,18 +163,22 @@ export function ActionCenter({
       </div>
 
       {visible.length === 0 ? (
-        <div className="flex items-center gap-3 px-5 pb-5 text-sm text-success">
+        <div className="mx-5 mb-5 flex items-center gap-3 rounded-lg border border-success/20 bg-success/[0.06] px-4 py-3 text-sm font-medium text-success">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
           {t('Nothing needs attention right now — the laboratory is caught up.')}
         </div>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className="divide-y divide-border/80">
           {visible.map((it) => (
             <li
               key={it.key}
               className={cn(
-                'flex items-center gap-3 border-l-[3px] px-5 py-3',
-                it.severity === 'critical' ? 'border-l-danger bg-danger/[0.03]' : 'border-l-transparent',
+                'flex items-center gap-3 border-l-[3px] px-5 py-3 transition-colors hover:bg-surface-muted/45',
+                it.severity === 'critical'
+                  ? 'border-l-danger bg-danger/[0.03]'
+                  : it.severity === 'warning'
+                    ? 'border-l-warning/70'
+                    : 'border-l-transparent',
               )}
             >
               <span

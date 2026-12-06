@@ -23,7 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * This organization's own Samaya SMS account, plus the test-send /
@@ -71,12 +73,13 @@ public class SmsConfigService {
         SmsCredentials c = credentialsRepository.findByOrganizationId(orgId)
                 .orElseGet(() -> credentialsRepository.save(SmsCredentials.createFor(orgId)));
 
+        Map<String, Object> before = samayaSnapshot(c);
         String keyEnc = StringUtils.hasText(request.apiKey()) ? cryptoService.encrypt(request.apiKey().trim()) : null;
         c.updateSamaya(request.enabled(), trimToNull(request.baseUrl()), trimToNull(request.senderId()), keyEnc);
 
-        // Never write the actual API key to the audit trail.
+        // Never write the actual API key to the audit trail — the snapshots record only whether one is set.
         auditService.record(MODULE, "UPDATE_SAMAYA_CONFIG", "SmsCredentials", c.getId(),
-                "Updated Samaya SMS configuration (enabled " + request.enabled() + ")", null, null);
+                "Updated Samaya SMS configuration (enabled " + request.enabled() + ")", before, samayaSnapshot(c));
         return getSamaya();
     }
 
@@ -91,10 +94,12 @@ public class SmsConfigService {
         Long orgId = TenantContext.require();
         SmsCredentials c = credentialsRepository.findByOrganizationId(orgId)
                 .orElseGet(() -> credentialsRepository.save(SmsCredentials.createFor(orgId)));
+        Integer previous = c.getLowBalanceThreshold();
         c.updateLowBalanceThreshold(threshold);
         auditService.record(MODULE, "UPDATE_LOW_BALANCE_THRESHOLD", "SmsCredentials", c.getId(),
                 "Set the SMS low-balance alert threshold to " + (threshold == null ? "disabled" : threshold),
-                null, null);
+                Map.of("lowBalanceThreshold", previous == null ? "disabled" : previous),
+                Map.of("lowBalanceThreshold", threshold == null ? "disabled" : threshold));
         return threshold;
     }
 
@@ -132,7 +137,23 @@ public class SmsConfigService {
                 CurrentUser.username(), provider));
         boolean sent = message.getStatus() == SmsMessageStatus.SENT
                 || message.getStatus() == SmsMessageStatus.DELIVERED;
+        // A test send is a real message to a real number on the clinic's paid account — the
+        // SmsMessage row records the attempt, the audit records who pressed the button and why.
+        auditService.record(MODULE, "SEND_TEST_SMS", "SmsMessage", message.getId(),
+                "Sent a test SMS via " + provider + " to " + message.getRecipientPhone() + " — " + message.getStatus()
+                        + (sent ? "" : ": " + message.getErrorMessage()),
+                null, null);
         return new SendSmsResponse(sent, SmsSendService.toResponse(message), sent ? null : message.getErrorMessage());
+    }
+
+    /** What the audit trail keeps of the Samaya settings: the secret itself is never included, only whether one exists. */
+    private static Map<String, Object> samayaSnapshot(SmsCredentials c) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("samayaEnabled", c.isSamayaEnabled());
+        m.put("samayaBaseUrl", c.getSamayaBaseUrl());
+        m.put("samayaSenderId", c.getSamayaSenderId());
+        m.put("samayaApiKeySet", c.getSamayaApiKeyEncrypted() != null);
+        return m;
     }
 
     private static String trimToNull(String value) {

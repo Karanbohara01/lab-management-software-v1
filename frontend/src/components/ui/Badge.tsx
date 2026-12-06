@@ -75,7 +75,8 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded uppercase tracking-[0.035em] whitespace-nowrap transition-colors tabular-nums',
+        'inline-flex items-center rounded-md uppercase tracking-[0.035em] whitespace-nowrap transition-colors tabular-nums',
+        variant === 'solid' && 'shadow-[0_1px_1px_hsl(220_43%_11%/0.06)]',
         sizeClasses,
         toneClasses,
         className,

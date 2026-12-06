@@ -56,7 +56,8 @@ describe('ReportPreviewModal', () => {
 
     expect(screen.getByText(/Report Preview · RPT-2026-99/)).toBeInTheDocument();
     expect(screen.getByText(/Shyam KC · Order ORD-10/)).toBeInTheDocument();
-    expect(screen.getByText('Mocked Report Document RPT-2026-99')).toBeInTheDocument();
+    // Once for the on-screen preview and once in the print portal that window.print() uses.
+    expect(screen.getAllByText('Mocked Report Document RPT-2026-99')).toHaveLength(2);
     expect(screen.getByRole('button', { name: /Sign & Release/i })).toBeInTheDocument();
   });
 });

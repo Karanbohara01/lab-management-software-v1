@@ -3,7 +3,10 @@ package np.com.lims.dermatology;
 import np.com.lims.billing.InvoiceService;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.PaymentMethod;
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.communication.PatientFollowUpService;
 import np.com.lims.communication.dto.CommunicationDtos;
@@ -18,6 +21,7 @@ import np.com.lims.dermatology.repository.DermProcedureCatalogRepository;
 import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.dermatology.service.DermatologyService;
+import np.com.lims.dermatology.storage.DermPhotoRecordStore;
 import np.com.lims.dermatology.storage.DermPhotoStorageProperties;
 import np.com.lims.dermatology.storage.DermPhotoStorageService;
 import np.com.lims.doctor.DoctorRepository;
@@ -159,7 +163,7 @@ class DermatologyServiceTest {
                 "findById".equals(method.getName()) ? Optional.of(patient) : null);
 
         AtomicInteger invoiceSeq = new AtomicInteger(500);
-        InvoiceService invoiceServiceStub = new InvoiceService(null, null, null, null, null, null, null, null, null, null) {
+        InvoiceService invoiceServiceStub = new InvoiceService(null, null, null, null, null, null, null, null, null, null, null) {
             @Override
             public Invoice createAndIssueDepartmentInvoice(Patient p, String sourceModule, String sourceReference,
                                                            List<Invoice.LineInput> lines, DiscountType discountType,
@@ -196,6 +200,24 @@ class DermatologyServiceTest {
             }
         };
 
+
+        // Deterministic per-tenant numbering, standing in for the sequence table: every pattern
+        // gets the next counter value, so visit/session/package numbers are predictable.
+        AtomicInteger sequenceCounter = new AtomicInteger();
+        SequenceService sequenceStub = new SequenceService(null) {
+            @Override
+            public String nextOrCreateFormatted(String sequenceName, String pattern) {
+                return String.format(pattern, sequenceCounter.incrementAndGet());
+            }
+        };
+        AuditService auditStub = new AuditService(null, null) {
+            @Override
+            public void record(String module, String action, String entityType, Object entityId,
+                               String summary, Object before, Object after) {
+                // audit rows are not under test here
+            }
+        };
+
         service = new DermatologyService(
                 catalogRepo,
                 visitRepo,
@@ -208,8 +230,12 @@ class DermatologyServiceTest {
                 null,
                 invoiceServiceStub,
                 new DermPhotoStorageService(new DermPhotoStorageProperties()),
+                new DermPhotoRecordStore(null),
                 followUpStub,
-                inventoryStub
+                inventoryStub,
+                sequenceStub,
+                auditStub,
+                new AppClock("Asia/Kathmandu")
         );
     }
 
@@ -227,7 +253,8 @@ class DermatologyServiceTest {
         );
 
         VisitResponse res = service.createVisit(req);
-        assertTrue(res.visitNumber().matches("DERM-\\d{8}-003-[A-Z2-9]{4}"));
+        // Numbers are sequence-backed per calendar year now (DERM-<yyyy>-NNNNN), not date-stamped with a random tag.
+        assertTrue(res.visitNumber().matches("DERM-\\d{4}-\\d{5}"), res.visitNumber());
         assertEquals("PAID", res.paymentStatus());
         assertEquals(new BigDecimal("800.00"), res.paidAmount());
         assertEquals("TYPE_IV", res.fitzpatrickType());
@@ -242,7 +269,7 @@ class DermatologyServiceTest {
 
         SessionResponse res = service.createSession(req);
         assertNotNull(res.packageCode());
-        assertTrue(res.packageCode().startsWith("PKG-20261205-"));
+        assertTrue(res.packageCode().matches("PKG-\\d{4}-\\d{5}"), res.packageCode());
         assertEquals(1, res.sessionIndex());
         assertEquals(6, res.totalSessions());
         assertEquals(new BigDecimal("22000.00"), res.feeAmount());

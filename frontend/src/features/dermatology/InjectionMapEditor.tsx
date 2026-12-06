@@ -1,5 +1,6 @@
 import { Trash2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { useT } from '@/i18n';
 import type { InjectionPoint } from './types';
 
 const ANATOMICAL_ZONES = [
@@ -47,6 +48,7 @@ interface InjectionMapEditorProps {
  * Interactive anatomical face & scalp diagram for aesthetic/Botox/filler/PRP unit mapping.
  */
 export function InjectionMapEditor({ value, onChange }: InjectionMapEditorProps) {
+  const t = useT();
   const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10;
@@ -74,7 +76,7 @@ export function InjectionMapEditor({ value, onChange }: InjectionMapEditorProps)
     <div className="grid gap-4 rounded-xl border border-border bg-surface-muted/30 p-3 md:grid-cols-[210px_1fr]">
       <div className="space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-          Click Diagram to Mark Site
+          {t('Click Diagram to Mark Site')}
         </div>
         <div className="relative mx-auto w-[200px] select-none rounded-lg border border-border bg-white p-2 shadow-inner dark:bg-slate-950">
           <svg
@@ -137,18 +139,18 @@ export function InjectionMapEditor({ value, onChange }: InjectionMapEditorProps)
         {value.length > 0 && (
           <Button type="button" variant="ghost" size="sm" onClick={() => onChange([])} className="w-full">
             <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-            Clear All Sites ({value.length})
+            {t('Clear All Sites ({n})', { n: value.length })}
           </Button>
         )}
       </div>
 
       <div className="space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-          Marked Injection / Treatment Sites ({value.length})
+          {t('Marked Injection / Treatment Sites ({n})', { n: value.length })}
         </div>
         {value.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border p-4 text-xs text-muted">
-            Click anywhere on the face/scalp contour on the left to plot Botox units, dermal filler ml, or PRP micro-bolus sites.
+            {t('Click anywhere on the face/scalp contour on the left to plot Botox units, dermal filler ml, or PRP micro-bolus sites.')}
           </div>
         ) : (
           <div className="max-h-[240px] space-y-2 overflow-y-auto pr-1">
@@ -166,7 +168,7 @@ export function InjectionMapEditor({ value, onChange }: InjectionMapEditorProps)
                   className="rounded border border-input bg-surface px-1.5 py-1 text-xs text-foreground"
                 >
                   {ANATOMICAL_ZONES.map((z) => (
-                    <option key={z} value={z}>{z}</option>
+                    <option key={z} value={z}>{t(z)}</option>
                   ))}
                 </select>
                 <input
@@ -180,14 +182,14 @@ export function InjectionMapEditor({ value, onChange }: InjectionMapEditorProps)
                   type="text"
                   value={pt.product ?? ''}
                   onChange={(e) => updatePoint(pt.id, { product: e.target.value })}
-                  placeholder="Product / depth"
+                  placeholder={t('Product / depth')}
                   className="rounded border border-input bg-surface px-1.5 py-1 text-xs text-foreground"
                 />
                 <button
                   type="button"
                   onClick={() => removePoint(pt.id)}
                   className="inline-flex h-6 w-6 items-center justify-center rounded text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                  title="Remove site"
+                  title={t('Remove site')}
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden />
                 </button>

@@ -1,6 +1,5 @@
 import { createElement, Fragment, type ReactNode } from 'react';
 import type { Locale } from './locale';
-import { ne } from './ne';
 
 /**
  * A dictionary is keyed by the English text itself. That choice does three things at once: the
@@ -11,10 +10,55 @@ import { ne } from './ne';
  */
 export type Dictionary = Readonly<Record<string, string>>;
 
-const DICTIONARIES: Record<Locale, Dictionary> = {
-  en: {},
-  ne,
-};
+/**
+ * The dictionaries in force. English is the source text and needs none. Nepali runs to several
+ * thousand lines that a clinic working in English should never download, so it is not imported
+ * here: {@link loadDictionary} fetches it as its own chunk and {@link registerDictionary} drops it
+ * in. Until it lands, `translate` falls back to English — exactly what it does for a key nobody has
+ * translated yet, so nothing downstream has to know whether the load has finished.
+ */
+const registry: Record<Locale, Dictionary> = { en: {}, ne: {} };
+const loaded: Record<Locale, boolean> = { en: true, ne: false };
+const inFlight: Partial<Record<Locale, Promise<void>>> = {};
+
+/** Makes `dictionary` the one `translate` reads for `locale`, replacing whatever was there. */
+export function registerDictionary(locale: Locale, dictionary: Dictionary): void {
+  registry[locale] = dictionary;
+  loaded[locale] = true;
+}
+
+/** Whether `translate` already has `locale`'s dictionary. Always true for English. */
+export function isDictionaryLoaded(locale: Locale): boolean {
+  return loaded[locale];
+}
+
+async function fetchDictionary(locale: Locale): Promise<Dictionary> {
+  switch (locale) {
+    case 'ne':
+      return (await import('./neDictionary')).neDictionary;
+    case 'en':
+      return {};
+  }
+}
+
+/**
+ * Loads `locale`'s dictionary unless it is already in. Idempotent: the same promise is handed back
+ * while a load is running, and a finished load resolves at once. A failed fetch (offline on the
+ * first visit, a stale deploy) is forgotten so the next call tries again; the app shows English
+ * in the meantime.
+ */
+export function loadDictionary(locale: Locale): Promise<void> {
+  if (loaded[locale]) return Promise.resolve();
+  const running = inFlight[locale];
+  if (running) return running;
+  const promise = fetchDictionary(locale)
+    .then((dictionary) => registerDictionary(locale, dictionary))
+    .finally(() => {
+      delete inFlight[locale];
+    });
+  inFlight[locale] = promise;
+  return promise;
+}
 
 export type Vars = Record<string, string | number>;
 
@@ -28,7 +72,7 @@ export function interpolate(template: string, vars?: Vars): string {
 
 /** The translated form of `key` in `locale`, with placeholders filled. Falls back to English. */
 export function translate(locale: Locale, key: string, vars?: Vars): string {
-  const found = DICTIONARIES[locale][key];
+  const found = registry[locale][key];
   return interpolate(found ?? key, vars);
 }
 
@@ -38,7 +82,7 @@ export function translate(locale: Locale, key: string, vars?: Vars): string {
  * interleaved, so the element lands wherever the language puts it.
  */
 export function translateRich(locale: Locale, key: string, vars: Record<string, ReactNode>): ReactNode[] {
-  const template = DICTIONARIES[locale][key] ?? key;
+  const template = registry[locale][key] ?? key;
   const pieces: ReactNode[] = [];
   const pattern = /\{(\w+)\}/g;
   let last = 0;
@@ -54,7 +98,10 @@ export function translateRich(locale: Locale, key: string, vars: Record<string, 
   return pieces.map((piece, i) => createElement(Fragment, { key: i }, piece));
 }
 
-/** Whether a translation exists, for tests that guard against the dictionary drifting. */
+/**
+ * Whether a translation exists, for tests that guard against the dictionary drifting. A test
+ * asking about Nepali must `await loadDictionary('ne')` first; before that the answer is `false`.
+ */
 export function hasTranslation(locale: Locale, key: string): boolean {
-  return key in DICTIONARIES[locale];
+  return key in registry[locale];
 }

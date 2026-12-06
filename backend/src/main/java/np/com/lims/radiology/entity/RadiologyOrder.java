@@ -88,13 +88,13 @@ public class RadiologyOrder extends BaseEntity {
     private String notes;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @org.hibernate.annotations.BatchSize(size = 50)
     private List<RadiologyOrderItem> items = new ArrayList<>();
 
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            this.organizationId = TenantContext.require();
         }
     }
 

@@ -1,0 +1,20 @@
+# Profile for a bare-metal / VM deployment run outside Docker (SPRING_PROFILES_ACTIVE=prod).
+# Identical in intent to application-docker.yml: secrets and host-specific values come from the
+# environment via application.yml's ${...} placeholders; this file only switches off what must
+# never be on outside a developer's machine. Keep the two files in step.
+
+springdoc:
+  api-docs:
+    # The OpenAPI document is the full endpoint/DTO map of the system and is served without
+    # authentication (SecurityConfig permits /v3/api-docs/**). Development-only.
+    enabled: false
+  swagger-ui:
+    # Interactive UI at /docs — off along with the document it renders.
+    enabled: false
+
+lims:
+  dev:
+    seed:
+      # DevDataSeeder is @Profile({"local","dev"}) so it does not even load here; this makes the
+      # intent explicit and protects against a future profile mix such as "prod,dev".
+      enabled: false

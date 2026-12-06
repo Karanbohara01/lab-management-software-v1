@@ -5,11 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import np.com.lims.billing.InvoiceRepository;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.InvoiceStatus;
-import np.com.lims.billing.entity.Payment;
-import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.payment.OnlinePaymentTxSteps.PendingVatRefund;
+import np.com.lims.payment.OnlinePaymentTxSteps.PreparedVerification;
+import np.com.lims.payment.OnlinePaymentTxSteps.Recorded;
 import np.com.lims.payment.dto.PaymentGatewayDtos.InitiateResponse;
 import np.com.lims.payment.dto.PaymentGatewayDtos.OnlinePaymentDto;
 import np.com.lims.payment.entity.OnlinePayment;
@@ -34,6 +35,11 @@ import java.util.UUID;
  * then calls the ordinary {@link Invoice#recordPayment} that a cashier's manual entry would also
  * go through. Billing logic downstream (balance, payment status, refunds) has no idea the money
  * came from a gateway rather than a cashier — it's just a {@code DIGITAL_WALLET} payment.
+ *
+ * <p>{@link #verify} is deliberately NOT {@code @Transactional}: it orchestrates short committed
+ * transactions on {@link OnlinePaymentTxSteps} around the two gateway HTTP calls (status lookup,
+ * then the Anusuchi-8 VAT-refund report), so no database connection or row lock is held while
+ * waiting on eSewa/Khalti. See that class for the full reasoning and the idempotency guarantee.
  */
 @Service
 public class OnlinePaymentService {
@@ -47,6 +53,7 @@ public class OnlinePaymentService {
     private final LaboratoryProfileService laboratoryProfileService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final OnlinePaymentTxSteps txSteps;
     private final String publicUrl;
 
     public OnlinePaymentService(OnlinePaymentRepository repository,
@@ -55,6 +62,7 @@ public class OnlinePaymentService {
                                 LaboratoryProfileService laboratoryProfileService,
                                 AuditService auditService,
                                 ObjectMapper objectMapper,
+                                OnlinePaymentTxSteps txSteps,
                                 @org.springframework.beans.factory.annotation.Value("${lims.app.public-url}") String publicUrl) {
         this.repository = repository;
         this.invoiceRepository = invoiceRepository;
@@ -62,6 +70,7 @@ public class OnlinePaymentService {
         this.laboratoryProfileService = laboratoryProfileService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+        this.txSteps = txSteps;
         this.publicUrl = publicUrl;
     }
 
@@ -113,84 +122,49 @@ public class OnlinePaymentService {
         return new InitiateResponse(onlinePayment.getId(), result.redirectUrl(), result.formAction(), result.formFields());
     }
 
-    @Transactional
+    /**
+     * Not transactional — see class javadoc. The shape is prepare (tx) → gateway lookup (no tx) →
+     * record (tx) → VAT-refund report (no tx) → record (tx). A gateway that throws (DNS, TLS,
+     * timeout — anything but a well-formed reply) is turned into a not-verified / failed result
+     * rather than propagated, so the row always ends up in a definite state and the audit trail
+     * shows what the gateway did or did not say.
+     *
+     * <p>Idempotency: a second verify of an already VERIFIED/FAILED payment is rejected in the
+     * prepare step; a concurrent one is detected under a row lock in the record step and returns
+     * the outcome already recorded instead of recording the payment twice.
+     */
     public OnlinePaymentDto verify(Long onlinePaymentId) {
-        OnlinePayment onlinePayment = load(onlinePaymentId);
-        onlinePayment.assertCanVerify();
-
-        PaymentGateway gateway = registry.get(onlinePayment.getProvider());
-        String lookupId = onlinePayment.getProvider() == PaymentProvider.KHALTI && onlinePayment.getProviderReference() != null
-                ? onlinePayment.getProviderReference()
-                : onlinePayment.getTransactionUuid();
+        PreparedVerification prepared = txSteps.prepare(onlinePaymentId);
+        PaymentGateway gateway = registry.get(prepared.provider());
 
         PaymentGateway.VerifyResult result;
         try {
-            result = gateway.verify(lookupId, onlinePayment.getAmount());
+            result = gateway.verify(prepared.lookupId(), prepared.amount());
         } catch (RuntimeException ex) {
             log.error("Gateway threw while verifying online payment {}", onlinePaymentId, ex);
             result = PaymentGateway.VerifyResult.notVerified(ex.getMessage(), null);
         }
 
-        if (result.verified()) {
-            Invoice invoice = onlinePayment.getInvoice();
-            String reference = onlinePayment.getProvider() + " " + (result.providerReference() != null ? result.providerReference() : lookupId);
-            Payment payment = invoice.recordPayment(onlinePayment.getAmount(), PaymentMethod.DIGITAL_WALLET,
-                    reference, "Paid online via " + onlinePayment.getProvider(), "system:" + onlinePayment.getProvider());
-            onlinePayment.markVerified(result.providerReference(), payment, toJson(result.rawResponse()));
-            auditService.record(MODULE, "VERIFIED", "OnlinePayment", onlinePaymentId,
-                    onlinePayment.getProvider() + " payment verified for invoice " + invoice.getInvoiceNumber()
-                            + ", amount " + onlinePayment.getAmount(), null, null);
-            reportVatRefund(onlinePayment, invoice, gateway);
-        } else {
-            onlinePayment.markFailed(result.errorMessage(), toJson(result.rawResponse()));
-            auditService.record(MODULE, "VERIFY_FAILED", "OnlinePayment", onlinePaymentId,
-                    onlinePayment.getProvider() + " payment NOT verified: " + result.errorMessage(), null, null);
+        Recorded recorded = txSteps.recordVerification(prepared, result);
+        PendingVatRefund vatRefund = recorded.vatRefund();
+        if (vatRefund == null) {
+            // Not verified, or a concurrent verification already recorded the money (and sent its
+            // own Anusuchi-8 report) — nothing further to send.
+            return recorded.dto();
         }
-        return OnlinePaymentDto.from(onlinePayment);
-    }
 
-    /**
-     * दफा ६(त) / Anusuchi-8: report this verified payment's bill/VAT details to the gateway so it
-     * can credit the customer 10% of the VAT amount. Best-effort — a failure here is recorded on
-     * the {@link OnlinePayment} row and never reopens or reverses the payment already recorded
-     * above, since the money genuinely changed hands regardless of whether this reporting step
-     * succeeds. The refund amount is this payment's proportional share of the invoice's total VAT
-     * (a partial payment only reports VAT on the portion actually paid electronically).
-     */
-    private void reportVatRefund(OnlinePayment onlinePayment, Invoice invoice, PaymentGateway gateway) {
-        BigDecimal invoiceTotal = invoice.getTotalAmount();
-        BigDecimal vatShare = invoiceTotal == null || invoiceTotal.signum() <= 0
-                ? BigDecimal.ZERO
-                : invoice.getTaxAmount().multiply(onlinePayment.getAmount())
-                        .divide(invoiceTotal, 2, java.math.RoundingMode.HALF_UP);
-        BigDecimal refundAmount = vatShare.multiply(BigDecimal.valueOf(0.10)).setScale(2, java.math.RoundingMode.HALF_UP);
-
-        PaymentGateway.VatRefundResult result;
+        // दफा ६(त) / Anusuchi-8: report the verified payment's bill/VAT details to the gateway so it
+        // can credit the customer 10% of the VAT. Best-effort — whatever happens here is recorded on
+        // the OnlinePayment row and never reopens or reverses the payment committed above, since the
+        // money genuinely changed hands regardless of whether this reporting step succeeds.
+        PaymentGateway.VatRefundResult vatResult;
         try {
-            result = gateway.reportVatRefund(new PaymentGateway.VatRefundPayload(
-                    invoice.getBuyerPan(), invoice.getInvoiceNumber(), java.time.Instant.now(),
-                    invoiceTotal, vatShare, refundAmount,
-                    invoice.getPatient().getMrn(), onlinePayment.getTransactionUuid()));
+            vatResult = gateway.reportVatRefund(vatRefund.payload());
         } catch (RuntimeException ex) {
-            log.error("Gateway threw while reporting VAT refund for online payment {}", onlinePayment.getId(), ex);
-            result = PaymentGateway.VatRefundResult.failed(ex.getMessage(), null);
+            log.error("Gateway threw while reporting VAT refund for online payment {}", onlinePaymentId, ex);
+            vatResult = PaymentGateway.VatRefundResult.failed(ex.getMessage(), null);
         }
-
-        if (!result.supported()) {
-            onlinePayment.recordVatRefundReport(np.com.lims.payment.entity.VatRefundReportStatus.NOT_SUPPORTED, vatShare, result.errorMessage());
-            auditService.record(MODULE, "VAT_REFUND_NOT_SUPPORTED", "OnlinePayment", onlinePayment.getId(),
-                    "Anusuchi-8 VAT-refund report skipped for invoice " + invoice.getInvoiceNumber() + ": "
-                            + onlinePayment.getProvider() + " does not yet implement this reporting call", null, null);
-        } else if (result.sent()) {
-            onlinePayment.recordVatRefundReport(np.com.lims.payment.entity.VatRefundReportStatus.SENT, vatShare, null);
-            auditService.record(MODULE, "VAT_REFUND_REPORTED", "OnlinePayment", onlinePayment.getId(),
-                    "Anusuchi-8 VAT-refund report sent to " + onlinePayment.getProvider() + " for invoice "
-                            + invoice.getInvoiceNumber() + ", refund amount " + refundAmount, null, null);
-        } else {
-            onlinePayment.recordVatRefundReport(np.com.lims.payment.entity.VatRefundReportStatus.FAILED, vatShare, result.errorMessage());
-            auditService.record(MODULE, "VAT_REFUND_REPORT_FAILED", "OnlinePayment", onlinePayment.getId(),
-                    "Anusuchi-8 VAT-refund report to " + onlinePayment.getProvider() + " failed: " + result.errorMessage(), null, null);
-        }
+        return txSteps.recordVatRefundReport(onlinePaymentId, vatRefund, vatResult);
     }
 
     @Transactional(readOnly = true)
@@ -201,10 +175,6 @@ public class OnlinePaymentService {
     @Transactional(readOnly = true)
     public List<PaymentGatewayRegistry.ProviderStatus> providerStatuses() {
         return registry.statuses();
-    }
-
-    private OnlinePayment load(Long id) {
-        return repository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Online payment", id));
     }
 
     private java.util.Optional<String> extractPidx(String rawJson) {

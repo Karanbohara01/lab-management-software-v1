@@ -20,6 +20,9 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // The Nepali dictionary is not listed here on purpose: `src/i18n/translate.ts` loads
+        // `neDictionary` with a dynamic `import()` and nothing imports it statically, so Rollup
+        // already emits it as its own lazily fetched chunk.
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
           redux: ['@reduxjs/toolkit', 'react-redux'],
@@ -33,5 +36,11 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov'],
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.*', 'src/i18n/**', 'src/features/marketing/**'],
+    },
   },
 });

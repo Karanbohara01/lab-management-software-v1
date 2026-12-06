@@ -159,11 +159,11 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Radiology & Imaging',
     items: [
-      { label: 'Worklist Queue', to: '/app/radiology', icon: FlatRadWorklistIcon, anyPermission: [] },
-      { label: 'PACS & DICOM Studies', to: '/app/radiology/studies', icon: FlatRadPacsIcon, anyPermission: [] },
-      { label: 'Reporting Workstation', to: '/app/radiology/reporting', icon: FlatRadReportingIcon, anyPermission: [] },
-      { label: 'Clinical Templates', to: '/app/radiology/templates', icon: FlatRadTemplatesIcon, anyPermission: [] },
-      { label: 'Formulary & Machines', to: '/app/radiology/catalog', icon: FlatRadMachinesIcon, anyPermission: [] },
+      { label: 'Worklist Queue', to: '/app/radiology', icon: FlatRadWorklistIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ] },
+      { label: 'PACS & DICOM Studies', to: '/app/radiology/studies', icon: FlatRadPacsIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ, PERMISSIONS.RADIOLOGY_ACQUIRE] },
+      { label: 'Reporting Workstation', to: '/app/radiology/reporting', icon: FlatRadReportingIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ, PERMISSIONS.RADIOLOGY_REPORT, PERMISSIONS.RADIOLOGY_VERIFY] },
+      { label: 'Clinical Templates', to: '/app/radiology/templates', icon: FlatRadTemplatesIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ] },
+      { label: 'Formulary & Machines', to: '/app/radiology/catalog', icon: FlatRadMachinesIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ] },
     ],
   },
   {
@@ -178,19 +178,19 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Pharmacy',
     items: [
-      { label: 'Counter POS', to: '/app/pharmacy/pos', icon: FlatPharmPosIcon, anyPermission: [] },
-      { label: 'Sales & Invoices', to: '/app/pharmacy/sales', icon: FlatFinInvoicesIcon, anyPermission: [] },
-      { label: 'Doctor Rx Queue', to: '/app/pharmacy/prescriptions', icon: FlatPharmRxIcon, anyPermission: [] },
-      { label: 'Ward Indents (IPD)', to: '/app/pharmacy/ward-indents', icon: FlatIpdWardsIcon, anyPermission: [] },
-      { label: 'Medicines & Formulary', to: '/app/pharmacy/medicines', icon: FlatPharmMedicinesIcon, anyPermission: [] },
-      { label: 'Purchases (GRN)', to: '/app/pharmacy/purchases', icon: FlatPharmGrnIcon, anyPermission: [] },
-      { label: 'Reorder & PO', to: '/app/pharmacy/reorder', icon: FlatLabOrderIcon, anyPermission: [] },
-      { label: 'Satellite Transfers', to: '/app/pharmacy/transfers', icon: FlatPharmTransferIcon, anyPermission: [] },
-      { label: 'Wholesalers & Resellers', to: '/app/pharmacy/wholesalers', icon: FlatPlatformClinicsIcon, anyPermission: [] },
-      { label: 'Expiry Tracker', to: '/app/pharmacy/expiry', icon: FlatPharmExpiryIcon, anyPermission: [] },
-      { label: 'Returns & Credit Notes', to: '/app/pharmacy/returns', icon: FlatFinRefundsIcon, anyPermission: [] },
-      { label: 'Refill Tracker', to: '/app/pharmacy/refills', icon: FlatDeliverReportIcon, anyPermission: [] },
-      { label: 'Narcotics Register', to: '/app/pharmacy/narcotics', icon: FlatPlatformRolesIcon, anyPermission: [] },
+      { label: 'Counter POS', to: '/app/pharmacy/pos', icon: FlatPharmPosIcon, anyPermission: [PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Sales & Invoices', to: '/app/pharmacy/sales', icon: FlatFinInvoicesIcon, anyPermission: [PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Doctor Rx Queue', to: '/app/pharmacy/prescriptions', icon: FlatPharmRxIcon, anyPermission: [PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Ward Indents (IPD)', to: '/app/pharmacy/ward-indents', icon: FlatIpdWardsIcon, anyPermission: [PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Medicines & Formulary', to: '/app/pharmacy/medicines', icon: FlatPharmMedicinesIcon, anyPermission: [PERMISSIONS.PHARMACY_READ, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_DISPENSE] },
+      { label: 'Purchases (GRN)', to: '/app/pharmacy/purchases', icon: FlatPharmGrnIcon, anyPermission: [PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Reorder & PO', to: '/app/pharmacy/reorder', icon: FlatLabOrderIcon, anyPermission: [PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Satellite Transfers', to: '/app/pharmacy/transfers', icon: FlatPharmTransferIcon, anyPermission: [PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Wholesalers & Resellers', to: '/app/pharmacy/wholesalers', icon: FlatPlatformClinicsIcon, anyPermission: [PERMISSIONS.PHARMACY_READ, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_DISPENSE] },
+      { label: 'Expiry Tracker', to: '/app/pharmacy/expiry', icon: FlatPharmExpiryIcon, anyPermission: [PERMISSIONS.PHARMACY_READ, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_DISPENSE] },
+      { label: 'Returns & Credit Notes', to: '/app/pharmacy/returns', icon: FlatFinRefundsIcon, anyPermission: [PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Refill Tracker', to: '/app/pharmacy/refills', icon: FlatDeliverReportIcon, anyPermission: [PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_READ] },
+      { label: 'Narcotics Register', to: '/app/pharmacy/narcotics', icon: FlatPlatformRolesIcon, anyPermission: [PERMISSIONS.PHARMACY_READ, PERMISSIONS.PHARMACY_MANAGE, PERMISSIONS.PHARMACY_DISPENSE] },
     ],
   },
   {
@@ -234,7 +234,7 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'Support',
     items: [
       { label: 'Help', to: '/app/help', icon: FlatSupportHelpIcon, anyPermission: [] },
-      { label: 'Support & Inquiries', to: '/app/support', icon: FlatSupportTicketIcon, anyPermission: [] },
+      { label: 'Support & Inquiries', to: '/app/support', icon: FlatSupportTicketIcon, anyPermission: [PERMISSIONS.INQUIRY_READ] },
     ],
   },
 ];

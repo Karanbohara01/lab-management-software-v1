@@ -16,7 +16,7 @@ import { ErrorState, LoadingState, EmptyState } from '@/components/ui/PageState'
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import type { DermCatalogItem, DermCatalogRequest } from './types';
@@ -282,7 +282,7 @@ export function DermatologyCatalogPage() {
               label={t('Category')}
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
-              options={CATEGORIES.filter((c) => c.value !== '')}
+              options={tOpts(CATEGORIES.filter((c) => c.value !== ''))}
             />
           </div>
           <Input

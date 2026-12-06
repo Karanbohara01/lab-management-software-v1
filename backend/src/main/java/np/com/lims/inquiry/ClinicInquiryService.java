@@ -5,6 +5,7 @@ import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.common.web.UploadContentTypes;
 import np.com.lims.inquiry.dto.InquiryDtos.AddMessageRequest;
 import np.com.lims.inquiry.dto.InquiryDtos.CreateTicketRequest;
 import np.com.lims.inquiry.dto.InquiryDtos.TicketDetailDto;
@@ -33,6 +34,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @Transactional
@@ -170,6 +172,13 @@ public class ClinicInquiryService {
         return buildAttachmentResponse(msg, inline);
     }
 
+    /**
+     * Shared by the clinic side and {@code PlatformInquiryService}: the same attachment is written
+     * by one and read by the other, so the type it is stored as has to be decided in one place.
+     * The browser's declared type is checked against {@link #ALLOWED_CONTENT_TYPES} and refused
+     * outside it; the stored value is the validated canonical type, never the raw header, because
+     * {@link #buildAttachmentResponse} echoes it back as the download's {@code Content-Type}.
+     */
     public static void attachFileIfPresent(ClinicTicketMessage message, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             return;
@@ -178,7 +187,7 @@ public class ClinicInquiryService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Attachment size exceeds 15 MB limit");
         }
         String originalName = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "attachment");
-        String contentType = file.getContentType() != null ? file.getContentType() : MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        String contentType = resolveAttachmentContentType(file.getContentType(), originalName);
         try {
             byte[] bytes = file.getBytes();
             message.setAttachment(originalName, contentType, file.getSize(), bytes);
@@ -187,15 +196,40 @@ public class ClinicInquiryService {
         }
     }
 
+    /**
+     * Attachment downloads are served from the application's own origin, so a ticket attachment
+     * must never be something a browser would execute there: {@code nosniff} stops the browser
+     * second-guessing the type, {@code attachment} is the default, and {@code inline} is honoured
+     * only for the passive formats in {@link #INLINE_CONTENT_TYPES}. Attachments stored before the
+     * allow-list existed may hold any header the browser sent; those outside the list are served
+     * as {@code application/octet-stream} so they can be saved but not rendered.
+     */
     public static ResponseEntity<Resource> buildAttachmentResponse(ClinicTicketMessage msg, boolean inline) {
         ByteArrayResource resource = new ByteArrayResource(msg.getFileData());
-        String disposition = (inline ? "inline" : "attachment") + "; filename*=UTF-8''"
+        String stored = UploadContentTypes.canonical(msg.getFileType());
+        boolean renderInline = inline && stored != null && INLINE_CONTENT_TYPES.contains(stored);
+        String disposition = (renderInline ? "inline" : "attachment") + "; filename*=UTF-8''"
                 + URLEncoder.encode(msg.getFileName(), StandardCharsets.UTF_8).replace("+", "%20");
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
-                .contentType(MediaType.parseMediaType(msg.getFileType() != null ? msg.getFileType() : MediaType.APPLICATION_OCTET_STREAM_VALUE))
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(stored == null ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(stored))
                 .contentLength(msg.getFileSizeBytes() != null ? msg.getFileSizeBytes() : msg.getFileData().length)
                 .body(resource);
+    }
+
+    // --- attachment content-type policy -------------------------------------------------------
+    // The allow-list itself lives in common.web.UploadContentTypes, shared with
+    // PatientDocumentService; these are re-exports so the inquiry module's callers keep working.
+
+    /** Everything a ticket attachment may be stored as — and so everything a download may be served as. */
+    public static final Set<String> ALLOWED_CONTENT_TYPES = UploadContentTypes.ALLOWED_CONTENT_TYPES;
+
+    /** The subset a browser may render in-page: passive formats only. */
+    public static final Set<String> INLINE_CONTENT_TYPES = UploadContentTypes.INLINE_CONTENT_TYPES;
+
+    static String resolveAttachmentContentType(String declared, String fileName) {
+        return UploadContentTypes.resolve(declared, fileName, "attachment");
     }
 }

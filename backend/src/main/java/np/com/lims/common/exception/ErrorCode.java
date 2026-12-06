@@ -29,6 +29,13 @@ public enum ErrorCode {
      */
     RESULT_INCOMPLETE(HttpStatus.CONFLICT),
 
+    /**
+     * The caller exceeded a request-rate limit (login/refresh brute-force guard — see
+     * {@code np.com.lims.security.RateLimitFilter}). Carries the same literal code the filter
+     * has always written, so a service-layer throttle can throw {@code ApiException} with it.
+     */
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+
     /** An external integration (SMS/WhatsApp gateway, analyzer, IRD, ...) could not complete the request. */
     EXTERNAL_SERVICE_UNAVAILABLE(HttpStatus.BAD_GATEWAY),
 

@@ -1,4 +1,5 @@
 import { httpClient } from './client';
+import { tokenStorage } from '@/features/auth/tokenStorage';
 import type { CurrentUser, ForgotPasswordRequest, LoginRequest, ResetPasswordRequest, TokenResponse } from '@/types/auth';
 
 export const authApi = {
@@ -7,7 +8,9 @@ export const authApi = {
 
   me: () => httpClient.get<CurrentUser>('/auth/me').then((r) => r.data),
 
-  logout: () => httpClient.post<void>('/auth/logout').then(() => undefined),
+  // Send the refresh token so the server can revoke it; the body is optional server-side.
+  logout: () =>
+    httpClient.post<void>('/auth/logout', { refreshToken: tokenStorage.getRefresh() }).then(() => undefined),
 
   forgotPassword: (payload: ForgotPasswordRequest) =>
     httpClient.post<void>('/auth/forgot-password', payload).then(() => undefined),

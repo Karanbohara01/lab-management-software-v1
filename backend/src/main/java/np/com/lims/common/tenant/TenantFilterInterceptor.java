@@ -51,13 +51,13 @@ public class TenantFilterInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull Object handler) {
-        String path = request.getRequestURI();
-        if (path.contains("/platform")) {
+        String path = pathWithinApplication(request);
+        if (isPlatformPath(path)) {
             return true;
         }
         Long organizationId = currentOrganizationId();
         if (organizationId != null) {
-            assertNotSuspended(organizationId, request);
+            assertNotSuspended(organizationId, path);
             TenantContext.set(organizationId);
             Session session = entityManager.unwrap(Session.class);
             session.enableFilter("tenantFilter").setParameter("tenantId", organizationId);
@@ -65,9 +65,39 @@ public class TenantFilterInterceptor implements HandlerInterceptor {
         return true;
     }
 
-    private void assertNotSuspended(Long organizationId, HttpServletRequest request) {
-        String path = request.getRequestURI();
-        if (path.contains("/billing/subscription") || path.contains("/auth/")) {
+    /**
+     * The request path relative to the servlet context ({@code /api} in every profile — see
+     * {@code server.servlet.context-path}), so the checks below see exactly what the controllers'
+     * {@code @RequestMapping}s see. Derived from the raw URI minus the context path rather than
+     * {@code getServletPath()}, which is empty for a dispatcher mapped at {@code /}.
+     */
+    private static String pathWithinApplication(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            return uri.substring(contextPath.length());
+        }
+        return uri;
+    }
+
+    /**
+     * Only the platform-admin controllers mounted at {@code /platform} and {@code /platform/**}
+     * skip tenant scoping. A substring test was used here before and matched any URL that merely
+     * mentioned the word — a tenant path such as {@code /patients/by-platform-id} or a crafted
+     * {@code /reports/x/platform} — leaving the whole request with no tenant filter at all.
+     */
+    static boolean isPlatformPath(String path) {
+        return path.equals("/platform") || path.startsWith("/platform/");
+    }
+
+    /** Same prefix discipline as {@link #isPlatformPath}: the two carve-outs are real mount points, not keywords. */
+    static boolean isSuspensionExempt(String path) {
+        return path.equals("/billing/subscription") || path.startsWith("/billing/subscription/")
+                || path.equals("/auth") || path.startsWith("/auth/");
+    }
+
+    private void assertNotSuspended(Long organizationId, String path) {
+        if (isSuspensionExempt(path)) {
             return;
         }
         organizationRepository.findById(organizationId).ifPresent(org -> {

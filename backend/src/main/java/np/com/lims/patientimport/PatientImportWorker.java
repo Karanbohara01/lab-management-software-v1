@@ -2,6 +2,7 @@ package np.com.lims.patientimport;
 
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.patientimport.entity.DuplicatePolicy;
 import np.com.lims.patientimport.entity.ImportJobStatus;
@@ -58,6 +59,7 @@ public class PatientImportWorker {
     private final PatientImportService importService;
     private final ImportFileStore fileStore;
     private final AuditService auditService;
+    private final SchedulerLock schedulerLock;
     private final int batchSize;
     private final Duration leaseTimeout;
     private final Duration fileRetention;
@@ -74,6 +76,7 @@ public class PatientImportWorker {
                                PatientImportService importService,
                                ImportFileStore fileStore,
                                AuditService auditService,
+                               SchedulerLock schedulerLock,
                                @Value("${lims.patient-import.batch-size:200}") int batchSize,
                                @Value("${lims.patient-import.lease-timeout:PT5M}") Duration leaseTimeout,
                                PlatformTransactionManager transactionManager,
@@ -84,6 +87,7 @@ public class PatientImportWorker {
         this.importService = importService;
         this.fileStore = fileStore;
         this.auditService = auditService;
+        this.schedulerLock = schedulerLock;
         this.batchSize = Math.max(1, batchSize);
         this.leaseTimeout = leaseTimeout;
         this.fileRetention = fileRetention;
@@ -105,7 +109,7 @@ public class PatientImportWorker {
      * single thread, so taking one job per tick keeps the other scheduled jobs — backups, IRD
      * retries, the notification sweep — running on time while a long migration is in progress.
      */
-    @Scheduled(cron = "${lims.patient-import.worker-cron:*/5 * * * * *}")
+    @Scheduled(cron = "${lims.patient-import.worker-cron:*/5 * * * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
     public void pump() {
         PatientImportJob job = claimNext();
         if (job == null) {
@@ -345,10 +349,25 @@ public class PatientImportWorker {
      * Deletes uploaded files once their job has been finished long enough. A clinic's patient list
      * is the most sensitive thing this system will ever be handed, and there is no reason to keep
      * the original once the import is done — the staged rows and the reports remain.
+     *
+     * <p>Unlike {@link #pump()}, which leases one job row at a time and so is already safe with
+     * several backend instances, this sweep selects a page of jobs and deletes their files without
+     * any claim — two nodes purging at once would race on the same files (one deletes, the other
+     * fails on a file that is already gone and leaves {@code markFileDeleted} unset for its page).
+     * {@link SchedulerLock} ("import-file-purge") gives it the exclusion the lease gives the pump.
      */
-    @Scheduled(cron = "${lims.patient-import.purge-cron:0 15 3 * * *}")
-    @Transactional
+    @Scheduled(cron = "${lims.patient-import.purge-cron:0 15 3 * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
     public void purgeOldFiles() {
+        schedulerLock.runExclusive("import-file-purge", Duration.ofMinutes(30),
+                () -> transaction.executeWithoutResult(status -> purgeOldFilesNow()));
+    }
+
+    /**
+     * The purge body, run inside {@link #transaction} explicitly (not via {@code @Transactional})
+     * because it is reached through a lambda on this same object, where an annotation would never
+     * be applied — the same reason every other unit in this worker uses the template.
+     */
+    private void purgeOldFilesNow() {
         List<PatientImportJob> stale = jobRepository.findFilesToPurge(
                 Instant.now().minus(fileRetention), PageRequest.of(0, 100));
         for (PatientImportJob job : stale) {

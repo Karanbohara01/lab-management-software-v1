@@ -111,7 +111,7 @@ export function DataTable<T>({
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border text-left text-label uppercase text-muted">
+            <tr className="border-b border-border bg-surface-muted/55 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
               {columns.map((col) => (
                 <th
                   key={col.key}
@@ -154,8 +154,8 @@ export function DataTable<T>({
                   key={rowKey(row)}
                   {...rowProps(row)}
                   className={cn(
-                    'border-b border-border last:border-0 transition-colors',
-                    interactive && 'cursor-pointer hover:bg-surface-muted',
+                    'border-b border-border/80 last:border-0 transition-colors duration-100',
+                    interactive ? 'cursor-pointer hover:bg-primary/[0.04]' : 'hover:bg-surface-muted/35',
                   )}
                 >
                   {columns.map((col, i) => (

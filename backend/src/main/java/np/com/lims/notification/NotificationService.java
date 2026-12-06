@@ -2,6 +2,7 @@ package np.com.lims.notification;
 
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.notification.entity.Notification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,9 +18,11 @@ public class NotificationService {
     private static final int LOOKBACK_DAYS = 30;
 
     private final NotificationRepository repository;
+    private final AppClock appClock;
 
-    public NotificationService(NotificationRepository repository) {
+    public NotificationService(NotificationRepository repository, AppClock appClock) {
         this.repository = repository;
+        this.appClock = appClock;
     }
 
     public record NotificationDto(Long id, String type, String severity, String title, String message,
@@ -54,7 +57,7 @@ public class NotificationService {
     public void publish(Notification.Type type, Notification.Severity severity, String title, String message,
                         String linkPath, String targetPermission, String reference) {
         if (reference != null
-                && repository.existsByTypeAndReferenceAndCreatedAtAfter(type, reference, Instant.now().minus(1, ChronoUnit.DAYS))) {
+                && repository.existsByTypeAndReferenceAndCreatedAtAfter(type, reference, appClock.instant().minus(1, ChronoUnit.DAYS))) {
             return;
         }
         repository.save(new Notification(type, severity, title, message, linkPath, targetPermission, reference));
@@ -68,7 +71,7 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public List<NotificationDto> list(String username, Set<String> permissions, boolean unreadOnly, int limit) {
-        return repository.recent(Instant.now().minus(LOOKBACK_DAYS, ChronoUnit.DAYS)).stream()
+        return repository.recent(appClock.instant().minus(LOOKBACK_DAYS, ChronoUnit.DAYS)).stream()
                 .filter(n -> n.visibleTo(permissions))
                 .filter(n -> !unreadOnly || !n.isReadBy(username))
                 .limit(limit)
@@ -78,7 +81,7 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public long unreadCount(String username, Set<String> permissions) {
-        return repository.recent(Instant.now().minus(LOOKBACK_DAYS, ChronoUnit.DAYS)).stream()
+        return repository.recent(appClock.instant().minus(LOOKBACK_DAYS, ChronoUnit.DAYS)).stream()
                 .filter(n -> n.visibleTo(permissions))
                 .filter(n -> !n.isReadBy(username))
                 .count();
@@ -93,7 +96,7 @@ public class NotificationService {
 
     @Transactional
     public void markAllRead(String username, Set<String> permissions) {
-        repository.recent(Instant.now().minus(LOOKBACK_DAYS, ChronoUnit.DAYS)).stream()
+        repository.recent(appClock.instant().minus(LOOKBACK_DAYS, ChronoUnit.DAYS)).stream()
                 .filter(n -> n.visibleTo(permissions))
                 .forEach(n -> n.markReadBy(username));
     }

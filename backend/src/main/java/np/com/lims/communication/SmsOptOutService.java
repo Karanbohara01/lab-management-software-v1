@@ -4,6 +4,7 @@ import np.com.lims.common.api.PageResponse;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.communication.dto.CommunicationDtos.OptOutRequest;
 import np.com.lims.communication.dto.CommunicationDtos.OptOutResponse;
 import np.com.lims.communication.entity.SmsOptOut;
@@ -12,6 +13,9 @@ import np.com.lims.patient.entity.Patient;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The do-not-contact list management surface — see {@link SmsOptOut}'s own javadoc for why it's
@@ -52,22 +56,38 @@ public class SmsOptOutService {
         auditService.record(MODULE, "OPT_OUT", "SmsOptOut", optOut.getId(),
                 "Added " + phone + " to the SMS do-not-contact list"
                         + (request.reason() != null && !request.reason().isBlank() ? " (" + request.reason() + ")" : ""),
-                null, null);
+                null, snapshot(optOut));
         return toResponse(optOut);
     }
 
     @Transactional
     public void remove(Long id) {
-        SmsOptOut optOut = repository.findById(id).orElseThrow(() -> ApiException.notFound("SmsOptOut", id));
+        // Guarded: a bare findById bypasses the tenant filter, and this is a delete — without the
+        // guard one clinic could lift another clinic's do-not-contact entry by guessing its id.
+        SmsOptOut optOut = TenantGuard.owned(repository.findById(id), SmsOptOut::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("SmsOptOut", id));
         String phone = optOut.getPhone();
+        Map<String, Object> before = snapshot(optOut);
         repository.delete(optOut);
         auditService.record(MODULE, "REMOVE_OPT_OUT", "SmsOptOut", id,
-                "Removed " + phone + " from the SMS do-not-contact list — it can be messaged again", null, null);
+                "Removed " + phone + " from the SMS do-not-contact list — it can be messaged again", before, null);
+    }
+
+    /** What the audit trail keeps of an entry — the list is the record of who may not be texted, so its changes must be reconstructible. */
+    private static Map<String, Object> snapshot(SmsOptOut o) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("phone", o.getPhone());
+        m.put("patientId", o.getPatientId());
+        m.put("reason", o.getReason());
+        return m;
     }
 
     private OptOutResponse toResponse(SmsOptOut o) {
+        // Guarded for the same reason as remove(): the patient id on an opt-out row is a plain
+        // column, and the name lookup must not resolve a patient the current tenant does not own.
         String patientName = o.getPatientId() == null ? null
-                : patientRepository.findById(o.getPatientId()).map(Patient::getFullName).orElse(null);
+                : TenantGuard.owned(patientRepository.findById(o.getPatientId()), Patient::getOrganizationId)
+                        .map(Patient::getFullName).orElse(null);
         return new OptOutResponse(o.getId(), o.getPhone(), o.getPatientId(), patientName, o.getReason(), o.getNote(),
                 o.getCreatedAt(), o.getCreatedBy());
     }

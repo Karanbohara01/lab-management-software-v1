@@ -1,7 +1,9 @@
 package np.com.lims.communication;
 
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.communication.dto.CommunicationDtos.MessageResponse;
 import np.com.lims.communication.dto.CommunicationDtos.SendSmsRequest;
@@ -24,21 +26,32 @@ import java.util.Map;
  * hands off to {@link SmsMessageService} for the actual send-and-log. Kept separate from that
  * service so the low-level send primitive stays free of template/patient lookups it doesn't need
  * for its other two callers (automation triggers, the campaign worker).
+ *
+ * <p>Both actions here are audited (the automated and campaign paths are not, per message — the
+ * {@code SmsMessage} log is their record): a staff member choosing to text a patient by hand is a
+ * deliberate act someone may later need to account for, and the message log alone does not say
+ * who clicked send from which screen. The audit summary never carries the message body — the
+ * log row does, and the body may contain a result.
  */
 @Service
 public class SmsSendService {
+
+    private static final String MODULE = "COMMUNICATION";
 
     private final SmsMessageService messageService;
     private final SmsTemplateRepository templateRepository;
     private final PatientRepository patientRepository;
     private final LaboratoryProfileService laboratoryProfileService;
+    private final AuditService auditService;
 
     public SmsSendService(SmsMessageService messageService, SmsTemplateRepository templateRepository,
-                          PatientRepository patientRepository, LaboratoryProfileService laboratoryProfileService) {
+                          PatientRepository patientRepository, LaboratoryProfileService laboratoryProfileService,
+                          AuditService auditService) {
         this.messageService = messageService;
         this.templateRepository = templateRepository;
         this.patientRepository = patientRepository;
         this.laboratoryProfileService = laboratoryProfileService;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -49,11 +62,13 @@ public class SmsSendService {
         }
 
         Patient patient = request.patientId() == null ? null
-                : patientRepository.findById(request.patientId()).orElseThrow(() -> ApiException.notFound("Patient", request.patientId()));
+                : TenantGuard.owned(patientRepository.findById(request.patientId()), Patient::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("Patient", request.patientId()));
 
         String body = request.messageBody();
+        SmsTemplate template = null;
         if (request.templateId() != null) {
-            SmsTemplate template = templateRepository.findByIdAndActiveTrue(request.templateId())
+            template = templateRepository.findByIdAndActiveTrue(request.templateId())
                     .orElseThrow(() -> ApiException.notFound("SmsTemplate", request.templateId()));
             Map<String, String> placeholders = new HashMap<>();
             if (patient != null) {
@@ -73,6 +88,13 @@ public class SmsSendService {
                 request.patientId(), request.phone(), recipientName, request.category(), body, CurrentUser.username()));
 
         boolean sent = message.getStatus() == SmsMessageStatus.SENT || message.getStatus() == SmsMessageStatus.DELIVERED;
+        auditService.record(MODULE, "SEND_MANUAL_SMS", "SmsMessage", message.getId(),
+                "Manually sent " + request.category() + " SMS to " + message.getRecipientPhone()
+                        + (patient != null ? " (patient " + patient.getMrn() + ")" : "")
+                        + (template != null ? " using template \"" + template.getName() + "\"" : "")
+                        + " — " + message.getStatus()
+                        + (sent ? "" : ": " + message.getErrorMessage()),
+                null, null);
         return new SendSmsResponse(sent, toResponse(message), sent ? null : message.getErrorMessage());
     }
 
@@ -92,6 +114,12 @@ public class SmsSendService {
                 original.getPatientId(), original.getRecipientPhone(), original.getRecipientName(),
                 original.getCategory(), original.getMessageBody(), CurrentUser.username()));
         boolean sent = resent.getStatus() == SmsMessageStatus.SENT || resent.getStatus() == SmsMessageStatus.DELIVERED;
+        auditService.record(MODULE, "RESEND_SMS", "SmsMessage", resent.getId(),
+                "Resent failed SMS #" + original.getId() + " to " + resent.getRecipientPhone() + " — " + resent.getStatus()
+                        + (sent ? "" : ": " + resent.getErrorMessage()),
+                Map.of("originalMessageId", original.getId(), "originalError",
+                        original.getErrorMessage() == null ? "" : original.getErrorMessage()),
+                Map.of("messageId", resent.getId(), "status", resent.getStatus().name()));
         return new SendSmsResponse(sent, toResponse(resent), sent ? null : resent.getErrorMessage());
     }
 

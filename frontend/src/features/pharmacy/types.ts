@@ -207,6 +207,10 @@ export interface CreateDispenseRequest {
   paymentMethod: 'CASH' | 'QR_FONEPAY' | 'CARD' | 'CREDIT';
   paidAmount?: number;
   refillReminderDays?: number;
+  /** Bill-level discount in rupees; wins over discountPercent when both are set. */
+  discountAmount?: number;
+  /** Bill-level discount as a percentage of the subtotal; used only when discountAmount is unset. */
+  discountPercent?: number;
   notes?: string;
   chargeToIpd?: boolean;
   ipdAdmissionId?: number;
@@ -1029,4 +1033,35 @@ export interface StockTransferSummary {
   inTransitCount: number;
   receivedCount: number;
   activeStoresCount: number;
+}
+
+/**
+ * One received line of a purchase, when a GRN record carries its lines alongside the summary. The
+ * list endpoint returns summaries only, so a record without `items` is the normal case.
+ */
+export interface PurchaseItemSummary {
+  itemId?: number;
+  itemName?: string;
+  genericName?: string;
+  batchNumber?: string;
+  expiryDate?: string;
+  billedPackQty: number;
+  freePackQty?: number;
+  purchaseRatePerPack?: number;
+  mrpPerPack?: number;
+}
+
+/** A purchase summary with its lines, as the GRN print sheet and inward labels read it. */
+export type PurchaseWithItems = PurchaseSummary & { items?: PurchaseItemSummary[] };
+
+/** A drug-drug interaction rule as kept on the server (`GET /pharmacy/safety/interactions`). */
+export interface DrugInteractionRule {
+  id: number;
+  drugAGeneric: string;
+  drugBGeneric: string;
+  severity: DrugInteractionAlert['severity'];
+  interactionTitle: string;
+  clinicalEffect: string;
+  recommendation: string;
+  active: boolean;
 }

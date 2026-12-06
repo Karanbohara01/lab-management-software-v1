@@ -1,9 +1,14 @@
 package np.com.lims.communication;
 
+import jakarta.persistence.EntityManager;
 import np.com.lims.appointment.AppointmentRepository;
 import np.com.lims.appointment.entity.Appointment;
 import np.com.lims.appointment.entity.AppointmentStatus;
+import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantFilterSession;
+import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.communication.entity.FollowUpStatus;
 import np.com.lims.communication.entity.PatientFollowUp;
 import np.com.lims.communication.entity.SmsAutomationEvent;
@@ -18,8 +23,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -37,34 +42,55 @@ import java.util.List;
  * ({@code SmsAutomationRuleRepository#findEnabledOrganizationIds}, which bypasses the Hibernate
  * tenant filter deliberately — see that repository) rather than looping every organization and
  * checking inside, since most won't have either rule turned on.
+ *
+ * <p>Two guarantees the first version lacked. (1) Exclusivity: the whole run sits under
+ * {@link SchedulerLock}, because this sweep sends real SMS — a second backend instance (or a
+ * slow run overlapping the next cron tick) would text every due patient twice. (2) Isolation:
+ * each per-organization transaction enables the Hibernate tenant filter
+ * ({@link TenantFilterSession}); without it the due-window finders returned EVERY clinic's
+ * appointments and follow-ups inside each clinic's loop iteration, so the first clinic's gateway
+ * texted the others' patients and marked their reminders sent. "Today" for the follow-up cutoff
+ * comes from {@link AppClock}, not the container's UTC clock, so a follow-up due on the 15th is
+ * not reminded at 05:45 the previous evening.
  */
 @Component
 public class SmsReminderSweep {
 
     private static final Logger log = LoggerFactory.getLogger(SmsReminderSweep.class);
+    private static final String LOCK_NAME = "sms-reminder-sweep";
+    private static final Duration LOCK_TTL = Duration.ofMinutes(10);
 
     private final SmsAutomationRuleRepository ruleRepository;
     private final AppointmentRepository appointmentRepository;
     private final PatientFollowUpRepository followUpRepository;
     private final PatientRepository patientRepository;
     private final SmsAutomationTriggerService triggerService;
+    private final SchedulerLock schedulerLock;
+    private final AppClock appClock;
+    private final EntityManager entityManager;
     private final SmsReminderSweep self;
 
     public SmsReminderSweep(SmsAutomationRuleRepository ruleRepository, AppointmentRepository appointmentRepository,
                             PatientFollowUpRepository followUpRepository, PatientRepository patientRepository,
-                            SmsAutomationTriggerService triggerService, @Lazy SmsReminderSweep self) {
+                            SmsAutomationTriggerService triggerService, SchedulerLock schedulerLock, AppClock appClock,
+                            EntityManager entityManager, @Lazy SmsReminderSweep self) {
         this.ruleRepository = ruleRepository;
         this.appointmentRepository = appointmentRepository;
         this.followUpRepository = followUpRepository;
         this.patientRepository = patientRepository;
         this.triggerService = triggerService;
+        this.schedulerLock = schedulerLock;
+        this.appClock = appClock;
+        this.entityManager = entityManager;
         this.self = self;
     }
 
-    @Scheduled(cron = "${lims.sms.reminder-sweep-cron:0 */15 * * * *}")
+    @Scheduled(cron = "${lims.sms.reminder-sweep-cron:0 */15 * * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
     public void sweep() {
-        sweepAppointmentReminders();
-        sweepFollowUps();
+        schedulerLock.runExclusive(LOCK_NAME, LOCK_TTL, () -> {
+            sweepAppointmentReminders();
+            sweepFollowUps();
+        });
     }
 
     private void sweepAppointmentReminders() {
@@ -82,12 +108,13 @@ public class SmsReminderSweep {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sweepAppointmentRemindersForOrg(Long orgId) {
+        TenantFilterSession.enable(entityManager);
         SmsAutomationRule rule = ruleRepository.findByOrganizationIdAndEventType(orgId, SmsAutomationEvent.APPOINTMENT_REMINDER).orElse(null);
         if (rule == null || !rule.isEnabled() || rule.getTemplate() == null) {
             return;
         }
         int offsetHours = rule.getReminderOffsetHours() == null ? 24 : rule.getReminderOffsetHours();
-        Instant now = Instant.now();
+        Instant now = appClock.instant();
         List<Appointment> due = appointmentRepository.findByStatusInAndScheduledAtBetweenAndReminderSentAtIsNull(
                 List.of(AppointmentStatus.SCHEDULED, AppointmentStatus.CHECKED_IN), now, now.plus(offsetHours, ChronoUnit.HOURS));
         for (Appointment appointment : due) {
@@ -112,14 +139,16 @@ public class SmsReminderSweep {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sweepFollowUpsForOrg(Long orgId) {
+        TenantFilterSession.enable(entityManager);
         SmsAutomationRule rule = ruleRepository.findByOrganizationIdAndEventType(orgId, SmsAutomationEvent.FOLLOW_UP_DUE).orElse(null);
         if (rule == null || !rule.isEnabled() || rule.getTemplate() == null) {
             return;
         }
         List<PatientFollowUp> due = followUpRepository.findByStatusAndDueDateLessThanEqualAndReminderSentAtIsNull(
-                FollowUpStatus.PENDING, LocalDate.now());
+                FollowUpStatus.PENDING, appClock.today());
         for (PatientFollowUp followUp : due) {
-            Patient patient = patientRepository.findById(followUp.getPatientId()).orElse(null);
+            Patient patient = TenantGuard.owned(patientRepository.findById(followUp.getPatientId()), Patient::getOrganizationId)
+                    .orElse(null);
             if (patient != null) {
                 triggerService.followUpDue(patient, followUp.getDueDate(), followUp.getReason());
             }

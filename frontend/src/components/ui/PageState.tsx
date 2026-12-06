@@ -26,8 +26,10 @@ export function ErrorState({
 }) {
   const resolvedTitle = title ?? translate(getLocale(), 'Something went wrong');
   return (
-    <div className="flex min-h-48 flex-col items-center justify-center gap-3 py-12 text-center">
-      <ServerCrash className="h-8 w-8 text-danger" aria-hidden />
+    <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-danger/20 bg-danger/10 text-danger">
+        <ServerCrash className="h-6 w-6" aria-hidden />
+      </div>
       <div>
         <p className="text-heading-4 text-foreground">{resolvedTitle}</p>
         {message && <p className="mt-1 text-caption text-muted">{message}</p>}
@@ -90,8 +92,10 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-48 flex-col items-center justify-center gap-3 py-12 text-center">
-      <Inbox className="h-8 w-8 text-muted" aria-hidden />
+    <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border/80 bg-surface-muted/70 text-muted">
+        <Inbox className="h-6 w-6" aria-hidden />
+      </div>
       <div>
         <p className="text-heading-4 text-foreground">{title}</p>
         {message && <p className="mt-1 text-caption text-muted">{message}</p>}

@@ -14,8 +14,9 @@ import java.util.List;
 @Repository
 public interface OpdVisitRepository extends JpaRepository<OpdVisit, Long> {
 
-    @Query("SELECT COALESCE(MAX(v.tokenNumber), 0) FROM OpdVisit v WHERE v.visitDate = :visitDate")
-    Integer findMaxTokenForDate(@Param("visitDate") LocalDate visitDate);
+    // Token and visit numbers are issued by SequenceService (row-locked, per organization). There
+    // is deliberately no MAX(token_number) query here: reading the maximum and adding one is a
+    // race that gave two simultaneous registrations the same token.
 
     @Query("SELECT v FROM OpdVisit v WHERE " +
            "(:visitDate IS NULL OR v.visitDate = :visitDate) AND " +

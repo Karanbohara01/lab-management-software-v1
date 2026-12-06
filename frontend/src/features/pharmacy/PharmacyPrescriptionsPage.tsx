@@ -28,6 +28,8 @@ import { Modal } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { PrintLetterhead } from '@/components/print';
+import { ApiError } from '@/types/api';
 import {
   FaUserDoctor,
   FaHospitalUser,
@@ -195,8 +197,8 @@ export function PharmacyPrescriptionsPage() {
       setNotes('');
       setItems([]);
       refetch();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || t('Failed to create prescription.'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to create prescription.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -468,10 +470,7 @@ export function PharmacyPrescriptionsPage() {
               {/* Header Letterhead */}
               <div className="border-b-2 border-black pb-3 flex justify-between items-start">
                 <div>
-                  <h3 className="text-base font-black text-black tracking-wide uppercase">
-                    LIMS CLINICAL HOSPITAL & RESEARCH CENTER
-                  </h3>
-                  <p className="text-xs text-gray-600">Hospital Road, Kathmandu, Nepal · Tel: 01-4455660</p>
+                  <PrintLetterhead variant="compact" className="border-b-0 pb-0" />
                   <p className="text-xs font-bold text-gray-800">Department: {activePrescription.department}</p>
                 </div>
                 <div className="text-right">
@@ -542,7 +541,7 @@ export function PharmacyPrescriptionsPage() {
               {/* Doctor Sign */}
               <div className="pt-8 flex justify-between items-end text-xs">
                 <div className="text-gray-500 text-[10px]">
-                  Generated via LIMS Clinical EHR & E-Prescription Suite
+                  {t('Generated via LIMS Clinical EHR & E-Prescription Suite')}
                 </div>
                 <div className="text-center">
                   <div className="w-40 border-t border-gray-900 pt-1 font-bold">{activePrescription.doctorName}</div>
@@ -629,7 +628,7 @@ export function PharmacyPrescriptionsPage() {
                 <label className="text-foreground block mb-1 font-bold">{t('Patient Full Name *')}</label>
                 <Input
                   required
-                  placeholder="e.g. Ramesh Thapa"
+                  placeholder={t('e.g. Ramesh Thapa')}
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
                   className="text-xs h-8 rounded-xl"
@@ -640,13 +639,13 @@ export function PharmacyPrescriptionsPage() {
                 <label className="text-foreground block mb-1 font-bold">{t('Patient Phone / MRN')}</label>
                 <div className="grid grid-cols-2 gap-2">
                   <Input
-                    placeholder="Mobile 98xxxxxxxx"
+                    placeholder={t('Mobile 98xxxxxxxx')}
                     value={patientPhone}
                     onChange={(e) => setPatientPhone(e.target.value)}
                     className="text-xs h-8 rounded-xl"
                   />
                   <Input
-                    placeholder="MRN #"
+                    placeholder={t('MRN #')}
                     value={patientMrn}
                     onChange={(e) => setPatientMrn(e.target.value)}
                     className="text-xs h-8 rounded-xl"
@@ -658,7 +657,7 @@ export function PharmacyPrescriptionsPage() {
                 <label className="text-foreground block mb-1 font-bold">{t('Prescribing Doctor Name *')}</label>
                 <Input
                   required
-                  placeholder="e.g. Dr. Rajesh Shrestha"
+                  placeholder={t('e.g. Dr. Rajesh Shrestha')}
                   value={doctorName}
                   onChange={(e) => setDoctorName(e.target.value)}
                   className="text-xs h-8 rounded-xl"
@@ -669,13 +668,13 @@ export function PharmacyPrescriptionsPage() {
                 <label className="text-foreground block mb-1 font-bold">{t('Doctor NMC Reg & Dept')}</label>
                 <div className="grid grid-cols-2 gap-2">
                   <Input
-                    placeholder="NMC-18292"
+                    placeholder={t('NMC-18292')}
                     value={doctorNmc}
                     onChange={(e) => setDoctorNmc(e.target.value)}
                     className="text-xs h-8 rounded-xl font-mono"
                   />
                   <Input
-                    placeholder="Department"
+                    placeholder={t('Department')}
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
                     className="text-xs h-8 rounded-xl"
@@ -686,7 +685,7 @@ export function PharmacyPrescriptionsPage() {
               <div className="sm:col-span-2">
                 <label className="text-foreground block mb-1 font-bold">{t('Diagnosis / Clinical Summary')}</label>
                 <Input
-                  placeholder="e.g. Acute upper respiratory infection, mild hypertension"
+                  placeholder={t('e.g. Acute upper respiratory infection, mild hypertension')}
                   value={diagnosis}
                   onChange={(e) => setDiagnosis(e.target.value)}
                   className="text-xs h-8 rounded-xl"
@@ -723,7 +722,7 @@ export function PharmacyPrescriptionsPage() {
                   <Input
                     value={tempDosage}
                     onChange={(e) => setTempDosage(e.target.value)}
-                    placeholder="1 Tab"
+                    placeholder={t('1 Tab')}
                     className="text-xs h-8 rounded-xl"
                   />
                 </div>
@@ -781,7 +780,7 @@ export function PharmacyPrescriptionsPage() {
                   <Input
                     value={tempInstructions}
                     onChange={(e) => setTempInstructions(e.target.value)}
-                    placeholder="After food with warm water"
+                    placeholder={t('After food with warm water')}
                     className="text-xs h-8 rounded-xl"
                   />
                 </div>
@@ -849,7 +848,7 @@ export function PharmacyPrescriptionsPage() {
             <div>
               <label className="text-muted block mb-1 font-bold">{t('Additional Clinical Notes / Follow-up')}</label>
               <Input
-                placeholder="Follow-up after 5 days with CBC test report..."
+                placeholder={t('Follow-up after 5 days with CBC test report...')}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="text-xs h-8 rounded-xl"

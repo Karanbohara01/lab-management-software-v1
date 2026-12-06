@@ -1,7 +1,10 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
-import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.pharmacy.dto.PharmacyDtos.CreateWardIndentItemRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.CreateWardIndentRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.FulfillWardIndentItemRequest;
@@ -25,28 +28,51 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
+/**
+ * Ward-to-pharmacy medication indents (a ward requests drugs for an admitted patient; the central
+ * pharmacy issues them against FEFO batches and the cost flows to the patient's bill).
+ *
+ * <p>Indent numbers come from {@link SequenceService} ("PHARM_INDENT", per organization) rather than
+ * the date plus four hex characters of a UUID the module shipped with: with ~65k possible suffixes
+ * per day a busy hospital's wards collide within weeks, and the indent number is what the ward
+ * nurse and the pharmacist reconcile against on paper.
+ *
+ * <p>Every primary-key load goes through {@link TenantGuard} because {@code findById} bypasses the
+ * Hibernate tenant filter; every state change is written to the audit trail under module
+ * {@value #MODULE} because an issued indent moves controlled stock out of the store.
+ */
 @Service
 public class PharmacyWardIndentService {
+
+    private static final String MODULE = "PHARMACY";
+    private static final String INDENT_SEQUENCE = "PHARM_INDENT";
 
     private final PharmacyWardIndentRepository indentRepository;
     private final PharmacyWardIndentItemRepository indentItemRepository;
     private final PharmacyItemRepository itemRepository;
     private final PharmacyBatchRepository batchRepository;
+    private final SequenceService sequenceService;
+    private final AuditService auditService;
+    private final AppClock appClock;
 
     public PharmacyWardIndentService(
             PharmacyWardIndentRepository indentRepository,
             PharmacyWardIndentItemRepository indentItemRepository,
             PharmacyItemRepository itemRepository,
-            PharmacyBatchRepository batchRepository) {
+            PharmacyBatchRepository batchRepository,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock) {
         this.indentRepository = indentRepository;
         this.indentItemRepository = indentItemRepository;
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+        this.appClock = appClock;
     }
 
     @Transactional
@@ -56,7 +82,7 @@ public class PharmacyWardIndentService {
         }
 
         PharmacyWardIndent indent = new PharmacyWardIndent();
-        indent.setIndentNumber(generateIndentNumber());
+        indent.setIndentNumber(sequenceService.nextFormatted(INDENT_SEQUENCE, "IND", 6));
         indent.setWardName(req.wardName());
         indent.setBedNumber(req.bedNumber());
         indent.setPatientName(req.patientName());
@@ -70,7 +96,7 @@ public class PharmacyWardIndentService {
         BigDecimal totalEstimatedBill = BigDecimal.ZERO;
 
         for (CreateWardIndentItemRequest itemReq : req.items()) {
-            PharmacyItem item = itemRepository.findById(itemReq.itemId())
+            PharmacyItem item = TenantGuard.owned(itemRepository.findById(itemReq.itemId()), PharmacyItem::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Pharmacy item not found with id: " + itemReq.itemId()));
 
             PharmacyWardIndentItem indentItem = new PharmacyWardIndentItem();
@@ -98,7 +124,13 @@ public class PharmacyWardIndentService {
 
         indent.setTotalBillAmount(totalEstimatedBill);
         PharmacyWardIndent saved = indentRepository.save(indent);
-        return toDto(saved);
+        WardIndentDto dto = toDto(saved);
+        auditService.record(MODULE, "INDENT_CREATE", "PharmacyWardIndent", saved.getId(),
+                "Raised ward indent " + saved.getIndentNumber() + " for " + saved.getWardName()
+                        + (saved.getPatientMrn() != null ? " / " + saved.getPatientMrn() : "")
+                        + " (" + saved.getItems().size() + " items, est. " + totalEstimatedBill + ")",
+                null, dto);
+        return dto;
     }
 
     @Transactional(readOnly = true)
@@ -114,15 +146,12 @@ public class PharmacyWardIndentService {
 
     @Transactional(readOnly = true)
     public WardIndentDto getIndentById(Long id) {
-        PharmacyWardIndent indent = indentRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Ward indent not found with id: " + id));
-        return toDto(indent);
+        return toDto(loadIndent(id));
     }
 
     @Transactional
     public WardIndentDto fulfillIndent(Long id, FulfillWardIndentRequest req) {
-        PharmacyWardIndent indent = indentRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Ward indent not found with id: " + id));
+        PharmacyWardIndent indent = loadIndent(id);
 
         if ("DISPENSED".equalsIgnoreCase(indent.getStatus())) {
             throw ApiException.conflict("Ward indent " + indent.getIndentNumber() + " has already been dispensed.");
@@ -130,6 +159,7 @@ public class PharmacyWardIndentService {
         if ("CANCELLED".equalsIgnoreCase(indent.getStatus())) {
             throw ApiException.conflict("Cannot fulfill a cancelled ward indent.");
         }
+        WardIndentDto before = toDto(indent);
 
         BigDecimal totalCost = BigDecimal.ZERO;
         BigDecimal totalBill = BigDecimal.ZERO;
@@ -225,17 +255,22 @@ public class PharmacyWardIndentService {
         indent.setTotalBillAmount(totalBill);
 
         PharmacyWardIndent saved = indentRepository.save(indent);
-        return toDto(saved);
+        WardIndentDto after = toDto(saved);
+        auditService.record(MODULE, "INDENT_ISSUE", "PharmacyWardIndent", saved.getId(),
+                "Issued ward indent " + saved.getIndentNumber() + " to " + saved.getWardName()
+                        + " (bill " + totalBill + ", cost " + totalCost + ")",
+                before, after);
+        return after;
     }
 
     @Transactional
     public WardIndentDto cancelIndent(Long id, String reason) {
-        PharmacyWardIndent indent = indentRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Ward indent not found with id: " + id));
+        PharmacyWardIndent indent = loadIndent(id);
 
         if ("DISPENSED".equalsIgnoreCase(indent.getStatus())) {
             throw ApiException.conflict("Cannot cancel a ward indent that has already been dispensed.");
         }
+        WardIndentDto before = toDto(indent);
 
         indent.setStatus("CANCELLED");
         if (reason != null && !reason.isBlank()) {
@@ -244,7 +279,12 @@ public class PharmacyWardIndentService {
             );
         }
         PharmacyWardIndent saved = indentRepository.save(indent);
-        return toDto(saved);
+        WardIndentDto after = toDto(saved);
+        auditService.record(MODULE, "INDENT_CANCEL", "PharmacyWardIndent", saved.getId(),
+                "Cancelled ward indent " + saved.getIndentNumber()
+                        + (reason == null || reason.isBlank() ? "" : " - " + reason.trim()),
+                before, after);
+        return after;
     }
 
     @Transactional(readOnly = true)
@@ -253,18 +293,22 @@ public class PharmacyWardIndentService {
         long stat = indentRepository.countByUrgency("STAT_EMERGENCY");
         long dispensed = indentRepository.countByStatus("DISPENSED");
 
-        List<PharmacyWardIndent> allDispensed = indentRepository.findByStatusOrderByCreatedAtDesc("DISPENSED");
-        BigDecimal totalBillToday = allDispensed.stream()
-                .map(PharmacyWardIndent::getTotalBillAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // "Today" is the clinic's calendar day in Asia/Kathmandu, not the container's UTC day.
+        LocalDate today = appClock.today();
+        Instant startOfToday = today.atStartOfDay(appClock.zone()).toInstant();
+        Instant startOfTomorrow = today.plusDays(1).atStartOfDay(appClock.zone()).toInstant();
+        BigDecimal totalBillToday = indentRepository.sumDispensedBillBetween(startOfToday, startOfTomorrow);
+        if (totalBillToday == null) {
+            totalBillToday = BigDecimal.ZERO;
+        }
 
         return new WardIndentSummaryDto(pending, stat, dispensed, totalBillToday);
     }
 
-    private String generateIndentNumber() {
-        String datePart = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String randPart = UUID.randomUUID().toString().substring(0, 4).toUpperCase();
-        return "IND-" + datePart + "-" + randPart;
+    /** Tenant-guarded primary-key load: {@code findById} alone would hand back another clinic's indent. */
+    private PharmacyWardIndent loadIndent(Long id) {
+        return TenantGuard.owned(indentRepository.findById(id), PharmacyWardIndent::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Ward indent not found with id: " + id));
     }
 
     private WardIndentDto toDto(PharmacyWardIndent indent) {

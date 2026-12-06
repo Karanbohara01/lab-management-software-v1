@@ -6,10 +6,10 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-primary/50',
-  secondary: 'border border-input bg-surface text-foreground hover:bg-surface-muted',
-  ghost: 'text-foreground hover:bg-surface-muted',
-  danger: 'bg-danger text-danger-foreground hover:bg-danger/90 disabled:bg-danger/50',
+  primary: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow disabled:bg-primary/50 disabled:shadow-none',
+  secondary: 'border border-input bg-surface text-foreground shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] hover:border-muted/50 hover:bg-surface-muted/70',
+  ghost: 'text-foreground hover:bg-surface-muted/80',
+  danger: 'bg-danger text-danger-foreground shadow-sm hover:bg-danger/90 hover:shadow disabled:bg-danger/50 disabled:shadow-none',
 };
 
 const SIZES: Record<Size, string> = {
@@ -31,8 +31,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors',
-        'disabled:cursor-not-allowed',
+        'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150',
+        'active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100',
         VARIANTS[variant],
         SIZES[size],
         className,

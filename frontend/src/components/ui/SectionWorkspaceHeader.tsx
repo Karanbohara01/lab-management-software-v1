@@ -198,12 +198,12 @@ export function SectionWorkspaceHeader({
         </BackLink>
       )}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-gradient-to-r from-surface via-surface to-surface-muted/35 p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
           <motion.div
             whileHover={skipMotion ? undefined : { rotate: [-5, 5, 0], scale: 1.08 }}
             transition={{ duration: 0.35 }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10 ring-1 ring-rose-500/10"
           >
             <HeroIcon className="h-7 w-7" />
           </motion.div>
@@ -213,7 +213,7 @@ export function SectionWorkspaceHeader({
                 <span className="h-1.5 w-1.5 rounded-full bg-rose-500" aria-hidden="true" />
                 {t(cfg.badge)}
               </span>
-              <h1 className="text-heading-2 text-foreground">{title}</h1>
+              <h1 className="text-heading-2 tracking-tight text-foreground">{title}</h1>
             </div>
             {description && <p className="mt-1 text-caption text-muted">{description}</p>}
           </div>

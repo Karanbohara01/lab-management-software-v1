@@ -45,6 +45,10 @@ public enum PermissionName {
     BACKUP_READ, BACKUP_MANAGE,
     PLATFORM_MANAGE,
 
+    // Clinic support tickets raised by a tenant towards the platform team (ClinicInquiryController).
+    // READ covers list/detail/attachment download; MANAGE covers create/reply/attach/close.
+    INQUIRY_READ, INQUIRY_MANAGE,
+
     COMMUNICATION_READ, COMMUNICATION_SEND, COMMUNICATION_CAMPAIGN_MANAGE,
     COMMUNICATION_TEMPLATE_MANAGE, COMMUNICATION_AUTOMATION_MANAGE, COMMUNICATION_CONFIG_MANAGE,
 

@@ -12,3 +12,19 @@ backups/
 # build context isn't git-aware, so .gitignore alone does NOT keep this out; it has to be listed
 # here explicitly too (confirmed live: without this, docker build silently copied it in).
 src/main/resources/application-local.yml
+
+# Local runtime output of the app when run from this directory (`./mvnw spring-boot:run`): the
+# dev defaults for DERM_PHOTO_LOCAL_DIR and PATIENT_IMPORT_DIR are ./uploads/dermatology and
+# ./patient-imports, so a developer's box accumulates real clinical photos and staged patient
+# spreadsheets here. Same category as backups/ above — personal data that must not be shipped in
+# an image, and dead weight in the build context either way (the runbook's deploy path builds
+# locally, so a few hundred MB of photos would be tarred into every build).
+uploads/
+patient-imports/
+*.log
+
+# Any env file — the same `.env*` pattern .gitignore uses. Secrets reach the container through
+# docker-compose.prod.yml's environment, never through the image.
+.env
+.env.*
+*.env

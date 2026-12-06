@@ -3,11 +3,14 @@ package np.com.lims.opd.service;
 import np.com.lims.appointment.AppointmentRepository;
 import np.com.lims.appointment.entity.Appointment;
 import np.com.lims.appointment.entity.AppointmentStatus;
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.model.Priority;
+import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
@@ -43,12 +46,35 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+/**
+ * Outpatient front desk, triage and consultation flow.
+ *
+ * <p>Numbering: the daily queue token and the visit number both come from
+ * {@link SequenceService}, which takes a row lock per organization and sequence name. The
+ * earlier {@code MAX(token_number) + 1} read-then-write handed two receptionists registering at
+ * the same moment the same token, so two patients were called for one slot. The token sequence
+ * is keyed by calendar day ({@code OPD_TOKEN:yyyyMMdd}) so it restarts at 1 every morning; the
+ * visit number is keyed by year ({@code OPD_VISIT:yyyy}) so it is unique for the whole year and
+ * can be quoted on lab, radiology and pharmacy orders without ambiguity.
+ *
+ * <p>"Today" is {@link AppClock#today()}, never the JVM default zone: the container runs in UTC
+ * and a 02:00 Kathmandu registration must take a token for the Nepali date, not yesterday's.
+ *
+ * <p>Every state change — registration, triage, consultation, each downstream order, the IPD
+ * referral and closing the visit — is written to the audit trail under module {@code OPD} so a
+ * dispute about who ordered what, or when a patient was called, can be answered from the log.
+ */
 @Service
 @Transactional
 public class OpdService {
+
+    private static final String MODULE = "OPD";
+    private static final String VISIT_ENTITY = "OpdVisit";
 
     private final OpdVisitRepository visitRepository;
     private final OpdVitalRepository vitalRepository;
@@ -61,6 +87,9 @@ public class OpdService {
     private final RadiologyService radiologyService;
     private final PharmacyPrescriptionService pharmacyPrescriptionService;
     private final IpdService ipdService;
+    private final SequenceService sequenceService;
+    private final AuditService auditService;
+    private final AppClock appClock;
 
     public OpdService(
             OpdVisitRepository visitRepository,
@@ -73,7 +102,10 @@ public class OpdService {
             LabOrderService labOrderService,
             RadiologyService radiologyService,
             PharmacyPrescriptionService pharmacyPrescriptionService,
-            IpdService ipdService) {
+            IpdService ipdService,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock) {
         this.visitRepository = visitRepository;
         this.vitalRepository = vitalRepository;
         this.consultationRepository = consultationRepository;
@@ -85,11 +117,14 @@ public class OpdService {
         this.radiologyService = radiologyService;
         this.pharmacyPrescriptionService = pharmacyPrescriptionService;
         this.ipdService = ipdService;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+        this.appClock = appClock;
     }
 
     @Transactional(readOnly = true)
     public OpdStatsResponse getStats(LocalDate date) {
-        LocalDate target = date != null ? date : LocalDate.now();
+        LocalDate target = date != null ? date : appClock.today();
         List<OpdVisit> visits = visitRepository.findByVisitDate(target);
 
         long total = visits.stream().filter(v -> !"CANCELLED".equals(v.getStatus())).count();
@@ -131,7 +166,7 @@ public class OpdService {
 
     @Transactional(readOnly = true)
     public List<OpdVisitResponse> getQueue(LocalDate date) {
-        LocalDate target = date != null ? date : LocalDate.now();
+        LocalDate target = date != null ? date : appClock.today();
         List<OpdVisit> queue = visitRepository.findTodayQueue(target);
         Map<Long, OpdVitalResponse> latestVitals = loadLatestVitals(queue.stream().map(OpdVisit::getId).toList());
         return queue.stream().map(v -> toVisitResponse(v, latestVitals.get(v.getId()))).toList();
@@ -163,18 +198,25 @@ public class OpdService {
     }
 
     public OpdVisitResponse createVisit(CreateVisitRequest req) {
+        // The sequence is scoped by tenant; without a tenant it would silently fall back to a
+        // shared global counter, so fail loudly here before any number is consumed.
         TenantContext.require();
-        LocalDate today = LocalDate.now();
-        int nextToken = visitRepository.findMaxTokenForDate(today) + 1;
+        LocalDate today = appClock.today();
+        Instant now = appClock.instant();
+
+        // Both numbers are taken inside this transaction (SequenceService is MANDATORY), so a
+        // registration that fails validation below rolls the counters back with it.
+        int nextToken = (int) sequenceService.nextOrCreate("OPD_TOKEN:" + today.format(DateTimeFormatter.BASIC_ISO_DATE));
         String tokenDisplay = String.format("OPD-%03d", nextToken);
-        String visitNumber = String.format("OPD-%s-%03d", today.format(DateTimeFormatter.BASIC_ISO_DATE), nextToken);
+        String year = String.valueOf(today.getYear());
+        String visitNumber = sequenceService.nextOrCreateFormatted("OPD_VISIT:" + year, "OPD-" + year + "-%06d");
 
         OpdVisit visit = new OpdVisit();
         visit.setVisitNumber(visitNumber);
         visit.setTokenNumber(nextToken);
         visit.setTokenDisplay(tokenDisplay);
         visit.setVisitDate(today);
-        visit.setCheckedInAt(Instant.now());
+        visit.setCheckedInAt(now);
 
         if (req.patientId() != null) {
             Patient p = TenantGuard.owned(patientRepository.findById(req.patientId()), Patient::getOrganizationId)
@@ -183,7 +225,7 @@ public class OpdService {
             visit.setPatientName(p.getFullName());
             visit.setPatientMrn(p.getMrn());
             visit.setPatientPhone(p.getPhone());
-            visit.setPatientAgeGender(formatAgeGender(p));
+            visit.setPatientAgeGender(formatAgeGender(p, today));
         } else {
             visit.setPatientName(req.patientName().trim());
             visit.setPatientMrn(req.patientMrn() != null && !req.patientMrn().isBlank() ? req.patientMrn().trim() : "WALK-IN");
@@ -229,11 +271,11 @@ public class OpdService {
             visit.setPaidAmount(net);
             visit.setPaymentStatus("PAID");
             visit.setPaymentMethod(req.paymentMethod() != null ? req.paymentMethod() : "CASH");
-            visit.setPaidAt(Instant.now());
+            visit.setPaidAt(now);
         } else if (net.compareTo(BigDecimal.ZERO) == 0) {
             visit.setPaidAmount(BigDecimal.ZERO);
             visit.setPaymentStatus("PAID");
-            visit.setPaidAt(Instant.now());
+            visit.setPaidAt(now);
         } else {
             visit.setPaidAmount(BigDecimal.ZERO);
             visit.setPaymentStatus("UNPAID");
@@ -249,17 +291,24 @@ public class OpdService {
                     });
         }
 
-        return toVisitResponse(visitRepository.save(visit), null);
+        OpdVisit saved = visitRepository.save(visit);
+        auditService.record(MODULE, "REGISTER", VISIT_ENTITY, saved.getId(),
+                "Registered OPD visit " + saved.getVisitNumber() + " (token " + saved.getTokenDisplay() + ") for "
+                        + saved.getPatientName() + " with " + saved.getDoctorName(),
+                null, visitSnapshot(saved));
+        return toVisitResponse(saved, null);
     }
 
     public OpdVisitResponse updateStatus(Long id, UpdateVisitStatusRequest req) {
         OpdVisit visit = requireVisit(id);
+        Map<String, Object> before = visitSnapshot(visit);
+        Instant now = appClock.instant();
         String nextStatus = req.status().trim().toUpperCase();
         visit.setStatus(nextStatus);
         if ("IN_CONSULTATION".equals(nextStatus) && visit.getCalledAt() == null) {
-            visit.setCalledAt(Instant.now());
+            visit.setCalledAt(now);
         } else if ("COMPLETED".equals(nextStatus)) {
-            visit.setCompletedAt(Instant.now());
+            visit.setCompletedAt(now);
         }
         if (req.roomNumber() != null && !req.roomNumber().isBlank()) {
             visit.setRoomNumber(req.roomNumber().trim());
@@ -268,31 +317,43 @@ public class OpdService {
             visit.setNotes(req.notes());
         }
         OpdVisit saved = visitRepository.save(visit);
+        // Closing the visit is the event clinicians and billing care about; every other status
+        // move (called in, cancelled, ...) is still logged, under a generic action.
+        String action = "COMPLETED".equals(nextStatus) ? "VISIT_CLOSE" : "STATUS_CHANGE";
+        auditService.record(MODULE, action, VISIT_ENTITY, id,
+                "OPD visit " + saved.getVisitNumber() + " " + before.get("status") + " -> " + nextStatus,
+                before, visitSnapshot(saved));
         OpdVitalResponse latest = vitalRepository.findFirstByVisitIdOrderByRecordedAtDesc(id).map(this::toVitalResponse).orElse(null);
         return toVisitResponse(saved, latest);
     }
 
     public OpdVisitResponse collectFee(Long id, CollectFeeRequest req) {
         OpdVisit visit = requireVisit(id);
+        Map<String, Object> before = visitSnapshot(visit);
         BigDecimal totalPaid = visit.getPaidAmount().add(req.amount());
         if (totalPaid.compareTo(visit.getNetFee()) > 0) {
             totalPaid = visit.getNetFee();
         }
         visit.setPaidAmount(totalPaid);
         visit.setPaymentMethod(req.paymentMethod() != null ? req.paymentMethod() : "CASH");
-        visit.setPaidAt(Instant.now());
+        visit.setPaidAt(appClock.instant());
         if (totalPaid.compareTo(visit.getNetFee()) >= 0) {
             visit.setPaymentStatus("PAID");
         } else if (totalPaid.compareTo(BigDecimal.ZERO) > 0) {
             visit.setPaymentStatus("PARTIAL");
         }
         OpdVisit saved = visitRepository.save(visit);
+        auditService.record(MODULE, "FEE_COLLECT", VISIT_ENTITY, id,
+                "Collected " + req.amount() + " (" + saved.getPaymentMethod() + ") on OPD visit " + saved.getVisitNumber()
+                        + "; paid " + saved.getPaidAmount() + " of " + saved.getNetFee(),
+                before, visitSnapshot(saved));
         OpdVitalResponse latest = vitalRepository.findFirstByVisitIdOrderByRecordedAtDesc(id).map(this::toVitalResponse).orElse(null);
         return toVisitResponse(saved, latest);
     }
 
     public OpdVitalResponse recordVitals(Long visitId, RecordVitalsRequest req) {
         OpdVisit visit = requireVisit(visitId);
+        Map<String, Object> before = visitSnapshot(visit);
 
         OpdVital vital = new OpdVital();
         vital.setVisitId(visitId);
@@ -316,7 +377,7 @@ public class OpdService {
         vital.setRecordedBy(req.recordedBy() != null && !req.recordedBy().isBlank()
                 ? req.recordedBy()
                 : (CurrentUser.username() != null ? CurrentUser.username() : "Triage Nurse"));
-        vital.setRecordedAt(Instant.now());
+        vital.setRecordedAt(appClock.instant());
 
         if (req.triagePriority() != null && !req.triagePriority().isBlank()) {
             visit.setTriagePriority(req.triagePriority().trim().toUpperCase());
@@ -325,16 +386,25 @@ public class OpdService {
             visit.setStatus("VITALS_DONE");
         }
         visitRepository.save(visit);
-        return toVitalResponse(vitalRepository.save(vital));
+        OpdVital savedVital = vitalRepository.save(vital);
+        OpdVitalResponse response = toVitalResponse(savedVital);
+        auditService.record(MODULE, "TRIAGE", VISIT_ENTITY, visitId,
+                "Triage vitals recorded on OPD visit " + visit.getVisitNumber() + " by " + savedVital.getRecordedBy()
+                        + "; priority " + visit.getTriagePriority(),
+                before, response);
+        return response;
     }
 
     public OpdConsultationResponse saveConsultation(Long visitId, SaveConsultationRequest req) {
         OpdVisit visit = requireVisit(visitId);
+        Map<String, Object> visitBefore = visitSnapshot(visit);
+        Instant now = appClock.instant();
         OpdConsultation consult = consultationRepository.findByVisitId(visitId).orElseGet(() -> {
             OpdConsultation c = new OpdConsultation();
             c.setVisitId(visitId);
             return c;
         });
+        OpdConsultationResponse consultBefore = consult.getId() == null ? null : toConsultationResponse(consult);
 
         consult.setChiefComplaint(req.chiefComplaint());
         consult.setHistoryOfPresentIllness(req.historyOfPresentIllness());
@@ -351,7 +421,7 @@ public class OpdService {
         consult.setDoctorId(visit.getDoctorId());
         consult.setDoctorName(visit.getDoctorName());
         consult.setDoctorNmc(visit.getDoctorNmc());
-        consult.setSignedAt(Instant.now());
+        consult.setSignedAt(now);
 
         if (req.chiefComplaint() != null && !req.chiefComplaint().isBlank()) {
             visit.setChiefComplaint(req.chiefComplaint());
@@ -359,17 +429,30 @@ public class OpdService {
         if (req.followUpDate() != null) {
             visit.setFollowUpDate(req.followUpDate());
         }
-        if (Boolean.TRUE.equals(req.completeVisit())) {
+        boolean closing = Boolean.TRUE.equals(req.completeVisit());
+        if (closing) {
             visit.setStatus("COMPLETED");
-            visit.setCompletedAt(Instant.now());
+            visit.setCompletedAt(now);
         } else if ("WAITING".equals(visit.getStatus()) || "VITALS_DONE".equals(visit.getStatus())) {
             visit.setStatus("IN_CONSULTATION");
             if (visit.getCalledAt() == null) {
-                visit.setCalledAt(Instant.now());
+                visit.setCalledAt(now);
             }
         }
         visitRepository.save(visit);
-        return toConsultationResponse(consultationRepository.save(consult));
+        OpdConsultationResponse response = toConsultationResponse(consultationRepository.save(consult));
+        auditService.record(MODULE, "CONSULT_SAVE", VISIT_ENTITY, visitId,
+                (consultBefore == null ? "Consultation signed" : "Consultation updated") + " on OPD visit "
+                        + visit.getVisitNumber() + " by " + visit.getDoctorName()
+                        + (response.finalDiagnosis() != null && !response.finalDiagnosis().isBlank()
+                                ? "; diagnosis: " + response.finalDiagnosis() : ""),
+                consultBefore, response);
+        if (closing) {
+            auditService.record(MODULE, "VISIT_CLOSE", VISIT_ENTITY, visitId,
+                    "OPD visit " + visit.getVisitNumber() + " completed by " + visit.getDoctorName(),
+                    visitBefore, visitSnapshot(visit));
+        }
+        return response;
     }
 
     public OpdOrderLinkResponse orderLabTests(Long visitId, CreateOpdLabOrderRequest req) {
@@ -411,8 +494,12 @@ public class OpdService {
 
         OrderDtos.Detail created = labOrderService.create(orderReq);
         String summary = created.items().stream().map(OrderDtos.ItemResponse::testName)
-                .collect(java.util.stream.Collectors.joining(", "));
-        return saveOrderLink(visitId, "LAB", created.id(), created.orderNumber(), summary, visit.getDoctorName());
+                .collect(Collectors.joining(", "));
+        OpdOrderLinkResponse link = saveOrderLink(visitId, "LAB", created.id(), created.orderNumber(), summary, visit.getDoctorName());
+        auditService.record(MODULE, "ORDER_LAB", VISIT_ENTITY, visitId,
+                "Lab order " + created.orderNumber() + " placed from OPD visit " + visit.getVisitNumber() + ": " + summary,
+                null, link);
+        return link;
     }
 
     public OpdOrderLinkResponse orderRadiology(Long visitId, CreateOpdRadiologyOrderRequest req) {
@@ -443,8 +530,12 @@ public class OpdService {
 
         RadiologyDtos.OrderResponse created = radiologyService.createOrder(radReq);
         String summary = req.items().stream().map(RadiologyItemInput::procedureName)
-                .collect(java.util.stream.Collectors.joining(", "));
-        return saveOrderLink(visitId, "RADIOLOGY", created.id(), created.orderNumber(), summary, visit.getDoctorName());
+                .collect(Collectors.joining(", "));
+        OpdOrderLinkResponse link = saveOrderLink(visitId, "RADIOLOGY", created.id(), created.orderNumber(), summary, visit.getDoctorName());
+        auditService.record(MODULE, "ORDER_RADIOLOGY", VISIT_ENTITY, visitId,
+                "Radiology order " + created.orderNumber() + " placed from OPD visit " + visit.getVisitNumber() + ": " + summary,
+                null, link);
+        return link;
     }
 
     public OpdOrderLinkResponse createPrescription(Long visitId, CreateOpdPrescriptionRequest req) {
@@ -488,12 +579,17 @@ public class OpdService {
         PharmacyDtos.PrescriptionDto created = pharmacyPrescriptionService.createPrescription(rxReq);
         String summary = created.items().stream()
                 .map(it -> it.itemName() + " (" + it.dosage() + ")")
-                .collect(java.util.stream.Collectors.joining(", "));
-        return saveOrderLink(visitId, "PHARMACY_RX", created.id(), created.prescriptionNumber(), summary, visit.getDoctorName());
+                .collect(Collectors.joining(", "));
+        OpdOrderLinkResponse link = saveOrderLink(visitId, "PHARMACY_RX", created.id(), created.prescriptionNumber(), summary, visit.getDoctorName());
+        auditService.record(MODULE, "ORDER_PHARMACY", VISIT_ENTITY, visitId,
+                "Prescription " + created.prescriptionNumber() + " issued from OPD visit " + visit.getVisitNumber() + ": " + summary,
+                null, link);
+        return link;
     }
 
     public OpdOrderLinkResponse admitToIpd(Long visitId, AdmitFromOpdRequest req) {
         OpdVisit visit = requireVisit(visitId);
+        Map<String, Object> before = visitSnapshot(visit);
         OpdVital latestVital = vitalRepository.findFirstByVisitIdOrderByRecordedAtDesc(visitId).orElse(null);
 
         String vitalSummary = null;
@@ -537,11 +633,15 @@ public class OpdService {
         IpdDtos.AdmissionResponse adm = ipdService.admit(ipdReq);
         visit.setStatus("ADMITTED_TO_IPD");
         visit.setLinkedIpdAdmissionId(adm.id());
-        visit.setCompletedAt(Instant.now());
-        visitRepository.save(visit);
+        visit.setCompletedAt(appClock.instant());
+        OpdVisit saved = visitRepository.save(visit);
 
         String summary = adm.wardName() + " - Bed " + adm.bedNumber() + " (" + req.admittingDiagnosis() + ")";
-        return saveOrderLink(visitId, "IPD_ADMISSION", adm.id(), adm.admissionNumber(), summary, visit.getDoctorName());
+        OpdOrderLinkResponse link = saveOrderLink(visitId, "IPD_ADMISSION", adm.id(), adm.admissionNumber(), summary, visit.getDoctorName());
+        auditService.record(MODULE, "ADMIT_REFERRAL", VISIT_ENTITY, visitId,
+                "OPD visit " + saved.getVisitNumber() + " admitted to IPD as " + adm.admissionNumber() + ": " + summary,
+                before, visitSnapshot(saved));
+        return link;
     }
 
     // ---- helpers -------------------------------------------------------
@@ -559,8 +659,31 @@ public class OpdService {
         link.setTargetReference(targetRef);
         link.setSummary(summary != null && summary.length() > 490 ? summary.substring(0, 490) : summary);
         link.setOrderedBy(doctorName != null ? doctorName : CurrentUser.username());
-        link.setOrderedAt(Instant.now());
+        link.setOrderedAt(appClock.instant());
         return toOrderLinkResponse(orderLinkRepository.save(link));
+    }
+
+    /**
+     * The workflow-relevant slice of a visit for audit before/after snapshots. A map rather than
+     * the full response so the log stays small and never carries free-text notes or the clinical
+     * complaint; {@link LinkedHashMap} because {@code Map.of} rejects the nulls these fields hold
+     * early in the visit.
+     */
+    private static Map<String, Object> visitSnapshot(OpdVisit v) {
+        Map<String, Object> snap = new LinkedHashMap<>();
+        snap.put("visitNumber", v.getVisitNumber());
+        snap.put("tokenDisplay", v.getTokenDisplay());
+        snap.put("status", v.getStatus());
+        snap.put("triagePriority", v.getTriagePriority());
+        snap.put("doctorName", v.getDoctorName());
+        snap.put("roomNumber", v.getRoomNumber());
+        snap.put("paymentStatus", v.getPaymentStatus());
+        snap.put("paidAmount", v.getPaidAmount());
+        snap.put("netFee", v.getNetFee());
+        snap.put("calledAt", v.getCalledAt());
+        snap.put("completedAt", v.getCompletedAt());
+        snap.put("linkedIpdAdmissionId", v.getLinkedIpdAdmissionId());
+        return snap;
     }
 
     private Map<Long, OpdVitalResponse> loadLatestVitals(List<Long> visitIds) {
@@ -573,10 +696,10 @@ public class OpdService {
         return map;
     }
 
-    private static String formatAgeGender(Patient p) {
+    private static String formatAgeGender(Patient p, LocalDate today) {
         String age = "";
         if (p.getDateOfBirth() != null) {
-            age = Period.between(p.getDateOfBirth(), LocalDate.now()).getYears() + "Y";
+            age = Period.between(p.getDateOfBirth(), today).getYears() + "Y";
         } else if (p.getApproximateAgeYears() != null) {
             age = p.getApproximateAgeYears() + "Y";
         }

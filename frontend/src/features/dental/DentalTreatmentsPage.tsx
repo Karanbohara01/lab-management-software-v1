@@ -18,7 +18,7 @@ import { ErrorState, LoadingState, EmptyState } from '@/components/ui/PageState'
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
 import { DentalConsentPrintModal, DentalReceiptModal } from './DentalPrintModal';
@@ -464,12 +464,12 @@ export function DentalTreatmentsPage() {
               label={t('Arch')}
               value={arch}
               onChange={(e) => setArch(e.target.value)}
-              options={[
+              options={tOpts([
                 { value: 'UPPER', label: 'Upper Arch' },
                 { value: 'LOWER', label: 'Lower Arch' },
                 { value: 'FULL_MOUTH', label: 'Full Mouth' },
                 { value: 'QUADRANT', label: 'Quadrant' },
-              ]}
+              ])}
             />
             <Input label={t('Scheduled Date')} type="date" value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} />
           </div>
@@ -567,11 +567,11 @@ export function DentalTreatmentsPage() {
             label={t('Payment Method')}
             value={payMethod}
             onChange={(e) => setPayMethod(e.target.value)}
-            options={[
+            options={tOpts([
               { value: 'CASH', label: 'Cash' },
               { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
               { value: 'CARD', label: 'Card' },
-            ]}
+            ])}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setPayItem(null)}>{t('Cancel')}</Button>

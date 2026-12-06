@@ -83,9 +83,17 @@ public class InventoryItemService {
         return ItemDetail.from(load(id), LocalDate.now(), alertDays());
     }
 
+    /**
+     * {@code stock_transaction} carries no organization column of its own — it inherits its tenant
+     * from the item — so a finder keyed on a client-supplied item id is unfiltered and would list
+     * another clinic's movements by guessing an id. Resolving the parent item first, through the
+     * tenant-guarded by-id load, is therefore the ownership check for the whole page.
+     */
     @Transactional(readOnly = true)
     public Page<TransactionDto> transactions(Long itemId, Pageable pageable) {
-        return txnRepository.findByItemIdOrderByOccurredAtDesc(itemId, pageable).map(TransactionDto::from);
+        InventoryItem item = TenantGuard.owned(itemRepository.findById(itemId), InventoryItem::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Inventory item", itemId));
+        return txnRepository.findByItemIdOrderByOccurredAtDesc(item.getId(), pageable).map(TransactionDto::from);
     }
 
     @Transactional(readOnly = true)

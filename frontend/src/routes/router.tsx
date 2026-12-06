@@ -9,7 +9,6 @@ import { PERMISSIONS } from '@/features/auth/permissions';
 import { LoginPage } from '@/pages/LoginPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
-import { DashboardPage } from '@/pages/DashboardPage';
 import { ForbiddenPage, NotFoundPage } from '@/pages/ErrorPages';
 
 const P = PERMISSIONS;
@@ -61,10 +60,10 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { index: true, element: <DashboardPage />, handle: handleFor('/app') },
+      { index: true, element: lazyPage(() => import('@/pages/DashboardPage'), 'DashboardPage'), handle: handleFor('/app') },
       route('help', lazyPage(() => import('@/features/help/HelpPage'), 'HelpPage')),
-      route('support', lazyPage(() => import('@/features/inquiries/ClinicSupportPage'), 'ClinicSupportPage')),
-      route('support/:id', lazyPage(() => import('@/features/inquiries/ClinicTicketDetailPage'), 'ClinicTicketDetailPage')),
+      route('support', lazyPage(() => import('@/features/inquiries/ClinicSupportPage'), 'ClinicSupportPage'), [P.INQUIRY_READ]),
+      route('support/:id', lazyPage(() => import('@/features/inquiries/ClinicTicketDetailPage'), 'ClinicTicketDetailPage'), [P.INQUIRY_READ]),
 
       route('patients', lazyPage(() => import('@/features/patients/PatientsPage'), 'PatientsPage'), [P.PATIENT_READ]),
       route('patients/new', lazyPage(() => import('@/features/patients/RegisterPatientPage'), 'RegisterPatientPage'), [P.PATIENT_WRITE]),
@@ -98,11 +97,11 @@ export const router = createBrowserRouter([
       route('reports', lazyPage(() => import('@/features/reports/ReportsPage'), 'ReportsPage'), [P.REPORT_READ]),
       route('reports/:id', lazyPage(() => import('@/features/reports/ReportViewPage'), 'ReportViewPage'), [P.REPORT_READ]),
 
-      route('radiology', lazyPage(() => import('@/features/radiology/RadiologyQueuePage'), 'RadiologyQueuePage')),
-      route('radiology/studies', lazyPage(() => import('@/features/radiology/RadiologyStudiesPage'), 'RadiologyStudiesPage')),
-      route('radiology/reporting', lazyPage(() => import('@/features/radiology/RadiologyReportingPage'), 'RadiologyReportingPage')),
-      route('radiology/templates', lazyPage(() => import('@/features/radiology/RadiologyTemplatesPage'), 'RadiologyTemplatesPage')),
-      route('radiology/catalog', lazyPage(() => import('@/features/radiology/RadiologyCatalogPage'), 'RadiologyCatalogPage')),
+      route('radiology', lazyPage(() => import('@/features/radiology/RadiologyQueuePage'), 'RadiologyQueuePage'), [P.RADIOLOGY_READ]),
+      route('radiology/studies', lazyPage(() => import('@/features/radiology/RadiologyStudiesPage'), 'RadiologyStudiesPage'), [P.RADIOLOGY_READ, P.RADIOLOGY_ACQUIRE]),
+      route('radiology/reporting', lazyPage(() => import('@/features/radiology/RadiologyReportingPage'), 'RadiologyReportingPage'), [P.RADIOLOGY_READ, P.RADIOLOGY_REPORT, P.RADIOLOGY_VERIFY]),
+      route('radiology/templates', lazyPage(() => import('@/features/radiology/RadiologyTemplatesPage'), 'RadiologyTemplatesPage'), [P.RADIOLOGY_READ]),
+      route('radiology/catalog', lazyPage(() => import('@/features/radiology/RadiologyCatalogPage'), 'RadiologyCatalogPage'), [P.RADIOLOGY_READ]),
 
       route('ipd', lazyPage(() => import('@/features/ipd/IpdBedCensusPage'), 'IpdBedCensusPage'), [P.IPD_READ]),
       route('ipd/admissions', lazyPage(() => import('@/features/ipd/IpdAdmissionsPage'), 'IpdAdmissionsPage'), [P.IPD_READ]),
@@ -145,19 +144,19 @@ export const router = createBrowserRouter([
       route('purchase-orders', lazyPage(() => import('@/features/inventory/PurchaseOrdersPage'), 'PurchaseOrdersPage'), [P.INVENTORY_READ]),
       route('purchase-orders/:id', lazyPage(() => import('@/features/inventory/PurchaseOrderDetailPage'), 'PurchaseOrderDetailPage'), [P.INVENTORY_READ]),
 
-      route('pharmacy/pos', lazyPage(() => import('@/features/pharmacy/PharmacyPosPage'), 'PharmacyPosPage')),
-      route('pharmacy/sales', lazyPage(() => import('@/features/pharmacy/PharmacySalesPage'), 'PharmacySalesPage')),
-      route('pharmacy/prescriptions', lazyPage(() => import('@/features/pharmacy/PharmacyPrescriptionsPage'), 'PharmacyPrescriptionsPage')),
-      route('pharmacy/ward-indents', lazyPage(() => import('@/features/pharmacy/PharmacyWardIndentsPage'), 'PharmacyWardIndentsPage')),
-      route('pharmacy/medicines', lazyPage(() => import('@/features/pharmacy/PharmacyMedicinesPage'), 'PharmacyMedicinesPage')),
-      route('pharmacy/purchases', lazyPage(() => import('@/features/pharmacy/PharmacyPurchasesPage'), 'PharmacyPurchasesPage')),
-      route('pharmacy/transfers', lazyPage(() => import('@/features/pharmacy/PharmacyStockTransfersPage'), 'PharmacyStockTransfersPage')),
-      route('pharmacy/reorder', lazyPage(() => import('@/features/pharmacy/PharmacyReorderPage'), 'PharmacyReorderPage')),
-      route('pharmacy/wholesalers', lazyPage(() => import('@/features/pharmacy/PharmacyWholesalersPage'), 'PharmacyWholesalersPage')),
-      route('pharmacy/expiry', lazyPage(() => import('@/features/pharmacy/PharmacyExpiryPage'), 'PharmacyExpiryPage')),
-      route('pharmacy/returns', lazyPage(() => import('@/features/pharmacy/PharmacyReturnsPage'), 'PharmacyReturnsPage')),
-      route('pharmacy/refills', lazyPage(() => import('@/features/pharmacy/PharmacyRefillsPage'), 'PharmacyRefillsPage')),
-      route('pharmacy/narcotics', lazyPage(() => import('@/features/pharmacy/PharmacyNarcoticsPage'), 'PharmacyNarcoticsPage')),
+      route('pharmacy/pos', lazyPage(() => import('@/features/pharmacy/PharmacyPosPage'), 'PharmacyPosPage'), [P.PHARMACY_DISPENSE, P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/sales', lazyPage(() => import('@/features/pharmacy/PharmacySalesPage'), 'PharmacySalesPage'), [P.PHARMACY_DISPENSE, P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/prescriptions', lazyPage(() => import('@/features/pharmacy/PharmacyPrescriptionsPage'), 'PharmacyPrescriptionsPage'), [P.PHARMACY_DISPENSE, P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/ward-indents', lazyPage(() => import('@/features/pharmacy/PharmacyWardIndentsPage'), 'PharmacyWardIndentsPage'), [P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/medicines', lazyPage(() => import('@/features/pharmacy/PharmacyMedicinesPage'), 'PharmacyMedicinesPage'), [P.PHARMACY_READ, P.PHARMACY_MANAGE, P.PHARMACY_DISPENSE]),
+      route('pharmacy/purchases', lazyPage(() => import('@/features/pharmacy/PharmacyPurchasesPage'), 'PharmacyPurchasesPage'), [P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/transfers', lazyPage(() => import('@/features/pharmacy/PharmacyStockTransfersPage'), 'PharmacyStockTransfersPage'), [P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/reorder', lazyPage(() => import('@/features/pharmacy/PharmacyReorderPage'), 'PharmacyReorderPage'), [P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/wholesalers', lazyPage(() => import('@/features/pharmacy/PharmacyWholesalersPage'), 'PharmacyWholesalersPage'), [P.PHARMACY_READ, P.PHARMACY_MANAGE, P.PHARMACY_DISPENSE]),
+      route('pharmacy/expiry', lazyPage(() => import('@/features/pharmacy/PharmacyExpiryPage'), 'PharmacyExpiryPage'), [P.PHARMACY_READ, P.PHARMACY_MANAGE, P.PHARMACY_DISPENSE]),
+      route('pharmacy/returns', lazyPage(() => import('@/features/pharmacy/PharmacyReturnsPage'), 'PharmacyReturnsPage'), [P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/refills', lazyPage(() => import('@/features/pharmacy/PharmacyRefillsPage'), 'PharmacyRefillsPage'), [P.PHARMACY_DISPENSE, P.PHARMACY_MANAGE, P.PHARMACY_READ]),
+      route('pharmacy/narcotics', lazyPage(() => import('@/features/pharmacy/PharmacyNarcoticsPage'), 'PharmacyNarcoticsPage'), [P.PHARMACY_READ, P.PHARMACY_MANAGE, P.PHARMACY_DISPENSE]),
 
       route('communication', lazyPage(() => import('@/features/communication/CommunicationDashboardPage'), 'CommunicationDashboardPage'), [P.COMMUNICATION_READ]),
       route('communication/send', lazyPage(() => import('@/features/communication/SendSmsPage'), 'SendSmsPage'), [P.COMMUNICATION_SEND]),
@@ -187,7 +186,7 @@ export const router = createBrowserRouter([
       route('settings/billing', lazyPage(() => import('@/features/settings/billing/SubscriptionBillingPage'), 'SubscriptionBillingPage'), [P.SETTINGS_READ]),
       route('settings/billing/:invoiceId', lazyPage(() => import('@/features/settings/billing/SubscriptionBillingPage'), 'SubscriptionBillingPage'), [P.SETTINGS_READ]),
       route('backups', lazyPage(() => import('@/features/backups/BackupsPage'), 'BackupsPage'), [P.BACKUP_READ]),
-      route('notifications', lazyPage(() => import('@/features/notifications/NotificationsPage'), 'NotificationsPage')),
+      route('notifications', lazyPage(() => import('@/features/notifications/NotificationsPage'), 'NotificationsPage'), [P.NOTIFICATION_READ]),
 
       { path: 'forbidden', element: <ForbiddenPage /> },
       { path: '*', element: <NotFoundPage /> },

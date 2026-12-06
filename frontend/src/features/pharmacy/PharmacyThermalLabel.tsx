@@ -1,13 +1,18 @@
 import { useEffect, useState, useRef } from 'react';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
+import { PrintLetterhead, usePrintBranding } from '@/components/print';
+import { useT } from '@/i18n';
 
 export type ThermalLabelSize = '100x50' | '50x25' | '50x35' | '75x50';
 export type LabelCodeType = 'QR' | 'BARCODE';
 
+/**
+ * What one medication label says. The clinic's own name and phone are not here: the label reads
+ * them from the signed-in clinic's branding, so a caller cannot print another clinic's name.
+ */
 export interface PharmacyThermalLabelData {
   id?: string | number;
-  hospitalName?: string;
   patientName: string;
   patientMrn: string;
   patientAgeGender?: string;
@@ -130,13 +135,18 @@ export function PharmacyThermalLabel({
   scale?: number;
   isPrintDocument?: boolean;
 }) {
+  const t = useT();
+  const { branding } = usePrintBranding();
   const [qrUri, setQrUri] = useState<string | null>(null);
   const barcodeRef = useRef<SVGSVGElement>(null);
 
   const size = data.size || '50x25';
   const codeType = data.codeType || 'QR';
-  const hospital = data.hospitalName || 'LIMS HOSPITAL DISPENSARY';
   const today = data.dispenseDate || new Date().toISOString().split('T')[0];
+  // The line under the clinic name on the wide formats: the unit, then the clinic's own phone if it has one.
+  const unitLine = [t('Bedside & inpatient dispense unit'), branding?.phone ? `${t('Tel')}: ${branding.phone}` : null]
+    .filter(Boolean)
+    .join(' · ');
 
   // Verification Payload for Bedside Scanner
   const qrPayload = `RX|PT:${data.patientMrn || 'WALKIN'}|${data.patientName || 'PATIENT'}|${data.drugName}|QTY:${data.dispensedQty}|B:${data.batchNumber}|EXP:${data.expiryDate}`;
@@ -190,9 +200,9 @@ export function PharmacyThermalLabel({
         }}
         className="box-border flex flex-col justify-between overflow-hidden border border-gray-300 bg-white text-black font-sans select-none print:border-0 print:m-0"
       >
-        {/* Row 1: Hospital Name & Date */}
+        {/* Row 1: Clinic Name & Date */}
         <div className="flex items-center justify-between border-b border-black/40 pb-[0.4mm] text-[1.8mm] font-bold uppercase tracking-tight">
-          <span className="truncate max-w-[34mm]">{hospital}</span>
+          <PrintLetterhead variant="label" className="max-w-[34mm] text-[1.8mm] font-bold tracking-tight" />
           <span className="font-mono text-[1.7mm] font-normal">{today}</span>
         </div>
 
@@ -201,7 +211,7 @@ export function PharmacyThermalLabel({
           <div className="flex flex-col justify-center max-w-[36.5mm] overflow-hidden leading-tight">
             {/* Patient Name & MRN */}
             <div className="flex items-baseline gap-1 truncate">
-              <span className="font-extrabold text-[2.2mm] truncate">{data.patientName || 'Walk-in Patient'}</span>
+              <span className="font-extrabold text-[2.2mm] truncate">{data.patientName || t('Walk-in Patient')}</span>
               <span className="font-mono text-[1.8mm] text-gray-700 shrink-0">#{data.patientMrn || 'NA'}</span>
             </div>
 
@@ -211,7 +221,7 @@ export function PharmacyThermalLabel({
                 {data.drugName}
               </span>
               <span className="font-bold text-[2.0mm] bg-black text-white px-[0.6mm] py-[0.1mm] rounded-[0.3mm] shrink-0">
-                Qty: {data.dispensedQty}
+                {t('Qty')}: {data.dispensedQty}
               </span>
             </div>
 
@@ -264,12 +274,12 @@ export function PharmacyThermalLabel({
         {/* Header */}
         <div className="border-b border-black/60 pb-[0.6mm]">
           <div className="flex items-center justify-between text-[2.1mm] font-black uppercase tracking-tight">
-            <span className="truncate max-w-[35mm]">{hospital}</span>
+            <PrintLetterhead variant="label" className="max-w-[35mm] text-[2.1mm] font-black tracking-tight" />
             <span className="font-mono text-[1.8mm] font-normal">{today}</span>
           </div>
           <div className="flex items-center justify-between text-[1.9mm] text-gray-800 font-bold mt-[0.2mm]">
-            <span className="truncate">Pt: {data.patientName}</span>
-            <span className="font-mono text-[1.8mm]">MRN: {data.patientMrn}</span>
+            <span className="truncate">{t('Pt')}: {data.patientName}</span>
+            <span className="font-mono text-[1.8mm]">{t('MRN')}: {data.patientMrn}</span>
           </div>
         </div>
 
@@ -280,7 +290,7 @@ export function PharmacyThermalLabel({
               {data.drugName}
             </span>
             <span className="font-bold text-[2.2mm] bg-black text-white px-[0.8mm] py-[0.2mm] rounded-[0.4mm]">
-              Qty: {data.dispensedQty} {data.dosageForm || 'Tabs'}
+              {t('Qty')}: {data.dispensedQty} {data.dosageForm || t('Tabs')}
             </span>
           </div>
           {data.genericName && (
@@ -303,8 +313,8 @@ export function PharmacyThermalLabel({
         {/* Bottom Section: QR + Advisory + Batch/Exp */}
         <div className="border-t border-black/40 pt-[0.5mm] flex items-center justify-between gap-1">
           <div className="flex flex-col text-[1.8mm] font-mono leading-tight">
-            <span>B.No: {data.batchNumber}</span>
-            <span>Exp: {data.expiryDate}</span>
+            <span>{t('B.No')}: {data.batchNumber}</span>
+            <span>{t('Exp')}: {data.expiryDate}</span>
             {data.advisoryNote && (
               <span className="font-sans font-bold text-[1.7mm] text-black mt-[0.2mm] truncate max-w-[34mm]">
                 ⚠️ {data.advisoryNote}
@@ -340,26 +350,26 @@ export function PharmacyThermalLabel({
       >
         {/* Letterhead Header */}
         <div className="border-b-2 border-black pb-[0.8mm] flex justify-between items-start">
-          <div>
-            <h2 className="text-[3.2mm] font-black uppercase tracking-tight">{hospital}</h2>
-            <p className="text-[2.1mm] text-gray-700 font-semibold">Bedside & Inpatient Dispense Unit · Tel: 01-4455660</p>
+          <div className="min-w-0">
+            <PrintLetterhead variant="label" className="text-[3.2mm] font-black tracking-tight" />
+            <p className="text-[2.1mm] text-gray-700 font-semibold">{unitLine}</p>
           </div>
           <div className="text-right text-[2.2mm] font-mono">
-            <div>Date: {today}</div>
-            <div className="font-bold text-[2.5mm]">MRN: {data.patientMrn}</div>
+            <div>{t('Date')}: {today}</div>
+            <div className="font-bold text-[2.5mm]">{t('MRN')}: {data.patientMrn}</div>
           </div>
         </div>
 
         {/* Patient & Doctor */}
         <div className="flex justify-between items-center text-[2.5mm] border-b border-gray-300 py-[0.8mm]">
           <div>
-            <span className="font-semibold text-gray-600">Patient: </span>
+            <span className="font-semibold text-gray-600">{t('Patient')}: </span>
             <span className="font-black text-[2.9mm]">{data.patientName}</span>
             {data.patientAgeGender && <span className="text-gray-600 font-bold ml-1">({data.patientAgeGender})</span>}
           </div>
           {data.doctorName && (
             <div className="text-right text-[2.4mm]">
-              <span className="text-gray-600">Prescriber: </span>
+              <span className="text-gray-600">{t('Prescriber')}: </span>
               <span className="font-bold">{data.doctorName}</span>
             </div>
           )}
@@ -371,7 +381,7 @@ export function PharmacyThermalLabel({
             <div className="flex items-baseline justify-between">
               <span className="text-[3.8mm] font-black tracking-tight truncate">{data.drugName}</span>
               <span className="text-[2.6mm] font-black bg-black text-white px-[1.2mm] py-[0.3mm] rounded-[0.4mm] shrink-0 ml-2">
-                Qty: {data.dispensedQty} {data.dosageForm || 'Units'}
+                {t('Qty')}: {data.dispensedQty} {data.dosageForm || t('Units')}
               </span>
             </div>
             {data.genericName && (
@@ -381,7 +391,7 @@ export function PharmacyThermalLabel({
             {/* Directions / Sig Box */}
             <div className="mt-[1mm] rounded border-2 border-black p-[1mm] bg-gray-50/70">
               <span className="block text-[1.8mm] font-black uppercase tracking-wider text-gray-700">
-                Dosage Instructions (प्रयोग विधि):
+                {t('Dosage instructions')} (प्रयोग विधि):
               </span>
               <p className="text-[2.8mm] font-black leading-snug">{data.instructionsEn}</p>
               {data.instructionsNp && (
@@ -397,15 +407,15 @@ export function PharmacyThermalLabel({
             ) : (
               <svg ref={barcodeRef} className="w-[20mm] h-[14mm]" />
             )}
-            <span className="text-[1.8mm] font-bold text-gray-700 uppercase mt-0.5">5-Rights Scan</span>
+            <span className="text-[1.8mm] font-bold text-gray-700 uppercase mt-0.5">{t('5-Rights Scan')}</span>
           </div>
         </div>
 
         {/* Footer Info */}
         <div className="border-t border-black/60 pt-[0.8mm] flex justify-between items-center text-[2.3mm]">
           <div className="flex gap-4 font-mono font-bold">
-            <span>Batch: {data.batchNumber}</span>
-            <span>Exp: {data.expiryDate}</span>
+            <span>{t('Batch')}: {data.batchNumber}</span>
+            <span>{t('Exp')}: {data.expiryDate}</span>
           </div>
           {data.advisoryNote && (
             <div className="font-bold text-black text-[2.2mm]">
@@ -432,26 +442,26 @@ export function PharmacyThermalLabel({
     >
       {/* Letterhead Header */}
       <div className="border-b-2 border-black pb-[1mm] flex justify-between items-start">
-        <div>
-          <h2 className="text-[3mm] font-black uppercase tracking-tight">{hospital}</h2>
-          <p className="text-[2.2mm] text-gray-700 font-semibold">Bedside & Inpatient Dispense Unit · Tel: 01-4455660</p>
+        <div className="min-w-0">
+          <PrintLetterhead variant="label" className="text-[3mm] font-black tracking-tight" />
+          <p className="text-[2.2mm] text-gray-700 font-semibold">{unitLine}</p>
         </div>
         <div className="text-right text-[2.2mm] font-mono">
-          <div>Date: {today}</div>
-          <div className="font-bold text-[2.4mm]">MRN: {data.patientMrn}</div>
+          <div>{t('Date')}: {today}</div>
+          <div className="font-bold text-[2.4mm]">{t('MRN')}: {data.patientMrn}</div>
         </div>
       </div>
 
       {/* Patient & Doctor */}
       <div className="flex justify-between items-center text-[2.5mm] border-b border-gray-300 py-[0.8mm]">
         <div>
-          <span className="font-semibold text-gray-600">Patient: </span>
+          <span className="font-semibold text-gray-600">{t('Patient')}: </span>
           <span className="font-black text-[2.8mm]">{data.patientName}</span>
           {data.patientAgeGender && <span className="text-gray-600 font-bold ml-1">({data.patientAgeGender})</span>}
         </div>
         {data.doctorName && (
           <div className="text-right text-[2.3mm]">
-            <span className="text-gray-600">Prescriber: </span>
+            <span className="text-gray-600">{t('Prescriber')}: </span>
             <span className="font-bold">{data.doctorName}</span>
           </div>
         )}
@@ -468,7 +478,7 @@ export function PharmacyThermalLabel({
           {/* Directions / Sig Box */}
           <div className="mt-[1mm] rounded border-2 border-black p-[1mm] bg-gray-50/70">
             <span className="block text-[1.8mm] font-black uppercase tracking-wider text-gray-700">
-              Dosage Instructions (प्रयोग विधि):
+              {t('Dosage instructions')} (प्रयोग विधि):
             </span>
             <p className="text-[2.7mm] font-black leading-snug">{data.instructionsEn}</p>
             {data.instructionsNp && (
@@ -484,16 +494,16 @@ export function PharmacyThermalLabel({
           ) : (
             <svg ref={barcodeRef} className="w-[18mm] h-[14mm]" />
           )}
-          <span className="text-[1.8mm] font-bold text-gray-700 uppercase mt-0.5">5-Rights Scan</span>
+          <span className="text-[1.8mm] font-bold text-gray-700 uppercase mt-0.5">{t('5-Rights Scan')}</span>
         </div>
       </div>
 
       {/* Footer Info */}
       <div className="border-t border-black/60 pt-[1mm] flex justify-between items-center text-[2.2mm]">
         <div className="flex gap-3 font-mono font-bold">
-          <span>Dispensed: {data.dispensedQty} {data.dosageForm || 'Units'}</span>
-          <span>Batch: {data.batchNumber}</span>
-          <span>Exp: {data.expiryDate}</span>
+          <span>{t('Dispensed')}: {data.dispensedQty} {data.dosageForm || t('Units')}</span>
+          <span>{t('Batch')}: {data.batchNumber}</span>
+          <span>{t('Exp')}: {data.expiryDate}</span>
         </div>
         {data.advisoryNote && (
           <div className="font-bold text-black text-[2.1mm]">

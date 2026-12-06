@@ -22,6 +22,13 @@ import java.time.Instant;
  * application. Doesn't extend {@code BaseEntity} (no version/updated_at/created_by columns by
  * design) — only {@code @Filter} is declared here (not {@code @FilterDef}, which must be
  * declared exactly once anywhere in the model; see {@code BaseEntity}).
+ *
+ * <p>{@code organization_id} is nullable (since V117): a row written with no tenant context —
+ * a platform-admin action under {@code /platform/**}, or a scheduled job acting before it sets
+ * a {@code TenantContext} — is a system-scope row and is stored as such. It used to be stamped
+ * with organization 1, which put another clinic's audit history (and the platform's own) into
+ * whichever tenant happened to be first. The {@code tenantFilter} condition excludes NULL rows
+ * from every per-clinic read; {@code TenantGuard} rejects them on a by-id read.
  */
 @Entity
 @Table(name = "audit_log")
@@ -33,7 +40,8 @@ public class AuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "organization_id", nullable = false, updatable = false)
+    /** NULL for system-scope rows — see the class javadoc. Never a guessed default. */
+    @Column(name = "organization_id", updatable = false)
     private Long organizationId;
 
     @Column(nullable = false, length = 100)
@@ -92,8 +100,10 @@ public class AuditLog {
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenantId = TenantContext.get();
-            this.organizationId = tenantId != null ? tenantId : 1L;
+            // Deliberately TenantContext.get(), not require(): an audit row with no tenant is a
+            // legitimate system-scope entry and must be recorded, not refused — and never
+            // attributed to an arbitrary organization.
+            this.organizationId = TenantContext.get();
         }
     }
 

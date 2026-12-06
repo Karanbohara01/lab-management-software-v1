@@ -67,8 +67,16 @@ public class DevDataSeeder implements ApplicationRunner {
     private final LabTestRepository labTestRepository;
     private final OrganizationRepository organizationRepository;
 
-    /** Set {@code lims.dev.seed.enabled=false} (e.g. in application-local.yml) to start with an empty catalog. */
-    @Value("${lims.dev.seed.enabled:true}")
+    /**
+     * Opt-IN, not opt-out: the seed runs only when {@code lims.dev.seed.enabled=true} is set
+     * explicitly (the committed {@code application-local.yml.example} does this; the docker and
+     * prod profiles pin it to {@code false}). The {@code @Profile} gate above is the first line of
+     * defence, but a profile list is one typo away from including {@code dev}, and the cost of
+     * that typo was seven well-known accounts with the password {@code Passw0rd!} on a real
+     * clinic's database. Defaulting the flag to {@code false} means both gates have to be opened
+     * on purpose.
+     */
+    @Value("${lims.dev.seed.enabled:false}")
     private boolean seedEnabled;
 
     public DevDataSeeder(UserRepository userRepository,

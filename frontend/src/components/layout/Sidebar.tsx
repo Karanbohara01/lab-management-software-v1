@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronDown, ChevronsLeft, ChevronsRight, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, ChevronsRight, Pin, PinOff, Search, X } from 'lucide-react';
+import { Tooltip } from '@/components/ui/Tooltip';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n';
@@ -14,6 +15,16 @@ import { SidebarBrand } from './SidebarBrand';
 import { inquiriesApi } from '@/features/inquiries/api';
 
 const SECTION_COLLAPSE_KEY = 'lims.sidebar.collapsedSections';
+const PINNED_KEY = 'lims.sidebar.pinned';
+
+function readPinned(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PINNED_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 function readCollapsedSections(): Record<string, boolean> {
   try {
@@ -59,6 +70,7 @@ export function SidebarContent({
   );
   const { pathname } = useLocation();
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>(readCollapsedSections);
+  const [pinnedTos, setPinnedTos] = useState<string[]>(readPinned);
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const trimmedQuery = query.trim();
@@ -67,6 +79,10 @@ export function SidebarContent({
 
   useEffect(() => {
     let active = true;
+    if (!isPlatformOperator && !hasAnyPermission([PERMISSIONS.INQUIRY_READ])) {
+      setUnreadInquiries(0);
+      return;
+    }
     const req = isPlatformOperator
       ? inquiriesApi.platform.getStats().then((res) => res.openTickets ?? 0)
       : inquiriesApi.clinic.unreadCount().then((res) => res.count);
@@ -78,7 +94,7 @@ export function SidebarContent({
     return () => {
       active = false;
     };
-  }, [isPlatformOperator, pathname]);
+  }, [hasAnyPermission, isPlatformOperator, pathname]);
 
   const visibleSections = useMemo(
     () =>
@@ -113,6 +129,27 @@ export function SidebarContent({
   }, [ancestorHrefs, pathname, visibleSections]);
   const isItemActive = (to: string) => to === activeTo;
 
+  const togglePin = (to: string) => {
+    setPinnedTos((prev) => {
+      const next = prev.includes(to) ? prev.filter((p) => p !== to) : [...prev, to];
+      try {
+        localStorage.setItem(PINNED_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
+
+  const pinnedItems = useMemo(() => {
+    if (isSearching || pinnedTos.length === 0) return [];
+    const byTo = new Map<string, (typeof visibleSections)[number]['items'][number]>();
+    for (const s of visibleSections) {
+      for (const item of s.items) byTo.set(item.to, item);
+    }
+    return pinnedTos.map((to) => byTo.get(to)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [isSearching, pinnedTos, visibleSections]);
+
   const toggleSection = (heading: string) => {
     setCollapsedSections((prev) => {
       const next = { ...prev, [heading]: !prev[heading] };
@@ -141,7 +178,7 @@ export function SidebarContent({
   }, [collapsed]);
 
   return (
-    <div className="flex h-full flex-col bg-surface">
+    <div className="flex h-full flex-col bg-surface/95 backdrop-blur-sm">
       <div
         className={cn(
           'flex h-16 shrink-0 items-center gap-2.5 border-b border-border',
@@ -191,6 +228,70 @@ export function SidebarContent({
             {t('No menu items match "{query}".', { query: trimmedQuery })}
           </p>
         )}
+        {pinnedItems.length > 0 && (
+          <div className="mb-3 border-b border-border/70 pb-2.5">
+            {!collapsed && (
+              <div className="flex items-center justify-between px-3 pb-1.5 pt-1 text-label uppercase text-muted">
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <Pin className="h-3 w-3 text-primary" aria-hidden />
+                  {t('Pinned')}
+                </span>
+              </div>
+            )}
+            <ul className="space-y-0.5">
+              {pinnedItems.map((item) => {
+                const isActive = isItemActive(item.to);
+                const linkEl = (
+                  <Link
+                    to={item.to}
+                    onClick={() => {
+                      setQuery('');
+                      onNavigate?.();
+                    }}
+                    aria-label={collapsed ? item.label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      'group relative flex items-center gap-3 rounded-md px-3 py-1.5 text-sm transition-colors duration-100',
+                      collapsed && 'justify-center px-0 py-2',
+                      isActive
+                        ? 'font-semibold text-primary'
+                        : 'font-medium text-muted-foreground hover:bg-surface-muted/80 hover:text-foreground',
+                    )}
+                  >
+                    {isActive && (
+                      <span
+                        className="absolute inset-0 rounded-md bg-primary/10 ring-1 ring-primary/15"
+                        aria-hidden
+                      />
+                    )}
+                    <item.icon className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110" aria-hidden />
+                    {!collapsed && (
+                      <span className="relative z-10 flex-1 truncate">{item.label}</span>
+                    )}
+                  </Link>
+                );
+                return (
+                  <li key={`pinned-${item.to}`} className="group/pin relative flex items-center">
+                    <div className="min-w-0 flex-1">
+                      {collapsed ? <Tooltip content={item.label}>{linkEl}</Tooltip> : linkEl}
+                    </div>
+                    {!collapsed && (
+                      <button
+                        type="button"
+                        onClick={() => togglePin(item.to)}
+                        title={t('Unpin')}
+                        aria-label={t('Unpin {label}', { label: item.label })}
+                        className="relative z-10 mr-1 rounded p-1 text-muted opacity-0 transition-opacity hover:bg-surface-muted hover:text-foreground group-hover/pin:opacity-100 focus:opacity-100"
+                      >
+                        <PinOff className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         {visibleSections.map((section) => {
           const items = section.items;
           const isSectionCollapsed = !collapsed && !isSearching && collapsedSections[section.heading];
@@ -223,72 +324,94 @@ export function SidebarContent({
                       ? item.to === '/app/platform/inquiries'
                       : item.to === '/app/support';
                     const hasUnread = isSupportItem && unreadInquiries > 0;
-                    return (
-                      <li key={item.to}>
-                        <Link
-                          to={item.to}
-                          onClick={() => {
-                            setQuery('');
-                            onNavigate?.();
-                          }}
-                          title={collapsed ? item.label : undefined}
-                          aria-disabled={item.upcoming || undefined}
-                          aria-current={isActive ? 'page' : undefined}
-                          className={cn(
-                            'group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-100',
-                            collapsed && 'justify-center px-0',
-                            isActive
-                              ? 'text-primary'
-                              : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
-                            item.upcoming && 'pointer-events-none opacity-50',
-                          )}
-                        >
-                          {isActive && (
-                            <>
-                              <motion.span
-                                layoutId={skipMotion ? undefined : 'sidebar-active-bg'}
-                                transition={SPRING_SNAPPY}
-                                className="absolute inset-0 rounded-md bg-primary/10"
-                                aria-hidden
-                              />
-                              <motion.span
-                                layoutId={skipMotion ? undefined : 'sidebar-active-bar'}
-                                transition={SPRING_SNAPPY}
-                                className="absolute left-0 h-[18px] w-[3px] rounded-full bg-primary"
-                                aria-hidden
-                              />
-                            </>
-                          )}
-                          <item.icon className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110" aria-hidden />
-                          {collapsed && hasUnread && (
-                            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface" />
-                          )}
-                          {!collapsed && (
-                            <>
-                              <span className="relative z-10 flex-1 truncate">
-                                {match ? (
-                                  <>
-                                    {match[0]}
-                                    <span className="rounded-sm bg-primary/20 text-foreground">{match[1]}</span>
-                                    {match[2]}
-                                  </>
-                                ) : (
-                                  item.label
-                                )}
+                    const isPinned = pinnedTos.includes(item.to);
+                    const linkNode = (
+                      <Link
+                        to={item.to}
+                        onClick={() => {
+                          setQuery('');
+                          onNavigate?.();
+                        }}
+                        aria-label={collapsed ? item.label : undefined}
+                        aria-disabled={item.upcoming || undefined}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={cn(
+                          'group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-100',
+                          collapsed && 'justify-center px-0',
+                          isActive
+                            ? 'font-semibold text-primary'
+                            : 'text-muted-foreground hover:bg-surface-muted/80 hover:text-foreground',
+                          item.upcoming && 'pointer-events-none opacity-50',
+                        )}
+                      >
+                        {isActive && (
+                          <>
+                            <motion.span
+                              layoutId={skipMotion ? undefined : 'sidebar-active-bg'}
+                              transition={SPRING_SNAPPY}
+                              className="absolute inset-0 rounded-md bg-primary/10 ring-1 ring-primary/15"
+                              aria-hidden
+                            />
+                            <motion.span
+                              layoutId={skipMotion ? undefined : 'sidebar-active-bar'}
+                              transition={SPRING_SNAPPY}
+                              className="absolute left-0 h-[18px] w-[3px] rounded-full bg-primary"
+                              aria-hidden
+                            />
+                          </>
+                        )}
+                        <item.icon className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110" aria-hidden />
+                        {collapsed && hasUnread && (
+                          <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface" />
+                        )}
+                        {!collapsed && (
+                          <>
+                            <span className="relative z-10 flex-1 truncate">
+                              {match ? (
+                                <>
+                                  {match[0]}
+                                  <span className="rounded-sm bg-primary/20 text-foreground">{match[1]}</span>
+                                  {match[2]}
+                                </>
+                              ) : (
+                                item.label
+                              )}
+                            </span>
+                            {hasUnread && (
+                              <span className="relative z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground px-1">
+                                {unreadInquiries}
                               </span>
-                              {hasUnread && (
-                                <span className="relative z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground px-1">
-                                  {unreadInquiries}
-                                </span>
-                              )}
-                              {item.upcoming && (
-                                <span className="relative z-10 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted">
-                                  {t('Soon')}
-                                </span>
-                              )}
-                            </>
-                          )}
-                        </Link>
+                            )}
+                            {item.upcoming && (
+                              <span className="relative z-10 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted">
+                                {t('Soon')}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </Link>
+                    );
+                    return (
+                      <li key={item.to} className="group/nav relative flex items-center">
+                        <div className="min-w-0 flex-1">
+                          {collapsed ? <Tooltip content={item.label}>{linkNode}</Tooltip> : linkNode}
+                        </div>
+                        {!collapsed && !item.upcoming && (
+                          <button
+                            type="button"
+                            onClick={() => togglePin(item.to)}
+                            title={isPinned ? t('Unpin') : t('Pin to top')}
+                            aria-label={isPinned ? t('Unpin {label}', { label: item.label }) : t('Pin {label} to top', { label: item.label })}
+                            className={cn(
+                              'relative z-10 mr-1 rounded p-1 transition-opacity hover:bg-surface-muted focus:opacity-100',
+                              isPinned
+                                ? 'text-primary opacity-75 hover:opacity-100'
+                                : 'text-muted opacity-0 group-hover/nav:opacity-100 hover:text-foreground',
+                            )}
+                          >
+                            <Pin className={cn('h-3.5 w-3.5', isPinned && 'fill-current')} aria-hidden />
+                          </button>
+                        )}
                       </li>
                     );
                   })}

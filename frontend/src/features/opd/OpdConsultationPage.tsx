@@ -24,6 +24,7 @@ import { useToast } from '@/components/ui/toast';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
+import { useT, tOpts, type Opt } from '@/i18n';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
 import { OpdPrescriptionPrint } from './OpdPrescriptionPrint';
@@ -66,6 +67,34 @@ const ICD10_PRESETS = [
   { code: 'M54.5', label: 'Low Back Pain' },
 ];
 
+const RX_FREQUENCY_OPTIONS: Opt<string>[] = [
+  { value: 'OD', label: 'OD (Once Daily)' },
+  { value: 'BD', label: 'BD (Twice Daily)' },
+  { value: 'TDS', label: 'TDS (3× Daily)' },
+  { value: 'QID', label: 'QID (4× Daily)' },
+  { value: 'HS', label: 'HS (Bedtime)' },
+  { value: 'SOS', label: 'SOS (As Needed)' },
+];
+
+const LAB_URGENCY_OPTIONS: Opt<'ROUTINE' | 'URGENT' | 'STAT'>[] = [
+  { value: 'ROUTINE', label: 'Routine' },
+  { value: 'URGENT', label: 'Urgent' },
+  { value: 'STAT', label: 'STAT (Immediate)' },
+];
+
+const RAD_URGENCY_OPTIONS: Opt<string>[] = [
+  { value: 'ROUTINE', label: 'Routine' },
+  { value: 'URGENT', label: 'Urgent' },
+  { value: 'STAT_EMERGENCY', label: 'STAT Emergency' },
+];
+
+const ORDER_TYPE_LABELS: Record<string, string> = {
+  LAB: 'Lab',
+  RADIOLOGY: 'Radiology',
+  PHARMACY_RX: 'Pharmacy Rx',
+  IPD_ADMISSION: 'IPD Admission',
+};
+
 interface DraftRxRow {
   item: PharmacyItem;
   dosage: string;
@@ -76,6 +105,7 @@ interface DraftRxRow {
 }
 
 export function OpdConsultationPage() {
+  const t = useT();
   const { visitId } = useParams<{ visitId: string }>();
   const navigate = useNavigate();
   const toast = useToast();
@@ -201,7 +231,7 @@ export function OpdConsultationPage() {
       <OpdPageMotion>
         <OpdHeader />
         <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
-          <OpdPulseLoader label="Loading OPD Clinical Workstation..." />
+          <OpdPulseLoader label={t('Loading OPD Clinical Workstation...')} />
         </div>
       </OpdPageMotion>
     );
@@ -214,8 +244,8 @@ export function OpdConsultationPage() {
         <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
           <OpdEmptyState
             icon={<FlatClipboardNoteIcon className="h-7 w-7" />}
-            title="OPD Visit not found"
-            action={<Button onClick={() => navigate('/app/opd')}>Back to OPD Queue</Button>}
+            title={t('OPD Visit not found')}
+            action={<Button onClick={() => navigate('/app/opd')}>{t('Back to OPD Queue')}</Button>}
           />
         </div>
       </OpdPageMotion>
@@ -244,10 +274,14 @@ export function OpdConsultationPage() {
         referredToDepartment: referredToDept,
         completeVisit,
       });
-      toast.success(completeVisit ? `Consultation completed & signed for ${visit.tokenDisplay}` : 'Clinical notes saved');
+      toast.success(
+        completeVisit
+          ? t('Consultation completed & signed for {token}', { token: visit.tokenDisplay })
+          : t('Clinical notes saved'),
+      );
       refetch();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to save consultation');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to save consultation'));
     } finally {
       setSavingSoap(false);
     }
@@ -255,7 +289,7 @@ export function OpdConsultationPage() {
 
   const addMedicineRow = (item: PharmacyItem) => {
     if (rxRows.some((r) => r.item.id === item.id)) {
-      toast.info(`${item.name} is already added to this Rx`);
+      toast.info(t('{name} is already added to this Rx', { name: item.name }));
       return;
     }
     setRxRows((prev) => [
@@ -273,7 +307,7 @@ export function OpdConsultationPage() {
 
   const handleSendRx = async () => {
     if (rxRows.length === 0) {
-      toast.error('Add at least one medicine to prescribe');
+      toast.error(t('Add at least one medicine to prescribe'));
       return;
     }
     setSendingRx(true);
@@ -291,12 +325,12 @@ export function OpdConsultationPage() {
           instructions: `${r.frequency} × ${r.durationDays}d · ${r.instructions}`,
         })),
       });
-      toast.success(`E-Prescription ${link.targetReference} sent to Pharmacy Rx Queue`);
+      toast.success(t('E-Prescription {ref} sent to Pharmacy Rx Queue', { ref: link.targetReference }));
       setRxRows([]);
       setRxNotes('');
       refetch();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to create E-Prescription');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to create E-Prescription'));
     } finally {
       setSendingRx(false);
     }
@@ -304,23 +338,23 @@ export function OpdConsultationPage() {
 
   const handleSendLabOrder = async () => {
     if (selectedTests.length === 0) {
-      toast.error('Select at least one Lab test');
+      toast.error(t('Select at least one Lab test'));
       return;
     }
     setSendingLab(true);
     try {
       const link = await opdApi.orders.orderLab(visit.id, {
-        testIds: selectedTests.map((t) => t.id),
+        testIds: selectedTests.map((test) => test.id),
         priority: labPriority,
         clinicalNotes: labNotes.trim() || undefined,
         confirmOrder: true,
       });
-      toast.success(`Lab Order ${link.targetReference} created & confirmed`);
+      toast.success(t('Lab Order {ref} created & confirmed', { ref: link.targetReference }));
       setSelectedTests([]);
       setLabNotes('');
       refetch();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to place Lab Order');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to place Lab Order'));
     } finally {
       setSendingLab(false);
     }
@@ -328,7 +362,7 @@ export function OpdConsultationPage() {
 
   const handleSendRadiology = async () => {
     if (selectedProcs.length === 0) {
-      toast.error('Select at least one Radiology procedure');
+      toast.error(t('Select at least one Radiology procedure'));
       return;
     }
     setSendingRad(true);
@@ -344,12 +378,12 @@ export function OpdConsultationPage() {
           price: p.price,
         })),
       });
-      toast.success(`Radiology Order ${link.targetReference} sent to Imaging Queue`);
+      toast.success(t('Radiology Order {ref} sent to Imaging Queue', { ref: link.targetReference }));
       setSelectedProcs([]);
       setRadIndication('');
       refetch();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to place Radiology Order');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to place Radiology Order'));
     } finally {
       setSendingRad(false);
     }
@@ -358,11 +392,11 @@ export function OpdConsultationPage() {
   const handleAdmitIpd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedWardId || !selectedBedId) {
-      toast.error('Please select an available Ward and Vacant Bed');
+      toast.error(t('Please select an available Ward and Vacant Bed'));
       return;
     }
     if (!admitDiagnosis.trim()) {
-      toast.error('Admitting diagnosis is required');
+      toast.error(t('Admitting diagnosis is required'));
       return;
     }
     setAdmitting(true);
@@ -375,24 +409,24 @@ export function OpdConsultationPage() {
         emergencyContactName: emergencyContactName.trim() || undefined,
         emergencyContactPhone: emergencyContactPhone.trim() || undefined,
       });
-      toast.success(`Patient admitted to IPD (${link.targetReference})`);
+      toast.success(t('Patient admitted to IPD ({ref})', { ref: link.targetReference }));
       refetch();
       if (link.targetId) {
         navigate(`/app/ipd/patient/${link.targetId}`);
       }
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to admit patient to IPD');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to admit patient to IPD'));
     } finally {
       setAdmitting(false);
     }
   };
 
   const tabs: { id: EmrTab; step: number; label: string; icon: React.ReactNode }[] = [
-    { id: 'SOAP', step: 1, label: 'Clinical Notes (SOAP)', icon: <FlatClipboardNoteIcon className="h-4 w-4" /> },
-    { id: 'RX', step: 2, label: 'E-Prescription (Rx)', icon: <FlatRxPadIcon className="h-4 w-4" /> },
-    { id: 'LAB', step: 3, label: 'Order Lab Tests', icon: <FlatLabTubeIcon className="h-4 w-4" /> },
-    { id: 'RADIOLOGY', step: 4, label: 'Order Radiology', icon: <FlatScanImagingIcon className="h-4 w-4" /> },
-    { id: 'IPD', step: 5, label: 'Admit to IPD', icon: <FlatBedAdmitIcon className="h-4 w-4" /> },
+    { id: 'SOAP', step: 1, label: t('Clinical Notes (SOAP)'), icon: <FlatClipboardNoteIcon className="h-4 w-4" /> },
+    { id: 'RX', step: 2, label: t('E-Prescription (Rx)'), icon: <FlatRxPadIcon className="h-4 w-4" /> },
+    { id: 'LAB', step: 3, label: t('Order Lab Tests'), icon: <FlatLabTubeIcon className="h-4 w-4" /> },
+    { id: 'RADIOLOGY', step: 4, label: t('Order Radiology'), icon: <FlatScanImagingIcon className="h-4 w-4" /> },
+    { id: 'IPD', step: 5, label: t('Admit to IPD'), icon: <FlatBedAdmitIcon className="h-4 w-4" /> },
   ];
 
   const skipMotion = isTestEnv();
@@ -402,6 +436,11 @@ export function OpdConsultationPage() {
     if (type === 'LAB') return <FlatLabTubeIcon className="h-4 w-4 shrink-0" />;
     if (type === 'RADIOLOGY') return <FlatScanImagingIcon className="h-4 w-4 shrink-0" />;
     return <FlatBedAdmitIcon className="h-4 w-4 shrink-0" />;
+  };
+
+  const orderTypeLabel = (type: string): string => {
+    const key = ORDER_TYPE_LABELS[type];
+    return key ? t(key) : type.replace('_', ' ');
   };
 
   return (
@@ -419,7 +458,7 @@ export function OpdConsultationPage() {
               className="h-8 gap-1 text-xs"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-              Doctor Desk
+              {t('Doctor Desk')}
             </Button>
             <span className="rounded-lg bg-primary px-2.5 py-1 font-mono text-sm font-black text-primary-foreground tabular-nums">
               {visit.tokenDisplay}
@@ -440,7 +479,7 @@ export function OpdConsultationPage() {
                 <OpdStatusBadge status={visit.status} />
               </div>
               <p className="text-xs text-muted">
-                {visit.visitNumber} · {visit.patientMrn || 'WALK-IN'}{' '}
+                {visit.visitNumber} · {visit.patientMrn || t('WALK-IN')}{' '}
                 {visit.patientAgeGender ? `· ${visit.patientAgeGender}` : ''} · {visit.doctorName} ({visit.roomNumber || 'OPD'})
               </p>
             </div>
@@ -449,7 +488,7 @@ export function OpdConsultationPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => setPrintOpen(true)} className="gap-1.5 text-xs">
               <FlatPrinterReceiptIcon className="h-4 w-4" />
-              Print Rx / Summary
+              {t('Print Rx / Summary')}
             </Button>
             {visit.status !== 'COMPLETED' && visit.status !== 'ADMITTED_TO_IPD' && (
               <Button
@@ -459,7 +498,7 @@ export function OpdConsultationPage() {
                 className="gap-1.5 text-xs"
               >
                 <FlatCheckInIcon className="h-4 w-4" />
-                Complete Visit
+                {t('Complete Visit')}
               </Button>
             )}
           </div>
@@ -486,7 +525,7 @@ export function OpdConsultationPage() {
               {latestVital.temperatureC != null && (
                 <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1">
                   <FlatThermometerIcon className="h-4 w-4" />
-                  <span>Temp <strong>{latestVital.temperatureC}</strong>°C</span>
+                  <span>{t('Temp')} <strong>{latestVital.temperatureC}</strong>°C</span>
                 </div>
               )}
               {latestVital.spo2Percent != null && (
@@ -510,17 +549,17 @@ export function OpdConsultationPage() {
               {latestVital.allergies && latestVital.allergies.toUpperCase() !== 'NKDA' && (
                 <div className="inline-flex items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 font-bold text-danger">
                   <FlatAllergyShieldIcon className="h-4 w-4" />
-                  <span>Allergies: {latestVital.allergies}</span>
+                  <span>{t('Allergies: {allergies}', { allergies: latestVital.allergies })}</span>
                 </div>
               )}
               {vitalAbnormal && (
                 <span className="rounded-md bg-warning/20 px-2 py-1 text-[11px] font-bold text-warning">
-                  Vital Alert
+                  {t('Vital Alert')}
                 </span>
               )}
             </div>
           ) : (
-            <span className="text-muted px-1">No nursing vitals captured yet.</span>
+            <span className="text-muted px-1">{t('No nursing vitals captured yet.')}</span>
           )}
           <Button
             size="sm"
@@ -529,7 +568,7 @@ export function OpdConsultationPage() {
             className="h-7 gap-1 px-2 text-[11px] font-semibold"
           >
             <FlatTriageVitalsIcon className="h-3.5 w-3.5" />
-            Update Vitals
+            {t('Update Vitals')}
           </Button>
         </div>
       </div>
@@ -585,45 +624,45 @@ export function OpdConsultationPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <Input
-                      label="Chief Complaint (Presenting Symptoms)"
+                      label={t('Chief Complaint (Presenting Symptoms)')}
                       value={chiefComplaint}
                       onChange={(e) => setChiefComplaint(e.target.value)}
-                      placeholder="Primary reason patient presented today..."
+                      placeholder={t('Primary reason patient presented today...')}
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">
-                      History of Present Illness (HPI)
+                      {t('History of Present Illness (HPI)')}
                     </label>
                     <textarea
                       rows={3}
                       value={hpi}
                       onChange={(e) => setHpi(e.target.value)}
-                      placeholder="Onset, duration, severity, associated symptoms..."
+                      placeholder={t('Onset, duration, severity, associated symptoms...')}
                       className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">
-                      Past Medical / Surgical History
+                      {t('Past Medical / Surgical History')}
                     </label>
                     <textarea
                       rows={3}
                       value={pmh}
                       onChange={(e) => setPmh(e.target.value)}
-                      placeholder="DM, HTN, Asthma, TB, surgeries, chronic meds..."
+                      placeholder={t('DM, HTN, Asthma, TB, surgeries, chronic meds...')}
                       className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-semibold text-foreground">
-                      Physical Examination (Objective Findings)
+                      {t('Physical Examination (Objective Findings)')}
                     </label>
                     <textarea
                       rows={3}
                       value={exam}
                       onChange={(e) => setExam(e.target.value)}
-                      placeholder="General appearance, RS, CVS, P/A, CNS examination..."
+                      placeholder={t('General appearance, RS, CVS, P/A, CNS examination...')}
                       className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </div>
@@ -633,7 +672,7 @@ export function OpdConsultationPage() {
                 <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                      Diagnosis & ICD-10 Coding
+                      {t('Diagnosis & ICD-10 Coding')}
                     </span>
                     <div className="flex flex-wrap items-center gap-1">
                       {ICD10_PRESETS.map((p) => (
@@ -646,24 +685,24 @@ export function OpdConsultationPage() {
                           }}
                           className="rounded-md border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-muted-foreground hover:border-rose-500/40 hover:text-rose-600"
                         >
-                          {p.code} · {p.label}
+                          {p.code} · {t(p.label)}
                         </button>
                       ))}
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <Input
-                      label="Provisional Diagnosis"
+                      label={t('Provisional Diagnosis')}
                       value={provisionalDx}
                       onChange={(e) => setProvisionalDx(e.target.value)}
                     />
                     <Input
-                      label="Final Diagnosis"
+                      label={t('Final Diagnosis')}
                       value={finalDx}
                       onChange={(e) => setFinalDx(e.target.value)}
                     />
                     <Input
-                      label="ICD-10 Code"
+                      label={t('ICD-10 Code')}
                       placeholder="e.g., J20.9"
                       value={icd10Code}
                       onChange={(e) => setIcd10Code(e.target.value)}
@@ -674,25 +713,25 @@ export function OpdConsultationPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">
-                      Clinical Plan & Instructions
+                      {t('Clinical Plan & Instructions')}
                     </label>
                     <textarea
                       rows={3}
                       value={clinicalPlan}
                       onChange={(e) => setClinicalPlan(e.target.value)}
-                      placeholder="Treatment summary, investigations advised, warning signs..."
+                      placeholder={t('Treatment summary, investigations advised, warning signs...')}
                       className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">
-                      Diet & Lifestyle Advice
+                      {t('Diet & Lifestyle Advice')}
                     </label>
                     <textarea
                       rows={3}
                       value={dietAdvice}
                       onChange={(e) => setDietAdvice(e.target.value)}
-                      placeholder="Hydration, dietary restrictions, physiotherapy..."
+                      placeholder={t('Hydration, dietary restrictions, physiotherapy...')}
                       className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                   </div>
@@ -700,20 +739,20 @@ export function OpdConsultationPage() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Input
-                    label="Follow-Up Date"
+                    label={t('Follow-Up Date')}
                     type="date"
                     value={followUpDate}
                     onChange={(e) => setFollowUpDate(e.target.value)}
                   />
                   <Input
-                    label="Follow-Up Instructions"
-                    placeholder="Review with CBC / Fasting Sugar..."
+                    label={t('Follow-Up Instructions')}
+                    placeholder={t('Review with CBC / Fasting Sugar...')}
                     value={followUpNotes}
                     onChange={(e) => setFollowUpNotes(e.target.value)}
                   />
                   <Input
-                    label="Cross-Consult / Referral Dept"
-                    placeholder="Optional specialist referral..."
+                    label={t('Cross-Consult / Referral Dept')}
+                    placeholder={t('Optional specialist referral...')}
                     value={referredToDept}
                     onChange={(e) => setReferredToDept(e.target.value)}
                   />
@@ -728,16 +767,16 @@ export function OpdConsultationPage() {
                     className="gap-1.5 text-xs"
                   >
                     <FlatRxPadIcon className="h-4 w-4" />
-                    Next: Write E-Prescription
+                    {t('Next: Write E-Prescription')}
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                   </Button>
                   <div className="flex items-center gap-2">
                     <Button variant="secondary" disabled={savingSoap} onClick={() => handleSaveSoap(false)}>
-                      Save Draft Notes
+                      {t('Save Draft Notes')}
                     </Button>
                     <Button disabled={savingSoap} onClick={() => handleSaveSoap(true)} className="gap-1.5">
                       <FlatCheckInIcon className="h-4 w-4" />
-                      Save & Complete Consultation
+                      {t('Save & Complete Consultation')}
                     </Button>
                   </div>
                 </div>
@@ -755,13 +794,13 @@ export function OpdConsultationPage() {
                 className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
               >
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">Write E-Prescription (Auto-sends to Pharmacy Rx Queue)</h3>
-                  <p className="text-xs text-muted">Search live pharmacy inventory, set dosage schedule, and dispatch straight to Counter POS.</p>
+                  <h3 className="text-sm font-bold text-foreground">{t('Write E-Prescription (Auto-sends to Pharmacy Rx Queue)')}</h3>
+                  <p className="text-xs text-muted">{t('Search live pharmacy inventory, set dosage schedule, and dispatch straight to Counter POS.')}</p>
                 </div>
 
                 <Input
                   leadingIcon={<Search className="h-4 w-4" aria-hidden />}
-                  placeholder="Search medicine by brand or generic name..."
+                  placeholder={t('Search medicine by brand or generic name...')}
                   value={medSearch}
                   onChange={(e) => setMedSearch(e.target.value)}
                 />
@@ -786,10 +825,10 @@ export function OpdConsultationPage() {
                             m.totalStockUnits > 0 ? 'text-success' : 'text-danger'
                           }`}
                         >
-                          Stock: {m.totalStockUnits}
+                          {t('Stock: {n}', { n: m.totalStockUnits })}
                         </span>
                         <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary">
-                          <Plus className="h-3 w-3" /> Add
+                          <Plus className="h-3 w-3" /> {t('Add')}
                         </span>
                       </div>
                     </button>
@@ -820,7 +859,7 @@ export function OpdConsultationPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                           <Input
-                            label="Dosage"
+                            label={t('Dosage')}
                             value={row.dosage}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -828,7 +867,7 @@ export function OpdConsultationPage() {
                             }}
                           />
                           <div>
-                            <label className="mb-1 block text-xs font-semibold text-foreground">Frequency</label>
+                            <label className="mb-1 block text-xs font-semibold text-foreground">{t('Frequency')}</label>
                             <select
                               value={row.frequency}
                               onChange={(e) => {
@@ -837,16 +876,15 @@ export function OpdConsultationPage() {
                               }}
                               className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-xs text-foreground"
                             >
-                              <option value="OD">OD (Once Daily)</option>
-                              <option value="BD">BD (Twice Daily)</option>
-                              <option value="TDS">TDS (3× Daily)</option>
-                              <option value="QID">QID (4× Daily)</option>
-                              <option value="HS">HS (Bedtime)</option>
-                              <option value="SOS">SOS (As Needed)</option>
+                              {tOpts(RX_FREQUENCY_OPTIONS).map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
                             </select>
                           </div>
                           <Input
-                            label="Days"
+                            label={t('Days')}
                             type="number"
                             min="1"
                             value={String(row.durationDays)}
@@ -856,7 +894,7 @@ export function OpdConsultationPage() {
                             }}
                           />
                           <Input
-                            label="Total Qty"
+                            label={t('Total Qty')}
                             type="number"
                             min="1"
                             value={String(row.quantityPrescribed)}
@@ -866,7 +904,7 @@ export function OpdConsultationPage() {
                             }}
                           />
                           <Input
-                            label="Instructions"
+                            label={t('Instructions')}
                             value={row.instructions}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -880,8 +918,8 @@ export function OpdConsultationPage() {
                 )}
 
                 <Input
-                  label="Pharmacist Dispensing Note (Optional)"
-                  placeholder="e.g., Counsel patient on inhaler technique..."
+                  label={t('Pharmacist Dispensing Note (Optional)')}
+                  placeholder={t('e.g., Counsel patient on inhaler technique...')}
                   value={rxNotes}
                   onChange={(e) => setRxNotes(e.target.value)}
                 />
@@ -895,12 +933,12 @@ export function OpdConsultationPage() {
                     className="gap-1.5 text-xs"
                   >
                     <FlatLabTubeIcon className="h-4 w-4" />
-                    Next: Order Lab Tests
+                    {t('Next: Order Lab Tests')}
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                   </Button>
                   <Button disabled={sendingRx || rxRows.length === 0} onClick={handleSendRx} className="gap-1.5">
                     <Send className="h-3.5 w-3.5" aria-hidden />
-                    {sendingRx ? 'Sending Rx…' : `Send E-Prescription to Pharmacy (${rxRows.length} items)`}
+                    {sendingRx ? t('Sending Rx…') : t('Send E-Prescription to Pharmacy ({n} items)', { n: rxRows.length })}
                   </Button>
                 </div>
               </motion.div>
@@ -917,21 +955,21 @@ export function OpdConsultationPage() {
                 className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
               >
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">Order Laboratory Investigations</h3>
+                  <h3 className="text-sm font-bold text-foreground">{t('Order Laboratory Investigations')}</h3>
                   <p className="text-xs text-muted">
-                    Directly creates a confirmed Lab Order & generates Sample collection barcode in the Laboratory Queue.
+                    {t('Directly creates a confirmed Lab Order & generates Sample collection barcode in the Laboratory Queue.')}
                   </p>
                 </div>
 
                 {!visit.patientId && (
                   <div className="rounded-lg border border-warning/30 bg-warning/15 px-3.5 py-2.5 text-xs font-semibold text-warning">
-                    Walk-in visit is not linked to a Master Patient Record (MRN). Lab orders require a registered Patient MRN.
+                    {t('Walk-in visit is not linked to a Master Patient Record (MRN). Lab orders require a registered Patient MRN.')}
                   </div>
                 )}
 
                 <Input
                   leadingIcon={<Search className="h-4 w-4" aria-hidden />}
-                  placeholder="Search lab tests (CBC, LFT, RFT, HbA1c, Urine R/E)..."
+                  placeholder={t('Search lab tests (CBC, LFT, RFT, HbA1c, Urine R/E)...')}
                   value={testSearch}
                   onChange={(e) => setTestSearch(e.target.value)}
                 />
@@ -988,23 +1026,25 @@ export function OpdConsultationPage() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">Lab Urgency</label>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">{t('Lab Urgency')}</label>
                     <select
                       value={labPriority}
                       onChange={(e) => setLabPriority(e.target.value as 'ROUTINE' | 'URGENT' | 'STAT')}
                       className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
                     >
-                      <option value="ROUTINE">Routine</option>
-                      <option value="URGENT">Urgent</option>
-                      <option value="STAT">STAT (Immediate)</option>
+                      {tOpts(LAB_URGENCY_OPTIONS).map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="sm:col-span-2">
                     <Input
-                      label="Clinical Indication / Sample Note"
+                      label={t('Clinical Indication / Sample Note')}
                       value={labNotes}
                       onChange={(e) => setLabNotes(e.target.value)}
-                      placeholder="e.g., Rule out enteric fever / leukocytosis"
+                      placeholder={t('e.g., Rule out enteric fever / leukocytosis')}
                     />
                   </div>
                 </div>
@@ -1019,11 +1059,11 @@ export function OpdConsultationPage() {
                       className="gap-1.5 text-xs"
                     >
                       <FlatScanImagingIcon className="h-4 w-4" />
-                      Next: Radiology
+                      {t('Next: Radiology')}
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                     </Button>
                     <span className="text-xs font-bold text-foreground tabular-nums">
-                      Est: {formatMoney(selectedTests.reduce((s, x) => s + x.price, 0))}
+                      {t('Est: {amount}', { amount: formatMoney(selectedTests.reduce((s, x) => s + x.price, 0)) })}
                     </span>
                   </div>
                   <Button
@@ -1032,7 +1072,7 @@ export function OpdConsultationPage() {
                     className="gap-1.5"
                   >
                     <Send className="h-3.5 w-3.5" aria-hidden />
-                    {sendingLab ? 'Ordering…' : `Order Lab Tests (${selectedTests.length})`}
+                    {sendingLab ? t('Ordering…') : t('Order Lab Tests ({n})', { n: selectedTests.length })}
                   </Button>
                 </div>
               </motion.div>
@@ -1049,13 +1089,13 @@ export function OpdConsultationPage() {
                 className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
               >
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">Order Radiology & Medical Imaging</h3>
-                  <p className="text-xs text-muted">Sends X-Ray, Ultrasound, CT, or MRI requests directly to the Radiology Worklist.</p>
+                  <h3 className="text-sm font-bold text-foreground">{t('Order Radiology & Medical Imaging')}</h3>
+                  <p className="text-xs text-muted">{t('Sends X-Ray, Ultrasound, CT, or MRI requests directly to the Radiology Worklist.')}</p>
                 </div>
 
                 <Input
                   leadingIcon={<Search className="h-4 w-4" aria-hidden />}
-                  placeholder="Search imaging procedure (Chest X-Ray, USG Abdomen, CT Head)..."
+                  placeholder={t('Search imaging procedure (Chest X-Ray, USG Abdomen, CT Head)...')}
                   value={radSearch}
                   onChange={(e) => setRadSearch(e.target.value)}
                 />
@@ -1090,34 +1130,36 @@ export function OpdConsultationPage() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">Urgency</label>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">{t('Urgency')}</label>
                     <select
                       value={radUrgency}
                       onChange={(e) => setRadUrgency(e.target.value)}
                       className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
                     >
-                      <option value="ROUTINE">Routine</option>
-                      <option value="URGENT">Urgent</option>
-                      <option value="STAT_EMERGENCY">STAT Emergency</option>
+                      {tOpts(RAD_URGENCY_OPTIONS).map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="sm:col-span-2">
                     <Input
-                      label="Clinical Indication"
+                      label={t('Clinical Indication')}
                       value={radIndication}
                       onChange={(e) => setRadIndication(e.target.value)}
-                      placeholder="e.g., Right lower lobe consolidation suspected"
+                      placeholder={t('e.g., Right lower lobe consolidation suspected')}
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                   <span className="text-xs font-bold text-foreground tabular-nums">
-                    Estimated Total: {formatMoney(selectedProcs.reduce((s, x) => s + x.price, 0))}
+                    {t('Estimated Total: {amount}', { amount: formatMoney(selectedProcs.reduce((s, x) => s + x.price, 0)) })}
                   </span>
                   <Button disabled={sendingRad || selectedProcs.length === 0} onClick={handleSendRadiology} className="gap-1.5">
                     <Send className="h-3.5 w-3.5" aria-hidden />
-                    {sendingRad ? 'Sending…' : `Order Scans (${selectedProcs.length})`}
+                    {sendingRad ? t('Sending…') : t('Order Scans ({n})', { n: selectedProcs.length })}
                   </Button>
                 </div>
               </motion.div>
@@ -1135,13 +1177,13 @@ export function OpdConsultationPage() {
                 className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
               >
                 <div>
-                  <h3 className="text-sm font-bold text-foreground">Direct OPD → Inpatient (IPD) Admission Handoff</h3>
-                  <p className="text-xs text-muted">Assigns a vacant hospital bed and transfers diagnosis, triage vitals, and allergies to the IPD Workstation.</p>
+                  <h3 className="text-sm font-bold text-foreground">{t('Direct OPD → Inpatient (IPD) Admission Handoff')}</h3>
+                  <p className="text-xs text-muted">{t('Assigns a vacant hospital bed and transfers diagnosis, triage vitals, and allergies to the IPD Workstation.')}</p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">Select Hospital Ward *</label>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">{t('Select Hospital Ward *')}</label>
                     <select
                       value={selectedWardId}
                       onChange={(e) => setSelectedWardId(e.target.value)}
@@ -1149,22 +1191,26 @@ export function OpdConsultationPage() {
                     >
                       {wards.map((w) => (
                         <option key={w.id} value={w.id}>
-                          {w.name} ({w.vacantBedsCount} vacant)
+                          {t('{name} ({n} vacant)', { name: w.name, n: w.vacantBedsCount })}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">Assign Vacant Bed *</label>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">{t('Assign Vacant Bed *')}</label>
                     <select
                       value={selectedBedId}
                       onChange={(e) => setSelectedBedId(e.target.value)}
                       className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
                     >
-                      {wardBeds.length === 0 && <option value="">No vacant beds in this ward</option>}
+                      {wardBeds.length === 0 && <option value="">{t('No vacant beds in this ward')}</option>}
                       {wardBeds.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.bedNumber} ({b.roomNumber || b.bedType}) — {formatMoney(b.dailyRate)}/day
+                          {t('{bed} ({room}) — {price}/day', {
+                            bed: b.bedNumber,
+                            room: b.roomNumber || b.bedType,
+                            price: formatMoney(b.dailyRate),
+                          })}
                         </option>
                       ))}
                     </select>
@@ -1172,28 +1218,28 @@ export function OpdConsultationPage() {
                 </div>
 
                 <Input
-                  label="Admitting Diagnosis *"
+                  label={t('Admitting Diagnosis *')}
                   value={admitDiagnosis}
                   onChange={(e) => setAdmitDiagnosis(e.target.value)}
-                  placeholder="Reason / provisional diagnosis requiring inpatient admission..."
+                  placeholder={t('Reason / provisional diagnosis requiring inpatient admission...')}
                   required
                 />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Input
-                    label="Initial Deposit (NPR)"
+                    label={t('Initial Deposit (NPR)')}
                     type="number"
                     min="0"
                     value={admitDeposit}
                     onChange={(e) => setAdmitDeposit(e.target.value)}
                   />
                   <Input
-                    label="Emergency Contact Name"
+                    label={t('Emergency Contact Name')}
                     value={emergencyContactName}
                     onChange={(e) => setEmergencyContactName(e.target.value)}
                   />
                   <Input
-                    label="Emergency Contact Phone"
+                    label={t('Emergency Contact Phone')}
                     value={emergencyContactPhone}
                     onChange={(e) => setEmergencyContactPhone(e.target.value)}
                   />
@@ -1202,7 +1248,7 @@ export function OpdConsultationPage() {
                 <div className="flex justify-end border-t border-border pt-3">
                   <Button type="submit" variant="danger" disabled={admitting || wardBeds.length === 0} className="gap-1.5">
                     <FlatBedAdmitIcon className="h-4 w-4" />
-                    {admitting ? 'Admitting to Bed…' : 'Confirm IPD Admission'}
+                    {admitting ? t('Admitting to Bed…') : t('Confirm IPD Admission')}
                   </Button>
                 </div>
               </motion.form>
@@ -1214,7 +1260,7 @@ export function OpdConsultationPage() {
         <div className="lg:col-span-4 space-y-4">
           <div className="rounded-xl border border-border bg-surface p-4 shadow-card space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-foreground">Initiated Orders & Referrals</h3>
+              <h3 className="text-sm font-bold text-foreground">{t('Initiated Orders & Referrals')}</h3>
               <span className="rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
                 {linkedOrders.length}
               </span>
@@ -1222,7 +1268,7 @@ export function OpdConsultationPage() {
 
             {linkedOrders.length === 0 ? (
               <p className="rounded-lg bg-surface-muted/50 p-3 text-xs text-muted">
-                No Lab, Radiology, Pharmacy Rx, or IPD orders created during this visit yet. Follow steps 1–5 on the left to dispatch orders.
+                {t('No Lab, Radiology, Pharmacy Rx, or IPD orders created during this visit yet. Follow steps 1–5 on the left to dispatch orders.')}
               </p>
             ) : (
               <ul className="space-y-2.5">
@@ -1246,7 +1292,7 @@ export function OpdConsultationPage() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-primary">
                           {orderIcon(link.orderType)}
-                          {link.orderType.replace('_', ' ')}
+                          {orderTypeLabel(link.orderType)}
                         </span>
                         <span className="font-mono font-semibold text-foreground">{link.targetReference}</span>
                       </div>
@@ -1256,7 +1302,7 @@ export function OpdConsultationPage() {
                           to={targetPath}
                           className="inline-flex items-center gap-1 pt-0.5 text-[11px] font-semibold text-primary hover:underline"
                         >
-                          Open in Department <ExternalLink className="h-3 w-3" />
+                          {t('Open in Department')} <ExternalLink className="h-3 w-3" />
                         </Link>
                       )}
                     </li>

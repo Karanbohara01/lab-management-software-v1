@@ -83,6 +83,17 @@ public class PatientController {
         return portalService.linkFor(id);
     }
 
+    /**
+     * Staff-facing: issue a fresh portal token, revoking every link previously shared for this
+     * patient — for when a link went to the wrong number. Same authority as fetching the link:
+     * whoever may hand the credential out may also take it back.
+     */
+    @PostMapping("/{id}/portal-link/rotate")
+    @PreAuthorize("hasAuthority('PERM_PATIENT_READ')")
+    public PortalLinkResponse rotatePortalLink(@PathVariable Long id) {
+        return portalService.rotatePortalToken(id);
+    }
+
     @GetMapping("/{id}/merge-preview")
     @PreAuthorize("hasAuthority('PERM_PATIENT_MERGE')")
     public MergePreview mergePreview(@PathVariable Long id, @RequestParam Long duplicateId) {

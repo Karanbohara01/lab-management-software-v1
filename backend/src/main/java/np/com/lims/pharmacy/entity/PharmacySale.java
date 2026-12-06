@@ -13,6 +13,7 @@ import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.doctor.entity.Doctor;
 import np.com.lims.patient.entity.Patient;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
@@ -99,14 +100,15 @@ public class PharmacySale extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    @BatchSize(size = 50)
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PharmacySaleItem> items = new ArrayList<>();
 
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            // Fail loudly rather than silently filing the row under organization 1 when no tenant is bound.
+            this.organizationId = TenantContext.require();
         }
     }
 

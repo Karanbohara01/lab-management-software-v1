@@ -23,13 +23,14 @@ import type { PatientListItem } from '@/features/patients/types';
 import { ipdApi } from '@/features/ipd/api';
 import type { IpdAdmission } from '@/features/ipd/types';
 import { radiologyApi } from './api';
-import type {
-  RadiologyOrder,
-  RadiologyProcedure,
-  RadiologyStats,
-  CreateRadiologyOrderRequest,
-  AcquireStudyRequest,
-  RadiologyStudy,
+import {
+  isRadiologyUrgency,
+  type RadiologyOrder,
+  type RadiologyProcedure,
+  type RadiologyStats,
+  type CreateRadiologyOrderRequest,
+  type AcquireStudyRequest,
+  type RadiologyStudy,
 } from './types';
 import { RadiologyHeader } from './RadiologyHeader';
 import { RadiologyFilmLabelModal } from './RadiologyFilmLabel';
@@ -209,7 +210,7 @@ export function RadiologyQueuePage() {
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newOrder.patientName || newOrder.items.length === 0) {
-      alert('Please fill patient name and select at least one procedure.');
+      alert(t('Please fill patient name and select at least one procedure.'));
       return;
     }
 
@@ -237,7 +238,7 @@ export function RadiologyQueuePage() {
       loadData();
     } catch (err) {
       console.error('Failed to create order:', err);
-      alert('Error creating order. Please check backend status.');
+      alert(t('Error creating order. Please check backend status.'));
     }
   };
 
@@ -276,7 +277,7 @@ export function RadiologyQueuePage() {
       loadData();
     } catch (err) {
       console.error('Failed to acquire study:', err);
-      alert('Error saving acquisition.');
+      alert(t('Error saving acquisition.'));
     }
   };
 
@@ -382,9 +383,9 @@ export function RadiologyQueuePage() {
                 className="px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-medium text-neutral-700 focus:outline-none focus:border-cyan-500"
               >
                 <option value="ALL">{t('All Urgencies')}</option>
-                <option value="ROUTINE">Routine</option>
-                <option value="URGENT">Urgent</option>
-                <option value="STAT_EMERGENCY">STAT Emergency</option>
+                <option value="ROUTINE">{t('Routine')}</option>
+                <option value="URGENT">{t('Urgent')}</option>
+                <option value="STAT_EMERGENCY">{t('STAT Emergency')}</option>
               </select>
 
               <select
@@ -393,10 +394,10 @@ export function RadiologyQueuePage() {
                 className="px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-medium text-neutral-700 focus:outline-none focus:border-cyan-500"
               >
                 <option value="ALL">{t('All Statuses')}</option>
-                <option value="ORDERED">Ordered</option>
-                <option value="ACQUIRED">Acquired (PACS)</option>
-                <option value="REPORTED">Reported</option>
-                <option value="VERIFIED">Verified</option>
+                <option value="ORDERED">{t('Ordered')}</option>
+                <option value="ACQUIRED">{t('Acquired (PACS)')}</option>
+                <option value="REPORTED">{t('Reported')}</option>
+                <option value="VERIFIED">{t('Verified')}</option>
               </select>
 
               <button
@@ -504,7 +505,7 @@ export function RadiologyQueuePage() {
                           </div>
                           {order.isPregnant && (
                             <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-pink-100 text-pink-700">
-                              ⚠️ Pregnant (Shielding Req)
+                              ⚠️ {t('Pregnant (Shielding Req)')}
                             </span>
                           )}
                         </td>
@@ -523,7 +524,7 @@ export function RadiologyQueuePage() {
                           ))}
                           {order.clinicalIndication && (
                             <div className="text-[11px] text-neutral-500 italic mt-0.5 truncate max-w-[220px]">
-                              Ind: {order.clinicalIndication}
+                              {t('Ind')}: {order.clinicalIndication}
                             </div>
                           )}
                         </td>
@@ -533,15 +534,15 @@ export function RadiologyQueuePage() {
                           {isStat ? (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-red-100 text-red-700 border border-red-300 animate-pulse">
                               <span className="w-2 h-2 rounded-full bg-red-600" />
-                              STAT EMERGENCY
+                              {t('STAT EMERGENCY')}
                             </span>
                           ) : isUrgent ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-                              Urgent Priority
+                              {t('Urgent Priority')}
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-neutral-100 text-neutral-700">
-                              Routine
+                              {t('Routine')}
                             </span>
                           )}
                         </td>
@@ -549,7 +550,7 @@ export function RadiologyQueuePage() {
                         {/* Referring Doctor */}
                         <td className="py-3 px-4">
                           <div className="text-neutral-800 font-medium">
-                            {order.referringDoctorName || 'Self / Hospital OPD'}
+                            {order.referringDoctorName || t('Self / Hospital OPD')}
                           </div>
                         </td>
 
@@ -580,10 +581,10 @@ export function RadiologyQueuePage() {
                                   setIsAcquireModalOpen(true);
                                 }}
                                 className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1 transition-colors"
-                                title="Acquire Scan & Upload Images"
+                                title={t('Acquire Scan & Upload Images')}
                               >
                                 <FaXRay className="text-[10px]" />
-                                Acquire
+                                {t('Acquire')}
                               </button>
                             )}
 
@@ -631,10 +632,10 @@ export function RadiologyQueuePage() {
                                   }
                                 }}
                                 className="px-2.5 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1 transition-colors"
-                                title="Launch PACS / DICOM Viewer"
+                                title={t('Launch PACS / DICOM Viewer')}
                               >
                                 <FaFilm className="text-[10px]" />
-                                PACS View
+                                {t('PACS View')}
                               </button>
                             )}
 
@@ -643,10 +644,10 @@ export function RadiologyQueuePage() {
                               type="button"
                               onClick={() => navigate(`/app/radiology/reporting?orderId=${order.id}`)}
                               className="px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1 transition-colors"
-                              title="Open Diagnostic Reporting Workstation"
+                              title={t('Open Diagnostic Reporting Workstation')}
                             >
                               <FaFileWaveform className="text-[10px]" />
-                              Report
+                              {t('Report')}
                             </button>
 
                             {/* Print Film Envelope Label */}
@@ -654,7 +655,7 @@ export function RadiologyQueuePage() {
                               type="button"
                               onClick={() => setLabelOrder(order)}
                               className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors border border-neutral-200"
-                              title="Print Thermal Film Jacket Label"
+                              title={t('Print Thermal Film Jacket Label')}
                             >
                               <FaTag className="text-[11px]" />
                             </button>
@@ -721,7 +722,7 @@ export function RadiologyQueuePage() {
                     required
                     value={newOrder.patientName}
                     onChange={(e) => setNewOrder({ ...newOrder, patientName: e.target.value })}
-                    placeholder="e.g. Ramesh Adhikari"
+                    placeholder={t('e.g. Ramesh Adhikari')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -734,7 +735,7 @@ export function RadiologyQueuePage() {
                     type="text"
                     value={newOrder.patientMrn || ''}
                     onChange={(e) => setNewOrder({ ...newOrder, patientMrn: e.target.value })}
-                    placeholder="e.g. MRN-10920"
+                    placeholder={t('e.g. MRN-10920')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -747,7 +748,7 @@ export function RadiologyQueuePage() {
                     type="text"
                     value={newOrder.patientAgeGender || ''}
                     onChange={(e) => setNewOrder({ ...newOrder, patientAgeGender: e.target.value })}
-                    placeholder="e.g. 42Y / M"
+                    placeholder={t('e.g. 42Y / M')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -760,7 +761,7 @@ export function RadiologyQueuePage() {
                     type="text"
                     value={newOrder.patientPhone || ''}
                     onChange={(e) => setNewOrder({ ...newOrder, patientPhone: e.target.value })}
-                    placeholder="e.g. 9841000000"
+                    placeholder={t('e.g. 9841000000')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -773,7 +774,7 @@ export function RadiologyQueuePage() {
                     type="text"
                     value={newOrder.referringDoctorName || ''}
                     onChange={(e) => setNewOrder({ ...newOrder, referringDoctorName: e.target.value })}
-                    placeholder="e.g. Dr. Ramesh Shrestha"
+                    placeholder={t('e.g. Dr. Ramesh Shrestha')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -784,12 +785,16 @@ export function RadiologyQueuePage() {
                   </label>
                   <select
                     value={newOrder.urgency}
-                    onChange={(e) => setNewOrder({ ...newOrder, urgency: e.target.value as any })}
+                    onChange={(e) => {
+                      if (isRadiologyUrgency(e.target.value)) {
+                        setNewOrder({ ...newOrder, urgency: e.target.value });
+                      }
+                    }}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500 font-semibold"
                   >
-                    <option value="ROUTINE">Routine</option>
-                    <option value="URGENT">Urgent Priority</option>
-                    <option value="STAT_EMERGENCY">STAT Emergency (Immediate Scan)</option>
+                    <option value="ROUTINE">{t('Routine')}</option>
+                    <option value="URGENT">{t('Urgent Priority')}</option>
+                    <option value="STAT_EMERGENCY">{t('STAT Emergency (Immediate Scan)')}</option>
                   </select>
                 </div>
               </div>
@@ -837,7 +842,7 @@ export function RadiologyQueuePage() {
                   rows={2}
                   value={newOrder.clinicalIndication || ''}
                   onChange={(e) => setNewOrder({ ...newOrder, clinicalIndication: e.target.value })}
-                  placeholder="e.g. Persistent dry cough for 3 weeks, mild evening fever, rule out pulmonary Kochs"
+                  placeholder={t('e.g. Persistent dry cough for 3 weeks, mild evening fever, rule out pulmonary Kochs')}
                   className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
@@ -925,7 +930,7 @@ export function RadiologyQueuePage() {
               <div className="p-3 bg-neutral-100 rounded-xl space-y-1">
                 <div className="font-bold text-neutral-900">{selectedOrderForAcquire.patientName}</div>
                 <div className="text-neutral-600">
-                  Exam: {selectedOrderForAcquire.items[0]?.procedureName} ({selectedOrderForAcquire.items[0]?.modalityCode})
+                  {t('Exam')}: {selectedOrderForAcquire.items[0]?.procedureName} ({selectedOrderForAcquire.items[0]?.modalityCode})
                 </div>
               </div>
 
@@ -974,7 +979,7 @@ export function RadiologyQueuePage() {
                   type="text"
                   value={acquireData.imageUrl}
                   onChange={(e) => setAcquireData({ ...acquireData, imageUrl: e.target.value })}
-                  placeholder="https://..."
+                  placeholder={t('https://...')}
                   className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-mono text-[11px]"
                 />
               </div>

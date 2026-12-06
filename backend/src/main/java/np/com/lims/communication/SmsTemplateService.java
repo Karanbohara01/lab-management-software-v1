@@ -2,6 +2,7 @@ package np.com.lims.communication;
 
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.communication.dto.CommunicationDtos.TemplateRequest;
 import np.com.lims.communication.dto.CommunicationDtos.TemplateResponse;
 import np.com.lims.communication.entity.SmsAutomationEvent;
@@ -11,9 +12,17 @@ import np.com.lims.communication.entity.SmsTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/** CRUD for reusable SMS templates — used by automation rules, campaigns, and the manual send screen. */
+/**
+ * CRUD for reusable SMS templates — used by automation rules, campaigns, and the manual send screen.
+ *
+ * <p>Every change is audited with a before/after snapshot of the wording: a template body is what
+ * patients actually receive, so "who changed the report-ready text, and from what" must be
+ * answerable later. The snapshots carry no patient data — templates hold placeholders, not values.
+ */
 @Service
 public class SmsTemplateService {
 
@@ -85,6 +94,13 @@ public class SmsTemplateService {
                 "Dear {patientName}, this is a reminder from {labName} that your follow-up check is due on {dueDate}. Reason: {reason}. Please contact us if you need assistance."));
         ruleRepository.save(SmsAutomationRule.createForOrganization(organizationId,
                 SmsAutomationEvent.FOLLOW_UP_DUE, true, followUp, null));
+
+        // Provisioning runs from the platform console, usually with no tenant context of its own;
+        // AuditLog tolerates that (it stamps TenantContext.get(), not require()), and the new
+        // organization's id is recorded as the entity so the seed shows up in its history.
+        auditService.record(MODULE, "SEED_TEMPLATES", "Organization", organizationId,
+                "Seeded 9 default SMS templates and enabled their automation rules for organization " + organizationId,
+                null, null);
     }
 
     @Transactional(readOnly = true)
@@ -102,30 +118,44 @@ public class SmsTemplateService {
         SmsTemplate template = SmsTemplate.create(request.name().trim(), request.category(), request.body().trim());
         template = repository.save(template);
         auditService.record(MODULE, "CREATE_TEMPLATE", "SmsTemplate", template.getId(),
-                "Created SMS template \"" + template.getName() + "\"", null, null);
+                "Created SMS template \"" + template.getName() + "\"", null, snapshot(template));
         return toResponse(template);
     }
 
     @Transactional
     public TemplateResponse update(Long id, TemplateRequest request) {
         SmsTemplate template = load(id);
+        Map<String, Object> before = snapshot(template);
         template.update(request.name().trim(), request.category(), request.body().trim());
         auditService.record(MODULE, "UPDATE_TEMPLATE", "SmsTemplate", id,
-                "Updated SMS template \"" + template.getName() + "\"", null, null);
+                "Updated SMS template \"" + template.getName() + "\"", before, snapshot(template));
         return toResponse(template);
     }
 
     @Transactional
     public TemplateResponse setActive(Long id, boolean active) {
         SmsTemplate template = load(id);
+        Map<String, Object> before = snapshot(template);
         template.setActive(active);
         auditService.record(MODULE, active ? "ACTIVATE_TEMPLATE" : "DEACTIVATE_TEMPLATE", "SmsTemplate", id,
-                (active ? "Activated" : "Deactivated") + " SMS template \"" + template.getName() + "\"", null, null);
+                (active ? "Activated" : "Deactivated") + " SMS template \"" + template.getName() + "\"",
+                before, snapshot(template));
         return toResponse(template);
     }
 
+    /** Tenant-guarded: a bare {@code findById} ignores the tenant filter, so another clinic's template could otherwise be read or rewritten by id. */
     private SmsTemplate load(Long id) {
-        return repository.findById(id).orElseThrow(() -> ApiException.notFound("SmsTemplate", id));
+        return TenantGuard.owned(repository.findById(id), SmsTemplate::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("SmsTemplate", id));
+    }
+
+    private static Map<String, Object> snapshot(SmsTemplate t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("name", t.getName());
+        m.put("category", t.getCategory() == null ? null : t.getCategory().name());
+        m.put("body", t.getBody());
+        m.put("active", t.isActive());
+        return m;
     }
 
     private static TemplateResponse toResponse(SmsTemplate t) {

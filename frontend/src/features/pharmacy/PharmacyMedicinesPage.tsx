@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import {
   FaCapsules,
   FaBarcode,
@@ -213,8 +214,8 @@ export function PharmacyMedicinesPage() {
       }
       setIsModalOpen(false);
       refetch();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to save product'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to save product'));
     }
   };
 
@@ -224,8 +225,8 @@ export function PharmacyMedicinesPage() {
       await pharmacyApi.items.delete(id);
       toast.success(t('Product deleted'));
       refetch();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to delete'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to delete'));
     }
   };
 
@@ -686,7 +687,7 @@ export function PharmacyMedicinesPage() {
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="e.g. Azithral 500, Cetaphil Cleanser"
+                    placeholder={t('e.g. Azithral 500, Cetaphil Cleanser')}
                     className="text-xs h-8 rounded-xl"
                   />
                 </div>
@@ -698,7 +699,7 @@ export function PharmacyMedicinesPage() {
                   <Input
                     value={formData.genericName || ''}
                     onChange={(e) => setFormData({ ...formData, genericName: e.target.value })}
-                    placeholder="e.g. Azithromycin 500mg"
+                    placeholder={t('e.g. Azithromycin 500mg')}
                     className="text-xs h-8 rounded-xl"
                   />
                 </div>
@@ -748,7 +749,7 @@ export function PharmacyMedicinesPage() {
                   <Input
                     value={formData.strength || ''}
                     onChange={(e) => setFormData({ ...formData, strength: e.target.value })}
-                    placeholder="e.g. 500mg, 100ml, 5%"
+                    placeholder={t('e.g. 500mg, 100ml, 5%')}
                     className="text-xs h-8 rounded-xl"
                   />
                 </div>
@@ -762,7 +763,7 @@ export function PharmacyMedicinesPage() {
                   <Input
                     value={formData.manufacturer || ''}
                     onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
-                    placeholder="e.g. Cipla, Sun Pharma, Galderma"
+                    placeholder={t('e.g. Cipla, Sun Pharma, Galderma')}
                     className="text-xs h-8 rounded-xl"
                   />
                 </div>
@@ -800,7 +801,7 @@ export function PharmacyMedicinesPage() {
                   <Input
                     value={formData.packUnit}
                     onChange={(e) => setFormData({ ...formData, packUnit: e.target.value.toUpperCase() })}
-                    placeholder="STRIP, BOTTLE, BOX"
+                    placeholder={t('STRIP, BOTTLE, BOX')}
                     className="text-xs uppercase h-8 rounded-xl font-bold"
                   />
                 </div>
@@ -814,7 +815,7 @@ export function PharmacyMedicinesPage() {
                     onChange={(e) =>
                       setFormData({ ...formData, dispensingUnit: e.target.value.toUpperCase() })
                     }
-                    placeholder="TAB, CAP, ML, PCS"
+                    placeholder={t('TAB, CAP, ML, PCS')}
                     className="text-xs uppercase h-8 rounded-xl font-bold"
                   />
                 </div>
@@ -854,7 +855,7 @@ export function PharmacyMedicinesPage() {
                   <Input
                     value={formData.hsCode || ''}
                     onChange={(e) => setFormData({ ...formData, hsCode: e.target.value })}
-                    placeholder="3004.90.00 (Medicines) or 3304.99.00 (Cosmetics)"
+                    placeholder={t('3004.90.00 (Medicines) or 3304.99.00 (Cosmetics)')}
                     className="text-xs font-mono h-8 rounded-xl"
                   />
                 </div>
@@ -895,7 +896,7 @@ export function PharmacyMedicinesPage() {
                   <Input
                     value={formData.rackLocation || ''}
                     onChange={(e) => setFormData({ ...formData, rackLocation: e.target.value })}
-                    placeholder="e.g. Rack A-1, Drawer 3, Refrigerator"
+                    placeholder={t('e.g. Rack A-1, Drawer 3, Refrigerator')}
                     className="text-xs h-8 rounded-xl"
                   />
                 </div>
@@ -922,7 +923,7 @@ export function PharmacyMedicinesPage() {
                   <Input
                     value={formData.barcode || ''}
                     onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                    placeholder="Scan or enter barcode"
+                    placeholder={t('Scan or enter barcode')}
                     className="text-xs font-mono h-8 rounded-xl"
                   />
                 </div>

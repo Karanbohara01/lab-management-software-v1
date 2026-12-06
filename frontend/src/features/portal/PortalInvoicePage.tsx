@@ -4,10 +4,15 @@ import { Button } from '@/components/ui/Button';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useT } from '@/i18n';
-import { InvoicePrintDocument } from '@/features/billing/InvoicePrintDocument';
+import { InvoicePrintDocument, brandingFromInvoice } from '@/features/billing/InvoicePrintDocument';
 import { portalApi } from './api';
 
-/** Public — reuses the same InvoicePrintDocument the authenticated staff view renders, fed from the token-scoped portal endpoint instead of a login-gated one. */
+/**
+ * Public — reuses the same InvoicePrintDocument the authenticated staff view renders, fed from the
+ * token-scoped portal endpoint instead of a login-gated one. There is no signed-in clinic here, so
+ * the letterhead is the identity stamped on the invoice payload; when the payload carries none the
+ * letterhead prints nothing rather than a stand-in name.
+ */
 export function PortalInvoicePage() {
   const t = useT();
   const { token, invoiceId } = useParams<{ token: string; invoiceId: string }>();
@@ -35,7 +40,7 @@ export function PortalInvoicePage() {
           </Button>
         </div>
         <div className="rounded-lg border border-border bg-white shadow-card">
-          <InvoicePrintDocument invoice={invoice} />
+          <InvoicePrintDocument invoice={invoice} branding={brandingFromInvoice(invoice)} />
         </div>
       </div>
     </div>

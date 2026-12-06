@@ -92,8 +92,9 @@ export default {
         'button-lg': ['1rem', { lineHeight: '1.25', letterSpacing: '-0.005em', fontWeight: '500' }],
       },
       boxShadow: {
-        card: '0 1px 2px 0 hsl(220 43% 11% / 0.04), 0 1px 3px 0 hsl(220 43% 11% / 0.06)',
-        popover: '0 8px 24px -4px hsl(220 43% 11% / 0.12), 0 2px 8px -2px hsl(220 43% 11% / 0.08)',
+        card: '0 1px 2px 0 hsl(220 43% 11% / 0.04), 0 1px 4px 0 hsl(220 43% 11% / 0.05)',
+        'card-hover': '0 4px 12px -2px hsl(220 43% 11% / 0.07), 0 2px 6px -1px hsl(220 43% 11% / 0.04)',
+        popover: '0 10px 28px -4px hsl(220 43% 11% / 0.14), 0 4px 10px -2px hsl(220 43% 11% / 0.08)',
       },
       transitionTimingFunction: {
         // "Expo-out" — a tasteful, slightly-decelerating curve shared by every hand-built motion

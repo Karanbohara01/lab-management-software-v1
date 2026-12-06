@@ -4,11 +4,14 @@ import np.com.lims.billing.InvoiceService;
 import np.com.lims.billing.dto.BillingDtos;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.PaymentMethod;
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.model.Priority;
+import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.communication.PatientFollowUpService;
 import np.com.lims.communication.dto.CommunicationDtos;
@@ -38,17 +41,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
-import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
 @Transactional
 public class DentalService {
+
+    private static final String MODULE = "DENTAL";
 
     private final DentalProcedureCatalogRepository catalogRepository;
     private final DentalVisitRepository visitRepository;
@@ -61,6 +65,9 @@ public class DentalService {
     private final InvoiceService invoiceService;
     private final PatientFollowUpService patientFollowUpService;
     private final InventoryItemService inventoryItemService;
+    private final SequenceService sequenceService;
+    private final AuditService auditService;
+    private final AppClock appClock;
 
     public DentalService(
             DentalProcedureCatalogRepository catalogRepository,
@@ -73,7 +80,10 @@ public class DentalService {
             LabOrderService labOrderService,
             InvoiceService invoiceService,
             PatientFollowUpService patientFollowUpService,
-            InventoryItemService inventoryItemService) {
+            InventoryItemService inventoryItemService,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock) {
         this.catalogRepository = catalogRepository;
         this.visitRepository = visitRepository;
         this.sessionRepository = sessionRepository;
@@ -85,11 +95,14 @@ public class DentalService {
         this.invoiceService = invoiceService;
         this.patientFollowUpService = patientFollowUpService;
         this.inventoryItemService = inventoryItemService;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+        this.appClock = appClock;
     }
 
     @Transactional(readOnly = true)
     public DentalStatsResponse getStats(LocalDate date) {
-        LocalDate target = date != null ? date : LocalDate.now();
+        LocalDate target = date != null ? date : appClock.today();
         List<DentalVisit> dayVisits = visitRepository.findByVisitDate(target);
         List<DentalTreatmentSession> daySessions = sessionRepository.findByScheduledDate(target);
 
@@ -136,22 +149,35 @@ public class DentalService {
         DentalProcedureCatalog item = new DentalProcedureCatalog();
         applyCatalogFields(item, req, code);
         item.setActive(true);
-        return toCatalogResponse(catalogRepository.save(item));
+        DentalProcedureCatalog saved = catalogRepository.save(item);
+        CatalogResponse response = toCatalogResponse(saved);
+        auditService.record(MODULE, "CATALOG_CREATE", "DentalProcedureCatalog", saved.getId(),
+                "Created dental procedure " + code + " (" + saved.getName() + ")", null, response);
+        return response;
     }
 
     public CatalogResponse updateCatalogItem(Long id, CatalogRequest req) {
         DentalProcedureCatalog item = TenantGuard.owned(catalogRepository.findById(id), DentalProcedureCatalog::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Dental procedure", id));
+        CatalogResponse before = toCatalogResponse(item);
         String code = req.code().trim().toUpperCase();
         applyCatalogFields(item, req, code);
-        return toCatalogResponse(catalogRepository.save(item));
+        CatalogResponse response = toCatalogResponse(catalogRepository.save(item));
+        auditService.record(MODULE, "CATALOG_UPDATE", "DentalProcedureCatalog", id,
+                "Updated dental procedure " + code, before, response);
+        return response;
     }
 
     public CatalogResponse toggleCatalogActive(Long id) {
         DentalProcedureCatalog item = TenantGuard.owned(catalogRepository.findById(id), DentalProcedureCatalog::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Dental procedure", id));
-        item.setActive(!item.isActive());
-        return toCatalogResponse(catalogRepository.save(item));
+        boolean wasActive = item.isActive();
+        item.setActive(!wasActive);
+        CatalogResponse response = toCatalogResponse(catalogRepository.save(item));
+        auditService.record(MODULE, item.isActive() ? "CATALOG_ACTIVATE" : "CATALOG_DEACTIVATE", "DentalProcedureCatalog", id,
+                (item.isActive() ? "Activated" : "Deactivated") + " dental procedure " + item.getCode(),
+                Map.of("active", wasActive), Map.of("active", item.isActive()));
+        return response;
     }
 
     public List<CatalogResponse> seedStarterProtocols() {
@@ -168,13 +194,19 @@ public class DentalService {
                 new CatalogRequest("ORTHO-ALN", "Clear Aligner Therapy (10-Stage Package)", "ORTHODONTICS", 10, 30, new BigDecimal("9500.00"), new BigDecimal("85000.00"), false, "Severe skeletal discrepancy requiring orthognathic surgery"),
                 new CatalogRequest("IOPA-XRAY", "Digital RVG / IOPA Tooth X-Ray", "RADIOLOGY_DENTAL", 1, 10, new BigDecimal("500.00"), null, true, "First-trimester pregnancy (use lead apron & thyroid collar)")
         );
+        int seeded = 0;
         for (CatalogRequest req : defaults) {
             if (!catalogRepository.existsByCodeIgnoreCase(req.code())) {
                 DentalProcedureCatalog item = new DentalProcedureCatalog();
                 applyCatalogFields(item, req, req.code());
                 item.setActive(true);
                 catalogRepository.save(item);
+                seeded++;
             }
+        }
+        if (seeded > 0) {
+            auditService.record(MODULE, "CATALOG_SEED", "DentalProcedureCatalog", null,
+                    "Seeded " + seeded + " starter dental procedure(s)", null, null);
         }
         return listCatalog(null, false);
     }
@@ -222,12 +254,10 @@ public class DentalService {
 
     public VisitResponse createVisit(CreateVisitRequest req) {
         TenantContext.require();
-        LocalDate today = LocalDate.now();
-        long seq = visitRepository.countByVisitDate(today) + 1;
-        String visitNumber = String.format("DENT-%s-%03d-%s", today.format(DateTimeFormatter.BASIC_ISO_DATE), seq, randomTag());
+        LocalDate today = appClock.today();
 
         DentalVisit visit = new DentalVisit();
-        visit.setVisitNumber(visitNumber);
+        visit.setVisitNumber(nextVisitNumber(today));
         visit.setVisitDate(today);
 
         if (req.patientId() != null) {
@@ -237,7 +267,7 @@ public class DentalService {
             visit.setPatientName(p.getFullName());
             visit.setPatientMrn(p.getMrn());
             visit.setPatientPhone(p.getPhone());
-            visit.setPatientAgeGender(formatAgeGender(p));
+            visit.setPatientAgeGender(formatAgeGender(p, today));
         } else {
             if (req.patientName() == null || req.patientName().isBlank()) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "Patient name is required");
@@ -275,7 +305,12 @@ public class DentalService {
             visit.setPaymentStatus("UNPAID");
         }
 
-        return toVisitResponse(visitRepository.save(visit));
+        DentalVisit saved = visitRepository.save(visit);
+        auditService.record(MODULE, "VISIT_CREATE", "DentalVisit", saved.getId(),
+                "Checked in dental visit " + saved.getVisitNumber() + " for " + saved.getPatientName()
+                        + (saved.getPaidAmount().signum() > 0 ? " (collected " + saved.getPaidAmount() + ")" : ""),
+                null, visitSnapshot(saved));
+        return toVisitResponse(saved);
     }
 
     public VisitResponse updateVisitStatus(Long id, String status) {
@@ -283,12 +318,18 @@ public class DentalService {
         if (status == null || status.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Status is required");
         }
+        String previous = visit.getStatus();
         visit.setStatus(status.trim().toUpperCase());
-        return toVisitResponse(visitRepository.save(visit));
+        DentalVisit saved = visitRepository.save(visit);
+        auditService.record(MODULE, "VISIT_STATUS", "DentalVisit", id,
+                "Visit " + saved.getVisitNumber() + " status " + previous + " → " + saved.getStatus(),
+                Map.of("status", previous), Map.of("status", saved.getStatus()));
+        return toVisitResponse(saved);
     }
 
     public VisitResponse saveEmr(Long id, UpdateEmrRequest req) {
         DentalVisit visit = requireVisit(id);
+        Map<String, Object> before = visitSnapshot(visit);
         LocalDate previousFollowUp = visit.getFollowUpDate();
         if (req.chiefComplaint() != null) visit.setChiefComplaint(req.chiefComplaint());
         visit.setMedicalAlerts(req.medicalAlerts());
@@ -310,7 +351,7 @@ public class DentalService {
         DentalVisit saved = visitRepository.save(visit);
 
         if (req.followUpDate() != null
-                && !req.followUpDate().isBefore(LocalDate.now())
+                && !req.followUpDate().isBefore(appClock.today())
                 && !req.followUpDate().equals(previousFollowUp)) {
             String reason = saved.getDiagnosis() != null && !saved.getDiagnosis().isBlank()
                     ? "Dental follow-up (" + truncate(saved.getDiagnosis(), 80) + ")"
@@ -318,12 +359,17 @@ public class DentalService {
             scheduleAutoFollowUpReminder(saved.getPatientId(), req.followUpDate(), reason);
         }
 
+        auditService.record(MODULE, "EMR_UPDATE", "DentalVisit", id,
+                "Saved dental EMR for visit " + saved.getVisitNumber()
+                        + (req.odontogramJson() != null ? " (odontogram updated)" : ""),
+                before, visitSnapshot(saved));
         return toVisitResponse(saved);
     }
 
     public VisitResponse collectVisitFee(Long id, CollectPaymentRequest req) {
         DentalVisit visit = requireVisit(id);
         BigDecimal previousPaid = visit.getPaidAmount();
+        String previousStatus = visit.getPaymentStatus();
         BigDecimal newPaid = previousPaid.add(req.amount()).min(visit.getConsultationFee());
         String method = req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH";
         visit.setPaidAmount(newPaid);
@@ -334,7 +380,12 @@ public class DentalService {
             visit.setPaymentStatus("PARTIAL");
         }
         DentalVisit saved = visitRepository.save(visit);
-        syncLinkedInvoicePayment(saved.getInvoiceId(), newPaid.subtract(previousPaid), method, saved.getVisitNumber());
+        BigDecimal delta = newPaid.subtract(previousPaid);
+        syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getVisitNumber());
+        auditService.record(MODULE, "VISIT_PAYMENT", "DentalVisit", id,
+                "Collected " + delta + " by " + method + " on visit " + saved.getVisitNumber(),
+                paymentSnapshot(previousPaid, previousStatus, null),
+                paymentSnapshot(newPaid, saved.getPaymentStatus(), method));
         return toVisitResponse(saved);
     }
 
@@ -374,7 +425,12 @@ public class DentalService {
 
         visit.setInvoiceId(invoice.getId());
         visit.setInvoiceNumber(invoice.getInvoiceNumber());
-        return toVisitResponse(visitRepository.save(visit));
+        DentalVisit saved = visitRepository.save(visit);
+        auditService.record(MODULE, "INVOICE_ISSUE", "DentalVisit", id,
+                "Issued IRD tax invoice " + invoice.getInvoiceNumber() + " for dental visit " + saved.getVisitNumber()
+                        + " (" + saved.getConsultationFee() + ")",
+                null, invoiceSnapshot(invoice.getId(), invoice.getInvoiceNumber(), saved.getConsultationFee(), saved.getPaidAmount()));
+        return toVisitResponse(saved);
     }
 
     // ================= DENTAL TREATMENTS, ORTHO & IMPLANT PACKAGES =================
@@ -396,12 +452,11 @@ public class DentalService {
                     .orElseThrow(() -> ApiException.notFound("Dental procedure", req.procedureId()));
         }
 
-        LocalDate schedDate = req.scheduledDate() != null ? req.scheduledDate() : LocalDate.now();
-        long seq = sessionRepository.countByScheduledDate(schedDate) + 1;
-        String sessionNumber = String.format("DTX-%s-%03d-%s", schedDate.format(DateTimeFormatter.BASIC_ISO_DATE), seq, randomTag());
+        LocalDate today = appClock.today();
+        LocalDate schedDate = req.scheduledDate() != null ? req.scheduledDate() : today;
 
         DentalTreatmentSession s = new DentalTreatmentSession();
-        s.setSessionNumber(sessionNumber);
+        s.setSessionNumber(nextSessionNumber(schedDate));
         s.setVisitId(req.visitId());
         s.setPatientId(patient.getId());
         s.setPatientName(patient.getFullName());
@@ -438,7 +493,7 @@ public class DentalService {
                 s.setFeeAmount(BigDecimal.ZERO);
             }
         } else if (Boolean.TRUE.equals(req.usePackagePrice()) && s.getTotalSessions() > 1) {
-            s.setPackageCode(String.format("DPKG-%s-%s", schedDate.format(DateTimeFormatter.BASIC_ISO_DATE), randomTag()));
+            s.setPackageCode(nextPackageCode(schedDate));
             s.setSessionIndex(1);
         } else {
             s.setSessionIndex(1);
@@ -470,7 +525,7 @@ public class DentalService {
         }
 
         DentalTreatmentSession saved = sessionRepository.save(s);
-        if (saved.getScheduledDate() != null && saved.getScheduledDate().isAfter(LocalDate.now())) {
+        if (saved.getScheduledDate() != null && saved.getScheduledDate().isAfter(today)) {
             scheduleAutoFollowUpReminder(
                     saved.getPatientId(),
                     saved.getScheduledDate().minusDays(1),
@@ -478,6 +533,13 @@ public class DentalService {
                             + " (" + saved.getProcedureName() + ") on " + saved.getScheduledDate()
             );
         }
+        auditService.record(MODULE, "TREATMENT_CREATE", "DentalTreatmentSession", saved.getId(),
+                "Scheduled dental treatment " + saved.getSessionNumber() + " (" + saved.getProcedureName()
+                        + (saved.getToothNumbers() != null && !saved.getToothNumbers().isBlank() ? ", tooth " + saved.getToothNumbers() : "")
+                        + ") for " + saved.getPatientName()
+                        + (saved.getPackageCode() != null ? " in package " + saved.getPackageCode() : "")
+                        + (saved.getPaidAmount().signum() > 0 ? " (collected " + saved.getPaidAmount() + ")" : ""),
+                null, treatmentSnapshot(saved));
         return toTreatmentResponse(saved);
     }
 
@@ -492,12 +554,11 @@ public class DentalService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "All visits in this treatment package are already scheduled");
         }
 
-        LocalDate schedDate = req != null && req.scheduledDate() != null ? req.scheduledDate() : LocalDate.now().plusWeeks(3);
-        long seq = sessionRepository.countByScheduledDate(schedDate) + 1;
-        String sessionNumber = String.format("DTX-%s-%03d-%s", schedDate.format(DateTimeFormatter.BASIC_ISO_DATE), seq, randomTag());
+        LocalDate today = appClock.today();
+        LocalDate schedDate = req != null && req.scheduledDate() != null ? req.scheduledDate() : today.plusWeeks(3);
 
         DentalTreatmentSession next = new DentalTreatmentSession();
-        next.setSessionNumber(sessionNumber);
+        next.setSessionNumber(nextSessionNumber(schedDate));
         next.setVisitId(prev.getVisitId());
         next.setPatientId(prev.getPatientId());
         next.setPatientName(prev.getPatientName());
@@ -523,7 +584,7 @@ public class DentalService {
         next.setPaymentMethod("PACKAGE");
 
         DentalTreatmentSession savedNext = sessionRepository.save(next);
-        if (savedNext.getScheduledDate() != null && savedNext.getScheduledDate().isAfter(LocalDate.now())) {
+        if (savedNext.getScheduledDate() != null && savedNext.getScheduledDate().isAfter(today)) {
             scheduleAutoFollowUpReminder(
                     savedNext.getPatientId(),
                     savedNext.getScheduledDate().minusDays(1),
@@ -531,6 +592,11 @@ public class DentalService {
                             + " (" + savedNext.getProcedureName() + ") on " + savedNext.getScheduledDate()
             );
         }
+        auditService.record(MODULE, "TREATMENT_CREATE", "DentalTreatmentSession", savedNext.getId(),
+                "Booked package visit #" + savedNext.getSessionIndex() + "/" + savedNext.getTotalSessions()
+                        + " " + savedNext.getSessionNumber() + " of " + pkg + " (" + savedNext.getProcedureName()
+                        + ") for " + savedNext.getPatientName() + ", from " + prev.getSessionNumber(),
+                null, treatmentSnapshot(savedNext));
         return toTreatmentResponse(savedNext);
     }
 
@@ -543,20 +609,35 @@ public class DentalService {
         if (!sig.startsWith("data:image/png;base64,") || sig.length() > 350_000) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Valid PNG touch signature is required");
         }
+        String previousStatus = s.getStatus();
         s.setConsentSigned(true);
         s.setConsentSignatureData(sig);
-        s.setConsentSignedAt(Instant.now());
+        s.setConsentSignedAt(appClock.instant());
         s.setConsentSignedBy(req.signedBy() != null && !req.signedBy().isBlank()
                 ? req.signedBy().trim()
                 : s.getPatientName());
         if ("SCHEDULED".equals(s.getStatus())) {
             s.setStatus("CONSENT_SIGNED");
         }
-        return toTreatmentResponse(sessionRepository.save(s));
+        DentalTreatmentSession saved = sessionRepository.save(s);
+        // The signature image itself is deliberately kept out of the audit snapshot: it is
+        // biometric-adjacent patient data and up to 350 KB per record.
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("status", saved.getStatus());
+        after.put("consentSigned", true);
+        after.put("consentSignedAt", saved.getConsentSignedAt());
+        after.put("consentSignedBy", saved.getConsentSignedBy());
+        after.put("signatureBytes", sig.length());
+        auditService.record(MODULE, "CONSENT_SIGN", "DentalTreatmentSession", id,
+                "Consent signed by " + saved.getConsentSignedBy() + " for treatment " + saved.getSessionNumber()
+                        + " (" + saved.getProcedureName() + ")",
+                Map.of("status", previousStatus, "consentSigned", false), after);
+        return toTreatmentResponse(saved);
     }
 
     public TreatmentResponse updateTreatment(Long id, UpdateTreatmentRequest req) {
         DentalTreatmentSession s = requireTreatment(id);
+        Map<String, Object> before = treatmentSnapshot(s);
         if (req.toothNumbers() != null) s.setToothNumbers(req.toothNumbers());
         if (req.toothSurfaces() != null) s.setToothSurfaces(req.toothSurfaces());
         if (req.arch() != null) s.setArch(req.arch());
@@ -580,10 +661,11 @@ public class DentalService {
             String nextStatus = req.status().trim().toUpperCase();
             s.setStatus(nextStatus);
             if ("COMPLETED".equals(nextStatus) && s.getPerformedAt() == null) {
-                s.setPerformedAt(Instant.now());
+                s.setPerformedAt(appClock.instant());
             }
         }
 
+        boolean deductedNow = false;
         if ("COMPLETED".equals(s.getStatus())
                 && !s.isConsumableDeducted()
                 && s.getConsumableItemId() != null
@@ -599,15 +681,35 @@ public class DentalService {
                     )
             );
             s.setConsumableDeducted(true);
+            deductedNow = true;
         }
 
-        return toTreatmentResponse(sessionRepository.save(s));
+        DentalTreatmentSession saved = sessionRepository.save(s);
+        String summary = "Updated dental treatment " + saved.getSessionNumber();
+        if (!String.valueOf(before.get("status")).equals(saved.getStatus())) {
+            summary += " (" + before.get("status") + " → " + saved.getStatus() + ")";
+        }
+        auditService.record(MODULE, "TREATMENT_UPDATE", "DentalTreatmentSession", id, summary, before, treatmentSnapshot(saved));
+        if (deductedNow) {
+            // Separate entry so stock movements can be traced from the audit log without
+            // reading every treatment update.
+            Map<String, Object> deduction = new LinkedHashMap<>();
+            deduction.put("consumableItemId", saved.getConsumableItemId());
+            deduction.put("consumableQty", saved.getConsumableQty());
+            deduction.put("reference", saved.getSessionNumber());
+            auditService.record(MODULE, "CONSUMABLE_DEDUCT", "DentalTreatmentSession", id,
+                    "Issued " + saved.getConsumableQty() + " of inventory item " + saved.getConsumableItemId()
+                            + " for completed treatment " + saved.getSessionNumber(),
+                    null, deduction);
+        }
+        return toTreatmentResponse(saved);
     }
 
     public TreatmentResponse collectTreatmentPayment(Long id, CollectPaymentRequest req) {
         DentalTreatmentSession s = requireTreatment(id);
         BigDecimal net = s.getFeeAmount().subtract(s.getDiscountAmount()).max(BigDecimal.ZERO);
         BigDecimal previousPaid = s.getPaidAmount();
+        String previousStatus = s.getPaymentStatus();
         BigDecimal newPaid = previousPaid.add(req.amount()).min(net);
         String method = req.paymentMethod() != null && !req.paymentMethod().isBlank() ? req.paymentMethod() : "CASH";
         s.setPaidAmount(newPaid);
@@ -618,7 +720,12 @@ public class DentalService {
             s.setPaymentStatus("PARTIAL");
         }
         DentalTreatmentSession saved = sessionRepository.save(s);
-        syncLinkedInvoicePayment(saved.getInvoiceId(), newPaid.subtract(previousPaid), method, saved.getSessionNumber());
+        BigDecimal delta = newPaid.subtract(previousPaid);
+        syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getSessionNumber());
+        auditService.record(MODULE, "TREATMENT_PAYMENT", "DentalTreatmentSession", id,
+                "Collected " + delta + " by " + method + " on treatment " + saved.getSessionNumber(),
+                paymentSnapshot(previousPaid, previousStatus, null),
+                paymentSnapshot(newPaid, saved.getPaymentStatus(), method));
         return toTreatmentResponse(saved);
     }
 
@@ -663,7 +770,12 @@ public class DentalService {
 
         s.setInvoiceId(invoice.getId());
         s.setInvoiceNumber(invoice.getInvoiceNumber());
-        return toTreatmentResponse(sessionRepository.save(s));
+        DentalTreatmentSession saved = sessionRepository.save(s);
+        auditService.record(MODULE, "INVOICE_ISSUE", "DentalTreatmentSession", id,
+                "Issued IRD tax invoice " + invoice.getInvoiceNumber() + " for dental treatment " + saved.getSessionNumber()
+                        + " (net " + net + ")",
+                null, invoiceSnapshot(invoice.getId(), invoice.getInvoiceNumber(), net, saved.getPaidAmount()));
+        return toTreatmentResponse(saved);
     }
 
     // ================= E-PRESCRIPTION & LAB ORDERS =================
@@ -706,7 +818,13 @@ public class DentalService {
         link.setPrescriptionNumber(created.prescriptionNumber());
         link.setSummary(summary.length() > 490 ? summary.substring(0, 490) : summary);
         link.setOrderedBy(CurrentUser.username());
-        return toRxLinkResponse(prescriptionLinkRepository.save(link));
+        DentalPrescriptionLink saved = prescriptionLinkRepository.save(link);
+        PrescriptionLinkResponse response = toRxLinkResponse(saved);
+        auditService.record(MODULE, "PRESCRIPTION_CREATE", "DentalPrescriptionLink", saved.getId(),
+                "Prescribed " + created.items().size() + " item(s) on pharmacy Rx " + created.prescriptionNumber()
+                        + " for dental visit " + visit.getVisitNumber(),
+                null, response);
+        return response;
     }
 
     public PrescriptionLinkResponse orderLabTests(Long visitId, CreateDentalLabOrderRequest req) {
@@ -756,19 +874,37 @@ public class DentalService {
         link.setPrescriptionNumber(created.orderNumber());
         link.setSummary(summary.length() > 490 ? summary.substring(0, 490) : summary);
         link.setOrderedBy(CurrentUser.username());
-        return toRxLinkResponse(prescriptionLinkRepository.save(link));
+        DentalPrescriptionLink saved = prescriptionLinkRepository.save(link);
+        PrescriptionLinkResponse response = toRxLinkResponse(saved);
+        auditService.record(MODULE, "LAB_ORDER_CREATE", "DentalPrescriptionLink", saved.getId(),
+                "Ordered " + created.items().size() + " lab test(s) on order " + created.orderNumber()
+                        + " for dental visit " + visit.getVisitNumber(),
+                null, response);
+        return response;
     }
 
     public VisitResponse linkPatient(Long visitId, Long patientId) {
         DentalVisit visit = requireVisit(visitId);
         Patient p = TenantGuard.owned(patientRepository.findById(patientId), Patient::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Patient", patientId));
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("patientId", visit.getPatientId());
+        before.put("patientName", visit.getPatientName());
+        before.put("patientMrn", visit.getPatientMrn());
         visit.setPatientId(p.getId());
         visit.setPatientName(p.getFullName());
         visit.setPatientMrn(p.getMrn());
         visit.setPatientPhone(p.getPhone());
-        visit.setPatientAgeGender(formatAgeGender(p));
-        return toVisitResponse(visitRepository.save(visit));
+        visit.setPatientAgeGender(formatAgeGender(p, appClock.today()));
+        DentalVisit saved = visitRepository.save(visit);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("patientId", saved.getPatientId());
+        after.put("patientName", saved.getPatientName());
+        after.put("patientMrn", saved.getPatientMrn());
+        auditService.record(MODULE, "PATIENT_LINK", "DentalVisit", visitId,
+                "Linked dental visit " + saved.getVisitNumber() + " to patient " + p.getMrn() + " (" + p.getFullName() + ")",
+                before, after);
+        return toVisitResponse(saved);
     }
 
     // ================= HELPERS =================
@@ -783,20 +919,39 @@ public class DentalService {
                 .orElseThrow(() -> ApiException.notFound("Dental treatment", id));
     }
 
-    private static String randomTag() {
-        final String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        ThreadLocalRandom rng = ThreadLocalRandom.current();
-        StringBuilder sb = new StringBuilder(4);
-        for (int i = 0; i < 4; i++) {
-            sb.append(chars.charAt(rng.nextInt(chars.length())));
-        }
-        return sb.toString();
+    /**
+     * Document numbers come from {@link SequenceService} (per-organization, row-locked, consumed
+     * only if the enclosing transaction commits). The previous scheme — {@code COUNT(*) + 1} for
+     * the day plus a 4-character random tag — was neither gap-free nor collision-proof: two
+     * receptionists checking in at the same second both counted the same rows, and only the
+     * random suffix kept the numbers apart. The counters reset per calendar year, so the year is
+     * part of both the sequence name and the printed number.
+     */
+    private String nextVisitNumber(LocalDate visitDate) {
+        String year = String.valueOf(visitDate.getYear());
+        return sequenceService.nextOrCreateFormatted("DENTAL_VISIT:" + year, "DENT-" + year + "-%05d");
     }
 
-    private static String formatAgeGender(Patient p) {
+    /** Keyed on the scheduled date's year, as the old date-stamped number was, so a session booked in December for January numbers with January's. */
+    private String nextSessionNumber(LocalDate scheduledDate) {
+        String year = String.valueOf(scheduledDate.getYear());
+        return sequenceService.nextOrCreateFormatted("DENTAL_SESSION:" + year, "DENTS-" + year + "-%05d");
+    }
+
+    /**
+     * Package codes group a multi-visit ortho/implant/RCT course and are what
+     * {@code findMaxSessionIndexByPackageCode} keys on, so a collision would splice two patients'
+     * courses together — a sequence, not a random tag, is the only safe source.
+     */
+    private String nextPackageCode(LocalDate scheduledDate) {
+        String year = String.valueOf(scheduledDate.getYear());
+        return sequenceService.nextOrCreateFormatted("DENTAL_PKG:" + year, "DPKG-" + year + "-%05d");
+    }
+
+    private static String formatAgeGender(Patient p, LocalDate today) {
         String age = "";
         if (p.getDateOfBirth() != null) {
-            age = Period.between(p.getDateOfBirth(), LocalDate.now()).getYears() + "Y";
+            age = Period.between(p.getDateOfBirth(), today).getYears() + "Y";
         } else if (p.getApproximateAgeYears() != null) {
             age = p.getApproximateAgeYears() + "Y";
         }
@@ -848,6 +1003,95 @@ public class DentalService {
     private static String truncate(String value, int maxLen) {
         if (value == null) return "";
         return value.length() <= maxLen ? value : value.substring(0, maxLen);
+    }
+
+    // ----- audit snapshots -----
+    // Small, explicit maps rather than the full response records: the visit response carries the
+    // odontogram JSON (LONGTEXT) and the treatment response carries the consent signature PNG, and
+    // neither belongs in an audit_log row.
+
+    private static Map<String, Object> visitSnapshot(DentalVisit v) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", v.getId());
+        m.put("visitNumber", v.getVisitNumber());
+        m.put("visitDate", v.getVisitDate());
+        m.put("status", v.getStatus());
+        m.put("visitType", v.getVisitType());
+        m.put("patientId", v.getPatientId());
+        m.put("patientName", v.getPatientName());
+        m.put("patientMrn", v.getPatientMrn());
+        m.put("doctorId", v.getDoctorId());
+        m.put("doctorName", v.getDoctorName());
+        m.put("chiefComplaint", v.getChiefComplaint());
+        m.put("medicalAlerts", v.getMedicalAlerts());
+        m.put("oralHygieneStatus", v.getOralHygieneStatus());
+        m.put("occlusionType", v.getOcclusionType());
+        m.put("diagnosis", v.getDiagnosis());
+        m.put("treatmentPlan", v.getTreatmentPlan());
+        m.put("odontogramPresent", v.getOdontogramJson() != null && !v.getOdontogramJson().isBlank());
+        m.put("followUpDate", v.getFollowUpDate());
+        m.put("consultationFee", v.getConsultationFee());
+        m.put("paidAmount", v.getPaidAmount());
+        m.put("paymentStatus", v.getPaymentStatus());
+        m.put("paymentMethod", v.getPaymentMethod());
+        m.put("invoiceId", v.getInvoiceId());
+        m.put("invoiceNumber", v.getInvoiceNumber());
+        return m;
+    }
+
+    private static Map<String, Object> treatmentSnapshot(DentalTreatmentSession s) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", s.getId());
+        m.put("sessionNumber", s.getSessionNumber());
+        m.put("visitId", s.getVisitId());
+        m.put("status", s.getStatus());
+        m.put("patientId", s.getPatientId());
+        m.put("patientName", s.getPatientName());
+        m.put("procedureId", s.getProcedureId());
+        m.put("procedureName", s.getProcedureName());
+        m.put("category", s.getCategory());
+        m.put("packageCode", s.getPackageCode());
+        m.put("sessionIndex", s.getSessionIndex());
+        m.put("totalSessions", s.getTotalSessions());
+        m.put("toothNumbers", s.getToothNumbers());
+        m.put("toothSurfaces", s.getToothSurfaces());
+        m.put("arch", s.getArch());
+        m.put("scheduledDate", s.getScheduledDate());
+        m.put("performedAt", s.getPerformedAt());
+        m.put("performedBy", s.getPerformedBy());
+        m.put("anesthesiaUsed", s.getAnesthesiaUsed());
+        m.put("complications", s.getComplications());
+        m.put("consentSigned", s.isConsentSigned());
+        m.put("consentSignedAt", s.getConsentSignedAt());
+        m.put("consentSignedBy", s.getConsentSignedBy());
+        m.put("consumableItemId", s.getConsumableItemId());
+        m.put("consumableQty", s.getConsumableQty());
+        m.put("consumableDeducted", s.isConsumableDeducted());
+        m.put("feeAmount", s.getFeeAmount());
+        m.put("discountAmount", s.getDiscountAmount());
+        m.put("paidAmount", s.getPaidAmount());
+        m.put("paymentStatus", s.getPaymentStatus());
+        m.put("paymentMethod", s.getPaymentMethod());
+        m.put("invoiceId", s.getInvoiceId());
+        m.put("invoiceNumber", s.getInvoiceNumber());
+        return m;
+    }
+
+    private static Map<String, Object> paymentSnapshot(BigDecimal paidAmount, String paymentStatus, String paymentMethod) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("paidAmount", paidAmount);
+        m.put("paymentStatus", paymentStatus);
+        m.put("paymentMethod", paymentMethod);
+        return m;
+    }
+
+    private static Map<String, Object> invoiceSnapshot(Long invoiceId, String invoiceNumber, BigDecimal amount, BigDecimal paidAtIssue) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("invoiceId", invoiceId);
+        m.put("invoiceNumber", invoiceNumber);
+        m.put("amount", amount);
+        m.put("paidAtIssue", paidAtIssue);
+        return m;
     }
 
     private CatalogResponse toCatalogResponse(DentalProcedureCatalog c) {

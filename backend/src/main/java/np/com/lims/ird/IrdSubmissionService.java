@@ -1,30 +1,21 @@
 package np.com.lims.ird;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import np.com.lims.billing.entity.Invoice;
-import np.com.lims.billing.entity.InvoiceItem;
-import np.com.lims.billing.entity.InvoiceStatus;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
-import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.ird.IrdSubmissionTxSteps.PreparedBill;
+import np.com.lims.ird.IrdSubmissionTxSteps.PreparedCreditNote;
 import np.com.lims.ird.dto.IrdDtos.ConfigResponse;
 import np.com.lims.ird.dto.IrdDtos.Detail;
 import np.com.lims.ird.dto.IrdDtos.ListItem;
 import np.com.lims.ird.dto.IrdDtos.Summary;
-import np.com.lims.ird.entity.CreditNoteStatus;
 import np.com.lims.ird.entity.IrdStatus;
 import np.com.lims.ird.entity.IrdSubmission;
 import np.com.lims.ird.entity.IrdSubmissionAttempt;
-import np.com.lims.ird.gateway.IrdBillPayload;
-import np.com.lims.ird.gateway.IrdCreditNotePayload;
 import np.com.lims.ird.gateway.IrdGateway;
-import np.com.lims.notification.NotificationService;
-import np.com.lims.notification.entity.Notification;
-import np.com.lims.settings.LaboratoryProfileService;
-import np.com.lims.settings.entity.LaboratoryProfile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -35,9 +26,24 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * IRD/CBMS e-billing: tracks one submission per issued invoice and drives the explicit,
+ * staff-triggered (or scheduled) filings.
+ *
+ * <p>The filing methods here ({@link #submitByInvoice}, {@link #retry}, {@link #submitCreditNote},
+ * {@link #retryCreditNote} and the sweep) are deliberately NOT {@code @Transactional}: each is an
+ * orchestrator of three steps — a committed "prepare" transaction, the CBMS HTTP call with no
+ * transaction or database connection held, and a committed "record" transaction — with the two
+ * database halves living on {@link IrdSubmissionTxSteps}. See that class for why the call must
+ * not sit inside a transaction. Pure reads and the no-network actions (manual filing, cancel)
+ * keep ordinary transactions.
+ */
 @Service
 public class IrdSubmissionService {
 
@@ -47,29 +53,29 @@ public class IrdSubmissionService {
     /** Auto-retry sweep tuning — see {@link #autoRetrySweep()}. */
     private static final int MAX_AUTO_RETRY_ATTEMPTS = 5;
     private static final Duration AUTO_RETRY_BACKOFF = Duration.ofMinutes(5);
+    private static final String AUTO_RETRY_LOCK = "ird-auto-retry";
+    /**
+     * Shorter than the 10-minute default cron period so a crashed run can never block the next
+     * tick, yet long enough for a full sweep of slow (30 s timeout) gateway calls on a few rows.
+     */
+    private static final Duration AUTO_RETRY_LOCK_TTL = Duration.ofMinutes(9);
 
     private final IrdSubmissionRepository repository;
     private final IrdGateway gateway;
-    private final LaboratoryProfileService laboratoryProfileService;
+    private final IrdSubmissionTxSteps txSteps;
     private final AuditService auditService;
-    private final ObjectMapper objectMapper;
-    private final NotificationService notificationService;
-    private final SequenceService sequenceService;
+    private final SchedulerLock schedulerLock;
 
     public IrdSubmissionService(IrdSubmissionRepository repository,
                                 IrdGateway gateway,
-                                LaboratoryProfileService laboratoryProfileService,
+                                IrdSubmissionTxSteps txSteps,
                                 AuditService auditService,
-                                ObjectMapper objectMapper,
-                                NotificationService notificationService,
-                                SequenceService sequenceService) {
+                                SchedulerLock schedulerLock) {
         this.repository = repository;
         this.gateway = gateway;
-        this.laboratoryProfileService = laboratoryProfileService;
+        this.txSteps = txSteps;
         this.auditService = auditService;
-        this.objectMapper = objectMapper;
-        this.notificationService = notificationService;
-        this.sequenceService = sequenceService;
+        this.schedulerLock = schedulerLock;
     }
 
     public ConfigResponse config() {
@@ -108,36 +114,70 @@ public class IrdSubmissionService {
      * unreachable (no internet / CBMS down) — never for a bill IRD itself rejected, which needs a
      * human to fix data or credentials. Runs across every organization (there is no HTTP request
      * here to resolve a tenant from), so {@link TenantContext} is set explicitly per row before
-     * acting on it — required both for the Hibernate tenant filter on any query {@code attempt()}
-     * runs and for {@link np.com.lims.ird.gateway.CbmsIrdGateway} to resolve THAT organization's
+     * acting on it — required both for {@link IrdSubmissionTxSteps}' tenant guard on the rows it
+     * loads and for {@link np.com.lims.ird.gateway.CbmsIrdGateway} to resolve THAT organization's
      * own CBMS credentials rather than falling back to this deployment's shared ones.
+     *
+     * <p>Not transactional, on purpose: each row goes through the same prepare → gateway → record
+     * flow as a manual retry, so every row commits independently, no connection is held during the
+     * network call, and one row's failure (or one organization's missing credentials) cannot roll
+     * back or abort the others. Wrapped in {@link SchedulerLock} because the duplicates this job
+     * can produce are external — a second node running the same sweep would file the same bill
+     * with the tax authority twice in the same minute.
+     *
+     * @return how many submissions were retried; {@code 0} when another run holds the lock
      */
-    @Scheduled(cron = "${lims.ird.retry-cron:0 */10 * * * *}")
-    @Transactional
+    @Scheduled(cron = "${lims.ird.retry-cron:0 */10 * * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
     public int autoRetrySweep() {
-        int retried = 0;
+        AtomicInteger retried = new AtomicInteger();
+        boolean ran = schedulerLock.runExclusive(AUTO_RETRY_LOCK, AUTO_RETRY_LOCK_TTL, () -> retried.set(runAutoRetrySweep()));
+        if (!ran) {
+            log.info("IRD auto-retry sweep skipped: another run is in progress");
+        }
+        return retried.get();
+    }
+
+    private int runAutoRetrySweep() {
+        // Snapshot ids first (one read-only query); the entities themselves are NOT carried into
+        // the per-row work — each step reloads its own row inside its own transaction.
+        List<Candidate> candidates = new ArrayList<>();
         for (IrdSubmission submission : repository.findByStatus(IrdStatus.FAILED)) {
-            if (!submission.isAutoRetryEligible(MAX_AUTO_RETRY_ATTEMPTS, AUTO_RETRY_BACKOFF)) {
-                continue;
+            if (submission.isAutoRetryEligible(MAX_AUTO_RETRY_ATTEMPTS, AUTO_RETRY_BACKOFF)) {
+                candidates.add(new Candidate(submission.getId(), submission.getOrganizationId(),
+                        submission.getInvoice().getInvoiceNumber()));
             }
-            TenantContext.set(submission.getOrganizationId());
+        }
+
+        // The manual trigger (POST /ird/submissions/auto-retry-sweep) arrives on a request thread
+        // that already has a tenant; put it back afterwards so the rest of that request is unaffected.
+        Long previousTenant = TenantContext.get();
+        int retried = 0;
+        for (Candidate candidate : candidates) {
+            TenantContext.set(candidate.organizationId());
             try {
                 if (!gateway.isConfigured()) {
                     continue;
                 }
-                attempt(submission, IrdSubmissionAttempt.Action.RETRY);
+                runBill(txSteps.prepareBill(candidate.submissionId(), IrdSubmissionAttempt.Action.RETRY));
                 retried++;
             } catch (RuntimeException ex) {
                 log.warn("IRD auto-retry errored for submission {} (invoice {}): {}",
-                        submission.getId(), submission.getInvoice().getInvoiceNumber(), ex.toString());
+                        candidate.submissionId(), candidate.invoiceNumber(), ex.toString());
             } finally {
-                TenantContext.clear();
+                if (previousTenant != null) {
+                    TenantContext.set(previousTenant);
+                } else {
+                    TenantContext.clear();
+                }
             }
         }
         if (retried > 0) {
             log.info("IRD auto-retry sweep: retried {} previously-failed submission(s)", retried);
         }
         return retried;
+    }
+
+    private record Candidate(Long submissionId, Long organizationId, String invoiceNumber) {
     }
 
     // ----- queries ------------------------------------------------
@@ -171,17 +211,14 @@ public class IrdSubmissionService {
 
     // ----- actions ----------------------------------------------
 
-    @Transactional
+    /** Not transactional — see class javadoc. */
     public Detail submitByInvoice(Long invoiceId) {
-        IrdSubmission submission = repository.findByInvoiceId(invoiceId)
-                .orElseThrow(() -> ApiException.notFound("IRD submission for invoice", invoiceId));
-        return attempt(submission, IrdSubmissionAttempt.Action.SUBMIT);
+        return runBill(txSteps.prepareBillByInvoice(invoiceId, IrdSubmissionAttempt.Action.SUBMIT));
     }
 
-    @Transactional
+    /** Not transactional — see class javadoc. */
     public Detail retry(Long id) {
-        IrdSubmission submission = load(id);
-        return attempt(submission, IrdSubmissionAttempt.Action.RETRY);
+        return runBill(txSteps.prepareBill(id, IrdSubmissionAttempt.Action.RETRY));
     }
 
     @Transactional
@@ -204,166 +241,49 @@ public class IrdSubmissionService {
         return Detail.from(submission);
     }
 
-    @Transactional
+    /** Not transactional — see class javadoc. */
     public Detail submitCreditNote(Long id) {
-        IrdSubmission submission = load(id);
-        return attemptCreditNote(submission, IrdSubmissionAttempt.Action.CREDIT_NOTE);
+        return runCreditNote(txSteps.prepareCreditNote(id, IrdSubmissionAttempt.Action.CREDIT_NOTE));
     }
 
-    @Transactional
+    /** Not transactional — see class javadoc. */
     public Detail retryCreditNote(Long id) {
-        IrdSubmission submission = load(id);
-        return attemptCreditNote(submission, IrdSubmissionAttempt.Action.CREDIT_NOTE_RETRY);
+        return runCreditNote(txSteps.prepareCreditNote(id, IrdSubmissionAttempt.Action.CREDIT_NOTE_RETRY));
     }
 
-    // ----- core ------------------------------------------------
+    // ----- core: the non-transactional middle step ------------------
 
-    private Detail attempt(IrdSubmission submission, IrdSubmissionAttempt.Action action) {
-        submission.assertCanSubmit();
-        Invoice invoice = submission.getInvoice();
-        if (invoice.getStatus() != InvoiceStatus.ISSUED) {
-            throw ApiException.conflict("Only an issued invoice can be submitted to IRD");
-        }
-
-        IrdBillPayload payload = buildPayload(invoice);
-        IrdSubmissionAttempt attempt = submission.beginAttempt(action, CurrentUser.username(), toJson(payload));
-
+    /**
+     * Step (b) + (c) for a bill: the gateway call with no transaction open, then the committed
+     * record. A gateway that throws (DNS, TLS, timeout — anything but a well-formed reply) is
+     * turned into a {@code TRANSPORT_ERROR} result rather than propagated, so the attempt row
+     * opened in step (a) always gets closed out and the row lands in FAILED where the sweep can
+     * pick it up, instead of staying PENDING with an orphaned PREPARED attempt.
+     */
+    private Detail runBill(PreparedBill prepared) {
         IrdGateway.Result result;
         try {
-            result = gateway.submit(payload);
+            result = gateway.submit(prepared.payload());
         } catch (RuntimeException ex) {
-            log.error("IRD gateway threw while submitting invoice {}", invoice.getInvoiceNumber(), ex);
+            log.error("IRD gateway threw while submitting invoice {}", prepared.invoiceNumber(), ex);
             result = IrdGateway.Result.transportError("GATEWAY_EXCEPTION", ex.getMessage());
         }
-
-        // request_snapshot/response_snapshot are MySQL JSON columns, but a gateway's raw provider
-        // response is arbitrary text (CBMS replies with a bare status code, not JSON, and can
-        // reply with an empty body) — encode it as a JSON string so an empty/non-JSON response
-        // never fails the insert with a JSON-cast error.
-        String responseSnapshot = toJson(result.rawResponse());
-
-        switch (result.status()) {
-            case ACCEPTED -> submission.recordAccepted(attempt, result.providerReference(), responseSnapshot);
-            case DUPLICATE -> submission.recordDuplicate(attempt, result.providerReference(), responseSnapshot);
-            case REJECTED -> submission.recordFailure(attempt, true, result.errorCode(), result.errorMessage(),
-                    responseSnapshot);
-            case TRANSPORT_ERROR -> submission.recordFailure(attempt, false, result.errorCode(),
-                    result.errorMessage(), null);
-        }
-
-        auditService.record(MODULE, action.name(), "IrdSubmission", submission.getId(),
-                "IRD " + action + " for invoice " + invoice.getInvoiceNumber() + " → " + submission.getStatus()
-                        + (submission.getLastErrorMessage() == null ? "" : " (" + submission.getLastErrorMessage() + ")"),
-                null, Detail.from(submission));
-
-        if (submission.getStatus() == IrdStatus.FAILED) {
-            notificationService.publish(Notification.Type.IRD_FAILED, Notification.Severity.WARNING,
-                    "IRD submission failed",
-                    "Invoice " + invoice.getInvoiceNumber() + " — " + submission.getLastErrorMessage(),
-                    "/ird/" + submission.getId(), "IRD_SUBMISSION_READ",
-                    "ird:" + submission.getId() + ":" + submission.getAttemptCount());
-        }
-        return Detail.from(submission);
+        return txSteps.recordBillResult(prepared, result);
     }
 
-    private Detail attemptCreditNote(IrdSubmission submission, IrdSubmissionAttempt.Action action) {
-        submission.assertCanSubmitCreditNote();
-        Invoice invoice = submission.getInvoice();
-
-        IrdCreditNotePayload payload = buildCreditNotePayload(submission, invoice);
-        IrdSubmissionAttempt attempt = submission.beginCreditNoteAttempt(action, CurrentUser.username(), toJson(payload));
-
+    private Detail runCreditNote(PreparedCreditNote prepared) {
         IrdGateway.Result result;
         try {
-            result = gateway.submitCreditNote(payload);
+            result = gateway.submitCreditNote(prepared.payload());
         } catch (RuntimeException ex) {
-            log.error("IRD gateway threw while filing credit note for invoice {}", invoice.getInvoiceNumber(), ex);
+            log.error("IRD gateway threw while filing credit note for invoice {}", prepared.invoiceNumber(), ex);
             result = IrdGateway.Result.transportError("GATEWAY_EXCEPTION", ex.getMessage());
         }
-
-        String responseSnapshot = toJson(result.rawResponse());
-
-        switch (result.status()) {
-            case ACCEPTED, DUPLICATE ->
-                    submission.recordCreditNoteFiled(attempt, payload.creditNoteNumber(), result.providerReference(), responseSnapshot);
-            case REJECTED -> submission.recordCreditNoteFailed(attempt, true, result.errorCode(), result.errorMessage(),
-                    responseSnapshot);
-            case TRANSPORT_ERROR -> submission.recordCreditNoteFailed(attempt, false, result.errorCode(),
-                    result.errorMessage(), null);
-        }
-
-        auditService.record(MODULE, action.name(), "IrdSubmission", submission.getId(),
-                "IRD credit note for invoice " + invoice.getInvoiceNumber() + " → " + submission.getCreditNoteStatus()
-                        + (submission.getCreditNoteErrorMessage() == null ? "" : " (" + submission.getCreditNoteErrorMessage() + ")"),
-                null, Detail.from(submission));
-
-        if (submission.getCreditNoteStatus() == CreditNoteStatus.FAILED) {
-            notificationService.publish(Notification.Type.IRD_FAILED, Notification.Severity.WARNING,
-                    "IRD credit note failed",
-                    "Invoice " + invoice.getInvoiceNumber() + " — " + submission.getCreditNoteErrorMessage(),
-                    "/ird/" + submission.getId(), "IRD_SUBMISSION_READ",
-                    "ird-credit-note:" + submission.getId() + ":" + submission.getAttemptCount());
-        }
-        return Detail.from(submission);
-    }
-
-    private IrdCreditNotePayload buildCreditNotePayload(IrdSubmission submission, Invoice invoice) {
-        LaboratoryProfile lab = laboratoryProfileService.require();
-        String creditNoteNumber = submission.getCreditNoteNumber() != null
-                ? submission.getCreditNoteNumber()
-                : "CN-%s-%06d".formatted(invoice.getFiscalYear(),
-                        sequenceService.nextOrCreate("IRD_CREDIT_NOTE:" + invoice.getFiscalYear()));
-        return new IrdCreditNotePayload(
-                invoice.getInvoiceNumber(),
-                creditNoteNumber,
-                java.time.Instant.now(),
-                invoice.getCancelReason() == null ? "Invoice cancelled" : invoice.getCancelReason(),
-                invoice.getFiscalYear(),
-                lab.getName(),
-                lab.getPanNumber(),
-                invoice.getPatient().getFullName(),
-                invoice.getBuyerPan(),
-                invoice.getSubtotal(),
-                invoice.getDiscountAmount(),
-                invoice.getTaxableAmount(),
-                invoice.getTaxAmount(),
-                invoice.getTotalAmount());
-    }
-
-    private IrdBillPayload buildPayload(Invoice invoice) {
-        LaboratoryProfile lab = laboratoryProfileService.require();
-        return new IrdBillPayload(
-                invoice.getInvoiceNumber(),
-                invoice.getFiscalYear(),
-                invoice.getIssuedAt(),
-                lab.getName(),
-                lab.getPanNumber(),
-                invoice.getPatient().getFullName(),
-                invoice.getBuyerPan(),
-                invoice.getSubtotal(),
-                invoice.getDiscountAmount(),
-                invoice.getTaxableAmount(),
-                invoice.getTaxAmount(),
-                invoice.getTotalAmount(),
-                invoice.getItems().stream()
-                        .map(this::toLine)
-                        .toList());
-    }
-
-    private IrdBillPayload.Line toLine(InvoiceItem item) {
-        return new IrdBillPayload.Line(item.getTestName(), item.getQuantity(), item.getUnitPrice(), item.getLineTotal());
+        return txSteps.recordCreditNoteResult(prepared, result);
     }
 
     private IrdSubmission load(Long id) {
         return repository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("IRD submission", id));
-    }
-
-    private String toJson(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            return null;
-        }
     }
 
     private static String trimToNull(String value) {

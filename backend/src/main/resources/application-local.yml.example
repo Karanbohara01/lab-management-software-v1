@@ -4,6 +4,13 @@ lims:
     jwt:
       # Generate a strong 256-bit+ secret, e.g:  openssl rand -base64 48
       secret: "REPLACE_WITH_LONG_RANDOM_SECRET"
+  dev:
+    seed:
+      # Creates the demo accounts (superadmin/labadmin/... all with password "Passw0rd!"), a few
+      # doctors and patients, and a starter test catalogue on first start. DevDataSeeder defaults
+      # this to false so a database is never seeded by accident — set it true here, on your own
+      # machine only, to get a usable dev login. Set false again to start from an empty catalogue.
+      enabled: true
 
 spring:
   datasource:

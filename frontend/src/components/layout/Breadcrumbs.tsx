@@ -27,21 +27,24 @@ export function Breadcrumbs() {
   const parent = ancestors[ancestors.length - 1]!;
 
   return (
-    <nav data-print-hide aria-label="Breadcrumb" className="mb-4 text-sm text-muted print:hidden">
-      <ol className="hidden items-center gap-1.5 sm:flex">
+    <nav data-print-hide aria-label="Breadcrumb" className="mb-3.5 text-xs font-medium text-muted print:hidden">
+      <ol className="hidden items-center gap-1 sm:flex">
         {ancestors.map((crumb) => (
           <Fragment key={crumb.href}>
             <li>
-              <Link to={crumb.href} className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Link
+                to={crumb.href}
+                className="rounded-md px-1.5 py-0.5 transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 {crumb.label}
               </Link>
             </li>
             <li aria-hidden>
-              <ChevronRight className="h-3.5 w-3.5 text-muted/70" />
+              <ChevronRight className="h-3.5 w-3.5 text-muted/60" />
             </li>
           </Fragment>
         ))}
-        <li aria-current="page" className="truncate font-medium text-foreground">
+        <li aria-current="page" className="truncate px-1.5 py-0.5 font-semibold text-foreground">
           {current}
         </li>
       </ol>

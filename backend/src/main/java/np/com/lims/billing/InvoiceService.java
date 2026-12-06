@@ -16,6 +16,7 @@ import np.com.lims.commission.CommissionService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.ird.IrdSubmissionRepository;
@@ -53,6 +54,7 @@ public class InvoiceService {
     private final IrdSubmissionRepository irdSubmissionRepository;
     private final CommissionService commissionService;
     private final SmsAutomationTriggerService smsAutomationTriggerService;
+    private final AppClock appClock;
 
     public InvoiceService(InvoiceRepository invoiceRepository,
                           LabOrderRepository orderRepository,
@@ -63,7 +65,8 @@ public class InvoiceService {
                           IrdSubmissionService irdSubmissionService,
                           IrdSubmissionRepository irdSubmissionRepository,
                           CommissionService commissionService,
-                          SmsAutomationTriggerService smsAutomationTriggerService) {
+                          SmsAutomationTriggerService smsAutomationTriggerService,
+                          AppClock appClock) {
         this.invoiceRepository = invoiceRepository;
         this.orderRepository = orderRepository;
         this.pricingCalculator = pricingCalculator;
@@ -74,6 +77,7 @@ public class InvoiceService {
         this.irdSubmissionRepository = irdSubmissionRepository;
         this.commissionService = commissionService;
         this.smsAutomationTriggerService = smsAutomationTriggerService;
+        this.appClock = appClock;
     }
 
     @Transactional(readOnly = true)
@@ -107,7 +111,7 @@ public class InvoiceService {
         if (order.getStatus() != OrderStatus.CONFIRMED) {
             throw ApiException.conflict("Invoices can only be raised for confirmed orders");
         }
-        Invoice invoice = Invoice.openFor(order, np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(java.time.Instant.now()));
+        Invoice invoice = Invoice.openFor(order, np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(appClock.instant()));
         reprice(invoice, order.getDiscountType(), order.getDiscountValue(), order.getTaxRate());
 
         Invoice saved = invoiceRepository.save(invoice);
@@ -134,7 +138,7 @@ public class InvoiceService {
         if (invoice.getStatus() != InvoiceStatus.DRAFT) {
             throw ApiException.invalidTransition("Only a draft invoice can be issued");
         }
-        String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(java.time.Instant.now());
+        String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(appClock.instant());
         String number = nextInvoiceNumber(fiscalYear);
         invoice.issue(CurrentUser.username(), number, fiscalYear);
         irdSubmissionService.onInvoiceIssued(invoice);
@@ -160,7 +164,7 @@ public class InvoiceService {
                                                    String notes,
                                                    BigDecimal alreadyPaidAmount,
                                                    PaymentMethod paymentMethod) {
-        String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(java.time.Instant.now());
+        String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(appClock.instant());
         Invoice invoice = Invoice.openForDepartment(patient, fiscalYear, sourceModule, sourceReference, lines);
         BigDecimal effectiveTaxRate = taxRate != null
                 ? taxRate

@@ -17,7 +17,7 @@ import { ErrorState, LoadingState, EmptyState } from '@/components/ui/PageState'
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
 import { DentalReceiptModal } from './DentalPrintModal';
@@ -487,11 +487,11 @@ export function DentalQueuePage() {
               label={t('Payment Method')}
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value)}
-              options={[
+              options={tOpts([
                 { value: 'CASH', label: 'Cash' },
                 { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
                 { value: 'CARD', label: 'Card' },
-              ]}
+              ])}
             />
           </div>
 
@@ -515,11 +515,11 @@ export function DentalQueuePage() {
             label={t('Payment Method')}
             value={payMethod}
             onChange={(e) => setPayMethod(e.target.value)}
-            options={[
+            options={tOpts([
               { value: 'CASH', label: 'Cash' },
               { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
               { value: 'CARD', label: 'Card' },
-            ]}
+            ])}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setFeeVisit(null)}>{t('Cancel')}</Button>

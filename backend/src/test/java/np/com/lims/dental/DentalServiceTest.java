@@ -3,7 +3,10 @@ package np.com.lims.dental;
 import np.com.lims.billing.InvoiceService;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.PaymentMethod;
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.communication.PatientFollowUpService;
 import np.com.lims.communication.dto.CommunicationDtos;
@@ -160,7 +163,7 @@ class DentalServiceTest {
                 "findById".equals(method.getName()) ? Optional.of(patient) : null);
 
         AtomicInteger invoiceSeq = new AtomicInteger(700);
-        InvoiceService invoiceServiceStub = new InvoiceService(null, null, null, null, null, null, null, null, null, null) {
+        InvoiceService invoiceServiceStub = new InvoiceService(null, null, null, null, null, null, null, null, null, null, null) {
             @Override
             public Invoice createAndIssueDepartmentInvoice(Patient p, String sourceModule, String sourceReference,
                                                            List<Invoice.LineInput> lines, DiscountType discountType,
@@ -197,6 +200,24 @@ class DentalServiceTest {
             }
         };
 
+
+        // Deterministic per-tenant numbering, standing in for the sequence table: every pattern
+        // gets the next counter value, so visit/session/package numbers are predictable.
+        AtomicInteger sequenceCounter = new AtomicInteger();
+        SequenceService sequenceStub = new SequenceService(null) {
+            @Override
+            public String nextOrCreateFormatted(String sequenceName, String pattern) {
+                return String.format(pattern, sequenceCounter.incrementAndGet());
+            }
+        };
+        AuditService auditStub = new AuditService(null, null) {
+            @Override
+            public void record(String module, String action, String entityType, Object entityId,
+                               String summary, Object before, Object after) {
+                // audit rows are not under test here
+            }
+        };
+
         service = new DentalService(
                 catalogRepo,
                 visitRepo,
@@ -208,7 +229,10 @@ class DentalServiceTest {
                 null,
                 invoiceServiceStub,
                 followUpStub,
-                inventoryStub
+                inventoryStub,
+                sequenceStub,
+                auditStub,
+                new AppClock("Asia/Kathmandu")
         );
     }
 

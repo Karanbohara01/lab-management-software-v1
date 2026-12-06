@@ -1,10 +1,11 @@
 package np.com.lims.auth.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import np.com.lims.security.StrongPassword;
 
 public record ResetPasswordRequest(
         @NotBlank String token,
-        @NotBlank @Size(min = 8, max = 100) String newPassword
+        /** Same policy and message as signup — see {@link StrongPassword}. */
+        @StrongPassword String newPassword
 ) {
 }

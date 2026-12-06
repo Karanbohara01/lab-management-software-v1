@@ -201,6 +201,10 @@ public final class PharmacyDtos {
             String paymentMethod,
             BigDecimal paidAmount,
             Integer refillReminderDays,
+            /** Bill-level discount in rupees; optional. Wins over {@code discountPercent} when both are given. */
+            BigDecimal discountAmount,
+            /** Bill-level discount as a percentage of the subtotal; optional, used only when {@code discountAmount} is null. */
+            BigDecimal discountPercent,
             String notes,
             @NotNull List<DispenseItemRequest> items,
             Boolean chargeToIpd,
@@ -211,7 +215,7 @@ public final class PharmacyDtos {
                                      BigDecimal paidAmount, Integer refillReminderDays, String notes,
                                      List<DispenseItemRequest> items) {
             this(saleType, patientId, customerName, customerPhone, doctorId, doctorName, resellerId, paymentMethod,
-                    paidAmount, refillReminderDays, notes, items, null, null);
+                    paidAmount, refillReminderDays, null, null, notes, items, null, null);
         }
     }
 

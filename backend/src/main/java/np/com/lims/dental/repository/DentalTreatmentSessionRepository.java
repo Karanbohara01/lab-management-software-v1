@@ -12,8 +12,6 @@ import java.util.List;
 
 public interface DentalTreatmentSessionRepository extends JpaRepository<DentalTreatmentSession, Long> {
 
-    long countByScheduledDate(LocalDate scheduledDate);
-
     List<DentalTreatmentSession> findByScheduledDate(LocalDate scheduledDate);
 
     List<DentalTreatmentSession> findByVisitIdOrderByIdAsc(Long visitId);

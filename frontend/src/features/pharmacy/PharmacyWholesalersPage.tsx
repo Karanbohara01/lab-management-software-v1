@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import {
   FaPlus,
   FaBuilding,
@@ -128,8 +129,8 @@ export function PharmacyWholesalersPage() {
         creditPeriodDays: 30,
       });
       wRefetch();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to create wholesaler'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to create wholesaler'));
     }
   };
 
@@ -150,8 +151,8 @@ export function PharmacyWholesalersPage() {
         creditLimit: 100000,
       });
       rRefetch();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to create reseller'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to create reseller'));
     }
   };
 
@@ -398,7 +399,7 @@ export function PharmacyWholesalersPage() {
                           </span>
                         ) : (
                           <span className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] text-muted font-medium">
-                            No DDA Listed
+                            {t('No DDA Listed')}
                           </span>
                         )}
 
@@ -518,7 +519,7 @@ export function PharmacyWholesalersPage() {
                                 target="_blank"
                                 rel="noreferrer"
                                 className="rounded-md border border-emerald-200 bg-emerald-50 p-1 text-emerald-700 hover:bg-emerald-100"
-                                title="WhatsApp"
+                                title={t('WhatsApp')}
                               >
                                 <FaWhatsapp className="h-3 w-3" />
                               </a>
@@ -720,7 +721,7 @@ export function PharmacyWholesalersPage() {
                                 target="_blank"
                                 rel="noreferrer"
                                 className="rounded-md border border-emerald-200 bg-emerald-50 p-1 text-emerald-700 hover:bg-emerald-100"
-                                title="WhatsApp"
+                                title={t('WhatsApp')}
                               >
                                 <FaWhatsapp className="h-3 w-3" />
                               </a>
@@ -764,7 +765,7 @@ export function PharmacyWholesalersPage() {
                 required
                 value={wForm.name}
                 onChange={(e) => setWForm({ ...wForm, name: e.target.value })}
-                placeholder="e.g. Nepal Medicos Wholesalers Pvt. Ltd."
+                placeholder={t('e.g. Nepal Medicos Wholesalers Pvt. Ltd.')}
                 className="h-8 rounded-xl"
               />
             </div>
@@ -777,7 +778,7 @@ export function PharmacyWholesalersPage() {
                 <Input
                   value={wForm.contactPerson || ''}
                   onChange={(e) => setWForm({ ...wForm, contactPerson: e.target.value })}
-                  placeholder="Manager / Sales Rep"
+                  placeholder={t('Manager / Sales Rep')}
                   className="h-8 rounded-xl"
                 />
               </div>
@@ -803,7 +804,7 @@ export function PharmacyWholesalersPage() {
                 <Input
                   value={wForm.ddaRegistrationNo || ''}
                   onChange={(e) => setWForm({ ...wForm, ddaRegistrationNo: e.target.value })}
-                  placeholder="e.g. DDA-2081/KTM-44"
+                  placeholder={t('e.g. DDA-2081/KTM-44')}
                   className="h-8 rounded-xl font-mono"
                 />
               </div>
@@ -815,7 +816,7 @@ export function PharmacyWholesalersPage() {
                 <Input
                   value={wForm.panVatNumber || ''}
                   onChange={(e) => setWForm({ ...wForm, panVatNumber: e.target.value })}
-                  placeholder="9-digit PAN"
+                  placeholder={t('9-digit PAN')}
                   className="font-mono h-8 rounded-xl"
                 />
               </div>
@@ -843,7 +844,7 @@ export function PharmacyWholesalersPage() {
                   type="email"
                   value={wForm.email || ''}
                   onChange={(e) => setWForm({ ...wForm, email: e.target.value })}
-                  placeholder="orders@distributor.com"
+                  placeholder={t('orders@distributor.com')}
                   className="h-8 rounded-xl"
                 />
               </div>
@@ -856,7 +857,7 @@ export function PharmacyWholesalersPage() {
               <Input
                 value={wForm.address || ''}
                 onChange={(e) => setWForm({ ...wForm, address: e.target.value })}
-                placeholder="e.g. Tripureshwor, Kathmandu"
+                placeholder={t('e.g. Tripureshwor, Kathmandu')}
                 className="h-8 rounded-xl"
               />
             </div>
@@ -892,7 +893,7 @@ export function PharmacyWholesalersPage() {
                 required
                 value={rForm.name}
                 onChange={(e) => setRForm({ ...rForm, name: e.target.value })}
-                placeholder="e.g. City Health Post, LifeCare Polyclinic"
+                placeholder={t('e.g. City Health Post, LifeCare Polyclinic')}
                 className="h-8 rounded-xl"
               />
             </div>
@@ -905,7 +906,7 @@ export function PharmacyWholesalersPage() {
                 <Input
                   value={rForm.contactPerson || ''}
                   onChange={(e) => setRForm({ ...rForm, contactPerson: e.target.value })}
-                  placeholder="In-charge / Doctor"
+                  placeholder={t('In-charge / Doctor')}
                   className="h-8 rounded-xl"
                 />
               </div>
@@ -934,7 +935,7 @@ export function PharmacyWholesalersPage() {
                   max="100"
                   value={rForm.discountPercentage}
                   onChange={(e) => setRForm({ ...rForm, discountPercentage: parseFloat(e.target.value) || 0 })}
-                  placeholder="e.g. 10"
+                  placeholder={t('e.g. 10')}
                   className="h-8 rounded-xl"
                 />
               </div>
@@ -962,7 +963,7 @@ export function PharmacyWholesalersPage() {
                 <Input
                   value={rForm.panVatNumber || ''}
                   onChange={(e) => setRForm({ ...rForm, panVatNumber: e.target.value })}
-                  placeholder="9-digit PAN"
+                  placeholder={t('9-digit PAN')}
                   className="h-8 rounded-xl font-mono"
                 />
               </div>
@@ -975,7 +976,7 @@ export function PharmacyWholesalersPage() {
                   type="email"
                   value={rForm.email || ''}
                   onChange={(e) => setRForm({ ...rForm, email: e.target.value })}
-                  placeholder="clinic@polyclinic.com"
+                  placeholder={t('clinic@polyclinic.com')}
                   className="h-8 rounded-xl"
                 />
               </div>
@@ -988,7 +989,7 @@ export function PharmacyWholesalersPage() {
               <Input
                 value={rForm.address || ''}
                 onChange={(e) => setRForm({ ...rForm, address: e.target.value })}
-                placeholder="e.g. Pulchowk, Lalitpur"
+                placeholder={t('e.g. Pulchowk, Lalitpur')}
                 className="h-8 rounded-xl"
               />
             </div>

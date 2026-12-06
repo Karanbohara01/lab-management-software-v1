@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/i18n';
 import { Skeleton } from '@/components/ui/Skeleton';
 import {
   AnimatedNumber,
@@ -185,6 +186,7 @@ export function PathologyFlowPipeline({
   sampleCounts?: Record<string, number> | null;
   resultCounts?: Record<string, number> | null;
 }) {
+  const t = useT();
   const skipMotion = isTestEnv();
 
   const activeIndex = currentPath.startsWith('/app/orders')
@@ -209,40 +211,40 @@ export function PathologyFlowPipeline({
   const steps = [
     {
       step: 1,
-      title: 'Lab Orders',
-      subtitle: 'Requisition & pricing',
+      title: t('Lab Orders'),
+      subtitle: t('Requisition & pricing'),
       to: '/app/orders',
       count: undefined,
       icon: FlatLabOrderIcon,
     },
     {
       step: 2,
-      title: 'Sample Collection',
-      subtitle: 'Phlebotomy & receive',
+      title: t('Sample Collection'),
+      subtitle: t('Phlebotomy & receive'),
       to: '/app/samples',
       count: samplePending,
       icon: FlatSampleTubeIcon,
     },
     {
       step: 3,
-      title: 'Results & Verify',
-      subtitle: 'Entry, verify & sign',
+      title: t('Results & Verify'),
+      subtitle: t('Entry, verify & sign'),
       to: '/app/results',
       count: resultsPending,
       icon: FlatResultEntryIcon,
     },
     {
       step: 4,
-      title: 'Reports & Deliver',
-      subtitle: 'PDF, portal & SMS',
+      title: t('Reports & Deliver'),
+      subtitle: t('PDF, portal & SMS'),
       to: '/app/reports',
       count: undefined,
       icon: FlatLabReportIcon,
     },
     {
       step: 5,
-      title: 'Quality Control',
-      subtitle: 'Westgard & L-J rules',
+      title: t('Quality Control'),
+      subtitle: t('Westgard & L-J rules'),
       to: '/app/qc',
       count: undefined,
       icon: FlatQcChartIcon,
@@ -252,10 +254,10 @@ export function PathologyFlowPipeline({
   return (
     <div
       className="flex items-center gap-1.5 overflow-x-auto border-t border-border/70 bg-surface-muted/35 px-3 py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-      aria-label="Pathology clinical workflow direction"
+      aria-label={t('Pathology clinical workflow direction')}
     >
       <span className="hidden xl:inline-flex shrink-0 items-center gap-1 rounded-md border border-rose-500/20 bg-rose-500/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-600">
-        Lab Flow
+        {t('Lab Flow')}
       </span>
       {steps.map((s, idx) => {
         const Icon = s.icon;
@@ -345,22 +347,23 @@ export function PathologyJourneyBar({
   status: string;
   variant?: 'compact' | 'full';
 }) {
+  const t = useT();
   const skipMotion = isTestEnv();
 
   if (status === 'REJECTED') {
     return (
       <span className="inline-flex items-center rounded-md bg-danger/10 px-2 py-0.5 text-[10px] font-semibold text-danger">
-        Rejected · Needs Recollection
+        {t('Rejected · Needs Recollection')}
       </span>
     );
   }
 
   const labels =
     mode === 'sample'
-      ? ['Awaiting', 'Collected', 'In Lab']
+      ? [t('Awaiting'), t('Collected'), t('In Lab')]
       : mode === 'result'
-        ? ['Pending', 'Entered', 'Verified', 'Approved']
-        : ['Generated', 'Released', 'Delivered'];
+        ? [t('Pending'), t('Entered'), t('Verified'), t('Approved')]
+        : [t('Generated'), t('Released'), t('Delivered')];
 
   const stageIndex =
     mode === 'sample'
@@ -387,7 +390,7 @@ export function PathologyJourneyBar({
 
   if (variant === 'compact') {
     return (
-      <div className="flex items-center gap-1" title={`Stage: ${labels[stageIndex]}`}>
+      <div className="flex items-center gap-1" title={t('Stage: {stage}', { stage: labels[stageIndex] ?? '' })}>
         {labels.map((lbl, idx) => {
           const done = idx < stageIndex || (idx === lastIndex && stageIndex === lastIndex);
           const current = idx === stageIndex && stageIndex < lastIndex;

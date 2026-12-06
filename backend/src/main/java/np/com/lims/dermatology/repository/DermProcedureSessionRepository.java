@@ -23,9 +23,6 @@ public interface DermProcedureSessionRepository extends JpaRepository<DermProced
 
     List<DermProcedureSession> findByScheduledDate(LocalDate scheduledDate);
 
-    @Query("SELECT COUNT(s) FROM DermProcedureSession s WHERE s.scheduledDate = :scheduledDate")
-    long countByScheduledDate(@Param("scheduledDate") LocalDate scheduledDate);
-
     @Query("SELECT COUNT(s) FROM DermProcedureSession s WHERE s.status IN ('SCHEDULED', 'CONSENT_SIGNED', 'IN_PROGRESS')")
     long countActiveSessions();
 

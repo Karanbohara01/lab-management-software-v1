@@ -1063,10 +1063,10 @@ export function InvoicesPage() {
                   onChange={(e) => setPayMethod(e.target.value)}
                   className="w-full h-9 px-2.5 rounded-lg border border-input bg-surface text-foreground"
                 >
-                  <option value="CASH">Cash</option>
-                  <option value="CARD">Card / POS</option>
-                  <option value="QR_FONEPAY">Fonepay QR / Digital</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="CASH">{t('Cash')}</option>
+                  <option value="CARD">{t('Card / POS')}</option>
+                  <option value="QR_FONEPAY">{t('Fonepay QR / Digital')}</option>
+                  <option value="BANK_TRANSFER">{t('Bank Transfer')}</option>
                 </select>
               </div>
             </div>

@@ -33,11 +33,13 @@ import { CriticalResultsPanel } from '../components/CriticalResultsPanel';
 import { InventoryHealthPanel } from '../components/InventoryHealthPanel';
 import { RecentActivity } from '../components/RecentActivity';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useT } from '@/i18n';
 import type { RoleDashboardProps } from './types';
 
 /** Enterprise-wide overview for SUPER_ADMIN / LAB_ADMINISTRATOR — the whole laboratory, end to end. */
 export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: RoleDashboardProps) {
   const navigate = useNavigateFrom();
+  const t = useT();
   const { hasPermission } = useAuth();
   const [range, setRange] = useState<DashboardRange>(7);
   const skipMotion = isTestEnv();
@@ -127,14 +129,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
             >
               <div>
-                <div className="text-xs font-semibold text-muted">Outpatient (OPD)</div>
+                <div className="text-xs font-semibold text-muted">{t('Outpatient (OPD)')}</div>
                 <div className="mt-1 text-lg font-bold text-foreground">
-                  {opdStatsQ.data.waitingCount + opdStatsQ.data.vitalsDoneCount} Queue ·{' '}
-                  {opdStatsQ.data.inConsultationCount} Consult
+                  {t('{queue} Queue · {consult} Consult', {
+                    queue: opdStatsQ.data.waitingCount + opdStatsQ.data.vitalsDoneCount,
+                    consult: opdStatsQ.data.inConsultationCount,
+                  })}
                 </div>
                 <div className="text-[11px] text-rose-600 dark:text-rose-400">
-                  {opdStatsQ.data.totalVisitsToday} visits today
-                  {opdStatsQ.data.emergencyCount > 0 ? ` · ${opdStatsQ.data.emergencyCount} urgent` : ''}
+                  {t('{count} visits today', { count: opdStatsQ.data.totalVisitsToday })}
+                  {opdStatsQ.data.emergencyCount > 0
+                    ? ` · ${t('{count} urgent', { count: opdStatsQ.data.emergencyCount })}`
+                    : ''}
                 </div>
               </div>
               <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
@@ -153,12 +159,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
             >
               <div>
-                <div className="text-xs font-semibold text-muted">Dermatology & Laser</div>
+                <div className="text-xs font-semibold text-muted">{t('Dermatology & Laser')}</div>
                 <div className="mt-1 text-lg font-bold text-foreground">
-                  {dermStatsQ.data.totalVisitsToday} Visits · {dermStatsQ.data.activeProcedures} Active
+                  {t('{visits} Visits · {active} Active', {
+                    visits: dermStatsQ.data.totalVisitsToday,
+                    active: dermStatsQ.data.activeProcedures,
+                  })}
                 </div>
                 <div className="text-[11px] text-rose-600 dark:text-rose-400">
-                  {dermStatsQ.data.completedSessionsToday} done · {dermStatsQ.data.totalPhotos} photos
+                  {t('{done} done · {photos} photos', {
+                    done: dermStatsQ.data.completedSessionsToday,
+                    photos: dermStatsQ.data.totalPhotos,
+                  })}
                 </div>
               </div>
               <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
@@ -177,12 +189,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-sky-400/60 hover:bg-surface-muted/40"
             >
               <div>
-                <div className="text-xs font-semibold text-muted">Dental & Oral Surgery</div>
+                <div className="text-xs font-semibold text-muted">{t('Dental & Oral Surgery')}</div>
                 <div className="mt-1 text-lg font-bold text-foreground">
-                  {dentalStatsQ.data.totalVisitsToday} Visits · {dentalStatsQ.data.activeTreatments} Active
+                  {t('{visits} Visits · {active} Active', {
+                    visits: dentalStatsQ.data.totalVisitsToday,
+                    active: dentalStatsQ.data.activeTreatments,
+                  })}
                 </div>
                 <div className="text-[11px] text-sky-600 dark:text-sky-400">
-                  {dentalStatsQ.data.completedTreatmentsToday} done · {dentalStatsQ.data.activePackages} packages
+                  {t('{done} done · {packages} packages', {
+                    done: dentalStatsQ.data.completedTreatmentsToday,
+                    packages: dentalStatsQ.data.activePackages,
+                  })}
                 </div>
               </div>
               <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
@@ -200,12 +218,15 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
-              <div className="text-xs font-semibold text-muted">IPD Occupancy & Admitted</div>
+              <div className="text-xs font-semibold text-muted">{t('IPD Occupancy & Admitted')}</div>
               <div className="mt-1 text-lg font-bold text-foreground">
-                {hospitalQ.data.ipdOccupiedBeds} / {hospitalQ.data.ipdTotalBeds} Beds
+                {t('{occupied} / {total} Beds', {
+                  occupied: hospitalQ.data.ipdOccupiedBeds,
+                  total: hospitalQ.data.ipdTotalBeds,
+                })}
               </div>
               <div className="text-[11px] text-indigo-600 dark:text-indigo-400">
-                {hospitalQ.data.ipdActiveAdmissions} active inpatients
+                {t('{count} active inpatients', { count: hospitalQ.data.ipdActiveAdmissions })}
               </div>
             </div>
             <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
@@ -222,12 +243,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
-              <div className="text-xs font-semibold text-muted">Radiology Worklist</div>
+              <div className="text-xs font-semibold text-muted">{t('Radiology Worklist')}</div>
               <div className="mt-1 text-lg font-bold text-foreground">
-                {hospitalQ.data.radiologyPendingAcquisitions} Scan · {hospitalQ.data.radiologyPendingReports} Report
+                {t('{scans} Scan · {reports} Report', {
+                  scans: hospitalQ.data.radiologyPendingAcquisitions,
+                  reports: hospitalQ.data.radiologyPendingReports,
+                })}
               </div>
               <div className="text-[11px] text-cyan-700 dark:text-cyan-400">
-                {hospitalQ.data.radiologyTotalOrders} total orders · {hospitalQ.data.radiologyCriticalReports} critical
+                {t('{total} total orders · {critical} critical', {
+                  total: hospitalQ.data.radiologyTotalOrders,
+                  critical: hospitalQ.data.radiologyCriticalReports,
+                })}
               </div>
             </div>
             <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
@@ -244,12 +271,12 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
-              <div className="text-xs font-semibold text-muted">Pharmacy & Prescriptions</div>
+              <div className="text-xs font-semibold text-muted">{t('Pharmacy & Prescriptions')}</div>
               <div className="mt-1 text-lg font-bold text-foreground">
-                {hospitalQ.data.pharmacyPendingPrescriptions} Pending Rx
+                {t('{count} Pending Rx', { count: hospitalQ.data.pharmacyPendingPrescriptions })}
               </div>
               <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                {hospitalQ.data.pharmacyTotalSales} total dispensed bills
+                {t('{count} total dispensed bills', { count: hospitalQ.data.pharmacyTotalSales })}
               </div>
             </div>
             <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
@@ -266,7 +293,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
           >
             <div>
-              <div className="text-xs font-semibold text-muted">Hospital-Wide Dues</div>
+              <div className="text-xs font-semibold text-muted">{t('Hospital-Wide Dues')}</div>
               <div className="mt-1 text-lg font-bold text-rose-600 dark:text-rose-400">
                 {formatMoney(
                   hospitalQ.data.labTotalOutstanding +
@@ -276,7 +303,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 )}
               </div>
               <div className="text-[11px] text-muted">
-                Lab · IPD · Radiology · Pharmacy
+                {t('Lab · IPD · Radiology · Pharmacy')}
               </div>
             </div>
             <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">

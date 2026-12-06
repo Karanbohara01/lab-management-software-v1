@@ -5,6 +5,18 @@ on:
     branches: [main]
   pull_request:
 
+# The workflow only reads the repo; nothing here pushes, tags or comments. Keeping the
+# token read-only means a compromised dependency in a build step can't rewrite history.
+permissions:
+  contents: read
+
+# One run per branch: a new push to a PR cancels the still-running build of the old
+# commit instead of queueing behind it (the MySQL service + two Docker builds make a
+# full run slow enough that stacked runs were routinely finishing out of order).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -28,6 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Java 21 stays pinned: the pom targets 21, and Lombok/MapStruct annotation
+      # processing breaks on newer JDKs (Java 25 locally fails the build).
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -35,9 +49,20 @@ jobs:
           distribution: temurin
           cache: maven
 
+      # backend/mvnw is committed with mode 100644 (checked in from Windows, which has no
+      # executable bit), so on the Linux runner `./mvnw` dies with "Permission denied" before
+      # Maven starts. The real fix is `git update-index --chmod=+x backend/mvnw`; until that
+      # lands this keeps the job honest instead of red for a reason unrelated to the code.
+      - name: Make Maven wrapper executable
+        run: chmod +x mvnw
+
       - name: Compile
         run: ./mvnw -q -B compile
 
+      # Runs against the throwaway MySQL service above, never a shared database — local
+      # `mvn test` writes to the live dev DB, which is exactly what CI must not replicate.
+      # Once the JaCoCo plugin is in backend/pom.xml this should become `./mvnw -q -B verify`
+      # so the coverage report is produced (and its minimum enforced) in the same run.
       - name: Test
         env:
           DB_URL: jdbc:mysql://localhost:3306/lims?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&rewriteBatchedStatements=true
@@ -45,6 +70,17 @@ jobs:
           DB_PASSWORD: lims
           JWT_SECRET: ci-only-secret-never-used-outside-this-workflow
         run: ./mvnw -q -B test
+
+      # `-q` hides the per-test output that explains a red build; the surefire XML/TXT
+      # reports carry the stack traces, so keep them when (and only when) tests fail.
+      - name: Upload surefire reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: backend/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Package
         run: ./mvnw -q -B -DskipTests package
@@ -70,11 +106,48 @@ jobs:
       - name: Install
         run: npm ci
 
+      # `lint:ci` is the zero-warnings variant of `lint`; `tsc` alone lets unused
+      # imports and hook-dependency mistakes through.
+      - name: Lint
+        run: npm run lint:ci
+
       - name: Typecheck + build
         run: npm run build
 
+      # Prefer the coverage run when package.json defines it, but don't turn a missing
+      # script into a red build: the summary is informational until a threshold is set.
       - name: Test
-        run: npm run test
+        run: |
+          if node -e "process.exit(require('./package.json').scripts['test:coverage'] ? 0 : 1)"; then
+            npm run test:coverage -- --coverage.reporter=text-summary
+          else
+            echo "::notice title=coverage::test:coverage script not defined yet; running plain vitest"
+            npm run test
+          fi
+
+      # Non-blocking for now: the Nepali dictionary covers lab/derm/dental/pharmacy but
+      # OPD/IPD strings are still being translated. Drop `continue-on-error` and this
+      # becomes a hard gate once that lands.
+      - name: i18n coverage (advisory)
+        continue-on-error: true
+        run: npm run i18n:check -- --min 80
 
       - name: Build Docker image
         run: docker build -t lims-frontend:ci .
+
+  # Flyway treats a committed migration as immutable. Editing one in place crashed the
+  # backend on first boot in production (V92 was rewritten after shipping; see the V94
+  # header and the "Known incident" section of docs/DEPLOYMENT_RUNBOOK.md). This job
+  # catches the edit at PR time instead of at deploy time.
+  migrations:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The guard diffs against the PR base branch, so it needs the whole history,
+          # not the single-commit shallow clone checkout uses by default.
+          fetch-depth: 0
+
+      - name: Shipped migrations are unchanged
+        run: bash .github/scripts/check-migrations-immutable.sh "origin/${{ github.base_ref }}"

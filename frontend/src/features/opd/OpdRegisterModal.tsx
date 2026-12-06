@@ -10,6 +10,7 @@ import { PatientPicker } from '@/features/patients/PatientPicker';
 import type { PatientListItem } from '@/features/patients/types';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
+import { useT, tOpts, type Opt } from '@/i18n';
 import { opdApi } from './api';
 import { FlatCheckInIcon } from './OpdFlatIcons';
 import type { OpdTriagePriority, OpdVisit, OpdVisitType } from './types';
@@ -23,6 +24,26 @@ export interface OpdRegisterModalProps {
   prefillAppointmentId?: number | null;
 }
 
+const VISIT_TYPE_OPTIONS: Opt<OpdVisitType>[] = [
+  { value: 'NEW', label: 'New Consultation' },
+  { value: 'FOLLOW_UP', label: 'Follow-Up Visit' },
+  { value: 'REVIEW', label: 'Report Review' },
+  { value: 'EMERGENCY', label: 'Emergency' },
+];
+
+const TRIAGE_PRIORITY_OPTIONS: Opt<OpdTriagePriority>[] = [
+  { value: 'ROUTINE', label: 'Routine' },
+  { value: 'URGENT', label: 'Urgent' },
+  { value: 'EMERGENCY', label: 'Emergency' },
+];
+
+const PAYMENT_METHOD_OPTIONS: Opt<string>[] = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'DIGITAL_WALLET', label: 'FonePay / eSewa / Khalti' },
+  { value: 'CARD', label: 'Debit / Credit Card' },
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+];
+
 export function OpdRegisterModal({
   open,
   onClose,
@@ -31,6 +52,7 @@ export function OpdRegisterModal({
   prefillDoctorId,
   prefillAppointmentId,
 }: OpdRegisterModalProps) {
+  const t = useT();
   const toast = useToast();
   const { data: doctorsPage } = useQuery(() => doctorsApi.list({ activeOnly: true, size: 100 }), []);
   const doctors = doctorsPage?.content ?? [];
@@ -117,13 +139,13 @@ export function OpdRegisterModal({
     e.preventDefault();
     const patientName = mode === 'REGISTERED' ? selectedPatient?.fullName : walkinName.trim();
     if (!patientName) {
-      toast.error('Please select a patient or enter walk-in patient name');
+      toast.error(t('Please select a patient or enter walk-in patient name'));
       return;
     }
     const chosenDoc = doctors.find((d) => String(d.id) === doctorId);
     const resolvedDocName = chosenDoc?.fullName || customDoctorName.trim();
     if (!resolvedDocName) {
-      toast.error('Please choose a consulting doctor');
+      toast.error(t('Please choose a consulting doctor'));
       return;
     }
 
@@ -149,11 +171,11 @@ export function OpdRegisterModal({
         collectPaymentNow: collectNow,
         paymentMethod,
       });
-      toast.success(`OPD Token ${created.tokenDisplay} assigned to ${created.patientName}`);
+      toast.success(t('OPD Token {token} assigned to {patient}', { token: created.tokenDisplay, patient: created.patientName }));
       onCreated(created);
       onClose();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to register OPD visit');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to register OPD visit'));
     } finally {
       setSubmitting(false);
     }
@@ -163,7 +185,7 @@ export function OpdRegisterModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Register OPD Visit & Issue Token"
+      title={t('Register OPD Visit & Issue Token')}
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -171,7 +193,7 @@ export function OpdRegisterModal({
         <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-muted">
-              1. Patient Selection
+              {t('1. Patient Selection')}
             </span>
             <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
               <button
@@ -183,7 +205,7 @@ export function OpdRegisterModal({
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                Registered Patient (MRN)
+                {t('Registered Patient (MRN)')}
               </button>
               <button
                 type="button"
@@ -194,7 +216,7 @@ export function OpdRegisterModal({
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                Quick Walk-In
+                {t('Quick Walk-In')}
               </button>
             </div>
           </div>
@@ -211,7 +233,7 @@ export function OpdRegisterModal({
                   </p>
                 </div>
                 <Button type="button" size="sm" variant="secondary" onClick={() => setSelectedPatient(null)}>
-                  Change
+                  {t('Change')}
                 </Button>
               </div>
             ) : (
@@ -220,21 +242,21 @@ export function OpdRegisterModal({
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Input
-                label="Patient Full Name *"
-                placeholder="e.g., Sita Gurung"
+                label={t('Patient Full Name *')}
+                placeholder={t('e.g., Sita Gurung')}
                 value={walkinName}
                 onChange={(e) => setWalkinName(e.target.value)}
                 required={mode === 'WALKIN'}
               />
               <Input
-                label="Phone"
+                label={t('Phone')}
                 placeholder="98XXXXXXXX"
                 value={walkinPhone}
                 onChange={(e) => setWalkinPhone(e.target.value)}
               />
               <Input
-                label="Age / Gender"
-                placeholder="32Y / Female"
+                label={t('Age / Gender')}
+                placeholder={t('32Y / Female')}
                 value={walkinAgeGender}
                 onChange={(e) => setWalkinAgeGender(e.target.value)}
               />
@@ -245,7 +267,7 @@ export function OpdRegisterModal({
         {/* Doctor & Department */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-foreground">Consulting Doctor *</label>
+            <label className="mb-1 block text-xs font-semibold text-foreground">{t('Consulting Doctor *')}</label>
             <select
               value={doctorId}
               onChange={(e) => handleDoctorChange(e.target.value)}
@@ -256,24 +278,24 @@ export function OpdRegisterModal({
                   {d.fullName} {d.specialization ? `(${d.specialization})` : ''}
                 </option>
               ))}
-              <option value="">-- Enter Custom Doctor --</option>
+              <option value="">{t('-- Enter Custom Doctor --')}</option>
             </select>
             {doctorId === '' && (
               <Input
                 className="mt-2"
-                placeholder="Doctor name"
+                placeholder={t('Doctor name')}
                 value={customDoctorName}
                 onChange={(e) => setCustomDoctorName(e.target.value)}
               />
             )}
           </div>
           <Input
-            label="OPD Department"
+            label={t('OPD Department')}
             value={departmentName}
             onChange={(e) => setDepartmentName(e.target.value)}
           />
           <Input
-            label="Consultation Room #"
+            label={t('Consultation Room #')}
             value={roomNumber}
             onChange={(e) => setRoomNumber(e.target.value)}
           />
@@ -282,34 +304,37 @@ export function OpdRegisterModal({
         {/* Visit Type, Priority & Complaint */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-foreground">Visit Type</label>
+            <label className="mb-1 block text-xs font-semibold text-foreground">{t('Visit Type')}</label>
             <select
               value={visitType}
               onChange={(e) => setVisitType(e.target.value as OpdVisitType)}
               className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             >
-              <option value="NEW">New Consultation</option>
-              <option value="FOLLOW_UP">Follow-Up Visit</option>
-              <option value="REVIEW">Report Review</option>
-              <option value="EMERGENCY">Emergency</option>
+              {tOpts(VISIT_TYPE_OPTIONS).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-foreground">Triage Priority</label>
+            <label className="mb-1 block text-xs font-semibold text-foreground">{t('Triage Priority')}</label>
             <select
               value={triagePriority}
               onChange={(e) => setTriagePriority(e.target.value as OpdTriagePriority)}
               className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             >
-              <option value="ROUTINE">Routine</option>
-              <option value="URGENT">Urgent</option>
-              <option value="EMERGENCY">Emergency</option>
+              {tOpts(TRIAGE_PRIORITY_OPTIONS).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="sm:col-span-2">
             <Input
-              label="Chief Complaint / Reason for Visit"
-              placeholder="e.g., Fever x 3 days, headache..."
+              label={t('Chief Complaint / Reason for Visit')}
+              placeholder={t('e.g., Fever x 3 days, headache...')}
               value={chiefComplaint}
               onChange={(e) => setChiefComplaint(e.target.value)}
             />
@@ -320,39 +345,40 @@ export function OpdRegisterModal({
         <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-muted">
-              2. Consultation Fee & Receipt
+              {t('2. Consultation Fee & Receipt')}
             </span>
             <span className="text-sm font-bold text-primary tabular-nums">
-              Net Payable: {formatMoney(netFee)}
+              {t('Net Payable: {amount}', { amount: formatMoney(netFee) })}
             </span>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end">
             <Input
-              label="OPD Ticket Fee (NPR)"
+              label={t('OPD Ticket Fee (NPR)')}
               type="number"
               min="0"
               value={fee}
               onChange={(e) => setFee(e.target.value)}
             />
             <Input
-              label="Discount"
+              label={t('Discount')}
               type="number"
               min="0"
               value={discount}
               onChange={(e) => setDiscount(e.target.value)}
             />
             <div>
-              <label className="mb-1 block text-xs font-semibold text-foreground">Payment Method</label>
+              <label className="mb-1 block text-xs font-semibold text-foreground">{t('Payment Method')}</label>
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 disabled={!collectNow}
                 className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground disabled:opacity-50"
               >
-                <option value="CASH">Cash</option>
-                <option value="DIGITAL_WALLET">FonePay / eSewa / Khalti</option>
-                <option value="CARD">Debit / Credit Card</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
+                {tOpts(PAYMENT_METHOD_OPTIONS).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
             <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground cursor-pointer">
@@ -362,18 +388,18 @@ export function OpdRegisterModal({
                 onChange={(e) => setCollectNow(e.target.checked)}
                 className="rounded border-border text-primary"
               />
-              <span>Collect Payment Now</span>
+              <span>{t('Collect Payment Now')}</span>
             </label>
           </div>
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
           <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button type="submit" disabled={submitting}>
             <FlatCheckInIcon className="h-4 w-4" />
-            {submitting ? 'Assigning Token…' : 'Issue OPD Token & Register'}
+            {submitting ? t('Assigning Token…') : t('Issue OPD Token & Register')}
           </Button>
         </div>
       </form>

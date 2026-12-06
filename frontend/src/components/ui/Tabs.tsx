@@ -50,8 +50,10 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: Tab
           onClick={() => onChange(t.id)}
           onKeyDown={(e) => onKeyDown(e, i)}
           className={cn(
-            'whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium',
-            value === t.id ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-foreground',
+            'whitespace-nowrap rounded-t-md border-b-2 px-4 py-2 text-sm transition-colors duration-150',
+            value === t.id
+              ? 'border-primary font-semibold text-primary'
+              : 'border-transparent font-medium text-muted hover:bg-surface-muted/60 hover:text-foreground',
           )}
         >
           {t.label}

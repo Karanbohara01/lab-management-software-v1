@@ -18,7 +18,7 @@ import { ErrorState, LoadingState } from '@/components/ui/PageState';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
 import { DentalReceiptModal, DentalSummaryPrintModal } from './DentalPrintModal';
@@ -377,22 +377,22 @@ export function DentalEmrPage() {
                   label={t('Oral Hygiene Status')}
                   value={oralHygieneStatus}
                   onChange={(e) => setOralHygieneStatus(e.target.value)}
-                  options={[
+                  options={tOpts([
                     { value: 'GOOD', label: 'Good' },
                     { value: 'FAIR', label: 'Fair (Mild Calculus)' },
                     { value: 'POOR', label: 'Poor (Heavy Calculus / Plaque)' },
-                  ]}
+                  ])}
                 />
                 <Select
                   label={t('Occlusion Classification')}
                   value={occlusionType}
                   onChange={(e) => setOcclusionType(e.target.value)}
-                  options={[
+                  options={tOpts([
                     { value: 'CLASS_I', label: 'Angle Class I (Normal)' },
                     { value: 'CLASS_II', label: 'Angle Class II' },
                     { value: 'CLASS_III', label: 'Angle Class III' },
                     { value: 'CROSSBITE', label: 'Crossbite / Open Bite' },
-                  ]}
+                  ])}
                 />
               </div>
               <Input label={t('Periodontal / Gingival Notes')} value={periodontalNotes} onChange={(e) => setPeriodontalNotes(e.target.value)} placeholder="Bleeding on probing, pocket depths, mobility..." />

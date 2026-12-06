@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/toast';
 import { isTestEnv } from '@/components/ui/motion';
 import { ApiError } from '@/types/api';
+import { useT, tOpts, type Opt } from '@/i18n';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
 import {
@@ -38,7 +39,23 @@ import {
 } from './OpdUi';
 import type { OpdTriagePriority, OpdVisit } from './types';
 
+const TRIAGE_PRIORITY_OPTIONS: Opt<OpdTriagePriority>[] = [
+  { value: 'ROUTINE', label: 'Routine' },
+  { value: 'URGENT', label: 'Urgent' },
+  { value: 'EMERGENCY', label: 'Emergency (Immediate)' },
+];
+
+const PAIN_SCORE_LABELS = ['No Pain', 'Mild', 'Moderate', 'Severe'] as const;
+
+function painScoreTier(n: number): typeof PAIN_SCORE_LABELS[number] {
+  if (n === 0) return 'No Pain';
+  if (n >= 7) return 'Severe';
+  if (n >= 4) return 'Moderate';
+  return 'Mild';
+}
+
 export function OpdTriagePage() {
+  const t = useT();
   const navigate = useNavigate();
   const toast = useToast();
   const skipMotion = isTestEnv();
@@ -145,10 +162,10 @@ export function OpdTriagePage() {
         triagePriority,
         triageNotes: triageNotes.trim() || undefined,
       });
-      toast.success(`Vitals saved for ${selectedVisit.tokenDisplay} — ready for consultation`);
+      toast.success(t('Vitals saved for {token} — ready for consultation', { token: selectedVisit.tokenDisplay }));
       refetch();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to record vitals');
+      toast.error(err instanceof ApiError ? err.message : t('Failed to record vitals'));
     } finally {
       setSaving(false);
     }
@@ -176,26 +193,26 @@ export function OpdTriagePage() {
           <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
             <div className="flex items-center gap-2">
               <FlatTriageVitalsIcon className="h-5 w-5" />
-              <span className="text-sm font-bold text-foreground">Triage Queue ({filteredQueue.length})</span>
+              <span className="text-sm font-bold text-foreground">{t('Triage Queue ({n})', { n: filteredQueue.length })}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <OpdFilterPill active={filterMode === 'AWAITING'} onClick={() => setFilterMode('AWAITING')}>
-                Waiting / Triaged
+                {t('Waiting / Triaged')}
               </OpdFilterPill>
               <OpdFilterPill active={filterMode === 'ALL'} onClick={() => setFilterMode('ALL')}>
-                All Active
+                {t('All Active')}
               </OpdFilterPill>
             </div>
           </div>
 
           <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
             {loading && queue.length === 0 ? (
-              <OpdPulseLoader label="Loading OPD triage queue..." />
+              <OpdPulseLoader label={t('Loading OPD triage queue...')} />
             ) : filteredQueue.length === 0 ? (
               <OpdEmptyState
                 icon={<FlatTriageVitalsIcon className="h-7 w-7" />}
-                title="No patients awaiting triage"
-                description="All checked-in OPD patients have completed triage vitals."
+                title={t('No patients awaiting triage')}
+                description={t('All checked-in OPD patients have completed triage vitals.')}
               />
             ) : (
               <ul className="divide-y divide-border/70 max-h-[680px] overflow-y-auto">
@@ -223,7 +240,7 @@ export function OpdTriagePage() {
                         </div>
                         <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
                           <span>
-                            {v.patientAgeGender || 'Walk-in'} · {v.doctorName}
+                            {v.patientAgeGender || t('Walk-in')} · {v.doctorName}
                           </span>
                           <OpdStatusBadge status={v.status} />
                         </div>
@@ -245,8 +262,8 @@ export function OpdTriagePage() {
             <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
               <OpdEmptyState
                 icon={<FlatTriageVitalsIcon className="h-7 w-7" />}
-                title="Select a patient from the queue"
-                description="Choose any waiting patient on the left to record baseline vitals, BMI, allergies, and triage priority."
+                title={t('Select a patient from the queue')}
+                description={t('Choose any waiting patient on the left to record baseline vitals, BMI, allergies, and triage priority.')}
               />
             </div>
           ) : (
@@ -272,7 +289,7 @@ export function OpdTriagePage() {
                         <OpdStatusBadge status={selectedVisit.status} />
                       </div>
                       <p className="text-xs text-muted">
-                        {selectedVisit.patientMrn || 'WALK-IN'} · {selectedVisit.patientAgeGender || ''} ·{' '}
+                        {selectedVisit.patientMrn || t('WALK-IN')} · {selectedVisit.patientAgeGender || ''} ·{' '}
                         {selectedVisit.doctorName} ({selectedVisit.roomNumber || 'OPD'})
                       </p>
                     </div>
@@ -285,8 +302,12 @@ export function OpdTriagePage() {
 
                 {selectedVisit.status === 'VITALS_DONE' && (
                   <OpdNextStepBanner
-                    title="Triage Vitals Complete — Ready for Doctor"
-                    description={`Proceed to send ${selectedVisit.patientName} (${selectedVisit.tokenDisplay}) into consultation with ${selectedVisit.doctorName}.`}
+                    title={t('Triage Vitals Complete — Ready for Doctor')}
+                    description={t('Proceed to send {patient} ({token}) into consultation with {doctor}.', {
+                      patient: selectedVisit.patientName,
+                      token: selectedVisit.tokenDisplay,
+                      doctor: selectedVisit.doctorName,
+                    })}
                     icon={<FlatDoctorDeskIcon className="h-5 w-5" />}
                     action={
                       <>
@@ -298,7 +319,7 @@ export function OpdTriagePage() {
                             onClick={() => setSelectedId(nextWaitingVisit.id)}
                             className="text-xs"
                           >
-                            Next Waiting ({nextWaitingVisit.tokenDisplay})
+                            {t('Next Waiting ({token})', { token: nextWaitingVisit.tokenDisplay })}
                           </Button>
                         )}
                         <Button
@@ -307,7 +328,7 @@ export function OpdTriagePage() {
                           onClick={handleCallToDoctor}
                           className="gap-1.5 text-xs"
                         >
-                          Send to Doctor EMR
+                          {t('Send to Doctor EMR')}
                           <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                         </Button>
                       </>
@@ -317,7 +338,7 @@ export function OpdTriagePage() {
 
                 {selectedVisit.chiefComplaint && (
                   <div className="rounded-lg border border-border bg-surface-muted/50 px-3.5 py-2.5 text-xs">
-                    <span className="font-bold uppercase tracking-wider text-muted">Chief Complaint: </span>
+                    <span className="font-bold uppercase tracking-wider text-muted">{t('Chief Complaint:')} </span>
                     <span className="font-medium text-foreground">{selectedVisit.chiefComplaint}</span>
                   </div>
                 )}
@@ -326,7 +347,7 @@ export function OpdTriagePage() {
                   <div className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-semibold text-danger">
                     <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
                     <span>
-                      Abnormal vital sign detected (BP/SpO₂/Temp/HR out of normal range). Consider escalating triage priority.
+                      {t('Abnormal vital sign detected (BP/SpO₂/Temp/HR out of normal range). Consider escalating triage priority.')}
                     </span>
                   </div>
                 )}
@@ -336,17 +357,17 @@ export function OpdTriagePage() {
                   <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                       <FlatBloodPressureIcon className="h-5 w-5 shrink-0" />
-                      <span>Blood Pressure (mmHg)</span>
+                      <span>{t('Blood Pressure (mmHg)')}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <Input
-                        placeholder="Sys 120"
+                        placeholder={t('Sys 120')}
                         type="number"
                         value={bpSystolic}
                         onChange={(e) => setBpSystolic(e.target.value)}
                       />
                       <Input
-                        placeholder="Dia 80"
+                        placeholder={t('Dia 80')}
                         type="number"
                         value={bpDiastolic}
                         onChange={(e) => setBpDiastolic(e.target.value)}
@@ -357,7 +378,7 @@ export function OpdTriagePage() {
                   <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                       <FlatHeartPulseIcon className="h-5 w-5 shrink-0" />
-                      <span>Pulse / HR (bpm)</span>
+                      <span>{t('Pulse / HR (bpm)')}</span>
                     </div>
                     <Input
                       type="number"
@@ -370,7 +391,7 @@ export function OpdTriagePage() {
                   <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                       <FlatThermometerIcon className="h-5 w-5 shrink-0" />
-                      <span>Temperature (°C)</span>
+                      <span>{t('Temperature (°C)')}</span>
                     </div>
                     <Input
                       type="number"
@@ -384,7 +405,7 @@ export function OpdTriagePage() {
                   <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                       <FlatSpO2OximeterIcon className="h-5 w-5 shrink-0" />
-                      <span>Oxygen SpO₂ (%)</span>
+                      <span>{t('Oxygen SpO₂ (%)')}</span>
                     </div>
                     <Input
                       type="number"
@@ -399,7 +420,7 @@ export function OpdTriagePage() {
                   <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                       <FlatLungsRespIcon className="h-5 w-5 shrink-0" />
-                      <span>Resp. Rate (/min)</span>
+                      <span>{t('Resp. Rate (/min)')}</span>
                     </div>
                     <Input
                       type="number"
@@ -412,7 +433,7 @@ export function OpdTriagePage() {
                   <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                       <FlatBloodDropSugarIcon className="h-5 w-5 shrink-0" />
-                      <span>RBS / Sugar (mg/dL)</span>
+                      <span>{t('RBS / Sugar (mg/dL)')}</span>
                     </div>
                     <Input
                       type="number"
@@ -427,11 +448,11 @@ export function OpdTriagePage() {
                 <div className="rounded-xl border border-border bg-surface-muted/30 p-3">
                   <div className="mb-2 flex items-center gap-2 text-xs font-bold text-foreground">
                     <FlatBodyScaleIcon className="h-5 w-5 shrink-0" />
-                    <span>Anthropometry & Auto-Calculated BMI</span>
+                    <span>{t('Anthropometry & Auto-Calculated BMI')}</span>
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
                     <Input
-                      label="Weight (kg)"
+                      label={t('Weight (kg)')}
                       type="number"
                       step="0.1"
                       placeholder="65.0"
@@ -439,7 +460,7 @@ export function OpdTriagePage() {
                       onChange={(e) => setWeightKg(e.target.value)}
                     />
                     <Input
-                      label="Height (cm)"
+                      label={t('Height (cm)')}
                       type="number"
                       step="0.5"
                       placeholder="170"
@@ -447,9 +468,9 @@ export function OpdTriagePage() {
                       onChange={(e) => setHeightCm(e.target.value)}
                     />
                     <div className="rounded-lg border border-border bg-surface px-3 py-2">
-                      <span className="block text-[10px] font-bold uppercase text-muted">Calculated BMI</span>
+                      <span className="block text-[10px] font-bold uppercase text-muted">{t('Calculated BMI')}</span>
                       <span className="text-sm font-bold text-primary tabular-nums">
-                        {computedBmi ? `${computedBmi} kg/m²` : '—'}
+                        {computedBmi ? t('{bmi} kg/m²', { bmi: computedBmi }) : '—'}
                       </span>
                     </div>
                   </div>
@@ -458,21 +479,23 @@ export function OpdTriagePage() {
                 {/* Priority, Pain Score & Allergies */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">Triage Acuity</label>
+                    <label className="mb-1 block text-xs font-semibold text-foreground">{t('Triage Acuity')}</label>
                     <select
                       value={triagePriority}
                       onChange={(e) => setTriagePriority(e.target.value as OpdTriagePriority)}
                       className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
                     >
-                      <option value="ROUTINE">Routine</option>
-                      <option value="URGENT">Urgent</option>
-                      <option value="EMERGENCY">Emergency (Immediate)</option>
+                      {tOpts(TRIAGE_PRIORITY_OPTIONS).map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
                     <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                       <FlatPainGaugeIcon className="h-4 w-4" />
-                      Pain Score (0–10)
+                      {t('Pain Score (0–10)')}
                     </label>
                     <select
                       value={painScore}
@@ -481,7 +504,7 @@ export function OpdTriagePage() {
                     >
                       {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                         <option key={n} value={n}>
-                          {n} {n === 0 ? '(No Pain)' : n >= 7 ? '(Severe)' : n >= 4 ? '(Moderate)' : '(Mild)'}
+                          {n} ({t(painScoreTier(n))})
                         </option>
                       ))}
                     </select>
@@ -489,10 +512,10 @@ export function OpdTriagePage() {
                   <div>
                     <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                       <FlatAllergyShieldIcon className="h-4 w-4" />
-                      Known Allergies
+                      {t('Known Allergies')}
                     </label>
                     <Input
-                      placeholder="e.g., NKDA, Penicillin..."
+                      placeholder={t('e.g., NKDA, Penicillin...')}
                       value={allergies}
                       onChange={(e) => setAllergies(e.target.value)}
                     />
@@ -500,12 +523,12 @@ export function OpdTriagePage() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">Nursing Triage Observations</label>
+                  <label className="mb-1 block text-xs font-semibold text-foreground">{t('Nursing Triage Observations')}</label>
                   <textarea
                     rows={2}
                     value={triageNotes}
                     onChange={(e) => setTriageNotes(e.target.value)}
-                    placeholder="Airway, breathing, consciousness, acute distress notes..."
+                    placeholder={t('Airway, breathing, consciousness, acute distress notes...')}
                     className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
@@ -519,16 +542,16 @@ export function OpdTriagePage() {
                     className="gap-1.5 text-xs"
                   >
                     <FlatDoctorDeskIcon className="h-4 w-4" />
-                    Skip / Open Consult EMR
+                    {t('Skip / Open Consult EMR')}
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                   </Button>
                   <Button type="submit" disabled={saving} className="gap-1.5">
                     <FlatCheckInIcon className="h-4 w-4" />
                     {saving
-                      ? 'Saving Vitals…'
+                      ? t('Saving Vitals…')
                       : selectedVisit.status === 'WAITING'
-                        ? 'Save Vitals & Ready for Doctor →'
-                        : 'Update Vitals'}
+                        ? t('Save Vitals & Ready for Doctor →')
+                        : t('Update Vitals')}
                   </Button>
                 </div>
               </motion.form>

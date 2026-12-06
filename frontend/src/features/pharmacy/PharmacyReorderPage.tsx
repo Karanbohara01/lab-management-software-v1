@@ -42,8 +42,10 @@ import type {
   ReorderIntelligenceSummary,
   PurchaseOrder,
   CreatePurchaseOrderRequest,
+  PharmacyWholesaler,
 } from './types';
 import { useT } from '@/i18n';
+import { useBranding } from '@/hooks/useBranding';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -65,6 +67,7 @@ export function PharmacyReorderPage() {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
+  const { branding } = useBranding();
 
   const [activeTab, setActiveTab] = useState<'RECOMMENDATIONS' | 'PURCHASE_ORDERS'>('RECOMMENDATIONS');
   const [recommendations, setRecommendations] = useState<ReorderRecommendation[]>([]);
@@ -77,7 +80,7 @@ export function PharmacyReorderPage() {
     estimatedTotalProcurementCost: 0,
   });
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
-  const [wholesalers, setWholesalers] = useState<any[]>([]);
+  const [wholesalers, setWholesalers] = useState<PharmacyWholesaler[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   // Filters
@@ -246,7 +249,8 @@ export function PharmacyReorderPage() {
       .map((it, idx) => `${idx + 1}. ${it.itemName} - ${it.orderedPackQty} ${it.packUnit || 'Packs'} (@ Rs. ${it.estimatedRatePerPack || 0})`)
       .join('\n');
 
-    const message = `*PURCHASE ORDER: ${po.poNumber}*\nTo: ${po.wholesalerName}\nFrom: LIMS Hospital Central Pharmacy\nExpected By: ${po.expectedDeliveryDate || 'Immediate'}\n\n*Required Medicines:*\n${itemListText}\n\n*Est. Amount:* Rs. ${po.totalEstimatedAmount.toFixed(2)}\nPlease confirm supply and delivery date. Thank you!`;
+    const fromLine = branding?.name ? `From: ${branding.name}\n` : '';
+    const message = `*PURCHASE ORDER: ${po.poNumber}*\nTo: ${po.wholesalerName}\n${fromLine}Expected By: ${po.expectedDeliveryDate || 'Immediate'}\n\n*Required Medicines:*\n${itemListText}\n\n*Est. Amount:* Rs. ${po.totalEstimatedAmount.toFixed(2)}\nPlease confirm supply and delivery date. Thank you!`;
 
     return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(message)}`;
   };
@@ -718,10 +722,10 @@ export function PharmacyReorderPage() {
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 h-6.5 px-2 rounded-md border border-emerald-300 bg-emerald-50 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 transition"
-                            title="Send Purchase Order to Wholesaler via WhatsApp"
+                            title={t('Send Purchase Order to Wholesaler via WhatsApp')}
                           >
                             <FaWhatsapp className="h-2.5 w-2.5 text-emerald-600" />
-                            WA
+                            {t('WA')}
                           </a>
 
                           {/* Print PO */}
@@ -741,7 +745,7 @@ export function PharmacyReorderPage() {
                               size="sm"
                               className="h-6.5 px-2 text-[10px] font-bold gap-1 bg-primary text-primary-foreground cursor-pointer"
                               onClick={() => navigate('/app/pharmacy/purchases')}
-                              title="Receive into stock inward GRN"
+                              title={t('Receive into stock inward GRN')}
                             >
                               <FaTruckRampBox className="h-2.5 w-2.5" />
                               {t('Receive GRN')}
@@ -863,7 +867,7 @@ export function PharmacyReorderPage() {
               <Input
                 value={poNotes}
                 onChange={(e) => setPoNotes(e.target.value)}
-                placeholder="e.g. Please supply batches expiring after 2027 only"
+                placeholder={t('e.g. Please supply batches expiring after 2027 only')}
                 className="h-8 text-xs rounded-xl font-medium"
               />
             </div>
@@ -911,7 +915,7 @@ export function PharmacyReorderPage() {
                   className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-emerald-400 bg-emerald-50 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition"
                 >
                   <FaWhatsapp className="h-3 w-3 text-emerald-600" />
-                  WA
+                  {t('WA')}
                 </a>
                 <Button
                   size="sm"

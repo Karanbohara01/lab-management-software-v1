@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { BedDouble, CreditCard, FilePlus2, GitMerge, Link2, Pencil, Printer, ShieldAlert, Star } from 'lucide-react';
+import { BedDouble, CreditCard, FilePlus2, GitMerge, Link2, Pencil, Printer, RefreshCw, ShieldAlert, Star } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -122,15 +122,42 @@ export function PatientDetailPage() {
   const [mergeOpen, setMergeOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
 
+  const [portalExpiresAt, setPortalExpiresAt] = useState<string | null>(null);
+
+  const formatExpiry = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : null;
+
   const copyPortalLink = async () => {
     if (!id) return;
     setLinkBusy(true);
     try {
-      const { url } = await patientsApi.portalLink(Number(id));
+      const { url, expiresAt } = await patientsApi.portalLink(Number(id));
+      setPortalExpiresAt(expiresAt ?? null);
       await navigator.clipboard.writeText(url);
-      toast.success(t('Portal link copied — share it with the patient'));
+      const expiry = formatExpiry(expiresAt ?? null);
+      toast.success(
+        expiry
+          ? `${t('Portal link copied — share it with the patient')} (${t('expires')} ${expiry})`
+          : t('Portal link copied — share it with the patient'),
+      );
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Unable to get portal link'));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const rotatePortalLink = async () => {
+    if (!id) return;
+    if (!window.confirm(t('Revoke the current portal link and issue a new one? The old link will stop working immediately.'))) return;
+    setLinkBusy(true);
+    try {
+      const { url, expiresAt } = await patientsApi.rotatePortalLink(Number(id));
+      setPortalExpiresAt(expiresAt ?? null);
+      await navigator.clipboard.writeText(url);
+      toast.success(t('Old portal link revoked — new link copied'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Unable to re-issue portal link'));
     } finally {
       setLinkBusy(false);
     }
@@ -198,9 +225,20 @@ export function PatientDetailPage() {
               {t('Patient card')}
             </Button>
             {!merged && (
-              <Button variant="secondary" disabled={linkBusy} onClick={copyPortalLink}>
+              <Button
+                variant="secondary"
+                disabled={linkBusy}
+                onClick={copyPortalLink}
+                title={portalExpiresAt ? `${t('Expires')} ${formatExpiry(portalExpiresAt)}` : undefined}
+              >
                 <Link2 className="h-4 w-4" aria-hidden />
                 {t('Portal link')}
+              </Button>
+            )}
+            {!merged && (
+              <Button variant="secondary" disabled={linkBusy} onClick={rotatePortalLink}>
+                <RefreshCw className="h-4 w-4" aria-hidden />
+                {t('Revoke & re-issue link')}
               </Button>
             )}
             {canOrder && !merged && (
@@ -276,7 +314,9 @@ export function PatientDetailPage() {
         </div>
       )}
 
-      <Tabs tabs={tabs} value={tab} onChange={(id) => set({ tab: id })} className="mb-4" />
+      <div className="mb-4 rounded-xl border border-border bg-surface px-3 pt-1 shadow-card">
+        <Tabs tabs={tabs} value={tab} onChange={(id) => set({ tab: id })} className="border-b-0" />
+      </div>
 
       {tab === 'overview' && (
         <div className="grid gap-4 lg:grid-cols-2">

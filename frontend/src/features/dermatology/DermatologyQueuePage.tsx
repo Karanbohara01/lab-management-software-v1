@@ -17,7 +17,7 @@ import { ErrorState, LoadingState, EmptyState } from '@/components/ui/PageState'
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT } from '@/i18n';
+import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermReceiptModal } from './DermPrintModal';
@@ -505,7 +505,7 @@ export function DermatologyQueuePage() {
               label={t('Fitzpatrick Skin Phototype')}
               value={fitzpatrickType}
               onChange={(e) => setFitzpatrickType(e.target.value)}
-              options={FITZPATRICK_OPTIONS}
+              options={tOpts(FITZPATRICK_OPTIONS)}
             />
             <Input
               label={t('Consultation Fee (NPR)')}
@@ -538,11 +538,11 @@ export function DermatologyQueuePage() {
               <Select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                options={[
+                options={tOpts([
                   { value: 'CASH', label: 'CASH' },
                   { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
                   { value: 'CARD', label: 'Card' },
-                ]}
+                ])}
                 className="w-44"
               />
             )}
@@ -583,11 +583,11 @@ export function DermatologyQueuePage() {
             label={t('Payment Method')}
             value={payMethod}
             onChange={(e) => setPayMethod(e.target.value)}
-            options={[
+            options={tOpts([
               { value: 'CASH', label: 'CASH' },
               { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
               { value: 'CARD', label: 'Card' },
-            ]}
+            ])}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setFeeVisit(null)}>

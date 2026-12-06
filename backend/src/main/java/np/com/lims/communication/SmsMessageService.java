@@ -1,7 +1,10 @@
 package np.com.lims.communication;
 
+import jakarta.persistence.EntityManager;
 import np.com.lims.common.api.PageResponse;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.tenant.TenantFilterSession;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.communication.dto.CommunicationDtos.MessageResponse;
 import np.com.lims.communication.entity.SmsCampaign;
 import np.com.lims.communication.entity.SmsAutomationRule;
@@ -25,6 +28,13 @@ import java.time.Instant;
  * one. Mirrors {@code PatientMessagingService}'s "call the gateway, report the honest result"
  * shape, but against the provider the {@link SmsGatewayRegistry} resolves rather than a single
  * fixed gateway, and always writes the attempt to {@link SmsMessage} first.
+ *
+ * <p>{@link #send} runs in its own transaction (see its javadoc), which means Spring hands it a
+ * fresh {@code EntityManager} on which the request interceptor never enabled the Hibernate tenant
+ * filter — so the opt-out check below used to run across every organization's do-not-contact list
+ * (the second gap {@link TenantFilterSession} documents). It therefore re-enables the filter on
+ * its own session first thing, for whichever tenant {@code TenantContext} names: the request's
+ * organization, or the one the campaign worker / reminder sweep set explicitly.
  */
 @Service
 public class SmsMessageService {
@@ -32,12 +42,14 @@ public class SmsMessageService {
     private final SmsMessageRepository messageRepository;
     private final SmsGatewayRegistry gatewayRegistry;
     private final SmsOptOutRepository optOutRepository;
+    private final EntityManager entityManager;
 
     public SmsMessageService(SmsMessageRepository messageRepository, SmsGatewayRegistry gatewayRegistry,
-                             SmsOptOutRepository optOutRepository) {
+                             SmsOptOutRepository optOutRepository, EntityManager entityManager) {
         this.messageRepository = messageRepository;
         this.gatewayRegistry = gatewayRegistry;
         this.optOutRepository = optOutRepository;
+        this.entityManager = entityManager;
     }
 
     public record SendCommand(Long patientId, String phone, String recipientName, SmsCategory category,
@@ -80,6 +92,7 @@ public class SmsMessageService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public SmsMessage send(SendCommand cmd) {
+        TenantFilterSession.enable(entityManager);
         String phone = NepaliPhoneValidator.normalize(cmd.phone());
         SmsSegmentCalculator.Estimate estimate = SmsSegmentCalculator.estimate(cmd.messageBody());
         SmsGatewayRegistry.ResolvedGateway resolved = cmd.forceProvider() != null
@@ -109,9 +122,11 @@ public class SmsMessageService {
         return messageRepository.save(message);
     }
 
+    /** Tenant-guarded: a bare {@code findById} ignores the tenant filter — this feeds the resend path, which would otherwise re-text another clinic's patient. */
     @Transactional(readOnly = true)
     public SmsMessage findOrThrow(Long id) {
-        return messageRepository.findById(id).orElseThrow(() -> ApiException.notFound("SmsMessage", id));
+        return TenantGuard.owned(messageRepository.findById(id), SmsMessage::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("SmsMessage", id));
     }
 
     @Transactional(readOnly = true)

@@ -1,12 +1,13 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
-import type { PurchaseSummary, CreatePurchaseRequest, PurchaseItemRequest } from './types';
+import type { PurchaseWithItems, CreatePurchaseRequest, PurchaseItemRequest } from './types';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import {
   FaBuilding,
   FaPlus,
@@ -44,7 +45,7 @@ export function PharmacyPurchasesPage() {
   const [search, setSearch] = useState('');
 
   // GRN Print & Thermal Label Modal states
-  const [selectedPurchaseForGrn, setSelectedPurchaseForGrn] = useState<(PurchaseSummary & { items?: any[] }) | null>(null);
+  const [selectedPurchaseForGrn, setSelectedPurchaseForGrn] = useState<PurchaseWithItems | null>(null);
   const [grnModalOpen, setGrnModalOpen] = useState(false);
   const [labelModalOpen, setLabelModalOpen] = useState(false);
   const [labelItems, setLabelItems] = useState<PharmacyThermalLabelData[]>([]);
@@ -193,19 +194,19 @@ export function PharmacyPurchasesPage() {
       toast.success(t('Inward stock receipt created and batches added to inventory!'));
       setIsModalOpen(false);
       refetch();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to save purchase'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to save purchase'));
     }
   };
 
   // 1-Click Batch Physical Label Generation for Inward Batches
-  const handleGenerateInwardLabels = (p: PurchaseSummary & { items?: any[] }) => {
+  const handleGenerateInwardLabels = (p: PurchaseWithItems) => {
     if (!p.items || p.items.length === 0) {
       toast.info(t('No item lines found in this GRN record.'));
       return;
     }
 
-    const generated: PharmacyThermalLabelData[] = p.items.map((it: any) => ({
+    const generated: PharmacyThermalLabelData[] = p.items.map((it) => ({
       drugName: it.itemName || 'Medicine Formulation',
       genericName: it.genericName || 'Standard Formulary',
       batchNumber: it.batchNumber || 'N/A',
@@ -222,7 +223,7 @@ export function PharmacyPurchasesPage() {
     setLabelModalOpen(true);
   };
 
-  const handleOpenGrnModal = (p: PurchaseSummary & { items?: any[] }) => {
+  const handleOpenGrnModal = (p: PurchaseWithItems) => {
     setSelectedPurchaseForGrn(p);
     setGrnModalOpen(true);
   };
@@ -382,7 +383,7 @@ export function PharmacyPurchasesPage() {
                       </div>
                       <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center justify-end gap-1">
                         <FaCircleCheck className="h-2.5 w-2.5" />
-                        Inward Verified
+                        {t('Inward Verified')}
                       </span>
                     </td>
 
@@ -405,7 +406,7 @@ export function PharmacyPurchasesPage() {
                           size="sm"
                           className="h-6.5 px-2 text-[10px] font-bold gap-1 cursor-pointer"
                           onClick={() => handleGenerateInwardLabels(p)}
-                          title="Generate thermal rack & batch stickers"
+                          title={t('Generate thermal rack & batch stickers')}
                         >
                           <FaTags className="h-2.5 w-2.5 text-amber-600" />
                           {t('Labels')}
@@ -462,7 +463,7 @@ export function PharmacyPurchasesPage() {
                   <Input
                     value={wholesalerInvoiceNo}
                     onChange={(e) => setWholesalerInvoiceNo(e.target.value)}
-                    placeholder="e.g. INV-2081-992"
+                    placeholder={t('e.g. INV-2081-992')}
                     className="h-8 rounded-xl text-xs font-mono font-bold"
                     required
                   />
@@ -520,7 +521,7 @@ export function PharmacyPurchasesPage() {
                   <Input
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="e.g. Verified cold chain intact"
+                    placeholder={t('e.g. Verified cold chain intact')}
                     className="h-8 rounded-xl text-xs font-medium"
                   />
                 </div>
@@ -603,7 +604,7 @@ export function PharmacyPurchasesPage() {
                           <Input
                             value={line.batchNumber}
                             onChange={(e) => updateItemLine(idx, { batchNumber: e.target.value.toUpperCase() })}
-                            placeholder="e.g. AX2910"
+                            placeholder={t('e.g. AX2910')}
                             className="h-8 rounded-xl text-xs font-mono font-bold uppercase"
                             required
                           />

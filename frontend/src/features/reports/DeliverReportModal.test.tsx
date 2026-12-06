@@ -3,6 +3,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { DeliverReportModal, cleanNepalPhoneForWhatsApp, buildWhatsAppLink } from './DeliverReportModal';
 import { reportsApi } from './api';
 
+vi.mock('@/components/ui/toast', () => ({
+  useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }),
+}));
+
 vi.mock('./api', () => ({
   reportsApi: {
     deliver: vi.fn().mockResolvedValue({ id: 1, status: 'DELIVERED' }),

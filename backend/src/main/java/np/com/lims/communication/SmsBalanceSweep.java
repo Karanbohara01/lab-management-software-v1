@@ -1,6 +1,10 @@
 package np.com.lims.communication;
 
+import jakarta.persistence.EntityManager;
+import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantFilterSession;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.communication.gateway.BalanceCheckableGateway;
 import np.com.lims.communication.gateway.SmsGatewayRegistry;
 import np.com.lims.messaging.SmsCredentialsRepository;
@@ -16,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
+import java.time.Duration;
 
 /**
  * Once a day, checks each organization's own configured low-balance threshold (opt-in — see
@@ -33,45 +37,62 @@ import java.time.LocalDate;
  * {@code REQUIRES_NEW} transaction shape as {@code NotificationSweeper} — see that class's own
  * javadoc for why a single shared transaction across every organization was tried first and found
  * broken live (one organization's failure silently discarding every other organization's work).
+ *
+ * <p>The run is held under {@link SchedulerLock} so two backend instances do not each hit every
+ * clinic's provider for a balance and raise the same alert twice, and the per-day dedupe key uses
+ * {@link AppClock#today()} — the clinic's date, not the container's UTC date, which would have let
+ * the 08:00 Kathmandu run and a retry after midnight UTC count as two different days.
  */
 @Component
 public class SmsBalanceSweep {
 
     private static final Logger log = LoggerFactory.getLogger(SmsBalanceSweep.class);
+    private static final String LOCK_NAME = "sms-balance-sweep";
+    private static final Duration LOCK_TTL = Duration.ofMinutes(10);
 
     private final OrganizationRepository organizationRepository;
     private final SmsCredentialsRepository credentialsRepository;
     private final SmsGatewayRegistry gatewayRegistry;
     private final NotificationService notificationService;
+    private final SchedulerLock schedulerLock;
+    private final AppClock appClock;
+    private final EntityManager entityManager;
     private final SmsBalanceSweep self;
 
     public SmsBalanceSweep(OrganizationRepository organizationRepository, SmsCredentialsRepository credentialsRepository,
                            SmsGatewayRegistry gatewayRegistry, NotificationService notificationService,
+                           SchedulerLock schedulerLock, AppClock appClock, EntityManager entityManager,
                            @Lazy SmsBalanceSweep self) {
         this.organizationRepository = organizationRepository;
         this.credentialsRepository = credentialsRepository;
         this.gatewayRegistry = gatewayRegistry;
         this.notificationService = notificationService;
+        this.schedulerLock = schedulerLock;
+        this.appClock = appClock;
+        this.entityManager = entityManager;
         this.self = self;
     }
 
-    @Scheduled(cron = "${lims.sms.balance-sweep-cron:0 0 8 * * *}")
+    @Scheduled(cron = "${lims.sms.balance-sweep-cron:0 0 8 * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
     public void sweep() {
-        log.debug("Running SMS low-balance sweep");
-        for (Long orgId : organizationRepository.findActiveIds()) {
-            TenantContext.set(orgId);
-            try {
-                self.sweepOrg(orgId);
-            } catch (RuntimeException ex) {
-                log.warn("SMS balance sweep failed for organization {}: {}", orgId, ex.toString());
-            } finally {
-                TenantContext.clear();
+        schedulerLock.runExclusive(LOCK_NAME, LOCK_TTL, () -> {
+            log.debug("Running SMS low-balance sweep");
+            for (Long orgId : organizationRepository.findActiveIds()) {
+                TenantContext.set(orgId);
+                try {
+                    self.sweepOrg(orgId);
+                } catch (RuntimeException ex) {
+                    log.warn("SMS balance sweep failed for organization {}: {}", orgId, ex.toString());
+                } finally {
+                    TenantContext.clear();
+                }
             }
-        }
+        });
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sweepOrg(Long orgId) {
+        TenantFilterSession.enable(entityManager);
         SmsCredentials creds = credentialsRepository.findByOrganizationId(orgId).orElse(null);
         if (creds == null || creds.getLowBalanceThreshold() == null) {
             return;
@@ -89,6 +110,6 @@ public class SmsBalanceSweep {
                 resolved.gateway().provider() + " balance is " + result.balance()
                         + " — below your alert threshold of " + creds.getLowBalanceThreshold() + ".",
                 "/app/communication/config", "COMMUNICATION_CONFIG_MANAGE",
-                "sms-balance:" + LocalDate.now());
+                "sms-balance:" + appClock.today());
     }
 }

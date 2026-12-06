@@ -66,6 +66,15 @@ spring:
             enable: true
           connectiontimeout: 10000
           timeout: 10000
+  task:
+    scheduling:
+      pool:
+        # Spring's default scheduler is ONE thread. All eleven @Scheduled jobs shared it, so the
+        # nightly mysqldump (minutes on a large database) simply blocked the 5-second pollers —
+        # patient import and SMS campaign batches stalled until the dump finished. Four threads
+        # let the long nightlies and the short pollers run side by side; SchedulerLock, not thread
+        # count, is what keeps any single job from overlapping with itself.
+        size: ${SCHEDULER_POOL_SIZE:4}
 
 server:
   port: ${SERVER_PORT:8080}
@@ -107,6 +116,14 @@ lims:
     # Public base URL of the frontend, used to build links (e.g. report verification) sent in
     # outbound SMS/WhatsApp messages. Set to the real domain in production.
     public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+    # The clinic's business time zone — what "today" means (np.com.lims.common.time.AppClock)
+    # and the zone @Scheduled crons fire in. Nepal is UTC+05:45 while the container's JVM runs
+    # UTC, so without this every LocalDate.now() rolled the day over at 05:45 local.
+    time-zone: ${APP_TIME_ZONE:Asia/Kathmandu}
+  auth:
+    # Nightly purge of expired refresh_token_denylist rows (RefreshTokenDenylistPurgeJob);
+    # default 03:15 clinic time — after the 02:00 backup and the 02:30 subscription billing run.
+    refresh-denylist-purge-cron: ${REFRESH_DENYLIST_PURGE_CRON:0 15 3 * * *}
   security:
     jwt:
       # Override in application-local.yml / env for anything but throwaway local dev.
@@ -236,10 +253,19 @@ lims:
   backup:
     # Mandatory per the e-invoice procedure (दफा ६(ढ)/८(घ)): every fiscal year's database and
     # log must be backed up. Runs on this cron (default 02:00 daily) plus whenever a
-    # PERM_BACKUP_MANAGE user triggers one manually from the Backups screen. Old backup files
-    # are never auto-deleted — that retention decision is left to whoever administers the disk.
+    # PERM_BACKUP_MANAGE user triggers one manually from the Backups screen.
     directory: ${BACKUP_DIRECTORY:./backups}
     cron: ${BACKUP_CRON:0 0 2 * * *}
+    # Local retention: after each run, dump files older than retention-days are deleted, but
+    # never the newest keep-minimum of them (so a long job outage can't empty the directory).
+    # 0 or less for retention-days disables pruning. This keeps the live disk healthy; the
+    # statutory archive of each fiscal year's backups must be copied elsewhere.
+    retention-days: ${BACKUP_RETENTION_DAYS:45}
+    keep-minimum: ${BACKUP_KEEP_MINIMUM:7}
+  ipd:
+    # Nightly bed-tariff posting for every open admission (IpdService); default 00:05 clinic
+    # time so each night's charge lands on the day it belongs to.
+    bed-charge-cron: ${IPD_BED_CHARGE_CRON:0 5 0 * * *}
   dermatology:
     photo-storage:
       # Clinical Before/After photo storage backend: DATABASE (default), LOCAL_DISK, or S3 (AWS S3 / Cloudflare R2).

@@ -1,5 +1,8 @@
+import { TaxDocumentFrame, type TaxDocumentTotal } from '@/components/print';
+import { useT } from '@/i18n';
 import { formatMoney } from '@/lib/money';
 import { amountInWordsNpr } from '@/lib/numberToWords';
+import { brandingFromInvoice } from './InvoicePrintDocument';
 import type { InvoiceDetail } from './types';
 
 function dt(iso: string | null): string {
@@ -12,6 +15,10 @@ function dt(iso: string | null): string {
  * and date (from the IRD submission's credit-note filing) plus a full reference back to the
  * original invoice it reverses — the original's line items and total, unchanged, so the reader
  * can see exactly what is being reversed.
+ *
+ * <p>Laid out on the shared {@link TaxDocumentFrame}: the clinic in the letterhead is the one
+ * stamped on the original invoice when it was issued (falling back to the signed-in clinic's live
+ * branding when the payload carries none), never a typed-in name.
  */
 export function CreditNotePrintDocument({
   invoice,
@@ -22,78 +29,60 @@ export function CreditNotePrintDocument({
   creditNoteNumber: string | null;
   creditNoteDate: string | null;
 }) {
+  const t = useT();
+
+  const totals: TaxDocumentTotal[] = [];
+  if (invoice.discountAmount > 0) {
+    totals.push({ label: t('Discount'), value: `− ${formatMoney(invoice.discountAmount)}` });
+  }
+  totals.push({ label: t('Taxable Amount'), value: formatMoney(invoice.taxableAmount) });
+  if (invoice.taxAmount > 0) {
+    totals.push({ label: t('VAT ({rate}%)', { rate: invoice.taxRate }), value: formatMoney(invoice.taxAmount) });
+  }
+  totals.push({ label: t('Total Reversed'), value: formatMoney(invoice.totalAmount), emphasis: true });
+
   return (
-    <div className="relative bg-white p-8 text-black">
-      <div className="mb-4 flex items-start justify-between gap-4 border-b border-black pb-3">
-        <div>
-          {invoice.labLogoDataUri && <img src={invoice.labLogoDataUri} alt="" className="mb-2 h-12" />}
-          <p className="text-lg font-bold">{invoice.labName ?? 'Laboratory'}</p>
-          {invoice.labAddress && <p className="text-sm">{invoice.labAddress}</p>}
-          <p className="text-sm">
-            {invoice.labPhone ?? ''}
-            {invoice.labPhone && invoice.labEmail ? ' · ' : ''}
-            {invoice.labEmail ?? ''}
-          </p>
-          {invoice.labPan && <p className="text-sm">PAN: {invoice.labPan}</p>}
-        </div>
-        <div className="text-right">
-          <p className="text-xl font-bold uppercase">Credit Note</p>
-        </div>
-      </div>
-
-      <div className="mb-4 grid grid-cols-2 gap-x-8 gap-y-1 text-sm">
-        <div>
-          <span className="font-semibold">Credit Note No.: </span>
-          {creditNoteNumber ?? '—'}
-        </div>
-        <div>
-          <span className="font-semibold">Credit Note Date: </span>
-          {dt(creditNoteDate)}
-        </div>
-        <div>
-          <span className="font-semibold">Original Bill No.: </span>
-          {invoice.invoiceNumber ?? '—'}
-        </div>
-        <div>
-          <span className="font-semibold">Original Bill Date: </span>
-          {dt(invoice.issuedAt)}
-        </div>
-        <div>
-          <span className="font-semibold">Purchaser's Name: </span>
-          {invoice.patientName}
-        </div>
-        <div>
-          <span className="font-semibold">Address: </span>
-          {invoice.patientAddress ?? '—'}
-        </div>
-      </div>
-
-      <div className="mb-4 border border-black p-2 text-sm">
+    <TaxDocumentFrame
+      title={t('Credit Note')}
+      branding={brandingFromInvoice(invoice) ?? undefined}
+      preprinted={!invoice.printLetterhead}
+      meta={[
+        { label: t('Credit Note No.'), value: creditNoteNumber ?? '—' },
+        { label: t('Credit Note Date'), value: dt(creditNoteDate) },
+        { label: t('Original Bill No.'), value: invoice.invoiceNumber ?? '—' },
+        { label: t('Original Bill Date'), value: dt(invoice.issuedAt) },
+      ]}
+      buyer={{ name: invoice.patientName, pan: invoice.buyerPan, address: invoice.patientAddress, phone: invoice.patientPhone }}
+      totals={totals}
+      amountInWords={amountInWordsNpr(invoice.totalAmount)}
+      signatures={[t('Authorized Signature')]}
+    >
+      <div className="mb-3 border border-black p-2 text-sm">
         <p>
-          <span className="font-semibold">Reason for cancellation: </span>
+          <span className="font-semibold">{t('Reason for cancellation')}: </span>
           {invoice.cancelReason ?? '—'}
         </p>
         <p>
-          <span className="font-semibold">Cancelled on: </span>
+          <span className="font-semibold">{t('Cancelled on')}: </span>
           {dt(invoice.cancelledAt)}
           {invoice.cancelledBy && (
             <>
               {' · '}
-              <span className="font-semibold">By: </span>
+              <span className="font-semibold">{t('By')}: </span>
               {invoice.cancelledBy}
             </>
           )}
         </p>
       </div>
 
-      <table className="mb-4 w-full border-collapse text-sm">
+      <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-y border-black">
-            <th className="py-1.5 text-left">S.No.</th>
-            <th className="py-1.5 text-left">Details</th>
-            <th className="py-1.5 text-center">Qty</th>
-            <th className="py-1.5 text-right">Per Unit Amount</th>
-            <th className="py-1.5 text-right">Total Amount</th>
+            <th className="py-1.5 text-left">{t('S.No.')}</th>
+            <th className="py-1.5 text-left">{t('Details')}</th>
+            <th className="py-1.5 text-center">{t('Qty')}</th>
+            <th className="py-1.5 text-right">{t('Per Unit Amount')}</th>
+            <th className="py-1.5 text-right">{t('Total Amount')}</th>
           </tr>
         </thead>
         <tbody>
@@ -109,43 +98,7 @@ export function CreditNotePrintDocument({
             </tr>
           ))}
         </tbody>
-        <tfoot>
-          {invoice.discountAmount > 0 && (
-            <tr className="border-t border-black">
-              <td colSpan={4} className="py-1 text-right font-medium">
-                Discount
-              </td>
-              <td className="py-1 text-right">− {formatMoney(invoice.discountAmount)}</td>
-            </tr>
-          )}
-          <tr>
-            <td colSpan={4} className="py-1 text-right font-medium">
-              Taxable Amount
-            </td>
-            <td className="py-1 text-right">{formatMoney(invoice.taxableAmount)}</td>
-          </tr>
-          {invoice.taxAmount > 0 && (
-            <tr>
-              <td colSpan={4} className="py-1 text-right font-medium">
-                VAT ({invoice.taxRate}%)
-              </td>
-              <td className="py-1 text-right">{formatMoney(invoice.taxAmount)}</td>
-            </tr>
-          )}
-          <tr className="border-t border-black">
-            <td colSpan={4} className="py-1.5 text-right text-base font-bold">
-              Total Reversed
-            </td>
-            <td className="py-1.5 text-right text-base font-bold">{formatMoney(invoice.totalAmount)}</td>
-          </tr>
-        </tfoot>
       </table>
-
-      <p className="mb-8 text-sm italic">In words: {amountInWordsNpr(invoice.totalAmount)}</p>
-
-      <div className="mt-16 flex justify-end">
-        <div className="w-56 border-t border-black pt-1 text-center text-sm">Authorized Signature</div>
-      </div>
-    </div>
+    </TaxDocumentFrame>
   );
 }

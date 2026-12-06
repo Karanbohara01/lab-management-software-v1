@@ -34,6 +34,7 @@ import {
 import { pharmacyApi } from './api';
 import type { RefillSchedule, RefillStats, CreateRefillScheduleRequest } from './types';
 import { useT } from '@/i18n';
+import { useBranding } from '@/hooks/useBranding';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -43,6 +44,7 @@ export function PharmacyRefillsPage() {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
+  const { branding } = useBranding();
 
   const [refills, setRefills] = useState<RefillSchedule[]>([]);
   const [stats, setStats] = useState<RefillStats>({
@@ -171,7 +173,8 @@ export function PharmacyRefillsPage() {
   const getWhatsAppUrl = (refill: RefillSchedule) => {
     const phoneClean = refill.patientPhone.replace(/\D/g, '');
     const phoneWithCountry = phoneClean.length === 10 ? `977${phoneClean}` : phoneClean;
-    const msg = `नमस्ते ${refill.patientName} ज्यू, अस्पताल फार्मेसीबाट तपाईंको औषधि (${refill.itemName}) सकिन लागेकोले समयमै रिफिल गराउनुहोला। सम्पर्क: ०१-४४५५६६० / LIMS Pharmacy.`;
+    const contact = [branding?.phone, branding?.name].filter(Boolean).join(' / ');
+    const msg = `नमस्ते ${refill.patientName} ज्यू, अस्पताल फार्मेसीबाट तपाईंको औषधि (${refill.itemName}) सकिन लागेकोले समयमै रिफिल गराउनुहोला।${contact ? ` सम्पर्क: ${contact}.` : ''}`;
     return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -404,10 +407,10 @@ export function PharmacyRefillsPage() {
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-emerald-300 bg-emerald-50 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 transition"
-                                title="Open WhatsApp Direct Chat"
+                                title={t('Open WhatsApp Direct Chat')}
                               >
                                 <FaWhatsapp className="h-3 w-3 text-emerald-600" />
-                                WA
+                                {t('WA')}
                               </a>
 
                               {/* Mark Refilled */}
@@ -479,7 +482,10 @@ export function PharmacyRefillsPage() {
                 {t('Bilingual Nepali SMS Preview (Telephony Gateway):')}
               </label>
               <div className="rounded-lg bg-surface-muted p-2.5 font-sans text-xs text-foreground leading-relaxed border border-border/60">
-                नमस्ते <strong>{previewRefill.patientName}</strong> ज्यू, अस्पताल फार्मेसीबाट तपाईंको औषधि (<strong>{previewRefill.itemName}</strong>) को {previewRefill.courseDays} दिने मात्रा सकिन लागेकोले नियमित सेवन कायम राख्न समयमै रिफिल गराउनुहोला। सम्पर्क: ०१-४४५५६६० / LIMS Hospital Pharmacy.
+                नमस्ते <strong>{previewRefill.patientName}</strong> ज्यू, अस्पताल फार्मेसीबाट तपाईंको औषधि (<strong>{previewRefill.itemName}</strong>) को {previewRefill.courseDays} दिने मात्रा सकिन लागेकोले नियमित सेवन कायम राख्न समयमै रिफिल गराउनुहोला।
+                {[branding?.phone, branding?.name].filter(Boolean).length > 0
+                  ? ` सम्पर्क: ${[branding?.phone, branding?.name].filter(Boolean).join(' / ')}.`
+                  : ''}
               </div>
             </div>
 
@@ -528,7 +534,7 @@ export function PharmacyRefillsPage() {
                 <label className="text-xs font-bold text-foreground block mb-1">{t('Patient Full Name *')}</label>
                 <Input
                   required
-                  placeholder="e.g. Ram Bahadur Thapa"
+                  placeholder={t('e.g. Ram Bahadur Thapa')}
                   value={formData.patientName}
                   onChange={(e) => setFormData({ ...formData, patientName: e.target.value })}
                   className="h-8 rounded-xl text-xs font-medium"
@@ -539,7 +545,7 @@ export function PharmacyRefillsPage() {
                 <label className="text-xs font-bold text-foreground block mb-1">{t('Patient Mobile Number *')}</label>
                 <Input
                   required
-                  placeholder="e.g. 9841234567"
+                  placeholder={t('e.g. 9841234567')}
                   value={formData.patientPhone}
                   onChange={(e) => setFormData({ ...formData, patientPhone: e.target.value })}
                   className="h-8 rounded-xl text-xs font-mono font-bold"
@@ -552,7 +558,7 @@ export function PharmacyRefillsPage() {
                 <label className="text-xs font-bold text-foreground block mb-1">{t('Chronic Medicine *')}</label>
                 <Input
                   required
-                  placeholder="e.g. Amlodipine 5mg"
+                  placeholder={t('e.g. Amlodipine 5mg')}
                   value={formData.itemName}
                   onChange={(e) => setFormData({ ...formData, itemName: e.target.value })}
                   className="h-8 rounded-xl text-xs font-medium"
@@ -586,7 +592,7 @@ export function PharmacyRefillsPage() {
             <div>
               <label className="text-xs font-bold text-foreground block mb-1">{t('Dosage Direction / Instructions')}</label>
               <Input
-                placeholder="e.g. 1 Tablet daily morning after meals (बिहान १ चक्की खानापछि)"
+                placeholder={t('e.g. 1 Tablet daily morning after meals (बिहान १ चक्की खानापछि)')}
                 value={formData.dosageInstruction}
                 onChange={(e) => setFormData({ ...formData, dosageInstruction: e.target.value })}
                 className="h-8 rounded-xl text-xs font-medium"
@@ -596,7 +602,7 @@ export function PharmacyRefillsPage() {
             <div>
               <label className="text-xs font-bold text-foreground block mb-1">{t('Clinical Maintenance Notes')}</label>
               <Input
-                placeholder="e.g. Essential Hypertension maintenance (Blood Pressure)"
+                placeholder={t('e.g. Essential Hypertension maintenance (Blood Pressure)')}
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                 className="h-8 rounded-xl text-xs font-medium"

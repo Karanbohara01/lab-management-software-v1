@@ -19,10 +19,40 @@ export interface LaboratoryProfile {
   printInvoiceLetterhead: boolean;
 }
 
-/** What the app header shows for the signed-in clinic. Readable by every role, unlike the full profile. */
+/**
+ * The clinic identity every signed-in role may read: the app header and every printed letterhead
+ * (receipts, labels, reports). Never the full profile, which carries tax and gateway settings a
+ * receptionist or pharmacist has no business seeing.
+ */
 export interface Branding {
   name: string;
   logoDataUri: string | null;
+  addressLine: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  panNumber: string | null;
+  accreditationNumber: string | null;
+  reportFooter: string | null;
+  printReportLetterhead: boolean;
+  printInvoiceLetterhead: boolean;
+}
+
+/** The branding a freshly saved profile implies, so the header and print letterhead follow a save at once. */
+export function brandingOf(p: LaboratoryProfile): Branding {
+  return {
+    name: p.name,
+    logoDataUri: p.logoDataUri,
+    addressLine: p.addressLine,
+    city: p.city,
+    phone: p.phone,
+    email: p.email,
+    panNumber: p.panNumber,
+    accreditationNumber: p.accreditationNumber,
+    reportFooter: p.reportFooter,
+    printReportLetterhead: p.printReportLetterhead,
+    printInvoiceLetterhead: p.printInvoiceLetterhead,
+  };
 }
 
 /** One named signature line printed on released reports, in print order. */

@@ -4,17 +4,17 @@
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
+    --background: 210 36% 97.5%;
     --foreground: 222 47% 11%;
 
     --surface: 0 0% 100%;
-    --surface-muted: 210 40% 96%;
+    --surface-muted: 210 34% 95%;
 
-    --muted: 215 16% 47%;
-    --muted-foreground: 215 19% 35%;
+    --muted: 215 16% 45%;
+    --muted-foreground: 215 20% 34%;
 
-    --border: 214 32% 91%;
-    --input: 214 32% 88%;
+    --border: 214 28% 89.5%;
+    --input: 214 26% 86%;
     /* Brand navy — the LIMS logo's wordmark colour, also the landing page's primary/ring (see
        `html.theme-lims` below, now redundant for these two tokens but kept as documentation and
        as the one place that still differs: its teal `--success` for marketing-only decoration). */
@@ -63,17 +63,17 @@
      filter/invert would get wrong). Applied via a `.dark` class on <html> (see useTheme.ts),
      not prefers-color-scheme alone, so a user can override the OS setting explicitly. */
   .dark {
-    --background: 222 47% 7%;
+    --background: 222 45% 6.5%;
     --foreground: 210 40% 96%;
 
-    --surface: 222 40% 10%;
-    --surface-muted: 222 35% 14%;
+    --surface: 222 38% 10.5%;
+    --surface-muted: 222 33% 14.5%;
 
     --muted: 215 16% 65%;
-    --muted-foreground: 215 20% 75%;
+    --muted-foreground: 215 20% 76%;
 
-    --border: 217 28% 20%;
-    --input: 217 28% 24%;
+    --border: 217 26% 20%;
+    --input: 217 26% 25%;
     /* Same brand navy as :root, lightened for legibility against a near-black surface — same hue
        and saturation, same +15pt lightness boost the rest of this dark palette uses elsewhere. */
     --ring: 208 86% 52%;
@@ -141,7 +141,11 @@
 
 @layer components {
   .card {
-    @apply rounded-lg border border-border bg-surface shadow-card;
+    @apply rounded-lg border border-border bg-surface shadow-card transition-shadow duration-200;
+  }
+
+  .card-interactive {
+    @apply card hover:border-primary/35 hover:shadow-card-hover;
   }
 
   /* ---------------------------------------------------------------------------
@@ -230,43 +234,62 @@
   body * {
     visibility: hidden;
   }
-  #report-print,
-  #report-print *,
-  #patient-print,
-  #patient-print *,
-  #pharmacy-receipt-print,
-  #pharmacy-receipt-print *,
-  #pharmacy-po-print,
-  #pharmacy-po-print *,
-  #pharmacy-label-print,
-  #pharmacy-label-print *,
-  #pharmacy-grn-print,
-  #pharmacy-grn-print *,
-  #pharmacy-debit-note-print,
-  #pharmacy-debit-note-print *,
-  #pharmacy-dda-register-print,
-  #pharmacy-dda-register-print *,
-  #pharmacy-dda-slip-print,
-  #pharmacy-dda-slip-print *,
-  #transfer-voucher-print,
-  #transfer-voucher-print *,
-  #prescription-print,
-  #prescription-print *,
-  #radiology-report-print,
-  #radiology-report-print *,
-  #radiology-film-label-print,
-  #radiology-film-label-print *,
-  #ipd-wristband-print,
-  #ipd-wristband-print *,
-  #ipd-discharge-summary-print,
-  #ipd-discharge-summary-print *,
-  #ipd-bill-print,
-  #ipd-bill-print *,
-  #patient-statement-print,
-  #patient-statement-print * {
+  /* THE printable-document allowlist. Every printed document's root element carries one of these
+     IDs; a new document adds its ID here once and picks up every print rule below. The same list
+     is written out three times (visibility + colour, thead, tr) because CSS has no selector
+     variables — keep the three copies identical. */
+  /* 1. Only the document is visible; everything else on the page stays hidden. Browsers also strip
+     background colours on print by default unless the user manually enables "Background graphics"
+     in the print dialog — without print-color-adjust, InvoicePrintDocument's coloured header
+     row/totals highlight would silently vanish (white text on white paper) for anyone who prints
+     with default settings. Forces them to print as designed regardless. */
+  :is(
+    #report-print,
+    #revenue-report-print,
+    #patient-print,
+    #pharmacy-receipt-print,
+    #pharmacy-po-print,
+    #pharmacy-label-print,
+    #pharmacy-grn-print,
+    #pharmacy-debit-note-print,
+    #pharmacy-dda-register-print,
+    #pharmacy-dda-slip-print,
+    #transfer-voucher-print,
+    #prescription-print,
+    #radiology-report-print,
+    #radiology-film-label-print,
+    #ipd-wristband-print,
+    #ipd-discharge-summary-print,
+    #ipd-bill-print,
+    #patient-statement-print
+  ),
+  :is(
+    #report-print,
+    #revenue-report-print,
+    #patient-print,
+    #pharmacy-receipt-print,
+    #pharmacy-po-print,
+    #pharmacy-label-print,
+    #pharmacy-grn-print,
+    #pharmacy-debit-note-print,
+    #pharmacy-dda-register-print,
+    #pharmacy-dda-slip-print,
+    #transfer-voucher-print,
+    #prescription-print,
+    #radiology-report-print,
+    #radiology-film-label-print,
+    #ipd-wristband-print,
+    #ipd-discharge-summary-print,
+    #ipd-bill-print,
+    #patient-statement-print
+  )
+    * {
     visibility: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   #report-print,
+  #revenue-report-print,
   #patient-print,
   #pharmacy-receipt-print,
   #pharmacy-po-print,
@@ -300,73 +323,56 @@
     border: none !important;
     border-radius: 0 !important;
   }
-  /* Browsers strip background colors on print by default unless the user manually enables
-     "Background graphics" in the print dialog — without this, InvoicePrintDocument's colored
-     header row/totals highlight would silently vanish (white text on white paper) for anyone who
-     prints with default settings. Forces them to print as designed regardless. */
-  #report-print,
-  #report-print *,
-  #patient-print,
-  #patient-print *,
-  #pharmacy-receipt-print,
-  #pharmacy-receipt-print *,
-  #pharmacy-po-print,
-  #pharmacy-po-print *,
-  #pharmacy-label-print,
-  #pharmacy-label-print *,
-  #pharmacy-grn-print,
-  #pharmacy-grn-print *,
-  #pharmacy-debit-note-print,
-  #pharmacy-debit-note-print *,
-  #pharmacy-dda-register-print,
-  #pharmacy-dda-register-print *,
-  #pharmacy-dda-slip-print,
-  #pharmacy-dda-slip-print *,
-  #transfer-voucher-print,
-  #transfer-voucher-print *,
-  #prescription-print,
-  #prescription-print *,
-  #radiology-report-print,
-  #radiology-report-print *,
-  #radiology-film-label-print,
-  #radiology-film-label-print *,
-  #ipd-wristband-print,
-  #ipd-wristband-print *,
-  #ipd-discharge-summary-print,
-  #ipd-discharge-summary-print *,
-  #patient-statement-print,
-  #patient-statement-print * {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  /* Long reports span multiple pages. A whole test <section> deliberately does NOT get
+  /* 2. + 3. Long reports span multiple pages. A whole test <section> deliberately does NOT get
      break-inside: avoid (ReportDocument.tsx) — that forces the ENTIRE test to the next page the
      moment it doesn't fit in the remaining space, leaving the tail of the previous page mostly
      blank. Instead: repeat each test's column headers on every page (thead), and never split a
      single parameter row/comment/group-heading across a page break (tr) — a test's table can
      break mid-panel, but never mid-row, and never separates a column header from its data. */
-  #report-print thead,
-  #pharmacy-receipt-print thead,
-  #pharmacy-po-print thead,
-  #pharmacy-grn-print thead,
-  #pharmacy-debit-note-print thead,
-  #pharmacy-dda-register-print thead,
-  #transfer-voucher-print thead,
-  #prescription-print thead,
-  #ipd-bill-print thead,
-  #patient-statement-print thead {
+  :is(
+    #report-print,
+    #revenue-report-print,
+    #patient-print,
+    #pharmacy-receipt-print,
+    #pharmacy-po-print,
+    #pharmacy-label-print,
+    #pharmacy-grn-print,
+    #pharmacy-debit-note-print,
+    #pharmacy-dda-register-print,
+    #pharmacy-dda-slip-print,
+    #transfer-voucher-print,
+    #prescription-print,
+    #radiology-report-print,
+    #radiology-film-label-print,
+    #ipd-wristband-print,
+    #ipd-discharge-summary-print,
+    #ipd-bill-print,
+    #patient-statement-print
+  )
+    thead {
     display: table-header-group;
   }
-  #report-print tr,
-  #pharmacy-receipt-print tr,
-  #pharmacy-po-print tr,
-  #pharmacy-grn-print tr,
-  #pharmacy-debit-note-print tr,
-  #pharmacy-dda-register-print tr,
-  #transfer-voucher-print tr,
-  #prescription-print tr,
-  #ipd-bill-print tr,
-  #patient-statement-print tr {
+  :is(
+    #report-print,
+    #revenue-report-print,
+    #patient-print,
+    #pharmacy-receipt-print,
+    #pharmacy-po-print,
+    #pharmacy-label-print,
+    #pharmacy-grn-print,
+    #pharmacy-debit-note-print,
+    #pharmacy-dda-register-print,
+    #pharmacy-dda-slip-print,
+    #transfer-voucher-print,
+    #prescription-print,
+    #radiology-report-print,
+    #radiology-film-label-print,
+    #ipd-wristband-print,
+    #ipd-discharge-summary-print,
+    #ipd-bill-print,
+    #patient-statement-print
+  )
+    tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }

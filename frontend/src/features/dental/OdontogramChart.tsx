@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useT } from '@/i18n';
 import type { ToothChartEntry, ToothStatus } from './types';
 
 const UPPER_RIGHT = ['18', '17', '16', '15', '14', '13', '12', '11'];
@@ -11,6 +12,10 @@ const LOWER_LEFT = ['31', '32', '33', '34', '35', '36', '37', '38'];
 
 const SURFACES = ['M', 'O', 'D', 'B', 'L'] as const;
 
+/**
+ * Colour and English label for each tooth status. `label` is the i18n key — render it through
+ * `t(meta.label)` so the odontogram, its chips and the printed summary all translate alike.
+ */
 export const TOOTH_STATUS_META: Record<
   ToothStatus,
   { label: string; fill: string; stroke: string; badge: string }
@@ -57,6 +62,7 @@ function ToothTile({
   isUpper: boolean;
   onClick: () => void;
 }) {
+  const t = useT();
   const status: ToothStatus = entry?.status ?? 'HEALTHY';
   const meta = TOOTH_STATUS_META[status];
   const isMolar = ['6', '7', '8'].includes(fdi[1] ?? '');
@@ -70,7 +76,7 @@ function ToothTile({
           ? 'border-sky-600 bg-sky-50 ring-2 ring-sky-500/30 dark:bg-sky-950/40'
           : 'border-border/70 bg-surface hover:border-sky-400 hover:bg-surface-muted/40'
       }`}
-      title={`FDI ${fdi} · ${meta.label}${entry?.surfaces?.length ? ` (${entry.surfaces.join('')})` : ''}`}
+      title={`${t('FDI {n}', { n: fdi })} · ${t(meta.label)}${entry?.surfaces?.length ? ` (${entry.surfaces.join('')})` : ''}`}
     >
       {!isUpper && (
         <span className="mb-0.5 font-mono text-[10px] font-bold text-foreground">{fdi}</span>
@@ -139,6 +145,7 @@ function ToothTile({
  * Interactive 32-Tooth Adult FDI Odontogram Chart.
  */
 export function OdontogramChart({ value, onChange, readOnly = false }: OdontogramChartProps) {
+  const t = useT();
   const [selectedFdi, setSelectedFdi] = useState<string>('16');
   const activeEntry: ToothChartEntry = value[selectedFdi] ?? {
     fdi: selectedFdi,
@@ -186,7 +193,7 @@ export function OdontogramChart({ value, onChange, readOnly = false }: Odontogra
               className="h-2 w-2 rounded-full border"
               style={{ backgroundColor: TOOTH_STATUS_META[st].fill, borderColor: TOOTH_STATUS_META[st].stroke }}
             />
-            {TOOTH_STATUS_META[st].label}
+            {t(TOOTH_STATUS_META[st].label)}
           </span>
         ))}
       </div>
@@ -223,9 +230,9 @@ export function OdontogramChart({ value, onChange, readOnly = false }: Odontogra
           </div>
 
           <div className="flex items-center justify-between px-2 text-[10px] font-bold uppercase tracking-widest text-muted">
-            <span>Right Quadrant (Q1 / Q4)</span>
-            <span>Midline</span>
-            <span>Left Quadrant (Q2 / Q3)</span>
+            <span>{t('Right Quadrant (Q1 / Q4)')}</span>
+            <span>{t('Midline')}</span>
+            <span>{t('Left Quadrant (Q2 / Q3)')}</span>
           </div>
 
           {/* Lower Arch */}
@@ -264,10 +271,10 @@ export function OdontogramChart({ value, onChange, readOnly = false }: Odontogra
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="rounded-lg bg-sky-600 px-2.5 py-1 font-mono text-xs font-bold text-white">
-                FDI #{selectedFdi}
+                {t('FDI #{n}', { n: selectedFdi })}
               </span>
               <span className="text-sm font-semibold text-foreground">
-                {TOOTH_STATUS_META[activeEntry.status].label}
+                {t(TOOTH_STATUS_META[activeEntry.status].label)}
               </span>
             </div>
             <Button
@@ -276,7 +283,7 @@ export function OdontogramChart({ value, onChange, readOnly = false }: Odontogra
               size="sm"
               onClick={() => updateTooth({ status: 'HEALTHY', surfaces: [], notes: '' })}
             >
-              Reset Tooth #{selectedFdi}
+              {t('Reset Tooth #{n}', { n: selectedFdi })}
             </Button>
           </div>
 
@@ -292,14 +299,14 @@ export function OdontogramChart({ value, onChange, readOnly = false }: Odontogra
                     : 'border-border bg-surface text-foreground hover:bg-surface-muted'
                 }`}
               >
-                {TOOTH_STATUS_META[st].label}
+                {t(TOOTH_STATUS_META[st].label)}
               </button>
             ))}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-muted">Surfaces:</span>
+              <span className="text-xs font-semibold text-muted">{t('Surfaces')}:</span>
               {SURFACES.map((surf) => {
                 const active = activeEntry.surfaces.includes(surf);
                 return (
@@ -320,7 +327,7 @@ export function OdontogramChart({ value, onChange, readOnly = false }: Odontogra
             </div>
             <div className="min-w-[240px] flex-1">
               <Input
-                placeholder={`Notes for tooth #${selectedFdi} (e.g., MOD deep caries, GP obturation)...`}
+                placeholder={t('Notes for tooth #{n} (e.g., MOD deep caries, GP obturation)...', { n: selectedFdi })}
                 value={activeEntry.notes ?? ''}
                 onChange={(e) => updateTooth({ notes: e.target.value })}
               />
@@ -337,7 +344,7 @@ export function OdontogramChart({ value, onChange, readOnly = false }: Odontogra
               key={item.fdi}
               tone={item.status === 'CARIES' || item.status === 'EXTRACTION_NEEDED' ? 'danger' : 'info'}
             >
-              #{item.fdi}: {TOOTH_STATUS_META[item.status].label}
+              #{item.fdi}: {t(TOOTH_STATUS_META[item.status].label)}
               {item.surfaces.length ? ` (${item.surfaces.join('')})` : ''}
               {item.notes ? ` — ${item.notes}` : ''}
             </Badge>

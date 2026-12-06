@@ -75,8 +75,7 @@ public class RadiologyReport extends BaseEntity {
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            this.organizationId = TenantContext.require();
         }
         if (verifiedAt == null && "FINAL".equalsIgnoreCase(status)) {
             this.verifiedAt = Instant.now();

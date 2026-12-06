@@ -1,5 +1,6 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.pharmacy.dto.PharmacyDtos.*;
 import np.com.lims.pharmacy.entity.PharmacyDrugInteraction;
@@ -17,18 +18,23 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class PharmacySafetyService {
 
+    private static final String MODULE = "PHARMACY";
+
     private final PharmacyDrugInteractionRepository interactionRepository;
     private final PharmacyPatientAllergyRepository allergyRepository;
     private final PharmacyItemRepository itemRepository;
+    private final AuditService auditService;
 
     public PharmacySafetyService(
             PharmacyDrugInteractionRepository interactionRepository,
             PharmacyPatientAllergyRepository allergyRepository,
-            PharmacyItemRepository itemRepository
+            PharmacyItemRepository itemRepository,
+            AuditService auditService
     ) {
         this.interactionRepository = interactionRepository;
         this.allergyRepository = allergyRepository;
         this.itemRepository = itemRepository;
+        this.auditService = auditService;
     }
 
     public DrugSafetyCheckResponse checkSafety(CheckSafetyRequest request) {
@@ -36,7 +42,13 @@ public class PharmacySafetyService {
             return new DrugSafetyCheckResponse(false, false, List.of(), List.of(), List.of());
         }
 
-        List<PharmacyItem> items = itemRepository.findAllById(request.itemIds());
+        // findAllById is a primary-key load, so like findById it must not be trusted to respect the
+        // Hibernate tenant filter: a cart that smuggles another clinic's item ids would otherwise
+        // have its interactions checked (and its drug names echoed back) across tenants.
+        Long tenantId = TenantContext.require();
+        List<PharmacyItem> items = itemRepository.findAllById(request.itemIds()).stream()
+                .filter(item -> tenantId.equals(item.getOrganizationId()))
+                .toList();
         if (items.isEmpty()) {
             return new DrugSafetyCheckResponse(false, false, List.of(), List.of(), List.of());
         }
@@ -127,13 +139,24 @@ public class PharmacySafetyService {
     @Transactional
     public PharmacyPatientAllergy recordPatientAllergy(Long patientId, String allergen, String severity, String reactionDetails) {
         PharmacyPatientAllergy allergy = new PharmacyPatientAllergy();
-        Long tenantId = TenantContext.get() != null ? TenantContext.get() : 1L;
-        allergy.setOrganizationId(tenantId);
+        allergy.setOrganizationId(TenantContext.require());
         allergy.setPatientId(patientId);
         allergy.setAllergenGeneric(allergen);
         allergy.setSeverity(severity != null ? severity : "SEVERE");
         allergy.setReactionDetails(reactionDetails);
-        return allergyRepository.save(allergy);
+        PharmacyPatientAllergy saved = allergyRepository.save(allergy);
+        // An allergy on file changes what the counter is allowed to dispense, so who recorded it
+        // and when is part of the clinical safety trail. Reaction details are clinical text and
+        // are deliberately left out of the summary.
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("patientId", saved.getPatientId());
+        after.put("allergenGeneric", saved.getAllergenGeneric());
+        after.put("severity", saved.getSeverity());
+        auditService.record(MODULE, "ALLERGY_RECORD", "PharmacyPatientAllergy", saved.getId(),
+                "Recorded " + saved.getSeverity() + " drug allergy to " + saved.getAllergenGeneric()
+                        + " for patient #" + saved.getPatientId(),
+                null, after);
+        return saved;
     }
 
     private boolean matchesDrug(String itemGeneric, String ruleDrug) {

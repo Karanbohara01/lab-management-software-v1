@@ -1,0 +1,24 @@
+# Profile for the containerised deployment (docker-compose.prod.yml sets SPRING_PROFILES_ACTIVE=docker).
+# Everything that is a secret or a host-specific value still comes from the environment via
+# application.yml's ${...} placeholders; this file only turns off the things that must never be
+# on outside a developer's machine. Keep it short on purpose — a surprise here is a production
+# surprise.
+
+springdoc:
+  api-docs:
+    # The OpenAPI document lists every endpoint, parameter and DTO. That is the attacker's map of
+    # the system; it is public (SecurityConfig permits /v3/api-docs/**) because it has to be
+    # reachable before login in development. Off here.
+    enabled: false
+  swagger-ui:
+    # The interactive UI at /docs is useless without the document above and would otherwise still
+    # serve its HTML shell. Off for the same reason.
+    enabled: false
+
+lims:
+  dev:
+    seed:
+      # DevDataSeeder is already gated to the local/dev profiles by @Profile; this is belt-and-braces
+      # so that even a mis-set profile list can never create the "Passw0rd!" demo accounts on a
+      # real database.
+      enabled: false

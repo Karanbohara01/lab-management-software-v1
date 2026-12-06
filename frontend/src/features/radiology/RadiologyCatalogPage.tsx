@@ -6,6 +6,7 @@ import {
   FaServer,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import { radiologyApi } from './api';
 import type { RadiologyModality, RadiologyProcedure } from './types';
 import { RadiologyHeader } from './RadiologyHeader';
@@ -52,7 +53,7 @@ export function RadiologyCatalogPage() {
   const handleCreateProcedure = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProc.code || !newProc.name) {
-      alert('Please fill procedure code and name.');
+      alert(t('Please fill procedure code and name.'));
       return;
     }
 
@@ -73,7 +74,7 @@ export function RadiologyCatalogPage() {
       loadData();
     } catch (err) {
       console.error('Error creating procedure:', err);
-      alert('Failed to save procedure.');
+      alert(err instanceof ApiError ? err.message : t('Failed to save procedure.'));
     }
   };
 
@@ -103,15 +104,15 @@ export function RadiologyCatalogPage() {
                     <h3 className="font-bold text-neutral-900 text-sm mt-1">{mod.name}</h3>
                   </div>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    Active
+                    {t('Active')}
                   </span>
                 </div>
 
                 <div className="pt-2 border-t border-neutral-100 space-y-1 text-neutral-600 text-[11px]">
-                  <div>Location: <strong>{mod.roomNumber || 'Radiology Wing'}</strong></div>
-                  <div>Machine: <strong>{mod.machineModel || 'Standard'}</strong></div>
+                  <div>{t('Location')}: <strong>{mod.roomNumber || t('Radiology Wing')}</strong></div>
+                  <div>{t('Machine')}: <strong>{mod.machineModel || t('Standard')}</strong></div>
                   <div className="font-mono text-cyan-800">
-                    AE Title: <strong>{mod.aeTitle || 'LIMS_PACS'}</strong> • Port: {mod.dicomPort || 11112}
+                    {t('AE Title')}: <strong>{mod.aeTitle || 'LIMS_PACS'}</strong> • {t('Port')}: {mod.dicomPort || 11112}
                   </div>
                 </div>
               </div>
@@ -161,10 +162,10 @@ export function RadiologyCatalogPage() {
                       <span className="text-neutral-600 font-medium">{p.bodyPart}</span>
                     </td>
                     <td className="py-3 px-4 text-neutral-600 font-mono text-[11px]">
-                      {p.estimatedRadiationDose || 'Non-ionizing'}
+                      {p.estimatedRadiationDose || t('Non-ionizing')}
                     </td>
                     <td className="py-3 px-4 text-neutral-600">
-                      {p.standardDurationMinutes} mins
+                      {t('{n} mins', { n: p.standardDurationMinutes })}
                     </td>
                     <td className="py-3 px-4 text-right font-bold text-neutral-900">
                       NPR {p.price.toLocaleString()}
@@ -184,7 +185,7 @@ export function RadiologyCatalogPage() {
             <div className="p-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/80">
               <div className="flex items-center gap-2">
                 <FaBookMedical className="text-cyan-600" />
-                <h3 className="font-bold text-neutral-800 text-sm">Add Examination Procedure</h3>
+                <h3 className="font-bold text-neutral-800 text-sm">{t('Add Examination Procedure')}</h3>
               </div>
               <button
                 type="button"
@@ -198,54 +199,54 @@ export function RadiologyCatalogPage() {
             <form onSubmit={handleCreateProcedure} className="p-6 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Procedure Code *</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Procedure Code')} *</label>
                   <input
                     type="text"
                     required
                     value={newProc.code}
                     onChange={(e) => setNewProc({ ...newProc, code: e.target.value })}
-                    placeholder="e.g. XR-PELVIS-AP"
+                    placeholder={t('e.g. XR-PELVIS-AP')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-mono uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Modality</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Modality')}</label>
                   <select
                     value={newProc.modalityCode}
                     onChange={(e) => setNewProc({ ...newProc, modalityCode: e.target.value })}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-semibold"
                   >
-                    <option value="XRAY">Digital X-Ray (DR)</option>
-                    <option value="USG">Ultrasound (USG)</option>
-                    <option value="CT">CT Scan</option>
+                    <option value="XRAY">{t('Digital X-Ray (DR)')}</option>
+                    <option value="USG">{t('Ultrasound (USG)')}</option>
+                    <option value="CT">{t('CT Scan')}</option>
                     <option value="MRI">MRI</option>
-                    <option value="MAMMOGRAPHY">Mammography</option>
+                    <option value="MAMMOGRAPHY">{t('Mammography')}</option>
                   </select>
                 </div>
                 <div className="col-span-2">
-                  <label className="block font-semibold text-neutral-700 mb-1">Full Procedure Name *</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Full Procedure Name')} *</label>
                   <input
                     type="text"
                     required
                     value={newProc.name}
                     onChange={(e) => setNewProc({ ...newProc, name: e.target.value })}
-                    placeholder="e.g. Pelvis AP View (Digital)"
+                    placeholder={t('e.g. Pelvis AP View (Digital)')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Body Part</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Body Part')}</label>
                   <input
                     type="text"
                     required
                     value={newProc.bodyPart}
                     onChange={(e) => setNewProc({ ...newProc, bodyPart: e.target.value })}
-                    placeholder="e.g. PELVIS"
+                    placeholder={t('e.g. PELVIS')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Price (NPR) *</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Price (NPR)')} *</label>
                   <input
                     type="number"
                     required
@@ -257,12 +258,12 @@ export function RadiologyCatalogPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-neutral-700 mb-1">Preparation Notes for Patient</label>
+                <label className="block font-semibold text-neutral-700 mb-1">{t('Preparation Notes for Patient')}</label>
                 <textarea
                   rows={2}
                   value={newProc.preparationNotes}
                   onChange={(e) => setNewProc({ ...newProc, preparationNotes: e.target.value })}
-                  placeholder="e.g. Empty bladder, remove metallic items..."
+                  placeholder={t('e.g. Empty bladder, remove metallic items...')}
                   className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
                 />
               </div>
@@ -273,13 +274,13 @@ export function RadiologyCatalogPage() {
                   onClick={() => setIsProcModalOpen(false)}
                   className="px-4 py-2 text-neutral-600 bg-neutral-100 rounded-xl font-semibold"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl font-semibold shadow-xs"
                 >
-                  Save Procedure
+                  {t('Save Procedure')}
                 </button>
               </div>
             </form>

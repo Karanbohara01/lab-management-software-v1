@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import JsBarcode from 'jsbarcode';
 import { FaHeartPulse } from 'react-icons/fa6';
-import { settingsApi } from '@/features/settings/api';
+import { usePrintBranding } from '@/components/print';
 import { PrintPortal } from '@/components/ui/PrintPortal';
+import { useT } from '@/i18n';
 
 export interface WristbandData {
   patientName: string;
@@ -21,19 +22,17 @@ interface IpdWristbandPrintProps {
   onClose: () => void;
 }
 
+/**
+ * The thermal bedhead wristband. The clinic name badge reads the same cached branding store the
+ * sidebar and {@link PrintLetterhead} use, rather than its own fetch — `getLaboratory()` needs
+ * `SETTINGS_READ`, which a nurse printing a wristband at the bedside does not have.
+ */
 export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
+  const t = useT();
   const previewBarcodeRef = useRef<SVGSVGElement | null>(null);
   const printBarcodeRef = useRef<SVGSVGElement | null>(null);
-  const [clinicName, setClinicName] = useState('INPATIENT WRISTBAND');
-
-  useEffect(() => {
-    settingsApi
-      .getBranding()
-      .then((b) => {
-        if (b?.name) setClinicName(b.name.toUpperCase());
-      })
-      .catch(() => undefined);
-  }, []);
+  const { branding } = usePrintBranding();
+  const clinicName = branding?.name ? branding.name.toUpperCase() : t('INPATIENT WRISTBAND');
 
   useEffect(() => {
     if (!data) return;
@@ -89,18 +88,18 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
           </h2>
           {data.allergies && (
             <span className="text-[9px] font-black uppercase px-1.5 py-0.5 bg-rose-600 text-white rounded shrink-0">
-              ALLERGY ALERT
+              {t('ALLERGY ALERT')}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-3 text-[11px] font-semibold text-neutral-700">
           <span>
-            MRN: <strong className="text-neutral-950">{data.patientMrn || 'N/A'}</strong>
+            {t('MRN:')} <strong className="text-neutral-950">{data.patientMrn || t('N/A')}</strong>
           </span>
           <span>•</span>
           <span>
-            Age/Sex: <strong className="text-neutral-950">{data.ageGender || 'N/A'}</strong>
+            {t('Age/Sex:')} <strong className="text-neutral-950">{data.ageGender || t('N/A')}</strong>
           </span>
         </div>
       </div>
@@ -109,13 +108,13 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
       <div className="my-2 p-2 bg-neutral-100 rounded-lg border border-neutral-300 flex items-center justify-between">
         <div>
           <span className="text-[9px] uppercase tracking-wider text-neutral-500 font-bold block">
-            Assigned Ward
+            {t('Assigned Ward')}
           </span>
           <span className="text-xs font-black text-neutral-900 uppercase">{data.wardName}</span>
         </div>
         <div className="text-right">
           <span className="text-[9px] uppercase tracking-wider text-neutral-500 font-bold block">
-            Bed Number
+            {t('Bed Number')}
           </span>
           <span className="text-xs font-black text-teal-800 uppercase px-2 py-0.5 bg-teal-100 rounded border border-teal-300">
             {data.bedNumber}
@@ -126,8 +125,8 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
       {/* Bottom Meta & Real Code128 Barcode */}
       <div className="flex items-center justify-between pt-1.5 border-t border-neutral-200 text-[9px] text-neutral-600 gap-2">
         <div className="min-w-0">
-          <div className="truncate">Admitted: {new Date(data.admittedAt).toLocaleDateString()}</div>
-          {data.doctorName && <div className="font-semibold truncate">Dr: {data.doctorName}</div>}
+          <div className="truncate">{t('Admitted: {date}', { date: new Date(data.admittedAt).toLocaleDateString() })}</div>
+          {data.doctorName && <div className="font-semibold truncate">{t('Dr: {name}', { name: data.doctorName })}</div>}
         </div>
         <svg ref={svgRef} className="shrink-0 max-w-[155px]" />
       </div>
@@ -147,21 +146,21 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
         >
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border">
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold text-foreground">Patient Identification Wristband</h3>
-              <p className="text-xs text-muted-foreground">Thermal Bedhead &amp; Scannable Code128 Wristband</p>
+              <h3 className="text-sm sm:text-base font-bold text-foreground">{t('Patient Identification Wristband')}</h3>
+              <p className="text-xs text-muted-foreground">{t('Thermal Bedhead & Scannable Code128 Wristband')}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => window.print()}
                 className="px-3.5 sm:px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
               >
-                Print Wristband
+                {t('Print Wristband')}
               </button>
               <button
                 onClick={onClose}
                 className="px-3 py-2 bg-surface-muted hover:bg-surface-muted/80 text-foreground text-xs font-medium rounded-lg cursor-pointer"
               >
-                Close
+                {t('Close')}
               </button>
             </div>
           </div>
@@ -172,7 +171,7 @@ export function IpdWristbandPrint({ data, onClose }: IpdWristbandPrintProps) {
             </div>
 
             <p className="text-center text-xs text-muted-foreground mt-4">
-              Standard thermal adhesive label (3.5&quot; × 1.5&quot;) with scannable Code128 barcode.
+              {t('Standard thermal adhesive label (3.5" × 1.5") with scannable Code128 barcode.')}
             </p>
           </div>
         </div>

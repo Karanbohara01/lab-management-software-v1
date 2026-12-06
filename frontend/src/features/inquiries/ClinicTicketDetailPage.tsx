@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Textarea } from '@/components/ui/Textarea';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
@@ -44,6 +45,7 @@ export function ClinicTicketDetailPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
 
   const {
     data: ticket,
@@ -109,8 +111,6 @@ export function ClinicTicketDetailPage() {
   };
 
   const handleCloseTicket = async () => {
-    if (!window.confirm(t('Are you sure you want to close this ticket?'))) return;
-
     setClosing(true);
     try {
       await inquiriesApi.clinic.close(ticketId);
@@ -178,7 +178,7 @@ export function ClinicTicketDetailPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={handleCloseTicket}
+                onClick={() => setCloseOpen(true)}
                 loading={closing}
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -274,7 +274,7 @@ export function ClinicTicketDetailPage() {
                 ref={fileInputRef}
                 type="file"
                 className="hidden"
-                accept="image/*,.pdf,.txt,.log,.csv,.json"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx"
                 onChange={(e) => {
                   if (e.target.files?.[0]) {
                     handleFileChange(e.target.files[0]);
@@ -288,7 +288,7 @@ export function ClinicTicketDetailPage() {
                     {filePreviewUrl ? (
                       <img
                         src={filePreviewUrl}
-                        alt="Preview"
+                        alt={t('Preview')}
                         className="w-10 h-10 rounded object-cover border border-border shrink-0"
                       />
                     ) : replyFile.type.startsWith('image/') ? (
@@ -348,6 +348,15 @@ export function ClinicTicketDetailPage() {
           </form>
         </CardBody>
       </Card>
+
+      <ConfirmDialog
+        open={closeOpen}
+        onClose={() => setCloseOpen(false)}
+        onConfirm={handleCloseTicket}
+        title={t('Close Ticket')}
+        message={t('Are you sure you want to close this ticket?')}
+        confirmLabel={t('Close Ticket')}
+      />
     </div>
   );
 }

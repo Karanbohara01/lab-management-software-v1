@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { publishBranding, useBranding } from './useBranding';
 
+const blank = {
+  addressLine: null, city: null, phone: null, email: null, panNumber: null,
+  accreditationNumber: null, reportFooter: null, printReportLetterhead: false, printInvoiceLetterhead: false,
+};
+
 const useAuth = vi.fn();
 const getBranding = vi.fn();
 vi.mock('@/features/auth/useAuth', () => ({ useAuth: () => useAuth() }));
@@ -58,9 +63,9 @@ describe('useBranding', () => {
     const { result } = renderHook(() => useBranding());
     await waitFor(() => expect(result.current.status).toBe('ready'));
 
-    act(() => publishBranding(userId, { name: 'New Name', logoDataUri: 'data:image/png;base64,AAAA' }));
+    act(() => publishBranding(userId, { ...blank, name: 'New Name', logoDataUri: 'data:image/png;base64,AAAA' }));
 
-    expect(result.current.branding).toEqual({ name: 'New Name', logoDataUri: 'data:image/png;base64,AAAA' });
+    expect(result.current.branding).toEqual({ ...blank, name: 'New Name', logoDataUri: 'data:image/png;base64,AAAA' });
     expect(getBranding).toHaveBeenCalledTimes(1);
   });
 });

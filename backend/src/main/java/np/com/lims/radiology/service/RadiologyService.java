@@ -1,7 +1,10 @@
 package np.com.lims.radiology.service;
 
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
-import np.com.lims.common.exception.ErrorCode;
+import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.ipd.service.IpdService;
 import np.com.lims.radiology.dto.RadiologyDtos.*;
@@ -14,14 +17,28 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
 @Transactional
 public class RadiologyService {
+
+    private static final String MODULE = "RADIOLOGY";
+
+    /**
+     * Sequence names. Order and report numbers restart every calendar year (the year is part of
+     * the printed number, so a per-year counter keeps them short and readable); accession numbers
+     * are a single running counter because PACS/DICOM identifies a study by accession alone and
+     * must never see the same one twice, even across year boundaries. All three are scoped per
+     * organization by {@link SequenceService}, so two clinics each start at 1.
+     */
+    private static final String ORDER_SEQUENCE_PREFIX = "RAD_ORDER:";
+    private static final String ACCESSION_SEQUENCE = "RAD_ACCESSION";
+    private static final String REPORT_SEQUENCE_PREFIX = "RAD_REPORT:";
 
     private final RadiologyModalityRepository modalityRepository;
     private final RadiologyProcedureRepository procedureRepository;
@@ -33,6 +50,9 @@ public class RadiologyService {
     private final RadiologyTemplateRepository templateRepository;
     private final IpdService ipdService;
     private final SmsAutomationTriggerService smsTriggerService;
+    private final SequenceService sequenceService;
+    private final AuditService auditService;
+    private final AppClock appClock;
 
     public RadiologyService(
             RadiologyModalityRepository modalityRepository,
@@ -44,7 +64,10 @@ public class RadiologyService {
             RadiologyReportRepository reportRepository,
             RadiologyTemplateRepository templateRepository,
             IpdService ipdService,
-            SmsAutomationTriggerService smsTriggerService) {
+            SmsAutomationTriggerService smsTriggerService,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock) {
         this.modalityRepository = modalityRepository;
         this.procedureRepository = procedureRepository;
         this.orderRepository = orderRepository;
@@ -55,6 +78,9 @@ public class RadiologyService {
         this.templateRepository = templateRepository;
         this.ipdService = ipdService;
         this.smsTriggerService = smsTriggerService;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+        this.appClock = appClock;
     }
 
     // ==========================================
@@ -75,7 +101,10 @@ public class RadiologyService {
         mod.setAeTitle(req.aeTitle() != null ? req.aeTitle() : "LIMS_PACS");
         mod.setDicomPort(req.dicomPort() != null ? req.dicomPort() : 11112);
         mod.setIsActive(true);
-        return toModalityResponse(modalityRepository.save(mod));
+        ModalityResponse saved = toModalityResponse(modalityRepository.save(mod));
+        auditService.record(MODULE, "MODALITY_CREATE", "RadiologyModality", saved.id(),
+                "Created modality " + saved.code() + " (" + saved.name() + ")", null, saved);
+        return saved;
     }
 
     // ==========================================
@@ -101,7 +130,10 @@ public class RadiologyService {
         proc.setStandardDurationMinutes(req.standardDurationMinutes() != null ? req.standardDurationMinutes() : 15);
         proc.setPrice(req.price() != null ? req.price() : BigDecimal.ZERO);
         proc.setIsActive(true);
-        return toProcedureResponse(procedureRepository.save(proc));
+        ProcedureResponse saved = toProcedureResponse(procedureRepository.save(proc));
+        auditService.record(MODULE, "PROCEDURE_CREATE", "RadiologyProcedure", saved.id(),
+                "Created procedure " + saved.code() + " (" + saved.name() + ")", null, saved);
+        return saved;
     }
 
     // ==========================================
@@ -123,16 +155,13 @@ public class RadiologyService {
 
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long id) {
-        RadiologyOrder order = orderRepository.findById(id)
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Radiology order not found with ID: " + id));
-        return toOrderResponse(order);
+        return toOrderResponse(loadOrder(id));
     }
 
     public OrderResponse createOrder(OrderCreateRequest req) {
         RadiologyOrder order = new RadiologyOrder();
-        String year = String.valueOf(LocalDate.now().getYear());
-        long seq = System.currentTimeMillis() % 100000;
-        order.setOrderNumber(String.format("RAD-%s-%05d", year, seq));
+        String year = String.valueOf(appClock.today().getYear());
+        order.setOrderNumber(sequenceService.nextOrCreateFormatted(ORDER_SEQUENCE_PREFIX + year, "RAD-" + year + "-%05d"));
 
         order.setPatientId(req.patientId());
         order.setPatientName(req.patientName());
@@ -182,19 +211,24 @@ public class RadiologyService {
             }
         }
 
-        return toOrderResponse(orderRepository.save(order));
+        OrderResponse saved = toOrderResponse(orderRepository.save(order));
+        auditService.record(MODULE, "ORDER_CREATE", "RadiologyOrder", saved.id(),
+                "Created radiology order " + saved.orderNumber() + " for " + saved.patientName()
+                        + " (" + saved.items().size() + " procedure(s), total " + saved.totalAmount() + ")",
+                null, saved);
+        return saved;
     }
 
     public OrderResponse recordPayment(Long id, OrderPaymentRequest req) {
         if (req.amount() == null || req.amount().signum() <= 0) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Payment amount must be greater than zero");
+            throw ApiException.badRequest("Payment amount must be greater than zero");
         }
-        RadiologyOrder order = orderRepository.findById(id)
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Radiology order not found: " + id));
+        RadiologyOrder order = loadOrder(id);
         if ("BILLED_TO_IPD".equals(order.getPaymentStatus())) {
-            throw new ApiException(ErrorCode.INVALID_STATE_TRANSITION,
+            throw ApiException.invalidTransition(
                     "This radiology order is already billed to the patient's IPD Folio. Collect payment via IPD Billing.");
         }
+        Map<String, Object> before = paymentSnapshot(order);
         BigDecimal currentPaid = order.getPaidAmount() != null ? order.getPaidAmount() : BigDecimal.ZERO;
         BigDecimal newPaid = currentPaid.add(req.amount());
         order.setPaidAmount(newPaid);
@@ -205,14 +239,27 @@ public class RadiologyService {
         } else {
             order.setPaymentStatus("PARTIAL");
         }
-        return toOrderResponse(orderRepository.save(order));
+        RadiologyOrder saved = orderRepository.save(order);
+        auditService.record(MODULE, "PAYMENT_RECORD", "RadiologyOrder", saved.getId(),
+                "Recorded " + order.getPaymentMethod() + " payment of " + req.amount() + " on " + saved.getOrderNumber()
+                        + " (now " + saved.getPaymentStatus() + ")",
+                before, paymentSnapshot(saved));
+        return toOrderResponse(saved);
     }
 
     public OrderResponse updateOrderStatus(Long id, String status) {
-        RadiologyOrder order = orderRepository.findById(id)
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Radiology order not found: " + id));
-        order.setStatus(status);
-        return toOrderResponse(orderRepository.save(order));
+        if (status == null || status.isBlank()) {
+            throw ApiException.badRequest("Order status is required");
+        }
+        RadiologyOrder order = loadOrder(id);
+        String previous = order.getStatus();
+        String next = status.trim().toUpperCase();
+        order.setStatus(next);
+        RadiologyOrder saved = orderRepository.save(order);
+        auditService.record(MODULE, "ORDER_STATUS", "RadiologyOrder", saved.getId(),
+                "Order " + saved.getOrderNumber() + " status " + previous + " -> " + next,
+                Map.of("status", previous), Map.of("status", next));
+        return toOrderResponse(saved);
     }
 
     // ==========================================
@@ -226,14 +273,11 @@ public class RadiologyService {
 
     @Transactional(readOnly = true)
     public StudyResponse getStudyById(Long id) {
-        RadiologyStudy study = studyRepository.findById(id)
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Radiology study not found: " + id));
-        return toStudyResponse(study);
+        return toStudyResponse(loadStudy(id));
     }
 
     public StudyResponse acquireStudy(StudyAcquireRequest req) {
-        RadiologyOrder order = orderRepository.findById(req.orderId())
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Order not found: " + req.orderId()));
+        RadiologyOrder order = loadOrder(req.orderId());
 
         RadiologyStudy study = new RadiologyStudy();
         study.setOrderId(order.getId());
@@ -241,7 +285,7 @@ public class RadiologyService {
 
         String accession = req.accessionNumber();
         if (accession == null || accession.isBlank()) {
-            accession = "ACC-RAD-" + (System.currentTimeMillis() % 100000);
+            accession = sequenceService.nextOrCreateFormatted(ACCESSION_SEQUENCE, "ACC-RAD-%08d");
         }
         study.setAccessionNumber(accession);
         study.setStudyInstanceUid("1.2.840.113619.2.55.3." + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
@@ -276,17 +320,24 @@ public class RadiologyService {
 
         RadiologyStudy saved = studyRepository.save(study);
 
-        // Update order status
+        // Update order status. The item lookup is tenant-guarded too: an item id from another
+        // clinic must not be flipped to ACQUIRED just because the caller guessed its number.
         order.setStatus("ACQUIRED");
         if (req.orderItemId() != null) {
-            orderItemRepository.findById(req.orderItemId()).ifPresent(item -> {
-                item.setStatus("ACQUIRED");
-                orderItemRepository.save(item);
-            });
+            TenantGuard.owned(orderItemRepository.findById(req.orderItemId()), RadiologyOrderItem::getOrganizationId)
+                    .ifPresent(item -> {
+                        item.setStatus("ACQUIRED");
+                        orderItemRepository.save(item);
+                    });
         }
         orderRepository.save(order);
 
-        return toStudyResponse(saved);
+        StudyResponse response = toStudyResponse(saved);
+        auditService.record(MODULE, "STUDY_ACQUIRE", "RadiologyStudy", saved.getId(),
+                "Acquired " + saved.getModalityCode() + " study " + saved.getAccessionNumber()
+                        + " for order " + order.getOrderNumber() + " (" + response.images().size() + " image(s))",
+                null, response);
+        return response;
     }
 
     // ==========================================
@@ -301,30 +352,32 @@ public class RadiologyService {
     @Transactional(readOnly = true)
     public ReportResponse getReportByStudyId(Long studyId) {
         RadiologyReport report = reportRepository.findByStudyId(studyId)
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Report not found for study: " + studyId));
+                .orElseThrow(() -> ApiException.notFound("Report not found for study: " + studyId));
         return toReportResponse(report);
     }
 
     @Transactional(readOnly = true)
     public ReportResponse getReportById(Long id) {
-        RadiologyReport report = reportRepository.findById(id)
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Report not found: " + id));
-        return toReportResponse(report);
+        return toReportResponse(loadReport(id));
     }
 
     public ReportResponse saveReport(ReportSaveRequest req) {
-        RadiologyStudy study = studyRepository.findById(req.studyId())
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Study not found: " + req.studyId()));
-        RadiologyOrder order = orderRepository.findById(req.orderId())
-                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Order not found: " + req.orderId()));
+        RadiologyStudy study = loadStudy(req.studyId());
+        RadiologyOrder order = loadOrder(req.orderId());
+        if (!order.getId().equals(study.getOrderId())) {
+            throw ApiException.badRequest("Study " + study.getAccessionNumber() + " does not belong to order " + order.getOrderNumber());
+        }
 
         RadiologyReport report = reportRepository.findByStudyId(req.studyId())
                 .orElseGet(RadiologyReport::new);
 
-        if (report.getId() == null) {
-            String year = String.valueOf(LocalDate.now().getYear());
-            long seq = System.currentTimeMillis() % 100000;
-            report.setReportNumber(String.format("REP-RAD-%s-%05d", year, seq));
+        boolean isNew = report.getId() == null;
+        ReportResponse before = isNew ? null : toReportResponse(report);
+        boolean wasVerified = report.getVerifiedAt() != null;
+
+        if (isNew) {
+            String year = String.valueOf(appClock.today().getYear());
+            report.setReportNumber(sequenceService.nextOrCreateFormatted(REPORT_SEQUENCE_PREFIX + year, "RADR-" + year + "-%05d"));
             report.setStudyId(study.getId());
             report.setOrderId(order.getId());
         }
@@ -344,13 +397,25 @@ public class RadiologyService {
             report.setCriticalNotifiedAt(Instant.now());
         }
 
-        String reportStatus = req.status() != null ? req.status().toUpperCase() : "FINAL";
+        // A missing status must never finalise a report by omission: verification is the
+        // medico-legal act and has to be requested explicitly (and is guarded by RADIOLOGY_VERIFY).
+        String reportStatus = req.status() != null && !req.status().isBlank() ? req.status().trim().toUpperCase() : "DRAFT";
+        if (!"DRAFT".equals(reportStatus) && !"FINAL".equals(reportStatus)) {
+            throw ApiException.badRequest("Report status must be DRAFT or FINAL");
+        }
         report.setStatus(reportStatus);
         if ("FINAL".equals(reportStatus) && report.getVerifiedAt() == null) {
             report.setVerifiedAt(Instant.now());
         }
 
         RadiologyReport saved = reportRepository.save(report);
+        ReportResponse response = toReportResponse(saved);
+
+        auditService.record(MODULE, isNew ? "REPORT_CREATE" : "REPORT_UPDATE", "RadiologyReport", saved.getId(),
+                (isNew ? "Created" : "Updated") + " report " + saved.getReportNumber() + " for study "
+                        + study.getAccessionNumber() + " by " + saved.getRadiologistName()
+                        + " (" + reportStatus + (Boolean.TRUE.equals(saved.getIsCritical()) ? ", CRITICAL" : "") + ")",
+                before, response);
 
         // Update Study and Order status
         if ("FINAL".equals(reportStatus)) {
@@ -358,13 +423,21 @@ public class RadiologyService {
             studyRepository.save(study);
             order.setStatus("REPORTED");
             orderRepository.save(order);
+            if (!wasVerified) {
+                // Verification is the medico-legal act — recorded separately from the content
+                // edit so the trail shows who finalised, even when it happened on a later save.
+                auditService.record(MODULE, "REPORT_VERIFY", "RadiologyReport", saved.getId(),
+                        "Verified (FINAL) report " + saved.getReportNumber() + " by " + saved.getRadiologistName()
+                                + (saved.getRadiologistNmcNo() != null ? " (NMC " + saved.getRadiologistNmcNo() + ")" : ""),
+                        null, Map.of("status", reportStatus, "verifiedAt", String.valueOf(saved.getVerifiedAt())));
+            }
             if (Boolean.TRUE.equals(saved.getIsCritical())) {
                 smsTriggerService.radiologyCriticalAlert(order, saved);
             }
             smsTriggerService.radiologyReportReady(order, saved);
         }
 
-        return toReportResponse(saved);
+        return response;
     }
 
     // ==========================================
@@ -389,7 +462,10 @@ public class RadiologyService {
         tpl.setImpressionTemplate(req.impressionTemplate());
         tpl.setRecommendationsTemplate(req.recommendationsTemplate());
         tpl.setIsActive(true);
-        return toTemplateResponse(templateRepository.save(tpl));
+        TemplateResponse saved = toTemplateResponse(templateRepository.save(tpl));
+        auditService.record(MODULE, "TEMPLATE_CREATE", "RadiologyTemplate", saved.id(),
+                "Created report template " + saved.templateName() + " (" + saved.modalityCode() + ")", null, saved);
+        return saved;
     }
 
     // ==========================================
@@ -403,6 +479,41 @@ public class RadiologyService {
         long verified = orderRepository.countByStatus("REPORTED") + orderRepository.countByStatus("VERIFIED") + orderRepository.countByStatus("COMPLETED");
         long critical = 0; // count from verified with critical
         return new RadiologyStatsResponse(totalOrders, pendingAcquisitions, pendingReports, verified, critical);
+    }
+
+    // ==========================================
+    // Tenant-safe primary-key loads
+    // ==========================================
+    // JpaRepository.findById() is an EntityManager.find(), which the Hibernate tenantFilter does
+    // not intercept — so a bare findById(id) would hand back another clinic's order, study or
+    // report by numeric id. Every PK load in this service goes through one of these so the
+    // ownership check cannot be forgotten at a call site.
+
+    private RadiologyOrder loadOrder(Long id) {
+        return findOwnedOrder(id).orElseThrow(() -> ApiException.notFound("Radiology order", id));
+    }
+
+    private Optional<RadiologyOrder> findOwnedOrder(Long id) {
+        return TenantGuard.owned(orderRepository.findById(id), RadiologyOrder::getOrganizationId);
+    }
+
+    private RadiologyStudy loadStudy(Long id) {
+        return TenantGuard.owned(studyRepository.findById(id), RadiologyStudy::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Radiology study", id));
+    }
+
+    private RadiologyReport loadReport(Long id) {
+        return TenantGuard.owned(reportRepository.findById(id), RadiologyReport::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Radiology report", id));
+    }
+
+    /** The slice of an order that a payment changes — small enough to keep both sides in the audit row. */
+    private static Map<String, Object> paymentSnapshot(RadiologyOrder o) {
+        return Map.of(
+                "paidAmount", String.valueOf(o.getPaidAmount()),
+                "paymentStatus", String.valueOf(o.getPaymentStatus()),
+                "paymentMethod", String.valueOf(o.getPaymentMethod()),
+                "paidAt", String.valueOf(o.getPaidAt()));
     }
 
     // ==========================================
@@ -459,7 +570,7 @@ public class RadiologyService {
         String patientMrn = null;
         String patientAgeGender = null;
         if (s.getOrderId() != null) {
-            var orderOpt = orderRepository.findById(s.getOrderId());
+            Optional<RadiologyOrder> orderOpt = findOwnedOrder(s.getOrderId());
             if (orderOpt.isPresent()) {
                 patientName = orderOpt.get().getPatientName();
                 patientMrn = orderOpt.get().getPatientMrn();

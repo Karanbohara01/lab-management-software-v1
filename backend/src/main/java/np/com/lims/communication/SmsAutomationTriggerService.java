@@ -19,6 +19,7 @@ import np.com.lims.settings.LaboratoryProfileService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -44,8 +45,18 @@ import java.util.Map;
  * logged and swallowed here, not propagated — the one deliberate exception already built into
  * {@code SmsMessageService#send} is that it runs in its own transaction, so this can never poison
  * the caller's.
+ *
+ * <p>Class-level {@code @Transactional} so every trigger has a transaction to hang its
+ * after-commit hook on. Most callers already run inside one (the rule lookup and the send are
+ * deferred to {@code afterCommit} precisely so the {@code REQUIRES_NEW} send never reads rows the
+ * caller has not committed yet); for a caller that does not, the method used to fire inline with
+ * no transaction at all — the rule lookup ran auto-commit and a half-written triggering action
+ * could still be texted about. With this annotation that path instead gets its own transaction
+ * and the same "only after commit" guarantee. No method here is read-only: each one ends in a
+ * send, so there are no {@code readOnly = true} overrides.
  */
 @Service
+@Transactional
 public class SmsAutomationTriggerService {
 
     private static final Logger log = LoggerFactory.getLogger(SmsAutomationTriggerService.class);

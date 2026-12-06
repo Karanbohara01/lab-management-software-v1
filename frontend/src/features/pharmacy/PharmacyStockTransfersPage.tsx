@@ -8,6 +8,8 @@ import { Modal } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
+import { PrintLetterhead } from '@/components/print';
+import { ApiError } from '@/types/api';
 import {
   FaBuildingColumns,
   FaTruckFast,
@@ -44,6 +46,7 @@ import {
   FlatWholesalerBuildingIcon,
 } from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
+import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 import {
   StockTransfer,
   StockTransferType,
@@ -68,7 +71,7 @@ export function PharmacyStockTransfersPage() {
   const [receiveModalTransfer, setReceiveModalTransfer] = useState<StockTransfer | null>(null);
   const [viewVoucherTransfer, setViewVoucherTransfer] = useState<StockTransfer | null>(null);
   const [thermalLabelModalOpen, setThermalLabelModalOpen] = useState(false);
-  const [labelItems, setLabelItems] = useState<any[]>([]);
+  const [labelItems, setLabelItems] = useState<PharmacyThermalLabelData[]>([]);
 
   // Form states
   const [dispatchPharmacist, setDispatchPharmacist] = useState('Central Store Dispatcher');
@@ -167,8 +170,8 @@ export function PharmacyStockTransfersPage() {
         notes: '',
         items: [{ itemId: 0, requestedQty: 10, remarks: '' }],
       });
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to create transfer request'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to create transfer request'));
     }
   };
 
@@ -187,8 +190,8 @@ export function PharmacyStockTransfersPage() {
       setDispatchModalTransfer(null);
       refetchTransfers();
       refetchSummary();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to dispatch transfer'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to dispatch transfer'));
     } finally {
       setIsSubmitting(false);
     }
@@ -210,8 +213,8 @@ export function PharmacyStockTransfersPage() {
       setReceiveModalTransfer(null);
       refetchTransfers();
       refetchSummary();
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to receive stock transfer'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to receive stock transfer'));
     } finally {
       setIsSubmitting(false);
     }
@@ -528,15 +531,15 @@ export function PharmacyStockTransfersPage() {
                     <td className="px-4 py-3">
                       {st.urgency === 'STAT_EMERGENCY' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[9px] font-black text-red-900 border border-red-300">
-                          STAT
+                          {t('STAT')}
                         </span>
                       ) : st.urgency === 'URGENT' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold text-amber-900 border border-amber-300">
-                          URGENT
+                          {t('URGENT')}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[9px] font-bold text-muted border border-border">
-                          ROUTINE
+                          {t('ROUTINE')}
                         </span>
                       )}
                     </td>
@@ -685,7 +688,7 @@ export function PharmacyStockTransfersPage() {
                 <Input
                   value={newTransferForm.requestedBy || ''}
                   onChange={(e) => setNewTransferForm({ ...newTransferForm, requestedBy: e.target.value })}
-                  placeholder="e.g. Sub-Store In-Charge"
+                  placeholder={t('e.g. Sub-Store In-Charge')}
                   className="h-8 text-xs font-bold"
                 />
               </div>
@@ -737,7 +740,7 @@ export function PharmacyStockTransfersPage() {
                         min="1"
                         value={item.requestedQty}
                         onChange={(e) => handleItemChange(idx, { requestedQty: Number(e.target.value) })}
-                        placeholder="Qty"
+                        placeholder={t('Qty')}
                         className="h-8 text-xs font-bold text-center"
                       />
                     </div>
@@ -746,7 +749,7 @@ export function PharmacyStockTransfersPage() {
                       <Input
                         value={item.remarks || ''}
                         onChange={(e) => handleItemChange(idx, { remarks: e.target.value })}
-                        placeholder="Remarks / Indication"
+                        placeholder={t('Remarks / Indication')}
                         className="h-8 text-xs"
                       />
                     </div>
@@ -773,7 +776,7 @@ export function PharmacyStockTransfersPage() {
               <Input
                 value={newTransferForm.notes || ''}
                 onChange={(e) => setNewTransferForm({ ...newTransferForm, notes: e.target.value })}
-                placeholder="e.g. Urgent ICU restocking for night shift"
+                placeholder={t('e.g. Urgent ICU restocking for night shift')}
                 className="h-8 text-xs"
               />
             </div>
@@ -865,7 +868,7 @@ export function PharmacyStockTransfersPage() {
               <Input
                 value={dispatchPharmacist}
                 onChange={(e) => setDispatchPharmacist(e.target.value)}
-                placeholder="e.g. Central Warehouse Pharmacist"
+                placeholder={t('e.g. Central Warehouse Pharmacist')}
                 className="h-8 text-xs font-bold"
               />
             </div>
@@ -919,7 +922,7 @@ export function PharmacyStockTransfersPage() {
               <Input
                 value={receiveInCharge}
                 onChange={(e) => setReceiveInCharge(e.target.value)}
-                placeholder="e.g. Satellite Store In-Charge"
+                placeholder={t('e.g. Satellite Store In-Charge')}
                 className="h-8 text-xs font-bold"
               />
             </div>
@@ -952,7 +955,7 @@ export function PharmacyStockTransfersPage() {
           <div className="rounded-xl border border-border/80 bg-white p-6 text-black shadow-card space-y-4 print:border-0 print:rounded-none print:shadow-none print:p-2">
               <div className="border-b border-black/20 pb-4 flex items-start justify-between">
                 <div>
-                  <h2 className="text-lg font-black tracking-tight uppercase">LIMS HOSPITAL PHARMACY</h2>
+                  <PrintLetterhead variant="compact" className="border-b-0 pb-0" />
                   <p className="text-xs text-neutral-600 font-bold">Inter-Store Stock Transfer & Gate Pass Voucher</p>
                 </div>
                 <div className="text-right">

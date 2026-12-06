@@ -113,7 +113,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
         transition={SPRING_SNAPPY}
         type="button"
         onClick={() => navigate('/app/patients')}
-        className="group flex flex-[2_2_20rem] items-center gap-4 rounded-lg border-2 border-primary/30 bg-primary/[0.07] px-4 py-3 text-left shadow-card transition-colors hover:border-primary/50"
+        className="group flex flex-[2_2_20rem] items-center gap-4 rounded-xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-primary/[0.04] to-surface px-4 py-3.5 text-left shadow-card transition-all duration-150 hover:border-primary/45 hover:shadow-card-hover"
       >
         <MetricIcon icon={FlatDashPatientsIcon} size="h-12 w-12" />
         <div className="min-w-0">
@@ -148,8 +148,8 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
           type="button"
           onClick={m.to ? () => navigate(m.to!) : undefined}
           className={cn(
-            'group flex flex-[1_1_11rem] items-center gap-3 rounded-lg border bg-surface px-3.5 py-3 text-left shadow-card transition-colors hover:border-primary/30',
-            m.tone === 'warning' ? 'border-warning/30' : 'border-border',
+            'group flex flex-[1_1_11rem] items-center gap-3 rounded-xl border bg-surface px-3.5 py-3 text-left shadow-card transition-all duration-150 hover:border-primary/35 hover:shadow-card-hover',
+            m.tone === 'warning' ? 'border-warning/35 bg-warning/[0.02]' : 'border-border',
           )}
         >
           <MetricIcon icon={m.icon} />

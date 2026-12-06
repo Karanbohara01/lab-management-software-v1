@@ -1,5 +1,7 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.pharmacy.dto.PharmacyDtos.PharmacyDashboardStats;
 import np.com.lims.pharmacy.entity.PharmacyBatch;
 import np.com.lims.pharmacy.entity.PharmacyItem;
@@ -21,35 +23,44 @@ import java.util.stream.Collectors;
 @Service
 public class PharmacyDashboardService {
 
-    private static final ZoneId KATHMANDU = ZoneId.of("Asia/Kathmandu");
-
     private final PharmacyItemRepository itemRepository;
     private final PharmacyBatchRepository batchRepository;
     private final PharmacySaleRepository saleRepository;
+    private final AppClock clock;
 
     public PharmacyDashboardService(PharmacyItemRepository itemRepository,
                                     PharmacyBatchRepository batchRepository,
-                                    PharmacySaleRepository saleRepository) {
+                                    PharmacySaleRepository saleRepository,
+                                    AppClock clock) {
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
         this.saleRepository = saleRepository;
+        this.clock = clock;
     }
 
+    /**
+     * Every figure here is a tenant aggregate. The repository calls are all HQL ({@code findAll}
+     * and {@code @Query} finders), which the Hibernate tenant filter does scope — but the filter is
+     * only parameterised when a tenant is set, and with none set the same queries would sum every
+     * clinic's stock and sales into one tile. Requiring the tenant up front turns that silent
+     * cross-tenant leak into a hard error.
+     */
     @Transactional(readOnly = true)
     public PharmacyDashboardStats getStats() {
-        LocalDate today = LocalDate.now(KATHMANDU);
-        Instant startOfToday = today.atStartOfDay(KATHMANDU).toInstant();
-        Instant endOfToday = today.plusDays(1).atStartOfDay(KATHMANDU).toInstant();
-        Instant startOfMonth = today.withDayOfMonth(1).atStartOfDay(KATHMANDU).toInstant();
+        TenantContext.require();
+
+        ZoneId zone = clock.zone();
+        LocalDate today = clock.today();
+        Instant startOfToday = today.atStartOfDay(zone).toInstant();
+        Instant endOfToday = today.plusDays(1).atStartOfDay(zone).toInstant();
+        Instant startOfMonth = today.withDayOfMonth(1).atStartOfDay(zone).toInstant();
 
         List<PharmacyItem> items = itemRepository.findAll().stream()
                 .filter(PharmacyItem::getIsActive)
                 .toList();
         long totalMedicines = items.size();
 
-        List<PharmacyBatch> batches = batchRepository.findAll().stream()
-                .filter(b -> b.getIsActive() && b.hasStock())
-                .toList();
+        List<PharmacyBatch> batches = batchRepository.findByIsActiveTrueAndRemainingUnitsGreaterThan(0);
 
         Map<Long, Integer> stockByItem = batches.stream()
                 .collect(Collectors.groupingBy(b -> b.getItem().getId(), Collectors.summingInt(PharmacyBatch::getRemainingUnits)));

@@ -17,7 +17,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
-import { settingsApi, type LaboratoryProfile } from './api';
+import { brandingOf, settingsApi, type LaboratoryProfile } from './api';
 import { PaymentCredentialsCard } from './PaymentCredentialsCard';
 import { IrdCredentialsCard } from './IrdCredentialsCard';
 import { SmsCredentialsCard } from './SmsCredentialsCard';
@@ -72,7 +72,7 @@ export function LaboratorySettingsPage() {
     setFormError(null);
     try {
       const saved = await settingsApi.updateLaboratory({ ...form, name: form.name.trim() });
-      if (user) publishBranding(user.id, { name: saved.name, logoDataUri: saved.logoDataUri }); // the sidebar follows at once
+      if (user) publishBranding(user.id, brandingOf(saved)); // the sidebar follows at once
       toast.success(t('Laboratory profile saved'));
       refetch();
     } catch (err) {

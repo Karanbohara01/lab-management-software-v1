@@ -6,6 +6,7 @@ import {
   FaXmark,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { ApiError } from '@/types/api';
 import { radiologyApi } from './api';
 import type { RadiologyTemplate, CreateTemplateRequest } from './types';
 import { RadiologyHeader } from './RadiologyHeader';
@@ -48,7 +49,7 @@ export function RadiologyTemplatesPage() {
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTemplate.templateName || !newTemplate.findingsTemplate || !newTemplate.impressionTemplate) {
-      alert('Please fill Template Name, Findings, and Impression.');
+      alert(t('Please fill Template Name, Findings, and Impression.'));
       return;
     }
 
@@ -68,7 +69,7 @@ export function RadiologyTemplatesPage() {
       loadTemplates();
     } catch (err) {
       console.error('Error creating template:', err);
-      alert('Failed to save template.');
+      alert(err instanceof ApiError ? err.message : t('Failed to save template.'));
     }
   };
 
@@ -79,18 +80,18 @@ export function RadiologyTemplatesPage() {
       <main className="flex-1 p-4 lg:p-6 max-w-7xl w-full mx-auto space-y-6">
         <div className="bg-white rounded-2xl p-4 border border-neutral-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-neutral-600">Filter Modality:</span>
+            <span className="text-xs font-semibold text-neutral-600">{t('Filter Modality')}:</span>
             <select
               value={selectedModality}
               onChange={(e) => setSelectedModality(e.target.value)}
               className="px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-700 focus:outline-none focus:border-cyan-500"
             >
               <option value="ALL">{t('All Modalities')}</option>
-              <option value="XRAY">Digital X-Ray (DR)</option>
-              <option value="USG">Ultrasound (USG)</option>
-              <option value="CT">CT Scan</option>
+              <option value="XRAY">{t('Digital X-Ray (DR)')}</option>
+              <option value="USG">{t('Ultrasound (USG)')}</option>
+              <option value="CT">{t('CT Scan')}</option>
               <option value="MRI">MRI</option>
-              <option value="MAMMOGRAPHY">Mammography</option>
+              <option value="MAMMOGRAPHY">{t('Mammography')}</option>
             </select>
           </div>
 
@@ -128,13 +129,13 @@ export function RadiologyTemplatesPage() {
 
                 <div className="space-y-2 text-xs">
                   <div>
-                    <span className="font-semibold text-neutral-500 block">Findings Template:</span>
+                    <span className="font-semibold text-neutral-500 block">{t('Findings Template')}:</span>
                     <p className="text-neutral-700 bg-neutral-50 p-2.5 rounded-xl border border-neutral-100 font-mono text-[11px] whitespace-pre-line line-clamp-4">
                       {tpl.findingsTemplate}
                     </p>
                   </div>
                   <div>
-                    <span className="font-semibold text-neutral-500 block">Impression Template:</span>
+                    <span className="font-semibold text-neutral-500 block">{t('Impression Template')}:</span>
                     <p className="text-neutral-900 font-bold bg-neutral-100 p-2 rounded-xl text-[11px]">
                       {tpl.impressionTemplate}
                     </p>
@@ -153,7 +154,7 @@ export function RadiologyTemplatesPage() {
             <div className="p-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/80">
               <div className="flex items-center gap-2">
                 <FaSliders className="text-cyan-600" />
-                <h3 className="font-bold text-neutral-800 text-sm">Create New Diagnostic Template</h3>
+                <h3 className="font-bold text-neutral-800 text-sm">{t('Create New Diagnostic Template')}</h3>
               </div>
               <button
                 type="button"
@@ -167,74 +168,74 @@ export function RadiologyTemplatesPage() {
             <form onSubmit={handleCreateTemplate} className="p-6 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <label className="block font-semibold text-neutral-700 mb-1">Template Name *</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Template Name')} *</label>
                   <input
                     type="text"
                     required
                     value={newTemplate.templateName}
                     onChange={(e) => setNewTemplate({ ...newTemplate, templateName: e.target.value })}
-                    placeholder="e.g. Normal NCCT Brain / Head"
+                    placeholder={t('e.g. Normal NCCT Brain / Head')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Modality</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Modality')}</label>
                   <select
                     value={newTemplate.modalityCode}
                     onChange={(e) => setNewTemplate({ ...newTemplate, modalityCode: e.target.value })}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-semibold"
                   >
-                    <option value="XRAY">X-Ray (DR)</option>
-                    <option value="USG">Ultrasound (USG)</option>
-                    <option value="CT">CT Scan</option>
+                    <option value="XRAY">{t('X-Ray (DR)')}</option>
+                    <option value="USG">{t('Ultrasound (USG)')}</option>
+                    <option value="CT">{t('CT Scan')}</option>
                     <option value="MRI">MRI</option>
-                    <option value="MAMMOGRAPHY">Mammography</option>
+                    <option value="MAMMOGRAPHY">{t('Mammography')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Body Part</label>
+                  <label className="block font-semibold text-neutral-700 mb-1">{t('Body Part')}</label>
                   <input
                     type="text"
                     required
                     value={newTemplate.bodyPart}
                     onChange={(e) => setNewTemplate({ ...newTemplate, bodyPart: e.target.value })}
-                    placeholder="e.g. BRAIN_HEAD"
+                    placeholder={t('e.g. BRAIN_HEAD')}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-neutral-700 mb-1">Technique / Protocol</label>
+                <label className="block font-semibold text-neutral-700 mb-1">{t('Technique / Protocol')}</label>
                 <input
                   type="text"
                   value={newTemplate.techniqueTemplate || ''}
                   onChange={(e) => setNewTemplate({ ...newTemplate, techniqueTemplate: e.target.value })}
-                  placeholder="e.g. Non-contrast axial CT brain from skull base to vertex."
+                  placeholder={t('e.g. Non-contrast axial CT brain from skull base to vertex.')}
                   className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-neutral-700 mb-1">Findings Template *</label>
+                <label className="block font-semibold text-neutral-700 mb-1">{t('Findings Template')} *</label>
                 <textarea
                   rows={5}
                   required
                   value={newTemplate.findingsTemplate}
                   onChange={(e) => setNewTemplate({ ...newTemplate, findingsTemplate: e.target.value })}
-                  placeholder="Normal anatomical findings..."
+                  placeholder={t('Normal anatomical findings...')}
                   className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-mono text-xs"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-neutral-700 mb-1">Impression Template *</label>
+                <label className="block font-semibold text-neutral-700 mb-1">{t('Impression Template')} *</label>
                 <textarea
                   rows={2}
                   required
                   value={newTemplate.impressionTemplate}
                   onChange={(e) => setNewTemplate({ ...newTemplate, impressionTemplate: e.target.value })}
-                  placeholder="Normal study conclusion..."
+                  placeholder={t('Normal study conclusion...')}
                   className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-bold text-xs"
                 />
               </div>
@@ -245,13 +246,13 @@ export function RadiologyTemplatesPage() {
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 text-neutral-600 bg-neutral-100 rounded-xl font-semibold"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl font-semibold shadow-xs"
                 >
-                  Save Template
+                  {t('Save Template')}
                 </button>
               </div>
             </form>

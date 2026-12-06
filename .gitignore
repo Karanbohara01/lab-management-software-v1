@@ -30,3 +30,7 @@ Thumbs.db
 
 # Uploaded patient spreadsheets staged by the bulk import. Patient data: never commit.
 backend/patient-imports/
+
+# Local output of the same checks CI runs (eslint JSON report, backup-script dry runs)
+frontend/eslint-report.json
+backend/backups-test/

@@ -19,6 +19,7 @@ import {
   FlatNarcoticsShieldIcon,
 } from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
+import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 import { PharmacyDdaRegisterPrint } from './PharmacyDdaRegisterPrint';
 import { PharmacyDdaSlipPrint } from './PharmacyDdaSlipPrint';
 import { Input } from '@/components/ui/Input';
@@ -55,7 +56,7 @@ export function PharmacyNarcoticsPage() {
 
   // Thermal Label State
   const [thermalModalOpen, setThermalModalOpen] = useState(false);
-  const [labelItems, setLabelItems] = useState<any[]>([]);
+  const [labelItems, setLabelItems] = useState<PharmacyThermalLabelData[]>([]);
 
   // Form State
   const [selectedItemId, setSelectedItemId] = useState<number | ''>('');
@@ -527,7 +528,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Patient Full Name *')}</label>
                   <Input
-                    placeholder="e.g. Ramesh Thapa"
+                    placeholder={t('e.g. Ramesh Thapa')}
                     value={patientName}
                     onChange={(e) => setPatientName(e.target.value)}
                     className="h-8 text-xs font-bold"
@@ -537,7 +538,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Age / Gender')}</label>
                   <Input
-                    placeholder="e.g. 45Y / Male"
+                    placeholder={t('e.g. 45Y / Male')}
                     value={patientAgeGender}
                     onChange={(e) => setPatientAgeGender(e.target.value)}
                     className="h-8 text-xs"
@@ -546,7 +547,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Patient Address')}</label>
                   <Input
-                    placeholder="e.g. Balaju, Kathmandu"
+                    placeholder={t('e.g. Balaju, Kathmandu')}
                     value={patientAddress}
                     onChange={(e) => setPatientAddress(e.target.value)}
                     className="h-8 text-xs"
@@ -558,7 +559,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Buyer / Receiver Name *')}</label>
                   <Input
-                    placeholder="e.g. Sunita Thapa"
+                    placeholder={t('e.g. Sunita Thapa')}
                     value={buyerName}
                     onChange={(e) => setBuyerName(e.target.value)}
                     className="h-8 text-xs font-bold"
@@ -595,7 +596,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Buyer ID / Contact No.')}</label>
                   <Input
-                    placeholder="ID No. or Mobile"
+                    placeholder={t('ID No. or Mobile')}
                     value={buyerIdNumber}
                     onChange={(e) => {
                       setBuyerIdNumber(e.target.value);
@@ -617,7 +618,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Doctor Full Name *')}</label>
                   <Input
-                    placeholder="e.g. Dr. Bikash Sharma"
+                    placeholder={t('e.g. Dr. Bikash Sharma')}
                     value={doctorName}
                     onChange={(e) => setDoctorName(e.target.value)}
                     className="h-8 text-xs font-bold"
@@ -627,7 +628,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Doctor NMC Reg No. *')}</label>
                   <Input
-                    placeholder="e.g. NMC-14522"
+                    placeholder={t('e.g. NMC-14522')}
                     value={doctorNmcNumber}
                     onChange={(e) => setDoctorNmcNumber(e.target.value)}
                     className="h-8 text-xs font-mono font-black text-emerald-600"
@@ -637,7 +638,7 @@ export function PharmacyNarcoticsPage() {
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Prescription Slip No.')}</label>
                   <Input
-                    placeholder="e.g. RX-2026-904"
+                    placeholder={t('e.g. RX-2026-904')}
                     value={prescriptionNumber}
                     onChange={(e) => setPrescriptionNumber(e.target.value)}
                     className="h-8 text-xs font-mono"
@@ -676,7 +677,7 @@ export function PharmacyNarcoticsPage() {
               <div>
                 <label className="text-muted block mb-1 font-bold">{t('Clinical / DDA Remarks')}</label>
                 <Input
-                  placeholder="Optional indication (e.g. Post-operative acute pain management, palliative care)"
+                  placeholder={t('Optional indication (e.g. Post-operative acute pain management, palliative care)')}
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                   className="h-8 text-xs"

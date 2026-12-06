@@ -1,8 +1,13 @@
 package np.com.lims.communication;
 
+import jakarta.persistence.EntityManager;
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantFilterSession;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.communication.entity.SmsCampaign;
 import np.com.lims.communication.entity.SmsCampaignRecipient;
+import np.com.lims.communication.entity.SmsCampaignStatus;
 import np.com.lims.communication.entity.SmsMessage;
 import np.com.lims.communication.entity.SmsMessageStatus;
 import np.com.lims.communication.entity.SmsRecipientStatus;
@@ -22,6 +27,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * The background worker that actually sends campaign SMS, in batches, across every organization.
@@ -33,15 +40,27 @@ import java.util.Map;
  * javadoc), so one message means one real HTTP request to the provider; {@code sendDelayMs} is a
  * small deliberate pause between requests within a batch so a large campaign doesn't hammer the
  * gateway in a tight loop.
+ *
+ * <p>Tenant handling: the claim step necessarily runs with no tenant (it is choosing WHICH
+ * organization's campaign to work on, via a native cross-organization query), but everything
+ * after it runs with {@link TenantContext} set to the claimed campaign's organization and the
+ * Hibernate tenant filter enabled on each of its short transactions ({@link TenantFilterSession})
+ * — so the gateway resolves to that clinic's credentials, {@code SmsMessage} rows and audit
+ * entries are stamped with that clinic, and the opt-out check only sees that clinic's list. The
+ * primary-key loads after the claim are additionally guarded with {@link TenantGuard}, since a
+ * {@code findById} bypasses the filter.
  */
 @Component
 public class SmsCampaignWorker {
 
     private static final Logger log = LoggerFactory.getLogger(SmsCampaignWorker.class);
+    private static final String MODULE = "COMMUNICATION";
 
     private final SmsCampaignRepository campaignRepository;
     private final SmsCampaignRecipientRepository recipientRepository;
     private final SmsMessageService messageService;
+    private final AuditService auditService;
+    private final EntityManager entityManager;
     private final int batchSize;
     private final long sendDelayMs;
     private final Duration staleLeaseTimeout;
@@ -49,13 +68,16 @@ public class SmsCampaignWorker {
     private final TransactionTemplate transaction;
 
     public SmsCampaignWorker(SmsCampaignRepository campaignRepository, SmsCampaignRecipientRepository recipientRepository,
-                             SmsMessageService messageService, PlatformTransactionManager transactionManager,
+                             SmsMessageService messageService, AuditService auditService, EntityManager entityManager,
+                             PlatformTransactionManager transactionManager,
                              @Value("${lims.sms.campaign.batch-size:50}") int batchSize,
                              @Value("${lims.sms.campaign.send-delay-ms:200}") long sendDelayMs,
                              @Value("${lims.sms.campaign.stale-lease-timeout:PT5M}") Duration staleLeaseTimeout) {
         this.campaignRepository = campaignRepository;
         this.recipientRepository = recipientRepository;
         this.messageService = messageService;
+        this.auditService = auditService;
+        this.entityManager = entityManager;
         this.batchSize = Math.max(1, batchSize);
         this.sendDelayMs = Math.max(0, sendDelayMs);
         this.staleLeaseTimeout = staleLeaseTimeout;
@@ -72,35 +94,58 @@ public class SmsCampaignWorker {
         }
     }
 
-    @Scheduled(cron = "${lims.sms.campaign.worker-cron:*/5 * * * * *}")
+    /**
+     * What {@link #tryClaim} handed back: the campaign itself plus which transition the claim
+     * made, so {@link #pump} can audit a genuine start (QUEUED/SCHEDULED to PROCESSING) exactly
+     * once rather than on every batch-sized re-claim, and can skip straight to the audit when the
+     * claim found a cancellation already requested.
+     */
+    private record Claim(SmsCampaign campaign, boolean started, boolean cancelled) {
+    }
+
+    @Scheduled(cron = "${lims.sms.campaign.worker-cron:*/5 * * * * *}", zone = "${lims.app.time-zone:Asia/Kathmandu}")
     public void pump() {
-        SmsCampaign campaign = claimNext();
-        if (campaign == null) {
+        Claim claim = claimNext();
+        if (claim == null) {
             return;
         }
-        Long orgId = campaign.getOrganizationId();
+        SmsCampaign campaign = claim.campaign();
+        TenantContext.set(campaign.getOrganizationId());
         try {
-            TenantContext.set(orgId);
+            if (claim.cancelled()) {
+                auditService.record(MODULE, "CANCEL_CAMPAIGN_ACKNOWLEDGED", "SmsCampaign", campaign.getId(),
+                        "Worker " + workerId + " stopped SMS campaign " + campaign.getCampaignNumber()
+                                + " before sending — cancellation had been requested", null, null);
+                return;
+            }
+            if (claim.started()) {
+                auditService.record(MODULE, "START_CAMPAIGN", "SmsCampaign", campaign.getId(),
+                        "Started sending SMS campaign " + campaign.getCampaignNumber() + " to "
+                                + campaign.getTotalRecipients() + " recipient(s) on worker " + workerId, null, null);
+            }
             processBatch(campaign.getId());
         } catch (Exception e) {
             log.error("SMS campaign {} failed", campaign.getId(), e);
-            transaction.executeWithoutResult(status -> campaignRepository.findById(campaign.getId())
-                    .ifPresent(c -> campaignRepository.save(failSafely(c,
-                            "The campaign stopped unexpectedly. Recipients not yet sent were left pending."))));
+            String message = "The campaign stopped unexpectedly. Recipients not yet sent were left pending.";
+            inTenantTransaction(() -> {
+                loadCampaign(campaign.getId()).ifPresent(c -> {
+                    c.fail(message);
+                    campaignRepository.save(c);
+                    auditService.record(MODULE, "FAIL_CAMPAIGN", "SmsCampaign", c.getId(),
+                            "SMS campaign " + c.getCampaignNumber() + " stopped unexpectedly after " + c.getSentCount()
+                                    + " sent / " + c.getFailedCount() + " failed: " + e.getMessage(), null, null);
+                });
+                return null;
+            });
         } finally {
             TenantContext.clear();
         }
     }
 
-    private static SmsCampaign failSafely(SmsCampaign c, String message) {
-        c.fail(message);
-        return c;
-    }
-
-    private SmsCampaign claimNext() {
+    private Claim claimNext() {
         List<Long> candidateIds = campaignRepository.findClaimableIds(Instant.now(), Instant.now().minus(staleLeaseTimeout));
         for (Long id : candidateIds) {
-            SmsCampaign claimed = tryClaim(id);
+            Claim claimed = tryClaim(id);
             if (claimed != null) {
                 return claimed;
             }
@@ -108,7 +153,13 @@ public class SmsCampaignWorker {
         return null;
     }
 
-    private SmsCampaign tryClaim(Long id) {
+    /**
+     * The claim itself. Deliberately NOT tenant-guarded or tenant-filtered: there is no tenant yet
+     * — the candidate ids come from a native query across every organization, and the campaign
+     * row is what tells us which organization to become. The optimistic-lock catch is what makes
+     * two workers racing for the same id safe.
+     */
+    private Claim tryClaim(Long id) {
         Instant staleBefore = Instant.now().minus(staleLeaseTimeout);
         try {
             return transaction.execute(status -> campaignRepository.findById(id)
@@ -118,10 +169,12 @@ public class SmsCampaignWorker {
                     .map(c -> {
                         if (c.isCancelRequested()) {
                             c.acknowledgeCancelled();
-                        } else {
-                            c.claim(workerId);
+                            return new Claim(campaignRepository.saveAndFlush(c), false, true);
                         }
-                        return campaignRepository.saveAndFlush(c);
+                        boolean starting = c.getStatus() == SmsCampaignStatus.QUEUED
+                                || c.getStatus() == SmsCampaignStatus.SCHEDULED;
+                        c.claim(workerId);
+                        return new Claim(campaignRepository.saveAndFlush(c), starting, false);
                     })
                     .orElse(null));
         } catch (OptimisticLockingFailureException | TransactionException e) {
@@ -131,7 +184,7 @@ public class SmsCampaignWorker {
 
     /** One batch, in its own transaction per recipient so a single gateway hiccup never rolls back the whole batch. */
     private void processBatch(Long campaignId) {
-        List<SmsCampaignRecipient> batch = transaction.execute(status -> recipientRepository
+        List<SmsCampaignRecipient> batch = inTenantTransaction(() -> recipientRepository
                 .findByCampaignIdAndStatusOrderBySequenceNoAsc(campaignId, SmsRecipientStatus.PENDING,
                         PageRequest.of(0, batchSize)));
         if (batch == null || batch.isEmpty()) {
@@ -163,17 +216,21 @@ public class SmsCampaignWorker {
 
         int finalSent = sent;
         int finalFailed = failed;
-        transaction.executeWithoutResult(status -> campaignRepository.findById(campaignId).ifPresent(c -> {
-            c.recordBatch(finalSent, finalFailed);
-            campaignRepository.save(c);
-        }));
+        inTenantTransaction(() -> {
+            loadCampaign(campaignId).ifPresent(c -> {
+                c.recordBatch(finalSent, finalFailed);
+                campaignRepository.save(c);
+            });
+            return null;
+        });
         finishIfDone(campaignId);
     }
 
     private boolean sendOne(Long campaignId, Long recipientId) {
-        return Boolean.TRUE.equals(transaction.execute(status -> {
-            SmsCampaignRecipient recipient = recipientRepository.findById(recipientId).orElse(null);
-            SmsCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
+        return Boolean.TRUE.equals(inTenantTransaction(() -> {
+            SmsCampaignRecipient recipient = TenantGuard.owned(recipientRepository.findById(recipientId),
+                    SmsCampaignRecipient::getOrganizationId).orElse(null);
+            SmsCampaign campaign = loadCampaign(campaignId).orElse(null);
             if (recipient == null || campaign == null) {
                 return false;
             }
@@ -194,22 +251,53 @@ public class SmsCampaignWorker {
     }
 
     private boolean isCancelRequested(Long campaignId) {
-        return Boolean.TRUE.equals(transaction.execute(status ->
-                campaignRepository.findById(campaignId).map(SmsCampaign::isCancelRequested).orElse(true)));
+        return Boolean.TRUE.equals(inTenantTransaction(() ->
+                loadCampaign(campaignId).map(SmsCampaign::isCancelRequested).orElse(true)));
     }
 
     private void finishIfDone(Long campaignId) {
-        transaction.executeWithoutResult(status -> campaignRepository.findById(campaignId).ifPresent(c -> {
-            if (c.isCancelRequested()) {
-                c.acknowledgeCancelled();
-                campaignRepository.save(c);
-                return;
-            }
-            long remaining = recipientRepository.countByCampaignIdAndStatus(campaignId, SmsRecipientStatus.PENDING);
-            if (remaining == 0) {
-                c.complete();
-                campaignRepository.save(c);
-            }
-        }));
+        inTenantTransaction(() -> {
+            loadCampaign(campaignId).ifPresent(c -> {
+                if (c.isCancelRequested()) {
+                    if (c.getStatus() == SmsCampaignStatus.CANCELLED) {
+                        return;
+                    }
+                    c.acknowledgeCancelled();
+                    campaignRepository.save(c);
+                    auditService.record(MODULE, "CANCEL_CAMPAIGN_ACKNOWLEDGED", "SmsCampaign", c.getId(),
+                            "Worker " + workerId + " stopped SMS campaign " + c.getCampaignNumber() + " after "
+                                    + c.getSentCount() + " sent / " + c.getFailedCount() + " failed — cancellation had been requested",
+                            null, null);
+                    return;
+                }
+                long remaining = recipientRepository.countByCampaignIdAndStatus(campaignId, SmsRecipientStatus.PENDING);
+                if (remaining == 0) {
+                    c.complete();
+                    campaignRepository.save(c);
+                    auditService.record(MODULE, "COMPLETE_CAMPAIGN", "SmsCampaign", c.getId(),
+                            "SMS campaign " + c.getCampaignNumber() + " finished as " + c.getStatus() + ": "
+                                    + c.getSentCount() + " sent, " + c.getFailedCount() + " failed of "
+                                    + c.getTotalRecipients(), null, null);
+                }
+            });
+            return null;
+        });
+    }
+
+    /** Tenant-guarded primary-key load — a bare {@code findById} ignores the tenant filter (see {@link TenantGuard}). */
+    private Optional<SmsCampaign> loadCampaign(Long campaignId) {
+        return TenantGuard.owned(campaignRepository.findById(campaignId), SmsCampaign::getOrganizationId);
+    }
+
+    /**
+     * One short {@code REQUIRES_NEW} transaction with the Hibernate tenant filter enabled for the
+     * claimed campaign's organization. Every post-claim step goes through here so its derived
+     * queries (and {@code SmsMessageService#send}'s opt-out check) see only that clinic's rows.
+     */
+    private <T> T inTenantTransaction(Supplier<T> work) {
+        return transaction.execute(status -> {
+            TenantFilterSession.enable(entityManager);
+            return work.get();
+        });
     }
 }

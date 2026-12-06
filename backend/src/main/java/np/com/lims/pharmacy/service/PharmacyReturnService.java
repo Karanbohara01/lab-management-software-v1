@@ -1,7 +1,12 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.common.audit.AuditService;
+import np.com.lims.common.calendar.BikramSambatCalendar;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.time.AppClock;
 import np.com.lims.pharmacy.dto.PharmacyDtos.*;
 import np.com.lims.pharmacy.entity.*;
 import np.com.lims.pharmacy.repository.*;
@@ -12,14 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional
 public class PharmacyReturnService {
+
+    private static final String MODULE = "PHARMACY";
 
     private final PharmacySaleRepository saleRepository;
     private final PharmacySaleReturnRepository saleReturnRepository;
@@ -27,6 +34,9 @@ public class PharmacyReturnService {
     private final PharmacyWholesalerRepository wholesalerRepository;
     private final PharmacyBatchRepository batchRepository;
     private final PharmacyItemRepository itemRepository;
+    private final SequenceService sequenceService;
+    private final AuditService auditService;
+    private final AppClock appClock;
 
     public PharmacyReturnService(
             PharmacySaleRepository saleRepository,
@@ -34,7 +44,10 @@ public class PharmacyReturnService {
             PharmacySupplierReturnRepository supplierReturnRepository,
             PharmacyWholesalerRepository wholesalerRepository,
             PharmacyBatchRepository batchRepository,
-            PharmacyItemRepository itemRepository
+            PharmacyItemRepository itemRepository,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock
     ) {
         this.saleRepository = saleRepository;
         this.saleReturnRepository = saleReturnRepository;
@@ -42,20 +55,25 @@ public class PharmacyReturnService {
         this.wholesalerRepository = wholesalerRepository;
         this.batchRepository = batchRepository;
         this.itemRepository = itemRepository;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+        this.appClock = appClock;
     }
 
     /**
      * Issues an IRD-compliant Credit Note (फिर्ता बिल) and restores returned medicines back to batch stock.
      */
     public SaleReturnDto createSaleReturn(CreateSaleReturnRequest req) {
-        PharmacySale sale = saleRepository.findById(req.saleId())
-                .orElseThrow(() -> ApiException.notFound("Sale bill not found: " + req.saleId()));
+        PharmacySale sale = TenantGuard.owned(saleRepository.findById(req.saleId()), PharmacySale::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Sale bill", req.saleId()));
 
         if (req.items() == null || req.items().isEmpty()) {
             throw ApiException.badRequest("At least one line item must be selected for return");
         }
 
-        Long orgId = sale.getOrganizationId() != null ? sale.getOrganizationId() : (TenantContext.get() != null ? TenantContext.get() : 1L);
+        // The guard above has already proven the sale belongs to the current tenant, so the
+        // credit note is stamped with the request's tenant — never a hard-coded fallback.
+        Long orgId = TenantContext.require();
 
         PharmacySaleReturn saleReturn = new PharmacySaleReturn();
         saleReturn.setOrganizationId(orgId);
@@ -67,7 +85,7 @@ public class PharmacyReturnService {
         saleReturn.setReturnReason(req.returnReason());
         saleReturn.setRefundMethod(req.refundMethod() != null ? req.refundMethod() : "CASH");
         saleReturn.setNotes(req.notes());
-        saleReturn.setCreditNoteNumber(generateCreditNoteNumber(orgId));
+        saleReturn.setCreditNoteNumber(nextCreditNoteNumber());
 
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal taxable = BigDecimal.ZERO;
@@ -155,7 +173,10 @@ public class PharmacyReturnService {
         saleReturn.setItems(returnItems);
 
         // Update parent sale's returned amount and status
-        sale.setReturnedAmount(sale.getReturnedAmount().add(netRefund));
+        // Sales written before the returns feature existed carry a null returned amount.
+        BigDecimal returnedBefore = sale.getReturnedAmount() != null ? sale.getReturnedAmount() : BigDecimal.ZERO;
+        String returnStatusBefore = sale.getReturnStatus();
+        sale.setReturnedAmount(returnedBefore.add(netRefund));
         if (sale.getReturnedAmount().compareTo(sale.getNetTotal()) >= 0) {
             sale.setReturnStatus("FULL_RETURN");
         } else {
@@ -164,20 +185,33 @@ public class PharmacyReturnService {
         saleRepository.save(sale);
 
         PharmacySaleReturn saved = saleReturnRepository.save(saleReturn);
+
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("returnedAmount", returnedBefore);
+        before.put("returnStatus", returnStatusBefore);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("creditNoteNumber", saved.getCreditNoteNumber());
+        after.put("netRefundAmount", saved.getNetRefundAmount());
+        after.put("returnedAmount", sale.getReturnedAmount());
+        after.put("returnStatus", sale.getReturnStatus());
+        auditService.record(MODULE, "SALE_RETURN", "PharmacySaleReturn", saved.getId(),
+                "Issued credit note " + saved.getCreditNoteNumber() + " against pharmacy invoice "
+                        + sale.getInvoiceNumber() + ": " + returnItems.size() + " line(s), refund "
+                        + netRefund + " via " + saved.getRefundMethod() + " (" + req.returnReason() + ")",
+                before, after);
         return toSaleReturnDto(saved);
     }
 
     @Transactional(readOnly = true)
     public Page<SaleReturnDto> listSaleReturns(Pageable pageable) {
-        Long tenantId = TenantContext.get() != null ? TenantContext.get() : 1L;
-        return saleReturnRepository.findByOrganizationIdOrderByCreatedAtDesc(tenantId, pageable)
+        return saleReturnRepository.findByOrganizationIdOrderByCreatedAtDesc(TenantContext.require(), pageable)
                 .map(this::toSaleReturnDto);
     }
 
     @Transactional(readOnly = true)
     public SaleReturnDto getSaleReturn(Long id) {
-        PharmacySaleReturn ret = saleReturnRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Credit note not found: " + id));
+        PharmacySaleReturn ret = TenantGuard.owned(saleReturnRepository.findById(id), PharmacySaleReturn::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Credit note", id));
         return toSaleReturnDto(ret);
     }
 
@@ -185,30 +219,31 @@ public class PharmacyReturnService {
      * Issues a Wholesaler Debit Note for expired / damaged batches being returned to distributor.
      */
     public SupplierReturnDto createSupplierReturn(CreateSupplierReturnRequest req) {
-        PharmacyWholesaler wholesaler = wholesalerRepository.findById(req.wholesalerId())
-                .orElseThrow(() -> ApiException.notFound("Wholesaler not found: " + req.wholesalerId()));
+        PharmacyWholesaler wholesaler = TenantGuard.owned(wholesalerRepository.findById(req.wholesalerId()),
+                        PharmacyWholesaler::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Wholesaler", req.wholesalerId()));
 
         if (req.items() == null || req.items().isEmpty()) {
             throw ApiException.badRequest("At least one batch item must be selected for supplier return");
         }
 
-        Long orgId = wholesaler.getOrganizationId() != null ? wholesaler.getOrganizationId() : (TenantContext.get() != null ? TenantContext.get() : 1L);
+        Long orgId = TenantContext.require();
 
         PharmacySupplierReturn supReturn = new PharmacySupplierReturn();
         supReturn.setOrganizationId(orgId);
         supReturn.setWholesaler(wholesaler);
         supReturn.setWholesalerName(wholesaler.getName());
-        supReturn.setReturnDate(LocalDate.now());
+        supReturn.setReturnDate(appClock.today());
         supReturn.setReason(req.reason());
         supReturn.setNotes(req.notes());
-        supReturn.setDebitNoteNumber(generateDebitNoteNumber(orgId));
+        supReturn.setDebitNoteNumber(nextDebitNoteNumber());
 
         BigDecimal totalAmount = BigDecimal.ZERO;
         List<PharmacySupplierReturnItem> items = new ArrayList<>();
 
         for (SupplierReturnItemRequest line : req.items()) {
-            PharmacyBatch batch = batchRepository.findById(line.batchId())
-                    .orElseThrow(() -> ApiException.badRequest("Batch not found: " + line.batchId()));
+            PharmacyBatch batch = TenantGuard.owned(batchRepository.findById(line.batchId()), PharmacyBatch::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("Batch", line.batchId()));
 
             PharmacyItem item = batch.getItem();
             int packSize = item.getPackSize() != null && item.getPackSize() > 0 ? item.getPackSize() : 1;
@@ -246,26 +281,41 @@ public class PharmacyReturnService {
         supReturn.setItems(items);
 
         PharmacySupplierReturn saved = supplierReturnRepository.save(supReturn);
+
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("debitNoteNumber", saved.getDebitNoteNumber());
+        after.put("wholesalerId", wholesaler.getId());
+        after.put("totalAmount", saved.getTotalAmount());
+        after.put("lineCount", items.size());
+        auditService.record(MODULE, "SUPPLIER_RETURN", "PharmacySupplierReturn", saved.getId(),
+                "Issued debit note " + saved.getDebitNoteNumber() + " to wholesaler " + wholesaler.getName()
+                        + ": " + items.size() + " batch line(s), value " + totalAmount + " (" + req.reason() + ")",
+                null, after);
         return toSupplierReturnDto(saved);
     }
 
     @Transactional(readOnly = true)
     public Page<SupplierReturnDto> listSupplierReturns(Pageable pageable) {
-        Long tenantId = TenantContext.get() != null ? TenantContext.get() : 1L;
-        return supplierReturnRepository.findByOrganizationIdOrderByCreatedAtDesc(tenantId, pageable)
+        return supplierReturnRepository.findByOrganizationIdOrderByCreatedAtDesc(TenantContext.require(), pageable)
                 .map(this::toSupplierReturnDto);
     }
 
-    private String generateCreditNoteNumber(Long orgId) {
-        long count = saleReturnRepository.countByOrganizationId(orgId);
-        String datePart = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        return String.format("CN-%s-%04d", datePart, count + 1);
+    // ----- numbering ------------------------------------------------
+
+    /**
+     * Credit and debit notes are tax documents, so like the sale invoice their numbers must be
+     * gap-free and continuous within the fiscal year, per organization. {@link SequenceService}
+     * takes a row lock inside this transaction; the old {@code COUNT(*) + 1} approach handed two
+     * concurrent returns the same number and restarted at 1 every day.
+     */
+    private String nextCreditNoteNumber() {
+        String fiscalYear = BikramSambatCalendar.currentFiscalYear(appClock.instant());
+        return sequenceService.nextOrCreateFormatted("PHARM_CREDIT_NOTE:" + fiscalYear, "PCN-" + fiscalYear + "-%06d");
     }
 
-    private String generateDebitNoteNumber(Long orgId) {
-        long count = supplierReturnRepository.countByOrganizationId(orgId);
-        String datePart = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        return String.format("DN-%s-%04d", datePart, count + 1);
+    private String nextDebitNoteNumber() {
+        String fiscalYear = BikramSambatCalendar.currentFiscalYear(appClock.instant());
+        return sequenceService.nextOrCreateFormatted("PHARM_DEBIT_NOTE:" + fiscalYear, "PDN-" + fiscalYear + "-%06d");
     }
 
     private SaleReturnDto toSaleReturnDto(PharmacySaleReturn r) {

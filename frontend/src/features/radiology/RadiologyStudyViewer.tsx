@@ -9,6 +9,7 @@ import {
   FaExpand,
   FaCompress,
 } from 'react-icons/fa6';
+import { useT } from '@/i18n';
 import type { RadiologyStudy } from './types';
 
 interface RadiologyStudyViewerProps {
@@ -19,11 +20,18 @@ interface RadiologyStudyViewerProps {
 
 type WindowPreset = 'DEFAULT' | 'BONE' | 'LUNG' | 'SOFT_TISSUE' | 'BRAIN' | 'INVERT';
 
+const WINDOW_PRESETS: readonly WindowPreset[] = ['DEFAULT', 'BONE', 'LUNG', 'SOFT_TISSUE', 'BRAIN', 'INVERT'];
+
+function isWindowPreset(value: string): value is WindowPreset {
+  return (WINDOW_PRESETS as readonly string[]).includes(value);
+}
+
 export function RadiologyStudyViewer({
   study,
   className = '',
   initialImageIndex = 0,
 }: RadiologyStudyViewerProps) {
+  const t = useT();
   const images = study.images && study.images.length > 0
     ? study.images
     : [
@@ -50,7 +58,7 @@ export function RadiologyStudyViewer({
 
   // Cine loop effect
   useEffect(() => {
-    let interval: any = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (isPlayingCine && images.length > 1) {
       interval = setInterval(() => {
         setCurrentIndex((prev) => (prev + 1) % images.length);
@@ -140,7 +148,7 @@ export function RadiologyStudyViewer({
         <div className="flex items-center gap-1.5 text-xs">
           <span className="font-bold text-cyan-400 mr-2 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-            PACS Viewer
+            {t('PACS Viewer')}
           </span>
           <span className="text-neutral-400">|</span>
           <span className="font-semibold text-neutral-200">{study.modalityCode}</span>
@@ -157,7 +165,8 @@ export function RadiologyStudyViewer({
             type="button"
             onClick={() => setZoom((z) => Math.min(z + 0.2, 4.0))}
             className="p-1.5 rounded-lg text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors"
-            title="Zoom In"
+            title={t('Zoom In')}
+            aria-label={t('Zoom In')}
           >
             <FaMagnifyingGlassPlus />
           </button>
@@ -165,7 +174,8 @@ export function RadiologyStudyViewer({
             type="button"
             onClick={() => setZoom((z) => Math.max(z - 0.2, 0.5))}
             className="p-1.5 rounded-lg text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors"
-            title="Zoom Out"
+            title={t('Zoom Out')}
+            aria-label={t('Zoom Out')}
           >
             <FaMagnifyingGlassMinus />
           </button>
@@ -173,7 +183,8 @@ export function RadiologyStudyViewer({
             type="button"
             onClick={() => setRotation((r) => (r + 90) % 360)}
             className="p-1.5 rounded-lg text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors"
-            title="Rotate 90°"
+            title={t('Rotate 90°')}
+            aria-label={t('Rotate 90°')}
           >
             <FaArrowsRotate />
           </button>
@@ -183,7 +194,8 @@ export function RadiologyStudyViewer({
             className={`p-1.5 rounded-lg transition-colors ${
               preset === 'INVERT' ? 'bg-cyan-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'
             }`}
-            title="Invert Contrast (Negative)"
+            title={t('Invert Contrast (Negative)')}
+            aria-label={t('Invert Contrast (Negative)')}
           >
             <FaCircleHalfStroke />
           </button>
@@ -192,14 +204,17 @@ export function RadiologyStudyViewer({
           <div className="relative inline-block ml-1">
             <select
               value={preset}
-              onChange={(e) => setPreset(e.target.value as WindowPreset)}
+              onChange={(e) => {
+                if (isWindowPreset(e.target.value)) setPreset(e.target.value);
+              }}
+              aria-label={t('Window preset')}
               className="px-2 py-1 bg-neutral-800 border border-neutral-700 rounded-lg text-[11px] text-neutral-200 focus:outline-none focus:border-cyan-500"
             >
-              <option value="DEFAULT">Window: Default</option>
-              <option value="LUNG">Window: Lung</option>
-              <option value="BONE">Window: Bone</option>
-              <option value="SOFT_TISSUE">Window: Soft Tissue</option>
-              <option value="BRAIN">Window: Brain NCCT</option>
+              <option value="DEFAULT">{t('Window: Default')}</option>
+              <option value="LUNG">{t('Window: Lung')}</option>
+              <option value="BONE">{t('Window: Bone')}</option>
+              <option value="SOFT_TISSUE">{t('Window: Soft Tissue')}</option>
+              <option value="BRAIN">{t('Window: Brain NCCT')}</option>
             </select>
           </div>
 
@@ -211,7 +226,8 @@ export function RadiologyStudyViewer({
               className={`p-1.5 rounded-lg ml-1 transition-colors ${
                 isPlayingCine ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-neutral-800'
               }`}
-              title={isPlayingCine ? 'Pause Cine Loop' : 'Play Cine Loop'}
+              title={isPlayingCine ? t('Pause Cine Loop') : t('Play Cine Loop')}
+              aria-label={isPlayingCine ? t('Pause Cine Loop') : t('Play Cine Loop')}
             >
               {isPlayingCine ? <FaPause /> : <FaPlay />}
             </button>
@@ -223,7 +239,7 @@ export function RadiologyStudyViewer({
             onClick={handleReset}
             className="px-2 py-1 text-[11px] font-semibold text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-lg transition-colors ml-1"
           >
-            Reset
+            {t('Reset')}
           </button>
 
           {/* Fullscreen */}
@@ -231,7 +247,8 @@ export function RadiologyStudyViewer({
             type="button"
             onClick={toggleFullscreen}
             className="p-1.5 rounded-lg text-neutral-300 hover:text-white hover:bg-neutral-800 transition-colors ml-1"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            title={isFullscreen ? t('Exit Fullscreen') : t('Fullscreen')}
+            aria-label={isFullscreen ? t('Exit Fullscreen') : t('Fullscreen')}
           >
             {isFullscreen ? <FaCompress /> : <FaExpand />}
           </button>
@@ -248,31 +265,31 @@ export function RadiologyStudyViewer({
         {/* DICOM Metadata Overlays (HUD) */}
         {/* Top-Left HUD */}
         <div className="absolute top-3 left-4 z-10 pointer-events-none text-xs font-mono text-cyan-400/90 leading-relaxed drop-shadow-md">
-          <div className="font-bold text-sm tracking-wide">{study.patientName || 'PATIENT DEMO'}</div>
-          <div className="text-[11px] text-neutral-400">MRN: {study.patientMrn || 'N/A'}</div>
-          <div className="text-[11px] text-neutral-400">{study.patientAgeGender || 'Adult'}</div>
+          <div className="font-bold text-sm tracking-wide">{study.patientName || t('PATIENT DEMO')}</div>
+          <div className="text-[11px] text-neutral-400">MRN: {study.patientMrn || t('N/A')}</div>
+          <div className="text-[11px] text-neutral-400">{study.patientAgeGender || t('Adult')}</div>
         </div>
 
         {/* Top-Right HUD */}
         <div className="absolute top-3 right-4 z-10 pointer-events-none text-xs font-mono text-right text-cyan-400/90 leading-relaxed drop-shadow-md">
           <div className="font-bold">{study.modalityCode} • {study.bodyPart}</div>
           <div className="text-[11px] text-neutral-400">{new Date(study.studyDate).toLocaleString()}</div>
-          <div className="text-[11px] text-neutral-400">Acc: {study.accessionNumber}</div>
+          <div className="text-[11px] text-neutral-400">{t('Acc')}: {study.accessionNumber}</div>
         </div>
 
         {/* Bottom-Left HUD */}
         <div className="absolute bottom-16 left-4 z-10 pointer-events-none text-[11px] font-mono text-neutral-400 leading-relaxed drop-shadow-md">
-          {study.kvp && <div>kVp: {study.kvp} | mAs: {study.mas || 'Auto'}</div>}
-          {study.radiationDoseDlp && <div>Dose DLP: {study.radiationDoseDlp}</div>}
-          {study.technologistName && <div>Tech: {study.technologistName}</div>}
+          {study.kvp && <div>kVp: {study.kvp} | mAs: {study.mas || t('Auto')}</div>}
+          {study.radiationDoseDlp && <div>{t('Dose DLP')}: {study.radiationDoseDlp}</div>}
+          {study.technologistName && <div>{t('Tech')}: {study.technologistName}</div>}
         </div>
 
         {/* Bottom-Right HUD */}
         <div className="absolute bottom-16 right-4 z-10 pointer-events-none text-[11px] font-mono text-right text-neutral-400 leading-relaxed drop-shadow-md">
-          <div>Zoom: {Math.round(zoom * 100)}%</div>
-          <div>Preset: {preset}</div>
+          <div>{t('Zoom')}: {Math.round(zoom * 100)}%</div>
+          <div>{t('Preset')}: {preset}</div>
           <div>
-            Frame: {currentIndex + 1} / {images.length}
+            {t('Frame')}: {currentIndex + 1} / {images.length}
           </div>
         </div>
 
@@ -286,7 +303,7 @@ export function RadiologyStudyViewer({
           {currentImg && (
             <img
               src={currentImg.imageUrl}
-              alt={currentImg.seriesDescription || 'Radiology Image'}
+              alt={currentImg.seriesDescription || t('Radiology Image')}
               className="max-h-[70vh] max-w-[90vw] object-contain rounded shadow-2xl transition-all duration-150"
               style={{
                 filter: getFilterStyle(),
@@ -313,7 +330,7 @@ export function RadiologyStudyViewer({
             >
               <img
                 src={img.thumbnailUrl || img.imageUrl}
-                alt={`Slice ${idx + 1}`}
+                alt={t('Slice {n}', { n: idx + 1 })}
                 className="w-full h-full object-cover"
               />
               <span className="absolute bottom-0.5 right-0.5 px-1 rounded text-[9px] font-mono bg-black/80 text-white font-bold">

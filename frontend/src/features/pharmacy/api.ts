@@ -113,7 +113,7 @@ export const pharmacyApi = {
     check: (payload: { itemIds: number[]; patientId?: number }) =>
       httpClient.post<import('./types').DrugSafetyCheckResponse>('/pharmacy/safety/check', payload).then((r) => r.data),
     interactions: () =>
-      httpClient.get<any[]>('/pharmacy/safety/interactions').then((r) => r.data),
+      httpClient.get<import('./types').DrugInteractionRule[]>('/pharmacy/safety/interactions').then((r) => r.data),
   },
 
   refills: {

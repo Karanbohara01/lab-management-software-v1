@@ -58,12 +58,19 @@ public final class LaboratoryProfileDtos {
     }
 
     /**
-     * Just what every signed-in user may see of the clinic: its name and logo, for the app's header.
-     * Deliberately separate from {@link Response}, which also carries billing and tax settings.
+     * What every signed-in role may read about the clinic: the identity shown in the app header and
+     * printed on every document (letterhead, receipts, labels). Deliberately excludes settings a
+     * receptionist has no business seeing (tax rate, fiscal year, gateway flags) - those stay on the
+     * SETTINGS_READ-guarded {@link Response}. Print components must read this, never the full
+     * profile, so a pharmacist or technician can print a receipt with the real clinic name and PAN.
      */
-    public record Branding(String name, String logoDataUri) {
+    public record Branding(String name, String logoDataUri, String addressLine, String city, String phone,
+                           String email, String panNumber, String accreditationNumber, String reportFooter,
+                           boolean printReportLetterhead, boolean printInvoiceLetterhead) {
         public static Branding from(LaboratoryProfile p) {
-            return new Branding(p.getName(), p.getLogoDataUri());
+            return new Branding(p.getName(), p.getLogoDataUri(), p.getAddressLine(), p.getCity(), p.getPhone(),
+                    p.getEmail(), p.getPanNumber(), p.getAccreditationNumber(), p.getReportFooter(),
+                    p.isPrintReportLetterhead(), p.isPrintInvoiceLetterhead());
         }
     }
 }

@@ -8,6 +8,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
@@ -65,14 +66,15 @@ public class PharmacyWardIndent extends BaseEntity {
     @Column(name = "dispensed_by", length = 100)
     private String dispensedBy;
 
+    @BatchSize(size = 50)
     @OneToMany(mappedBy = "indent", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PharmacyWardIndentItem> items = new ArrayList<>();
 
     @PrePersist
     public void prePersist() {
         if (organizationId == null) {
-            Long tenant = TenantContext.get();
-            this.organizationId = tenant != null ? tenant : 1L;
+            // Fail loudly rather than silently filing the row under organization 1 when no tenant is bound.
+            this.organizationId = TenantContext.require();
         }
     }
 

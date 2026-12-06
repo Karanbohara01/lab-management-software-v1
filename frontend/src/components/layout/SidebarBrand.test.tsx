@@ -4,6 +4,8 @@ import { SidebarBrand } from './SidebarBrand';
 
 const useBranding = vi.fn();
 vi.mock('@/hooks/useBranding', () => ({ useBranding: () => useBranding() }));
+// A clinic user, not a platform operator: the brand block shows the clinic, not the platform console.
+vi.mock('@/features/auth/useAuth', () => ({ useAuth: () => ({ hasPermission: () => false }) }));
 
 describe('SidebarBrand', () => {
   afterEach(() => {
