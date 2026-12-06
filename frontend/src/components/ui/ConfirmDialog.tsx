@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { AlertTriangle, HelpCircle } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { Modal } from './Modal';
 import { useT } from '@/i18n';
 import { Button } from './Button';
@@ -66,7 +68,20 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-sm text-foreground">{message}</p>
+      <div className="flex items-start gap-3.5">
+        <span
+          className={cn(
+            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
+            tone === 'danger'
+              ? 'border-danger/20 bg-danger/10 text-danger'
+              : 'border-primary/20 bg-primary/10 text-primary',
+          )}
+          aria-hidden
+        >
+          {tone === 'danger' ? <AlertTriangle className="h-5 w-5" /> : <HelpCircle className="h-5 w-5" />}
+        </span>
+        <p className="pt-1 text-sm leading-relaxed text-foreground">{message}</p>
+      </div>
       {reason !== 'none' && (
         <div className="mt-4">
           <Textarea

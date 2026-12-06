@@ -122,12 +122,12 @@ export function Modal({
 
   return createPortal(
     <RequestCloseContext.Provider value={requestClose}>
-      <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
         <motion.div
           initial={skipMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.18 }}
-          className="absolute inset-0 bg-foreground/45 backdrop-blur-[3px]"
+          className="absolute inset-0 bg-foreground/50 backdrop-blur-[3px]"
           onClick={requestClose}
           aria-hidden
         />
@@ -137,18 +137,18 @@ export function Modal({
           aria-modal="true"
           aria-labelledby="modal-title"
           tabIndex={-1}
-          initial={skipMotion ? false : { opacity: 0, y: 18, scale: 0.96 }}
+          initial={skipMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={SPRING_SNAPPY}
           className={cn(
-            'relative z-10 flex max-h-[92vh] w-full flex-col rounded-t-xl border border-border/80 bg-surface shadow-popover sm:rounded-xl',
+            'relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-border/80 bg-surface shadow-[0_24px_60px_-15px_hsl(220_43%_11%/0.28)] ring-1 ring-black/5 dark:ring-white/10 sm:rounded-2xl',
             SIZES[size],
             className,
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-border/80 bg-surface-muted/25 px-5 py-4">
-            <div>
-              <h2 id="modal-title" className="text-heading-4 text-foreground">
+          <div className="flex items-start justify-between gap-4 border-b border-border/80 bg-gradient-to-b from-surface-muted/40 to-surface px-5 py-4 sm:px-6">
+            <div className="min-w-0">
+              <h2 id="modal-title" className="text-heading-4 font-semibold tracking-tight text-foreground">
                 {title}
               </h2>
               {description && <p className="mt-0.5 text-caption text-muted">{description}</p>}
@@ -156,29 +156,35 @@ export function Modal({
             <button
               type="button"
               onClick={requestClose}
-              className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-foreground"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-muted hover:text-foreground"
               aria-label={translate(getLocale(), 'Close dialog')}
             >
-              <X className="h-5 w-5" aria-hidden />
+              <X className="h-4 w-4" aria-hidden />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent">
+            {children}
+          </div>
 
           {asking ? (
-            <div className="flex flex-col gap-3 border-t border-border bg-surface-muted/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-foreground">{translate(getLocale(), 'Discard your unsaved changes?')}</p>
+            <div className="flex flex-col gap-3 border-t border-warning/30 bg-warning/10 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <p className="text-sm font-medium text-foreground">{translate(getLocale(), 'Discard your unsaved changes?')}</p>
               <div className="flex shrink-0 justify-end gap-2">
-                <Button variant="secondary" type="button" onClick={() => setAsking(false)}>
+                <Button variant="secondary" size="sm" type="button" onClick={() => setAsking(false)}>
                   {translate(getLocale(), 'Keep editing')}
                 </Button>
-                <Button variant="danger" type="button" onClick={onClose}>
+                <Button variant="danger" size="sm" type="button" onClick={onClose}>
                   {translate(getLocale(), 'Discard')}
                 </Button>
               </div>
             </div>
           ) : (
-            footer && <div className="flex justify-end gap-2 border-t border-border px-5 py-4">{footer}</div>
+            footer && (
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/80 bg-surface-muted/35 px-5 py-3.5 sm:px-6">
+                {footer}
+              </div>
+            )
           )}
         </motion.div>
       </div>

@@ -1,4 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
+import { X } from 'lucide-react';
+import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { useT } from '@/i18n';
 
 export interface WorkspaceModalProps {
@@ -11,6 +14,7 @@ export interface WorkspaceModalProps {
 /** The modal shell every workstation dialog sits in: backdrop click and Escape both close it. */
 export function WorkspaceModal({ title, maxWidth = 'max-w-lg', onClose, children }: WorkspaceModalProps) {
   const t = useT();
+  const skipMotion = isTestEnv();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -22,26 +26,31 @@ export function WorkspaceModal({ title, maxWidth = 'max-w-lg', onClose, children
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/50 backdrop-blur-[3px] sm:items-center sm:p-4"
       onClick={onClose}
     >
-      <div
-        className={`bg-surface rounded-2xl ${maxWidth} w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden`}
+      <motion.div
+        initial={skipMotion ? false : { opacity: 0, y: 16, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING_SNAPPY}
+        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-border/80 bg-surface shadow-[0_24px_60px_-15px_hsl(220_43%_11%/0.28)] ring-1 ring-black/5 dark:ring-white/10 sm:rounded-2xl ${maxWidth}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border bg-surface">
-          <h3 className="text-sm sm:text-base font-bold text-foreground truncate">{title}</h3>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-gradient-to-b from-surface-muted/40 to-surface px-5 py-4 sm:px-6">
+          <h3 className="truncate text-sm font-semibold tracking-tight text-foreground sm:text-base">{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="text-muted hover:text-foreground text-xs font-semibold px-2 py-1 rounded-md hover:bg-surface-muted cursor-pointer shrink-0"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-muted hover:text-foreground"
             aria-label={t('Close modal')}
           >
-            ✕
+            <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
-      </div>
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent">
+          {children}
+        </div>
+      </motion.div>
     </div>
   );
 }
