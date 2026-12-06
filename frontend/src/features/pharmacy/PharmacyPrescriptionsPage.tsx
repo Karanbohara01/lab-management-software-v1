@@ -342,17 +342,117 @@ export function PharmacyPrescriptionsPage() {
 
       {/* Prescriptions Table */}
       <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-        <div className="overflow-x-auto">
+        {/* Mobile & Small Tablet Stacked Cards */}
+        <div className="divide-y divide-border/70 md:hidden">
+          {loading ? (
+            <div className="space-y-3 p-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="animate-pulse space-y-2 rounded-lg border border-border/60 p-3">
+                  <div className="h-4 w-2/3 rounded bg-surface-muted" />
+                  <div className="h-3.5 w-1/2 rounded bg-surface-muted" />
+                  <div className="h-3.5 w-3/4 rounded bg-surface-muted" />
+                </div>
+              ))}
+            </div>
+          ) : prescriptions.length === 0 ? (
+            <PharmacyEmptyState
+              icon={<FlatRxClipboardIcon className="h-8 w-8" />}
+              title={t('No E-Prescriptions found')}
+              subtitle={t('Click "Issue New E-Prescription" to create one or adjust your filter criteria.')}
+              action={
+                <Button onClick={() => setIsCreateModalOpen(true)} size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                  <FaPlus className="h-3 w-3" />
+                  {t('Issue Prescription')}
+                </Button>
+              }
+            />
+          ) : (
+            prescriptions.map((rx) => (
+              <div key={`m-${rx.id}`} className="space-y-2.5 p-4 transition-colors hover:bg-surface-muted/35">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-xs font-bold text-primary whitespace-nowrap">{rx.prescriptionNumber}</div>
+                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted tabular-nums">
+                      <FaCalendarDays className="h-2.5 w-2.5 text-muted" />
+                      {new Date(rx.createdAt).toLocaleDateString()}
+                    </div>
+                  </div>
+                  {getStatusBadge(rx.status)}
+                </div>
+
+                <div className="space-y-1 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-foreground">
+                    <FaHospitalUser className="h-3 w-3 shrink-0 text-muted" />
+                    <span>{rx.patientName}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted tabular-nums">
+                    {rx.patientMrn && <span className="font-mono font-semibold text-foreground">MRN: {rx.patientMrn}</span>}
+                    {rx.patientPhone && <span>Tel: {rx.patientPhone}</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                      <FaUserDoctor className="h-3 w-3 text-muted" />
+                      {rx.doctorName}
+                    </span>
+                    <span>·</span>
+                    <span>{rx.diagnosis || 'General Clinical'} ({rx.department || 'OPD'})</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {rx.items.slice(0, 3).map((item, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex max-w-full items-center truncate rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
+                    >
+                      {item.itemName} ({item.quantityPrescribed} {item.unitType})
+                    </span>
+                  ))}
+                  {rx.items.length > 3 && (
+                    <span className="self-center text-[10px] font-semibold text-muted">
+                      +{rx.items.length - 3} {t('more')}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  {rx.status !== 'COMPLETED' && (
+                    <Button
+                      size="sm"
+                      className="h-8 gap-1.5 px-3 text-xs font-semibold whitespace-nowrap"
+                      onClick={() => navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(rx.prescriptionNumber)}`)}
+                    >
+                      <FaCashRegister className="h-3 w-3" />
+                      {t('Dispense')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 gap-1.5 px-3 text-xs font-semibold whitespace-nowrap"
+                    onClick={() => setActivePrescription(rx)}
+                  >
+                    <FaNotesMedical className="h-3 w-3 text-primary" />
+                    {t('View Rx')}
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Tablet & Desktop Table */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border bg-surface-muted/60 text-muted uppercase tracking-wider text-[11px] font-bold">
               <tr>
-                <th className="py-3 px-4">{t('Rx Number & Date')}</th>
-                <th className="py-3 px-4">{t('Patient Information')}</th>
-                <th className="py-3 px-4">{t('Doctor Prescriber')}</th>
-                <th className="py-3 px-4">{t('Diagnosis / Dept')}</th>
+                <th className="py-3 px-4 whitespace-nowrap">{t('Rx Number & Date')}</th>
+                <th className="py-3 px-4 whitespace-nowrap">{t('Patient Information')}</th>
+                <th className="hidden py-3 px-4 whitespace-nowrap lg:table-cell">{t('Doctor Prescriber')}</th>
+                <th className="hidden py-3 px-4 whitespace-nowrap xl:table-cell">{t('Diagnosis / Dept')}</th>
                 <th className="py-3 px-4">{t('Prescribed Medications')}</th>
-                <th className="py-3 px-4">{t('Dispense Status')}</th>
-                <th className="py-3 px-4 text-right">{t('Action')}</th>
+                <th className="py-3 px-4 whitespace-nowrap">{t('Dispense Status')}</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">{t('Action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -376,8 +476,8 @@ export function PharmacyPrescriptionsPage() {
                 </tr>
               ) : (
                 prescriptions.map((rx) => (
-                  <tr key={rx.id} className="hover:bg-surface-muted/40 transition-colors">
-                    <td className="py-3 px-4">
+                  <tr key={rx.id} className="align-top hover:bg-surface-muted/40 transition-colors">
+                    <td className="py-3 px-4 whitespace-nowrap">
                       <div className="font-mono font-bold text-primary text-xs">{rx.prescriptionNumber}</div>
                       <div className="text-[11px] text-muted flex items-center gap-1 mt-0.5 tabular-nums">
                         <FaCalendarDays className="h-2.5 w-2.5 text-muted" />
@@ -386,37 +486,40 @@ export function PharmacyPrescriptionsPage() {
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-bold text-foreground flex items-center gap-1.5">
-                        <FaHospitalUser className="h-3 w-3 text-muted" />
+                      <div className="font-bold text-foreground flex items-center gap-1.5 whitespace-nowrap">
+                        <FaHospitalUser className="h-3 w-3 shrink-0 text-muted" />
                         {rx.patientName}
                       </div>
-                      <div className="text-[11px] text-muted tabular-nums">
+                      <div className="text-[11px] text-muted tabular-nums whitespace-nowrap">
                         {rx.patientMrn && <span className="font-mono mr-2 font-semibold text-foreground">MRN: {rx.patientMrn}</span>}
                         {rx.patientPhone && <span>Tel: {rx.patientPhone}</span>}
                       </div>
+                      <div className="mt-1 text-[11px] text-muted lg:hidden">
+                        {rx.doctorName} · {rx.department || 'OPD'}
+                      </div>
                     </td>
 
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-foreground flex items-center gap-1.5">
-                        <FaUserDoctor className="h-3 w-3 text-muted" />
+                    <td className="hidden py-3 px-4 lg:table-cell">
+                      <div className="font-semibold text-foreground flex items-center gap-1.5 whitespace-nowrap">
+                        <FaUserDoctor className="h-3 w-3 shrink-0 text-muted" />
                         {rx.doctorName}
                       </div>
                       {rx.doctorNmc && (
-                        <div className="text-[11px] text-muted font-mono font-semibold">NMC: {rx.doctorNmc}</div>
+                        <div className="text-[11px] text-muted font-mono font-semibold whitespace-nowrap">NMC: {rx.doctorNmc}</div>
                       )}
                     </td>
 
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-foreground">{rx.diagnosis || 'General Clinical'}</div>
+                    <td className="hidden py-3 px-4 xl:table-cell">
+                      <div className="font-semibold text-foreground max-w-[14rem]">{rx.diagnosis || 'General Clinical'}</div>
                       <div className="text-[11px] text-muted">{rx.department || 'OPD'}</div>
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="flex flex-wrap gap-1 max-w-xs">
+                      <div className="flex flex-wrap gap-1 max-w-sm">
                         {rx.items.slice(0, 3).map((item, idx) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
+                            className="inline-flex max-w-full items-center truncate rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-foreground"
                           >
                             {item.itemName} ({item.quantityPrescribed} {item.unitType})
                           </span>
@@ -429,14 +532,14 @@ export function PharmacyPrescriptionsPage() {
                       </div>
                     </td>
 
-                    <td className="py-3 px-4">{getStatusBadge(rx.status)}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">{getStatusBadge(rx.status)}</td>
 
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         {rx.status !== 'COMPLETED' && (
                           <Button
                             size="sm"
-                            className="h-7 gap-1 px-2.5 text-xs font-semibold"
+                            className="h-7 gap-1 px-2.5 text-xs font-semibold whitespace-nowrap"
                             onClick={() => navigate(`/app/pharmacy/pos?rx=${encodeURIComponent(rx.prescriptionNumber)}`)}
                           >
                             <FaCashRegister className="h-3 w-3" />
@@ -447,7 +550,7 @@ export function PharmacyPrescriptionsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          className="h-7 gap-1 px-2.5 text-xs font-semibold"
+                          className="h-7 gap-1 px-2.5 text-xs font-semibold whitespace-nowrap"
                           onClick={() => setActivePrescription(rx)}
                         >
                           <FaNotesMedical className="h-3 w-3 text-primary" />
