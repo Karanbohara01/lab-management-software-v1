@@ -185,15 +185,15 @@ export function RevenueDashboardPage() {
                         <div className="text-lg font-bold tracking-tight text-foreground tabular-nums">
                           {formatMoney(dept.data.billed)}
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-border/60 pt-2 text-[11px] tabular-nums">
-                          <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/60 pt-2 text-[11px] tabular-nums">
+                          <span className="whitespace-nowrap font-medium text-emerald-700 dark:text-emerald-400">
                             {t('Paid')}: {formatMoney(dept.data.collected)}
                           </span>
                           <span
                             className={
                               dept.data.outstanding > 0
-                                ? 'font-semibold text-rose-600 dark:text-rose-400'
-                                : 'text-muted'
+                                ? 'whitespace-nowrap font-semibold text-rose-600 dark:text-rose-400'
+                                : 'whitespace-nowrap text-muted'
                             }
                           >
                             {t('Due')}: {formatMoney(dept.data.outstanding)}
@@ -210,15 +210,15 @@ export function RevenueDashboardPage() {
                     <div className="text-xl font-black tracking-tight text-indigo-950 dark:text-indigo-100 tabular-nums">
                       {formatMoney(hospitalSummary.data.grandTotalBilled)}
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-indigo-200/70 pt-2 text-[11px] font-semibold dark:border-indigo-800/50 tabular-nums">
-                      <span className="text-emerald-700 dark:text-emerald-400">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-indigo-200/70 pt-2 text-[11px] font-semibold dark:border-indigo-800/50 tabular-nums">
+                      <span className="whitespace-nowrap text-emerald-700 dark:text-emerald-400">
                         {t('Paid')}: {formatMoney(hospitalSummary.data.grandTotalCollected)}
                       </span>
                       <span
                         className={
                           hospitalSummary.data.grandTotalOutstanding > 0
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-muted'
+                            ? 'whitespace-nowrap text-rose-600 dark:text-rose-400'
+                            : 'whitespace-nowrap text-muted'
                         }
                       >
                         {t('Due')}: {formatMoney(hospitalSummary.data.grandTotalOutstanding)}

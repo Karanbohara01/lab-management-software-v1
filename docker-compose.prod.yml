@@ -11,6 +11,24 @@
 # This file intentionally does NOT set IRD/eSewa/Khalti/SMS/WhatsApp credentials inline — those
 # stay in .env.prod, which must never be committed (see its own header comment).
 #
+# Sized for the real host (docs/DEPLOYMENT_RUNBOOK.md): 2 GB RAM / 8 GB disk, with a swap file.
+# Every service therefore carries three things that Docker does NOT do by default:
+#   - `mem_limit`: a hard memory cap. The JVM in particular sizes its heap from the cgroup limit
+#     (-XX:MaxRAMPercentage below), so without a cap it would happily assume it owns all 2 GB and
+#     get OOM-killed alongside MySQL. The top-level `mem_limit` key is used rather than
+#     `deploy.resources.limits.memory`: `deploy:` is a Swarm-era section that plain `docker compose`
+#     only started honouring in v2 and that older/distro-packaged versions ignore SILENTLY (no
+#     warning) — a cap that may or may not be applied is worse than none on a box this small.
+#     `mem_limit` is honoured by every compose version and shows up unambiguously as
+#     HostConfig.Memory in `docker inspect`. Totals: 1000 + 640 + 64 + 128 = 1832 MB, leaving ~200 MB
+#     for the kernel, sshd and dockerd; swap absorbs the rest of any spike.
+#   - `logging`: json-file is the default driver but its default is UNBOUNDED — one chatty
+#     container can fill the 8 GB disk, and a full disk here takes MySQL down with it. 20 MB x 5
+#     files = 100 MB worst case per service, 400 MB total. Read logs with `docker logs` as before.
+#   - `healthcheck` + `depends_on: condition: service_healthy`, so the chain comes up in order
+#     (mysql -> backend -> frontend -> caddy) and `docker ps` shows a real healthy/unhealthy
+#     column instead of just "Up".
+#
 # `name:` below is NOT cosmetic — without an explicit distinct project name, `docker compose`
 # defaults to naming a project after the current directory, which is the SAME default as
 # docker-compose.yml (dev). Confirmed live: running this file without one caused Compose to see
@@ -25,19 +43,46 @@ services:
     image: mysql:8.4
     container_name: lims-mysql-prod
     restart: unless-stopped
+    mem_limit: 640m
     environment:
       MYSQL_DATABASE: lims
       MYSQL_USER: lims
       MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env.prod}
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --binlog-expire-logs-seconds=259200
+    # --innodb-buffer-pool-size: MySQL 8.4's default is 128M but the server also reserves a lot
+    #   outside the pool; 256M is the most this 640m cap can carry with headroom for connections,
+    #   sort buffers and the binlog. Raise it only together with mem_limit.
+    # --performance-schema=OFF: performance_schema alone costs ~100-200 MB of RAM on 8.x and
+    #   nothing in this deployment reads it. Turn it back on temporarily if you ever need to
+    #   profile a slow query, then turn it off again.
+    command: >-
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --binlog-expire-logs-seconds=259200
+      --innodb-buffer-pool-size=256M
+      --performance-schema=OFF
     volumes:
       - lims_mysql_prod_data:/var/lib/mysql
+    # Pings as the app user, not root — the root password has no business in a healthcheck's
+    # process list (`docker inspect` and `ps` inside the container show it in clear). `mysqladmin
+    # ping` exits 0 whenever the server answers at all, even with a wrong password, but using the
+    # real one avoids an "Access denied" line in the MySQL error log every 10 seconds.
+    # The container's own env var is MYSQL_PASSWORD (what the image reads) — DB_PASSWORD is only
+    # the .env.prod name. `$$` is how compose is told to leave the `$` alone so the container's
+    # shell expands it at run time instead of compose at parse time.
+    # --protocol=tcp matters: the image's first-boot initialisation runs a temporary server with
+    # --skip-networking that answers on the unix socket only, and a socket ping would report
+    # "healthy" while the backend's TCP connect still gets refused.
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_ROOT_PASSWORD}", "-uroot"]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost --protocol=tcp -u lims -p\"$$MYSQL_PASSWORD\" || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     networks: [lims]
 
   backend:
@@ -46,15 +91,32 @@ services:
       dockerfile: Dockerfile
     container_name: lims-backend-prod
     restart: unless-stopped
+    mem_limit: 1000m
     depends_on:
       mysql:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      # The JVM reads this automatically (no ENTRYPOINT change needed).
+      #   MaxRAMPercentage=65 of the 1000m cgroup cap -> ~650 MB heap, leaving ~350 MB for
+      #     metaspace, thread stacks, JIT code cache and the native parts of the MySQL driver.
+      #     Do not raise this without raising mem_limit too, and vice versa.
+      #   ExitOnOutOfMemoryError: a JVM that has thrown OOM is unrecoverable but would otherwise
+      #     stay "Up" serving errors forever; exiting lets `restart: unless-stopped` bring back a
+      #     clean one and makes the failure visible in `docker ps`.
+      #   egd=/dev/./urandom: Alpine containers have very little entropy and the blocking
+      #     SecureRandom default (used for JWT signing and the AES-GCM nonces in CryptoService)
+      #     has been seen to stall the first login for tens of seconds after a cold start.
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65 -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
+      # SERVER_PORT is deliberately NOT passed through: 8080 is baked into the Dockerfile's EXPOSE
+      # and HEALTHCHECK, nginx's proxy_pass and the healthcheck below. Nothing is published to the
+      # host, so there is no reason to change it and three places to break if you do.
       DB_URL: jdbc:mysql://mysql:3306/lims?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&rewriteBatchedStatements=true
       DB_USERNAME: lims
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.prod — see docs/ENVIRONMENT.md}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-PT30M}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-P7D}
       # Encrypts every clinic's own payment/IRD/SMS/WhatsApp credentials at rest (see
       # np.com.lims.common.crypto.CryptoService). Required — without a real value here, a
       # production deployment would silently fall back to the dev-only default key, which is
@@ -62,35 +124,160 @@ services:
       CRYPTO_KEY: ${CRYPTO_KEY:?set CRYPTO_KEY in .env.prod — see docs/ENVIRONMENT.md}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:?set APP_PUBLIC_URL in .env.prod, e.g. https://labs.example.com}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-${APP_PUBLIC_URL}}
+      # What "today" means for fiscal-year numbering, report dates and every cron below
+      # (np.com.lims.common.time.AppClock). The DB connection stays UTC (serverTimezone=UTC in
+      # DB_URL) — this is the business zone layered on top, not the storage zone.
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-Asia/Kathmandu}
+      # Spring's default scheduler is ONE thread shared by every @Scheduled job; the nightly dump
+      # used to stall the 5-second import/SMS pollers until it finished. 4 is sized for this
+      # host — more threads than that just compete for the same 1000m.
+      SCHEDULER_POOL_SIZE: ${SCHEDULER_POOL_SIZE:-4}
       # Every one of these is optional — each feature stays honestly disabled until its
       # variables are set. See docs/ENVIRONMENT.md for the full list this app reads. They set
       # this deployment's SHARED fallback only — any clinic can override with its own credentials
       # from Settings → Laboratory profile regardless of what's set here.
       IRD_ENABLED: ${IRD_ENABLED:-false}
+      IRD_ENVIRONMENT: ${IRD_ENVIRONMENT:-}
+      IRD_BASE_URL: ${IRD_BASE_URL:-https://cbapi.ird.gov.np}
       IRD_USERNAME: ${IRD_USERNAME:-}
       IRD_PASSWORD: ${IRD_PASSWORD:-}
       IRD_SELLER_PAN: ${IRD_SELLER_PAN:-}
+      IRD_SELLER_NAME: ${IRD_SELLER_NAME:-}
       SMS_ENABLED: ${SMS_ENABLED:-false}
-      SMS_PROVIDER: ${SMS_PROVIDER:-}
-      SMS_BASE_URL: ${SMS_BASE_URL:-}
+      SMS_PROVIDER: ${SMS_PROVIDER:-Sparrow SMS}
+      SMS_BASE_URL: ${SMS_BASE_URL:-https://api.sparrowsms.com/v2/sms/}
       SMS_API_KEY: ${SMS_API_KEY:-}
       SMS_FROM: ${SMS_FROM:-}
+      # Second SMS provider slot (np.com.lims.communication) — same disabled-until-set rule.
+      SAMAYA_SMS_ENABLED: ${SAMAYA_SMS_ENABLED:-false}
+      SAMAYA_SMS_BASE_URL: ${SAMAYA_SMS_BASE_URL:-}
+      SAMAYA_SMS_API_KEY: ${SAMAYA_SMS_API_KEY:-}
+      SAMAYA_SMS_SENDER_ID: ${SAMAYA_SMS_SENDER_ID:-}
+      # SMS campaign worker / reminder sweep pacing. The defaults match application.yml; they are
+      # exposed here only so a provider rate limit can be honoured without a rebuild. Cron strings
+      # are quoted because YAML would otherwise read a leading `*` as an alias.
+      SMS_CAMPAIGN_CRON: "${SMS_CAMPAIGN_CRON:-*/5 * * * * *}"
+      SMS_CAMPAIGN_BATCH_SIZE: ${SMS_CAMPAIGN_BATCH_SIZE:-50}
+      SMS_CAMPAIGN_LEASE_TIMEOUT: ${SMS_CAMPAIGN_LEASE_TIMEOUT:-PT5M}
+      SMS_CAMPAIGN_SEND_DELAY_MS: ${SMS_CAMPAIGN_SEND_DELAY_MS:-200}
+      SMS_REMINDER_SWEEP_CRON: "${SMS_REMINDER_SWEEP_CRON:-0 */15 * * * *}"
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v20.0}
+      # Outbound email — password-reset links. These were documented in .env.prod.example from
+      # the start but never passed through here, so "forgot password" silently did nothing in
+      # production no matter what the operator set (the feature's own "stay disabled until
+      # configured" rule hid it). Spring only creates a JavaMailSender when SMTP_HOST is non-blank.
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-LabOS}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Spring's mail health indicator reports DOWN whenever a JavaMailSender exists but cannot
+      # connect — and Boot creates that sender even with SMTP_HOST blank, so with MAIL_ENABLED=false
+      # (this deployment's normal state) /api/actuator/health answered 503 on a perfectly healthy
+      # backend and was useless as a liveness signal (runbook, "Health checks"). Relaxed binding
+      # maps this env var onto management.health.mail.enabled. Set HERE and not only in the image
+      # because the server runs locally-loaded images (docker-compose.images.yml) that can predate
+      # the fix — the healthcheck below gates frontend and caddy on this endpoint, so a flapping
+      # backend would keep the whole site down. MAIL_ENABLED still decides whether mail is sent.
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      # eSewa. The app's built-in defaults for FORM_ACTION / VERIFY_BASE_URL are eSewa's UAT
+      # (rc-epay / rc) endpoints — fine for a sandbox, but they were previously not overridable
+      # from here at all, so a "live" merchant code would still have posted to the sandbox.
+      # Set both to the production hosts in .env.prod when going live (docs/ENVIRONMENT.md).
       ESEWA_ENABLED: ${ESEWA_ENABLED:-false}
+      ESEWA_ENVIRONMENT: ${ESEWA_ENVIRONMENT:-TEST}
+      ESEWA_FORM_ACTION: ${ESEWA_FORM_ACTION:-https://rc-epay.esewa.com.np/api/epay/main/v2/form}
+      ESEWA_VERIFY_BASE_URL: ${ESEWA_VERIFY_BASE_URL:-https://rc.esewa.com.np/api/epay/transaction/status/}
       ESEWA_MERCHANT_CODE: ${ESEWA_MERCHANT_CODE:-}
       ESEWA_SECRET_KEY: ${ESEWA_SECRET_KEY:-}
+      # Khalti — same story: the default BASE_URL is the sandbox.
       KHALTI_ENABLED: ${KHALTI_ENABLED:-false}
+      KHALTI_ENVIRONMENT: ${KHALTI_ENVIRONMENT:-TEST}
+      KHALTI_BASE_URL: ${KHALTI_BASE_URL:-https://dev.khalti.com/api/v2}
       KHALTI_SECRET_KEY: ${KHALTI_SECRET_KEY:-}
+      # Nested default on purpose (same idiom as CORS_ALLOWED_ORIGINS): the app's own fallback is
+      # lims.app.public-url, and an empty string here would override that with nothing.
+      KHALTI_WEBSITE_URL: ${KHALTI_WEBSITE_URL:-${APP_PUBLIC_URL}}
+      # Fonepay — credentials can be stored but the gateway refuses to transmit until its real
+      # merchant API is live-verified (see application.yml). Passed through so that day needs no
+      # compose change.
+      FONEPAY_ENABLED: ${FONEPAY_ENABLED:-false}
+      FONEPAY_MERCHANT_CODE: ${FONEPAY_MERCHANT_CODE:-}
+      FONEPAY_SECRET_KEY: ${FONEPAY_SECRET_KEY:-}
+      # Backups land on the lims_backups named volume — the ONLY copy, on the same 8 GB disk as
+      # the database it protects. Retention is what keeps that disk from filling: files older
+      # than RETENTION_DAYS are pruned, but never below KEEP_MINIMUM most-recent dumps, so a
+      # long outage can't prune the deployment down to zero backups. Copy the volume off-host
+      # regularly (see docs/DEPLOYMENT_RUNBOOK.md).
       BACKUP_DIRECTORY: /backups
-      BACKUP_CRON: ${BACKUP_CRON:-0 0 2 * * *}
+      BACKUP_CRON: "${BACKUP_CRON:-0 0 2 * * *}"
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-45}
+      BACKUP_KEEP_MINIMUM: ${BACKUP_KEEP_MINIMUM:-7}
       # Recurring platform billing (what a clinic owes THIS deployment for its own subscription —
       # see np.com.lims.platform.SubscriptionBillingService). Collected via the SAME ESEWA_* pair
       # above — this deployment's own merchant account, never a clinic's own.
-      SUBSCRIPTION_BILLING_CRON: ${SUBSCRIPTION_BILLING_CRON:-0 30 2 * * *}
+      SUBSCRIPTION_BILLING_CRON: "${SUBSCRIPTION_BILLING_CRON:-0 30 2 * * *}"
+      # Clinical photos (dermatology/dental). The app's own default is DATABASE (photos as BLOBs
+      # in MySQL) — right for a dev box, wrong here: it would bloat the 640m MySQL and every
+      # nightly dump. LOCAL_DISK writes to the lims_uploads volume instead. The S3 variables are
+      # the alternative for an off-host object store (any S3-compatible endpoint); set PROVIDER=S3
+      # and all four to use it. Existing photos are NOT migrated by changing the provider.
+      DERM_PHOTO_STORAGE_PROVIDER: ${DERM_PHOTO_STORAGE_PROVIDER:-LOCAL_DISK}
+      DERM_PHOTO_LOCAL_DIR: /uploads/dermatology
+      DERM_PHOTO_S3_ENDPOINT: ${DERM_PHOTO_S3_ENDPOINT:-}
+      DERM_PHOTO_S3_BUCKET: ${DERM_PHOTO_S3_BUCKET:-}
+      DERM_PHOTO_S3_REGION: ${DERM_PHOTO_S3_REGION:-auto}
+      DERM_PHOTO_S3_ACCESS_KEY: ${DERM_PHOTO_S3_ACCESS_KEY:-}
+      DERM_PHOTO_S3_SECRET_KEY: ${DERM_PHOTO_S3_SECRET_KEY:-}
+      # Bulk patient import: uploaded spreadsheets are staged on the lims_imports volume so a
+      # restart mid-import resumes from disk instead of stranding the job. Files are deleted
+      # after FILE_RETENTION regardless of outcome. 80 MB is the Spring multipart cap — nginx in
+      # the frontend container carries a matching client_max_body_size (see frontend/nginx.conf),
+      # otherwise nginx's 1 MB default would reject the upload before Spring ever saw it.
+      PATIENT_IMPORT_DIR: /imports
+      PATIENT_IMPORT_CRON: "${PATIENT_IMPORT_CRON:-*/5 * * * * *}"
+      PATIENT_IMPORT_BATCH_SIZE: ${PATIENT_IMPORT_BATCH_SIZE:-200}
+      PATIENT_IMPORT_FILE_RETENTION: ${PATIENT_IMPORT_FILE_RETENTION:-P7D}
+      PATIENT_IMPORT_LEASE_TIMEOUT: ${PATIENT_IMPORT_LEASE_TIMEOUT:-PT5M}
+      PATIENT_IMPORT_MAX_ROWS: ${PATIENT_IMPORT_MAX_ROWS:-500000}
+      IMPORT_MAX_FILE_SIZE: ${IMPORT_MAX_FILE_SIZE:-80MB}
+      IMPORT_MAX_REQUEST_SIZE: ${IMPORT_MAX_REQUEST_SIZE:-80MB}
     volumes:
       - lims_backups:/backups
+      - lims_uploads:/uploads
+      - lims_imports:/imports
+    # The backend runs as the non-root `lims` user (backend/Dockerfile), so the three mount
+    # points above are pre-created and chown'd in the image: Docker copies that ownership into a
+    # brand-new named volume, but NOT into one that already exists. A lims_backups volume created
+    # by an earlier version of this file is root-owned and the app cannot write to it — fix once
+    # with:  docker run --rm -v labos-prod_lims_backups:/b alpine chown -R 100:101 /b
+    # (uid/gid of `lims` in the image; check with `docker exec lims-backend-prod id`).
+    #
+    # /api/actuator/health (context-path /api, so actuator sits under it). This endpoint used to
+    # return 503 on a perfectly healthy backend because Spring's Mail health indicator fails
+    # whenever MAIL_ENABLED=false — which is this deployment's normal state. MANAGEMENT_HEALTH_
+    # MAIL_ENABLED=false above (and the same default baked into backend/Dockerfile) turns that
+    # indicator off, so the endpoint reflects DB + disk only and is safe to gate on. Alpine's
+    # busybox wget is what makes this work without curl in the image.
+    # start_period 90s: Flyway runs every pending migration on boot before the port opens; on this
+    # host a cold start with migrations has taken over a minute, and a failing check during
+    # start_period doesn't count against retries.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     networks: [lims]
 
   frontend:
@@ -99,8 +286,24 @@ services:
       dockerfile: Dockerfile
     container_name: lims-frontend-prod
     restart: unless-stopped
+    mem_limit: 64m
+    # service_healthy, not just started: nginx resolves `backend` for its /api/ proxy at startup
+    # and the first requests through Caddy would otherwise 502 while the JVM is still booting.
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    # nginx-unprivileged listens on 8080 (frontend/Dockerfile) — same port Caddy proxies to.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     networks: [lims]
 
   # Reverse proxy + automatic HTTPS. Fronts everything on 80/443 — frontend itself is no longer
@@ -110,8 +313,10 @@ services:
     image: caddy:2-alpine
     container_name: lims-caddy-prod
     restart: unless-stopped
+    mem_limit: 128m
     depends_on:
-      - frontend
+      frontend:
+        condition: service_healthy
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env.prod, e.g. DOMAIN=labs.example.com}
     ports:
@@ -121,6 +326,21 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Deliberately no healthcheck here. The obvious probe (`wget --spider http://localhost:80`)
+    # is unreliable: port 80 only answers with a redirect to https://DOMAIN, and following it
+    # from inside the container means resolving the public IP and hairpinning through DataHub's
+    # Static NAT, which fails for reasons that have nothing to do with Caddy. `caddy validate`
+    # is the other option but it only parses the Caddyfile — it cannot tell a serving Caddy from
+    # a hung one — and spawns a second full Caddy process every interval inside a 128m cap. A
+    # crashed Caddy exits and `restart: unless-stopped` handles it; a Caddy that is up but cannot
+    # get a certificate logs it, and the runbook's `docker restart lims-caddy-prod` is the fix.
+    # If a check is ever genuinely needed, probe the admin API (`wget -qO- http://localhost:2019/config/`)
+    # — it answers only from a running instance and doesn't involve TLS or DNS.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     networks: [lims]
 
 networks:
@@ -129,5 +349,11 @@ networks:
 volumes:
   lims_mysql_prod_data:
   lims_backups:
+  # Clinical photos (DERM_PHOTO_LOCAL_DIR) — not in the database, so NOT covered by the nightly
+  # dump on lims_backups. Back this volume up separately or use the S3 provider.
+  lims_uploads:
+  # Staged patient-import spreadsheets. Transient (auto-pruned after PATIENT_IMPORT_FILE_RETENTION);
+  # losing it only loses in-flight imports, which the uploader can re-run.
+  lims_imports:
   caddy_data:
   caddy_config:

@@ -296,14 +296,15 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               <div className="text-xs font-semibold text-muted">{t('Hospital-Wide Dues')}</div>
               <div className="mt-1 text-lg font-bold text-rose-600 dark:text-rose-400">
                 {formatMoney(
-                  hospitalQ.data.labTotalOutstanding +
-                    hospitalQ.data.ipdTotalOutstanding +
-                    hospitalQ.data.radiologyTotalOutstanding +
-                    hospitalQ.data.pharmacyTotalOutstanding,
+                  summary.outstandingBalance ??
+                    hospitalQ.data.labTotalOutstanding +
+                      hospitalQ.data.ipdTotalOutstanding +
+                      hospitalQ.data.radiologyTotalOutstanding +
+                      hospitalQ.data.pharmacyTotalOutstanding,
                 )}
               </div>
               <div className="text-[11px] text-muted">
-                {t('Lab · IPD · Radiology · Pharmacy')}
+                {t('All Departments')}
               </div>
             </div>
             <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
