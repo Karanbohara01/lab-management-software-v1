@@ -94,7 +94,7 @@ export function RevenueDashboardPage() {
             <Card className="min-w-0">
               <CardHeader
                 title={t('Unified Hospital Revenue Rollup')}
-                description={t('Cross-department billed, collected, and outstanding totals across Pathology, OPD, IPD, Pharmacy, Radiology, and Dermatology.')}
+                description={t('Cross-department billed, collected, and outstanding totals across Pathology, OPD, IPD, Pharmacy, Radiology, Dermatology, and Dental.')}
                 action={
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
                     <Building2 className="h-3.5 w-3.5" aria-hidden />
@@ -103,7 +103,7 @@ export function RevenueDashboardPage() {
                 }
               />
               <CardBody>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
                   {[
                     {
                       key: 'pathology',
@@ -171,22 +171,22 @@ export function RevenueDashboardPage() {
                     return (
                       <div
                         key={dept.key}
-                        className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1.5"
+                        className="flex flex-col justify-between rounded-xl border border-border bg-surface-muted/35 p-3.5 space-y-2 transition-colors hover:border-primary/30 hover:bg-surface-muted/55"
                       >
-                        <div className="flex items-center justify-between text-xs font-semibold text-foreground">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Icon className={`h-3.5 w-3.5 ${dept.tone}`} aria-hidden />
-                            {dept.title}
+                        <div className="flex items-start justify-between gap-2 text-xs font-semibold text-foreground">
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <Icon className={`h-3.5 w-3.5 shrink-0 ${dept.tone}`} aria-hidden />
+                            <span className="truncate">{dept.title}</span>
                           </span>
-                          <span className="text-[11px] font-normal text-muted">
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-muted border border-border/70 tabular-nums">
                             {dept.data.transactionCount} {t('txns')}
                           </span>
                         </div>
-                        <div className="text-base font-bold text-foreground">
+                        <div className="text-lg font-bold tracking-tight text-foreground tabular-nums">
                           {formatMoney(dept.data.billed)}
                         </div>
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-emerald-700 dark:text-emerald-400">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-border/60 pt-2 text-[11px] tabular-nums">
+                          <span className="font-medium text-emerald-700 dark:text-emerald-400">
                             {t('Paid')}: {formatMoney(dept.data.collected)}
                           </span>
                           <span
@@ -203,14 +203,14 @@ export function RevenueDashboardPage() {
                     );
                   })}
 
-                  <div className="rounded-lg border-2 border-indigo-200 bg-indigo-50/70 p-3 space-y-1.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+                  <div className="flex flex-col justify-between rounded-xl border-2 border-indigo-200 bg-indigo-50/70 p-3.5 space-y-2 dark:border-indigo-900/60 dark:bg-indigo-950/30">
                     <div className="flex items-center justify-between text-xs font-bold text-indigo-900 dark:text-indigo-200">
                       <span>{t('Grand Hospital Total')}</span>
                     </div>
-                    <div className="text-lg font-black text-indigo-950 dark:text-indigo-100">
+                    <div className="text-xl font-black tracking-tight text-indigo-950 dark:text-indigo-100 tabular-nums">
                       {formatMoney(hospitalSummary.data.grandTotalBilled)}
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-indigo-200/70 pt-2 text-[11px] font-semibold dark:border-indigo-800/50 tabular-nums">
                       <span className="text-emerald-700 dark:text-emerald-400">
                         {t('Paid')}: {formatMoney(hospitalSummary.data.grandTotalCollected)}
                       </span>
