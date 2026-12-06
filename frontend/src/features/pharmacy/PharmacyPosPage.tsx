@@ -1634,31 +1634,31 @@ export function PharmacyPosPage() {
           open={true}
           onClose={() => setReceipt(null)}
           title={t('Dispense Receipt #{inv}', { inv: receipt.invoiceNumber })}
-          size="md"
+          size="lg"
         >
           <div className="space-y-4">
-            <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border bg-surface-muted p-3 shadow-inner">
+            <div className="max-h-[65vh] overflow-auto rounded-lg border border-border bg-surface-muted p-3 shadow-inner">
               <PharmacyReceiptPrint receipt={receipt} />
             </div>
 
-            <div className="flex gap-2 pt-2" data-print-hide>
+            <div className="flex flex-wrap gap-2 pt-2" data-print-hide>
               <Button
                 variant="secondary"
-                className="flex-1"
+                className="min-w-[8.5rem] flex-1"
                 onClick={() => window.print()}
               >
-                <Printer className="mr-2 h-4 w-4" />
+                <Printer className="h-4 w-4" />
                 {t('Print Receipt')}
               </Button>
               <Button
                 variant="secondary"
-                className="flex-1 font-semibold"
+                className="min-w-[8.5rem] flex-1 font-semibold"
                 onClick={handlePrintReceiptLabels}
               >
-                <Tag className="mr-2 h-4 w-4 text-primary" />
+                <Tag className="h-4 w-4 text-primary" />
                 {t('Print Labels')}
               </Button>
-              <Button className="flex-1" onClick={() => setReceipt(null)}>
+              <Button className="min-w-[10rem] flex-1" onClick={() => setReceipt(null)}>
                 {t('Done (Next Customer)')}
               </Button>
             </div>

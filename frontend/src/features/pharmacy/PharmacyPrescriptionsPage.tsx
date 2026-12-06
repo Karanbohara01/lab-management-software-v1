@@ -668,7 +668,7 @@ export function PharmacyPrescriptionsPage() {
                 </div>
 
                 {/* Modal Actions */}
-                <div className="flex gap-2 pt-1 border-t border-border">
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
                   {activePrescription.status !== 'COMPLETED' && (
                     <Button
                       className="flex-1 h-8 text-xs font-semibold gap-1.5"
@@ -740,7 +740,7 @@ export function PharmacyPrescriptionsPage() {
 
               <div>
                 <label className="text-foreground block mb-1 font-bold">{t('Patient Phone / MRN')}</label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Input
                     placeholder={t('Mobile 98xxxxxxxx')}
                     value={patientPhone}
@@ -769,7 +769,7 @@ export function PharmacyPrescriptionsPage() {
 
               <div>
                 <label className="text-foreground block mb-1 font-bold">{t('Doctor NMC Reg & Dept')}</label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Input
                     placeholder={t('NMC-18292')}
                     value={doctorNmc}
@@ -803,11 +803,11 @@ export function PharmacyPrescriptionsPage() {
                 {t('Add Medicine to Prescription')}
               </h4>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <div className="sm:col-span-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-2.5">
+                <div className="sm:col-span-2 md:col-span-4">
                   <label className="text-muted block mb-1 font-bold">{t('Select Drug')}</label>
                   <select
-                    className="w-full rounded-xl border border-border bg-surface p-2 text-xs"
+                    className="h-8 w-full rounded-xl border border-border bg-surface px-2.5 text-xs"
                     value={selectedItemId}
                     onChange={(e) => setSelectedItemId(e.target.value ? Number(e.target.value) : '')}
                   >
@@ -820,7 +820,7 @@ export function PharmacyPrescriptionsPage() {
                   </select>
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-1 md:col-span-2">
                   <label className="text-muted block mb-1 font-bold">{t('Dosage')}</label>
                   <Input
                     value={tempDosage}
@@ -830,10 +830,10 @@ export function PharmacyPrescriptionsPage() {
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-1 md:col-span-2">
                   <label className="text-muted block mb-1 font-bold">{t('Frequency')}</label>
                   <select
-                    className="w-full rounded-xl border border-border bg-surface p-1.5 text-xs"
+                    className="h-8 w-full rounded-xl border border-border bg-surface px-2 text-xs"
                     value={tempFrequency}
                     onChange={(e) => setTempFrequency(e.target.value)}
                   >
@@ -846,7 +846,7 @@ export function PharmacyPrescriptionsPage() {
                   </select>
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-1 md:col-span-1">
                   <label className="text-muted block mb-1 font-bold">{t('Days')}</label>
                   <Input
                     type="number"
@@ -857,20 +857,22 @@ export function PharmacyPrescriptionsPage() {
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-1 md:col-span-3">
                   <label className="text-muted block mb-1 font-bold">{t('Total Qty')}</label>
-                  <div className="flex gap-1">
-                    <Input
-                      type="number"
-                      min="1"
-                      value={tempQty}
-                      onChange={(e) => setTempQty(Number(e.target.value))}
-                      className="text-xs h-8 rounded-xl"
-                    />
+                  <div className="flex gap-1.5">
+                    <div className="min-w-[4.5rem] flex-1">
+                      <Input
+                        type="number"
+                        min="1"
+                        value={tempQty}
+                        onChange={(e) => setTempQty(Number(e.target.value))}
+                        className="text-xs h-8 rounded-xl"
+                      />
+                    </div>
                     <select
                       value={tempUnitType}
                       onChange={(e) => setTempUnitType(e.target.value as 'PACK' | 'UNIT')}
-                      className="rounded-xl border border-border bg-surface text-[10px] font-bold"
+                      className="h-8 shrink-0 rounded-xl border border-border bg-surface px-2 text-[11px] font-semibold"
                     >
                       <option value="UNIT">Tab/Unit</option>
                       <option value="PACK">Pack</option>
@@ -878,7 +880,7 @@ export function PharmacyPrescriptionsPage() {
                   </div>
                 </div>
 
-                <div className="sm:col-span-10">
+                <div className="sm:col-span-2 md:col-span-4">
                   <label className="text-muted block mb-1 font-bold">{t('Doctor Instructions / Advice')}</label>
                   <Input
                     value={tempInstructions}
@@ -888,7 +890,7 @@ export function PharmacyPrescriptionsPage() {
                   />
                 </div>
 
-                <div className="sm:col-span-2 flex items-end">
+                <div className="sm:col-span-2 md:col-span-2 flex items-end">
                   <Button
                     type="button"
                     variant="secondary"
@@ -904,7 +906,7 @@ export function PharmacyPrescriptionsPage() {
 
               {/* Items List Table */}
               {items.length > 0 && (
-                <div className="mt-3 rounded-xl border border-border bg-surface overflow-hidden">
+                <div className="mt-3 rounded-xl border border-border bg-surface overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-border bg-surface-muted/50 text-muted uppercase text-[10px] font-bold">
                       <tr>

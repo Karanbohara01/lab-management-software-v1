@@ -536,7 +536,7 @@ export function DentalEmrPage() {
                             <span>{c.name}</span>
                             <button type="button" className="text-rose-600" onClick={() => setRxCart((p) => p.filter((_, i) => i !== idx))}>{t('Remove')}</button>
                           </div>
-                          <div className="grid grid-cols-3 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <Input label={t('Dosage')} value={c.dosage} onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, dosage: e.target.value } : x)))} />
                             <Input label={t('Days')} type="number" min="1" value={String(c.durationDays)} onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, durationDays: Number(e.target.value) || 1 } : x)))} />
                             <Input label={t('Qty')} type="number" min="1" value={String(c.quantityPrescribed)} onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, quantityPrescribed: Number(e.target.value) || 1 } : x)))} />

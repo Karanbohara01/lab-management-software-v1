@@ -718,11 +718,11 @@ export function PharmacyNarcoticsPage() {
           size="lg"
         >
           <div className="space-y-4">
-            <div className="max-h-[65vh] overflow-y-auto rounded-xl border border-border bg-neutral-50 p-2 dark:bg-neutral-900/50">
+            <div className="max-h-[65vh] overflow-auto rounded-xl border border-border bg-neutral-50 p-2 dark:bg-neutral-900/50">
               <PharmacyDdaSlipPrint log={selectedLog} isPrintDocument={false} />
             </div>
 
-            <div className="flex gap-2 pt-1 border-t border-border" data-print-hide>
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-border" data-print-hide>
               <Button
                 variant="secondary"
                 className="flex-1 h-8 text-xs font-bold gap-1.5 cursor-pointer"
