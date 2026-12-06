@@ -3,6 +3,7 @@ package np.com.lims.dashboard;
 import np.com.lims.appointment.AppointmentRepository;
 import np.com.lims.billing.InvoiceRepository;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.web.CurrentUser;
 import np.com.lims.inventory.InventoryItemService;
 import np.com.lims.ipd.repository.IpdAdmissionRepository;
 import np.com.lims.ipd.repository.IpdBedRepository;
@@ -17,6 +18,8 @@ import np.com.lims.radiology.repository.RadiologyStudyRepository;
 import np.com.lims.report.ReportRepository;
 import np.com.lims.result.TestResultRepository;
 import np.com.lims.result.entity.ResultStatus;
+import np.com.lims.revenue.RevenuePeriod;
+import np.com.lims.revenue.RevenueService;
 import np.com.lims.sample.SampleRepository;
 import np.com.lims.sample.entity.SampleStatus;
 import jakarta.persistence.EntityManager;
@@ -50,6 +53,7 @@ public class DashboardController {
     private final RadiologyStudyRepository radiologyStudyRepository;
     private final PharmacySaleRepository pharmacySaleRepository;
     private final PharmacyPrescriptionRepository pharmacyPrescriptionRepository;
+    private final RevenueService revenueService;
 
     @PersistenceContext
     private EntityManager em;
@@ -68,7 +72,8 @@ public class DashboardController {
                               RadiologyOrderRepository radiologyOrderRepository,
                               RadiologyStudyRepository radiologyStudyRepository,
                               PharmacySaleRepository pharmacySaleRepository,
-                              PharmacyPrescriptionRepository pharmacyPrescriptionRepository) {
+                              PharmacyPrescriptionRepository pharmacyPrescriptionRepository,
+                              RevenueService revenueService) {
         this.patientRepository = patientRepository;
         this.orderRepository = orderRepository;
         this.sampleRepository = sampleRepository;
@@ -84,6 +89,7 @@ public class DashboardController {
         this.radiologyStudyRepository = radiologyStudyRepository;
         this.pharmacySaleRepository = pharmacySaleRepository;
         this.pharmacyPrescriptionRepository = pharmacyPrescriptionRepository;
+        this.revenueService = revenueService;
     }
 
     public record HospitalOverview(
@@ -129,6 +135,19 @@ public class DashboardController {
         var startOfTomorrow = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
         long inventoryAlerts = inventoryItemService.summary().alerts().size();
 
+        BigDecimal todayRevenue;
+        BigDecimal outstandingBalance;
+        if (CurrentUser.doctorId() == null) {
+            var hospitalToday = revenueService.hospitalSummary(
+                    RevenuePeriod.of(RevenuePeriod.Preset.TODAY, RevenuePeriod.today()),
+                    null);
+            todayRevenue = hospitalToday.grandTotalCollected();
+            outstandingBalance = hospitalToday.grandTotalOutstanding();
+        } else {
+            todayRevenue = invoiceRepository.revenueSince(startOfToday);
+            outstandingBalance = invoiceRepository.totalOutstanding();
+        }
+
         return new Summary(
                 patientRepository.countByCreatedAtGreaterThanEqual(startOfToday),
                 orderRepository.countByOrderedAtGreaterThanEqual(startOfToday),
@@ -139,8 +158,8 @@ public class DashboardController {
                 resultRepository.countByStatus(ResultStatus.VERIFIED),
                 resultRepository.countByHasCriticalTrueAndStatusNot(ResultStatus.APPROVED),
                 reportRepository.countByGeneratedAtGreaterThanEqual(startOfToday),
-                invoiceRepository.revenueSince(startOfToday),
-                invoiceRepository.totalOutstanding(),
+                todayRevenue,
+                outstandingBalance,
                 irdRepository.countByStatus(IrdStatus.FAILED),
                 inventoryAlerts,
                 appointmentRepository.countByScheduledAtBetween(startOfToday, startOfTomorrow)

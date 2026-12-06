@@ -115,7 +115,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
         <div
           className={
             showOpdTile || showDermTile || showDentalTile
-              ? 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'
+              ? 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
               : 'mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
           }
         >
