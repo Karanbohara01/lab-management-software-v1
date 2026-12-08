@@ -188,31 +188,42 @@ public final class PathologyOpsDtos {
             String accessionNumber,
             @NotBlank String patientName,
             String patientAgeSex,
+            String referringPhysician,
             @NotBlank String specimenType,
+            String procedurePerformed,
+            LocalDate receiptDate,
+            LocalDate dispatchDate,
             String clinicalHistory,
             String grossExamination,
             String microscopy,
             String specialStains,
             @NotBlank String impression,
+            String clinicalComment,
             String pathologistName,
+            String pathologistQualification,
+            String pathologistCouncilNo,
             String imagesJson,
             boolean finalizeNow
     ) {}
 
     public record HistopathResponse(
             Long id, String caseNumber, String accessionNumber, String patientName,
-            String patientAgeSex, String specimenType, String clinicalHistory,
-            String grossExamination, String microscopy, String specialStains,
-            String impression, String pathologistName, String status,
-            String imagesJson, Instant finalizedAt
+            String patientAgeSex, String referringPhysician, String specimenType,
+            String procedurePerformed, LocalDate receiptDate, LocalDate dispatchDate,
+            String clinicalHistory, String grossExamination, String microscopy,
+            String specialStains, String impression, String clinicalComment,
+            String pathologistName, String pathologistQualification, String pathologistCouncilNo,
+            String status, String imagesJson, Instant finalizedAt
     ) {
         public static HistopathResponse from(LabHistopathReport r) {
             return new HistopathResponse(
                     r.getId(), r.getCaseNumber(), r.getAccessionNumber(), r.getPatientName(),
-                    r.getPatientAgeSex(), r.getSpecimenType(), r.getClinicalHistory(),
-                    r.getGrossExamination(), r.getMicroscopy(), r.getSpecialStains(),
-                    r.getImpression(), r.getPathologistName(), r.getStatus(),
-                    r.getImagesJson(), r.getFinalizedAt()
+                    r.getPatientAgeSex(), r.getReferringPhysician(), r.getSpecimenType(),
+                    r.getProcedurePerformed(), r.getReceiptDate(), r.getDispatchDate(),
+                    r.getClinicalHistory(), r.getGrossExamination(), r.getMicroscopy(),
+                    r.getSpecialStains(), r.getImpression(), r.getClinicalComment(),
+                    r.getPathologistName(), r.getPathologistQualification(), r.getPathologistCouncilNo(),
+                    r.getStatus(), r.getImagesJson(), r.getFinalizedAt()
             );
         }
     }

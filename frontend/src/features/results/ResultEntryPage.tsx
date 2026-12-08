@@ -5,9 +5,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileText,
+  ImagePlus,
   MessageSquarePlus,
   Save,
   ShieldCheck,
+  Trash2,
   Undo2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
@@ -67,6 +69,9 @@ export function ResultEntryPage() {
   const [revealedNotes, setRevealedNotes] = useState<Record<number, boolean>>({});
   const [pendingNoteFocusId, setPendingNoteFocusId] = useState<number | null>(null);
   const [comment, setComment] = useState('');
+  const [stripImageDataUri, setStripImageDataUri] = useState<string | null>(null);
+  const [lotNumber, setLotNumber] = useState('');
+  const [incubationDate, setIncubationDate] = useState('');
   const [templates, setTemplates] = useState<CommentTemplate[]>([]);
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -93,6 +98,9 @@ export function ResultEntryPage() {
         Object.fromEntries(result.values.map((v) => [v.parameterId, !!(v.comment && v.comment.trim())])),
       );
       setComment(result.comment ?? '');
+      setStripImageDataUri(result.stripImageDataUri ?? null);
+      setLotNumber(result.lotNumber ?? '');
+      setIncubationDate(result.incubationDate ?? '');
     }
   }, [result]);
 
@@ -139,7 +147,11 @@ export function ResultEntryPage() {
     if (!result) return;
     setSaving(true);
     try {
-      await resultsApi.saveValues(result.id, buildPayload(), comment || undefined);
+      await resultsApi.saveValues(result.id, buildPayload(), comment || undefined, {
+        stripImageDataUri: stripImageDataUri ?? '',
+        lotNumber: lotNumber.trim(),
+        incubationDate: incubationDate || null,
+      });
       toast.success(t('Results saved'));
       refetch();
     } catch (err) {
@@ -147,6 +159,18 @@ export function ResultEntryPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const onStripImageSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1_500_000) {
+      toast.error(t('Strip / gel image must be under 1.5 MB.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setStripImageDataUri(String(reader.result));
+    reader.readAsDataURL(file);
   };
 
   const computedValues = useMemo(() => {
@@ -796,6 +820,71 @@ export function ResultEntryPage() {
                 disabled={!editable}
                 rows={3}
               />
+
+              {/* Optional Assay Metadata & Line-Blot / Gel Strip Image Attachment */}
+              <details
+                className="rounded-md border border-border bg-surface-muted/20 p-3"
+                open={Boolean(stripImageDataUri || lotNumber || incubationDate)}
+              >
+                <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted">
+                  {t('Assay lot, incubation date & line-blot / gel strip image (optional)')}
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block text-xs">
+                      <span className="mb-1 block font-medium text-foreground">{t('Reagent / Kit Lot #')}</span>
+                      <input
+                        type="text"
+                        placeholder="e.g. D240417AC"
+                        value={lotNumber}
+                        disabled={!editable}
+                        onChange={(e) => setLotNumber(e.target.value)}
+                        className="h-9 w-full rounded-md border border-input bg-surface px-2.5 text-sm disabled:opacity-60"
+                      />
+                    </label>
+                    <label className="block text-xs">
+                      <span className="mb-1 block font-medium text-foreground">{t('Date of Incubation / Run')}</span>
+                      <input
+                        type="date"
+                        value={incubationDate}
+                        disabled={!editable}
+                        onChange={(e) => setIncubationDate(e.target.value)}
+                        className="h-9 w-full rounded-md border border-input bg-surface px-2.5 text-sm disabled:opacity-60"
+                      />
+                    </label>
+                  </div>
+                  <div className="space-y-2">
+                    {editable && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-muted/40">
+                          <ImagePlus className="h-4 w-4 text-primary" aria-hidden />
+                          {stripImageDataUri ? t('Replace Strip / Gel Image') : t('Attach Line-Blot Strip / Gel Scan')}
+                          <input type="file" accept="image/*" onChange={onStripImageSelected} className="hidden" />
+                        </label>
+                        {stripImageDataUri && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setStripImageDataUri(null)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden /> {t('Remove image')}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    {stripImageDataUri && (
+                      <div className="rounded border border-border bg-white p-2">
+                        <img
+                          src={stripImageDataUri}
+                          alt={t('Assay strip / gel scan')}
+                          className="max-h-28 w-full object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </details>
             </CardBody>
           </Card>
           )}

@@ -94,8 +94,20 @@ public final class TestDtos {
             @Valid SpecimenHandling specimenHandling,
             boolean autoVerifyEnabled,
             @Valid List<ParameterRequest> parameters,
-            List<Long> memberTestIds
+            List<Long> memberTestIds,
+            @Size(max = 24) String reportLayout,
+            @Size(max = 8000) String cutoffLegendJson,
+            @Size(max = 12000) String clinicalInterpretation
     ) {
+        public CreateRequest(String code, String name, TestType type, ResultMode resultMode, Long departmentId,
+                             String category, SpecimenType specimenType, String specimenRequirements, String method,
+                             String loincCode, BigDecimal price, Integer turnaroundHours,
+                             SpecimenHandling specimenHandling, boolean autoVerifyEnabled,
+                             List<ParameterRequest> parameters, List<Long> memberTestIds) {
+            this(code, name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
+                    loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
+                    "STANDARD", null, null);
+        }
     }
 
     /**
@@ -136,8 +148,20 @@ public final class TestDtos {
             @Valid SpecimenHandling specimenHandling,
             boolean autoVerifyEnabled,
             @Valid List<ParameterRequest> parameters,
-            List<Long> memberTestIds
+            List<Long> memberTestIds,
+            @Size(max = 24) String reportLayout,
+            @Size(max = 8000) String cutoffLegendJson,
+            @Size(max = 12000) String clinicalInterpretation
     ) {
+        public UpdateRequest(String name, TestType type, ResultMode resultMode, Long departmentId,
+                             String category, SpecimenType specimenType, String specimenRequirements, String method,
+                             String loincCode, BigDecimal price, Integer turnaroundHours,
+                             SpecimenHandling specimenHandling, boolean autoVerifyEnabled,
+                             List<ParameterRequest> parameters, List<Long> memberTestIds) {
+            this(name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
+                    loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
+                    "STANDARD", null, null);
+        }
     }
 
     // ----- responses ----------------------------------------------------
@@ -228,6 +252,9 @@ public final class TestDtos {
             String name,
             TestType type,
             ResultMode resultMode,
+            String reportLayout,
+            String cutoffLegendJson,
+            String clinicalInterpretation,
             Long departmentId,
             String departmentName,
             String category,
@@ -248,6 +275,7 @@ public final class TestDtos {
                     t.getContainerType(), t.getMinVolumeMl(), t.getStabilityNote(),
                     t.isFastingRequired(), t.getFastingHours(), t.isReferral(), t.getReferralLab());
             return new Detail(t.getId(), t.getCode(), t.getName(), t.getType(), t.getResultMode(),
+                    t.getReportLayout(), t.getCutoffLegendJson(), t.getClinicalInterpretation(),
                     t.getDepartment().getId(), t.getDepartment().getName(), t.getCategory(),
                     t.getSpecimenType(), t.getSpecimenRequirements(), t.getMethod(), t.getLoincCode(), t.getPrice(),
                     t.getTurnaroundHours(), handling, t.isAutoVerifyEnabled(), t.isActive(),

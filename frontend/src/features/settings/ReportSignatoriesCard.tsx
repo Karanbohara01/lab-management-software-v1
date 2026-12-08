@@ -16,13 +16,23 @@ const MAX_SIGNATURE_BYTES = 400_000;
 interface Row {
   id: number | null;
   title: string;
+  signatoryName: string;
+  qualification: string;
+  councilRegNo: string;
   signatureDataUri: string | null;
 }
 
 function toRows(signatories: ReportSignatory[]): Row[] {
   return [...signatories]
     .sort((a, b) => a.displayOrder - b.displayOrder)
-    .map((s) => ({ id: s.id, title: s.title, signatureDataUri: s.signatureDataUri }));
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      signatoryName: s.signatoryName ?? '',
+      qualification: s.qualification ?? '',
+      councilRegNo: s.councilRegNo ?? '',
+      signatureDataUri: s.signatureDataUri,
+    }));
 }
 
 /**
@@ -55,7 +65,11 @@ export function ReportSignatoriesCard({ canWrite }: { canWrite: boolean }) {
   const setRow = (index: number, patch: Partial<Row>) =>
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
 
-  const addRow = () => setRows((prev) => [...prev, { id: null, title: '', signatureDataUri: null }]);
+  const addRow = () =>
+    setRows((prev) => [
+      ...prev,
+      { id: null, title: '', signatoryName: '', qualification: '', councilRegNo: '', signatureDataUri: null },
+    ]);
 
   const removeRow = (index: number) => setRows((prev) => prev.filter((_, i) => i !== index));
 
@@ -94,7 +108,14 @@ export function ReportSignatoriesCard({ canWrite }: { canWrite: boolean }) {
       await Promise.all([
         ...removed.map((id) => settingsApi.deleteReportSignatory(id)),
         ...rows.map((r, i) => {
-          const payload = { title: r.title.trim(), signatureDataUri: r.signatureDataUri, displayOrder: i };
+          const payload = {
+            title: r.title.trim(),
+            signatoryName: r.signatoryName.trim() || null,
+            qualification: r.qualification.trim() || null,
+            councilRegNo: r.councilRegNo.trim() || null,
+            signatureDataUri: r.signatureDataUri,
+            displayOrder: i,
+          };
           return r.id == null
             ? settingsApi.createReportSignatory(payload)
             : settingsApi.updateReportSignatory(r.id, payload);
@@ -129,13 +150,36 @@ export function ReportSignatoriesCard({ canWrite }: { canWrite: boolean }) {
                 )}
               </div>
               <div className="min-w-0 flex-1 space-y-2">
-                <Input
-                  label={t('Role title')}
-                  placeholder={t('e.g. Consultant Pathologist')}
-                  value={row.title}
-                  disabled={!canWrite}
-                  onChange={(e) => setRow(i, { title: e.target.value })}
-                />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Input
+                    label={t('Role title *')}
+                    placeholder={t('e.g. Consultant Pathologist')}
+                    value={row.title}
+                    disabled={!canWrite}
+                    onChange={(e) => setRow(i, { title: e.target.value })}
+                  />
+                  <Input
+                    label={t('Signatory name')}
+                    placeholder={t('e.g. Dr. Sunita Karki')}
+                    value={row.signatoryName}
+                    disabled={!canWrite}
+                    onChange={(e) => setRow(i, { signatoryName: e.target.value })}
+                  />
+                  <Input
+                    label={t('Qualification')}
+                    placeholder={t('e.g. MBBS, MD (Pathology)')}
+                    value={row.qualification}
+                    disabled={!canWrite}
+                    onChange={(e) => setRow(i, { qualification: e.target.value })}
+                  />
+                  <Input
+                    label={t('Council registration no.')}
+                    placeholder={t('e.g. NMC No.: 14820 / NHPC No.: A-2041-MLT')}
+                    value={row.councilRegNo}
+                    disabled={!canWrite}
+                    onChange={(e) => setRow(i, { councilRegNo: e.target.value })}
+                  />
+                </div>
                 {canWrite && (
                   <div className="flex gap-2">
                     <input

@@ -3,8 +3,115 @@ import QRCode from 'qrcode';
 import { PrintLetterhead } from '@/components/print';
 import type { Branding } from '@/features/settings/api';
 import { useT } from '@/i18n';
-import type { LabHeader, ReportDetail, ReportParameterLine } from './types';
+import type { LabHeader, ReportDetail, ReportParameterLine, ReportTestBlock } from './types';
 import { adToBs } from '@/lib/nepaliDate';
+
+interface CutoffBand {
+  min?: number;
+  max?: number;
+  range: string;
+  symbol: string;
+  label: string;
+}
+
+const DEFAULT_LINE_BLOT_CUTOFFS: CutoffBand[] = [
+  { max: 10, range: '0 – 10', symbol: 'o', label: 'Negative' },
+  { min: 11, max: 15, range: '11 – 15', symbol: '(+)', label: 'Borderline' },
+  { min: 16, max: 30, range: '16 – 30', symbol: '+', label: 'Positive' },
+  { min: 31, max: 50, range: '31 – 50', symbol: '++', label: 'Positive' },
+  { min: 51, range: '> 50', symbol: '+++', label: 'Strong Positive' },
+];
+
+function parseCutoffs(json: string | null | undefined): CutoffBand[] {
+  if (!json) return DEFAULT_LINE_BLOT_CUTOFFS;
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.filter(
+        (b): b is CutoffBand =>
+          typeof b === 'object' && b !== null && 'symbol' in b && 'label' in b && 'range' in b,
+      );
+    }
+  } catch {
+    // fall back to default line-blot cutoffs
+  }
+  return DEFAULT_LINE_BLOT_CUTOFFS;
+}
+
+function evaluateSemiQuant(
+  value: string | null,
+  cutoffs: CutoffBand[],
+): { symbol: string; percent: number; tier: 'neg' | 'borderline' | 'pos' | 'strong' } {
+  if (value == null || value.trim() === '') {
+    return { symbol: '—', percent: 0, tier: 'neg' };
+  }
+  const trimmed = value.trim();
+  const num = Number(trimmed);
+  if (!Number.isNaN(num)) {
+    let matchedIdx = -1;
+    for (let i = 0; i < cutoffs.length; i++) {
+      const b = cutoffs[i]!;
+      const geMin = b.min == null || num >= b.min;
+      const leMax = b.max == null || num <= b.max;
+      if (geMin && leMax) {
+        matchedIdx = i;
+        break;
+      }
+    }
+    if (matchedIdx < 0) {
+      matchedIdx = num <= (cutoffs[0]?.max ?? 10) ? 0 : cutoffs.length - 1;
+    }
+    const band = cutoffs[matchedIdx]!;
+    const total = Math.max(cutoffs.length, 5);
+    const bandWidth = 100 / total;
+    const low = band.min ?? 0;
+    const high = band.max ?? low + 50;
+    const within = high > low ? Math.min(1, Math.max(0.15, (num - low) / (high - low))) : 0.85;
+    const percent = Math.min(100, Math.max(4, Math.round((matchedIdx + within) * bandWidth)));
+    const sym = band.symbol;
+    const tier =
+      sym === '+++' || matchedIdx >= 4
+        ? 'strong'
+        : sym === '++' || sym === '+' || matchedIdx >= 2
+          ? 'pos'
+          : sym === '(+)' || matchedIdx === 1
+            ? 'borderline'
+            : 'neg';
+    return { symbol: sym, percent, tier };
+  }
+  // Qualitative text fallback (e.g. "Negative", "Borderline", "+", "++", "+++", "Positive")
+  if (/^\+{3}|strong/i.test(trimmed)) return { symbol: '+++', percent: 94, tier: 'strong' };
+  if (/^\+{2}/i.test(trimmed)) return { symbol: '++', percent: 74, tier: 'pos' };
+  if (/^\+$|positive|reactive/i.test(trimmed) && !/non-?reactive/i.test(trimmed))
+    return { symbol: '+', percent: 54, tier: 'pos' };
+  if (/^\(\+\)|borderline|equivocal|weak/i.test(trimmed))
+    return { symbol: '(+)', percent: 34, tier: 'borderline' };
+  return { symbol: 'o', percent: 10, tier: 'neg' };
+}
+
+function parseInterpretationTable(
+  text: string | null | undefined,
+): { rows: Array<{ left: string; right: string }>; prose: string[] } | null {
+  if (!text || !text.trim()) return null;
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const rows: Array<{ left: string; right: string }> = [];
+  const prose: string[] = [];
+  for (const line of lines) {
+    if (line.includes('|')) {
+      const [left, ...rest] = line.split('|');
+      const right = rest.join('|').trim();
+      if (left?.trim() && right) {
+        rows.push({ left: left.trim(), right });
+        continue;
+      }
+    }
+    prose.push(line);
+  }
+  return { rows, prose };
+}
 
 /**
  * The laboratory header the report payload carries — the clinic as it was when the report was
@@ -153,116 +260,216 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         </p>
       )}
 
-      {report.tests.map((test) => (
-        <section key={test.testCode} className="mt-4">
-          <div className="flex items-baseline justify-between border-b-2 border-[hsl(var(--brand-700))] break-after-avoid">
-            <h2 className="text-sm font-bold uppercase text-[hsl(var(--brand-900))]">{test.testName}</h2>
-            <span className="text-[11px] text-gray-600">{test.departmentName}</span>
-          </div>
-          <p className="break-after-avoid text-[11px] text-gray-600">
-            {[
-              test.method && `${t('Method')}: ${test.method}`,
-              test.specimen && `${t('Specimen')}: ${test.specimen.replace(/_/g, ' ')}`,
-              test.accessionNumber && `${t('Accession')}: ${test.accessionNumber}`,
-            ]
-              .filter(Boolean)
-              .join('   ')}
-          </p>
-          {(test.collectedAt || test.receivedAt) && (
+      {report.tests.map((test) => {
+        const isSemiQuant = test.reportLayout === 'SEMI_QUANT_PROFILE';
+        const cutoffs = isSemiQuant ? parseCutoffs(test.cutoffLegendJson) : (test.cutoffLegendJson ? parseCutoffs(test.cutoffLegendJson) : null);
+        const interpretation = parseInterpretationTable(test.clinicalInterpretation);
+
+        return (
+          <section key={test.testCode} className="mt-4">
+            <div className="flex items-baseline justify-between border-b-2 border-[hsl(var(--brand-700))] break-after-avoid">
+              <h2 className="text-sm font-bold uppercase text-[hsl(var(--brand-900))]">{test.testName}</h2>
+              <span className="text-[11px] text-gray-600">{test.departmentName}</span>
+            </div>
             <p className="break-after-avoid text-[11px] text-gray-600">
               {[
-                test.collectedAt &&
-                  `${t('Collected')}: ${dt(test.collectedAt)}${adToBs(test.collectedAt) ? ` (${adToBs(test.collectedAt)!.formatted} BS)` : ''}`,
-                test.receivedAt &&
-                  `${t('Received')}: ${dt(test.receivedAt)}${adToBs(test.receivedAt) ? ` (${adToBs(test.receivedAt)!.formatted} BS)` : ''}`,
+                test.method && `${t('Method')}: ${test.method}`,
+                test.specimen && `${t('Specimen')}: ${test.specimen.replace(/_/g, ' ')}`,
+                test.accessionNumber && `${t('Accession')}: ${test.accessionNumber}`,
+                test.lotNumber && `${t('Lot')}: ${test.lotNumber}`,
+                test.incubationDate &&
+                  `${t('Incubation')}: ${test.incubationDate}${adToBs(test.incubationDate) ? ` (${adToBs(test.incubationDate)!.formatted} BS)` : ''}`,
               ]
                 .filter(Boolean)
-                .join('   ')}
+                .join('   ·   ')}
             </p>
-          )}
+            {(test.collectedAt || test.receivedAt) && (
+              <p className="break-after-avoid text-[11px] text-gray-600">
+                {[
+                  test.collectedAt &&
+                    `${t('Collected')}: ${dt(test.collectedAt)}${adToBs(test.collectedAt) ? ` (${adToBs(test.collectedAt)!.formatted} BS)` : ''}`,
+                  test.receivedAt &&
+                    `${t('Received')}: ${dt(test.receivedAt)}${adToBs(test.receivedAt) ? ` (${adToBs(test.receivedAt)!.formatted} BS)` : ''}`,
+                ]
+                  .filter(Boolean)
+                  .join('   ·   ')}
+              </p>
+            )}
 
-          <table className="mt-1 w-full text-xs">
-            <thead>
-              {/* Rides on thead's proven repeat-on-every-page print behavior (see the file-level
-                  comment above) so the patient stays identified if this test's table — or any
-                  test after it — spans onto a continuation page with no other patient info on it.
-                  Redundant with the patient block above on page 1 itself; that's an accepted
-                  trade-off (a real report showing the name twice is harmless; showing it zero
-                  times on a separated page is not). */}
-              <tr>
-                <td colSpan={4} className="pb-1 text-[9px] uppercase tracking-wide text-gray-400">
-                  {report.patientName} · MRN {report.patientMrn} · {report.reportNumber}
-                </td>
-              </tr>
-              <tr className="border-b-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left">
-                <th className="py-1 pl-1 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
-                <th className="py-1 text-[hsl(var(--brand-900))]">{t('Result')}</th>
-                <th className="py-1 text-[hsl(var(--brand-900))]">{t('Unit')}</th>
-                <th className="py-1 text-[hsl(var(--brand-900))]">{t('Reference range')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {test.parameters.map((p, i) => {
-                const mark = flagMark(p.flag);
-                const previousHeading = i > 0 ? (test.parameters[i - 1]?.groupHeading ?? null) : null;
-                const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
-                return (
-                  <Fragment key={p.name}>
-                    {showHeading && (
-                      <tr className="break-inside-avoid break-after-avoid">
-                        <td
-                          colSpan={4}
-                          className="border-l-2 border-[hsl(var(--brand-300))] bg-gray-50 py-1 pl-1.5 pt-2 text-[11px] font-bold uppercase tracking-wide text-gray-700"
-                        >
-                          {p.groupHeading}
-                        </td>
-                      </tr>
-                    )}
-                    <tr className="break-inside-avoid border-b border-gray-200">
-                      <td className={`py-1 ${p.groupHeading ? 'pl-3' : ''}`}>{p.name}</td>
-                      <td className="py-1 font-semibold">
-                        {/* A parameter only reaches a report without a value through a documented
-                            incomplete-result override — say so explicitly, since a bare dash
-                            beside a reference range reads like a normal finding. */}
-                        {p.value ?? <span className="font-normal italic text-gray-500">{t('Not performed')}</span>}
-                        {mark && <span className={`ml-1 ${mark.className}`}>{mark.text}</span>}
-                      </td>
-                      <td className="py-1">{p.unit ?? ''}</td>
-                      {/* No range beside a parameter that wasn't performed — it only invites a comparison. */}
-                      <td className="py-1">{p.value == null ? '' : (p.referenceText ?? '')}</td>
+            {/* Optional scanned line-blot / electrophoresis strip image */}
+            {test.stripImageDataUri && (
+              <div className="mt-2 break-inside-avoid rounded border border-gray-300 bg-gray-50/50 p-2">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                  <span>{t('Assay Strip / Gel Reference Scan')}</span>
+                  {test.lotNumber && <span className="font-mono">Lot: {test.lotNumber}</span>}
+                </div>
+                <img
+                  src={test.stripImageDataUri}
+                  alt={t('Assay strip scan')}
+                  className="mx-auto max-h-24 w-full object-contain"
+                />
+              </div>
+            )}
+
+            {isSemiQuant ? (
+              <SemiQuantResultTable report={report} test={test} cutoffs={cutoffs ?? DEFAULT_LINE_BLOT_CUTOFFS} />
+            ) : (
+              <table className="mt-1 w-full text-xs">
+                <thead>
+                  <tr>
+                    <td colSpan={4} className="pb-1 text-[9px] uppercase tracking-wide text-gray-400">
+                      {report.patientName} · MRN {report.patientMrn} · {report.reportNumber}
+                    </td>
+                  </tr>
+                  <tr className="border-b-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left">
+                    <th className="py-1 pl-1 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
+                    <th className="py-1 text-[hsl(var(--brand-900))]">{t('Result')}</th>
+                    <th className="py-1 text-[hsl(var(--brand-900))]">{t('Unit')}</th>
+                    <th className="py-1 text-[hsl(var(--brand-900))]">{t('Reference range')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {test.parameters.map((p, i) => {
+                    const mark = flagMark(p.flag);
+                    const previousHeading = i > 0 ? (test.parameters[i - 1]?.groupHeading ?? null) : null;
+                    const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
+                    return (
+                      <Fragment key={p.name}>
+                        {showHeading && (
+                          <tr className="break-inside-avoid break-after-avoid">
+                            <td
+                              colSpan={4}
+                              className="border-l-2 border-[hsl(var(--brand-300))] bg-gray-50 py-1 pl-1.5 pt-2 text-[11px] font-bold uppercase tracking-wide text-gray-700"
+                            >
+                              {p.groupHeading}
+                            </td>
+                          </tr>
+                        )}
+                        <tr className="break-inside-avoid border-b border-gray-200">
+                          <td className={`py-1 ${p.groupHeading ? 'pl-3' : ''}`}>{p.name}</td>
+                          <td className="py-1 font-semibold">
+                            {p.value ?? <span className="font-normal italic text-gray-500">{t('Not performed')}</span>}
+                            {mark && <span className={`ml-1 ${mark.className}`}>{mark.text}</span>}
+                          </td>
+                          <td className="py-1">{p.unit ?? ''}</td>
+                          <td className="py-1">{p.value == null ? '' : (p.referenceText ?? '')}</td>
+                        </tr>
+                        {p.comment && (
+                          <tr className="break-inside-avoid">
+                            <td colSpan={4} className="pb-1 text-[10px] italic text-gray-600">
+                              {p.name}: {p.comment}
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+
+            {/* Reference Cut-Off Legend Table */}
+            {cutoffs && cutoffs.length > 0 && (
+              <div className="mt-3 break-inside-avoid rounded border border-gray-300 p-2 text-[10.5px]">
+                <div className="mb-1 font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">
+                  {t('Reference Cut-Off & Grading Legend')}
+                </div>
+                <table className="w-full border-collapse text-[10.5px]">
+                  <thead>
+                    <tr className="border-b border-gray-300 bg-gray-50 text-left text-gray-700">
+                      <th className="px-2 py-0.5">{t('Signal / Cut-Off Range')}</th>
+                      <th className="px-2 py-0.5 text-center">{t('Qualitative Grade')}</th>
+                      <th className="px-2 py-0.5">{t('Interpretation')}</th>
                     </tr>
-                    {p.comment && (
-                      <tr className="break-inside-avoid">
-                        <td colSpan={4} className="pb-1 text-[10px] italic text-gray-600">
-                          {p.name}: {p.comment}
-                        </td>
+                  </thead>
+                  <tbody>
+                    {cutoffs.map((c, idx) => (
+                      <tr key={`${c.symbol}-${idx}`} className="border-b border-gray-200 last:border-b-0">
+                        <td className="px-2 py-0.5 font-mono">{c.range}</td>
+                        <td className="px-2 py-0.5 text-center font-bold">{c.symbol}</td>
+                        <td className="px-2 py-0.5">{c.label}</td>
                       </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
-          {test.comment && <p className="mt-1 text-[11px] italic">{t('Comment')}: {test.comment}</p>}
-          <p className="mt-1 text-[11px] text-gray-600">
-            {t('Verified by')} {test.verifiedBy ?? '—'} · {t('Approved by')} {test.approvedBy ?? '—'}
-            {test.approvedAt ? ` · ${dt(test.approvedAt)}` : ''}
-          </p>
-        </section>
-      ))}
+            {/* Clinical Interpretation / Disease Association Reference Table */}
+            {interpretation && (interpretation.rows.length > 0 || interpretation.prose.length > 0) && (
+              <div className="mt-3 break-inside-avoid rounded border border-gray-300 p-2 text-[10.5px]">
+                <div className="mb-1 font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">
+                  {t('Clinical Interpretation & Disease Association')}
+                </div>
+                {interpretation.rows.length > 0 && (
+                  <table className="w-full border-collapse text-[10px]">
+                    <thead>
+                      <tr className="border-b border-gray-300 bg-gray-50 text-left text-gray-700">
+                        <th className="w-40 px-2 py-0.5">{t('Antigen / Marker')}</th>
+                        <th className="px-2 py-0.5">{t('Associated Clinical Condition / Notes')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {interpretation.rows.map((row, idx) => (
+                        <tr key={idx} className="border-b border-gray-200 last:border-b-0">
+                          <td className="px-2 py-0.5 font-semibold text-gray-900">{row.left}</td>
+                          <td className="px-2 py-0.5 text-gray-700">{row.right}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {interpretation.prose.length > 0 && (
+                  <div className="mt-1 space-y-0.5 text-[10px] leading-snug text-gray-700">
+                    {interpretation.prose.map((line, idx) => (
+                      <p key={idx}>{line}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {test.comment && <p className="mt-1.5 text-[11px] italic whitespace-pre-wrap">{t('Comment')}: {test.comment}</p>}
+            <p className="mt-1 text-[11px] text-gray-600">
+              {t('Verified by')} {test.verifiedBy ?? '—'} · {t('Approved by')} {test.approvedBy ?? '—'}
+              {test.approvedAt ? ` · ${dt(test.approvedAt)}` : ''}
+            </p>
+          </section>
+        );
+      })}
 
       <footer className="mt-6 break-inside-avoid border-t border-[hsl(var(--brand-700))] pt-3 text-[11px] text-gray-700">
         {report.signatories.length > 0 && (
-          <div className="mb-6 flex flex-wrap justify-end gap-x-16 gap-y-4">
+          <div
+            className={`mb-5 grid gap-x-6 gap-y-4 ${
+              report.signatories.length === 1
+                ? 'grid-cols-1 justify-items-end'
+                : report.signatories.length === 2
+                  ? 'grid-cols-2'
+                  : report.signatories.length === 3
+                    ? 'grid-cols-3'
+                    : 'grid-cols-2 sm:grid-cols-4'
+            }`}
+          >
             {report.signatories.map((s, i) => (
               <div key={`${s.title}-${i}`} className="text-center">
-                <div className="flex h-8 w-40 items-end justify-center border-b border-gray-500">
+                <div className="mx-auto flex h-10 max-w-[165px] items-end justify-center border-b border-gray-500 pb-0.5">
                   {s.signatureDataUri && (
-                    <img src={s.signatureDataUri} alt={t('Signature')} className="max-h-8 max-w-full object-contain" />
+                    <img src={s.signatureDataUri} alt={t('Signature')} className="max-h-9 max-w-full object-contain" />
                   )}
                 </div>
-                <p>{s.title}</p>
+                {s.signatoryName && (
+                  <p className="mt-1 text-[11px] font-bold leading-tight text-gray-900">{s.signatoryName}</p>
+                )}
+                {s.qualification && (
+                  <p className="text-[9.5px] leading-tight text-gray-700">{s.qualification}</p>
+                )}
+                {s.councilRegNo && (
+                  <p className="font-mono text-[9px] leading-tight text-gray-600">{s.councilRegNo}</p>
+                )}
+                <p className={`text-[10px] leading-tight ${s.signatoryName ? 'text-gray-600' : 'mt-1 font-medium text-gray-800'}`}>
+                  {s.title}
+                </p>
               </div>
             ))}
           </div>
@@ -302,6 +509,129 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
       </div>
       </div>
     </>
+  );
+}
+
+function SemiQuantResultTable({
+  report,
+  test,
+  cutoffs,
+}: {
+  report: ReportDetail;
+  test: ReportTestBlock;
+  cutoffs: CutoffBand[];
+}) {
+  const t = useT();
+  const scaleLabels = cutoffs.length === 5 ? cutoffs.map((c) => c.symbol) : ['o', '(+)', '+', '++', '+++'];
+
+  return (
+    <table className="mt-1.5 w-full border-collapse text-xs">
+      <thead>
+        <tr>
+          <td colSpan={4} className="pb-1 text-[9px] uppercase tracking-wide text-gray-400">
+            {report.patientName} · MRN {report.patientMrn} · {report.reportNumber}
+          </td>
+        </tr>
+        <tr className="border-b-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left text-[11px]">
+          <th className="py-1.5 pl-1.5 text-[hsl(var(--brand-900))]">{t('Antigen / Marker')}</th>
+          <th className="w-24 py-1.5 text-right pr-2 text-[hsl(var(--brand-900))]">{t('Quant. Result')}</th>
+          <th className="w-16 py-1.5 text-center text-[hsl(var(--brand-900))]">{t('Grade')}</th>
+          <th className="w-52 py-1.5 px-2 text-[hsl(var(--brand-900))]">
+            <div className="grid grid-cols-5 text-center font-mono text-[10px]">
+              {scaleLabels.map((lbl, idx) => (
+                <span key={`${lbl}-${idx}`}>{lbl}</span>
+              ))}
+            </div>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {test.parameters.map((p, i) => {
+          const evald = evaluateSemiQuant(p.value, cutoffs);
+          const previousHeading = i > 0 ? (test.parameters[i - 1]?.groupHeading ?? null) : null;
+          const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
+          const barColor =
+            evald.tier === 'strong'
+              ? 'bg-red-600'
+              : evald.tier === 'pos'
+                ? 'bg-[hsl(var(--brand-600))]'
+                : evald.tier === 'borderline'
+                  ? 'bg-amber-500'
+                  : 'bg-gray-400';
+          const badgeColor =
+            evald.tier === 'strong'
+              ? 'bg-red-100 text-red-800 border-red-300'
+              : evald.tier === 'pos'
+                ? 'bg-blue-100 text-blue-900 border-blue-300'
+                : evald.tier === 'borderline'
+                  ? 'bg-amber-100 text-amber-800 border-amber-300'
+                  : 'bg-gray-100 text-gray-600 border-gray-200';
+          const isPositive = evald.tier === 'pos' || evald.tier === 'strong';
+
+          return (
+            <Fragment key={p.name}>
+              {showHeading && (
+                <tr className="break-inside-avoid break-after-avoid">
+                  <td
+                    colSpan={4}
+                    className="border-l-2 border-[hsl(var(--brand-300))] bg-gray-50 py-1 pl-1.5 pt-2 text-[11px] font-bold uppercase tracking-wide text-gray-700"
+                  >
+                    {p.groupHeading}
+                  </td>
+                </tr>
+              )}
+              <tr className={`break-inside-avoid border-b border-gray-200 ${isPositive ? 'bg-red-50/40' : ''}`}>
+                <td className={`py-1 pl-1.5 ${isPositive ? 'font-bold text-gray-950' : 'text-gray-800'} ${p.groupHeading ? 'pl-3' : ''}`}>
+                  {p.name}
+                </td>
+                <td className={`py-1 pr-2 text-right font-mono ${isPositive ? 'font-bold text-gray-950' : 'text-gray-800'}`}>
+                  {p.value != null ? (
+                    <>
+                      {p.value}
+                      {p.unit ? <span className="ml-1 text-[10px] font-normal text-gray-500">{p.unit}</span> : null}
+                    </>
+                  ) : (
+                    <span className="font-sans font-normal italic text-gray-500">{t('Not performed')}</span>
+                  )}
+                </td>
+                <td className="py-1 text-center">
+                  <span
+                    className={`inline-block min-w-[28px] rounded border px-1 py-0.2 font-mono text-[10.5px] font-bold ${badgeColor}`}
+                  >
+                    {evald.symbol}
+                  </span>
+                </td>
+                <td className="py-1 px-2">
+                  <div className="relative h-3.5 w-full overflow-hidden rounded-sm border border-gray-300 bg-gray-100">
+                    {/* 5-band vertical threshold dividers */}
+                    <div className="pointer-events-none absolute inset-0 grid grid-cols-5">
+                      <span className="border-r border-gray-300/80" />
+                      <span className="border-r border-gray-300/80" />
+                      <span className="border-r border-gray-300/80" />
+                      <span className="border-r border-gray-300/80" />
+                      <span />
+                    </div>
+                    {p.value != null && (
+                      <div
+                        className={`relative h-full ${barColor}`}
+                        style={{ width: `${evald.percent}%` }}
+                      />
+                    )}
+                  </div>
+                </td>
+              </tr>
+              {p.comment && (
+                <tr className="break-inside-avoid">
+                  <td colSpan={4} className="pb-1 pl-2 text-[10px] italic text-gray-600">
+                    {p.name}: {p.comment}
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 

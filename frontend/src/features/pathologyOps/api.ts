@@ -98,16 +98,47 @@ export const pathologyOpsApi = {
     accessionNumber?: string;
     patientName: string;
     patientAgeSex?: string;
+    referringPhysician?: string;
     specimenType: string;
+    procedurePerformed?: string;
+    receiptDate?: string;
+    dispatchDate?: string;
     clinicalHistory?: string;
     grossExamination?: string;
     microscopy?: string;
     specialStains?: string;
     impression: string;
+    clinicalComment?: string;
     pathologistName?: string;
+    pathologistQualification?: string;
+    pathologistCouncilNo?: string;
     imagesJson?: string;
     finalizeNow: boolean;
   }) => httpClient.post<LabHistopathReport>('/pathology-ops/histopathology', req).then((r) => r.data),
+  updateHistopathReport: (
+    id: number,
+    req: {
+      accessionNumber?: string;
+      patientName: string;
+      patientAgeSex?: string;
+      referringPhysician?: string;
+      specimenType: string;
+      procedurePerformed?: string;
+      receiptDate?: string;
+      dispatchDate?: string;
+      clinicalHistory?: string;
+      grossExamination?: string;
+      microscopy?: string;
+      specialStains?: string;
+      impression: string;
+      clinicalComment?: string;
+      pathologistName?: string;
+      pathologistQualification?: string;
+      pathologistCouncilNo?: string;
+      imagesJson?: string;
+      finalizeNow: boolean;
+    },
+  ) => httpClient.put<LabHistopathReport>(`/pathology-ops/histopathology/${id}`, req).then((r) => r.data),
   finalizeHistopathReport: (id: number) =>
     httpClient.post<LabHistopathReport>(`/pathology-ops/histopathology/${id}/finalize`).then((r) => r.data),
 };

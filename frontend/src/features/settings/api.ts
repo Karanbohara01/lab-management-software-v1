@@ -59,6 +59,9 @@ export function brandingOf(p: LaboratoryProfile): Branding {
 export interface ReportSignatory {
   id: number;
   title: string;
+  signatoryName: string | null;
+  qualification: string | null;
+  councilRegNo: string | null;
   signatureDataUri: string | null;
   displayOrder: number;
 }
@@ -104,12 +107,25 @@ export const settingsApi = {
   getReportSignatories: () =>
     httpClient.get<ReportSignatory[]>('/settings/report-signatories').then((r) => r.data),
 
-  createReportSignatory: (payload: { title: string; signatureDataUri: string | null; displayOrder: number }) =>
-    httpClient.post<ReportSignatory>('/settings/report-signatories', payload).then((r) => r.data),
+  createReportSignatory: (payload: {
+    title: string;
+    signatoryName?: string | null;
+    qualification?: string | null;
+    councilRegNo?: string | null;
+    signatureDataUri: string | null;
+    displayOrder: number;
+  }) => httpClient.post<ReportSignatory>('/settings/report-signatories', payload).then((r) => r.data),
 
   updateReportSignatory: (
     id: number,
-    payload: { title: string; signatureDataUri: string | null; displayOrder: number },
+    payload: {
+      title: string;
+      signatoryName?: string | null;
+      qualification?: string | null;
+      councilRegNo?: string | null;
+      signatureDataUri: string | null;
+      displayOrder: number;
+    },
   ) => httpClient.put<ReportSignatory>(`/settings/report-signatories/${id}`, payload).then((r) => r.data),
 
   deleteReportSignatory: (id: number) => httpClient.delete(`/settings/report-signatories/${id}`),

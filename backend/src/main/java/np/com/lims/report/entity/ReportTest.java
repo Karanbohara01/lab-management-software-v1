@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import np.com.lims.result.entity.ResultFlag;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -41,6 +42,24 @@ public class ReportTest {
 
     @Column(length = 120)
     private String method;
+
+    @Column(name = "report_layout", nullable = false, length = 24)
+    private String reportLayout = "STANDARD";
+
+    @Column(name = "cutoff_legend_json", columnDefinition = "TEXT")
+    private String cutoffLegendJson;
+
+    @Column(name = "clinical_interpretation", columnDefinition = "TEXT")
+    private String clinicalInterpretation;
+
+    @Column(name = "strip_image_data_uri", columnDefinition = "MEDIUMTEXT")
+    private String stripImageDataUri;
+
+    @Column(name = "lot_number", length = 64)
+    private String lotNumber;
+
+    @Column(name = "incubation_date")
+    private LocalDate incubationDate;
 
     @Column(length = 48)
     private String specimen;
@@ -113,8 +132,42 @@ public class ReportTest {
         return departmentName;
     }
 
+    public void applyPresentation(String reportLayout, String cutoffLegendJson, String clinicalInterpretation,
+                                  String stripImageDataUri, String lotNumber, LocalDate incubationDate) {
+        this.reportLayout = (reportLayout == null || reportLayout.isBlank()) ? "STANDARD" : reportLayout;
+        this.cutoffLegendJson = cutoffLegendJson;
+        this.clinicalInterpretation = clinicalInterpretation;
+        this.stripImageDataUri = stripImageDataUri;
+        this.lotNumber = lotNumber;
+        this.incubationDate = incubationDate;
+    }
+
     public String getMethod() {
         return method;
+    }
+
+    public String getReportLayout() {
+        return reportLayout;
+    }
+
+    public String getCutoffLegendJson() {
+        return cutoffLegendJson;
+    }
+
+    public String getClinicalInterpretation() {
+        return clinicalInterpretation;
+    }
+
+    public String getStripImageDataUri() {
+        return stripImageDataUri;
+    }
+
+    public String getLotNumber() {
+        return lotNumber;
+    }
+
+    public LocalDate getIncubationDate() {
+        return incubationDate;
     }
 
     public String getSpecimen() {

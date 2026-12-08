@@ -24,6 +24,7 @@ import np.com.lims.sample.entity.SampleItem;
 import org.hibernate.annotations.Filter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -89,6 +90,18 @@ public class TestResult extends BaseEntity {
 
     @Column(length = 2000)
     private String comment;
+
+    /** Optional scanned strip / gel / electrophoresis image attached to the test result. */
+    @Column(name = "strip_image_data_uri", columnDefinition = "MEDIUMTEXT")
+    private String stripImageDataUri;
+
+    /** Optional reagent kit lot number (e.g., line-blot / immunoblot lot). */
+    @Column(name = "lot_number", length = 64)
+    private String lotNumber;
+
+    /** Optional incubation / assay run date. */
+    @Column(name = "incubation_date")
+    private LocalDate incubationDate;
 
     /** Set only for CULTURE-mode tests; null for parametric results. */
     @Enumerated(EnumType.STRING)
@@ -427,5 +440,29 @@ public class TestResult extends BaseEntity {
 
     public List<ResultValueHistory> getHistory() {
         return history;
+    }
+
+    public String getStripImageDataUri() {
+        return stripImageDataUri;
+    }
+
+    public void setStripImageDataUri(String stripImageDataUri) {
+        this.stripImageDataUri = stripImageDataUri;
+    }
+
+    public String getLotNumber() {
+        return lotNumber;
+    }
+
+    public void setLotNumber(String lotNumber) {
+        this.lotNumber = lotNumber;
+    }
+
+    public LocalDate getIncubationDate() {
+        return incubationDate;
+    }
+
+    public void setIncubationDate(LocalDate incubationDate) {
+        this.incubationDate = incubationDate;
     }
 }

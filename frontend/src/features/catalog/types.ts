@@ -25,6 +25,7 @@ export type RangeGender = 'ALL' | 'MALE' | 'FEMALE';
 export type AgeUnit = 'YEARS' | 'MONTHS' | 'DAYS';
 export type TestType = 'ANALYTE' | 'PROFILE';
 export type ResultMode = 'PARAMETRIC' | 'CULTURE';
+export type ReportLayout = 'STANDARD' | 'SEMI_QUANT_PROFILE';
 
 export interface ReferenceRange {
   appliesToGender: RangeGender;
@@ -85,6 +86,9 @@ export interface TestListItem {
   name: string;
   type: TestType;
   resultMode: ResultMode;
+  reportLayout?: ReportLayout;
+  cutoffLegendJson?: string | null;
+  clinicalInterpretation?: string | null;
   departmentId: number;
   departmentName: string;
   category: string | null;
@@ -103,6 +107,9 @@ export interface TestDetail {
   name: string;
   type: TestType;
   resultMode: ResultMode;
+  reportLayout?: ReportLayout;
+  cutoffLegendJson?: string | null;
+  clinicalInterpretation?: string | null;
   departmentId: number;
   departmentName: string;
   category: string | null;
@@ -139,6 +146,9 @@ export interface TestUpsertPayload {
   name: string;
   type: TestType;
   resultMode?: ResultMode;
+  reportLayout?: ReportLayout;
+  cutoffLegendJson?: string | null;
+  clinicalInterpretation?: string | null;
   departmentId: number;
   category?: string;
   specimenType: SpecimenType;

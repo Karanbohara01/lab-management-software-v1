@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Ban, Banknote, CreditCard, Pencil, Printer, RotateCcw, Send } from 'lucide-react';
+import { Ban, Banknote, CreditCard, Pencil, Printer, Receipt, RotateCcw, Send } from 'lucide-react';
+import QRCode from 'qrcode';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
+import { Modal } from '@/components/ui/Modal';
+import { PrintPortal } from '@/components/ui/PrintPortal';
+import { Select } from '@/components/ui/Select';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { LinkFrom, useBackTarget } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
+import { patientsApi } from '@/features/patients/api';
 import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
@@ -27,6 +32,7 @@ import { InvoiceIrdCard } from './InvoiceIrdCard';
 import { InvoiceVatRefundCard } from './InvoiceVatRefundCard';
 import { InvoiceCommissionCard } from './InvoiceCommissionCard';
 import { InvoicePrintDocument } from './InvoicePrintDocument';
+import { CompactReceiptPrintDocument } from './CompactReceiptPrintDocument';
 import { PayOnlineModal } from '@/features/payments/PayOnlineModal';
 import { paymentGatewaysApi } from '@/features/payments/api';
 import { useT, translate, getLocale, LOCALE_TAG } from '@/i18n';
@@ -51,7 +57,12 @@ export function InvoiceDetailPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [printMode, setPrintMode] = useState<'tax' | 'compact'>('tax');
   const [printDoc, setPrintDoc] = useState<import('./types').InvoiceDetail | null>(null);
+  const [compactPreviewOpen, setCompactPreviewOpen] = useState(false);
+  const [sampleCollectedAt, setSampleCollectedAt] = useState('In-Lab');
+  const [portalUrl, setPortalUrl] = useState<string | null>(null);
+  const [portalQrDataUri, setPortalQrDataUri] = useState<string | null>(null);
   const [verifyingGateway, setVerifyingGateway] = useState(false);
 
   const { data: inv, loading, error, refetch } = useQuery(() => invoicesApi.get(Number(id)), [id]);
@@ -112,18 +123,40 @@ export function InvoiceDetailPage() {
     }
   };
 
-  const print = async () => {
+  const print = async (mode: 'tax' | 'compact' = 'tax') => {
     setPrinting(true);
+    setPrintMode(mode);
     try {
       const updated = await invoicesApi.markPrinted(inv.id);
       setPrintDoc(updated);
       refetch();
       // let the new printCount (and its "Copy of Original" watermark, if a reprint) render first.
-      requestAnimationFrame(() => window.print());
+      requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Unable to print'));
     } finally {
       setPrinting(false);
+    }
+  };
+
+  const openCompactReceipt = async () => {
+    setPrintMode('compact');
+    setCompactPreviewOpen(true);
+    const fallbackUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}/verify` : 'https://limssoftwarenepal.com/verify';
+    let targetUrl = fallbackUrl;
+    try {
+      const res = await patientsApi.portalLink(inv.patientId);
+      if (res?.url) targetUrl = res.url;
+    } catch {
+      // Patient portal link is optional — fall back to verification portal
+    }
+    setPortalUrl(targetUrl);
+    try {
+      const dataUri = await QRCode.toDataURL(targetUrl, { margin: 1, width: 112, errorCorrectionLevel: 'M' });
+      setPortalQrDataUri(dataUri);
+    } catch {
+      setPortalQrDataUri(null);
     }
   };
 
@@ -152,10 +185,16 @@ export function InvoiceDetailPage() {
               <Badge tone={INVOICE_STATUS_TONE[inv.status]}>{inv.status}</Badge>
               <Badge tone={PAYMENT_STATUS_TONE[inv.paymentStatus]}>{inv.paymentStatus}</Badge>
               {inv.status !== 'DRAFT' && (
-                <Button variant="secondary" loading={printing} onClick={print}>
-                  <Printer className="h-4 w-4" aria-hidden />
-                  {inv.printCount > 0 ? t('Reprint') : t('Print')}
-                </Button>
+                <>
+                  <Button variant="secondary" loading={printing && printMode === 'tax'} onClick={() => print('tax')}>
+                    <Printer className="h-4 w-4" aria-hidden />
+                    {inv.printCount > 0 ? t('Reprint Tax Invoice') : t('Tax Invoice')}
+                  </Button>
+                  <Button variant="secondary" onClick={openCompactReceipt}>
+                    <Receipt className="h-4 w-4" aria-hidden />
+                    {t('Compact Receipt')}
+                  </Button>
+                </>
               )}
               {canWrite && inv.status === 'DRAFT' && (
                 <>
@@ -206,11 +245,26 @@ export function InvoiceDetailPage() {
         </div>
       )}
 
-      {/* The IRD-compliant printable layout (Anusuchi-6) — hidden on screen, shown only when
-          printing via the #report-print print stylesheet rule. */}
-      <div id="report-print" className="hidden print:block">
-        <InvoicePrintDocument invoice={printDoc ?? inv} />
-      </div>
+      {/* IRD-compliant printable Tax Invoice (Anusuchi-6) — active when Compact Receipt preview is closed */}
+      {!compactPreviewOpen && (
+        <div id="report-print" className="hidden print:block">
+          <InvoicePrintDocument invoice={printDoc ?? inv} />
+        </div>
+      )}
+
+      {/* Compact Half-A4 Receipt prints via PrintPortal so modal backdrop never interferes */}
+      {compactPreviewOpen && (
+        <PrintPortal>
+          <div id="report-print">
+            <CompactReceiptPrintDocument
+              invoice={printDoc ?? inv}
+              portalUrl={portalUrl}
+              qrDataUri={portalQrDataUri}
+              sampleCollectedAt={sampleCollectedAt}
+            />
+          </div>
+        </PrintPortal>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3" data-print-hide>
         <Card className="min-w-0 lg:col-span-2">
@@ -331,6 +385,53 @@ export function InvoiceDetailPage() {
           )}
         </div>
       </div>
+
+      <Modal
+        open={compactPreviewOpen}
+        onClose={() => setCompactPreviewOpen(false)}
+        title={t('Compact Half-A4 Bill Receipt')}
+        size="xl"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCompactPreviewOpen(false)}>
+              {t('Close')}
+            </Button>
+            <Button loading={printing && printMode === 'compact'} onClick={() => print('compact')}>
+              <Printer className="h-4 w-4" aria-hidden />
+              {t('Print Compact Receipt')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 p-3">
+            <div className="w-60">
+              <Select
+                label={t('Sample Collected At')}
+                value={sampleCollectedAt}
+                onChange={(e) => setSampleCollectedAt(e.target.value)}
+                options={[
+                  { value: 'In-Lab', label: 'In-Lab (Counter / Phlebotomy)' },
+                  { value: 'Home Collection', label: 'Home Collection' },
+                  { value: 'B2B Collection Center', label: 'B2B / Partner Center' },
+                  { value: 'Ward / Bedside', label: 'Ward / Bedside' },
+                ]}
+              />
+            </div>
+            <p className="text-xs text-muted">
+              {t('QR code links directly to this patient’s online report portal with bilingual English + Nepali instructions.')}
+            </p>
+          </div>
+          <div className="overflow-x-auto rounded border border-border bg-gray-100 p-4">
+            <CompactReceiptPrintDocument
+              invoice={inv}
+              portalUrl={portalUrl}
+              qrDataUri={portalQrDataUri}
+              sampleCollectedAt={sampleCollectedAt}
+            />
+          </div>
+        </div>
+      </Modal>
 
       <RecordPaymentModal open={payOpen} onClose={() => setPayOpen(false)} invoice={inv} onDone={refetch} />
       <PayOnlineModal open={payOnlineOpen} onClose={() => setPayOnlineOpen(false)} invoiceId={inv.id} balance={inv.balance} />

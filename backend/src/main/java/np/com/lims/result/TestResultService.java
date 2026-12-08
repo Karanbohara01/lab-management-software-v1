@@ -196,6 +196,15 @@ public class TestResultService {
         if (request.comment() != null) {
             result.setComment(trimToNull(request.comment()));
         }
+        if (request.stripImageDataUri() != null) {
+            result.setStripImageDataUri(trimToNull(request.stripImageDataUri()));
+        }
+        if (request.lotNumber() != null) {
+            result.setLotNumber(trimToNull(request.lotNumber()));
+        }
+        if (request.incubationDate() != null) {
+            result.setIncubationDate(request.incubationDate());
+        }
         result.markEntered(actor);
         result.recomputeAbnormalFlags();
         audit(result, "ENTER", "Entered results for " + result.getTestCode());

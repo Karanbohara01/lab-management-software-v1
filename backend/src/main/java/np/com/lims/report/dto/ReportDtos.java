@@ -13,6 +13,7 @@ import np.com.lims.result.entity.ResultFlag;
 import np.com.lims.settings.entity.LaboratoryProfile;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 public final class ReportDtos {
@@ -78,9 +79,21 @@ public final class ReportDtos {
     }
 
     /** One named signature line printed in the report footer, in the lab's configured order. */
-    public record SignatoryLine(String title, String signatureDataUri) {
+    public record SignatoryLine(
+            String title,
+            String signatoryName,
+            String qualification,
+            String councilRegNo,
+            String signatureDataUri
+    ) {
         static SignatoryLine from(np.com.lims.settings.entity.ReportSignatory s) {
-            return new SignatoryLine(s.getTitle(), s.getSignatureDataUri());
+            return new SignatoryLine(
+                    s.getTitle(),
+                    s.getSignatoryName(),
+                    s.getQualification(),
+                    s.getCouncilRegNo(),
+                    s.getSignatureDataUri()
+            );
         }
     }
 
@@ -95,12 +108,17 @@ public final class ReportDtos {
     }
 
     public record TestBlock(
-            String testCode, String testName, String departmentName, String method, String specimen,
+            String testCode, String testName, String departmentName, String method,
+            String reportLayout, String cutoffLegendJson, String clinicalInterpretation,
+            String stripImageDataUri, String lotNumber, LocalDate incubationDate,
+            String specimen,
             String accessionNumber, Instant collectedAt, Instant receivedAt, String comment, String verifiedBy,
             String approvedBy, Instant approvedAt, List<ParameterLine> parameters
     ) {
         static TestBlock from(ReportTest t) {
             return new TestBlock(t.getTestCode(), t.getTestName(), t.getDepartmentName(), t.getMethod(),
+                    t.getReportLayout(), t.getCutoffLegendJson(), t.getClinicalInterpretation(),
+                    t.getStripImageDataUri(), t.getLotNumber(), t.getIncubationDate(),
                     t.getSpecimen(), t.getAccessionNumber(), t.getCollectedAt(), t.getReceivedAt(), t.getComment(),
                     t.getVerifiedBy(), t.getApprovedBy(), t.getApprovedAt(),
                     t.getParameters().stream().map(ParameterLine::from).toList());

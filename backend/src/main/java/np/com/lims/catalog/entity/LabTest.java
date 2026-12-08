@@ -45,6 +45,18 @@ public class LabTest extends BaseEntity {
     @Column(name = "result_mode", nullable = false, length = 16)
     private ResultMode resultMode = ResultMode.PARAMETRIC;
 
+    /** Report layout template: STANDARD (classic table) or SEMI_QUANT_PROFILE (line-blot / intensity bar profile). */
+    @Column(name = "report_layout", nullable = false, length = 24)
+    private String reportLayout = "STANDARD";
+
+    /** Optional JSON array of { range, symbol, label } cut-off definitions for semi-quantitative panels. */
+    @Column(name = "cutoff_legend_json", columnDefinition = "TEXT")
+    private String cutoffLegendJson;
+
+    /** Optional clinical interpretation / disease-association reference table or notes printed on the report. */
+    @Column(name = "clinical_interpretation", columnDefinition = "TEXT")
+    private String clinicalInterpretation;
+
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "department_id", nullable = false)
     private Department department;
@@ -148,6 +160,24 @@ public class LabTest extends BaseEntity {
 
     public void setResultMode(ResultMode resultMode) {
         this.resultMode = resultMode == null ? ResultMode.PARAMETRIC : resultMode;
+    }
+
+    public void updateReportPresentation(String reportLayout, String cutoffLegendJson, String clinicalInterpretation) {
+        this.reportLayout = (reportLayout == null || reportLayout.isBlank()) ? "STANDARD" : reportLayout.trim().toUpperCase();
+        this.cutoffLegendJson = cutoffLegendJson;
+        this.clinicalInterpretation = clinicalInterpretation;
+    }
+
+    public String getReportLayout() {
+        return reportLayout;
+    }
+
+    public String getCutoffLegendJson() {
+        return cutoffLegendJson;
+    }
+
+    public String getClinicalInterpretation() {
+        return clinicalInterpretation;
     }
 
     public ResultMode getResultMode() {

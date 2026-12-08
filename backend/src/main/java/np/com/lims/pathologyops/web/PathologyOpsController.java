@@ -138,6 +138,12 @@ public class PathologyOpsController {
         return service.createHistopathReport(req);
     }
 
+    @PutMapping("/histopathology/{id}")
+    @PreAuthorize("hasAuthority('PERM_RESULT_ENTER')")
+    public HistopathResponse updateHistopathReport(@PathVariable Long id, @Valid @RequestBody HistopathRequest req) {
+        return service.updateHistopathReport(id, req);
+    }
+
     @PostMapping("/histopathology/{id}/finalize")
     @PreAuthorize("hasAuthority('PERM_RESULT_APPROVE')")
     public HistopathResponse finalizeHistopathReport(@PathVariable Long id) {

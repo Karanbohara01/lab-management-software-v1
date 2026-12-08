@@ -8,6 +8,7 @@ import {
   ImagePlus,
   MessageCircle,
   Microscope,
+  Pencil,
   Plus,
   Printer,
   Send,
@@ -26,7 +27,9 @@ import { PrintPortal } from '@/components/ui/PrintPortal';
 import { PrintLetterhead } from '@/components/print';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
+import { adToBs } from '@/lib/nepaliDate';
 import { ApiError } from '@/types/api';
+import { settingsApi, type ReportSignatory } from '@/features/settings/api';
 import { pathologyOpsApi } from './api';
 import type {
   HistopathImage,
@@ -121,17 +124,84 @@ export function PathologySuitePage() {
 
   // Histopathology modal & print preview
   const [showHistoModal, setShowHistoModal] = useState(false);
+  const [editingHistoId, setEditingHistoId] = useState<number | null>(null);
   const [hpAcc, setHpAcc] = useState('');
   const [hpPatient, setHpPatient] = useState('');
   const [hpAgeSex, setHpAgeSex] = useState('');
+  const [hpRefDoc, setHpRefDoc] = useState('');
   const [hpSpecimen, setHpSpecimen] = useState('');
+  const [hpProcedure, setHpProcedure] = useState('');
+  const [hpReceiptDate, setHpReceiptDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [hpDispatchDate, setHpDispatchDate] = useState('');
   const [hpHistory, setHpHistory] = useState('');
   const [hpGross, setHpGross] = useState('');
   const [hpMicro, setHpMicro] = useState('');
   const [hpStains, setHpStains] = useState('H&E');
   const [hpImpression, setHpImpression] = useState('');
+  const [hpComment, setHpComment] = useState('Please correlate clinicoradiologically.');
+  const [hpPathologist, setHpPathologist] = useState('');
+  const [hpQualification, setHpQualification] = useState('');
+  const [hpCouncilNo, setHpCouncilNo] = useState('');
   const [hpImages, setHpImages] = useState<HistopathImage[]>([]);
   const [printHisto, setPrintHisto] = useState<LabHistopathReport | null>(null);
+  const [signatories, setSignatories] = useState<ReportSignatory[]>([]);
+
+  const formatDualDate = (isoDate: string | null | undefined): string => {
+    if (!isoDate) return '—';
+    const bs = adToBs(isoDate);
+    return bs ? `${bs.formatted} BS (${isoDate})` : isoDate;
+  };
+
+  const openNewHistoModal = () => {
+    setEditingHistoId(null);
+    setHpAcc('');
+    setHpPatient('');
+    setHpAgeSex('');
+    setHpRefDoc('');
+    setHpSpecimen('');
+    setHpProcedure('');
+    setHpReceiptDate(new Date().toISOString().slice(0, 10));
+    setHpDispatchDate('');
+    setHpHistory('');
+    setHpGross('');
+    setHpMicro('');
+    setHpStains('H&E');
+    setHpImpression('');
+    setHpComment('Please correlate clinicoradiologically.');
+    const defaultPath = signatories.find((s) => /patholog/i.test(s.title)) ?? signatories[0];
+    setHpPathologist(defaultPath?.signatoryName || '');
+    setHpQualification(defaultPath?.qualification || '');
+    setHpCouncilNo(defaultPath?.councilRegNo || '');
+    setHpImages([]);
+    setShowHistoModal(true);
+  };
+
+  const openEditHistoModal = (r: LabHistopathReport) => {
+    setEditingHistoId(r.id);
+    setHpAcc(r.accessionNumber ?? '');
+    setHpPatient(r.patientName);
+    setHpAgeSex(r.patientAgeSex ?? '');
+    setHpRefDoc(r.referringPhysician ?? '');
+    setHpSpecimen(r.specimenType);
+    setHpProcedure(r.procedurePerformed ?? '');
+    setHpReceiptDate(r.receiptDate ?? new Date().toISOString().slice(0, 10));
+    setHpDispatchDate(r.dispatchDate ?? '');
+    setHpHistory(r.clinicalHistory ?? '');
+    setHpGross(r.grossExamination ?? '');
+    setHpMicro(r.microscopy ?? '');
+    setHpStains(r.specialStains ?? 'H&E');
+    setHpImpression(r.impression);
+    setHpComment(r.clinicalComment ?? '');
+    setHpPathologist(r.pathologistName ?? '');
+    setHpQualification(r.pathologistQualification ?? '');
+    setHpCouncilNo(r.pathologistCouncilNo ?? '');
+    try {
+      setHpImages(r.imagesJson ? (JSON.parse(r.imagesJson) as HistopathImage[]) : []);
+    } catch {
+      setHpImages([]);
+    }
+    setShowHistoModal(true);
+  };
 
   const loadTab = useCallback(async () => {
     try {
@@ -154,7 +224,12 @@ export function PathologySuitePage() {
       } else if (tab === 'whatsapp') {
         setWaLogs(await pathologyOpsApi.listWhatsappDispatches());
       } else if (tab === 'histopathology') {
-        setHistoReports(await pathologyOpsApi.listHistopathReports());
+        const [reports, sigs] = await Promise.all([
+          pathologyOpsApi.listHistopathReports(),
+          settingsApi.getReportSignatories().catch(() => [] as ReportSignatory[]),
+        ]);
+        setHistoReports(reports);
+        setSignatories(sigs);
       }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to load pathology module data');
@@ -578,7 +653,7 @@ export function PathologySuitePage() {
             title="Histopathology & Cytology Reports"
             description="Structured Gross, Microscopy, Special Stains, Impression & embedded microscopy images"
             action={
-              <Button size="sm" onClick={() => setShowHistoModal(true)}>
+              <Button size="sm" onClick={openNewHistoModal}>
                 <Plus className="h-3.5 w-3.5" /> New Histopath Case
               </Button>
             }
@@ -589,8 +664,8 @@ export function PathologySuitePage() {
                 <tr>
                   <th className="px-4 py-2 text-left">Case #</th>
                   <th className="px-4 py-2 text-left">Patient</th>
-                  <th className="px-4 py-2 text-left">Specimen</th>
-                  <th className="px-4 py-2 text-left">Impression</th>
+                  <th className="px-4 py-2 text-left">Biopsy Site / Procedure</th>
+                  <th className="px-4 py-2 text-left">Diagnosis / Impression</th>
                   <th className="px-4 py-2 text-center">Status</th>
                   <th className="px-4 py-2 text-right">Actions</th>
                 </tr>
@@ -598,30 +673,46 @@ export function PathologySuitePage() {
               <tbody className="divide-y divide-border">
                 {histoReports.map((r) => (
                   <tr key={r.id}>
-                    <td className="px-4 py-2 font-mono text-xs font-semibold text-primary">{r.caseNumber}</td>
+                    <td className="px-4 py-2">
+                      <div className="font-mono text-xs font-semibold text-primary">{r.caseNumber}</div>
+                      {r.receiptDate && (
+                        <div className="text-[11px] text-muted">{adToBs(r.receiptDate)?.formatted ?? r.receiptDate}</div>
+                      )}
+                    </td>
                     <td className="px-4 py-2">
                       <div className="font-medium">{r.patientName}</div>
-                      <div className="text-xs text-muted">{r.patientAgeSex || '—'}</div>
+                      <div className="text-xs text-muted">
+                        {r.patientAgeSex || '—'}{r.referringPhysician ? ` · Ref: ${r.referringPhysician}` : ''}
+                      </div>
                     </td>
-                    <td className="px-4 py-2 text-xs">{r.specimenType}</td>
+                    <td className="px-4 py-2 text-xs">
+                      <div className="font-medium text-foreground">{r.specimenType}</div>
+                      {r.procedurePerformed && <div className="text-muted">{r.procedurePerformed}</div>}
+                    </td>
                     <td className="px-4 py-2 text-xs max-w-xs truncate">{r.impression}</td>
                     <td className="px-4 py-2 text-center">
                       <Badge tone={r.status === 'FINALIZED' ? 'success' : 'warning'}>{r.status}</Badge>
                     </td>
-                    <td className="px-4 py-2 text-right space-x-1">
+                    <td className="px-4 py-2 text-right space-x-1 whitespace-nowrap">
                       <Button size="sm" variant="secondary" onClick={() => setPrintHisto(r)}>
                         <ExternalLink className="h-3.5 w-3.5" /> View / Print
                       </Button>
                       {r.status !== 'FINALIZED' && (
-                        <Button
-                          size="sm"
-                          onClick={async () => {
-                            await pathologyOpsApi.finalizeHistopathReport(r.id);
-                            void loadTab();
-                          }}
-                        >
-                          Finalize
-                        </Button>
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => openEditHistoModal(r)}>
+                            <Pencil className="h-3.5 w-3.5" /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={async () => {
+                              await pathologyOpsApi.finalizeHistopathReport(r.id);
+                              toast.success('Histopathology report finalized');
+                              void loadTab();
+                            }}
+                          >
+                            Finalize
+                          </Button>
+                        </>
                       )}
                     </td>
                   </tr>
@@ -892,33 +983,52 @@ export function PathologySuitePage() {
       <Modal
         open={showHistoModal}
         onClose={() => setShowHistoModal(false)}
-        title="New Histopathology / Cytology Report"
+        title={editingHistoId ? 'Edit Histopathology / Cytology Report' : 'New Histopathology / Cytology Report'}
         size="lg"
         footer={
           <>
             <Button variant="ghost" onClick={() => setShowHistoModal(false)}>Cancel</Button>
             <Button
               onClick={async () => {
-                await pathologyOpsApi.createHistopathReport({
+                if (!hpPatient.trim() || !hpSpecimen.trim() || !hpImpression.trim()) {
+                  toast.error('Patient name, biopsy site/specimen, and diagnosis are required.');
+                  return;
+                }
+                const payload = {
                   accessionNumber: hpAcc || undefined,
                   patientName: hpPatient,
                   patientAgeSex: hpAgeSex || undefined,
+                  referringPhysician: hpRefDoc || undefined,
                   specimenType: hpSpecimen,
+                  procedurePerformed: hpProcedure || undefined,
+                  receiptDate: hpReceiptDate || undefined,
+                  dispatchDate: hpDispatchDate || undefined,
                   clinicalHistory: hpHistory || undefined,
                   grossExamination: hpGross || undefined,
                   microscopy: hpMicro || undefined,
                   specialStains: hpStains || undefined,
                   impression: hpImpression,
+                  clinicalComment: hpComment || undefined,
+                  pathologistName: hpPathologist || undefined,
+                  pathologistQualification: hpQualification || undefined,
+                  pathologistCouncilNo: hpCouncilNo || undefined,
                   imagesJson: hpImages.length > 0 ? JSON.stringify(hpImages) : undefined,
                   finalizeNow: false,
-                });
-                toast.success('Histopathology report saved');
+                };
+                if (editingHistoId) {
+                  await pathologyOpsApi.updateHistopathReport(editingHistoId, payload);
+                  toast.success('Histopathology report updated');
+                } else {
+                  await pathologyOpsApi.createHistopathReport(payload);
+                  toast.success('Histopathology report saved');
+                }
                 setShowHistoModal(false);
+                setEditingHistoId(null);
                 setHpImages([]);
                 void loadTab();
               }}
             >
-              Save Draft Report
+              {editingHistoId ? 'Save Changes' : 'Save Draft Report'}
             </Button>
           </>
         }
@@ -926,17 +1036,29 @@ export function PathologySuitePage() {
         <div className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="Patient Name *" value={hpPatient} onChange={(e) => setHpPatient(e.target.value)} />
-            <Input label="Age / Sex" placeholder="45Y / F" value={hpAgeSex} onChange={(e) => setHpAgeSex(e.target.value)} />
-            <Input label="Accession #" value={hpAcc} onChange={(e) => setHpAcc(e.target.value)} />
+            <Input label="Age / Sex" placeholder="32Y / F" value={hpAgeSex} onChange={(e) => setHpAgeSex(e.target.value)} />
+            <Input label="Referring Physician" placeholder="Dr. R. Sharma" value={hpRefDoc} onChange={(e) => setHpRefDoc(e.target.value)} />
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input label="Specimen Type / Biopsy Site *" placeholder="e.g. Right Thyroid FNA / Gallbladder Biopsy" value={hpSpecimen} onChange={(e) => setHpSpecimen(e.target.value)} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Input label="Accession / In-Out Pt No." value={hpAcc} onChange={(e) => setHpAcc(e.target.value)} />
+            <Input label="Date of Receipt (AD)" type="date" value={hpReceiptDate} onChange={(e) => setHpReceiptDate(e.target.value)} />
+            <Input label="Date of Dispatch (AD)" type="date" value={hpDispatchDate} onChange={(e) => setHpDispatchDate(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Input label="Biopsy Site / Specimen *" placeholder="e.g. Breast / Right Thyroid" value={hpSpecimen} onChange={(e) => setHpSpecimen(e.target.value)} />
+            <Input label="Procedure Performed" placeholder="e.g. Excisional Biopsy / FNA" value={hpProcedure} onChange={(e) => setHpProcedure(e.target.value)} />
             <Input label="Special Stains / IHC" value={hpStains} onChange={(e) => setHpStains(e.target.value)} />
           </div>
-          <Textarea label="Clinical History" rows={2} value={hpHistory} onChange={(e) => setHpHistory(e.target.value)} />
-          <Textarea label="Gross Examination" rows={2} value={hpGross} onChange={(e) => setHpGross(e.target.value)} />
-          <Textarea label="Microscopy Findings" rows={3} value={hpMicro} onChange={(e) => setHpMicro(e.target.value)} />
-          <Textarea label="Final Impression / Diagnosis *" rows={2} value={hpImpression} onChange={(e) => setHpImpression(e.target.value)} />
+          <Textarea label="Clinical Features / History" rows={2} value={hpHistory} onChange={(e) => setHpHistory(e.target.value)} />
+          <Textarea label="Final Diagnosis / Impression * (displayed prominently at top)" rows={2} value={hpImpression} onChange={(e) => setHpImpression(e.target.value)} />
+          <Textarea label="Gross Description" rows={2} value={hpGross} onChange={(e) => setHpGross(e.target.value)} />
+          <Textarea label="Microscopic Description" rows={3} value={hpMicro} onChange={(e) => setHpMicro(e.target.value)} />
+          <Input label="Comment / Clinical Correlation" placeholder="Please correlate clinicoradiologically." value={hpComment} onChange={(e) => setHpComment(e.target.value)} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Input label="Reporting Pathologist" placeholder="Dr. Sunita Karki" value={hpPathologist} onChange={(e) => setHpPathologist(e.target.value)} />
+            <Input label="Qualification" placeholder="MBBS, MD (Pathology)" value={hpQualification} onChange={(e) => setHpQualification(e.target.value)} />
+            <Input label="Council Reg. No." placeholder="NMC Reg. No. 14820" value={hpCouncilNo} onChange={(e) => setHpCouncilNo(e.target.value)} />
+          </div>
 
           <div className="space-y-2">
             <label className="inline-flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-xs font-medium text-foreground cursor-pointer hover:bg-surface-muted/40">
@@ -974,28 +1096,45 @@ export function PathologySuitePage() {
       >
         {printHisto && (
           <div className="space-y-3 text-sm">
-            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface-muted/30 p-3 text-xs">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border border-border bg-surface-muted/30 p-3 text-xs">
               <div><strong>Patient:</strong> {printHisto.patientName} ({printHisto.patientAgeSex || '—'})</div>
-              <div><strong>Case #:</strong> {printHisto.caseNumber}</div>
-              <div><strong>Specimen:</strong> {printHisto.specimenType}</div>
+              <div><strong>Case #:</strong> {printHisto.caseNumber}{printHisto.accessionNumber ? ` · Ref: ${printHisto.accessionNumber}` : ''}</div>
+              <div><strong>Referring Physician:</strong> {printHisto.referringPhysician || '—'}</div>
+              <div><strong>Date of Receipt:</strong> {formatDualDate(printHisto.receiptDate)}</div>
+              <div><strong>Biopsy Site:</strong> {printHisto.specimenType}</div>
+              <div><strong>Date of Dispatch:</strong> {formatDualDate(printHisto.dispatchDate)}</div>
+              {printHisto.procedurePerformed && (
+                <div><strong>Procedure:</strong> {printHisto.procedurePerformed}</div>
+              )}
               <div><strong>Stains / IHC:</strong> {printHisto.specialStains || 'H&E'}</div>
+              {printHisto.clinicalHistory && (
+                <div className="col-span-2"><strong>Clinical Features:</strong> {printHisto.clinicalHistory}</div>
+              )}
             </div>
+
+            <div className="rounded-lg border-2 border-primary/40 bg-primary/5 p-3">
+              <div className="text-xs font-bold uppercase tracking-wide text-primary">Diagnosis / Final Impression</div>
+              <p className="mt-1 font-semibold whitespace-pre-wrap">{printHisto.impression}</p>
+            </div>
+
             {printHisto.grossExamination && (
               <div>
-                <div className="text-xs font-bold uppercase text-muted">Gross Examination</div>
+                <div className="text-xs font-bold uppercase text-muted">Gross Description</div>
                 <p className="mt-0.5 whitespace-pre-wrap">{printHisto.grossExamination}</p>
               </div>
             )}
             {printHisto.microscopy && (
               <div>
-                <div className="text-xs font-bold uppercase text-muted">Microscopy</div>
+                <div className="text-xs font-bold uppercase text-muted">Microscopic Description</div>
                 <p className="mt-0.5 whitespace-pre-wrap">{printHisto.microscopy}</p>
               </div>
             )}
-            <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-3">
-              <div className="text-xs font-bold uppercase text-primary">Final Impression / Diagnosis</div>
-              <p className="mt-1 font-semibold whitespace-pre-wrap">{printHisto.impression}</p>
-            </div>
+            {printHisto.clinicalComment && (
+              <div className="rounded border border-border bg-surface-muted/20 px-3 py-2 text-xs">
+                <span className="font-semibold uppercase text-muted">Comment: </span>
+                <span className="italic">{printHisto.clinicalComment}</span>
+              </div>
+            )}
             {parsedPrintImages.length > 0 && (
               <div className="grid grid-cols-2 gap-3 pt-2">
                 {parsedPrintImages.map((img, i) => (
@@ -1010,63 +1149,169 @@ export function PathologySuitePage() {
         )}
       </Modal>
 
-      {printHisto && (
-        <PrintPortal>
-          <div className="p-8 text-black bg-white text-sm space-y-4">
-            <PrintLetterhead
-              variant="full"
-              documentTitle="HISTOPATHOLOGY / CYTOLOGY REPORT"
-              documentSubtitle={`Case #: ${printHisto.caseNumber}${printHisto.accessionNumber ? ` · Acc: ${printHisto.accessionNumber}` : ''}`}
-            />
-            <div className="grid grid-cols-2 gap-2 border border-gray-300 rounded p-3 text-xs">
-              <div><strong>Patient Name:</strong> {printHisto.patientName}</div>
-              <div><strong>Age / Sex:</strong> {printHisto.patientAgeSex || '—'}</div>
-              <div><strong>Specimen / Site:</strong> {printHisto.specimenType}</div>
-              <div><strong>Special Stains / IHC:</strong> {printHisto.specialStains || 'H&E'}</div>
-              <div><strong>Status:</strong> {printHisto.status}</div>
-              <div><strong>Pathologist:</strong> {printHisto.pathologistName || '—'}</div>
+      {printHisto && (() => {
+        const matchedSig = signatories.find(
+          (s) =>
+            (printHisto.pathologistName &&
+              s.signatoryName &&
+              s.signatoryName.toLowerCase().includes(printHisto.pathologistName.toLowerCase())) ||
+            /patholog/i.test(s.title),
+        );
+        return (
+          <PrintPortal>
+            <div id="report-print" className="mx-auto max-w-3xl bg-white text-[13px] text-black">
+              <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />
+              <div className="p-7 space-y-4">
+                <PrintLetterhead
+                  variant="full"
+                  documentTitle="HISTOPATHOLOGY & CYTOLOGY REPORT"
+                  documentSubtitle={`Case #: ${printHisto.caseNumber}${printHisto.accessionNumber ? ` · Ref: ${printHisto.accessionNumber}` : ''}`}
+                />
+
+                {/* Patient & Clinical Metadata */}
+                <section className="grid grid-cols-2 gap-x-8 gap-y-1.5 rounded border border-gray-300 bg-gray-50/70 p-3 text-xs">
+                  <div>
+                    <span className="inline-block w-32 font-semibold text-gray-700">Patient Name</span>
+                    <span className="font-semibold">{printHisto.patientName}</span>
+                  </div>
+                  <div>
+                    <span className="inline-block w-32 font-semibold text-gray-700">Histopathology #</span>
+                    <span className="font-mono font-semibold">{printHisto.caseNumber}</span>
+                  </div>
+                  <div>
+                    <span className="inline-block w-32 font-semibold text-gray-700">Age / Sex</span>
+                    <span>{printHisto.patientAgeSex || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="inline-block w-32 font-semibold text-gray-700">Date of Receipt</span>
+                    <span>{formatDualDate(printHisto.receiptDate)}</span>
+                  </div>
+                  <div>
+                    <span className="inline-block w-32 font-semibold text-gray-700">Referring Physician</span>
+                    <span>{printHisto.referringPhysician || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="inline-block w-32 font-semibold text-gray-700">Date of Dispatch</span>
+                    <span>{formatDualDate(printHisto.dispatchDate)}</span>
+                  </div>
+                  {printHisto.clinicalHistory && (
+                    <div className="col-span-2 border-t border-gray-200 pt-1.5 mt-0.5">
+                      <span className="inline-block w-32 font-semibold text-gray-700 align-top">Clinical Features</span>
+                      <span className="inline-block max-w-[calc(100%-8.5rem)]">{printHisto.clinicalHistory}</span>
+                    </div>
+                  )}
+                </section>
+
+                {/* Specimen & Procedure Strip */}
+                <section className="grid grid-cols-3 gap-3 border-y-2 border-[hsl(var(--brand-700))] py-2 text-xs">
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Biopsy Site / Specimen</span>
+                    <span className="font-semibold text-gray-900">{printHisto.specimenType}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Procedure Performed</span>
+                    <span className="font-semibold text-gray-900">{printHisto.procedurePerformed || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Stains / IHC</span>
+                    <span className="font-semibold text-gray-900">{printHisto.specialStains || 'H&E'}</span>
+                  </div>
+                </section>
+
+                {/* Diagnosis-First Prominent Callout */}
+                <section className="break-inside-avoid rounded border-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))]/60 p-3.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
+                    Diagnosis / Final Impression
+                  </div>
+                  <p className="mt-1.5 text-[13.5px] font-bold leading-snug whitespace-pre-wrap text-gray-950">
+                    {printHisto.impression}
+                  </p>
+                </section>
+
+                {/* Narrative Sections */}
+                {printHisto.grossExamination && (
+                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
+                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Gross Description</div>
+                    <p className="whitespace-pre-wrap leading-relaxed text-gray-900">{printHisto.grossExamination}</p>
+                  </section>
+                )}
+
+                {printHisto.microscopy && (
+                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
+                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Microscopic Description</div>
+                    <p className="whitespace-pre-wrap leading-relaxed text-gray-900">{printHisto.microscopy}</p>
+                  </section>
+                )}
+
+                {printHisto.clinicalComment && (
+                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
+                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Comment</div>
+                    <p className="italic text-gray-800 whitespace-pre-wrap">{printHisto.clinicalComment}</p>
+                  </section>
+                )}
+
+                {parsedPrintImages.length > 0 && (
+                  <section className="break-inside-avoid pt-2">
+                    <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-gray-600">
+                      Photomicrographs / Gross Reference
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      {parsedPrintImages.map((img, i) => (
+                        <figure key={i} className="rounded border border-gray-300 p-2">
+                          <img src={img.dataUri} alt={img.caption} className="max-h-52 w-full object-contain" />
+                          <figcaption className="mt-1 text-center text-[11px] text-gray-600">{img.caption}</figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Pathologist Signature Block */}
+                <footer className="break-inside-avoid pt-6 space-y-4">
+                  <div className="flex justify-end">
+                    <div className="min-w-[230px] text-center text-xs">
+                      <div className="flex h-10 items-end justify-center border-b border-gray-500 pb-1">
+                        {matchedSig?.signatureDataUri && (
+                          <img
+                            src={matchedSig.signatureDataUri}
+                            alt="Pathologist Signature"
+                            className="max-h-9 max-w-full object-contain"
+                          />
+                        )}
+                      </div>
+                      <div className="mt-1 font-bold text-gray-900">
+                        {printHisto.pathologistName || matchedSig?.signatoryName || 'Consultant Pathologist'}
+                      </div>
+                      {(printHisto.pathologistQualification || matchedSig?.qualification) && (
+                        <div className="text-[11px] text-gray-700">
+                          {printHisto.pathologistQualification || matchedSig?.qualification}
+                        </div>
+                      )}
+                      {(printHisto.pathologistCouncilNo || matchedSig?.councilRegNo) && (
+                        <div className="text-[10.5px] font-mono text-gray-600">
+                          {printHisto.pathologistCouncilNo || matchedSig?.councilRegNo}
+                        </div>
+                      )}
+                      <div className="text-[10.5px] uppercase tracking-wide text-gray-500">
+                        {matchedSig?.title || 'Consultant Pathologist'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clinical Disclaimer Box */}
+                  <div className="rounded border border-gray-300 bg-gray-50 px-3 py-2 text-[10px] leading-snug text-gray-600">
+                    <strong className="text-gray-800">Clinical Note:</strong> The diagnostic impression is based solely on
+                    the tissue/specimen submitted and may not represent the entire lesion depending on sampling. This
+                    histopathology report should not be interpreted in isolation; correlation with clinical, radiological,
+                    and other laboratory findings is strongly recommended prior to therapeutic intervention. Intended solely
+                    for clinical care and patient welfare; not valid for medico-legal proceedings unless specifically certified.
+                  </div>
+                </footer>
+              </div>
             </div>
-            {printHisto.clinicalHistory && (
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-gray-600">Clinical History</div>
-                <p className="mt-1 whitespace-pre-wrap">{printHisto.clinicalHistory}</p>
-              </div>
-            )}
-            {printHisto.grossExamination && (
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-gray-600">Gross Examination</div>
-                <p className="mt-1 whitespace-pre-wrap">{printHisto.grossExamination}</p>
-              </div>
-            )}
-            {printHisto.microscopy && (
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-gray-600">Microscopy Findings</div>
-                <p className="mt-1 whitespace-pre-wrap">{printHisto.microscopy}</p>
-              </div>
-            )}
-            <div className="border-2 border-gray-800 rounded p-3 bg-gray-50">
-              <div className="text-xs font-bold uppercase tracking-wider text-gray-700">Final Impression / Diagnosis</div>
-              <p className="mt-1 font-bold whitespace-pre-wrap">{printHisto.impression}</p>
-            </div>
-            {parsedPrintImages.length > 0 && (
-              <div className="grid grid-cols-2 gap-4 pt-2">
-                {parsedPrintImages.map((img, i) => (
-                  <figure key={i} className="border border-gray-300 rounded p-2">
-                    <img src={img.dataUri} alt={img.caption} className="max-h-56 w-full object-contain" />
-                    <figcaption className="mt-1 text-center text-xs text-gray-600">{img.caption}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            )}
-            <div className="pt-10 flex justify-end">
-              <div className="text-center border-t border-gray-500 pt-1.5 min-w-[200px] text-xs">
-                <div className="font-bold">{printHisto.pathologistName || 'Consultant Pathologist'}</div>
-                <div className="text-gray-600">Authorized Signatory</div>
-              </div>
-            </div>
-          </div>
-        </PrintPortal>
-      )}
+          </PrintPortal>
+        );
+      })()}
     </div>
   );
 }

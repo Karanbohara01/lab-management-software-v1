@@ -6,6 +6,7 @@ import np.com.lims.common.tenant.TenantContext;
 import org.hibernate.annotations.Filter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "lab_histopath_report")
@@ -27,8 +28,20 @@ public class LabHistopathReport extends BaseEntity {
     @Column(name = "patient_age_sex", length = 40)
     private String patientAgeSex;
 
+    @Column(name = "referring_physician", length = 140)
+    private String referringPhysician;
+
     @Column(name = "specimen_type", nullable = false, length = 200)
     private String specimenType;
+
+    @Column(name = "procedure_performed", length = 200)
+    private String procedurePerformed;
+
+    @Column(name = "receipt_date")
+    private LocalDate receiptDate;
+
+    @Column(name = "dispatch_date")
+    private LocalDate dispatchDate;
 
     @Column(name = "clinical_history", columnDefinition = "TEXT")
     private String clinicalHistory;
@@ -45,8 +58,17 @@ public class LabHistopathReport extends BaseEntity {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String impression;
 
+    @Column(name = "clinical_comment", columnDefinition = "TEXT")
+    private String clinicalComment;
+
     @Column(name = "pathologist_name", length = 140)
     private String pathologistName;
+
+    @Column(name = "pathologist_qualification", length = 160)
+    private String pathologistQualification;
+
+    @Column(name = "pathologist_council_no", length = 80)
+    private String pathologistCouncilNo;
 
     @Column(nullable = false, length = 20)
     private String status = "DRAFT";
@@ -71,8 +93,16 @@ public class LabHistopathReport extends BaseEntity {
     public void setPatientName(String patientName) { this.patientName = patientName; }
     public String getPatientAgeSex() { return patientAgeSex; }
     public void setPatientAgeSex(String patientAgeSex) { this.patientAgeSex = patientAgeSex; }
+    public String getReferringPhysician() { return referringPhysician; }
+    public void setReferringPhysician(String referringPhysician) { this.referringPhysician = referringPhysician; }
     public String getSpecimenType() { return specimenType; }
     public void setSpecimenType(String specimenType) { this.specimenType = specimenType; }
+    public String getProcedurePerformed() { return procedurePerformed; }
+    public void setProcedurePerformed(String procedurePerformed) { this.procedurePerformed = procedurePerformed; }
+    public LocalDate getReceiptDate() { return receiptDate; }
+    public void setReceiptDate(LocalDate receiptDate) { this.receiptDate = receiptDate; }
+    public LocalDate getDispatchDate() { return dispatchDate; }
+    public void setDispatchDate(LocalDate dispatchDate) { this.dispatchDate = dispatchDate; }
     public String getClinicalHistory() { return clinicalHistory; }
     public void setClinicalHistory(String clinicalHistory) { this.clinicalHistory = clinicalHistory; }
     public String getGrossExamination() { return grossExamination; }
@@ -83,8 +113,14 @@ public class LabHistopathReport extends BaseEntity {
     public void setSpecialStains(String specialStains) { this.specialStains = specialStains; }
     public String getImpression() { return impression; }
     public void setImpression(String impression) { this.impression = impression; }
+    public String getClinicalComment() { return clinicalComment; }
+    public void setClinicalComment(String clinicalComment) { this.clinicalComment = clinicalComment; }
     public String getPathologistName() { return pathologistName; }
     public void setPathologistName(String pathologistName) { this.pathologistName = pathologistName; }
+    public String getPathologistQualification() { return pathologistQualification; }
+    public void setPathologistQualification(String pathologistQualification) { this.pathologistQualification = pathologistQualification; }
+    public String getPathologistCouncilNo() { return pathologistCouncilNo; }
+    public void setPathologistCouncilNo(String pathologistCouncilNo) { this.pathologistCouncilNo = pathologistCouncilNo; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getImagesJson() { return imagesJson; }

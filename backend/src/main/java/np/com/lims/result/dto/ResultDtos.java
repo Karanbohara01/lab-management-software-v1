@@ -24,6 +24,7 @@ import np.com.lims.result.entity.TestResult;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -42,8 +43,14 @@ public final class ResultDtos {
 
     public record SaveValuesRequest(
             @Valid List<ValueInput> values,
-            @Size(max = 2000) String comment
+            @Size(max = 2000) String comment,
+            @Size(max = 4_000_000) String stripImageDataUri,
+            @Size(max = 64) String lotNumber,
+            LocalDate incubationDate
     ) {
+        public SaveValuesRequest(List<ValueInput> values, String comment) {
+            this(values, comment, null, null, null);
+        }
     }
 
     public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
@@ -295,6 +302,9 @@ public final class ResultDtos {
             boolean criticalAckRequired,
             List<CallbackDto> criticalCallbacks,
             String comment,
+            String stripImageDataUri,
+            String lotNumber,
+            LocalDate incubationDate,
             boolean hasAbnormal,
             boolean hasCritical,
             /** False while any non-calculated parameter is still blank — see {@code TestResult#isComplete}. */
@@ -330,7 +340,8 @@ public final class ResultDtos {
                     sampleCondSummary(r),
                     np.com.lims.order.dto.OrderDtos.PrescriptionSummary.from(r.getOrder().getPrescriptionDocument()),
                     r.isCriticalAckRequired(), callbacks,
-                    r.getComment(), r.isHasAbnormal(), r.isHasCritical(),
+                    r.getComment(), r.getStripImageDataUri(), r.getLotNumber(), r.getIncubationDate(),
+                    r.isHasAbnormal(), r.isHasCritical(),
                     r.isComplete(), r.missingValues().stream().map(ResultValue::getParameterName).toList(),
                     r.getRejectionReason(),
                     r.getEnteredAt(), r.getEnteredBy(), r.getVerifiedAt(), r.getVerifiedBy(),

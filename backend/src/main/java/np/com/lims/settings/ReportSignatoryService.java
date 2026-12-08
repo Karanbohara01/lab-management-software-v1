@@ -51,6 +51,9 @@ public class ReportSignatoryService {
 
     private void apply(ReportSignatory signatory, UpsertRequest request) {
         String signature = StringUtils.hasText(request.signatureDataUri()) ? request.signatureDataUri() : null;
-        signatory.update(request.title().trim(), signature, request.displayOrder());
+        String name = StringUtils.hasText(request.signatoryName()) ? request.signatoryName().trim() : null;
+        String qualification = StringUtils.hasText(request.qualification()) ? request.qualification().trim() : null;
+        String councilRegNo = StringUtils.hasText(request.councilRegNo()) ? request.councilRegNo().trim() : null;
+        signatory.update(request.title().trim(), name, qualification, councilRegNo, signature, request.displayOrder());
     }
 }

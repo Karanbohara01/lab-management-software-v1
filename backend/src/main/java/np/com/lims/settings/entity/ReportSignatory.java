@@ -25,6 +25,15 @@ public class ReportSignatory extends BaseEntity {
     @Column(nullable = false, length = 80)
     private String title;
 
+    @Column(name = "signatory_name", length = 120)
+    private String signatoryName;
+
+    @Column(length = 160)
+    private String qualification;
+
+    @Column(name = "council_reg_no", length = 80)
+    private String councilRegNo;
+
     @Column(name = "signature_data_uri", columnDefinition = "MEDIUMTEXT")
     private String signatureDataUri;
 
@@ -39,7 +48,15 @@ public class ReportSignatory extends BaseEntity {
     }
 
     public void update(String title, String signatureDataUri, int displayOrder) {
+        update(title, null, null, null, signatureDataUri, displayOrder);
+    }
+
+    public void update(String title, String signatoryName, String qualification, String councilRegNo,
+                       String signatureDataUri, int displayOrder) {
         this.title = title;
+        this.signatoryName = signatoryName;
+        this.qualification = qualification;
+        this.councilRegNo = councilRegNo;
         this.signatureDataUri = signatureDataUri;
         this.displayOrder = displayOrder;
     }
@@ -57,6 +74,18 @@ public class ReportSignatory extends BaseEntity {
 
     public String getTitle() {
         return title;
+    }
+
+    public String getSignatoryName() {
+        return signatoryName;
+    }
+
+    public String getQualification() {
+        return qualification;
+    }
+
+    public String getCouncilRegNo() {
+        return councilRegNo;
     }
 
     public String getSignatureDataUri() {

@@ -75,6 +75,9 @@ const schema = z.object({
   name: z.string().min(1, 'Name is required').max(160),
   type: z.enum(['ANALYTE', 'PROFILE']),
   resultMode: z.enum(['PARAMETRIC', 'CULTURE']),
+  reportLayout: z.enum(['STANDARD', 'SEMI_QUANT_PROFILE']),
+  cutoffLegendJson: z.string().max(8000).optional(),
+  clinicalInterpretation: z.string().max(12000).optional(),
   departmentId: z.string().min(1, 'Select a department'),
   category: z.string().max(80).optional(),
   specimenType: z.string().min(1),
@@ -126,6 +129,9 @@ const EMPTY: FormValues = {
   name: '',
   type: 'ANALYTE',
   resultMode: 'PARAMETRIC',
+  reportLayout: 'STANDARD',
+  cutoffLegendJson: '',
+  clinicalInterpretation: '',
   departmentId: '',
   category: '',
   specimenType: 'BLOOD_SERUM',
@@ -374,6 +380,9 @@ function buildPayload(v: ParsedValues, memberIds: number[]): TestUpsertPayload {
     name: v.name.trim(),
     type: v.type,
     resultMode: v.resultMode,
+    reportLayout: v.reportLayout,
+    cutoffLegendJson: v.cutoffLegendJson?.trim() || undefined,
+    clinicalInterpretation: v.clinicalInterpretation?.trim() || undefined,
     departmentId: Number(v.departmentId),
     category: v.category || undefined,
     specimenType: v.specimenType as TestUpsertPayload['specimenType'],
@@ -484,6 +493,9 @@ export function TestFormModal({
         name: test.name,
         type: test.type,
         resultMode: test.resultMode ?? 'PARAMETRIC',
+        reportLayout: test.reportLayout ?? 'STANDARD',
+        cutoffLegendJson: test.cutoffLegendJson ?? '',
+        clinicalInterpretation: test.clinicalInterpretation ?? '',
         departmentId: String(test.departmentId),
         category: test.category ?? '',
         specimenType: test.specimenType,
@@ -565,6 +577,7 @@ export function TestFormModal({
   const params = watch('parameters');
   const type = watch('type');
   const resultMode = watch('resultMode');
+  const reportLayout = watch('reportLayout');
   const isCulture = resultMode === 'CULTURE';
   const fasting = watch('fastingRequired');
   const referral = watch('referral');
@@ -640,6 +653,16 @@ export function TestFormModal({
               {...register('resultMode')}
             />
           )}
+          {type === 'ANALYTE' && !isCulture && (
+            <Select
+              label={t('Report layout')}
+              options={[
+                { value: 'STANDARD', label: t('Standard clinical table') },
+                { value: 'SEMI_QUANT_PROFILE', label: t('Semi-Quantitative / Line-Blot profile (intensity bar + legend)') },
+              ]}
+              {...register('reportLayout')}
+            />
+          )}
           <Select label={t('Department')} options={deptOptions} placeholder={t('Select…')} error={errors.departmentId?.message} {...register('departmentId')} />
           <Input
             label={t('Category')}
@@ -664,6 +687,62 @@ export function TestFormModal({
             {...register('turnaroundHours')}
           />
         </div>
+
+        <details className="rounded-md border border-border p-3" open={reportLayout === 'SEMI_QUANT_PROFILE'}>
+          <summary className="cursor-pointer text-sm font-semibold text-foreground">
+            {t('Report cut-off legend & clinical interpretation (optional)')}
+          </summary>
+          <div className="mt-3 space-y-3">
+            {reportLayout === 'SEMI_QUANT_PROFILE' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-muted/40 px-3 py-2 text-xs text-muted">
+                <span>
+                  {t('Semi-quantitative panels automatically render a visual intensity bar (o / (+) / + / ++ / +++) beside each parameter.')}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    setValue(
+                      'cutoffLegendJson',
+                      JSON.stringify(
+                        [
+                          { max: 10, range: '0 – 10', symbol: 'o', label: 'Negative' },
+                          { min: 11, max: 15, range: '11 – 15', symbol: '(+)', label: 'Borderline' },
+                          { min: 16, max: 30, range: '16 – 30', symbol: '+', label: 'Positive' },
+                          { min: 31, max: 50, range: '31 – 50', symbol: '++', label: 'Positive' },
+                          { min: 51, range: '> 50', symbol: '+++', label: 'Strong Positive' },
+                        ],
+                        null,
+                        2,
+                      ),
+                      { shouldDirty: true },
+                    )
+                  }
+                >
+                  {t('Load Standard Line-Blot Cut-Offs')}
+                </Button>
+              </div>
+            )}
+            <Textarea
+              label={t('Reference cut-off legend (JSON)')}
+              rows={4}
+              placeholder='[{"max":10,"range":"0 - 10","symbol":"o","label":"Negative"},{"min":11,"max":15,"range":"11 - 15","symbol":"(+)","label":"Borderline"},{"min":16,"max":30,"range":"16 - 30","symbol":"+","label":"Positive"}]'
+              {...register('cutoffLegendJson')}
+            />
+            <div>
+              <Textarea
+                label={t('Clinical interpretation / disease association table')}
+                rows={4}
+                placeholder={'dsDNA | SLE (Systemic Lupus Erythematosus)\nSS-A / Ro-52 | Sjögren Syndrome, Neonatal Lupus\nScl-70 | Diffuse Systemic Sclerosis'}
+                {...register('clinicalInterpretation')}
+              />
+              <p className="mt-1 text-xs text-muted">
+                {t('Use "Antigen | Clinical Association" one per line to print a clean 2-column reference table, or enter plain clinical notes.')}
+              </p>
+            </div>
+          </div>
+        </details>
 
         <details className="rounded-md border border-border p-3">
           <summary className="cursor-pointer text-sm font-semibold text-foreground">{t('Specimen & handling')}</summary>

@@ -168,6 +168,13 @@ public class ReportService {
                     result.getSample().getAccessionNumber(),
                     result.getSample().getCollectedAt(), result.getSample().getReceivedAt(),
                     blockComment(result), result.getVerifiedBy(), result.getApprovedBy(), result.getApprovedAt());
+            block.applyPresentation(
+                    test == null ? "STANDARD" : test.getReportLayout(),
+                    test == null ? null : test.getCutoffLegendJson(),
+                    test == null ? null : test.getClinicalInterpretation(),
+                    result.getStripImageDataUri(),
+                    result.getLotNumber(),
+                    result.getIncubationDate());
             int order2 = 1;
             for (ResultValue value : result.getValues()) {
                 block.addParameter(value.getParameterName(), value.getParameterUnit(),

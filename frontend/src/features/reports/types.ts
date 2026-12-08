@@ -17,6 +17,9 @@ export interface LabHeader {
 
 export interface ReportSignatoryLine {
   title: string;
+  signatoryName?: string | null;
+  qualification?: string | null;
+  councilRegNo?: string | null;
   signatureDataUri: string | null;
 }
 
@@ -35,6 +38,12 @@ export interface ReportTestBlock {
   testName: string;
   departmentName: string;
   method: string | null;
+  reportLayout?: 'STANDARD' | 'SEMI_QUANT_PROFILE' | string | null;
+  cutoffLegendJson?: string | null;
+  clinicalInterpretation?: string | null;
+  stripImageDataUri?: string | null;
+  lotNumber?: string | null;
+  incubationDate?: string | null;
   specimen: string | null;
   accessionNumber: string | null;
   collectedAt: string | null;

@@ -167,6 +167,9 @@ export interface ResultDetail {
   sampleCondition: string | null;
   prescription?: OrderPrescriptionSummary | null;
   comment: string | null;
+  stripImageDataUri?: string | null;
+  lotNumber?: string | null;
+  incubationDate?: string | null;
   hasAbnormal: boolean;
   hasCritical: boolean;
   complete: boolean;

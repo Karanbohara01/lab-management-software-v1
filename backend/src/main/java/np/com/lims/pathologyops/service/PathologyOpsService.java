@@ -268,24 +268,35 @@ public class PathologyOpsService {
         long seq = sequenceService.nextOrCreate("LAB_HISTO");
         LabHistopathReport r = new LabHistopathReport();
         r.setCaseNumber("HP-%05d".formatted(seq));
-        r.setAccessionNumber(trimToNull(req.accessionNumber()));
-        r.setPatientName(req.patientName().trim());
-        r.setPatientAgeSex(trimToNull(req.patientAgeSex()));
-        r.setSpecimenType(req.specimenType().trim());
-        r.setClinicalHistory(trimToNull(req.clinicalHistory()));
-        r.setGrossExamination(trimToNull(req.grossExamination()));
-        r.setMicroscopy(trimToNull(req.microscopy()));
-        r.setSpecialStains(trimToNull(req.specialStains()));
-        r.setImpression(req.impression().trim());
-        r.setPathologistName(StringUtils.hasText(req.pathologistName()) ? req.pathologistName().trim() : CurrentUser.username());
-        r.setImagesJson(trimToNull(req.imagesJson()));
+        applyHistopathFields(r, req);
+        if (r.getReceiptDate() == null) {
+            r.setReceiptDate(java.time.LocalDate.now());
+        }
         if (req.finalizeNow()) {
             r.setStatus("FINALIZED");
             r.setFinalizedAt(Instant.now());
+            if (r.getDispatchDate() == null) {
+                r.setDispatchDate(java.time.LocalDate.now());
+            }
         } else {
             r.setStatus("DRAFT");
         }
         return HistopathResponse.from(histopathReportRepository.save(r));
+    }
+
+    @Transactional
+    public HistopathResponse updateHistopathReport(Long id, HistopathRequest req) {
+        LabHistopathReport r = histopathReportRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("HistopathReport", id));
+        applyHistopathFields(r, req);
+        if (req.finalizeNow() && !"FINALIZED".equals(r.getStatus())) {
+            r.setStatus("FINALIZED");
+            r.setFinalizedAt(Instant.now());
+            if (r.getDispatchDate() == null) {
+                r.setDispatchDate(java.time.LocalDate.now());
+            }
+        }
+        return HistopathResponse.from(r);
     }
 
     @Transactional
@@ -294,7 +305,33 @@ public class PathologyOpsService {
                 .orElseThrow(() -> ApiException.notFound("HistopathReport", id));
         r.setStatus("FINALIZED");
         r.setFinalizedAt(Instant.now());
+        if (r.getDispatchDate() == null) {
+            r.setDispatchDate(java.time.LocalDate.now());
+        }
         return HistopathResponse.from(r);
+    }
+
+    private void applyHistopathFields(LabHistopathReport r, HistopathRequest req) {
+        r.setAccessionNumber(trimToNull(req.accessionNumber()));
+        r.setPatientName(req.patientName().trim());
+        r.setPatientAgeSex(trimToNull(req.patientAgeSex()));
+        r.setReferringPhysician(trimToNull(req.referringPhysician()));
+        r.setSpecimenType(req.specimenType().trim());
+        r.setProcedurePerformed(trimToNull(req.procedurePerformed()));
+        if (req.receiptDate() != null) {
+            r.setReceiptDate(req.receiptDate());
+        }
+        r.setDispatchDate(req.dispatchDate());
+        r.setClinicalHistory(trimToNull(req.clinicalHistory()));
+        r.setGrossExamination(trimToNull(req.grossExamination()));
+        r.setMicroscopy(trimToNull(req.microscopy()));
+        r.setSpecialStains(trimToNull(req.specialStains()));
+        r.setImpression(req.impression().trim());
+        r.setClinicalComment(trimToNull(req.clinicalComment()));
+        r.setPathologistName(StringUtils.hasText(req.pathologistName()) ? req.pathologistName().trim() : CurrentUser.username());
+        r.setPathologistQualification(trimToNull(req.pathologistQualification()));
+        r.setPathologistCouncilNo(trimToNull(req.pathologistCouncilNo()));
+        r.setImagesJson(trimToNull(req.imagesJson()));
     }
 
     private static String trimToNull(String s) {

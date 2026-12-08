@@ -51,8 +51,23 @@ export const resultsApi = {
       .get<CommentTemplate[]>('/result-comment-templates/applicable', { params: { testId } })
       .then((r) => r.data),
 
-  saveValues: (id: number, values: ValueInput[], comment?: string) =>
-    httpClient.put<ResultDetail>(`/results/${id}/values`, { values, comment }).then((r) => r.data),
+  saveValues: (
+    id: number,
+    values: ValueInput[],
+    comment?: string,
+    meta?: { stripImageDataUri?: string | null; lotNumber?: string | null; incubationDate?: string | null },
+  ) =>
+    httpClient
+      .put<ResultDetail>(`/results/${id}/values`, {
+        values,
+        comment,
+        ...(meta ? {
+          stripImageDataUri: meta.stripImageDataUri ?? '',
+          lotNumber: meta.lotNumber ?? '',
+          incubationDate: meta.incubationDate || null,
+        } : {}),
+      })
+      .then((r) => r.data),
 
   saveCulture: (id: number, body: CultureRequest) =>
     httpClient.put<ResultDetail>(`/results/${id}/culture`, body).then((r) => r.data),

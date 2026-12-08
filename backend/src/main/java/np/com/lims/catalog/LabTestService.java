@@ -70,6 +70,8 @@ public class LabTestService {
                 trimToNull(request.loincCode()));
         applyHandling(test, request.specimenHandling());
         test.setResultMode(request.resultMode());
+        test.updateReportPresentation(request.reportLayout(), trimToNull(request.cutoffLegendJson()),
+                trimToNull(request.clinicalInterpretation()));
         test.setAutoVerifyEnabled(request.autoVerifyEnabled());
         applyStructure(test, request.type(), request.parameters(), request.memberTestIds());
 
@@ -90,6 +92,8 @@ public class LabTestService {
                 trimToNull(request.loincCode()));
         applyHandling(test, request.specimenHandling());
         test.setResultMode(request.resultMode());
+        test.updateReportPresentation(request.reportLayout(), trimToNull(request.cutoffLegendJson()),
+                trimToNull(request.clinicalInterpretation()));
         test.setAutoVerifyEnabled(request.autoVerifyEnabled());
         applyStructure(test, request.type(), request.parameters(), request.memberTestIds());
 
