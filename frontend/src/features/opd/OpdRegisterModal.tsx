@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { doctorsApi } from '@/features/doctors/api';
@@ -268,18 +270,20 @@ export function OpdRegisterModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-foreground">{t('Consulting Doctor *')}</label>
-            <select
+            <Combobox
+              size="sm"
               value={doctorId}
-              onChange={(e) => handleDoctorChange(e.target.value)}
-              className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              {doctors.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.fullName} {d.specialization ? `(${d.specialization})` : ''}
-                </option>
-              ))}
-              <option value="">{t('-- Enter Custom Doctor --')}</option>
-            </select>
+              onChange={(val) => handleDoctorChange(val)}
+              placeholder={t('-- Enter Custom Doctor --')}
+              options={[
+                ...doctors.map((d) => ({
+                  value: String(d.id),
+                  label: d.fullName,
+                  badge: d.specialization || undefined,
+                })),
+                { value: '', label: t('-- Enter Custom Doctor --') },
+              ]}
+            />
             {doctorId === '' && (
               <Input
                 className="mt-2"
@@ -305,31 +309,21 @@ export function OpdRegisterModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <div>
             <label className="mb-1 block text-xs font-semibold text-foreground">{t('Visit Type')}</label>
-            <select
+            <Select
+              size="sm"
               value={visitType}
               onChange={(e) => setVisitType(e.target.value as OpdVisitType)}
-              className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              {tOpts(VISIT_TYPE_OPTIONS).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+              options={tOpts(VISIT_TYPE_OPTIONS)}
+            />
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-foreground">{t('Triage Priority')}</label>
-            <select
+            <Select
+              size="sm"
               value={triagePriority}
               onChange={(e) => setTriagePriority(e.target.value as OpdTriagePriority)}
-              className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              {tOpts(TRIAGE_PRIORITY_OPTIONS).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+              options={tOpts(TRIAGE_PRIORITY_OPTIONS)}
+            />
           </div>
           <div className="sm:col-span-2">
             <Input
@@ -368,18 +362,13 @@ export function OpdRegisterModal({
             />
             <div>
               <label className="mb-1 block text-xs font-semibold text-foreground">{t('Payment Method')}</label>
-              <select
+              <Select
+                size="sm"
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 disabled={!collectNow}
-                className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground disabled:opacity-50"
-              >
-                {tOpts(PAYMENT_METHOD_OPTIONS).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                options={tOpts(PAYMENT_METHOD_OPTIONS)}
+              />
             </div>
             <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground cursor-pointer">
               <input

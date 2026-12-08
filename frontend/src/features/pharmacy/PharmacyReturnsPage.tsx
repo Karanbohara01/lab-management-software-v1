@@ -19,6 +19,8 @@ import { PharmacyDebitNotePrint } from './PharmacyDebitNotePrint';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import {
@@ -544,34 +546,36 @@ export function PharmacyReturnsPage() {
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Refund Payment Method')}</label>
-                  <select
-                    className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  <Select
+                    size="sm"
                     value={refundMethod}
                     onChange={(e) => {
                       const next = e.target.value;
                       if (isRefundMethod(next)) setRefundMethod(next);
                     }}
-                  >
-                    <option value="CASH">Cash Refund (नगद फिर्ता)</option>
-                    <option value="ORIGINAL_PAYMENT">Original Payment Method (Fonepay / Card)</option>
-                    <option value="STORE_CREDIT">Store Credit / Patient Deposit Balance</option>
-                    <option value="IPD_LEDGER">Inpatient (IPD) Bedside Ledger Adjustment</option>
-                  </select>
+                    options={[
+                      { value: 'CASH', label: 'Cash Refund (नगद फिर्ता)' },
+                      { value: 'ORIGINAL_PAYMENT', label: 'Original Payment Method (Fonepay / Card)' },
+                      { value: 'STORE_CREDIT', label: 'Store Credit / Patient Deposit Balance' },
+                      { value: 'IPD_LEDGER', label: 'Inpatient (IPD) Bedside Ledger Adjustment' },
+                    ]}
+                  />
                 </div>
 
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Reason for Return')}</label>
-                  <select
-                    className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  <Select
+                    size="sm"
                     value={returnReason}
                     onChange={(e) => setReturnReason(e.target.value)}
-                  >
-                    <option value="Patient Discharged / Excess Prescription">Patient Discharged / Excess Prescription</option>
-                    <option value="Doctor Medication Regimen Changed">Doctor Medication Regimen Changed</option>
-                    <option value="Allergic Reaction / Adverse Event">Allergic Reaction / Adverse Event</option>
-                    <option value="Dispensing Billing Error">Dispensing Billing Error</option>
-                    <option value="Damaged / Seal Broken at Counter">Damaged / Seal Broken at Counter</option>
-                  </select>
+                    options={[
+                      { value: 'Patient Discharged / Excess Prescription', label: 'Patient Discharged / Excess Prescription' },
+                      { value: 'Doctor Medication Regimen Changed', label: 'Doctor Medication Regimen Changed' },
+                      { value: 'Allergic Reaction / Adverse Event', label: 'Allergic Reaction / Adverse Event' },
+                      { value: 'Dispensing Billing Error', label: 'Dispensing Billing Error' },
+                      { value: 'Damaged / Seal Broken at Counter', label: 'Damaged / Seal Broken at Counter' },
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -625,21 +629,20 @@ export function PharmacyReturnsPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Select Wholesaler / Distributor *')}</label>
-                  <select
-                    className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                    value={wholesalerId}
-                    onChange={(e) => {
-                      setWholesalerId(e.target.value ? Number(e.target.value) : '');
+                  <Combobox
+                    size="sm"
+                    value={wholesalerId ? String(wholesalerId) : ''}
+                    onChange={(val) => {
+                      setWholesalerId(val ? Number(val) : '');
                       setSelectedBatchId('');
                     }}
-                  >
-                    <option value="">{t('-- Choose Wholesaler --')}</option>
-                    {wholesalers?.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} {w.phone ? `(${w.phone})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder={t('-- Choose Wholesaler --')}
+                    options={(wholesalers ?? []).map((w) => ({
+                      value: String(w.id),
+                      label: w.name,
+                      description: w.phone || undefined,
+                    }))}
+                  />
                 </div>
 
                 <div>
@@ -657,18 +660,18 @@ export function PharmacyReturnsPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end pt-1">
                 <div className="sm:col-span-8">
                   <label className="text-muted block mb-1 font-bold">{t('Select Batch from Inventory *')}</label>
-                  <select
-                    className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                    value={selectedBatchId}
-                    onChange={(e) => setSelectedBatchId(e.target.value ? Number(e.target.value) : '')}
-                  >
-                    <option value="">{t('-- Select Inventory Batch to Return --')}</option>
-                    {availableBatchesForWholesaler.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.itemName} · Batch: {b.batchNumber} · Exp: {b.expiryDate} (Stock: {b.remainingUnits} units)
-                      </option>
-                    ))}
-                  </select>
+                  <Combobox
+                    size="sm"
+                    value={selectedBatchId ? String(selectedBatchId) : ''}
+                    onChange={(val) => setSelectedBatchId(val ? Number(val) : '')}
+                    placeholder={t('-- Select Inventory Batch to Return --')}
+                    options={availableBatchesForWholesaler.map((b) => ({
+                      value: String(b.id),
+                      label: b.itemName,
+                      badge: `Batch: ${b.batchNumber}`,
+                      description: `Exp: ${b.expiryDate} · Stock: ${b.remainingUnits} units`,
+                    }))}
+                  />
                 </div>
 
                 <div className="sm:col-span-2">
@@ -821,16 +824,17 @@ export function PharmacyReturnsPage() {
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="text-muted block mb-1 font-bold">{t('Reason for Drug Return')}</label>
-                  <select
-                    className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  <Select
+                    size="sm"
                     value={supplierReason}
                     onChange={(e) => setSupplierReason(e.target.value)}
-                  >
-                    <option value="Near Expiry Drug Return to Wholesaler">Near Expiry Drug Return to Wholesaler</option>
-                    <option value="Slow Moving / Recall Stock">Slow Moving / Recall Stock</option>
-                    <option value="Damaged / Broken Transit Seal">Damaged / Broken Transit Seal</option>
-                    <option value="Wrong Drug Supplied by Distributor">Wrong Drug Supplied by Distributor</option>
-                  </select>
+                    options={[
+                      { value: 'Near Expiry Drug Return to Wholesaler', label: 'Near Expiry Drug Return to Wholesaler' },
+                      { value: 'Slow Moving / Recall Stock', label: 'Slow Moving / Recall Stock' },
+                      { value: 'Damaged / Broken Transit Seal', label: 'Damaged / Broken Transit Seal' },
+                      { value: 'Wrong Drug Supplied by Distributor', label: 'Wrong Drug Supplied by Distributor' },
+                    ]}
+                  />
                 </div>
 
                 <div>

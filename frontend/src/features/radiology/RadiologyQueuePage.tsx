@@ -17,6 +17,8 @@ import {
   FaBedPulse,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
 import { patientsApi } from '@/features/patients/api';
 import { PatientPicker } from '@/features/patients/PatientPicker';
 import type { PatientListItem } from '@/features/patients/types';
@@ -377,28 +379,34 @@ export function RadiologyQueuePage() {
 
             {/* Quick Filter Selectors & Action Buttons */}
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={selectedUrgency}
-                onChange={(e) => setSelectedUrgency(e.target.value)}
-                className="px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-medium text-neutral-700 focus:outline-none focus:border-cyan-500"
-              >
-                <option value="ALL">{t('All Urgencies')}</option>
-                <option value="ROUTINE">{t('Routine')}</option>
-                <option value="URGENT">{t('Urgent')}</option>
-                <option value="STAT_EMERGENCY">{t('STAT Emergency')}</option>
-              </select>
+              <div className="min-w-[140px]">
+                <Select
+                  size="sm"
+                  value={selectedUrgency}
+                  onChange={(e) => setSelectedUrgency(e.target.value)}
+                  options={[
+                    { value: 'ALL', label: t('All Urgencies') },
+                    { value: 'ROUTINE', label: t('Routine') },
+                    { value: 'URGENT', label: t('Urgent') },
+                    { value: 'STAT_EMERGENCY', label: t('STAT Emergency') },
+                  ]}
+                />
+              </div>
 
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                className="px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-medium text-neutral-700 focus:outline-none focus:border-cyan-500"
-              >
-                <option value="ALL">{t('All Statuses')}</option>
-                <option value="ORDERED">{t('Ordered')}</option>
-                <option value="ACQUIRED">{t('Acquired (PACS)')}</option>
-                <option value="REPORTED">{t('Reported')}</option>
-                <option value="VERIFIED">{t('Verified')}</option>
-              </select>
+              <div className="min-w-[145px]">
+                <Select
+                  size="sm"
+                  value={selectedStatus}
+                  onChange={(e) => setSelectedStatus(e.target.value)}
+                  options={[
+                    { value: 'ALL', label: t('All Statuses') },
+                    { value: 'ORDERED', label: t('Ordered') },
+                    { value: 'ACQUIRED', label: t('Acquired (PACS)') },
+                    { value: 'REPORTED', label: t('Reported') },
+                    { value: 'VERIFIED', label: t('Verified') },
+                  ]}
+                />
+              </div>
 
               <button
                 type="button"
@@ -783,19 +791,19 @@ export function RadiologyQueuePage() {
                   <label className="block font-semibold text-neutral-700 mb-1">
                     {t('Urgency Priority')}
                   </label>
-                  <select
+                  <Select
                     value={newOrder.urgency}
                     onChange={(e) => {
                       if (isRadiologyUrgency(e.target.value)) {
                         setNewOrder({ ...newOrder, urgency: e.target.value });
                       }
                     }}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500 font-semibold"
-                  >
-                    <option value="ROUTINE">{t('Routine')}</option>
-                    <option value="URGENT">{t('Urgent Priority')}</option>
-                    <option value="STAT_EMERGENCY">{t('STAT Emergency (Immediate Scan)')}</option>
-                  </select>
+                    options={[
+                      { value: 'ROUTINE', label: t('Routine') },
+                      { value: 'URGENT', label: t('Urgent Priority') },
+                      { value: 'STAT_EMERGENCY', label: t('STAT Emergency (Immediate Scan)') },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -804,9 +812,10 @@ export function RadiologyQueuePage() {
                 <label className="block font-semibold text-neutral-700 mb-1">
                   {t('Select Imaging Procedure')} *
                 </label>
-                <select
-                  onChange={(e) => {
-                    const proc = procedures.find((p) => p.code === e.target.value);
+                <Combobox
+                  value={newOrder.items[0]?.procedureCode ?? ''}
+                  onChange={(code) => {
+                    const proc = procedures.find((p) => p.code === code);
                     if (proc) {
                       setNewOrder({
                         ...newOrder,
@@ -822,15 +831,15 @@ export function RadiologyQueuePage() {
                       });
                     }
                   }}
-                  className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white focus:outline-none focus:border-cyan-500 font-medium"
-                >
-                  <option value="">{t('-- Choose Examination Procedure --')}</option>
-                  {procedures.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      [{p.modalityCode}] {p.name} — NPR {p.price}
-                    </option>
-                  ))}
-                </select>
+                  clearable={false}
+                  placeholder={t('-- Choose Examination Procedure --')}
+                  options={procedures.map((p) => ({
+                    value: p.code,
+                    label: p.name,
+                    badge: p.modalityCode,
+                    description: `NPR ${p.price}`,
+                  }))}
+                />
               </div>
 
               {/* Clinical Indication */}

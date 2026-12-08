@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import { ApiError } from '@/types/api';
@@ -376,17 +378,12 @@ export function PharmacyWardIndentsPage() {
 
           {/* Ward Select */}
           <div className="w-48">
-            <select
+            <Select
+              size="sm"
               value={selectedWard}
               onChange={(e) => setSelectedWard(e.target.value)}
-              className="h-8 w-full rounded-lg border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              {WARDS.map((w) => (
-                <option key={w} value={w}>
-                  {w}
-                </option>
-              ))}
-            </select>
+              options={WARDS.map((w) => ({ value: w, label: w }))}
+            />
           </div>
         </div>
 
@@ -661,17 +658,12 @@ export function PharmacyWardIndentsPage() {
                 <label className="text-xs font-bold text-foreground block mb-1">
                   {t('Ward / Clinical Department')} *
                 </label>
-                <select
+                <Select
+                  size="sm"
                   value={newIndentForm.wardName}
                   onChange={(e) => setNewIndentForm({ ...newIndentForm, wardName: e.target.value })}
-                  className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  {WARDS.filter((w) => w !== 'All Wards').map((w) => (
-                    <option key={w} value={w}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
+                  options={WARDS.filter((w) => w !== 'All Wards').map((w) => ({ value: w, label: w }))}
+                />
               </div>
 
               <div>
@@ -718,15 +710,16 @@ export function PharmacyWardIndentsPage() {
                 <label className="text-xs font-bold text-foreground block mb-1">
                   {t('Clinical Urgency Level')}
                 </label>
-                <select
+                <Select
+                  size="sm"
                   value={newIndentForm.urgency}
                   onChange={(e) => setNewIndentForm({ ...newIndentForm, urgency: e.target.value as WardUrgency })}
-                  className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="ROUTINE">{t('Routine Dispense (नियमित)')}</option>
-                  <option value="URGENT">{t('Urgent (जरुरी)')}</option>
-                  <option value="STAT_EMERGENCY">{t('STAT EMERGENCY (तत्काल आपतकालीन)')}</option>
-                </select>
+                  options={[
+                    { value: 'ROUTINE', label: t('Routine Dispense (नियमित)') },
+                    { value: 'URGENT', label: t('Urgent (जरुरी)') },
+                    { value: 'STAT_EMERGENCY', label: t('STAT EMERGENCY (तत्काल आपतकालीन)') },
+                  ]}
+                />
               </div>
 
               <div>
@@ -781,18 +774,19 @@ export function PharmacyWardIndentsPage() {
                   >
                     {/* Item Select */}
                     <div className="flex-1 w-full">
-                      <select
-                        value={item.itemId}
-                        onChange={(e) => handleItemChange(idx, { itemId: Number(e.target.value) })}
-                        className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                      >
-                        <option value={0}>{t('— Select Medicine from Formulary —')}</option>
-                        {formularyItems.map((med: PharmacyItem) => (
-                          <option key={med.id} value={med.id}>
-                            {med.name} {med.strength ? `(${med.strength})` : ''} - [{med.dispensingUnit}]
-                          </option>
-                        ))}
-                      </select>
+                      <Combobox
+                        size="sm"
+                        clearable={false}
+                        value={item.itemId ? String(item.itemId) : ''}
+                        onChange={(val) => handleItemChange(idx, { itemId: Number(val) })}
+                        placeholder={t('— Select Medicine from Formulary —')}
+                        options={formularyItems.map((med: PharmacyItem) => ({
+                          value: String(med.id),
+                          label: med.name,
+                          badge: med.dispensingUnit,
+                          description: med.strength || undefined,
+                        }))}
+                      />
                     </div>
 
                     {/* Quantity */}
@@ -809,17 +803,12 @@ export function PharmacyWardIndentsPage() {
 
                     {/* Route */}
                     <div className="w-40">
-                      <select
+                      <Select
+                        size="sm"
                         value={item.route}
                         onChange={(e) => handleItemChange(idx, { route: e.target.value })}
-                        className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                      >
-                        {ROUTE_OPTIONS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={ROUTE_OPTIONS.map((r) => ({ value: r.value, label: r.label }))}
+                      />
                     </div>
 
                     {/* Directions & 1-Click Dosage Chips */}

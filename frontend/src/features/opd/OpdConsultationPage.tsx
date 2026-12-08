@@ -20,6 +20,8 @@ import type { PharmacyItem } from '@/features/pharmacy/types';
 import type { RadiologyProcedure } from '@/features/radiology/types';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
 import { useToast } from '@/components/ui/toast';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { formatMoney } from '@/lib/money';
@@ -868,20 +870,15 @@ export function OpdConsultationPage() {
                           />
                           <div>
                             <label className="mb-1 block text-xs font-semibold text-foreground">{t('Frequency')}</label>
-                            <select
+                            <Select
+                              size="sm"
                               value={row.frequency}
                               onChange={(e) => {
                                 const val = e.target.value;
                                 setRxRows((prev) => prev.map((r, i) => (i === idx ? { ...r, frequency: val } : r)));
                               }}
-                              className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-xs text-foreground"
-                            >
-                              {tOpts(RX_FREQUENCY_OPTIONS).map((o) => (
-                                <option key={o.value} value={o.value}>
-                                  {o.label}
-                                </option>
-                              ))}
-                            </select>
+                              options={tOpts(RX_FREQUENCY_OPTIONS)}
+                            />
                           </div>
                           <Input
                             label={t('Days')}
@@ -1027,17 +1024,12 @@ export function OpdConsultationPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">{t('Lab Urgency')}</label>
-                    <select
+                    <Select
+                      size="sm"
                       value={labPriority}
                       onChange={(e) => setLabPriority(e.target.value as 'ROUTINE' | 'URGENT' | 'STAT')}
-                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                    >
-                      {tOpts(LAB_URGENCY_OPTIONS).map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={tOpts(LAB_URGENCY_OPTIONS)}
+                    />
                   </div>
                   <div className="sm:col-span-2">
                     <Input
@@ -1131,17 +1123,12 @@ export function OpdConsultationPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">{t('Urgency')}</label>
-                    <select
+                    <Select
+                      size="sm"
                       value={radUrgency}
                       onChange={(e) => setRadUrgency(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                    >
-                      {tOpts(RAD_URGENCY_OPTIONS).map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={tOpts(RAD_URGENCY_OPTIONS)}
+                    />
                   </div>
                   <div className="sm:col-span-2">
                     <Input
@@ -1184,36 +1171,30 @@ export function OpdConsultationPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">{t('Select Hospital Ward *')}</label>
-                    <select
+                    <Select
+                      size="sm"
                       value={selectedWardId}
                       onChange={(e) => setSelectedWardId(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                    >
-                      {wards.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {t('{name} ({n} vacant)', { name: w.name, n: w.vacantBedsCount })}
-                        </option>
-                      ))}
-                    </select>
+                      options={wards.map((w) => ({
+                        value: String(w.id),
+                        label: t('{name} ({n} vacant)', { name: w.name, n: w.vacantBedsCount }),
+                      }))}
+                    />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-foreground">{t('Assign Vacant Bed *')}</label>
-                    <select
+                    <Combobox
+                      size="sm"
+                      clearable={false}
                       value={selectedBedId}
-                      onChange={(e) => setSelectedBedId(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                    >
-                      {wardBeds.length === 0 && <option value="">{t('No vacant beds in this ward')}</option>}
-                      {wardBeds.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {t('{bed} ({room}) — {price}/day', {
-                            bed: b.bedNumber,
-                            room: b.roomNumber || b.bedType,
-                            price: formatMoney(b.dailyRate),
-                          })}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setSelectedBedId(val)}
+                      placeholder={t('No vacant beds in this ward')}
+                      options={wardBeds.map((b) => ({
+                        value: String(b.id),
+                        label: `${b.bedNumber} (${b.roomNumber || b.bedType})`,
+                        badge: `${formatMoney(b.dailyRate)}/day`,
+                      }))}
+                    />
                   </div>
                 </div>
 

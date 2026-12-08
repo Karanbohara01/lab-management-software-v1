@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
@@ -344,34 +346,28 @@ export function PharmacyStockTransfersPage() {
           </PharmacyFilterPill>
 
           {/* Store Filters */}
-          <div className="w-44">
-            <select
+          <div className="w-48">
+            <Select
+              size="sm"
               value={selectedSourceStore}
               onChange={(e) => setSelectedSourceStore(e.target.value)}
-              className="h-8 w-full rounded-lg border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="ALL">{t('From: All Stores')}</option>
-              {stores.map((s: PharmacyStore) => (
-                <option key={s.id} value={s.id}>
-                  {s.storeName}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'ALL', label: t('From: All Stores') },
+                ...stores.map((s: PharmacyStore) => ({ value: String(s.id), label: s.storeName })),
+              ]}
+            />
           </div>
 
-          <div className="w-44">
-            <select
+          <div className="w-48">
+            <Select
+              size="sm"
               value={selectedDestStore}
               onChange={(e) => setSelectedDestStore(e.target.value)}
-              className="h-8 w-full rounded-lg border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="ALL">{t('To: All Stores')}</option>
-              {stores.map((s: PharmacyStore) => (
-                <option key={s.id} value={s.id}>
-                  {s.storeName}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'ALL', label: t('To: All Stores') },
+                ...stores.map((s: PharmacyStore) => ({ value: String(s.id), label: s.storeName })),
+              ]}
+            />
           </div>
         </div>
 
@@ -635,50 +631,47 @@ export function PharmacyStockTransfersPage() {
                 <label className="text-xs font-bold text-foreground block mb-1">
                   {t('Source Store (Issue From)')} *
                 </label>
-                <select
-                  value={newTransferForm.sourceStoreId}
+                <Select
+                  size="sm"
+                  value={String(newTransferForm.sourceStoreId)}
                   onChange={(e) => setNewTransferForm({ ...newTransferForm, sourceStoreId: Number(e.target.value) })}
-                  className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  {stores.map((s: PharmacyStore) => (
-                    <option key={s.id} value={s.id}>
-                      {s.storeName} ({s.storeCode})
-                    </option>
-                  ))}
-                </select>
+                  options={stores.map((s: PharmacyStore) => ({
+                    value: String(s.id),
+                    label: `${s.storeName} (${s.storeCode})`,
+                  }))}
+                />
               </div>
 
               <div>
                 <label className="text-xs font-bold text-foreground block mb-1">
                   {t('Destination Satellite')} *
                 </label>
-                <select
-                  value={newTransferForm.destinationStoreId}
+                <Select
+                  size="sm"
+                  value={String(newTransferForm.destinationStoreId)}
                   onChange={(e) => setNewTransferForm({ ...newTransferForm, destinationStoreId: Number(e.target.value) })}
-                  className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  {stores.map((s: PharmacyStore) => (
-                    <option key={s.id} value={s.id}>
-                      {s.storeName} ({s.storeCode})
-                    </option>
-                  ))}
-                </select>
+                  options={stores.map((s: PharmacyStore) => ({
+                    value: String(s.id),
+                    label: `${s.storeName} (${s.storeCode})`,
+                  }))}
+                />
               </div>
 
               <div>
                 <label className="text-xs font-bold text-foreground block mb-1">
                   {t('Transfer Purpose')}
                 </label>
-                <select
+                <Select
+                  size="sm"
                   value={newTransferForm.transferType}
                   onChange={(e) => setNewTransferForm({ ...newTransferForm, transferType: e.target.value as StockTransferType })}
-                  className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="REPLENISHMENT">{t('Regular Replenishment')}</option>
-                  <option value="EMERGENCY_ISSUE">{t('Emergency Stat Issue')}</option>
-                  <option value="RETURN_TO_MAIN">{t('Return to Central Store')}</option>
-                  <option value="WARD_SUPPLY">{t('Ward Cabinet Supply')}</option>
-                </select>
+                  options={[
+                    { value: 'REPLENISHMENT', label: t('Regular Replenishment') },
+                    { value: 'EMERGENCY_ISSUE', label: t('Emergency Stat Issue') },
+                    { value: 'RETURN_TO_MAIN', label: t('Return to Central Store') },
+                    { value: 'WARD_SUPPLY', label: t('Ward Cabinet Supply') },
+                  ]}
+                />
               </div>
 
               <div>
@@ -720,18 +713,19 @@ export function PharmacyStockTransfersPage() {
                     className="flex flex-col sm:flex-row items-start sm:items-center gap-2 rounded-xl border border-border/80 bg-surface p-2 shadow-sm"
                   >
                     <div className="flex-1 w-full">
-                      <select
-                        value={item.itemId}
-                        onChange={(e) => handleItemChange(idx, { itemId: Number(e.target.value) })}
-                        className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                      >
-                        <option value={0}>{t('— Select Medicine from Formulary —')}</option>
-                        {formularyItems.map((med: PharmacyItem) => (
-                          <option key={med.id} value={med.id}>
-                            {med.name} {med.strength ? `(${med.strength})` : ''} - [{med.dispensingUnit}]
-                          </option>
-                        ))}
-                      </select>
+                      <Combobox
+                        size="sm"
+                        clearable={false}
+                        value={item.itemId ? String(item.itemId) : ''}
+                        onChange={(val) => handleItemChange(idx, { itemId: Number(val) })}
+                        placeholder={t('— Select Medicine from Formulary —')}
+                        options={formularyItems.map((med: PharmacyItem) => ({
+                          value: String(med.id),
+                          label: med.name,
+                          badge: med.dispensingUnit,
+                          description: med.strength || undefined,
+                        }))}
+                      />
                     </div>
 
                     <div className="w-24">

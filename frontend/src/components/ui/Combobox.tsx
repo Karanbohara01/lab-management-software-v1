@@ -1,10 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { DropdownPortal } from './DropdownPortal';
 
 export interface ComboboxOption {
   value: string;
   label: string;
+  description?: string;
+  badge?: string;
+  disabled?: boolean;
 }
 
 export interface ComboboxProps {
@@ -14,20 +18,18 @@ export interface ComboboxProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
-  /** Shown when no option is selected and the list is closed — defaults to placeholder. */
+  searchPlaceholder?: string;
+  emptyMessage?: string;
   disabled?: boolean;
-  /** Allows clearing back to no selection via a trailing × button. */
   clearable?: boolean;
+  loading?: boolean;
+  onSearchChange?: (query: string) => void;
+  size?: 'sm' | 'md';
   className?: string;
 }
 
 /**
- * A searchable single-select, for option lists too long to scan as plain <option> rows (e.g. a
- * 100-doctor referring-physician picker) — Select.tsx stays the right choice for short, fixed
- * lists (status filters, categories) where a native <select> is simpler and perfectly usable;
- * swapping those would be pure churn. Controlled value/onChange like every other form control
- * here, not wired to react-hook-form's register() directly (it isn't a native form element) — use
- * react-hook-form's Controller to bind this one where that matters.
+ * Searchable single-select rendered via portal so it never clips inside modals or tables.
  */
 export function Combobox({
   label,
@@ -36,8 +38,13 @@ export function Combobox({
   value,
   onChange,
   placeholder = 'Search…',
+  searchPlaceholder,
+  emptyMessage = 'No matches',
   disabled,
   clearable = true,
+  loading = false,
+  onSearchChange,
+  size = 'md',
   className,
 }: ComboboxProps) {
   const generatedId = useId();
@@ -45,28 +52,42 @@ export function Combobox({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
   const selected = options.find((o) => o.value === value) ?? null;
 
   const filtered = useMemo(() => {
+    if (onSearchChange) return options;
     const q = query.trim().toLowerCase();
     if (!q) return options;
-    return options.filter((o) => o.label.toLowerCase().includes(q));
-  }, [options, query]);
+    return options.filter(
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        (o.description && o.description.toLowerCase().includes(q)) ||
+        (o.badge && o.badge.toLowerCase().includes(q)),
+    );
+  }, [options, query, onSearchChange]);
 
   useEffect(() => {
     if (!open) return;
     function onDocMouseDown(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!portalRef.current || !portalRef.current.contains(target))
+      ) {
         setOpen(false);
         setQuery('');
+        onSearchChange?.('');
       }
     }
     document.addEventListener('mousedown', onDocMouseDown);
     return () => document.removeEventListener('mousedown', onDocMouseDown);
-  }, [open]);
+  }, [open, onSearchChange]);
 
   useEffect(() => {
     if (open) {
@@ -80,15 +101,17 @@ export function Combobox({
   }, [activeIndex]);
 
   const choose = (opt: ComboboxOption) => {
+    if (opt.disabled) return;
     onChange(opt.value);
     setOpen(false);
     setQuery('');
+    onSearchChange?.('');
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
+      setActiveIndex((i) => Math.min(i + 1, Math.max(0, filtered.length - 1)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, 0));
@@ -98,6 +121,8 @@ export function Combobox({
     } else if (e.key === 'Escape') {
       setOpen(false);
       setQuery('');
+      onSearchChange?.('');
+      triggerRef.current?.focus();
     }
   };
 
@@ -112,6 +137,7 @@ export function Combobox({
       )}
       <div className="relative">
         <button
+          ref={triggerRef}
           type="button"
           id={generatedId}
           disabled={disabled}
@@ -120,8 +146,9 @@ export function Combobox({
           aria-controls={listboxId}
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            'flex h-10 w-full items-center justify-between gap-2 rounded-md border bg-surface px-3 text-base text-foreground',
-            'focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+            'flex w-full items-center justify-between gap-2 rounded-md border bg-surface text-foreground shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] transition-colors duration-150',
+            'hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+            size === 'sm' ? 'h-8 px-2.5 text-sm' : 'h-10 px-3 text-sm',
             error ? 'border-danger' : 'border-input',
           )}
         >
@@ -139,50 +166,95 @@ export function Combobox({
                 }}
               />
             )}
-            <ChevronDown className="h-4 w-4 text-muted" aria-hidden />
+            <ChevronDown
+              className={cn('h-4 w-4 text-muted transition-transform duration-150', open && 'rotate-180')}
+              aria-hidden
+            />
           </span>
         </button>
 
-        {open && (
-          <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-border bg-surface shadow-card">
-            <input
-              ref={inputRef}
-              role="combobox"
-              aria-expanded={open}
-              aria-controls={listboxId}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder={placeholder}
-              className="h-9 w-full border-b border-border bg-transparent px-3 text-sm text-foreground placeholder:text-muted focus:outline-none"
-            />
+        <DropdownPortal open={open} anchorRef={triggerRef} portalRef={portalRef}>
+          <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
+            <div className="flex items-center gap-2 border-b border-border px-2.5">
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted" aria-hidden />
+              ) : (
+                <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+              )}
+              <input
+                ref={inputRef}
+                role="combobox"
+                aria-expanded={open}
+                aria-controls={listboxId}
+                value={query}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setQuery(next);
+                  setActiveIndex(0);
+                  onSearchChange?.(next);
+                }}
+                onKeyDown={onKeyDown}
+                placeholder={searchPlaceholder ?? placeholder}
+                className="h-9 w-full bg-transparent text-sm text-foreground placeholder:text-muted focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    onSearchChange?.('');
+                    inputRef.current?.focus();
+                  }}
+                  className="text-muted hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
             <ul id={listboxId} role="listbox" ref={listRef} className="max-h-60 overflow-y-auto py-1">
-              {filtered.length === 0 ? (
-                <li className="px-3 py-2 text-sm text-muted">No matches</li>
+              {loading && filtered.length === 0 ? (
+                <li className="px-3 py-2.5 text-sm text-muted">Searching…</li>
+              ) : filtered.length === 0 ? (
+                <li className="px-3 py-2.5 text-sm text-muted">{emptyMessage}</li>
               ) : (
                 filtered.map((opt, i) => (
                   <li
                     key={opt.value}
                     role="option"
                     aria-selected={opt.value === value}
+                    aria-disabled={opt.disabled}
                     onMouseDown={(e) => {
                       e.preventDefault();
                       choose(opt);
                     }}
                     onMouseEnter={() => setActiveIndex(i)}
                     className={cn(
-                      'flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm',
+                      'flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm transition-colors',
+                      opt.disabled && 'cursor-not-allowed opacity-50',
                       i === activeIndex ? 'bg-primary/10 text-foreground' : 'text-foreground',
                     )}
                   >
-                    <span className="truncate">{opt.label}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-medium">{opt.label}</span>
+                        {opt.badge && (
+                          <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                            {opt.badge}
+                          </span>
+                        )}
+                      </div>
+                      {opt.description && (
+                        <div className="truncate text-xs text-muted">{opt.description}</div>
+                      )}
+                    </div>
                     {opt.value === value && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
                   </li>
                 ))
               )}
             </ul>
           </div>
-        )}
+        </DropdownPortal>
       </div>
       {error && <p className="text-sm text-danger">{error}</p>}
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Calendar, ChevronDown, X } from 'lucide-react';
+import { Calendar, X } from 'lucide-react';
+import { Select } from './Select';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n';
 import {
@@ -58,7 +59,9 @@ export function NepaliDateInput({
   useEffect(() => {
     if (!openPicker) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('[data-dropdown-portal]')) return;
+      if (containerRef.current && !containerRef.current.contains(target)) {
         setOpenPicker(false);
       }
     };
@@ -193,62 +196,44 @@ export function NepaliDateInput({
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="text-xs text-muted mb-1 block">{t('Year')}</label>
-              <div className="relative">
-                <select
-                  value={selectedYear}
-                  onChange={(e) =>
-                    handleDropdownChange(Number(e.target.value), selectedMonth, selectedDay)
-                  }
-                  className="w-full h-8 pl-2 pr-6 rounded border border-input bg-surface text-xs font-mono focus:ring-1 focus:ring-ring appearance-none"
-                >
-                  {years.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-1.5 top-2.5 h-3 w-3 text-muted" />
-              </div>
+              <Select
+                size="sm"
+                value={String(selectedYear)}
+                onChange={(e) =>
+                  handleDropdownChange(Number(e.target.value), selectedMonth, selectedDay)
+                }
+                options={years.map((y) => ({ value: String(y), label: String(y) }))}
+              />
             </div>
 
             <div>
               <label className="text-xs text-muted mb-1 block">{t('Month')}</label>
-              <div className="relative">
-                <select
-                  value={selectedMonth}
-                  onChange={(e) =>
-                    handleDropdownChange(selectedYear, Number(e.target.value), selectedDay)
-                  }
-                  className="w-full h-8 pl-2 pr-6 rounded border border-input bg-surface text-xs focus:ring-1 focus:ring-ring appearance-none"
-                >
-                  {NEPALI_MONTHS.map((m) => (
-                    <option key={m.bsMonth} value={m.bsMonth}>
-                      {pad(m.bsMonth)} - {m.en}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-1.5 top-2.5 h-3 w-3 text-muted" />
-              </div>
+              <Select
+                size="sm"
+                value={String(selectedMonth)}
+                onChange={(e) =>
+                  handleDropdownChange(selectedYear, Number(e.target.value), selectedDay)
+                }
+                options={NEPALI_MONTHS.map((m) => ({
+                  value: String(m.bsMonth),
+                  label: `${pad(m.bsMonth)} - ${m.en}`,
+                }))}
+              />
             </div>
 
             <div>
               <label className="text-xs text-muted mb-1 block">{t('Day')}</label>
-              <div className="relative">
-                <select
-                  value={Math.min(selectedDay, maxDays)}
-                  onChange={(e) =>
-                    handleDropdownChange(selectedYear, selectedMonth, Number(e.target.value))
-                  }
-                  className="w-full h-8 pl-2 pr-6 rounded border border-input bg-surface text-xs font-mono focus:ring-1 focus:ring-ring appearance-none"
-                >
-                  {Array.from({ length: maxDays }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>
-                      {pad(d)}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-1.5 top-2.5 h-3 w-3 text-muted" />
-              </div>
+              <Select
+                size="sm"
+                value={String(Math.min(selectedDay, maxDays))}
+                onChange={(e) =>
+                  handleDropdownChange(selectedYear, selectedMonth, Number(e.target.value))
+                }
+                options={Array.from({ length: maxDays }, (_, i) => i + 1).map((d) => ({
+                  value: String(d),
+                  label: pad(d),
+                }))}
+              />
             </div>
           </div>
 

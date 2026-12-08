@@ -12,6 +12,8 @@ import {
   FaWrench,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
 import { useAuth } from '@/features/auth/useAuth';
 import { useToast } from '@/components/ui/toast';
 import { ipdApi } from './api';
@@ -19,7 +21,7 @@ import { patientsApi } from '@/features/patients/api';
 import { doctorsApi } from '@/features/doctors/api';
 import { IpdHeader } from './IpdHeader';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
-import { IPD_INPUT_CLASS, IPD_SELECT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
+import { IPD_INPUT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
 import type {
   IpdWard,
   IpdBed,
@@ -393,35 +395,40 @@ export function IpdBedCensusPage() {
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-muted-foreground">{t('Ward')}:</span>
-              <select
-                value={selectedWardFilter}
-                onChange={(e) => setSelectedWardFilter(e.target.value)}
-                className="h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-teal-500"
-              >
-                <option value="ALL">{t('All Wards')}</option>
-                {wards.map((w) => (
-                  <option key={w.id} value={w.id.toString()}>
-                    {w.name} ({w.occupiedBedsCount}/{w.totalBeds})
-                  </option>
-                ))}
-              </select>
+            <div className="flex items-center gap-1.5 min-w-[180px]">
+              <span className="text-xs font-semibold text-muted-foreground shrink-0">{t('Ward')}:</span>
+              <div className="flex-1">
+                <Select
+                  size="sm"
+                  value={selectedWardFilter}
+                  onChange={(e) => setSelectedWardFilter(e.target.value)}
+                  options={[
+                    { value: 'ALL', label: t('All Wards') },
+                    ...wards.map((w) => ({
+                      value: w.id.toString(),
+                      label: `${w.name} (${w.occupiedBedsCount}/${w.totalBeds})`,
+                    })),
+                  ]}
+                />
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-muted-foreground">{t('Status')}:</span>
-              <select
-                value={selectedStatusFilter}
-                onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                className="h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-teal-500"
-              >
-                <option value="ALL">{t('All Statuses')}</option>
-                <option value="VACANT">{t('Vacant Available')}</option>
-                <option value="OCCUPIED">{t('Occupied')}</option>
-                <option value="CLEANING_MAINTENANCE">{t('Cleaning / Maintenance')}</option>
-                <option value="RESERVED">{t('Reserved')}</option>
-              </select>
+            <div className="flex items-center gap-1.5 min-w-[170px]">
+              <span className="text-xs font-semibold text-muted-foreground shrink-0">{t('Status')}:</span>
+              <div className="flex-1">
+                <Select
+                  size="sm"
+                  value={selectedStatusFilter}
+                  onChange={(e) => setSelectedStatusFilter(e.target.value)}
+                  options={[
+                    { value: 'ALL', label: t('All Statuses') },
+                    { value: 'VACANT', label: t('Vacant Available') },
+                    { value: 'OCCUPIED', label: t('Occupied') },
+                    { value: 'CLEANING_MAINTENANCE', label: t('Cleaning / Maintenance') },
+                    { value: 'RESERVED', label: t('Reserved') },
+                  ]}
+                />
+              </div>
             </div>
           </div>
 
@@ -698,35 +705,32 @@ export function IpdBedCensusPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1.5">{t('Select Registered Patient')}</label>
-                  <select
-                    value={admitForm.patientId || ''}
-                    onChange={(e) => handleSelectPatient(e.target.value)}
-                    className={IPD_SELECT_CLASS}
-                  >
-                    <option value="">{t('-- Choose Patient (or type below) --')}</option>
-                    {patientsList.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.fullName} ({p.mrn || 'ID:' + p.id})
-                      </option>
-                    ))}
-                  </select>
+                  <Combobox
+                    value={admitForm.patientId ? String(admitForm.patientId) : ''}
+                    onChange={(val) => handleSelectPatient(val)}
+                    placeholder={t('-- Choose Patient (or type below) --')}
+                    options={patientsList.map((p) => ({
+                      value: String(p.id),
+                      label: p.fullName,
+                      badge: p.mrn || `ID:${p.id}`,
+                      description: p.phone || undefined,
+                    }))}
+                  />
                 </div>
 
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1.5">{t('Allocate Bed')} *</label>
-                  <select
-                    value={admitForm.bedId || ''}
-                    onChange={(e) => handleSelectBedForAdmit(e.target.value)}
-                    className={IPD_SELECT_CLASS}
-                    required
-                  >
-                    <option value="">{t('-- Select Vacant Bed --')}</option>
-                    {vacantBeds.map((bed) => (
-                      <option key={bed.id} value={bed.id}>
-                        {bed.wardName} - {bed.bedNumber} ({bed.bedType.replace(/_/g, ' ')})
-                      </option>
-                    ))}
-                  </select>
+                  <Combobox
+                    value={admitForm.bedId ? String(admitForm.bedId) : ''}
+                    onChange={(val) => handleSelectBedForAdmit(val)}
+                    clearable={false}
+                    placeholder={t('-- Select Vacant Bed --')}
+                    options={vacantBeds.map((bed) => ({
+                      value: String(bed.id),
+                      label: `${bed.wardName} - ${bed.bedNumber}`,
+                      badge: bed.bedType.replace(/_/g, ' '),
+                    }))}
+                  />
                 </div>
               </div>
 
@@ -767,31 +771,29 @@ export function IpdBedCensusPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1.5">{t('Triage Level')}</label>
-                  <select
+                  <Select
                     value={admitForm.triageLevel || 'ROUTINE'}
                     onChange={(e) => setAdmitForm({ ...admitForm, triageLevel: e.target.value as TriageLevel })}
-                    className={`${IPD_SELECT_CLASS} font-semibold`}
-                  >
-                    <option value="CRITICAL">{t('CRITICAL - Immediate')}</option>
-                    <option value="URGENT">{t('URGENT - Priority')}</option>
-                    <option value="ROUTINE">{t('ROUTINE - Standard')}</option>
-                  </select>
+                    options={[
+                      { value: 'CRITICAL', label: t('CRITICAL - Immediate') },
+                      { value: 'URGENT', label: t('URGENT - Priority') },
+                      { value: 'ROUTINE', label: t('ROUTINE - Standard') },
+                    ]}
+                  />
                 </div>
 
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1.5">{t('Attending Doctor')}</label>
-                  <select
-                    value={admitForm.attendingDoctorId || ''}
-                    onChange={(e) => handleSelectDoctor(e.target.value)}
-                    className={IPD_SELECT_CLASS}
-                  >
-                    <option value="">{t('-- Select Doctor --')}</option>
-                    {doctorsList.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.fullName} ({d.specialization || 'General'})
-                      </option>
-                    ))}
-                  </select>
+                  <Combobox
+                    value={admitForm.attendingDoctorId ? String(admitForm.attendingDoctorId) : ''}
+                    onChange={(val) => handleSelectDoctor(val)}
+                    placeholder={t('-- Select Doctor --')}
+                    options={doctorsList.map((d) => ({
+                      value: String(d.id),
+                      label: d.fullName,
+                      badge: d.specialization || 'General',
+                    }))}
+                  />
                 </div>
 
                 <div>
@@ -943,10 +945,10 @@ export function IpdBedCensusPage() {
 
               <div>
                 <label className="block font-bold text-foreground/90 mb-1.5">{t('Destination Bed')} *</label>
-                <select
-                  value={transferForm.toBedId || ''}
-                  onChange={(e) => {
-                    const id = Number(e.target.value);
+                <Combobox
+                  value={transferForm.toBedId ? String(transferForm.toBedId) : ''}
+                  onChange={(val) => {
+                    const id = Number(val);
                     const b = vacantBeds.find((x) => x.id === id);
                     setTransferForm({
                       ...transferForm,
@@ -954,16 +956,14 @@ export function IpdBedCensusPage() {
                       toWardId: b ? b.wardId : 0,
                     });
                   }}
-                  className={IPD_SELECT_CLASS}
-                  required
-                >
-                  <option value="">{t('-- Choose Vacant Destination Bed --')}</option>
-                  {vacantBeds.map((bed) => (
-                    <option key={bed.id} value={bed.id}>
-                      {bed.wardName} - {bed.bedNumber} ({bed.bedType.replace(/_/g, ' ')})
-                    </option>
-                  ))}
-                </select>
+                  clearable={false}
+                  placeholder={t('-- Choose Vacant Destination Bed --')}
+                  options={vacantBeds.map((bed) => ({
+                    value: String(bed.id),
+                    label: `${bed.wardName} - ${bed.bedNumber}`,
+                    badge: bed.bedType.replace(/_/g, ' '),
+                  }))}
+                />
               </div>
 
               <div>
