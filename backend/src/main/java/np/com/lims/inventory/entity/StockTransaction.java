@@ -13,6 +13,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 
 /** Immutable stock movement. {@code quantity} is signed: positive adds stock, negative removes it. */
@@ -42,11 +43,20 @@ public class StockTransaction {
     @Column(name = "balance_after", nullable = false, precision = 14, scale = 3)
     private BigDecimal balanceAfter;
 
+    @Column(name = "unit_cost", precision = 12, scale = 2)
+    private BigDecimal unitCost;
+
+    @Column(name = "total_cost", precision = 14, scale = 2)
+    private BigDecimal totalCost;
+
     @Column(length = 300)
     private String reason;
 
     @Column(length = 120)
     private String reference;
+
+    @Column(name = "department_name", length = 100)
+    private String departmentName;
 
     @Column(name = "performed_by", nullable = false, length = 100)
     private String performedBy;
@@ -68,41 +78,28 @@ public class StockTransaction {
         this.reference = reference;
         this.performedBy = performedBy;
         this.occurredAt = Instant.now();
+        this.departmentName = item != null && item.getDepartment() != null ? item.getDepartment().getName() : null;
+        if (batch != null && batch.getUnitCost() != null && quantity != null) {
+            this.unitCost = batch.getUnitCost();
+            this.totalCost = quantity.abs().multiply(batch.getUnitCost()).setScale(2, RoundingMode.HALF_UP);
+        }
     }
 
-    public Long getId() {
-        return id;
+    public void setDepartmentName(String departmentName) {
+        this.departmentName = departmentName;
     }
 
-    public InventoryBatch getBatch() {
-        return batch;
-    }
-
-    public StockTransactionType getType() {
-        return type;
-    }
-
-    public BigDecimal getQuantity() {
-        return quantity;
-    }
-
-    public BigDecimal getBalanceAfter() {
-        return balanceAfter;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public String getReference() {
-        return reference;
-    }
-
-    public String getPerformedBy() {
-        return performedBy;
-    }
-
-    public Instant getOccurredAt() {
-        return occurredAt;
-    }
+    public Long getId() { return id; }
+    public InventoryItem getItem() { return item; }
+    public InventoryBatch getBatch() { return batch; }
+    public StockTransactionType getType() { return type; }
+    public BigDecimal getQuantity() { return quantity; }
+    public BigDecimal getBalanceAfter() { return balanceAfter; }
+    public BigDecimal getUnitCost() { return unitCost; }
+    public BigDecimal getTotalCost() { return totalCost; }
+    public String getReason() { return reason; }
+    public String getReference() { return reference; }
+    public String getDepartmentName() { return departmentName; }
+    public String getPerformedBy() { return performedBy; }
+    public Instant getOccurredAt() { return occurredAt; }
 }

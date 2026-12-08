@@ -1,10 +1,26 @@
-import { useState } from 'react';
-import { AlertTriangle, Plus } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Boxes,
+  ClipboardCheck,
+  Download,
+  FlaskConical,
+  Plus,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  ThermometerSnowflake,
+  Trash2,
+} from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
-import { Card, CardBody } from '@/components/ui/Card';
+import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
+import { Modal } from '@/components/ui/Modal';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
@@ -12,35 +28,66 @@ import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useToast } from '@/components/ui/toast';
+import { formatMoney } from '@/lib/money';
+import { exportCsv } from '@/lib/exportData';
+import { ApiError } from '@/types/api';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
+import { departmentsApi } from '@/features/departments/api';
+import { branchesApi } from '@/features/branches/api';
+import { testCatalogApi } from '@/features/catalog/api';
+import { formatDate } from '@/features/patients/format';
 import { useT, tOpts } from '@/i18n';
-import { inventoryApi } from './api';
-import { ItemFormModal } from './InventoryModals';
+import { inventoryApi, purchaseOrdersApi, suppliersApi } from './api';
+import { ItemFormModal, OpenVialModal, VerifyLotQcModal } from './InventoryModals';
 import {
   CATEGORY_LABEL,
   STOCK_STATUS_LABEL,
   STOCK_STATUS_TONE,
+  STORAGE_LABEL,
+  type ColdChainLog,
+  type CostPerTestRow,
+  type CycleCountRecord,
   type InventoryItemListItem,
+  type InventoryRequisition,
+  type InventoryValuationReport,
   type ItemCategory,
+  type LotQueueRow,
+  type RequisitionPriority,
+  type StorageCondition,
+  type TestBom,
 } from './types';
 
+type InvTab = 'catalog' | 'lots' | 'bom' | 'requisitions' | 'coldchain' | 'audit';
+
 const PAGE_SIZE = 20;
-/** Lives in the URL, so returning from an item lands on the same search, filter and page. */
 const PARAMS = { q: '', category: '', page: 1 };
 
 export function InventoryPage() {
   const t = useT();
   const navigate = useNavigateFrom();
+  const toast = useToast();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.INVENTORY_WRITE);
 
+  const [activeTab, setActiveTab] = useState<InvTab>('catalog');
   const [modalOpen, setModalOpen] = useState(false);
+
+  // Auto-PO modal
+  const [autoPoOpen, setAutoPoOpen] = useState(false);
+  const [fallbackSupId, setFallbackSupId] = useState('');
+  const [autoPoBusy, setAutoPoBusy] = useState(false);
 
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
 
   const summary = useQuery(() => inventoryApi.summary(), []);
+  const valuation = useQuery<InventoryValuationReport>(() => inventoryApi.valuation(), []);
+  const suppliers = useQuery(() => suppliersApi.active(), [autoPoOpen]);
+  const departments = useQuery(() => departmentsApi.list(true), []);
+  const branches = useQuery(() => branchesApi.list(true), []);
+
   const { data, loading, error, refetch } = useQuery(
     () =>
       inventoryApi.list({
@@ -54,22 +101,228 @@ export function InventoryPage() {
     { cacheKey: `inventory:${params.q}:${params.category}:${params.page}` },
   );
 
+  // Tab 2: Lots queue
+  const [lotFilter, setLotFilter] = useState('ATTENTION');
+  const [lots, setLots] = useState<LotQueueRow[]>([]);
+  const [verifyLot, setVerifyLot] = useState<LotQueueRow | null>(null);
+  const [openLot, setOpenLot] = useState<LotQueueRow | null>(null);
+
+  // Tab 3: BOM & CPT
+  const [boms, setBoms] = useState<TestBom[]>([]);
+  const [cptRows, setCptRows] = useState<CostPerTestRow[]>([]);
+  const [bomModalOpen, setBomModalOpen] = useState(false);
+  const [bomTestId, setBomTestId] = useState('');
+  const [bomItemId, setBomItemId] = useState('');
+  const [bomQty, setBomQty] = useState('1');
+  const [bomAutoDeduct, setBomAutoDeduct] = useState(true);
+  const [bomNotes, setBomNotes] = useState('');
+  const [catalogTests, setCatalogTests] = useState<{ id: number; code: string; name: string }[]>([]);
+  const [allItems, setAllItems] = useState<InventoryItemListItem[]>([]);
+
+  // Tab 4: Requisitions
+  const [requisitions, setRequisitions] = useState<InventoryRequisition[]>([]);
+  const [reqModalOpen, setReqModalOpen] = useState(false);
+  const [reqItemId, setReqItemId] = useState('');
+  const [reqDeptId, setReqDeptId] = useState('');
+  const [reqBranchId, setReqBranchId] = useState('');
+  const [reqQty, setReqQty] = useState('1');
+  const [reqPriority, setReqPriority] = useState<RequisitionPriority>('ROUTINE');
+  const [reqPurpose, setReqPurpose] = useState('');
+
+  // Tab 5: Cold-chain
+  const [coldLogs, setColdLogs] = useState<ColdChainLog[]>([]);
+  const [ccModalOpen, setCcModalOpen] = useState(false);
+  const [ccEquip, setCcEquip] = useState('Biochemistry Fridge #1');
+  const [ccStorage, setCcStorage] = useState<StorageCondition>('COLD_2_8');
+  const [ccMin, setCcMin] = useState('2');
+  const [ccMax, setCcMax] = useState('8');
+  const [ccRecorded, setCcRecorded] = useState('4.5');
+  const [ccAction, setCcAction] = useState('');
+
+  // Tab 6: Cycle Counts
+  const [cycleCounts, setCycleCounts] = useState<CycleCountRecord[]>([]);
+  const [ccountModalOpen, setCcountModalOpen] = useState(false);
+  const [ccountBatchId, setCcountBatchId] = useState('');
+  const [ccountQty, setCcountQty] = useState('');
+  const [ccountReason, setCcountReason] = useState('Monthly physical stock verification');
+  const [allActiveLots, setAllActiveLots] = useState<LotQueueRow[]>([]);
+
+  const loadLots = useCallback(async () => {
+    try {
+      setLots(await inventoryApi.listLots(lotFilter));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to load lot queue');
+    }
+  }, [lotFilter, toast]);
+
+  const loadBomAndCpt = useCallback(async () => {
+    try {
+      const [b, c, testsRes, itemsRes] = await Promise.all([
+        inventoryApi.listBom(),
+        inventoryApi.costPerTest(),
+        testCatalogApi.list({ activeOnly: true, page: 0, size: 300 }),
+        inventoryApi.list({ activeOnly: true, page: 0, size: 300 }),
+      ]);
+      setBoms(b);
+      setCptRows(c);
+      setCatalogTests(testsRes.content.map((x) => ({ id: x.id, code: x.code, name: x.name })));
+      setAllItems(itemsRes.content);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to load BOM & CPT analytics');
+    }
+  }, [toast]);
+
+  const loadRequisitions = useCallback(async () => {
+    try {
+      const [reqs, itemsRes] = await Promise.all([
+        inventoryApi.listRequisitions(),
+        inventoryApi.list({ activeOnly: true, page: 0, size: 300 }),
+      ]);
+      setRequisitions(reqs);
+      setAllItems(itemsRes.content);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to load requisitions');
+    }
+  }, [toast]);
+
+  const loadColdChain = useCallback(async () => {
+    try {
+      setColdLogs(await inventoryApi.listColdChain());
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to load cold-chain logs');
+    }
+  }, [toast]);
+
+  const loadCycleCounts = useCallback(async () => {
+    try {
+      const [cc, lotList] = await Promise.all([
+        inventoryApi.listCycleCounts(),
+        inventoryApi.listLots('ALL'),
+      ]);
+      setCycleCounts(cc);
+      setAllActiveLots(lotList);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to load cycle count history');
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (activeTab === 'lots') void loadLots();
+    if (activeTab === 'bom') void loadBomAndCpt();
+    if (activeTab === 'requisitions') void loadRequisitions();
+    if (activeTab === 'coldchain') void loadColdChain();
+    if (activeTab === 'audit') void loadCycleCounts();
+  }, [activeTab, loadLots, loadBomAndCpt, loadRequisitions, loadColdChain, loadCycleCounts]);
+
+  const refreshAllCore = () => {
+    refetch();
+    summary.refetch();
+    valuation.refetch();
+  };
+
+  const handleAutoPo = async () => {
+    setAutoPoBusy(true);
+    try {
+      const pos = await purchaseOrdersApi.autoGenerateLowStock(
+        fallbackSupId ? Number(fallbackSupId) : undefined,
+      );
+      toast.success(`Auto-generated ${pos.length} draft replenishment PO(s)`);
+      setAutoPoOpen(false);
+      const first = pos[0];
+      if (pos.length === 1 && first) navigate(`/app/purchase-orders/${first.id}`);
+      else navigate('/app/purchase-orders');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Auto-PO failed');
+    } finally {
+      setAutoPoBusy(false);
+    }
+  };
+
+  const handleExportValuationCsv = () => {
+    const rows = data?.content ?? [];
+    if (rows.length === 0) return;
+    exportCsv(
+      rows.map((r) => ({ ...r })),
+      [
+        { key: 'code', header: 'Code' },
+        { key: 'name', header: 'Item Name' },
+        { key: 'category', header: 'Category' },
+        { key: 'storageCondition', header: 'Storage' },
+        { key: 'quantityOnHand', header: 'Usable Qty' },
+        { key: 'quarantinedQuantity', header: 'Quarantined Qty' },
+        { key: 'expiredQuantity', header: 'Expired Qty' },
+        { key: 'unit', header: 'Unit' },
+        { key: 'latestUnitCost', header: 'Latest Unit Cost' },
+        { key: 'stockValuation', header: 'Usable Stock Value (NPR)' },
+        { key: 'status', header: 'Status' },
+      ],
+      `lab-inventory-valuation-${new Date().toISOString().slice(0, 10)}.csv`,
+    );
+  };
+
   const alertCount = (summary.data?.alerts ?? []).length;
+  const val = valuation.data;
 
   const columns: Column<InventoryItemListItem>[] = [
-    { key: 'code', header: t('Code'), cell: (i) => <span className="font-mono text-xs">{i.code}</span> },
-    { key: 'name', header: t('Item'), cell: (i) => <span className="font-medium">{i.name}</span> },
-    { key: 'cat', header: t('Category'), cell: (i) => t(CATEGORY_LABEL[i.category]), hideOnMobile: true },
+    {
+      key: 'code',
+      header: t('Code'),
+      cell: (i) => (
+        <div>
+          <span className="font-mono text-xs font-semibold">{i.code}</span>
+          {i.requiresLotQc && (
+            <div className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">Lot QC Gate</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'name',
+      header: t('Item'),
+      cell: (i) => (
+        <div>
+          <div className="font-medium text-foreground">{i.name}</div>
+          <div className="text-[11px] text-muted">
+            {t(CATEGORY_LABEL[i.category])}
+            {i.manufacturer ? ` · ${i.manufacturer}` : ''}
+            {i.analyzerName ? ` · ${i.analyzerName}` : ''}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'storage',
+      header: 'Storage',
+      cell: (i) => (
+        <span className="text-xs text-muted whitespace-nowrap">{STORAGE_LABEL[i.storageCondition]}</span>
+      ),
+      hideOnMobile: true,
+    },
     {
       key: 'stock',
-      header: t('On hand'),
+      header: 'Usable / Q / Exp',
       cell: (i) => (
-        <span>
-          {i.quantityOnHand} {i.unit}
-          {i.minimumStock > 0 && <span className="ml-1 text-xs text-muted">{t('/ min {min}', { min: i.minimumStock })}</span>}
-        </span>
+        <div className="tabular-nums">
+          <span className="font-semibold text-foreground">
+            {i.quantityOnHand} {i.unit}
+          </span>
+          {i.minimumStock > 0 && <span className="ml-1 text-[11px] text-muted">/ min {i.minimumStock}</span>}
+          {(i.quarantinedQuantity > 0 || i.expiredQuantity > 0) && (
+            <div className="text-[10px]">
+              {i.quarantinedQuantity > 0 && <span className="text-amber-600 mr-1.5">Q: {i.quarantinedQuantity}</span>}
+              {i.expiredQuantity > 0 && <span className="text-rose-600">Exp: {i.expiredQuantity}</span>}
+            </div>
+          )}
+        </div>
       ),
       className: 'text-right',
+    },
+    {
+      key: 'val',
+      header: 'Stock Value',
+      cell: (i) => <span className="font-medium tabular-nums">{i.stockValuation > 0 ? formatMoney(i.stockValuation) : '—'}</span>,
+      className: 'text-right',
+      hideOnMobile: true,
     },
     {
       key: 'status',
@@ -83,94 +336,938 @@ export function InventoryPage() {
       <SectionWorkspaceHeader
         section="operations"
         active="inventory"
-        title={t('Inventory')}
-        description={t('Reagents, kits and consumables — batches, stock levels and expiry.')}
+        title="Lab Inventory & Reagent Control (ISO 15189)"
+        description="Safe FEFO batch control, lot QC quarantine, open-vial stability, test BOM auto-consumption, cold-chain logs & GL valuation."
         actions={
           canWrite ? (
-            <Button onClick={() => setModalOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t('New item')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setAutoPoOpen(true)}>
+                <Sparkles className="h-4 w-4" aria-hidden /> Auto-PO Low Stock
+              </Button>
+              <Button onClick={() => setModalOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden /> {t('New item')}
+              </Button>
+            </div>
           ) : undefined
         }
       />
 
-      {alertCount > 0 && (
-        <Card className="mb-4 border-warning/40">
-          <CardBody>
-            <div className="flex items-center gap-2 text-sm">
-              <AlertTriangle className="h-4 w-4 text-warning" aria-hidden />
-              <span className="font-medium text-foreground">{t('{count} item(s) need attention', { count: alertCount })}</span>
+      {/* Enterprise KPI Strip */}
+      {val && (
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <Card>
+            <CardBody className="p-3.5">
+              <div className="text-[11px] font-semibold text-muted">Usable Stock Value</div>
+              <div className="mt-0.5 text-lg font-bold text-primary tabular-nums">{formatMoney(val.totalUsableValue)}</div>
+              <div className="text-[11px] text-muted">{val.totalActiveItems} active items</div>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardBody className="p-3.5">
+              <div className="text-[11px] font-semibold text-muted">Lot QC Quarantine</div>
+              <div className={`mt-0.5 text-lg font-bold tabular-nums ${val.quarantinedBatchCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                {val.quarantinedBatchCount} lots
+              </div>
+              <div className="text-[11px] text-muted">{formatMoney(val.quarantinedValue)} held</div>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardBody className="p-3.5">
+              <div className="text-[11px] font-semibold text-muted">Expired (Blocked)</div>
+              <div className={`mt-0.5 text-lg font-bold tabular-nums ${val.expiredBatchCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                {val.expiredBatchCount} lots
+              </div>
+              <div className="text-[11px] text-muted">{formatMoney(val.expiredAtRiskValue)} at risk</div>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardBody className="p-3.5">
+              <div className="text-[11px] font-semibold text-muted">30d Reagent COGS</div>
+              <div className="mt-0.5 text-lg font-bold text-indigo-600 tabular-nums">{formatMoney(val.consumptionCost30d)}</div>
+              <div className="text-[11px] text-muted">Wastage: {formatMoney(val.wastageCost30d)}</div>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardBody className="p-3.5">
+              <div className="text-[11px] font-semibold text-muted">Cold-Chain Breaches (7d)</div>
+              <div className={`mt-0.5 text-lg font-bold tabular-nums ${val.coldChainBreaches7d > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                {val.coldChainBreaches7d}
+              </div>
+              <div className="text-[11px] text-muted">2–8°C / -20°C compliance</div>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardBody className="p-3.5">
+              <div className="text-[11px] font-semibold text-muted">Pending Requisitions</div>
+              <div className="mt-0.5 text-lg font-bold text-sky-600 tabular-nums">{val.pendingRequisitionCount}</div>
+              <div className="text-[11px] text-muted">Expiring soon: {val.expiringSoonBatchCount} lots</div>
+            </CardBody>
+          </Card>
+        </div>
+      )}
+
+      {/* 6-Tab Workspace Bar */}
+      <div className="mb-4 flex flex-wrap gap-1.5 border-b border-border pb-2">
+        {(
+          [
+            { key: 'catalog', label: 'Stock Catalog & Valuation', icon: Boxes },
+            { key: 'lots', label: 'Lot QC & Open-Vial Queue', icon: ShieldCheck },
+            { key: 'bom', label: 'Test BOM & Cost-Per-Test', icon: FlaskConical },
+            { key: 'requisitions', label: 'Dept / Branch Requisitions', icon: Send },
+            { key: 'coldchain', label: 'Cold-Chain Temp Logs', icon: ThermometerSnowflake },
+            { key: 'audit', label: 'Cycle Count & Audit', icon: ClipboardCheck },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveTab(item.key)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                isActive
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted hover:bg-surface-muted hover:text-foreground'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ════════════════ TAB 1: STOCK CATALOG & VALUATION ════════════════ */}
+      {activeTab === 'catalog' && (
+        <>
+          {alertCount > 0 && (
+            <Card className="mb-4 border-warning/40">
+              <CardBody>
+                <div className="flex items-center gap-2 text-sm">
+                  <AlertTriangle className="h-4 w-4 text-warning" aria-hidden />
+                  <span className="font-medium text-foreground">{t('{count} item(s) need attention', { count: alertCount })}</span>
+                </div>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {(summary.data?.alerts ?? []).slice(0, 12).map((a) => (
+                    <li key={a.id}>
+                      <button
+                        onClick={() => navigate(`/app/inventory/${a.id}`)}
+                        className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-surface-muted"
+                      >
+                        {a.code} · {t(STOCK_STATUS_LABEL[a.status])}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </CardBody>
+            </Card>
+          )}
+
+          <Card>
+            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-1">
+                <div className="sm:max-w-xs sm:flex-1">
+                  <SearchInput
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={t('Search by name or code')}
+                  />
+                </div>
+                <div className="sm:w-48">
+                  <Select
+                    options={[
+                      { value: '', label: t('All categories') },
+                      ...tOpts(Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))),
+                    ]}
+                    value={params.category}
+                    onChange={(e) => set({ category: e.target.value })}
+                  />
+                </div>
+              </div>
+              <Button size="sm" variant="secondary" onClick={handleExportValuationCsv}>
+                <Download className="h-3.5 w-3.5" /> Valuation CSV
+              </Button>
             </div>
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {(summary.data?.alerts ?? []).slice(0, 12).map((a) => (
-                <li key={a.id}>
-                  <button
-                    onClick={() => navigate(`/app/inventory/${a.id}`)}
-                    className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-surface-muted"
-                  >
-                    {a.code} · {t(STOCK_STATUS_LABEL[a.status])}
-                  </button>
-                </li>
-              ))}
-            </ul>
+
+            {loading && !data ? (
+              <TableSkeleton columns={columns.length} />
+            ) : error ? (
+              <ErrorState message={error} onRetry={refetch} />
+            ) : data && data.content.length === 0 ? (
+              <EmptyState
+                title={t('No items')}
+                message={params.q || params.category ? t('Adjust the filters.') : t('Add your first inventory item.')}
+                action={canWrite && !params.q && !params.category ? <Button onClick={() => setModalOpen(true)}>{t('New item')}</Button> : undefined}
+              />
+            ) : (
+              data && (
+                <>
+                  <DataTable
+                    columns={columns}
+                    rows={data.content}
+                    rowKey={(i) => i.id}
+                    rowHref={(i) => `/app/inventory/${i.id}`}
+                    onRowClick={(i) => navigate(`/app/inventory/${i.id}`)}
+                  />
+                  <Pagination
+                    page={data.page}
+                    totalPages={data.totalPages}
+                    totalElements={data.totalElements}
+                    onPageChange={(p) => set({ page: p + 1 })}
+                  />
+                </>
+              )
+            )}
+          </Card>
+        </>
+      )}
+
+      {/* ════════════════ TAB 2: LOT QC & OPEN-VIAL QUEUE ════════════════ */}
+      {activeTab === 'lots' && (
+        <Card>
+          <CardHeader
+            title="ISO 15189 Lot QC, Open-Vial Stability & Expiry Queue"
+            description="Quarantined & expired lots are automatically blocked from patient testing FEFO until verified or discarded."
+            action={
+              <select
+                value={lotFilter}
+                onChange={(e) => setLotFilter(e.target.value)}
+                className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
+              >
+                <option value="ATTENTION">Needs Attention (QC / Expired / Expiring / Opened)</option>
+                <option value="QUARANTINE">Pending Lot QC Only</option>
+                <option value="EXPIRED">Expired Lots Only</option>
+                <option value="EXPIRING">Expiring Soon Only</option>
+                <option value="OPENED">Opened Vials Only</option>
+                <option value="ALL">All Active Lots</option>
+              </select>
+            }
+          />
+          <CardBody className="p-0 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-surface-muted/50 uppercase text-muted">
+                <tr>
+                  <th className="px-4 py-2 text-left">Item &amp; Lot</th>
+                  <th className="px-3 py-2 text-left">Storage / Location</th>
+                  <th className="px-3 py-2 text-center">QC Status</th>
+                  <th className="px-3 py-2 text-left">Opened / Effective Expiry</th>
+                  <th className="px-3 py-2 text-right">Remaining / Value</th>
+                  <th className="px-4 py-2 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border tabular-nums">
+                {lots.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-muted">No lots match this filter.</td>
+                  </tr>
+                ) : (
+                  lots.map((l) => (
+                    <tr key={l.batchId} className="hover:bg-surface-muted/20">
+                      <td className="px-4 py-2.5">
+                        <button onClick={() => navigate(`/app/inventory/${l.itemId}`)} className="font-semibold text-primary hover:underline text-left">
+                          {l.itemName} ({l.itemCode})
+                        </button>
+                        <div className="font-mono text-[11px] text-muted">Lot: {l.batchNumber}{l.supplierName ? ` · ${l.supplierName}` : ''}</div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div>{STORAGE_LABEL[l.storageCondition]}</div>
+                        <div className="text-[11px] text-muted">{l.storageLocation || '—'}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <Badge tone={l.qcStatus === 'RELEASED' ? 'success' : l.qcStatus === 'QUARANTINE' ? 'warning' : 'danger'}>
+                          {l.qcStatus}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className={l.expired ? 'font-bold text-rose-600' : l.expiringSoon ? 'font-semibold text-amber-600' : ''}>
+                          {l.effectiveExpiryDate ? formatDate(l.effectiveExpiryDate) : 'No expiry'}
+                          {l.expired && ' (EXPIRED)'}
+                        </div>
+                        {l.openedDate && <div className="text-[10px] text-indigo-600">Opened {formatDate(l.openedDate)}</div>}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <div className="font-semibold">{l.remainingQuantity} {l.unit}</div>
+                        <div className="text-[10px] text-muted">{formatMoney(l.remainingValue)}</div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                        {canWrite && l.qcStatus === 'QUARANTINE' && (
+                          <Button size="sm" onClick={() => setVerifyLot(l)}>Verify QC</Button>
+                        )}
+                        {canWrite && !l.openedDate && !l.expired && l.qcStatus === 'RELEASED' && (
+                          <Button size="sm" variant="secondary" onClick={() => setOpenLot(l)}>Open Vial</Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </CardBody>
         </Card>
       )}
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
-          <div className="sm:max-w-xs sm:flex-1">
-            <SearchInput
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('Search by name or code')}
+      {/* ════════════════ TAB 3: TEST BOM & COST-PER-TEST ════════════════ */}
+      {activeTab === 'bom' && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader
+              title="Test-to-Reagent BOM Rules"
+              description="Auto-deducts usable FEFO stock & posts COGS GL when clinical results are verified"
+              action={
+                canWrite && (
+                  <Button size="sm" onClick={() => setBomModalOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" /> Add Reagent Rule
+                  </Button>
+                )
+              }
             />
-          </div>
-          <div className="sm:w-48">
-            <Select
-              options={[
-                { value: '', label: t('All categories') },
-                ...tOpts(Object.entries(CATEGORY_LABEL).map(([value, label]) => ({ value, label }))),
-              ]}
-              value={params.category}
-              onChange={(e) => set({ category: e.target.value })}
+            <CardBody className="p-0 overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-surface-muted/50 uppercase text-muted">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Lab Test</th>
+                    <th className="px-3 py-2 text-left">Reagent / Consumable</th>
+                    <th className="px-3 py-2 text-right">Qty / Test</th>
+                    <th className="px-3 py-2 text-right">Est. Cost</th>
+                    {canWrite && <th className="px-3 py-2 text-right" />}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border tabular-nums">
+                  {boms.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                        No reagent recipes mapped yet. Click &ldquo;Add Reagent Rule&rdquo; to automate stock deduction on test verify.
+                      </td>
+                    </tr>
+                  ) : (
+                    boms.map((b) => (
+                      <tr key={b.id}>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-foreground">{b.testName}</div>
+                          <div className="font-mono text-[10px] text-muted">{b.testCode}</div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div>{b.itemName}</div>
+                          <div className="text-[10px] text-muted">
+                            {b.itemCode} · {b.autoDeductOnVerify ? 'Auto-deduct ON' : 'Manual only'}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold">{b.quantityPerTest} {b.unit}</td>
+                        <td className="px-3 py-2 text-right">{formatMoney(b.estimatedLineCost)}</td>
+                        {canWrite && (
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              onClick={async () => {
+                                await inventoryApi.deleteBom(b.id);
+                                toast.success('BOM rule removed');
+                                void loadBomAndCpt();
+                              }}
+                              className="text-muted hover:text-danger"
+                            >
+                              <Trash2 className="h-3.5 w-3.5 inline" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Cost-Per-Test (CPT) & Gross Margin Analytics"
+              description="Calculated live from mapped reagent BOMs × latest batch unit costs vs Test tariff"
             />
-          </div>
+            <CardBody className="p-0 overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-surface-muted/50 uppercase text-muted">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Test</th>
+                    <th className="px-3 py-2 text-right">Tariff</th>
+                    <th className="px-3 py-2 text-right">Reagent CPT</th>
+                    <th className="px-3 py-2 text-right">Gross Margin</th>
+                    <th className="px-3 py-2 text-right">Margin %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border tabular-nums">
+                  {cptRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-muted">Map reagent BOM rules to see live test margins.</td>
+                    </tr>
+                  ) : (
+                    cptRows.map((c) => (
+                      <tr key={c.labTestId}>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-foreground">{c.testName}</div>
+                          <div className="text-[10px] text-muted">{c.testCode} · {c.reagentCount} item(s)</div>
+                        </td>
+                        <td className="px-3 py-2 text-right">{formatMoney(c.testPrice)}</td>
+                        <td className="px-3 py-2 text-right text-amber-600 font-medium">{formatMoney(c.reagentCostPerTest)}</td>
+                        <td className="px-3 py-2 text-right font-bold text-emerald-600">{formatMoney(c.grossMargin)}</td>
+                        <td className="px-3 py-2 text-right font-semibold">{c.marginPercent}%</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </CardBody>
+          </Card>
         </div>
+      )}
 
-        {loading && !data ? (
-          <TableSkeleton columns={columns.length} />
-        ) : error ? (
-          <ErrorState message={error} onRetry={refetch} />
-        ) : data && data.content.length === 0 ? (
-          <EmptyState
-            title={t('No items')}
-            message={params.q || params.category ? t('Adjust the filters.') : t('Add your first inventory item.')}
-            action={canWrite && !params.q && !params.category ? <Button onClick={() => setModalOpen(true)}>{t('New item')}</Button> : undefined}
+      {/* ════════════════ TAB 4: DEPT / BRANCH REQUISITIONS ════════════════ */}
+      {activeTab === 'requisitions' && (
+        <Card>
+          <CardHeader
+            title="Department & Collection Branch Stock Requisitions"
+            description="Request reagents/consumables from Central Store; approving issues usable FEFO stock and posts COGS"
+            action={
+              <Button size="sm" onClick={() => setReqModalOpen(true)}>
+                <Plus className="h-3.5 w-3.5" /> New Requisition
+              </Button>
+            }
           />
-        ) : (
-          data && (
-            <>
-              <DataTable
-                columns={columns}
-                rows={data.content}
-                rowKey={(i) => i.id}
-                rowHref={(i) => `/app/inventory/${i.id}`}
-                onRowClick={(i) => navigate(`/app/inventory/${i.id}`)}
-              />
-              <Pagination
-                page={data.page}
-                totalPages={data.totalPages}
-                totalElements={data.totalElements}
-                onPageChange={(p) => set({ page: p + 1 })}
-              />
-            </>
-          )
-        )}
-      </Card>
+          <CardBody className="p-0 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-surface-muted/50 uppercase text-muted">
+                <tr>
+                  <th className="px-4 py-2 text-left">Req # / Priority</th>
+                  <th className="px-3 py-2 text-left">Target Dept / Branch</th>
+                  <th className="px-3 py-2 text-left">Item &amp; Purpose</th>
+                  <th className="px-3 py-2 text-right">Requested / Issued</th>
+                  <th className="px-3 py-2 text-center">Status</th>
+                  <th className="px-4 py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border tabular-nums">
+                {requisitions.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-muted">No internal stock requisitions yet.</td>
+                  </tr>
+                ) : (
+                  requisitions.map((r) => (
+                    <tr key={r.id}>
+                      <td className="px-4 py-2.5">
+                        <div className="font-mono font-semibold">{r.reqNumber}</div>
+                        <Badge tone={r.priority === 'URGENT' ? 'danger' : 'neutral'}>{r.priority}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-medium">{r.departmentName || 'General Lab'}</div>
+                        {r.branchName && <div className="text-[11px] text-primary">Branch: {r.branchName}</div>}
+                        <div className="text-[10px] text-muted">by {r.requestedBy}</div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-semibold text-foreground">{r.itemName} ({r.itemCode})</div>
+                        {r.purpose && <div className="text-muted">{r.purpose}</div>}
+                      </td>
+                      <td className="px-3 py-2.5 text-right">
+                        <div className="font-semibold">{r.requestedQty} {r.unit}</div>
+                        {r.issuedQty > 0 && <div className="text-emerald-600">Issued: {r.issuedQty}</div>}
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <Badge tone={r.status === 'ISSUED' ? 'success' : r.status === 'REJECTED' ? 'danger' : 'warning'}>
+                          {r.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                        {canWrite && r.status === 'PENDING' && (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  await inventoryApi.issueRequisition(r.id);
+                                  toast.success(`Issued ${r.reqNumber} via safe FEFO & posted GL`);
+                                  void loadRequisitions();
+                                  refreshAllCore();
+                                } catch (err) {
+                                  toast.error(err instanceof ApiError ? err.message : 'Issue failed');
+                                }
+                              }}
+                            >
+                              Issue FEFO
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={async () => {
+                                await inventoryApi.rejectRequisition(r.id, 'Rejected by store');
+                                toast.success('Requisition rejected');
+                                void loadRequisitions();
+                              }}
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </CardBody>
+        </Card>
+      )}
 
-      <ItemFormModal open={modalOpen} onClose={() => setModalOpen(false)} item={null} onSaved={() => { refetch(); summary.refetch(); }} />
+      {/* ════════════════ TAB 5: ISO 15189 COLD-CHAIN TEMP LOGS ════════════════ */}
+      {activeTab === 'coldchain' && (
+        <Card>
+          <CardHeader
+            title="ISO 15189 Cold-Chain Refrigerator & Freezer Temperature Log"
+            description="Mandatory daily temperature verification for 2–8°C reagent fridges & -20°C freezers; excursions require documented corrective action"
+            action={
+              canWrite && (
+                <Button size="sm" onClick={() => setCcModalOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" /> Log Temperature Reading
+                </Button>
+              )
+            }
+          />
+          <CardBody className="p-0 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-surface-muted/50 uppercase text-muted">
+                <tr>
+                  <th className="px-4 py-2 text-left">Equipment / Storage</th>
+                  <th className="px-3 py-2 text-right">Allowed Range</th>
+                  <th className="px-3 py-2 text-right">Recorded °C</th>
+                  <th className="px-3 py-2 text-center">Compliance</th>
+                  <th className="px-3 py-2 text-left">Corrective Action</th>
+                  <th className="px-4 py-2 text-right">Recorded By / Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border tabular-nums">
+                {coldLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-muted">No temperature readings logged yet.</td>
+                  </tr>
+                ) : (
+                  coldLogs.map((c) => (
+                    <tr key={c.id} className={!c.inRange ? 'bg-rose-500/5' : ''}>
+                      <td className="px-4 py-2.5">
+                        <div className="font-semibold text-foreground">{c.equipmentName}</div>
+                        <div className="text-[10px] text-muted">{STORAGE_LABEL[c.storageCondition]}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right">{c.minTempC}°C to {c.maxTempC}°C</td>
+                      <td className={`px-3 py-2.5 text-right font-bold ${c.inRange ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        {c.recordedTempC}°C
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <Badge tone={c.inRange ? 'success' : 'danger'}>
+                          {c.inRange ? 'IN RANGE' : 'EXCURSION'}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2.5 text-muted">{c.correctiveAction || '—'}</td>
+                      <td className="px-4 py-2.5 text-right text-muted">
+                        <div>{c.recordedBy}</div>
+                        <div className="text-[10px]">{new Date(c.recordedAt).toLocaleString()}</div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* ════════════════ TAB 6: PHYSICAL CYCLE COUNT & AUDIT ════════════════ */}
+      {activeTab === 'audit' && (
+        <Card>
+          <CardHeader
+            title="Physical Stock Audit & Cycle Count Reconciliation"
+            description="Record physical shelf counts against system batch balances and audit variances"
+            action={
+              canWrite && (
+                <Button size="sm" onClick={() => setCcountModalOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" /> Record Physical Count
+                </Button>
+              )
+            }
+          />
+          <CardBody className="p-0 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-surface-muted/50 uppercase text-muted">
+                <tr>
+                  <th className="px-4 py-2 text-left">Audit # / Date</th>
+                  <th className="px-3 py-2 text-left">Item &amp; Batch</th>
+                  <th className="px-3 py-2 text-right">System Qty</th>
+                  <th className="px-3 py-2 text-right">Counted Qty</th>
+                  <th className="px-3 py-2 text-right">Variance / Cost</th>
+                  <th className="px-4 py-2 text-left">Reason / Auditor</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border tabular-nums">
+                {cycleCounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-muted">No physical cycle counts recorded yet.</td>
+                  </tr>
+                ) : (
+                  cycleCounts.map((cc) => (
+                    <tr key={cc.id}>
+                      <td className="px-4 py-2.5">
+                        <div className="font-mono font-semibold">{cc.auditNumber}</div>
+                        <div className="text-[10px] text-muted">{cc.auditDate}</div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-semibold text-foreground">{cc.itemName} ({cc.itemCode})</div>
+                        <div className="font-mono text-[10px] text-muted">Lot: {cc.batchNumber}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right">{cc.systemQty} {cc.unit}</td>
+                      <td className="px-3 py-2.5 text-right font-semibold">{cc.countedQty} {cc.unit}</td>
+                      <td className={`px-3 py-2.5 text-right font-bold ${cc.varianceQty < 0 ? 'text-rose-600' : cc.varianceQty > 0 ? 'text-emerald-600' : 'text-muted'}`}>
+                        {cc.varianceQty > 0 ? '+' : ''}{cc.varianceQty}
+                        {cc.varianceCost !== 0 && <div className="text-[10px]">{formatMoney(cc.varianceCost)}</div>}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div>{cc.reason || '—'}</div>
+                        <div className="text-[10px] text-muted">by {cc.countedBy}</div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* ════════════════ MODALS ════════════════ */}
+
+      <ItemFormModal open={modalOpen} onClose={() => setModalOpen(false)} item={null} onSaved={refreshAllCore} />
+
+      <VerifyLotQcModal
+        batchId={verifyLot?.batchId ?? null}
+        batchNumber={verifyLot?.batchNumber ?? ''}
+        itemName={verifyLot?.itemName ?? ''}
+        onClose={() => setVerifyLot(null)}
+        onDone={() => {
+          void loadLots();
+          refreshAllCore();
+        }}
+      />
+
+      <OpenVialModal
+        batchId={openLot?.batchId ?? null}
+        batchNumber={openLot?.batchNumber ?? ''}
+        defaultStabilityDays={30}
+        onClose={() => setOpenLot(null)}
+        onDone={() => {
+          void loadLots();
+          refreshAllCore();
+        }}
+      />
+
+      {/* Auto-PO Modal */}
+      <Modal
+        open={autoPoOpen}
+        onClose={() => setAutoPoOpen(false)}
+        title="Auto-Generate Low-Stock Purchase Orders"
+        description="Creates Draft POs grouped by Preferred Supplier for every item below minimum usable stock."
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAutoPoOpen(false)} disabled={autoPoBusy}>Cancel</Button>
+            <Button onClick={handleAutoPo} loading={autoPoBusy}>Generate POs</Button>
+          </>
+        }
+      >
+        <Select
+          label="Fallback Supplier (for items without a Preferred Supplier)"
+          value={fallbackSupId}
+          onChange={(e) => setFallbackSupId(e.target.value)}
+          options={[
+            { value: '', label: 'Only items with Preferred Supplier' },
+            ...(suppliers.data ?? []).map((s) => ({ value: String(s.id), label: s.name })),
+          ]}
+        />
+      </Modal>
+
+      {/* Add BOM Rule Modal */}
+      <Modal
+        open={bomModalOpen}
+        onClose={() => setBomModalOpen(false)}
+        title="Map Lab Test → Reagent Consumption (BOM)"
+        description="Automatically deducts usable FEFO reagent stock when this test result is verified."
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setBomModalOpen(false)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!bomTestId || !bomItemId) {
+                  toast.error('Select both a Lab Test and a Reagent/Consumable');
+                  return;
+                }
+                try {
+                  await inventoryApi.upsertBom({
+                    labTestId: Number(bomTestId),
+                    inventoryItemId: Number(bomItemId),
+                    quantityPerTest: Number(bomQty) || 1,
+                    autoDeductOnVerify: bomAutoDeduct,
+                    notes: bomNotes.trim() || undefined,
+                  });
+                  toast.success('Reagent BOM rule saved');
+                  setBomModalOpen(false);
+                  void loadBomAndCpt();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Failed to save BOM');
+                }
+              }}
+            >
+              Save BOM Rule
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-foreground">Lab Test *</label>
+            <Combobox
+              value={bomTestId}
+              onChange={setBomTestId}
+              placeholder="Search CBC, LFT, TSH…"
+              options={catalogTests.map((x) => ({ value: String(x.id), label: x.name, badge: x.code }))}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-foreground">Reagent / Kit / Tube *</label>
+            <Combobox
+              value={bomItemId}
+              onChange={setBomItemId}
+              placeholder="Search inventory item…"
+              options={allItems.map((i) => ({ value: String(i.id), label: i.name, badge: i.code, description: `Unit: ${i.unit}` }))}
+            />
+          </div>
+          <Input label="Quantity Consumed Per Test *" type="number" step="0.001" min="0.0001" value={bomQty} onChange={(e) => setBomQty(e.target.value)} />
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+            <input type="checkbox" checked={bomAutoDeduct} onChange={(e) => setBomAutoDeduct(e.target.checked)} className="h-4 w-4 accent-primary" />
+            Auto-deduct from usable FEFO stock when test result is verified
+          </label>
+          <Input label="Notes" value={bomNotes} onChange={(e) => setBomNotes(e.target.value)} />
+        </div>
+      </Modal>
+
+      {/* New Stock Requisition Modal */}
+      <Modal
+        open={reqModalOpen}
+        onClose={() => setReqModalOpen(false)}
+        title="New Department / Branch Stock Requisition"
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setReqModalOpen(false)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!reqItemId) {
+                  toast.error('Select an item');
+                  return;
+                }
+                try {
+                  await inventoryApi.createRequisition({
+                    inventoryItemId: Number(reqItemId),
+                    departmentId: reqDeptId ? Number(reqDeptId) : undefined,
+                    branchId: reqBranchId ? Number(reqBranchId) : undefined,
+                    requestedQty: Number(reqQty) || 1,
+                    priority: reqPriority,
+                    purpose: reqPurpose.trim() || undefined,
+                  });
+                  toast.success('Stock requisition submitted');
+                  setReqModalOpen(false);
+                  setReqPurpose('');
+                  void loadRequisitions();
+                  valuation.refetch();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Failed to submit requisition');
+                }
+              }}
+            >
+              Submit Requisition
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-foreground">Inventory Item *</label>
+            <Combobox
+              value={reqItemId}
+              onChange={setReqItemId}
+              placeholder="Search reagent or consumable…"
+              options={allItems.map((i) => ({
+                value: String(i.id),
+                label: i.name,
+                badge: i.code,
+                description: `Usable: ${i.quantityOnHand} ${i.unit}`,
+              }))}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label="Department"
+              value={reqDeptId}
+              onChange={(e) => setReqDeptId(e.target.value)}
+              options={[{ value: '', label: 'General Lab' }, ...(departments.data ?? []).map((d) => ({ value: String(d.id), label: d.name }))]}
+            />
+            <Select
+              label="Collection Branch"
+              value={reqBranchId}
+              onChange={(e) => setReqBranchId(e.target.value)}
+              options={[{ value: '', label: 'Main Lab (HQ)' }, ...(branches.data ?? []).map((b) => ({ value: String(b.id), label: b.name }))]}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Requested Quantity *" type="number" step="any" min="0.01" value={reqQty} onChange={(e) => setReqQty(e.target.value)} />
+            <Select
+              label="Priority"
+              value={reqPriority}
+              onChange={(e) => setReqPriority(e.target.value as RequisitionPriority)}
+              options={[
+                { value: 'ROUTINE', label: 'Routine' },
+                { value: 'URGENT', label: 'Urgent / STAT' },
+              ]}
+            />
+          </div>
+          <Input label="Purpose / Bench Note" value={reqPurpose} onChange={(e) => setReqPurpose(e.target.value)} />
+        </div>
+      </Modal>
+
+      {/* Log Cold-Chain Temp Modal */}
+      <Modal
+        open={ccModalOpen}
+        onClose={() => setCcModalOpen(false)}
+        title="Log Refrigerator / Freezer Temperature"
+        description="ISO 15189 Cold-Chain Monitoring — excursions outside range require a corrective action."
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCcModalOpen(false)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                try {
+                  await inventoryApi.logColdChain({
+                    equipmentName: ccEquip.trim(),
+                    storageCondition: ccStorage,
+                    minTempC: Number(ccMin),
+                    maxTempC: Number(ccMax),
+                    recordedTempC: Number(ccRecorded),
+                    correctiveAction: ccAction.trim() || undefined,
+                  });
+                  toast.success('Cold-chain reading logged');
+                  setCcModalOpen(false);
+                  setCcAction('');
+                  void loadColdChain();
+                  valuation.refetch();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Failed to log temperature');
+                }
+              }}
+            >
+              Save Reading
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Equipment / Fridge Name *" value={ccEquip} onChange={(e) => setCcEquip(e.target.value)} />
+            <Select
+              label="Storage Preset"
+              value={ccStorage}
+              onChange={(e) => {
+                const v = e.target.value as StorageCondition;
+                setCcStorage(v);
+                if (v === 'COLD_2_8') { setCcMin('2'); setCcMax('8'); }
+                else if (v === 'FREEZER_MINUS_20') { setCcMin('-25'); setCcMax('-15'); }
+                else if (v === 'DEEP_FREEZER_MINUS_80') { setCcMin('-85'); setCcMax('-70'); }
+                else { setCcMin('15'); setCcMax('25'); }
+              }}
+              options={Object.entries(STORAGE_LABEL).map(([value, label]) => ({ value, label }))}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <Input label="Min Limit (°C)" type="number" step="0.1" value={ccMin} onChange={(e) => setCcMin(e.target.value)} />
+            <Input label="Max Limit (°C)" type="number" step="0.1" value={ccMax} onChange={(e) => setCcMax(e.target.value)} />
+            <Input label="Recorded (°C) *" type="number" step="0.1" value={ccRecorded} onChange={(e) => setCcRecorded(e.target.value)} />
+          </div>
+          {(Number(ccRecorded) < Number(ccMin) || Number(ccRecorded) > Number(ccMax)) && (
+            <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-700 dark:text-rose-300">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              Temperature excursion detected! Document corrective action below before saving.
+            </div>
+          )}
+          <Input
+            label="Corrective Action (Required if out of range)"
+            placeholder="e.g. Moved reagents to backup fridge #2, called biomedical tech"
+            value={ccAction}
+            onChange={(e) => setCcAction(e.target.value)}
+          />
+        </div>
+      </Modal>
+
+      {/* Record Physical Cycle Count Modal */}
+      <Modal
+        open={ccountModalOpen}
+        onClose={() => setCcountModalOpen(false)}
+        title="Record Physical Batch Count"
+        description="Compares physical shelf count against system remaining qty and posts adjustment variance."
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCcountModalOpen(false)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!ccountBatchId || ccountQty === '') {
+                  toast.error('Select a lot and enter counted quantity');
+                  return;
+                }
+                try {
+                  await inventoryApi.recordCycleCount({
+                    batchId: Number(ccountBatchId),
+                    countedQty: Number(ccountQty),
+                    reason: ccountReason.trim() || 'Physical audit',
+                  });
+                  toast.success('Cycle count variance recorded & reconciled');
+                  setCcountModalOpen(false);
+                  void loadCycleCounts();
+                  refreshAllCore();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Cycle count failed');
+                }
+              }}
+            >
+              Post Count &amp; Reconcile
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-foreground">Select Lot / Batch *</label>
+            <Combobox
+              value={ccountBatchId}
+              onChange={(val) => {
+                setCcountBatchId(val);
+                const found = allActiveLots.find((x) => String(x.batchId) === val);
+                if (found) setCcountQty(String(found.remainingQuantity));
+              }}
+              placeholder="Search item or lot number…"
+              options={allActiveLots.map((l) => ({
+                value: String(l.batchId),
+                label: `${l.itemName} — Lot ${l.batchNumber}`,
+                badge: l.itemCode,
+                description: `System qty: ${l.remainingQuantity} ${l.unit}`,
+              }))}
+            />
+          </div>
+          <Input label="Physical Counted Quantity *" type="number" step="any" min="0" value={ccountQty} onChange={(e) => setCcountQty(e.target.value)} />
+          <Input label="Audit Reason *" value={ccountReason} onChange={(e) => setCcountReason(e.target.value)} />
+        </div>
+      </Modal>
     </>
   );
 }

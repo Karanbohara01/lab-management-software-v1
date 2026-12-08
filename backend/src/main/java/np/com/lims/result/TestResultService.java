@@ -42,6 +42,7 @@ import np.com.lims.result.entity.ResultValue;
 import np.com.lims.result.entity.TestResult;
 import np.com.lims.sample.entity.Sample;
 import np.com.lims.sample.entity.SampleItem;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -67,6 +68,7 @@ public class TestResultService {
     private final AuditService auditService;
     private final NotificationService notificationService;
     private final ReflexRuleRepository reflexRuleRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public TestResultService(TestResultRepository resultRepository,
                              CriticalValueCallbackRepository callbackRepository,
@@ -76,7 +78,8 @@ public class TestResultService {
                              ReferenceRangeResolver rangeResolver,
                              AuditService auditService,
                              NotificationService notificationService,
-                             ReflexRuleRepository reflexRuleRepository) {
+                             ReflexRuleRepository reflexRuleRepository,
+                             ApplicationEventPublisher eventPublisher) {
         this.resultRepository = resultRepository;
         this.callbackRepository = callbackRepository;
         this.qcService = qcService;
@@ -86,6 +89,7 @@ public class TestResultService {
         this.auditService = auditService;
         this.notificationService = notificationService;
         this.reflexRuleRepository = reflexRuleRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /** Creates a pending result (with an empty value per parameter) for every test on a received sample. */
@@ -330,6 +334,7 @@ public class TestResultService {
         } else {
             audit(result, "VERIFY", "Verified results for " + result.getTestCode());
         }
+        publishVerifiedEvent(result, actor);
         return detail(result);
     }
 
@@ -526,6 +531,17 @@ public class TestResultService {
         result.markAutoVerified();
         audit(result, "AUTO_VERIFY", "Auto-verified " + result.getTestCode()
                 + " — every parameter resulted, all values normal and in range, no delta breach");
+        publishVerifiedEvent(result, "auto-verify");
+    }
+
+    private void publishVerifiedEvent(TestResult result, String actor) {
+        if (eventPublisher == null) return;
+        String accession = result.getSample() != null ? result.getSample().getAccessionNumber() : null;
+        String dept = result.getDepartmentName();
+        eventPublisher.publishEvent(new TestResultVerifiedEvent(
+                result.getId(), result.getTestId(), result.getTestCode(), result.getTestName(),
+                accession, dept, actor
+        ));
     }
 
     /**

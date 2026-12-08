@@ -1,28 +1,16 @@
 package np.com.lims.inventory;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
-import np.com.lims.common.web.CurrentUser;
 import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.web.CurrentUser;
 import np.com.lims.department.DepartmentRepository;
 import np.com.lims.department.entity.Department;
-import np.com.lims.inventory.dto.InventoryDtos.AdjustBatchRequest;
-import np.com.lims.inventory.dto.InventoryDtos.DiscardBatchRequest;
-import np.com.lims.inventory.dto.InventoryDtos.InventorySummary;
-import np.com.lims.inventory.dto.InventoryDtos.ItemCreateRequest;
-import np.com.lims.inventory.dto.InventoryDtos.ItemDetail;
-import np.com.lims.inventory.dto.InventoryDtos.ItemListItem;
-import np.com.lims.inventory.dto.InventoryDtos.ItemUpdateRequest;
-import np.com.lims.inventory.dto.InventoryDtos.IssueStockRequest;
-import np.com.lims.inventory.dto.InventoryDtos.ReceiveStockRequest;
-import np.com.lims.inventory.dto.InventoryDtos.TransactionDto;
-import np.com.lims.inventory.entity.InventoryBatch;
-import np.com.lims.inventory.entity.InventoryItem;
-import np.com.lims.inventory.entity.ItemCategory;
-import np.com.lims.inventory.entity.StockStatus;
-import np.com.lims.inventory.entity.StockTransaction;
-import np.com.lims.inventory.entity.StockTransactionType;
+import np.com.lims.inventory.dto.InventoryDtos.*;
+import np.com.lims.inventory.entity.*;
 import np.com.lims.settings.LaboratoryProfileService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -30,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +36,9 @@ public class InventoryItemService {
     private final SupplierService supplierService;
     private final LaboratoryProfileService laboratoryProfileService;
     private final AuditService auditService;
+    private final AccountingBridgeService accountingBridgeService;
 
+    /** Backward-compatible 7-arg constructor used by existing unit tests (DentalServiceTest, DermatologyServiceTest). */
     public InventoryItemService(InventoryItemRepository itemRepository,
                                 InventoryBatchRepository batchRepository,
                                 StockTransactionRepository txnRepository,
@@ -55,6 +46,19 @@ public class InventoryItemService {
                                 SupplierService supplierService,
                                 LaboratoryProfileService laboratoryProfileService,
                                 AuditService auditService) {
+        this(itemRepository, batchRepository, txnRepository, departmentRepository,
+                supplierService, laboratoryProfileService, auditService, null);
+    }
+
+    @Autowired
+    public InventoryItemService(InventoryItemRepository itemRepository,
+                                InventoryBatchRepository batchRepository,
+                                StockTransactionRepository txnRepository,
+                                DepartmentRepository departmentRepository,
+                                SupplierService supplierService,
+                                LaboratoryProfileService laboratoryProfileService,
+                                AuditService auditService,
+                                AccountingBridgeService accountingBridgeService) {
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
         this.txnRepository = txnRepository;
@@ -62,9 +66,10 @@ public class InventoryItemService {
         this.supplierService = supplierService;
         this.laboratoryProfileService = laboratoryProfileService;
         this.auditService = auditService;
+        this.accountingBridgeService = accountingBridgeService;
     }
 
-    private int alertDays() {
+    int alertDays() {
         return laboratoryProfileService.require().getInventoryExpiryAlertDays();
     }
 
@@ -83,12 +88,6 @@ public class InventoryItemService {
         return ItemDetail.from(load(id), LocalDate.now(), alertDays());
     }
 
-    /**
-     * {@code stock_transaction} carries no organization column of its own — it inherits its tenant
-     * from the item — so a finder keyed on a client-supplied item id is unfiltered and would list
-     * another clinic's movements by guessing an id. Resolving the parent item first, through the
-     * tenant-guarded by-id load, is therefore the ownership check for the whole page.
-     */
     @Transactional(readOnly = true)
     public Page<TransactionDto> transactions(Long itemId, Pageable pageable) {
         InventoryItem item = TenantGuard.owned(itemRepository.findById(itemId), InventoryItem::getOrganizationId)
@@ -101,11 +100,6 @@ public class InventoryItemService {
         return buildSummary(itemRepository.findByActiveTrue());
     }
 
-    /**
-     * Same as {@link #summary()} but explicitly scoped by organization, for callers outside an
-     * HTTP request (the Hibernate tenant filter this deployment otherwise relies on is only
-     * enabled per-request — see {@link InventoryItemRepository#findByActiveTrueAndOrganizationId}).
-     */
     @Transactional(readOnly = true)
     public InventorySummary summaryForOrg(Long organizationId) {
         return buildSummary(itemRepository.findByActiveTrueAndOrganizationId(organizationId));
@@ -138,6 +132,17 @@ public class InventoryItemService {
                 request.unit().trim());
         item.update(request.name().trim(), request.category(), request.unit().trim(),
                 request.minimumStock(), department(request.departmentId()), trimToNull(request.notes()));
+        item.updateEnterprise(
+                trimToNull(request.manufacturer()),
+                trimToNull(request.catalogNumber()),
+                request.storageCondition(),
+                request.openStabilityDays(),
+                Boolean.TRUE.equals(request.requiresLotQc()),
+                request.reorderQuantity(),
+                request.preferredSupplierId() == null ? null : supplierService.require(request.preferredSupplierId()),
+                trimToNull(request.analyzerName()),
+                trimToNull(request.barcode())
+        );
         InventoryItem saved = itemRepository.save(item);
         auditService.record(MODULE, "ITEM_CREATE", "InventoryItem", saved.getId(),
                 "Created inventory item " + saved.getCode(), null, null);
@@ -149,6 +154,17 @@ public class InventoryItemService {
         InventoryItem item = load(id);
         item.update(request.name().trim(), request.category(), request.unit().trim(),
                 request.minimumStock(), department(request.departmentId()), trimToNull(request.notes()));
+        item.updateEnterprise(
+                trimToNull(request.manufacturer()),
+                trimToNull(request.catalogNumber()),
+                request.storageCondition(),
+                request.openStabilityDays(),
+                Boolean.TRUE.equals(request.requiresLotQc()),
+                request.reorderQuantity(),
+                request.preferredSupplierId() == null ? null : supplierService.require(request.preferredSupplierId()),
+                trimToNull(request.analyzerName()),
+                trimToNull(request.barcode())
+        );
         auditService.record(MODULE, "ITEM_UPDATE", "InventoryItem", id,
                 "Updated inventory item " + item.getCode(), null, null);
         return ItemDetail.from(item, LocalDate.now(), alertDays());
@@ -164,39 +180,71 @@ public class InventoryItemService {
 
     @Transactional
     public ItemDetail receiveStock(Long itemId, ReceiveStockRequest request) {
+        LocalDate today = LocalDate.now();
+        if (request.expiryDate() != null && request.expiryDate().isBefore(today)) {
+            throw ApiException.badRequest("Cannot receive an already-expired batch (expiry " + request.expiryDate() + ")");
+        }
         InventoryItem item = load(itemId);
         var supplier = request.supplierId() == null ? null : supplierService.require(request.supplierId());
-        InventoryBatch batch = item.receive(request.batchNumber().trim(), supplier,
-                request.receivedDate() == null ? LocalDate.now() : request.receivedDate(),
-                request.expiryDate(), request.quantity(), request.unitCost(), trimToNull(request.notes()));
+        InventoryBatch batch = item.receive(
+                request.batchNumber().trim(), supplier,
+                request.receivedDate() == null ? today : request.receivedDate(),
+                request.expiryDate(), request.quantity(), request.unitCost(),
+                trimToNull(request.notes()), trimToNull(request.storageLocation()), trimToNull(request.manufacturerLot()));
         itemRepository.flush();
         txnRepository.save(new StockTransaction(item, batch, StockTransactionType.RECEIPT, request.quantity(),
-                item.quantityOnHand(), "Stock received", trimToNull(request.reference()), CurrentUser.username()));
+                item.usableQuantity(today),
+                batch.getQcStatus() == BatchQcStatus.QUARANTINE ? "Stock received (Quarantined pending Lot QC)" : "Stock received",
+                trimToNull(request.reference()), CurrentUser.username()));
         auditService.record(MODULE, "RECEIVE", "InventoryItem", itemId,
                 "Received " + request.quantity() + " " + item.getUnit() + " of " + item.getCode()
-                        + " (batch " + request.batchNumber() + ")", null, null);
-        return ItemDetail.from(item, LocalDate.now(), alertDays());
+                        + " (batch " + request.batchNumber() + ", QC=" + batch.getQcStatus() + ")", null, null);
+        return ItemDetail.from(item, today, alertDays());
     }
 
     @Transactional
     public ItemDetail issueStock(Long itemId, IssueStockRequest request) {
+        return issueStockWithDepartment(itemId, request, null);
+    }
+
+    @Transactional
+    public ItemDetail issueStockWithDepartment(Long itemId, IssueStockRequest request, String deptOverride) {
+        LocalDate today = LocalDate.now();
         InventoryItem item = load(itemId);
-        List<InventoryItem.BatchDraw> draws = item.issueFefo(request.quantity());
+        List<InventoryItem.BatchDraw> draws = item.issueFefo(request.quantity(), today);
         String actor = CurrentUser.username();
-        BigDecimal running = item.quantityOnHand().add(request.quantity());
+        BigDecimal running = item.usableQuantity(today).add(request.quantity());
+        BigDecimal totalCogs = BigDecimal.ZERO;
+        Long lastTxnId = null;
+
         for (InventoryItem.BatchDraw draw : draws) {
             running = running.subtract(draw.taken());
-            txnRepository.save(new StockTransaction(item, draw.batch(), StockTransactionType.ISSUE,
-                    draw.taken().negate(), running, request.reason().trim(), trimToNull(request.reference()), actor));
+            StockTransaction txn = new StockTransaction(item, draw.batch(), StockTransactionType.ISSUE,
+                    draw.taken().negate(), running, request.reason().trim(), trimToNull(request.reference()), actor);
+            if (StringUtils.hasText(deptOverride)) {
+                txn.setDepartmentName(deptOverride.trim());
+            }
+            StockTransaction savedTxn = txnRepository.save(txn);
+            lastTxnId = savedTxn.getId();
+            if (savedTxn.getTotalCost() != null) {
+                totalCogs = totalCogs.add(savedTxn.getTotalCost());
+            }
+        }
+        if (accountingBridgeService != null && totalCogs.signum() > 0) {
+            String deptCode = resolveDeptGlCode(deptOverride != null ? deptOverride : (item.getDepartment() != null ? item.getDepartment().getName() : null));
+            accountingBridgeService.onLabStockConsumed(
+                    lastTxnId, item.getCode(), item.getName(), deptCode, totalCogs,
+                    request.reason().trim(), trimToNull(request.reference()));
         }
         auditService.record(MODULE, "ISSUE", "InventoryItem", itemId,
                 "Issued " + request.quantity() + " " + item.getUnit() + " of " + item.getCode()
                         + " – " + request.reason(), null, null);
-        return ItemDetail.from(item, LocalDate.now(), alertDays());
+        return ItemDetail.from(item, today, alertDays());
     }
 
     @Transactional
     public ItemDetail adjustBatch(Long batchId, AdjustBatchRequest request) {
+        LocalDate today = LocalDate.now();
         InventoryBatch batch = batchRepository.findWithItemById(batchId)
                 .orElseThrow(() -> ApiException.notFound("Batch", batchId));
         InventoryItem item = load(batch.getItem().getId());
@@ -205,15 +253,16 @@ public class InventoryItemService {
         BigDecimal delta = request.newQuantity().subtract(managed.getRemainingQuantity());
         managed.setRemaining(request.newQuantity());
         txnRepository.save(new StockTransaction(item, managed, StockTransactionType.ADJUSTMENT, delta,
-                item.quantityOnHand(), request.reason().trim(), null, CurrentUser.username()));
+                item.usableQuantity(today), request.reason().trim(), null, CurrentUser.username()));
         auditService.record(MODULE, "ADJUST", "InventoryBatch", batchId,
                 "Adjusted batch " + managed.getBatchNumber() + " of " + item.getCode() + " by " + delta
                         + " – " + request.reason(), null, null);
-        return ItemDetail.from(item, LocalDate.now(), alertDays());
+        return ItemDetail.from(item, today, alertDays());
     }
 
     @Transactional
     public ItemDetail discardBatch(Long batchId, DiscardBatchRequest request) {
+        LocalDate today = LocalDate.now();
         InventoryBatch batch = batchRepository.findWithItemById(batchId)
                 .orElseThrow(() -> ApiException.notFound("Batch", batchId));
         InventoryItem item = load(batch.getItem().getId());
@@ -224,22 +273,72 @@ public class InventoryItemService {
             throw ApiException.conflict("Batch has no remaining stock to discard");
         }
         managed.setRemaining(BigDecimal.ZERO);
-        txnRepository.save(new StockTransaction(item, managed, StockTransactionType.WASTAGE, amount.negate(),
-                item.quantityOnHand(), request.reason().trim(), null, CurrentUser.username()));
+        StockTransaction savedTxn = txnRepository.save(new StockTransaction(item, managed, StockTransactionType.WASTAGE, amount.negate(),
+                item.usableQuantity(today), request.reason().trim(), null, CurrentUser.username()));
+
+        if (accountingBridgeService != null && savedTxn.getTotalCost() != null && savedTxn.getTotalCost().signum() > 0) {
+            accountingBridgeService.onLabStockWastage(
+                    savedTxn.getId(), item.getCode(), item.getName(), managed.getBatchNumber(),
+                    savedTxn.getTotalCost(), request.reason().trim());
+        }
         auditService.record(MODULE, "DISCARD", "InventoryBatch", batchId,
                 "Discarded " + amount + " " + item.getUnit() + " from batch " + managed.getBatchNumber()
                         + " of " + item.getCode() + " – " + request.reason(), null, null);
-        return ItemDetail.from(item, LocalDate.now(), alertDays());
+        return ItemDetail.from(item, today, alertDays());
+    }
+
+    /** ISO 15189 Lot QC Verification: releases quarantined reagent lot for clinical testing or rejects it. */
+    @Transactional
+    public ItemDetail verifyLotQc(Long batchId, VerifyLotQcRequest request) {
+        LocalDate today = LocalDate.now();
+        InventoryBatch batch = batchRepository.findWithItemById(batchId)
+                .orElseThrow(() -> ApiException.notFound("Batch", batchId));
+        InventoryItem item = load(batch.getItem().getId());
+        InventoryBatch managed = item.getBatches().stream().filter(b -> b.getId().equals(batchId)).findFirst()
+                .orElseThrow(() -> ApiException.notFound("Batch", batchId));
+        managed.verifyQc(request.status(), CurrentUser.username(), trimToNull(request.qcNotes()));
+        auditService.record(MODULE, "LOT_QC_" + request.status().name(), "InventoryBatch", batchId,
+                "Lot " + managed.getBatchNumber() + " of " + item.getCode() + " marked " + request.status()
+                        + (StringUtils.hasText(request.qcNotes()) ? " — " + request.qcNotes() : ""), null, null);
+        return ItemDetail.from(item, today, alertDays());
+    }
+
+    /** ISO 15189 Open-Vial / On-Board Stability tracking. */
+    @Transactional
+    public ItemDetail markVialOpened(Long batchId, OpenVialRequest request) {
+        LocalDate today = LocalDate.now();
+        InventoryBatch batch = batchRepository.findWithItemById(batchId)
+                .orElseThrow(() -> ApiException.notFound("Batch", batchId));
+        InventoryItem item = load(batch.getItem().getId());
+        InventoryBatch managed = item.getBatches().stream().filter(b -> b.getId().equals(batchId)).findFirst()
+                .orElseThrow(() -> ApiException.notFound("Batch", batchId));
+        Integer days = (request != null && request.stabilityDays() != null && request.stabilityDays() > 0)
+                ? request.stabilityDays()
+                : item.getOpenStabilityDays();
+        LocalDate opened = request != null && request.openedDate() != null ? request.openedDate() : today;
+        managed.markOpened(opened, days);
+        auditService.record(MODULE, "VIAL_OPENED", "InventoryBatch", batchId,
+                "Opened lot " + managed.getBatchNumber() + " of " + item.getCode()
+                        + (managed.getOpenVialExpiryDate() != null ? " (open-vial expiry " + managed.getOpenVialExpiryDate() + ")" : ""),
+                null, null);
+        return ItemDetail.from(item, today, alertDays());
     }
 
     /** Package-internal hook used by purchase-order receiving. Runs in the caller's transaction. */
-    InventoryBatch receiveIntoItem(InventoryItem managedItem, String batchNumber, np.com.lims.inventory.entity.Supplier supplier,
-                                   LocalDate expiryDate, BigDecimal quantity, BigDecimal unitCost, String reference) {
-        InventoryBatch batch = managedItem.receive(batchNumber, supplier, LocalDate.now(), expiryDate,
-                quantity, unitCost, null);
+    InventoryBatch receiveIntoItem(InventoryItem managedItem, String batchNumber, Supplier supplier,
+                                   LocalDate expiryDate, BigDecimal quantity, BigDecimal unitCost,
+                                   String reference, String storageLocation, String manufacturerLot) {
+        LocalDate today = LocalDate.now();
+        if (expiryDate != null && expiryDate.isBefore(today)) {
+            throw ApiException.badRequest("Cannot receive already-expired batch " + batchNumber + " (expiry " + expiryDate + ")");
+        }
+        InventoryBatch batch = managedItem.receive(batchNumber, supplier, today, expiryDate,
+                quantity, unitCost, null, storageLocation, manufacturerLot);
         itemRepository.flush();
         txnRepository.save(new StockTransaction(managedItem, batch, StockTransactionType.RECEIPT, quantity,
-                managedItem.quantityOnHand(), "Received against " + reference, reference, CurrentUser.username()));
+                managedItem.usableQuantity(today),
+                batch.getQcStatus() == BatchQcStatus.QUARANTINE ? "Received against " + reference + " (Quarantined)" : "Received against " + reference,
+                reference, CurrentUser.username()));
         return batch;
     }
 
@@ -253,6 +352,18 @@ public class InventoryItemService {
         }
         return TenantGuard.owned(departmentRepository.findById(departmentId), Department::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Department", departmentId));
+    }
+
+    static String resolveDeptGlCode(String name) {
+        if (!StringUtils.hasText(name)) return "LAB";
+        String n = name.trim().toLowerCase();
+        if (n.contains("pharm")) return "PHARMACY";
+        if (n.contains("opd")) return "OPD";
+        if (n.contains("ipd") || n.contains("ward")) return "IPD";
+        if (n.contains("radio")) return "RADIOLOGY";
+        if (n.contains("derm")) return "DERMATOLOGY";
+        if (n.contains("dent")) return "DENTAL";
+        return "LAB";
     }
 
     private static String trimToNull(String value) {

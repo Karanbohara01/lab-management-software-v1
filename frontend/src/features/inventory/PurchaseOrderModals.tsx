@@ -11,6 +11,7 @@ import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { formatMoney } from '@/lib/money';
 import { useT } from '@/i18n';
 import { inventoryApi, purchaseOrdersApi, suppliersApi } from './api';
 import type { PurchaseOrderDetail } from './types';
@@ -40,6 +41,7 @@ export function PurchaseOrderBuilderModal({
   const suppliers = useQuery(() => suppliersApi.active(), [open]);
   const [supplierId, setSupplierId] = useState('');
   const [expectedDate, setExpectedDate] = useState('');
+  const [vatRate, setVatRate] = useState('13');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [busy, setBusy] = useState(false);
@@ -47,15 +49,15 @@ export function PurchaseOrderBuilderModal({
 
   const [term, setTerm] = useState('');
   const debounced = useDebouncedValue(term, 300);
-  const [results, setResults] = useState<{ id: number; code: string; name: string; unit: string }[]>([]);
+  const [results, setResults] = useState<{ id: number; code: string; name: string; unit: string; latestUnitCost: number }[]>([]);
 
-  /** What the form starts as — the prefill source and the yardstick for "has this been edited?". */
   const initial = useMemo(
     () =>
       po
         ? {
             supplierId: String(po.supplierId),
             expectedDate: po.expectedDate ?? '',
+            vatRate: String(po.vatRate ?? 13),
             notes: po.notes ?? '',
             lines: po.lines.map((l) => ({
               itemId: l.itemId,
@@ -66,7 +68,7 @@ export function PurchaseOrderBuilderModal({
               estimatedUnitCost: l.estimatedUnitCost != null ? String(l.estimatedUnitCost) : '',
             })),
           }
-        : { supplierId: '', expectedDate: '', notes: '', lines: [] as DraftLine[] },
+        : { supplierId: '', expectedDate: '', vatRate: '13', notes: '', lines: [] as DraftLine[] },
     [po],
   );
 
@@ -74,13 +76,14 @@ export function PurchaseOrderBuilderModal({
     if (!open) return;
     setSupplierId(initial.supplierId);
     setExpectedDate(initial.expectedDate);
+    setVatRate(initial.vatRate);
     setNotes(initial.notes);
     setLines(initial.lines);
     setTerm('');
     setErr(null);
   }, [open, initial]);
 
-  const isDirty = useIsDirty({ supplierId, expectedDate, notes, lines }, initial);
+  const isDirty = useIsDirty({ supplierId, expectedDate, vatRate, notes, lines }, initial);
 
   useEffect(() => {
     if (debounced.trim().length < 1) {
@@ -88,9 +91,21 @@ export function PurchaseOrderBuilderModal({
       return;
     }
     inventoryApi.list({ query: debounced, activeOnly: true, size: 8 }).then((r) =>
-      setResults(r.content.map((i) => ({ id: i.id, code: i.code, name: i.name, unit: i.unit }))),
+      setResults(
+        r.content.map((i) => ({
+          id: i.id,
+          code: i.code,
+          name: i.name,
+          unit: i.unit,
+          latestUnitCost: i.latestUnitCost,
+        })),
+      ),
     );
   }, [debounced]);
+
+  const estSub = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.estimatedUnitCost) || 0), 0);
+  const estVat = estSub * ((Number(vatRate) || 0) / 100);
+  const estGrand = estSub + estVat;
 
   const submit = async () => {
     setErr(null);
@@ -101,6 +116,7 @@ export function PurchaseOrderBuilderModal({
       const payload = {
         supplierId: Number(supplierId),
         expectedDate: expectedDate || null,
+        vatRate: Number(vatRate) || 0,
         notes: notes || undefined,
         lines: lines.map((l) => ({
           itemId: l.itemId,
@@ -137,15 +153,24 @@ export function PurchaseOrderBuilderModal({
     >
       <div className="space-y-4">
         {err && <Alert tone="danger">{err}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           <Select
-            label={t('Supplier')}
+            label={t('Supplier *')}
             placeholder={t('Select…')}
             options={(suppliers.data ?? []).map((s) => ({ value: String(s.id), label: s.name }))}
             value={supplierId}
             onChange={(e) => setSupplierId(e.target.value)}
           />
           <Input label={t('Expected date')} type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
+          <Select
+            label="Nepal VAT (%)"
+            value={vatRate}
+            onChange={(e) => setVatRate(e.target.value)}
+            options={[
+              { value: '13', label: '13% Standard Nepal VAT' },
+              { value: '0', label: '0% VAT Exempt' },
+            ]}
+          />
         </div>
 
         <div>
@@ -173,7 +198,14 @@ export function PurchaseOrderBuilderModal({
                       onClick={() => {
                         setLines((prev) => [
                           ...prev,
-                          { itemId: r.id, itemCode: r.code, itemName: r.name, unit: r.unit, quantity: '1', estimatedUnitCost: '' },
+                          {
+                            itemId: r.id,
+                            itemCode: r.code,
+                            itemName: r.name,
+                            unit: r.unit,
+                            quantity: '1',
+                            estimatedUnitCost: r.latestUnitCost > 0 ? String(r.latestUnitCost) : '',
+                          },
                         ]);
                         setTerm('');
                       }}
@@ -189,7 +221,7 @@ export function PurchaseOrderBuilderModal({
           {lines.length > 0 && (
             <ul className="mt-3 space-y-2">
               {lines.map((l, index) => (
-                <li key={l.itemId} className="grid grid-cols-[1fr,80px,90px,auto] items-end gap-2">
+                <li key={l.itemId} className="grid grid-cols-[1fr,85px,105px,auto] items-end gap-2">
                   <div>
                     <p className="text-sm font-medium text-foreground">{l.itemName}</p>
                     <p className="font-mono text-xs text-muted">{l.itemCode}</p>
@@ -224,6 +256,23 @@ export function PurchaseOrderBuilderModal({
           )}
         </div>
 
+        {estSub > 0 && (
+          <div className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-1 tabular-nums">
+            <div className="flex justify-between">
+              <span className="text-muted">Estimated Subtotal</span>
+              <span>{formatMoney(estSub)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">VAT ({vatRate}%)</span>
+              <span>{formatMoney(estVat)}</span>
+            </div>
+            <div className="flex justify-between font-bold text-sm border-t border-border pt-1">
+              <span>Estimated Grand Total</span>
+              <span className="text-primary">{formatMoney(estGrand)}</span>
+            </div>
+          </div>
+        )}
+
         <Textarea label={t('Notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
     </Modal>
@@ -243,17 +292,32 @@ export function ReceivePurchaseOrderModal({
 }) {
   const t = useT();
   const toast = useToast();
-  const [rows, setRows] = useState<Record<number, { batchNumber: string; expiryDate: string; quantity: string; unitCost: string }>>({});
+  const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
+  const [vatRate, setVatRate] = useState('13');
+  const [rows, setRows] = useState<
+    Record<number, { batchNumber: string; expiryDate: string; quantity: string; unitCost: string; storageLocation: string }>
+  >({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setSupplierInvoiceNo(po.supplierInvoiceNo ?? '');
+    setVatRate(String(po.vatRate ?? 13));
     setRows(
       Object.fromEntries(
         po.lines
           .filter((l) => l.quantityReceived < l.quantityOrdered)
-          .map((l) => [l.id, { batchNumber: '', expiryDate: '', quantity: String(l.quantityOrdered - l.quantityReceived), unitCost: l.estimatedUnitCost != null ? String(l.estimatedUnitCost) : '' }]),
+          .map((l) => [
+            l.id,
+            {
+              batchNumber: '',
+              expiryDate: '',
+              quantity: String(l.quantityOrdered - l.quantityReceived),
+              unitCost: l.estimatedUnitCost != null ? String(l.estimatedUnitCost) : '',
+              storageLocation: '',
+            },
+          ]),
       ),
     );
     setErr(null);
@@ -268,6 +332,7 @@ export function ReceivePurchaseOrderModal({
         expiryDate: r.expiryDate || null,
         quantity: Number(r.quantity),
         unitCost: r.unitCost ? Number(r.unitCost) : null,
+        storageLocation: r.storageLocation.trim() || undefined,
       }));
     if (lines.length === 0) {
       setErr(t('Enter a batch number and quantity for at least one line.'));
@@ -276,8 +341,12 @@ export function ReceivePurchaseOrderModal({
     setBusy(true);
     setErr(null);
     try {
-      await purchaseOrdersApi.receive(po.id, { lines });
-      toast.success(t('Stock received'));
+      await purchaseOrdersApi.receive(po.id, {
+        lines,
+        supplierInvoiceNo: supplierInvoiceNo.trim() || undefined,
+        vatRate: Number(vatRate) || 0,
+      });
+      toast.success('GRN received, stock updated & posted to Accounting GL (DR 1200 + 1150 / CR 2010)');
       onDone();
       onClose();
     } catch (e) {
@@ -291,39 +360,60 @@ export function ReceivePurchaseOrderModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={t('Receive against {number}', { number: po.poNumber })}
-      size="lg"
+      title={`Receive GRN against ${po.poNumber}`}
+      description="Enforces non-expired batches, over-receipt guard, Lot QC quarantine gate, and posts DR 1200 + 1150 VAT / CR 2010 AP to Accounting."
+      size="xl"
       footer={
         <>
           <Button variant="secondary" type="button" onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </Button>
           <Button onClick={submit} loading={busy}>
-            {t('Receive stock')}
+            Receive GRN &amp; Post GL
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
         {err && <Alert tone="danger">{err}</Alert>}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input
+            label="Supplier Tax Invoice / Bill No."
+            placeholder="e.g. SUP-INV-2083-441"
+            value={supplierInvoiceNo}
+            onChange={(e) => setSupplierInvoiceNo(e.target.value)}
+          />
+          <Select
+            label="Input VAT Rate (%)"
+            value={vatRate}
+            onChange={(e) => setVatRate(e.target.value)}
+            options={[
+              { value: '13', label: '13% Recoverable Input VAT (GL 1150)' },
+              { value: '0', label: '0% VAT Exempt' },
+            ]}
+          />
+        </div>
+
         {po.lines
           .filter((l) => l.quantityReceived < l.quantityOrdered)
           .map((l) => {
-            const r = rows[l.id] ?? { batchNumber: '', expiryDate: '', quantity: '', unitCost: '' };
+            const r = rows[l.id] ?? { batchNumber: '', expiryDate: '', quantity: '', unitCost: '', storageLocation: '' };
             const set = (patch: Partial<typeof r>) => setRows((prev) => ({ ...prev, [l.id]: { ...r, ...patch } }));
+            const maxRem = l.quantityOrdered - l.quantityReceived;
             return (
               <div key={l.id} className="rounded-md border border-border p-3">
                 <p className="text-sm font-medium text-foreground">
                   {l.itemName} <span className="font-mono text-xs text-muted">{l.itemCode}</span>
                 </p>
                 <p className="mb-2 text-xs text-muted">
-                  {t('Ordered {qty} {unit} · received {received}', { qty: l.quantityOrdered, unit: l.unit, received: l.quantityReceived })}
+                  Ordered {l.quantityOrdered} {l.unit} · Received {l.quantityReceived} · Remaining max {maxRem}
                 </p>
-                <div className="grid gap-2 sm:grid-cols-4">
-                  <Input label={t('Batch no.')} value={r.batchNumber} onChange={(e) => set({ batchNumber: e.target.value })} />
-                  <Input label={t('Expiry')} type="date" value={r.expiryDate} onChange={(e) => set({ expiryDate: e.target.value })} />
-                  <Input label={t('Qty ({unit})', { unit: l.unit })} type="number" step="any" min={0} value={r.quantity} onChange={(e) => set({ quantity: e.target.value })} />
-                  <Input label={t('Unit cost')} type="number" step="any" min={0} value={r.unitCost} onChange={(e) => set({ unitCost: e.target.value })} />
+                <div className="grid gap-2 sm:grid-cols-5">
+                  <Input label="Batch / Lot *" value={r.batchNumber} onChange={(e) => set({ batchNumber: e.target.value })} />
+                  <Input label="Expiry" type="date" value={r.expiryDate} onChange={(e) => set({ expiryDate: e.target.value })} />
+                  <Input label={`Qty (${l.unit}) *`} type="number" step="any" min={0} max={maxRem} value={r.quantity} onChange={(e) => set({ quantity: e.target.value })} />
+                  <Input label="Unit cost (NPR)" type="number" step="any" min={0} value={r.unitCost} onChange={(e) => set({ unitCost: e.target.value })} />
+                  <Input label="Fridge / Shelf" placeholder="e.g. Fridge A" value={r.storageLocation} onChange={(e) => set({ storageLocation: e.target.value })} />
                 </div>
               </div>
             );

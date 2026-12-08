@@ -1,15 +1,26 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
 import type {
+  BatchQcStatus,
+  ColdChainLog,
+  CostPerTestRow,
+  CycleCountRecord,
   InventoryItemDetail,
   InventoryItemListItem,
+  InventoryRequisition,
   InventorySummary,
+  InventoryValuationReport,
   ItemCategory,
+  LotQueueRow,
   PurchaseOrderDetail,
   PurchaseOrderListItem,
   PurchaseOrderStatus,
+  RequisitionPriority,
+  RequisitionStatus,
   StockTransaction,
+  StorageCondition,
   Supplier,
+  TestBom,
 } from './types';
 
 export const suppliersApi = {
@@ -55,6 +66,56 @@ export const inventoryApi = {
     httpClient.post<InventoryItemDetail>(`/inventory/batches/${batchId}/adjust`, payload).then((r) => r.data),
   discardBatch: (batchId: number, reason: string) =>
     httpClient.post<InventoryItemDetail>(`/inventory/batches/${batchId}/discard`, { reason }).then((r) => r.data),
+  verifyLotQc: (batchId: number, payload: { status: BatchQcStatus; qcNotes?: string }) =>
+    httpClient.post<InventoryItemDetail>(`/inventory/batches/${batchId}/qc-verify`, payload).then((r) => r.data),
+  markVialOpened: (batchId: number, payload?: { openedDate?: string; stabilityDays?: number }) =>
+    httpClient.post<InventoryItemDetail>(`/inventory/batches/${batchId}/open-vial`, payload ?? {}).then((r) => r.data),
+
+  // Enterprise ISO 15189 endpoints
+  listLots: (filter = 'ATTENTION') =>
+    httpClient.get<LotQueueRow[]>('/inventory/lots', { params: { filter } }).then((r) => r.data),
+  valuation: () => httpClient.get<InventoryValuationReport>('/inventory/analytics/valuation').then((r) => r.data),
+  costPerTest: () => httpClient.get<CostPerTestRow[]>('/inventory/analytics/cost-per-test').then((r) => r.data),
+
+  listBom: (params?: { testId?: number; itemId?: number }) =>
+    httpClient.get<TestBom[]>('/inventory/bom', { params }).then((r) => r.data),
+  upsertBom: (payload: {
+    labTestId: number;
+    inventoryItemId: number;
+    quantityPerTest: number;
+    autoDeductOnVerify: boolean;
+    notes?: string;
+  }) => httpClient.post<TestBom>('/inventory/bom', payload).then((r) => r.data),
+  deleteBom: (id: number) => httpClient.delete(`/inventory/bom/${id}`).then(() => undefined),
+
+  listRequisitions: (status?: RequisitionStatus) =>
+    httpClient.get<InventoryRequisition[]>('/inventory/requisitions', { params: { status } }).then((r) => r.data),
+  createRequisition: (payload: {
+    departmentId?: number;
+    branchId?: number;
+    inventoryItemId: number;
+    requestedQty: number;
+    priority?: RequisitionPriority;
+    purpose?: string;
+  }) => httpClient.post<InventoryRequisition>('/inventory/requisitions', payload).then((r) => r.data),
+  issueRequisition: (id: number, payload?: { issueQty?: number; reviewNote?: string }) =>
+    httpClient.post<InventoryRequisition>(`/inventory/requisitions/${id}/issue`, payload ?? {}).then((r) => r.data),
+  rejectRequisition: (id: number, reviewNote?: string) =>
+    httpClient.post<InventoryRequisition>(`/inventory/requisitions/${id}/reject`, { reviewNote }).then((r) => r.data),
+
+  listColdChain: () => httpClient.get<ColdChainLog[]>('/inventory/cold-chain').then((r) => r.data),
+  logColdChain: (payload: {
+    equipmentName: string;
+    storageCondition: StorageCondition;
+    minTempC: number;
+    maxTempC: number;
+    recordedTempC: number;
+    correctiveAction?: string;
+  }) => httpClient.post<ColdChainLog>('/inventory/cold-chain', payload).then((r) => r.data),
+
+  listCycleCounts: () => httpClient.get<CycleCountRecord[]>('/inventory/cycle-counts').then((r) => r.data),
+  recordCycleCount: (payload: { batchId: number; countedQty: number; reason: string }) =>
+    httpClient.post<CycleCountRecord>('/inventory/cycle-counts', payload).then((r) => r.data),
 };
 
 export const purchaseOrdersApi = {
@@ -62,6 +123,10 @@ export const purchaseOrdersApi = {
     httpClient.get<PageResponse<PurchaseOrderListItem>>('/purchase-orders', { params }).then((r) => r.data),
   get: (id: number) => httpClient.get<PurchaseOrderDetail>(`/purchase-orders/${id}`).then((r) => r.data),
   create: (payload: unknown) => httpClient.post<PurchaseOrderDetail>('/purchase-orders', payload).then((r) => r.data),
+  autoGenerateLowStock: (fallbackSupplierId?: number) =>
+    httpClient
+      .post<PurchaseOrderDetail[]>('/purchase-orders/auto-generate-low-stock', { fallbackSupplierId })
+      .then((r) => r.data),
   update: (id: number, payload: unknown) =>
     httpClient.put<PurchaseOrderDetail>(`/purchase-orders/${id}`, payload).then((r) => r.data),
   submit: (id: number) => httpClient.post<PurchaseOrderDetail>(`/purchase-orders/${id}/submit`).then((r) => r.data),

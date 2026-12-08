@@ -639,6 +639,110 @@ public class AccountingBridgeService {
         }
     }
 
+    @Transactional
+    public Long onLabPoReceived(Long poId, String grnNumber, String poNumber, String supplierName,
+                                BigDecimal subtotal, BigDecimal vatAmount, BigDecimal grandTotal) {
+        try {
+            if (poId == null || grandTotal == null || grandTotal.signum() <= 0) return null;
+            accountingService.ensureInitialized();
+            Optional<Account> inv = accountRepository.findByCode("1200");
+            Optional<Account> ap = accountRepository.findByCode("2010");
+            if (inv.isEmpty() || ap.isEmpty()) return null;
+
+            BigDecimal vat = vatAmount != null ? vatAmount : BigDecimal.ZERO;
+            BigDecimal stockCost = subtotal != null && subtotal.signum() > 0 ? subtotal : grandTotal.subtract(vat);
+
+            List<JournalLineRequest> lines = new ArrayList<>();
+            if (stockCost.signum() > 0) {
+                lines.add(new JournalLineRequest(inv.get().getId(), stockCost, BigDecimal.ZERO,
+                        "Lab GRN " + grnNumber + " (" + poNumber + " — " + supplierName + ")", "LAB"));
+            }
+            if (vat.signum() > 0) {
+                Account vatInput = accountingService.ensureSystemAccount("1150", "VAT Input Credit / Receivable",
+                        AccountType.ASSET, "TAX_RECEIVABLE", NormalBalance.DEBIT,
+                        "Recoverable input VAT on vendor bills & pharmacy purchases");
+                lines.add(new JournalLineRequest(vatInput.getId(), vat, BigDecimal.ZERO,
+                        "Input VAT on Lab GRN " + grnNumber, "LAB"));
+            }
+            lines.add(new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, grandTotal,
+                    "Lab reagent supplier payable: " + supplierName + " (" + poNumber + ")", "LAB"));
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PURCHASE_AUTO,
+                    LocalDate.now(),
+                    "Lab Inventory GRN " + grnNumber + " (" + poNumber + ") — " + supplierName,
+                    "LAB_PO_GRN",
+                    poId,
+                    true,
+                    lines
+            ));
+            return created.id();
+        } catch (Exception ex) {
+            recordFailure("INVENTORY", "LAB_PO_GRN", poId, grnNumber != null ? grnNumber : poNumber, grandTotal, ex);
+            return null;
+        }
+    }
+
+    @Transactional
+    public void onLabStockConsumed(Long txnId, String itemCode, String itemName, String departmentCode,
+                                   BigDecimal totalCost, String reason, String reference) {
+        try {
+            if (totalCost == null || totalCost.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> exp = accountRepository.findByCode("5020");
+            Optional<Account> inv = accountRepository.findByCode("1200");
+            if (exp.isEmpty() || inv.isEmpty()) return;
+
+            String dept = (departmentCode != null && !departmentCode.isBlank()) ? departmentCode : "LAB";
+            String refNote = (reference != null && !reference.isBlank()) ? " [" + reference + "]" : "";
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.JOURNAL,
+                    LocalDate.now(),
+                    "Reagent consumed: " + itemCode + " — " + itemName + refNote,
+                    "LAB_STOCK_ISSUE",
+                    txnId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(exp.get().getId(), totalCost, BigDecimal.ZERO,
+                                    "Reagent COGS: " + itemCode + " (" + reason + ")", dept),
+                            new JournalLineRequest(inv.get().getId(), BigDecimal.ZERO, totalCost,
+                                    "Inventory issue: " + itemCode + refNote, "LAB")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("INVENTORY", "LAB_STOCK_ISSUE", txnId, itemCode, totalCost, ex);
+        }
+    }
+
+    @Transactional
+    public void onLabStockWastage(Long txnId, String itemCode, String itemName, String batchNumber,
+                                  BigDecimal totalCost, String reason) {
+        try {
+            if (totalCost == null || totalCost.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> exp = accountRepository.findByCode("5020");
+            Optional<Account> inv = accountRepository.findByCode("1200");
+            if (exp.isEmpty() || inv.isEmpty()) return;
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.JOURNAL,
+                    LocalDate.now(),
+                    "Reagent wastage/expiry write-off: " + itemCode + " (Lot " + batchNumber + ")",
+                    "LAB_STOCK_WASTAGE",
+                    txnId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(exp.get().getId(), totalCost, BigDecimal.ZERO,
+                                    "Expired/damaged reagent write-off: " + itemCode + " — " + reason, "LAB"),
+                            new JournalLineRequest(inv.get().getId(), BigDecimal.ZERO, totalCost,
+                                    "Remove written-off stock: " + itemCode + " (Lot " + batchNumber + ")", "LAB")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("INVENTORY", "LAB_STOCK_WASTAGE", txnId, itemCode + ":" + batchNumber, totalCost, ex);
+        }
+    }
+
     private void recordFailure(String module, String refType, Long refId, String refLabel, BigDecimal amount, Exception ex) {
         String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
         log.warn("Auto-posting {} {} ({}) to accounting failed: {}", module, refType, refLabel, msg);

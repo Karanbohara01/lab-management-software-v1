@@ -16,10 +16,10 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, Lo
 
     boolean existsByCodeIgnoreCase(String code);
 
-    @EntityGraph(attributePaths = {"department", "batches", "batches.supplier"})
+    @EntityGraph(attributePaths = {"department", "preferredSupplier", "batches", "batches.supplier"})
     Optional<InventoryItem> findDetailedById(Long id);
 
-    @EntityGraph(attributePaths = {"department", "batches"})
+    @EntityGraph(attributePaths = {"department", "preferredSupplier", "batches", "batches.supplier"})
     List<InventoryItem> findByActiveTrue();
 
     /**

@@ -8,6 +8,15 @@ export type ItemCategory =
   | 'GLASSWARE'
   | 'OTHER';
 
+export type StorageCondition =
+  | 'COLD_2_8'
+  | 'FREEZER_MINUS_20'
+  | 'DEEP_FREEZER_MINUS_80'
+  | 'AMBIENT_15_25'
+  | 'CONTROLLED_ROOM';
+
+export type BatchQcStatus = 'QUARANTINE' | 'RELEASED' | 'REJECTED';
+
 export type StockStatus = 'EXPIRED' | 'OUT_OF_STOCK' | 'LOW_STOCK' | 'EXPIRING_SOON' | 'IN_STOCK';
 
 export type PurchaseOrderStatus =
@@ -16,6 +25,9 @@ export type PurchaseOrderStatus =
   | 'PARTIALLY_RECEIVED'
   | 'RECEIVED'
   | 'CANCELLED';
+
+export type RequisitionStatus = 'PENDING' | 'ISSUED' | 'REJECTED';
+export type RequisitionPriority = 'ROUTINE' | 'URGENT';
 
 export interface Supplier {
   id: number;
@@ -31,14 +43,25 @@ export interface Supplier {
 export interface InventoryBatch {
   id: number;
   batchNumber: string;
+  manufacturerLot: string | null;
   supplierName: string | null;
   receivedDate: string;
   expiryDate: string | null;
+  openedDate: string | null;
+  openVialExpiryDate: string | null;
+  effectiveExpiryDate: string | null;
   initialQuantity: number;
   remainingQuantity: number;
   unitCost: number | null;
+  remainingValue: number;
+  qcStatus: BatchQcStatus;
+  qcVerifiedBy: string | null;
+  qcVerifiedAt: string | null;
+  qcNotes: string | null;
+  storageLocation: string | null;
   expired: boolean;
   expiringSoon: boolean;
+  usable: boolean;
 }
 
 export interface StockTransaction {
@@ -46,9 +69,12 @@ export interface StockTransaction {
   type: string;
   quantity: number;
   balanceAfter: number;
+  unitCost: number | null;
+  totalCost: number | null;
   batchNumber: string | null;
   reason: string | null;
   reference: string | null;
+  departmentName: string | null;
   performedBy: string;
   occurredAt: string;
 }
@@ -57,11 +83,23 @@ export interface InventoryItemListItem {
   id: number;
   code: string;
   name: string;
+  manufacturer: string | null;
+  catalogNumber: string | null;
   category: ItemCategory;
   unit: string;
+  storageCondition: StorageCondition;
+  openStabilityDays: number | null;
+  requiresLotQc: boolean;
   quantityOnHand: number;
+  quarantinedQuantity: number;
+  expiredQuantity: number;
   minimumStock: number;
+  reorderQuantity: number;
+  stockValuation: number;
+  latestUnitCost: number;
   departmentName: string | null;
+  preferredSupplierName: string | null;
+  analyzerName: string | null;
   status: StockStatus;
   active: boolean;
 }
@@ -70,12 +108,26 @@ export interface InventoryItemDetail {
   id: number;
   code: string;
   name: string;
+  manufacturer: string | null;
+  catalogNumber: string | null;
   category: ItemCategory;
   unit: string;
+  storageCondition: StorageCondition;
+  openStabilityDays: number | null;
+  requiresLotQc: boolean;
   quantityOnHand: number;
+  quarantinedQuantity: number;
+  expiredQuantity: number;
   minimumStock: number;
+  reorderQuantity: number;
+  stockValuation: number;
+  latestUnitCost: number;
   departmentId: number | null;
   departmentName: string | null;
+  preferredSupplierId: number | null;
+  preferredSupplierName: string | null;
+  analyzerName: string | null;
+  barcode: string | null;
   notes: string | null;
   status: StockStatus;
   active: boolean;
@@ -85,6 +137,129 @@ export interface InventoryItemDetail {
 export interface InventorySummary {
   statusCounts: Record<string, number>;
   alerts: InventoryItemListItem[];
+}
+
+export interface LotQueueRow {
+  batchId: number;
+  itemId: number;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  storageCondition: StorageCondition;
+  batchNumber: string;
+  supplierName: string | null;
+  receivedDate: string;
+  expiryDate: string | null;
+  openedDate: string | null;
+  openVialExpiryDate: string | null;
+  effectiveExpiryDate: string | null;
+  remainingQuantity: number;
+  remainingValue: number;
+  qcStatus: BatchQcStatus;
+  storageLocation: string | null;
+  expired: boolean;
+  expiringSoon: boolean;
+}
+
+export interface TestBom {
+  id: number;
+  labTestId: number;
+  testCode: string;
+  testName: string;
+  testPrice: number;
+  inventoryItemId: number;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  quantityPerTest: number;
+  latestUnitCost: number;
+  estimatedLineCost: number;
+  autoDeductOnVerify: boolean;
+  notes: string | null;
+}
+
+export interface CostPerTestRow {
+  labTestId: number;
+  testCode: string;
+  testName: string;
+  departmentName: string | null;
+  testPrice: number;
+  reagentCount: number;
+  reagentCostPerTest: number;
+  grossMargin: number;
+  marginPercent: number;
+}
+
+export interface InventoryRequisition {
+  id: number;
+  reqNumber: string;
+  departmentId: number | null;
+  departmentName: string | null;
+  branchId: number | null;
+  branchName: string | null;
+  inventoryItemId: number;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  requestedQty: number;
+  issuedQty: number;
+  status: RequisitionStatus;
+  priority: RequisitionPriority;
+  purpose: string | null;
+  requestedBy: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  issuedBy: string | null;
+  issuedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
+export interface ColdChainLog {
+  id: number;
+  equipmentName: string;
+  storageCondition: StorageCondition;
+  minTempC: number;
+  maxTempC: number;
+  recordedTempC: number;
+  inRange: boolean;
+  correctiveAction: string | null;
+  recordedBy: string;
+  recordedAt: string;
+}
+
+export interface CycleCountRecord {
+  id: number;
+  auditNumber: string;
+  auditDate: string;
+  itemId: number;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  batchId: number;
+  batchNumber: string;
+  systemQty: number;
+  countedQty: number;
+  varianceQty: number;
+  varianceCost: number;
+  reason: string | null;
+  countedBy: string;
+}
+
+export interface InventoryValuationReport {
+  totalActiveItems: number;
+  totalUsableValue: number;
+  quarantinedValue: number;
+  expiredAtRiskValue: number;
+  quarantinedBatchCount: number;
+  expiredBatchCount: number;
+  expiringSoonBatchCount: number;
+  pendingRequisitionCount: number;
+  coldChainBreaches7d: number;
+  consumptionCost30d: number;
+  wastageCost30d: number;
+  byCategory: { category: string; itemCount: number; usableValue: number }[];
+  byDepartment: { departmentName: string; itemCount: number; usableValue: number }[];
 }
 
 export interface PoLine {
@@ -105,6 +280,8 @@ export interface PurchaseOrderListItem {
   supplierName: string;
   status: PurchaseOrderStatus;
   lineCount: number;
+  grandTotal: number;
+  grnNumber: string | null;
   expectedDate: string | null;
   createdAt: string;
 }
@@ -114,12 +291,24 @@ export interface PurchaseOrderDetail {
   poNumber: string;
   supplierId: number;
   supplierName: string;
+  supplierPan: string | null;
+  supplierAddress: string | null;
+  supplierPhone: string | null;
   status: PurchaseOrderStatus;
   expectedDate: string | null;
+  vatRate: number;
+  subtotalAmount: number;
+  vatAmount: number;
+  grandTotal: number;
+  supplierInvoiceNo: string | null;
+  grnNumber: string | null;
+  journalEntryId: number | null;
   notes: string | null;
   cancelReason: string | null;
   submittedAt: string | null;
+  submittedBy: string | null;
   receivedAt: string | null;
+  receivedBy: string | null;
   lines: PoLine[];
 }
 
@@ -132,6 +321,14 @@ export const CATEGORY_LABEL: Record<ItemCategory, string> = {
   CONSUMABLE: 'Consumable',
   GLASSWARE: 'Glassware',
   OTHER: 'Other',
+};
+
+export const STORAGE_LABEL: Record<StorageCondition, string> = {
+  COLD_2_8: '2–8°C Cold Chain',
+  FREEZER_MINUS_20: '-20°C Freezer',
+  DEEP_FREEZER_MINUS_80: '-80°C Deep Freezer',
+  AMBIENT_15_25: '15–25°C Ambient',
+  CONTROLLED_ROOM: 'Controlled Room',
 };
 
 export const STOCK_STATUS_LABEL: Record<StockStatus, string> = {

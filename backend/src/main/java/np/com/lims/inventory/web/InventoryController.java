@@ -3,32 +3,14 @@ package np.com.lims.inventory.web;
 import jakarta.validation.Valid;
 import np.com.lims.common.api.PageResponse;
 import np.com.lims.inventory.InventoryItemService;
-import np.com.lims.inventory.dto.InventoryDtos.AdjustBatchRequest;
-import np.com.lims.inventory.dto.InventoryDtos.DiscardBatchRequest;
-import np.com.lims.inventory.dto.InventoryDtos.InventorySummary;
-import np.com.lims.inventory.dto.InventoryDtos.ItemCreateRequest;
-import np.com.lims.inventory.dto.InventoryDtos.ItemDetail;
-import np.com.lims.inventory.dto.InventoryDtos.ItemListItem;
-import np.com.lims.inventory.dto.InventoryDtos.ItemUpdateRequest;
-import np.com.lims.inventory.dto.InventoryDtos.IssueStockRequest;
-import np.com.lims.inventory.dto.InventoryDtos.ReceiveStockRequest;
-import np.com.lims.inventory.dto.InventoryDtos.TransactionDto;
+import np.com.lims.inventory.dto.InventoryDtos.*;
 import np.com.lims.inventory.entity.ItemCategory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/inventory")
@@ -113,5 +95,17 @@ public class InventoryController {
     @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
     public ItemDetail discardBatch(@PathVariable Long id, @Valid @RequestBody DiscardBatchRequest request) {
         return service.discardBatch(id, request);
+    }
+
+    @PostMapping("/batches/{id}/qc-verify")
+    @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
+    public ItemDetail verifyLotQc(@PathVariable Long id, @Valid @RequestBody VerifyLotQcRequest request) {
+        return service.verifyLotQc(id, request);
+    }
+
+    @PostMapping("/batches/{id}/open-vial")
+    @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
+    public ItemDetail markVialOpened(@PathVariable Long id, @RequestBody(required = false) OpenVialRequest request) {
+        return service.markVialOpened(id, request);
     }
 }
