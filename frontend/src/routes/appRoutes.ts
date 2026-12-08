@@ -77,6 +77,11 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/dental/treatments': { title: 'Treatments', parent: '/app/dental' },
   '/app/dental/catalog': { title: 'Dental catalogue', parent: '/app/dental' },
   '/app/qc': { title: 'Quality control' },
+  '/app/pathology/analyzers': { title: 'Analyzer Bridge (LIS)' },
+  '/app/pathology/home-collection': { title: 'Home Sample Collection' },
+  '/app/pathology/outsource': { title: 'Outsourcing & B2B Centers' },
+  '/app/pathology/whatsapp': { title: 'WhatsApp Report Delivery' },
+  '/app/pathology/histopathology': { title: 'Histopathology & Cytology' },
 
   '/app/invoices': { title: 'Invoices' },
   '/app/invoices/:id': { title: 'Invoice', parent: '/app/invoices' },

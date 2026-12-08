@@ -142,6 +142,11 @@ export const router = createBrowserRouter([
       route('hr', lazyPage(() => import('@/features/hr/HrPage'), 'HrPage'), [P.HR_READ]),
       route('hr/attendance', lazyPage(() => import('@/features/hr/HrPage'), 'HrPage'), [P.HR_READ]),
       route('hr/payroll', lazyPage(() => import('@/features/hr/HrPage'), 'HrPage'), [P.HR_READ, P.HR_PAYROLL_MANAGE]),
+      route('pathology/analyzers', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.RESULT_READ]),
+      route('pathology/home-collection', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.SAMPLE_READ]),
+      route('pathology/outsource', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.SAMPLE_READ, P.LAB_ORDER_READ]),
+      route('pathology/whatsapp', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.REPORT_READ]),
+      route('pathology/histopathology', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.REPORT_READ]),
 
       route('ird', lazyPage(() => import('@/features/ird/IrdSubmissionsPage'), 'IrdSubmissionsPage'), [P.IRD_SUBMISSION_READ]),
       route('ird/:id', lazyPage(() => import('@/features/ird/IrdSubmissionDetailPage'), 'IrdSubmissionDetailPage'), [P.IRD_SUBMISSION_READ]),

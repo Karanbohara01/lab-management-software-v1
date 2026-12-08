@@ -1,0 +1,113 @@
+export interface LabAnalyzer {
+  id: number;
+  code: string;
+  name: string;
+  manufacturer: string | null;
+  protocol: string;
+  connectionInfo: string | null;
+  apiKey: string;
+  parameterMapJson: string | null;
+  active: boolean;
+  lastSeenAt: string | null;
+}
+
+export interface LabAnalyzerMessage {
+  id: number;
+  analyzerId: number;
+  analyzerName: string;
+  sampleBarcode: string;
+  parsedResultsJson: string;
+  status: string;
+  statusNote: string | null;
+  receivedAt: string;
+  appliedAt: string | null;
+  appliedBy: string | null;
+}
+
+export interface LabB2bPartner {
+  id: number;
+  partnerType: string;
+  code: string;
+  name: string;
+  contactPerson: string | null;
+  phone: string | null;
+  email: string | null;
+  city: string | null;
+  panNumber: string | null;
+  discountPercent: number;
+  creditLimit: number;
+  currentBalance: number;
+  active: boolean;
+}
+
+export interface LabOutsourceOrder {
+  id: number;
+  outsourceNumber: string;
+  sampleBarcode: string;
+  patientName: string;
+  testName: string;
+  referenceLabId: number;
+  referenceLabName: string;
+  sendOutCost: number;
+  patientPrice: number;
+  margin: number;
+  courierTracking: string | null;
+  status: string;
+  dispatchedAt: string | null;
+  receivedAt: string | null;
+  externalReportRef: string | null;
+  notes: string | null;
+}
+
+export interface LabHomeCollection {
+  id: number;
+  bookingNumber: string;
+  patientName: string;
+  patientPhone: string;
+  address: string;
+  landmark: string | null;
+  scheduledDate: string;
+  timeSlot: string;
+  requestedTests: string;
+  phlebotomistName: string | null;
+  visitFee: number;
+  status: string;
+  collectedAt: string | null;
+  notes: string | null;
+}
+
+export interface LabWhatsappDispatch {
+  id: number;
+  recipientPhone: string;
+  patientName: string;
+  reportRef: string;
+  portalUrl: string | null;
+  messageBody: string;
+  channel: string;
+  status: string;
+  sentBy: string | null;
+  sentAt: string;
+}
+
+export interface HistopathImage {
+  caption: string;
+  dataUri: string;
+}
+
+export interface LabHistopathReport {
+  id: number;
+  caseNumber: string;
+  accessionNumber: string | null;
+  patientName: string;
+  patientAgeSex: string | null;
+  specimenType: string;
+  clinicalHistory: string | null;
+  grossExamination: string | null;
+  microscopy: string | null;
+  specialStains: string | null;
+  impression: string;
+  pathologistName: string | null;
+  status: string;
+  imagesJson: string | null;
+  finalizedAt: string | null;
+}

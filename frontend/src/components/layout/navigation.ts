@@ -154,6 +154,11 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Results', to: '/app/results', icon: FlatResultEntryIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
       { label: 'Reports', to: '/app/reports', icon: FlatLabReportIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
       { label: 'Quality control', to: '/app/qc', icon: FlatQcChartIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
+      { label: 'Analyzer Bridge (LIS)', to: '/app/pathology/analyzers', icon: FlatReflexBoltIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
+      { label: 'Home Collection', to: '/app/pathology/home-collection', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.SAMPLE_READ] },
+      { label: 'Outsourcing & B2B', to: '/app/pathology/outsource', icon: FlatPharmTransferIcon, anyPermission: [PERMISSIONS.SAMPLE_READ, PERMISSIONS.LAB_ORDER_READ] },
+      { label: 'WhatsApp Reports', to: '/app/pathology/whatsapp', icon: FlatDeliverReportIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
+      { label: 'Histopathology', to: '/app/pathology/histopathology', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
     ],
   },
   {
