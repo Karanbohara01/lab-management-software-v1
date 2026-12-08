@@ -22,6 +22,8 @@ import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
 import { Modal } from '@/components/ui/Modal';
+import { PrintPortal } from '@/components/ui/PrintPortal';
+import { PrintLetterhead } from '@/components/print';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
@@ -1007,6 +1009,64 @@ export function PathologySuitePage() {
           </div>
         )}
       </Modal>
+
+      {printHisto && (
+        <PrintPortal>
+          <div className="p-8 text-black bg-white text-sm space-y-4">
+            <PrintLetterhead
+              variant="full"
+              documentTitle="HISTOPATHOLOGY / CYTOLOGY REPORT"
+              documentSubtitle={`Case #: ${printHisto.caseNumber}${printHisto.accessionNumber ? ` · Acc: ${printHisto.accessionNumber}` : ''}`}
+            />
+            <div className="grid grid-cols-2 gap-2 border border-gray-300 rounded p-3 text-xs">
+              <div><strong>Patient Name:</strong> {printHisto.patientName}</div>
+              <div><strong>Age / Sex:</strong> {printHisto.patientAgeSex || '—'}</div>
+              <div><strong>Specimen / Site:</strong> {printHisto.specimenType}</div>
+              <div><strong>Special Stains / IHC:</strong> {printHisto.specialStains || 'H&E'}</div>
+              <div><strong>Status:</strong> {printHisto.status}</div>
+              <div><strong>Pathologist:</strong> {printHisto.pathologistName || '—'}</div>
+            </div>
+            {printHisto.clinicalHistory && (
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-gray-600">Clinical History</div>
+                <p className="mt-1 whitespace-pre-wrap">{printHisto.clinicalHistory}</p>
+              </div>
+            )}
+            {printHisto.grossExamination && (
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-gray-600">Gross Examination</div>
+                <p className="mt-1 whitespace-pre-wrap">{printHisto.grossExamination}</p>
+              </div>
+            )}
+            {printHisto.microscopy && (
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-gray-600">Microscopy Findings</div>
+                <p className="mt-1 whitespace-pre-wrap">{printHisto.microscopy}</p>
+              </div>
+            )}
+            <div className="border-2 border-gray-800 rounded p-3 bg-gray-50">
+              <div className="text-xs font-bold uppercase tracking-wider text-gray-700">Final Impression / Diagnosis</div>
+              <p className="mt-1 font-bold whitespace-pre-wrap">{printHisto.impression}</p>
+            </div>
+            {parsedPrintImages.length > 0 && (
+              <div className="grid grid-cols-2 gap-4 pt-2">
+                {parsedPrintImages.map((img, i) => (
+                  <figure key={i} className="border border-gray-300 rounded p-2">
+                    <img src={img.dataUri} alt={img.caption} className="max-h-56 w-full object-contain" />
+                    <figcaption className="mt-1 text-center text-xs text-gray-600">{img.caption}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+            <div className="pt-10 flex justify-end">
+              <div className="text-center border-t border-gray-500 pt-1.5 min-w-[200px] text-xs">
+                <div className="font-bold">{printHisto.pathologistName || 'Consultant Pathologist'}</div>
+                <div className="text-gray-600">Authorized Signatory</div>
+              </div>
+            </div>
+          </div>
+        </PrintPortal>
+      )}
     </div>
   );
 }
