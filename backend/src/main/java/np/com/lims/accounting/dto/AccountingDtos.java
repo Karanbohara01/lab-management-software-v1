@@ -33,14 +33,16 @@ public final class AccountingDtos {
             boolean isCurrent,
             boolean isClosed,
             Instant closedAt,
-            String closedBy
+            String closedBy,
+            Long closingJournalEntryId
     ) {
         public static FiscalYearResponse from(FiscalYear fy) {
             return new FiscalYearResponse(
                     fy.getId(), fy.getCode(), fy.getName(),
                     fy.getStartDate(), fy.getEndDate(),
                     fy.isCurrent(), fy.isClosed(),
-                    fy.getClosedAt(), fy.getClosedBy()
+                    fy.getClosedAt(), fy.getClosedBy(),
+                    fy.getClosingJournalEntryId()
             );
         }
     }
@@ -109,7 +111,10 @@ public final class AccountingDtos {
             BigDecimal debitAmount,
             BigDecimal creditAmount,
             String description,
-            String departmentCode
+            String departmentCode,
+            boolean reconciled,
+            LocalDate reconciledDate,
+            String bankStatementRef
     ) {
         public static JournalLineResponse from(JournalLine l) {
             return new JournalLineResponse(
@@ -117,7 +122,8 @@ public final class AccountingDtos {
                     l.getAccount().getId(), l.getAccount().getCode(), l.getAccount().getName(),
                     l.getAccount().getAccountType(),
                     l.getDebitAmount(), l.getCreditAmount(),
-                    l.getDescription(), l.getDepartmentCode()
+                    l.getDescription(), l.getDepartmentCode(),
+                    l.isReconciled(), l.getReconciledDate(), l.getBankStatementRef()
             );
         }
     }
@@ -186,28 +192,40 @@ public final class AccountingDtos {
     // --- Expenses ---
     public record ExpenseRequest(
             @NotNull LocalDate expenseDate,
+            LocalDate dueDate,
             @NotBlank String vendorName,
             String vendorPan,
             @NotNull Long categoryAccountId,
             Long paymentAccountId,
             @NotNull @DecimalMin("0.01") BigDecimal subtotal,
             @DecimalMin("0.00") BigDecimal vatAmount,
+            Boolean vatRecoverable,
             @DecimalMin("0.00") BigDecimal tdsAmount,
             String paymentMethod,
             String billReference,
             String notes,
+            String attachmentFileName,
+            String attachmentDataUri,
             boolean payImmediately
     ) {}
 
     public record ExpensePayRequest(
             @NotNull Long paymentAccountId,
-            String paymentMethod
-    ) {}
+            String paymentMethod,
+            BigDecimal amount,
+            LocalDate paymentDate,
+            String paymentReference
+    ) {
+        public ExpensePayRequest(Long paymentAccountId, String paymentMethod) {
+            this(paymentAccountId, paymentMethod, null, null, null);
+        }
+    }
 
     public record ExpenseResponse(
             Long id,
             String expenseNumber,
             LocalDate expenseDate,
+            LocalDate dueDate,
             String vendorName,
             String vendorPan,
             Long categoryAccountId,
@@ -218,28 +236,39 @@ public final class AccountingDtos {
             String paymentAccountName,
             BigDecimal subtotal,
             BigDecimal vatAmount,
+            boolean vatRecoverable,
             BigDecimal tdsAmount,
             BigDecimal totalAmount,
             BigDecimal paidAmount,
+            BigDecimal remainingBalance,
             ExpenseStatus status,
             String paymentMethod,
+            String paymentReference,
             String billReference,
             String notes,
+            String attachmentFileName,
+            String attachmentDataUri,
             Long journalEntryId,
             String approvedBy,
             Instant approvedAt
     ) {
         public static ExpenseResponse from(Expense e) {
+            BigDecimal netPayable = e.getTotalAmount().subtract(e.getTdsAmount());
+            BigDecimal remaining = netPayable.subtract(e.getPaidAmount()).max(BigDecimal.ZERO);
             return new ExpenseResponse(
                     e.getId(), e.getExpenseNumber(), e.getExpenseDate(),
+                    e.getDueDate() != null ? e.getDueDate() : e.getExpenseDate(),
                     e.getVendorName(), e.getVendorPan(),
                     e.getCategoryAccount().getId(), e.getCategoryAccount().getCode(), e.getCategoryAccount().getName(),
                     e.getPaymentAccount() != null ? e.getPaymentAccount().getId() : null,
                     e.getPaymentAccount() != null ? e.getPaymentAccount().getCode() : null,
                     e.getPaymentAccount() != null ? e.getPaymentAccount().getName() : null,
-                    e.getSubtotal(), e.getVatAmount(), e.getTdsAmount(),
-                    e.getTotalAmount(), e.getPaidAmount(), e.getStatus(),
-                    e.getPaymentMethod(), e.getBillReference(), e.getNotes(),
+                    e.getSubtotal(), e.getVatAmount(), e.isVatRecoverable(), e.getTdsAmount(),
+                    e.getTotalAmount(), e.getPaidAmount(),
+                    e.getStatus() == ExpenseStatus.CANCELLED ? BigDecimal.ZERO : remaining,
+                    e.getStatus(),
+                    e.getPaymentMethod(), e.getPaymentReference(), e.getBillReference(), e.getNotes(),
+                    e.getAttachmentFileName(), e.getAttachmentDataUri(),
                     e.getJournalEntryId(), e.getApprovedBy(), e.getApprovedAt()
             );
         }
@@ -269,7 +298,8 @@ public final class AccountingDtos {
             BigDecimal totalPeriodDebit,
             BigDecimal totalPeriodCredit,
             BigDecimal totalClosingDebit,
-            BigDecimal totalClosingCredit
+            BigDecimal totalClosingCredit,
+            boolean balanced
     ) {}
 
     public record StatementRow(
@@ -298,10 +328,13 @@ public final class AccountingDtos {
             BigDecimal currentEarnings,
             BigDecimal totalAssets,
             BigDecimal totalLiabilities,
-            BigDecimal totalEquityAndEarnings
+            BigDecimal totalEquityAndEarnings,
+            boolean balanced,
+            BigDecimal difference
     ) {}
 
     public record LedgerLineRow(
+            Long lineId,
             Long journalEntryId,
             String voucherNumber,
             VoucherType voucherType,
@@ -310,7 +343,10 @@ public final class AccountingDtos {
             String lineDescription,
             BigDecimal debitAmount,
             BigDecimal creditAmount,
-            BigDecimal runningBalance
+            BigDecimal runningBalance,
+            boolean reconciled,
+            LocalDate reconciledDate,
+            String bankStatementRef
     ) {}
 
     public record AccountLedgerReport(
@@ -322,6 +358,138 @@ public final class AccountingDtos {
             List<LedgerLineRow> lines
     ) {}
 
+    // --- Enterprise CA & IRD Reports ---
+
+    public record DepartmentPlRow(
+            String departmentCode,
+            BigDecimal revenue,
+            BigDecimal expense,
+            BigDecimal netProfit,
+            BigDecimal marginPercent
+    ) {}
+
+    public record DepartmentPlReport(
+            LocalDate fromDate,
+            LocalDate toDate,
+            List<DepartmentPlRow> rows,
+            BigDecimal totalRevenue,
+            BigDecimal totalExpense,
+            BigDecimal totalNetProfit
+    ) {}
+
+    public record CashFlowLine(
+            String section,
+            String label,
+            BigDecimal amount
+    ) {}
+
+    public record CashFlowReport(
+            LocalDate fromDate,
+            LocalDate toDate,
+            BigDecimal openingCash,
+            List<CashFlowLine> operatingLines,
+            BigDecimal netOperating,
+            List<CashFlowLine> investingLines,
+            BigDecimal netInvesting,
+            List<CashFlowLine> financingLines,
+            BigDecimal netFinancing,
+            BigDecimal netChangeInCash,
+            BigDecimal closingCash
+    ) {}
+
+    public record AgingItemRow(
+            String partyType,
+            String referenceNumber,
+            String partyName,
+            LocalDate billDate,
+            LocalDate dueDate,
+            long daysOverdue,
+            String bucket,
+            BigDecimal totalAmount,
+            BigDecimal paidAmount,
+            BigDecimal balanceDue
+    ) {}
+
+    public record AgingSummary(
+            BigDecimal current0To30,
+            BigDecimal days31To60,
+            BigDecimal days61To90,
+            BigDecimal over90Days,
+            BigDecimal totalDue,
+            List<AgingItemRow> items
+    ) {}
+
+    public record AgingReport(
+            LocalDate asOfDate,
+            AgingSummary receivableAging,
+            AgingSummary payableAging
+    ) {}
+
+    public record TdsRegisterRow(
+            Long expenseId,
+            String expenseNumber,
+            LocalDate expenseDate,
+            String vendorName,
+            String vendorPan,
+            String billReference,
+            BigDecimal grossAmount,
+            BigDecimal vatAmount,
+            BigDecimal tdsAmount,
+            BigDecimal netPayable,
+            String status
+    ) {}
+
+    public record TaxSummaryReport(
+            LocalDate fromDate,
+            LocalDate toDate,
+            BigDecimal outputVatCollected,
+            BigDecimal inputVatCredit,
+            BigDecimal netVatPayable,
+            BigDecimal vendorTdsWithheld,
+            BigDecimal payrollTdsWithheld,
+            BigDecimal totalTdsPayable,
+            List<TdsRegisterRow> tdsRegister
+    ) {}
+
+    public record ReconcileToggleRequest(
+            @NotNull Long lineId,
+            boolean reconciled,
+            LocalDate reconciledDate,
+            String bankStatementRef
+    ) {}
+
+    public record BankReconciliationReport(
+            AccountResponse account,
+            LocalDate asOfDate,
+            BigDecimal bookBalance,
+            BigDecimal clearedBalance,
+            BigDecimal unclearedDeposits,
+            BigDecimal unclearedPayments,
+            long reconciledCount,
+            long unreconciledCount,
+            List<LedgerLineRow> lines
+    ) {}
+
+    public record BridgeFailureResponse(
+            Long id,
+            String sourceModule,
+            String referenceType,
+            Long referenceId,
+            String referenceLabel,
+            BigDecimal amount,
+            String errorMessage,
+            boolean resolved,
+            Instant createdAt
+    ) {
+        public static BridgeFailureResponse from(AccountingBridgeFailure f) {
+            return new BridgeFailureResponse(
+                    f.getId(), f.getSourceModule(), f.getReferenceType(), f.getReferenceId(),
+                    f.getReferenceLabel(), f.getAmount(), f.getErrorMessage(),
+                    f.isResolved(), f.getCreatedAt()
+            );
+        }
+    }
+
     public record AccountingOverview(
             String currentFiscalYear,
             BigDecimal cashAndBankBalance,
@@ -332,6 +500,8 @@ public final class AccountingDtos {
             BigDecimal netProfit,
             long draftVouchersCount,
             long pendingExpensesCount,
+            BigDecimal openingBalanceDifference,
+            long unresolvedBridgeFailures,
             List<JournalSummaryResponse> recentVouchers
     ) {}
 }

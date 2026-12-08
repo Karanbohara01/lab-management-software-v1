@@ -3,6 +3,7 @@ package np.com.lims.pathologyops.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.catalog.LabTestRepository;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.catalog.entity.ParameterDataType;
@@ -10,9 +11,13 @@ import np.com.lims.catalog.entity.TestParameter;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
+import np.com.lims.common.model.Priority;
 import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.order.LabOrderService;
+import np.com.lims.order.dto.OrderDtos;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.pathologyops.dto.PathologyOpsDtos.*;
 import np.com.lims.pathologyops.entity.*;
 import np.com.lims.pathologyops.lis.LisProtocolParser;
@@ -20,6 +25,9 @@ import np.com.lims.pathologyops.lis.LisProtocolParser.ParameterRule;
 import np.com.lims.pathologyops.lis.LisProtocolParser.ParsedSpecimen;
 import np.com.lims.pathologyops.repository.*;
 import np.com.lims.patient.PatientPrivacy;
+import np.com.lims.patient.PatientRepository;
+import np.com.lims.patient.entity.*;
+import np.com.lims.report.ReportReleasedEvent;
 import np.com.lims.report.ReportRepository;
 import np.com.lims.report.entity.Report;
 import np.com.lims.result.TestResultRepository;
@@ -28,20 +36,29 @@ import np.com.lims.result.dto.ResultDtos.ValueInput;
 import np.com.lims.result.entity.ResultValue;
 import np.com.lims.result.entity.TestResult;
 import np.com.lims.sample.SampleRepository;
+import np.com.lims.sample.SampleService;
+import np.com.lims.sample.dto.SampleDtos;
 import np.com.lims.sample.entity.Sample;
 import np.com.lims.sample.entity.SampleItem;
 import np.com.lims.settings.LaboratoryProfileService;
 import np.com.lims.settings.entity.LaboratoryProfile;
 import org.hibernate.Session;
+import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class PathologyOpsService {
@@ -51,16 +68,22 @@ public class PathologyOpsService {
     private final LabAnalyzerRepository analyzerRepository;
     private final LabAnalyzerMessageRepository analyzerMessageRepository;
     private final LabB2bPartnerRepository b2bPartnerRepository;
+    private final LabB2bPartnerRateRepository partnerRateRepository;
+    private final LabB2bLedgerEntryRepository ledgerEntryRepository;
     private final LabOutsourceOrderRepository outsourceOrderRepository;
     private final LabHomeCollectionRepository homeCollectionRepository;
     private final LabWhatsappDispatchRepository whatsappDispatchRepository;
     private final LabHistopathReportRepository histopathReportRepository;
     private final SampleRepository sampleRepository;
+    private final SampleService sampleService;
     private final TestResultRepository testResultRepository;
     private final TestResultService testResultService;
     private final LabTestRepository labTestRepository;
+    private final PatientRepository patientRepository;
+    private final LabOrderService labOrderService;
     private final ReportRepository reportRepository;
     private final LaboratoryProfileService laboratoryProfileService;
+    private final AccountingBridgeService accountingBridgeService;
     private final EntityManager entityManager;
     private final SequenceService sequenceService;
     private final AuditService auditService;
@@ -70,16 +93,22 @@ public class PathologyOpsService {
             LabAnalyzerRepository analyzerRepository,
             LabAnalyzerMessageRepository analyzerMessageRepository,
             LabB2bPartnerRepository b2bPartnerRepository,
+            LabB2bPartnerRateRepository partnerRateRepository,
+            LabB2bLedgerEntryRepository ledgerEntryRepository,
             LabOutsourceOrderRepository outsourceOrderRepository,
             LabHomeCollectionRepository homeCollectionRepository,
             LabWhatsappDispatchRepository whatsappDispatchRepository,
             LabHistopathReportRepository histopathReportRepository,
             SampleRepository sampleRepository,
+            SampleService sampleService,
             TestResultRepository testResultRepository,
             TestResultService testResultService,
             LabTestRepository labTestRepository,
+            PatientRepository patientRepository,
+            LabOrderService labOrderService,
             ReportRepository reportRepository,
             LaboratoryProfileService laboratoryProfileService,
+            AccountingBridgeService accountingBridgeService,
             EntityManager entityManager,
             SequenceService sequenceService,
             AuditService auditService,
@@ -87,16 +116,22 @@ public class PathologyOpsService {
         this.analyzerRepository = analyzerRepository;
         this.analyzerMessageRepository = analyzerMessageRepository;
         this.b2bPartnerRepository = b2bPartnerRepository;
+        this.partnerRateRepository = partnerRateRepository;
+        this.ledgerEntryRepository = ledgerEntryRepository;
         this.outsourceOrderRepository = outsourceOrderRepository;
         this.homeCollectionRepository = homeCollectionRepository;
         this.whatsappDispatchRepository = whatsappDispatchRepository;
         this.histopathReportRepository = histopathReportRepository;
         this.sampleRepository = sampleRepository;
+        this.sampleService = sampleService;
         this.testResultRepository = testResultRepository;
         this.testResultService = testResultService;
         this.labTestRepository = labTestRepository;
+        this.patientRepository = patientRepository;
+        this.labOrderService = labOrderService;
         this.reportRepository = reportRepository;
         this.laboratoryProfileService = laboratoryProfileService;
+        this.accountingBridgeService = accountingBridgeService;
         this.entityManager = entityManager;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
@@ -499,8 +534,14 @@ public class PathologyOpsService {
     private Sample resolveSample(String barcodeOrAccession) {
         if (!StringUtils.hasText(barcodeOrAccession)) return null;
         String clean = barcodeOrAccession.trim();
-        return sampleRepository.findByBarcodeValueIgnoreCase(clean)
-                .or(() -> sampleRepository.findByAccessionNumberIgnoreCase(clean))
+        Optional<Sample> direct = sampleRepository.findByBarcodeValueIgnoreCase(clean)
+                .or(() -> sampleRepository.findByAccessionNumberIgnoreCase(clean));
+        if (direct.isPresent()) return direct.get();
+        // Enterprise B2B fallback: if a partner clinic's own tube barcode was scanned onto our
+        // LIS analyzer, resolve the accessioned core-lab Sample via LabOutsourceOrder.linkedSampleId!
+        return outsourceOrderRepository.findFirstBySampleBarcodeIgnoreCaseOrderByIdDesc(clean)
+                .filter(o -> o.getLinkedSampleId() != null)
+                .flatMap(o -> sampleRepository.findDetailedById(o.getLinkedSampleId()))
                 .orElse(null);
     }
 
@@ -623,6 +664,11 @@ public class PathologyOpsService {
         p.setActive(true);
         p.setPortalEnabled(true);
         p.setPortalToken(newPortalToken());
+        if (StringUtils.hasText(req.portalPin())) {
+            p.setPortalPin(validatePin(req.portalPin()));
+        }
+        p.setEnforceCreditLimit(Boolean.TRUE.equals(req.enforceCreditLimit()));
+        p.setAllowBlankLetterhead(req.allowBlankLetterhead() == null || req.allowBlankLetterhead());
         return B2bPartnerResponse.from(b2bPartnerRepository.save(p));
     }
 
@@ -646,6 +692,230 @@ public class PathologyOpsService {
             p.setPortalToken(newPortalToken());
         }
         return B2bPartnerResponse.from(p);
+    }
+
+    @Transactional
+    public B2bPartnerResponse updatePartnerSettings(Long id, B2bPartnerSettingsRequest req) {
+        LabB2bPartner p = b2bPartnerRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("B2bPartner", id));
+        if (req.discountPercent() != null) p.setDiscountPercent(req.discountPercent());
+        if (req.creditLimit() != null) p.setCreditLimit(req.creditLimit());
+        if (req.enforceCreditLimit() != null) p.setEnforceCreditLimit(req.enforceCreditLimit());
+        if (req.allowBlankLetterhead() != null) p.setAllowBlankLetterhead(req.allowBlankLetterhead());
+        if (req.portalEnabled() != null) {
+            p.setPortalEnabled(req.portalEnabled());
+            if (req.portalEnabled() && !StringUtils.hasText(p.getPortalToken())) {
+                p.setPortalToken(newPortalToken());
+            }
+        }
+        if (Boolean.TRUE.equals(req.clearPortalPin())) {
+            p.setPortalPin(null);
+        } else if (StringUtils.hasText(req.portalPin())) {
+            p.setPortalPin(validatePin(req.portalPin()));
+        }
+        if (req.contactPerson() != null) p.setContactPerson(trimToNull(req.contactPerson()));
+        if (req.phone() != null) p.setPhone(trimToNull(req.phone()));
+        if (req.email() != null) p.setEmail(trimToNull(req.email()));
+        if (req.city() != null) p.setCity(trimToNull(req.city()));
+        if (req.panNumber() != null) p.setPanNumber(trimToNull(req.panNumber()));
+        auditService.record(MODULE, "PARTNER_SETTINGS_UPDATE", "LabB2bPartner", id,
+                "Updated B2B partner settings for " + p.getCode(), null, null);
+        return B2bPartnerResponse.from(p);
+    }
+
+    // --- 2A-i. Per-Test Custom Contract Rates ---
+
+    @Transactional(readOnly = true)
+    public List<PartnerRateResponse> listPartnerRates(Long partnerId) {
+        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+                .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
+        BigDecimal multiplier = discountMultiplier(partner);
+        List<LabB2bPartnerRate> rates = partnerRateRepository.findByPartnerIdOrderByIdAsc(partnerId);
+        if (rates.isEmpty()) return List.of();
+        Map<Long, LabTest> testsById = new HashMap<>();
+        for (LabTest t : labTestRepository.findAllById(rates.stream().map(LabB2bPartnerRate::getLabTestId).toList())) {
+            testsById.put(t.getId(), t);
+        }
+        return rates.stream()
+                .map(r -> toPartnerRateResponse(r, testsById.get(r.getLabTestId()), multiplier))
+                .toList();
+    }
+
+    @Transactional
+    public PartnerRateResponse upsertPartnerRate(Long partnerId, PartnerRateRequest req) {
+        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+                .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
+        if (req.customPrice().signum() < 0) {
+            throw ApiException.conflict("Custom contract price cannot be negative");
+        }
+        LabTest test = labTestRepository.findById(req.labTestId())
+                .orElseThrow(() -> ApiException.notFound("LabTest", req.labTestId()));
+        LabB2bPartnerRate rate = partnerRateRepository
+                .findByPartnerIdAndLabTestId(partnerId, test.getId())
+                .orElseGet(() -> {
+                    LabB2bPartnerRate nr = new LabB2bPartnerRate();
+                    nr.setPartner(partner);
+                    nr.setLabTestId(test.getId());
+                    return nr;
+                });
+        rate.setCustomPrice(req.customPrice().setScale(2, RoundingMode.HALF_UP));
+        LabB2bPartnerRate saved = partnerRateRepository.save(rate);
+        auditService.record(MODULE, "PARTNER_RATE_UPSERT", "LabB2bPartner", partnerId,
+                "Set custom B2B rate for " + partner.getCode() + " / " + test.getCode() + " = NPR " + saved.getCustomPrice(),
+                null, null);
+        return toPartnerRateResponse(saved, test, discountMultiplier(partner));
+    }
+
+    @Transactional
+    public void deletePartnerRate(Long partnerId, Long labTestId) {
+        b2bPartnerRepository.findById(partnerId)
+                .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
+        partnerRateRepository.deleteByPartnerIdAndLabTestId(partnerId, labTestId);
+    }
+
+    private PartnerRateResponse toPartnerRateResponse(LabB2bPartnerRate r, LabTest test, BigDecimal multiplier) {
+        BigDecimal retail = test != null && test.getPrice() != null ? test.getPrice() : BigDecimal.ZERO;
+        BigDecimal defaultPartner = retail.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+        return new PartnerRateResponse(
+                r.getId(),
+                r.getLabTestId(),
+                test != null ? test.getCode() : "TEST-" + r.getLabTestId(),
+                test != null ? test.getName() : "Removed Test #" + r.getLabTestId(),
+                test != null && test.getDepartment() != null ? test.getDepartment().getName() : "General",
+                retail,
+                defaultPartner,
+                r.getCustomPrice()
+        );
+    }
+
+    // --- 2A-ii. B2B Credit Ledger, Payment Settlement & Monthly Statements ---
+
+    @Transactional(readOnly = true)
+    public B2bStatementResponse getPartnerStatement(Long partnerId, LocalDate from, LocalDate to) {
+        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+                .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
+        return buildPartnerStatement(partner, from, to);
+    }
+
+    @Transactional
+    public B2bLedgerEntryResponse recordPartnerPayment(Long partnerId, B2bPaymentRequest req) {
+        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+                .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
+        if (req.amount() == null || req.amount().compareTo(BigDecimal.ZERO) == 0) {
+            throw ApiException.conflict("Amount must be non-zero");
+        }
+        String type = StringUtils.hasText(req.entryType()) ? req.entryType().trim().toUpperCase() : "PAYMENT";
+        if (!List.of("PAYMENT", "CREDIT_NOTE", "ADJUSTMENT", "CHARGE").contains(type)) {
+            throw ApiException.conflict("Unsupported ledger entry type: " + type);
+        }
+        BigDecimal amt = req.amount().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal delta = switch (type) {
+            case "PAYMENT", "CREDIT_NOTE" -> amt.abs().negate();
+            case "CHARGE" -> amt.abs();
+            default -> amt; // ADJUSTMENT allows positive or negative
+        };
+        BigDecimal newBal = (partner.getCurrentBalance() != null ? partner.getCurrentBalance() : BigDecimal.ZERO)
+                .add(delta).setScale(2, RoundingMode.HALF_UP);
+        partner.setCurrentBalance(newBal);
+
+        String method = StringUtils.hasText(req.paymentMethod()) ? req.paymentMethod().trim().toUpperCase() : "BANK_TRANSFER";
+        String refNo = trimToNull(req.referenceNo());
+        String desc = StringUtils.hasText(req.description())
+                ? req.description().trim()
+                : ("PAYMENT".equals(type) ? "B2B Settlement received via " + method : type + " entry");
+
+        LabB2bLedgerEntry entry = new LabB2bLedgerEntry();
+        entry.setPartner(partner);
+        entry.setEntryType(type);
+        entry.setEntryDate(req.entryDate() != null ? req.entryDate() : LocalDate.now());
+        entry.setAmount(amt.abs());
+        entry.setRunningBalance(newBal);
+        entry.setPaymentMethod("PAYMENT".equals(type) ? method : null);
+        entry.setReferenceNo(refNo);
+        entry.setDescription(desc);
+        entry.setPostedBy(CurrentUser.username());
+        LabB2bLedgerEntry saved = ledgerEntryRepository.save(entry);
+
+        if ("PAYMENT".equals(type)) {
+            accountingBridgeService.onB2bPaymentReceived(
+                    partner.getId(), partner.getCode(), partner.getName(),
+                    saved.getId(), amt.abs(), method, refNo);
+        }
+        auditService.record(MODULE, "B2B_LEDGER_" + type, "LabB2bPartner", partnerId,
+                type + " of NPR " + amt.abs() + " for " + partner.getCode() + " (Balance: NPR " + newBal + ")",
+                null, null);
+        return B2bLedgerEntryResponse.from(saved);
+    }
+
+    private void postLedgerChargeForTransfer(LabOutsourceOrder o, String actor) {
+        if (o == null || o.isLedgerPosted()) return;
+        if (!"INBOUND".equalsIgnoreCase(o.getDirection())) return;
+        BigDecimal charge = o.getSendOutCost() != null ? o.getSendOutCost() : BigDecimal.ZERO;
+        if (charge.signum() <= 0) return;
+
+        LabB2bPartner partner = o.getReferenceLab();
+        BigDecimal newBal = (partner.getCurrentBalance() != null ? partner.getCurrentBalance() : BigDecimal.ZERO)
+                .add(charge).setScale(2, RoundingMode.HALF_UP);
+        partner.setCurrentBalance(newBal);
+
+        LabB2bLedgerEntry entry = new LabB2bLedgerEntry();
+        entry.setPartner(partner);
+        entry.setEntryType("CHARGE");
+        entry.setEntryDate(LocalDate.now());
+        entry.setAmount(charge);
+        entry.setRunningBalance(newBal);
+        entry.setReferenceNo(o.getOutsourceNumber());
+        entry.setTransferId(o.getId());
+        String desc = "B2B Referral " + o.getOutsourceNumber() + " — " + o.getPatientName() + " (" + o.getTestName() + ")";
+        entry.setDescription(desc.length() > 300 ? desc.substring(0, 297) + "..." : desc);
+        entry.setPostedBy(StringUtils.hasText(actor) ? actor : "system");
+        ledgerEntryRepository.save(entry);
+
+        o.setLedgerPosted(true);
+        accountingBridgeService.onB2bChargePosted(
+                partner.getId(), partner.getCode(), partner.getName(),
+                o.getId(), o.getOutsourceNumber(), charge);
+    }
+
+    private B2bStatementResponse buildPartnerStatement(LabB2bPartner partner, LocalDate from, LocalDate to) {
+        LocalDate effectiveTo = to != null ? to : LocalDate.now();
+        LocalDate effectiveFrom = from != null ? from : effectiveTo.withDayOfMonth(1);
+        List<LabB2bLedgerEntry> allAsc = ledgerEntryRepository.findByPartnerIdOrderByEntryDateAscIdAsc(partner.getId());
+
+        BigDecimal opening = BigDecimal.ZERO;
+        BigDecimal totalCharges = BigDecimal.ZERO;
+        BigDecimal totalPayments = BigDecimal.ZERO;
+        List<B2bLedgerEntryResponse> rangeEntries = new ArrayList<>();
+
+        for (LabB2bLedgerEntry e : allAsc) {
+            if (e.getEntryDate().isBefore(effectiveFrom)) {
+                opening = e.getRunningBalance();
+            } else if (!e.getEntryDate().isAfter(effectiveTo)) {
+                rangeEntries.add(B2bLedgerEntryResponse.from(e));
+                if ("CHARGE".equalsIgnoreCase(e.getEntryType())) {
+                    totalCharges = totalCharges.add(e.getAmount());
+                } else if ("PAYMENT".equalsIgnoreCase(e.getEntryType()) || "CREDIT_NOTE".equalsIgnoreCase(e.getEntryType())) {
+                    totalPayments = totalPayments.add(e.getAmount());
+                }
+            }
+        }
+        BigDecimal closing = rangeEntries.isEmpty()
+                ? (allAsc.isEmpty() ? partner.getCurrentBalance() : opening)
+                : rangeEntries.get(rangeEntries.size() - 1).runningBalance();
+
+        LaboratoryProfile lab = laboratoryProfileService.findByOrganizationId(partner.getOrganizationId()).orElse(null);
+        PartnerPortalHostLab hostLab = toHostLab(lab);
+        return new B2bStatementResponse(
+                B2bPartnerResponse.from(partner),
+                hostLab,
+                effectiveFrom,
+                effectiveTo,
+                opening.setScale(2, RoundingMode.HALF_UP),
+                totalCharges.setScale(2, RoundingMode.HALF_UP),
+                totalPayments.setScale(2, RoundingMode.HALF_UP),
+                closing.setScale(2, RoundingMode.HALF_UP),
+                rangeEntries
+        );
     }
 
     @Transactional(readOnly = true)
@@ -713,38 +983,282 @@ public class PathologyOpsService {
                 o.setReportedAt(Instant.now());
             }
         }
+        // Auto-post B2B ledger charge when an INBOUND sample reaches REPORTED (if not already posted at accession)
+        if ("REPORTED".equals(st) && "INBOUND".equalsIgnoreCase(o.getDirection()) && !o.isLedgerPosted()) {
+            postLedgerChargeForTransfer(o, CurrentUser.username());
+        }
         return OutsourceOrderResponse.from(o);
+    }
+
+    /**
+     * 1-Click Enterprise Accession: takes an INBOUND B2B referral and automatically:
+     * 1) Matches or registers the Patient (tagged PARTNER_LAB + CORPORATE payer)
+     * 2) Creates & confirms a real core-lab LabOrder with all referred tests
+     * 3) Collects & receives the generated Sample(s), opening TestResult worklist rows immediately
+     * 4) Links Patient / Order / Sample back to the B2B transfer so ReportService.release() auto-publishes
+     *    the verified report back to the client's portal with zero manual linking
+     * 5) Auto-posts the negotiated B2B fee to the Partner Credit Ledger + Accounting GL
+     */
+    @Transactional
+    public OutsourceOrderResponse accessionInboundTransfer(Long id) {
+        LabOutsourceOrder o = outsourceOrderRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("OutsourceOrder", id));
+        if (!"INBOUND".equalsIgnoreCase(o.getDirection())) {
+            throw ApiException.conflict("Only INBOUND partner referrals can be accessioned into the core lab");
+        }
+        if (o.getLinkedOrderId() != null) {
+            throw ApiException.conflict("This referral is already accessioned as Order " + o.getLinkedOrderNumber());
+        }
+        if ("CANCELLED".equalsIgnoreCase(o.getStatus()) || "REJECTED".equalsIgnoreCase(o.getStatus())) {
+            throw ApiException.conflict("Cannot accession a " + o.getStatus() + " referral");
+        }
+
+        // 1. Resolve active LabTest items
+        List<LabTest> resolvedTests = resolveTestsForTransfer(o);
+        if (resolvedTests.isEmpty()) {
+            throw ApiException.conflict("Could not match any active catalog test for '" + o.getTestName()
+                    + "'. Please add matching tests in Test Catalog first.");
+        }
+
+        // 2. Resolve or register Patient
+        LabB2bPartner partner = o.getReferenceLab();
+        Patient patient = resolveOrRegisterPartnerPatient(o, partner);
+
+        // 3. Create & confirm LabOrder
+        Priority priority = parsePriority(o.getPriority());
+        List<OrderDtos.ItemRequest> orderItems = resolvedTests.stream()
+                .map(t -> new OrderDtos.ItemRequest(t.getId(), 1, BigDecimal.ZERO))
+                .toList();
+        String clinicalNotes = "B2B Referral: " + partner.getName() + " (" + partner.getCode() + ")"
+                + " | Ref: " + o.getOutsourceNumber()
+                + " | Tube Barcode: " + o.getSampleBarcode()
+                + (StringUtils.hasText(o.getNotes()) ? " | Note: " + o.getNotes() : "");
+        if (clinicalNotes.length() > 980) clinicalNotes = clinicalNotes.substring(0, 980);
+
+        OrderDtos.Detail orderDetail = labOrderService.create(new OrderDtos.SaveRequest(
+                patient.getId(),
+                null,
+                null,
+                null,
+                clinicalNotes,
+                priority,
+                orderItems,
+                DiscountType.NONE,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                true,
+                false,
+                null
+        ));
+
+        // 4. Collect & receive generated Sample(s) so TestResult worklist opens immediately
+        List<Sample> samples = sampleRepository.findByOrderIdOrderByIdAsc(orderDetail.id());
+        String collectNote = "Received from B2B Partner " + partner.getName()
+                + " (Client Tube Barcode: " + o.getSampleBarcode() + ")";
+        for (Sample s : samples) {
+            sampleService.collect(s.getId(), new SampleDtos.CollectRequest(
+                    partner.getName(),
+                    o.getSpecimenType(),
+                    collectNote,
+                    "B2B Partner Credit Account: " + partner.getCode()
+            ));
+            sampleService.receive(s.getId(),
+                    "Auto-accessioned from B2B transfer " + o.getOutsourceNumber(),
+                    null);
+        }
+
+        // 5. Link order + sample back onto transfer & move to PROCESSING
+        o.setLinkedPatientId(patient.getId());
+        o.setLinkedOrderId(orderDetail.id());
+        o.setLinkedOrderNumber(orderDetail.orderNumber());
+        if (!samples.isEmpty()) {
+            o.setLinkedSampleId(samples.get(0).getId());
+        }
+        if (o.getReceivedAt() == null) o.setReceivedAt(Instant.now());
+        o.setStatus("PROCESSING");
+
+        // 6. Auto-post B2B credit ledger charge & GL sales voucher
+        postLedgerChargeForTransfer(o, CurrentUser.username());
+
+        auditService.record(MODULE, "B2B_ACCESSION", "LabOutsourceOrder", o.getId(),
+                "Accessioned B2B transfer " + o.getOutsourceNumber() + " -> Patient " + patient.getMrn()
+                        + ", Order " + orderDetail.orderNumber() + " (" + samples.size() + " sample(s))",
+                null, null);
+        return OutsourceOrderResponse.from(o);
+    }
+
+    /**
+     * Auto-Publish Hook: fires synchronously inside ReportService.release(). Whenever a pathologist
+     * signs & releases a final report for an accessioned B2B order, every linked B2B transfer is
+     * immediately marked REPORTED with its live /verify/{token} report URL!
+     */
+    @EventListener
+    public void onReportReleased(ReportReleasedEvent event) {
+        if (event == null || event.orderId() == null) return;
+        List<LabOutsourceOrder> linked = outsourceOrderRepository.findByLinkedOrderId(event.orderId());
+        if (linked.isEmpty()) return;
+        for (LabOutsourceOrder o : linked) {
+            o.setStatus("REPORTED");
+            o.setLinkedReportId(event.reportId());
+            o.setExternalReportRef(event.reportNumber());
+            if (StringUtils.hasText(event.verificationToken())) {
+                o.setReportUrl("/verify/" + event.verificationToken());
+            }
+            if (o.getReceivedAt() == null) o.setReceivedAt(Instant.now());
+            o.setReportedAt(Instant.now());
+            if ("INBOUND".equalsIgnoreCase(o.getDirection()) && !o.isLedgerPosted()) {
+                postLedgerChargeForTransfer(o, CurrentUser.username());
+            }
+        }
+    }
+
+    private List<LabTest> resolveTestsForTransfer(LabOutsourceOrder o) {
+        List<LabTest> resolved = new ArrayList<>();
+        List<Long> explicitIds = OutsourceOrderResponse.from(o).requestedTestIds();
+        if (explicitIds != null && !explicitIds.isEmpty()) {
+            Map<Long, LabTest> byId = new HashMap<>();
+            for (LabTest t : labTestRepository.findAllById(explicitIds)) {
+                if (t.isActive()) byId.put(t.getId(), t);
+            }
+            for (Long tid : explicitIds) {
+                if (byId.containsKey(tid)) resolved.add(byId.get(tid));
+            }
+        }
+        if (!resolved.isEmpty()) return resolved;
+
+        // Fallback: match test names/codes separated by '+' or ','
+        List<LabTest> activeTests = labTestRepository.findAllByOrderByNameAsc().stream()
+                .filter(LabTest::isActive).toList();
+        String raw = o.getTestName() != null ? o.getTestName().trim() : "";
+        if (raw.isEmpty()) return resolved;
+
+        Set<Long> seen = new HashSet<>();
+        for (String token : raw.split("[+,]")) {
+            String needle = token.trim().toLowerCase(Locale.ROOT);
+            if (needle.isEmpty()) continue;
+            activeTests.stream()
+                    .filter(t -> t.getName().equalsIgnoreCase(needle)
+                            || t.getCode().equalsIgnoreCase(needle)
+                            || t.getName().toLowerCase(Locale.ROOT).contains(needle)
+                            || needle.contains(t.getCode().toLowerCase(Locale.ROOT)))
+                    .findFirst()
+                    .ifPresent(t -> {
+                        if (seen.add(t.getId())) resolved.add(t);
+                    });
+        }
+        return resolved;
+    }
+
+    private Patient resolveOrRegisterPartnerPatient(LabOutsourceOrder o, LabB2bPartner partner) {
+        String cleanName = o.getPatientName().trim();
+        String phone = trimToNull(o.getPatientPhone());
+        String digits = phone == null ? null : phone.replaceAll("\\D", "");
+        if (digits != null && digits.length() > 10) digits = digits.substring(digits.length() - 10);
+        if (digits != null && digits.length() < 7) digits = null;
+
+        if (digits != null) {
+            List<Patient> candidates = patientRepository.findMatchPool(digits, null, null, PageRequest.of(0, 15));
+            for (Patient c : candidates) {
+                if (c.isActive() && !c.isMerged() && cleanName.equalsIgnoreCase(c.getFullName())) {
+                    return c;
+                }
+            }
+        }
+
+        ParsedAgeSex parsed = parseAgeSex(o.getPatientAgeSex());
+        String mrn = sequenceService.nextFormatted("PATIENT_MRN", "P", 6);
+        Patient p = Patient.register(mrn, cleanName, parsed.gender());
+        p.applyProfile(null, cleanName, null, parsed.gender(), null, parsed.ageYears(),
+                null, null, null, "Nepali", null);
+        p.applyContact(phone, null, null, null, null);
+        p.applyClassification(PatientCategory.CORPORATE, RegistrationChannel.PARTNER,
+                partner.getCity(), o.getSampleBarcode());
+        p.applyReferral(ReferralSourceType.PARTNER_LAB, partner.getName(), null);
+        p.applyPayer(new Payer(
+                PayerType.CORPORATE,
+                partner.getName(),
+                "B2B Partner Credit",
+                partner.getCode(),
+                null,
+                null,
+                "Auto-registered from B2B transfer " + o.getOutsourceNumber()
+        ));
+        p.setNotes("Auto-registered via B2B Partner Portal (" + partner.getName() + " / " + o.getOutsourceNumber() + ")");
+        return patientRepository.save(p);
+    }
+
+    private record ParsedAgeSex(Integer ageYears, Gender gender) {}
+
+    private static final Pattern AGE_PATTERN = Pattern.compile("(\\d{1,3})");
+
+    private static ParsedAgeSex parseAgeSex(String raw) {
+        Integer age = null;
+        Gender gender = Gender.OTHER;
+        if (!StringUtils.hasText(raw)) return new ParsedAgeSex(null, Gender.OTHER);
+        String s = raw.trim().toUpperCase(Locale.ROOT);
+        Matcher m = AGE_PATTERN.matcher(s);
+        if (m.find()) {
+            try {
+                int parsed = Integer.parseInt(m.group(1));
+                if (parsed >= 0 && parsed <= 130) age = parsed;
+            } catch (NumberFormatException ignored) {}
+        }
+        if (s.contains("FEMALE") || s.matches(".*\\bF\\b.*") || s.endsWith("/F") || s.endsWith(" F")) {
+            gender = Gender.FEMALE;
+        } else if (s.contains("MALE") || s.matches(".*\\bM\\b.*") || s.endsWith("/M") || s.endsWith(" M")) {
+            gender = Gender.MALE;
+        }
+        return new ParsedAgeSex(age, gender);
+    }
+
+    private static Priority parsePriority(String raw) {
+        if (!StringUtils.hasText(raw)) return Priority.ROUTINE;
+        return switch (raw.trim().toUpperCase(Locale.ROOT)) {
+            case "STAT" -> Priority.STAT;
+            case "URGENT" -> Priority.URGENT;
+            default -> Priority.ROUTINE;
+        };
     }
 
     // --- 2B. Public B2B Client / Hospital Partner Portal (/partner-portal/{token}) ---
 
     @Transactional(readOnly = true)
-    public PartnerPortalSummary getPartnerPortalSummary(String token) {
-        return runWithPartnerToken(token, partner -> {
+    public PartnerPortalAccessInfo getPartnerPortalAccess(String token) {
+        return runWithPartnerToken(token, null, false, partner -> {
             LaboratoryProfile lab = laboratoryProfileService.findByOrganizationId(partner.getOrganizationId()).orElse(null);
-            PartnerPortalHostLab hostLab = new PartnerPortalHostLab(
+            return new PartnerPortalAccessInfo(
+                    partner.getName(),
+                    partner.getCode(),
+                    partner.getPartnerType(),
                     lab != null ? lab.getName() : "Diagnostic Laboratory",
-                    lab != null ? lab.getAddressLine() : null,
-                    lab != null ? lab.getCity() : null,
-                    lab != null ? lab.getPhone() : null,
-                    lab != null ? lab.getEmail() : null,
-                    lab != null ? lab.getLogoDataUri() : null
+                    lab != null ? lab.getLogoDataUri() : null,
+                    StringUtils.hasText(partner.getPortalPin())
             );
+        });
+    }
 
-            BigDecimal discPct = partner.getDiscountPercent() != null ? partner.getDiscountPercent() : BigDecimal.ZERO;
-            BigDecimal multiplier = BigDecimal.ONE.subtract(
-                    discPct.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP));
+    @Transactional(readOnly = true)
+    public PartnerPortalSummary getPartnerPortalSummary(String token, String pin) {
+        return runWithPartnerToken(token, pin, true, partner -> {
+            LaboratoryProfile lab = laboratoryProfileService.findByOrganizationId(partner.getOrganizationId()).orElse(null);
+            PartnerPortalHostLab hostLab = toHostLab(lab);
+
+            Map<Long, BigDecimal> customRates = loadCustomRatesMap(partner.getId());
+            BigDecimal multiplier = discountMultiplier(partner);
 
             List<PartnerCatalogItem> catalog = labTestRepository.findAllByOrderByNameAsc().stream()
                     .filter(LabTest::isActive)
                     .map(t -> {
                         BigDecimal retail = t.getPrice() != null ? t.getPrice() : BigDecimal.ZERO;
-                        BigDecimal net = retail.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+                        BigDecimal override = customRates.get(t.getId());
+                        BigDecimal net = override != null
+                                ? override.setScale(2, RoundingMode.HALF_UP)
+                                : retail.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
                         return new PartnerCatalogItem(
                                 t.getId(), t.getCode(), t.getName(),
                                 t.getDepartment() != null ? t.getDepartment().getName() : "General",
                                 t.getSpecimenType() != null ? t.getSpecimenType().name() : "BLOOD_SERUM",
-                                retail, net, t.getTurnaroundHours());
+                                retail, net, override != null, t.getTurnaroundHours());
                     })
                     .toList();
 
@@ -754,36 +1268,95 @@ public class PathologyOpsService {
             List<OutsourceOrderResponse> inbound = all.stream().filter(o -> "INBOUND".equalsIgnoreCase(o.direction())).toList();
             List<OutsourceOrderResponse> outbound = all.stream().filter(o -> !"INBOUND".equalsIgnoreCase(o.direction())).toList();
 
-            return new PartnerPortalSummary(hostLab, B2bPartnerResponse.from(partner), catalog, inbound, outbound);
+            List<B2bLedgerEntryResponse> ledger = ledgerEntryRepository
+                    .findByPartnerIdOrderByEntryDateDescIdDesc(partner.getId())
+                    .stream().map(B2bLedgerEntryResponse::from).toList();
+
+            return new PartnerPortalSummary(hostLab, B2bPartnerResponse.from(partner), catalog, inbound, outbound, ledger);
         });
     }
 
-    @Transactional
-    public OutsourceOrderResponse partnerSubmitSample(String token, PartnerSendSampleRequest req) {
-        return runWithPartnerToken(token, partner -> {
-            long seq = sequenceService.nextOrCreate("LAB_OUTSOURCE");
-            String refNo = "B2B-IN-%05d".formatted(seq);
-            String barcode = StringUtils.hasText(req.sampleBarcode()) ? req.sampleBarcode().trim() : refNo;
+    @Transactional(readOnly = true)
+    public B2bStatementResponse getPartnerPortalStatement(String token, String pin, LocalDate from, LocalDate to) {
+        return runWithPartnerToken(token, pin, true, partner -> buildPartnerStatement(partner, from, to));
+    }
 
-            BigDecimal retailPrice = BigDecimal.ZERO;
-            String specimen = trimToNull(req.specimenType());
-            String testName = req.testName().trim();
+    @Transactional
+    public OutsourceOrderResponse partnerSubmitSample(String token, String pin, PartnerSendSampleRequest req) {
+        return runWithPartnerToken(token, pin, true, partner -> {
+            // Collect requested test IDs (multi-test + legacy single testId)
+            LinkedHashSet<Long> requestedIds = new LinkedHashSet<>();
+            if (req.testIds() != null) {
+                for (Long tid : req.testIds()) {
+                    if (tid != null) requestedIds.add(tid);
+                }
+            }
             if (req.testId() != null) {
-                LabTest test = labTestRepository.findById(req.testId()).orElse(null);
-                if (test != null && partner.getOrganizationId().equals(test.getOrganizationId())) {
-                    retailPrice = test.getPrice() != null ? test.getPrice() : BigDecimal.ZERO;
+                requestedIds.add(req.testId());
+            }
+
+            if (requestedIds.isEmpty() && !StringUtils.hasText(req.testName())) {
+                throw ApiException.conflict("Please select at least one test or enter a test name");
+            }
+
+            Map<Long, BigDecimal> customRates = loadCustomRatesMap(partner.getId());
+            BigDecimal multiplier = discountMultiplier(partner);
+
+            BigDecimal totalRetail = BigDecimal.ZERO;
+            BigDecimal totalPartnerNet = BigDecimal.ZERO;
+            String specimen = trimToNull(req.specimenType());
+            List<String> resolvedNames = new ArrayList<>();
+            List<Long> validIds = new ArrayList<>();
+
+            if (!requestedIds.isEmpty()) {
+                Map<Long, LabTest> foundById = new HashMap<>();
+                for (LabTest t : labTestRepository.findAllById(requestedIds)) {
+                    if (t.isActive() && partner.getOrganizationId().equals(t.getOrganizationId())) {
+                        foundById.put(t.getId(), t);
+                    }
+                }
+                for (Long tid : requestedIds) {
+                    LabTest test = foundById.get(tid);
+                    if (test == null) continue;
+                    validIds.add(test.getId());
+                    resolvedNames.add(test.getName());
+                    BigDecimal retail = test.getPrice() != null ? test.getPrice() : BigDecimal.ZERO;
+                    BigDecimal override = customRates.get(test.getId());
+                    BigDecimal net = override != null
+                            ? override.setScale(2, RoundingMode.HALF_UP)
+                            : retail.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+                    totalRetail = totalRetail.add(retail);
+                    totalPartnerNet = totalPartnerNet.add(net);
                     if (specimen == null && test.getSpecimenType() != null) {
                         specimen = test.getSpecimenType().name();
                     }
-                    if (!StringUtils.hasText(testName)) {
-                        testName = test.getName();
-                    }
                 }
             }
-            BigDecimal discPct = partner.getDiscountPercent() != null ? partner.getDiscountPercent() : BigDecimal.ZERO;
-            BigDecimal partnerNet = retailPrice.multiply(
-                    BigDecimal.ONE.subtract(discPct.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP))
-            ).setScale(2, RoundingMode.HALF_UP);
+
+            String combinedTestName = !resolvedNames.isEmpty()
+                    ? String.join(" + ", resolvedNames)
+                    : req.testName().trim();
+            if (combinedTestName.length() > 495) {
+                combinedTestName = combinedTestName.substring(0, 492) + "...";
+            }
+
+            // Enterprise Credit-Limit Enforcement Guard
+            if (partner.isEnforceCreditLimit() && partner.getCreditLimit() != null
+                    && partner.getCreditLimit().signum() > 0 && totalPartnerNet.signum() > 0) {
+                BigDecimal currentBal = partner.getCurrentBalance() != null ? partner.getCurrentBalance() : BigDecimal.ZERO;
+                BigDecimal projected = currentBal.add(totalPartnerNet);
+                if (projected.compareTo(partner.getCreditLimit()) > 0) {
+                    throw ApiException.conflict(
+                            "Credit limit exceeded: current due NPR " + currentBal
+                                    + " + this referral NPR " + totalPartnerNet
+                                    + " = NPR " + projected + " exceeds credit limit NPR " + partner.getCreditLimit()
+                                    + ". Please settle dues or contact the main laboratory.");
+                }
+            }
+
+            long seq = sequenceService.nextOrCreate("LAB_OUTSOURCE");
+            String refNo = "B2B-IN-%05d".formatted(seq);
+            String barcode = StringUtils.hasText(req.sampleBarcode()) ? req.sampleBarcode().trim() : refNo;
 
             LabOutsourceOrder o = new LabOutsourceOrder();
             o.setDirection("INBOUND");
@@ -792,14 +1365,20 @@ public class PathologyOpsService {
             o.setPatientName(req.patientName().trim());
             o.setPatientAgeSex(trimToNull(req.patientAgeSex()));
             o.setPatientPhone(trimToNull(req.patientPhone()));
-            o.setTestName(testName);
+            o.setTestName(combinedTestName);
+            if (!validIds.isEmpty()) {
+                try {
+                    o.setRequestedTestIdsJson(objectMapper.writeValueAsString(validIds));
+                } catch (Exception ignored) {}
+            }
             o.setSpecimenType(specimen != null ? specimen : "BLOOD_SERUM");
             o.setPriority(StringUtils.hasText(req.priority()) ? req.priority().trim().toUpperCase() : "ROUTINE");
             o.setReferenceLab(partner);
-            o.setPatientPrice(retailPrice);
-            o.setSendOutCost(partnerNet);
+            o.setPatientPrice(totalRetail.setScale(2, RoundingMode.HALF_UP));
+            o.setSendOutCost(totalPartnerNet.setScale(2, RoundingMode.HALF_UP));
             o.setCourierName(trimToNull(req.courierName()));
             o.setCourierTracking(trimToNull(req.courierTracking()));
+            o.setSubmittedByName(trimToNull(req.submittedByName()));
             o.setNotes(trimToNull(req.notes()));
             if (req.markDispatched()) {
                 o.setStatus("DISPATCHED");
@@ -812,12 +1391,15 @@ public class PathologyOpsService {
     }
 
     @Transactional
-    public OutsourceOrderResponse partnerUpdateTransfer(String token, Long transferId, PartnerUpdateTransferRequest req) {
-        return runWithPartnerToken(token, partner -> {
+    public OutsourceOrderResponse partnerUpdateTransfer(String token, Long transferId, String pin, PartnerUpdateTransferRequest req) {
+        return runWithPartnerToken(token, pin, true, partner -> {
             LabOutsourceOrder o = outsourceOrderRepository.findByIdAndReferenceLabId(transferId, partner.getId())
                     .orElseThrow(() -> ApiException.notFound("Sample transfer", transferId));
 
             String st = req.status().trim().toUpperCase();
+            if (StringUtils.hasText(req.submittedByName()) && !StringUtils.hasText(o.getSubmittedByName())) {
+                o.setSubmittedByName(req.submittedByName().trim());
+            }
             if ("INBOUND".equalsIgnoreCase(o.getDirection())) {
                 // Sending client clinic may mark its own sample DISPATCHED or CANCELLED before lab receipt
                 if (!List.of("DISPATCHED", "CANCELLED").contains(st)) {
@@ -855,12 +1437,22 @@ public class PathologyOpsService {
         });
     }
 
-    private <T> T runWithPartnerToken(String token, Function<LabB2bPartner, T> callback) {
+    private <T> T runWithPartnerToken(String token, String pin, boolean enforcePin, Function<LabB2bPartner, T> callback) {
         if (!StringUtils.hasText(token)) {
             throw new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Invalid partner portal link");
         }
         LabB2bPartner partner = b2bPartnerRepository.findByPortalTokenAndActiveTrueAndPortalEnabledTrue(token.trim())
                 .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND, "Partner portal link is invalid or disabled"));
+        if (enforcePin && StringUtils.hasText(partner.getPortalPin())) {
+            if (!StringUtils.hasText(pin)) {
+                throw new ApiException(ErrorCode.ACCESS_DENIED, "PIN_REQUIRED: Please enter your Partner Portal PIN to continue.");
+            }
+            byte[] expected = partner.getPortalPin().trim().getBytes(StandardCharsets.UTF_8);
+            byte[] provided = pin.trim().getBytes(StandardCharsets.UTF_8);
+            if (!MessageDigest.isEqual(expected, provided)) {
+                throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "INVALID_PIN: Incorrect Partner Portal PIN.");
+            }
+        }
         Long orgId = partner.getOrganizationId();
         Session session = entityManager.unwrap(Session.class);
         Long previousTenant = TenantContext.get();
@@ -877,6 +1469,38 @@ public class PathologyOpsService {
                 TenantContext.clear();
             }
         }
+    }
+
+    private Map<Long, BigDecimal> loadCustomRatesMap(Long partnerId) {
+        Map<Long, BigDecimal> map = new HashMap<>();
+        for (LabB2bPartnerRate r : partnerRateRepository.findByPartnerIdOrderByIdAsc(partnerId)) {
+            map.put(r.getLabTestId(), r.getCustomPrice());
+        }
+        return map;
+    }
+
+    private static BigDecimal discountMultiplier(LabB2bPartner partner) {
+        BigDecimal discPct = partner.getDiscountPercent() != null ? partner.getDiscountPercent() : BigDecimal.ZERO;
+        return BigDecimal.ONE.subtract(discPct.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP));
+    }
+
+    private static PartnerPortalHostLab toHostLab(LaboratoryProfile lab) {
+        return new PartnerPortalHostLab(
+                lab != null ? lab.getName() : "Diagnostic Laboratory",
+                lab != null ? lab.getAddressLine() : null,
+                lab != null ? lab.getCity() : null,
+                lab != null ? lab.getPhone() : null,
+                lab != null ? lab.getEmail() : null,
+                lab != null ? lab.getLogoDataUri() : null
+        );
+    }
+
+    private static String validatePin(String rawPin) {
+        String clean = rawPin.trim();
+        if (clean.length() < 4 || clean.length() > 20) {
+            throw ApiException.conflict("Partner Portal PIN must be between 4 and 20 characters");
+        }
+        return clean;
     }
 
     private static String newPortalToken() {

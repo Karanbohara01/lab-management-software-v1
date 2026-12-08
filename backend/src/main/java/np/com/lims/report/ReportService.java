@@ -27,6 +27,7 @@ import np.com.lims.result.entity.TestResult;
 import np.com.lims.settings.LaboratoryProfileService;
 import np.com.lims.settings.ReportSignatoryRepository;
 import np.com.lims.settings.entity.LaboratoryProfile;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -55,6 +56,7 @@ public class ReportService {
     private final AuditService auditService;
     private final PatientMessagingService messagingService;
     private final SmsAutomationTriggerService smsAutomationTriggerService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ReportService(ReportRepository reportRepository,
                          LabOrderRepository orderRepository,
@@ -65,7 +67,8 @@ public class ReportService {
                          SequenceService sequenceService,
                          AuditService auditService,
                          PatientMessagingService messagingService,
-                         SmsAutomationTriggerService smsAutomationTriggerService) {
+                         SmsAutomationTriggerService smsAutomationTriggerService,
+                         ApplicationEventPublisher eventPublisher) {
         this.reportRepository = reportRepository;
         this.orderRepository = orderRepository;
         this.resultRepository = resultRepository;
@@ -76,6 +79,7 @@ public class ReportService {
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.smsAutomationTriggerService = smsAutomationTriggerService;
+        this.eventPublisher = eventPublisher;
     }
 
     /** Every {@link Detail} needs the same two cross-cutting reads — the letterhead and the
@@ -201,6 +205,14 @@ public class ReportService {
                 "Released " + report.getReportType() + " report " + report.getReportNumber()
                         + " (signed by " + CurrentUser.username() + ")", null, null);
         smsAutomationTriggerService.reportReady(report);
+        if (report.getOrder() != null) {
+            eventPublisher.publishEvent(new ReportReleasedEvent(
+                    report.getId(),
+                    report.getOrder().getId(),
+                    report.getReportNumber(),
+                    report.getVerificationToken()
+            ));
+        }
         return toDetail(report);
     }
 

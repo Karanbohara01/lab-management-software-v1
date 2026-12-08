@@ -27,24 +27,42 @@ public class PartnerPortalController {
         this.service = service;
     }
 
+    @GetMapping("/{token}/access")
+    public PartnerPortalAccessInfo access(@PathVariable String token) {
+        return service.getPartnerPortalAccess(token);
+    }
+
     @GetMapping("/{token}")
-    public PartnerPortalSummary summary(@PathVariable String token) {
-        return service.getPartnerPortalSummary(token);
+    public PartnerPortalSummary summary(
+            @PathVariable String token,
+            @RequestHeader(value = "X-Partner-Pin", required = false) String pin) {
+        return service.getPartnerPortalSummary(token, pin);
     }
 
     @PostMapping("/{token}/samples")
     @ResponseStatus(HttpStatus.CREATED)
     public OutsourceOrderResponse submitSample(
             @PathVariable String token,
+            @RequestHeader(value = "X-Partner-Pin", required = false) String pin,
             @Valid @RequestBody PartnerSendSampleRequest req) {
-        return service.partnerSubmitSample(token, req);
+        return service.partnerSubmitSample(token, pin, req);
     }
 
     @PatchMapping("/{token}/samples/{id}/status")
     public OutsourceOrderResponse updateTransfer(
             @PathVariable String token,
             @PathVariable Long id,
+            @RequestHeader(value = "X-Partner-Pin", required = false) String pin,
             @Valid @RequestBody PartnerUpdateTransferRequest req) {
-        return service.partnerUpdateTransfer(token, id, req);
+        return service.partnerUpdateTransfer(token, id, pin, req);
+    }
+
+    @GetMapping("/{token}/statement")
+    public B2bStatementResponse statement(
+            @PathVariable String token,
+            @RequestHeader(value = "X-Partner-Pin", required = false) String pin,
+            @RequestParam(required = false) java.time.LocalDate from,
+            @RequestParam(required = false) java.time.LocalDate to) {
+        return service.getPartnerPortalStatement(token, pin, from, to);
     }
 }

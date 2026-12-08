@@ -1,4 +1,5 @@
 import { useMemo, useState, type ChangeEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -8,11 +9,20 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FlaskConical,
   KeyRound,
+  Lock,
+  Plus,
+  Printer,
+  Receipt,
   RefreshCw,
   Send,
+  Settings2,
+  ShieldAlert,
+  Trash2,
   Truck,
   Upload,
+  Wallet,
   XCircle,
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
@@ -22,7 +32,9 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { Modal } from '@/components/ui/Modal';
+import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
@@ -31,7 +43,13 @@ import type { SampleListItem } from '@/features/samples/types';
 import type { TestListItem } from '@/features/catalog/types';
 import type { ReportListItem } from '@/features/reports/types';
 import { pathologyOpsApi } from './api';
-import type { LabB2bPartner, LabOutsourceOrder } from './types';
+import { B2bStatementPrintDocument } from './B2bPrintDocuments';
+import type {
+  B2bStatementResponse,
+  LabB2bPartner,
+  LabOutsourceOrder,
+  PartnerRateItem,
+} from './types';
 
 function statusTone(status: string): 'success' | 'info' | 'warning' | 'danger' | 'neutral' {
   switch (status) {
@@ -51,6 +69,15 @@ function statusTone(status: string): 'success' | 'info' | 'warning' | 'danger' |
     default:
       return 'neutral';
   }
+}
+
+function firstOfMonthIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 export interface B2bExchangePanelProps {
@@ -76,6 +103,7 @@ export function B2bExchangePanel({
 
   const [dirFilter, setDirFilter] = useState<'ALL' | 'INBOUND' | 'OUTBOUND'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [accessioningId, setAccessioningId] = useState<number | null>(null);
 
   // Add Partner Modal
   const [showPartnerModal, setShowPartnerModal] = useState(false);
@@ -87,6 +115,37 @@ export function B2bExchangePanel({
   const [pCity, setPCity] = useState('Kathmandu');
   const [pDiscount, setPDiscount] = useState('15');
   const [pCredit, setPCredit] = useState('100000');
+  const [pPin, setPPin] = useState('');
+  const [pEnforceCredit, setPEnforceCredit] = useState(false);
+
+  // Partner Settings + Custom Contract Rates Modal
+  const [configPartner, setConfigPartner] = useState<LabB2bPartner | null>(null);
+  const [cfgDiscount, setCfgDiscount] = useState('');
+  const [cfgCredit, setCfgCredit] = useState('');
+  const [cfgEnforceCredit, setCfgEnforceCredit] = useState(false);
+  const [cfgAllowBlank, setCfgAllowBlank] = useState(true);
+  const [cfgNewPin, setCfgNewPin] = useState('');
+  const [cfgClearPin, setCfgClearPin] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [partnerRates, setPartnerRates] = useState<PartnerRateItem[]>([]);
+  const [loadingRates, setLoadingRates] = useState(false);
+  const [rateTestId, setRateTestId] = useState('');
+  const [ratePrice, setRatePrice] = useState('');
+  const [savingRate, setSavingRate] = useState(false);
+
+  // Partner Ledger, Payment Settlement & Monthly Statement Modal
+  const [ledgerPartner, setLedgerPartner] = useState<LabB2bPartner | null>(null);
+  const [statement, setStatement] = useState<B2bStatementResponse | null>(null);
+  const [loadingLedger, setLoadingLedger] = useState(false);
+  const [stmtFrom, setStmtFrom] = useState(firstOfMonthIso());
+  const [stmtTo, setStmtTo] = useState(todayIso());
+  const [payAmount, setPayAmount] = useState('');
+  const [payType, setPayType] = useState<'PAYMENT' | 'CREDIT_NOTE' | 'ADJUSTMENT'>('PAYMENT');
+  const [payMethod, setPayMethod] = useState('BANK_TRANSFER');
+  const [payRef, setPayRef] = useState('');
+  const [payDesc, setPayDesc] = useState('');
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [printStatement, setPrintStatement] = useState<B2bStatementResponse | null>(null);
 
   // Create Sample Transfer Modal (OUTBOUND or INBOUND)
   const [showTransferModal, setShowTransferModal] = useState(false);
@@ -176,7 +235,8 @@ export function B2bExchangePanel({
         o.sampleBarcode.toLowerCase().includes(q) ||
         o.patientName.toLowerCase().includes(q) ||
         o.testName.toLowerCase().includes(q) ||
-        o.referenceLabName.toLowerCase().includes(q)
+        o.referenceLabName.toLowerCase().includes(q) ||
+        (o.linkedOrderNumber ?? '').toLowerCase().includes(q)
       );
     });
   }, [orders, dirFilter, searchQuery]);
@@ -188,6 +248,142 @@ export function B2bExchangePanel({
     if (!token) return '';
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com';
     return `${origin}/partner-portal/${token}`;
+  };
+
+  const openConfigModal = async (p: LabB2bPartner) => {
+    setConfigPartner(p);
+    setCfgDiscount(String(p.discountPercent ?? 0));
+    setCfgCredit(String(p.creditLimit ?? 0));
+    setCfgEnforceCredit(p.enforceCreditLimit);
+    setCfgAllowBlank(p.allowBlankLetterhead);
+    setCfgNewPin('');
+    setCfgClearPin(false);
+    setRateTestId('');
+    setRatePrice('');
+    setLoadingRates(true);
+    try {
+      const rates = await pathologyOpsApi.listPartnerRates(p.id);
+      setPartnerRates(rates);
+    } catch {
+      setPartnerRates([]);
+    } finally {
+      setLoadingRates(false);
+    }
+  };
+
+  const handleSavePartnerSettings = async () => {
+    if (!configPartner) return;
+    setSavingSettings(true);
+    try {
+      const updated = await pathologyOpsApi.updatePartnerSettings(configPartner.id, {
+        discountPercent: Number(cfgDiscount) || 0,
+        creditLimit: Number(cfgCredit) || 0,
+        enforceCreditLimit: cfgEnforceCredit,
+        allowBlankLetterhead: cfgAllowBlank,
+        portalPin: cfgNewPin.trim() || undefined,
+        clearPortalPin: cfgClearPin || undefined,
+      });
+      setConfigPartner(updated);
+      setCfgNewPin('');
+      setCfgClearPin(false);
+      toast.success(`Updated B2B settings for ${updated.name}`);
+      await onRefresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to save partner settings');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleSaveContractRate = async () => {
+    if (!configPartner || !rateTestId || ratePrice === '') {
+      toast.error('Select a test and enter custom B2B price');
+      return;
+    }
+    setSavingRate(true);
+    try {
+      await pathologyOpsApi.upsertPartnerRate(configPartner.id, {
+        labTestId: Number(rateTestId),
+        customPrice: Number(ratePrice),
+      });
+      const rates = await pathologyOpsApi.listPartnerRates(configPartner.id);
+      setPartnerRates(rates);
+      setRateTestId('');
+      setRatePrice('');
+      toast.success('Custom contract rate saved (live immediately on Partner Portal)');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to save contract rate');
+    } finally {
+      setSavingRate(false);
+    }
+  };
+
+  const loadLedger = async (p: LabB2bPartner, from?: string, to?: string) => {
+    setLoadingLedger(true);
+    try {
+      const stmt = await pathologyOpsApi.getPartnerStatement(p.id, from || stmtFrom, to || stmtTo);
+      setStatement(stmt);
+      setLedgerPartner(stmt.partner);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to load partner ledger');
+    } finally {
+      setLoadingLedger(false);
+    }
+  };
+
+  const openLedgerModal = (p: LabB2bPartner) => {
+    setLedgerPartner(p);
+    setPayAmount('');
+    setPayType('PAYMENT');
+    setPayMethod('BANK_TRANSFER');
+    setPayRef('');
+    setPayDesc('');
+    void loadLedger(p, stmtFrom, stmtTo);
+  };
+
+  const handleRecordPayment = async () => {
+    if (!ledgerPartner || !Number(payAmount)) {
+      toast.error('Enter a valid settlement amount');
+      return;
+    }
+    setSavingPayment(true);
+    try {
+      await pathologyOpsApi.recordPartnerPayment(ledgerPartner.id, {
+        amount: Number(payAmount),
+        entryType: payType,
+        paymentMethod: payType === 'PAYMENT' ? payMethod : undefined,
+        referenceNo: payRef.trim() || undefined,
+        description: payDesc.trim() || undefined,
+      });
+      toast.success(
+        payType === 'PAYMENT'
+          ? 'Payment recorded & posted to General Ledger'
+          : `${payType} posted to partner account`,
+      );
+      setPayAmount('');
+      setPayRef('');
+      setPayDesc('');
+      await Promise.all([loadLedger(ledgerPartner, stmtFrom, stmtTo), onRefresh()]);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to post ledger entry');
+    } finally {
+      setSavingPayment(false);
+    }
+  };
+
+  const handleAccession = async (o: LabOutsourceOrder) => {
+    setAccessioningId(o.id);
+    try {
+      const res = await pathologyOpsApi.accessionInboundTransfer(o.id);
+      toast.success(
+        `Accessioned ${res.outsourceNumber} → Order ${res.linkedOrderNumber}! Sample received into Core Lab worklist & B2B fee posted.`,
+      );
+      await onRefresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to accession transfer');
+    } finally {
+      setAccessioningId(null);
+    }
   };
 
   const openTransferModal = (direction: 'OUTBOUND' | 'INBOUND') => {
@@ -267,7 +463,7 @@ export function B2bExchangePanel({
       <Card className="xl:col-span-4">
         <CardHeader
           title="B2B Partners & Client Portals"
-          description="Share a secure portal link with client hospitals, collection centers & reference labs"
+          description="Manage portals, custom contract rates, PIN security, and credit ledgers"
           action={
             <Button size="sm" variant="secondary" onClick={() => setShowPartnerModal(true)}>
               <Building2 className="h-3.5 w-3.5" /> Add Partner
@@ -280,13 +476,22 @@ export function B2bExchangePanel({
           ) : (
             partners.map((p) => {
               const pUrl = portalUrlFor(p.portalToken);
+              const utilPct =
+                p.creditLimit > 0 ? Math.min(100, Math.round((p.currentBalance / p.creditLimit) * 100)) : 0;
               return (
                 <div key={p.id} className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-bold text-foreground">{p.name}</div>
+                      <div className="font-bold text-foreground flex items-center gap-1.5">
+                        {p.name}
+                        {p.pinProtected && (
+                          <span title="PIN Protected Portal" className="text-emerald-600">
+                            <Lock className="h-3 w-3" />
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-muted">
-                        {p.code} · {p.city || 'Nepal'} · Disc {p.discountPercent}% · Credit {formatMoney(p.creditLimit)}
+                        {p.code} · {p.city || 'Nepal'} · Disc {p.discountPercent}%
                       </div>
                     </div>
                     <Badge tone={p.partnerType === 'REFERENCE_LAB' ? 'info' : 'success'}>
@@ -294,26 +499,77 @@ export function B2bExchangePanel({
                     </Badge>
                   </div>
 
-                  {p.portalToken && p.portalEnabled ? (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {/* Balance & Credit Utilization Strip */}
+                  <div className="rounded bg-surface px-2.5 py-1.5 border border-border/70 space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted">Receivable Due</span>
+                      <span className="font-mono font-bold text-foreground">
+                        {formatMoney(p.currentBalance)}
+                        {p.creditLimit > 0 && (
+                          <span className="font-normal text-muted"> / {formatMoney(p.creditLimit)}</span>
+                        )}
+                      </span>
+                    </div>
+                    {p.creditLimit > 0 && (
+                      <div className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
+                        <div
+                          className={`h-full ${
+                            utilPct >= 90 ? 'bg-danger' : utilPct >= 70 ? 'bg-amber-500' : 'bg-emerald-600'
+                          }`}
+                          style={{ width: `${utilPct}%` }}
+                        />
+                      </div>
+                    )}
+                    {p.enforceCreditLimit && (
+                      <div className="flex items-center gap-1 text-[10px] text-amber-700 font-medium">
+                        <ShieldAlert className="h-3 w-3" /> Strict Credit-Limit Guard Active
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {p.portalToken && p.portalEnabled ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(pUrl);
+                            toast.success(`Copied B2B Portal link for ${p.name}`);
+                          }}
+                        >
+                          <Copy className="h-3 w-3" /> Copy Link
+                        </Button>
+                        <a
+                          href={pUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-primary hover:bg-surface-muted"
+                        >
+                          <ExternalLink className="h-3 w-3" /> Portal
+                        </a>
+                      </>
+                    ) : (
                       <Button
                         size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(pUrl);
-                          toast.success(`Copied B2B Portal link for ${p.name}`);
+                        variant="ghost"
+                        onClick={async () => {
+                          await pathologyOpsApi.setPartnerPortalEnabled(p.id, true);
+                          toast.success('Partner portal enabled');
+                          await onRefresh();
                         }}
                       >
-                        <Copy className="h-3 w-3" /> Copy Portal Link
+                        Enable Portal
                       </Button>
-                      <a
-                        href={pUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-primary hover:bg-surface-muted"
-                      >
-                        <ExternalLink className="h-3 w-3" /> Open Portal
-                      </a>
+                    )}
+
+                    <Button size="sm" variant="secondary" onClick={() => openLedgerModal(p)}>
+                      <Receipt className="h-3 w-3" /> Ledger
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => void openConfigModal(p)}>
+                      <Settings2 className="h-3.5 w-3.5" /> Rates / PIN
+                    </Button>
+                    {p.portalToken && p.portalEnabled && (
                       <button
                         type="button"
                         title="Rotate portal link token"
@@ -326,20 +582,8 @@ export function B2bExchangePanel({
                       >
                         <KeyRound className="h-3.5 w-3.5" />
                       </button>
-                    </div>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={async () => {
-                        await pathologyOpsApi.setPartnerPortalEnabled(p.id, true);
-                        toast.success('Partner portal enabled');
-                        await onRefresh();
-                      }}
-                    >
-                      Enable Client Portal
-                    </Button>
-                  )}
+                    )}
+                  </div>
                 </div>
               );
             })
@@ -351,11 +595,11 @@ export function B2bExchangePanel({
       <Card className="xl:col-span-8">
         <CardHeader
           title="Bidirectional Hospital & Client Sample Exchange"
-          description="Receive incoming samples from client hospitals/clinics and send outgoing referrals to reference labs"
+          description="1-Click accession incoming referrals into Core Lab (auto-publishes reports on sign-off) or send samples to reference labs"
           action={
             <div className="flex flex-wrap gap-1.5">
               <Button size="sm" variant="secondary" onClick={() => openTransferModal('INBOUND')}>
-                <ArrowDownLeft className="h-3.5 w-3.5" /> Log Incoming Sample
+                <ArrowDownLeft className="h-3.5 w-3.5" /> Log Incoming
               </Button>
               <Button size="sm" onClick={() => openTransferModal('OUTBOUND')}>
                 <ArrowUpRight className="h-3.5 w-3.5" /> Send-Out Sample
@@ -381,7 +625,9 @@ export function B2bExchangePanel({
                 type="button"
                 onClick={() => setDirFilter(f.key)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                  dirFilter === f.key ? 'bg-primary text-primary-foreground' : 'text-muted hover:bg-surface hover:text-foreground'
+                  dirFilter === f.key
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted hover:bg-surface hover:text-foreground'
                 }`}
               >
                 {f.label}
@@ -390,7 +636,7 @@ export function B2bExchangePanel({
           </div>
           <div className="w-56">
             <Input
-              placeholder="Search ref, barcode, patient…"
+              placeholder="Search ref, barcode, order, patient…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -402,8 +648,8 @@ export function B2bExchangePanel({
             <thead className="bg-surface-muted/50 uppercase text-muted">
               <tr>
                 <th className="px-3 py-2 text-left">Direction &amp; Ref #</th>
-                <th className="px-3 py-2 text-left">Patient &amp; Test</th>
-                <th className="px-3 py-2 text-left">Partner Clinic / Lab</th>
+                <th className="px-3 py-2 text-left">Patient &amp; Investigations</th>
+                <th className="px-3 py-2 text-left">Partner / Audit</th>
                 <th className="px-3 py-2 text-right">B2B / Retail</th>
                 <th className="px-3 py-2 text-center">Status</th>
                 <th className="px-3 py-2 text-right">Actions</th>
@@ -419,20 +665,33 @@ export function B2bExchangePanel({
               ) : (
                 filteredOrders.map((o) => {
                   const isInbound = o.direction === 'INBOUND';
+                  const canAccession =
+                    isInbound &&
+                    !o.linkedOrderId &&
+                    o.status !== 'REPORTED' &&
+                    o.status !== 'REJECTED' &&
+                    o.status !== 'CANCELLED';
                   return (
                     <tr key={o.id}>
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-1">
-                          <Badge tone={isInbound ? 'success' : 'info'}>
-                            {isInbound ? 'IN' : 'OUT'}
-                          </Badge>
+                          <Badge tone={isInbound ? 'success' : 'info'}>{isInbound ? 'IN' : 'OUT'}</Badge>
                           <span className="font-mono font-semibold">{o.outsourceNumber}</span>
                         </div>
                         <div className="font-mono text-[10.5px] text-muted">{o.sampleBarcode}</div>
+                        {o.linkedOrderId && o.linkedOrderNumber && (
+                          <Link
+                            to={`/app/orders/${o.linkedOrderId}`}
+                            className="mt-0.5 inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 hover:underline"
+                          >
+                            <FlaskConical className="h-2.5 w-2.5" /> {o.linkedOrderNumber}
+                          </Link>
+                        )}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 max-w-xs">
                         <div className="font-medium text-foreground">
-                          {o.patientName} {o.patientAgeSex ? <span className="text-muted">({o.patientAgeSex})</span> : null}
+                          {o.patientName}{' '}
+                          {o.patientAgeSex ? <span className="text-muted">({o.patientAgeSex})</span> : null}
                         </div>
                         <div className="text-muted">
                           {o.testName}
@@ -446,9 +705,17 @@ export function B2bExchangePanel({
                             Courier: {[o.courierName, o.courierTracking].filter(Boolean).join(' · ')}
                           </div>
                         )}
+                        {o.submittedByName && (
+                          <div className="text-[10px] text-muted">Submitted by: {o.submittedByName}</div>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">
-                        <div>{formatMoney(o.sendOutCost)} / {formatMoney(o.patientPrice)}</div>
+                        <div>
+                          {formatMoney(o.sendOutCost)} / {formatMoney(o.patientPrice)}
+                        </div>
+                        {isInbound && o.ledgerPosted && (
+                          <div className="text-[10px] text-emerald-600 font-semibold">Ledger Posted</div>
+                        )}
                         {!isInbound && (
                           <div className="text-emerald-600 font-semibold">Margin: {formatMoney(o.margin)}</div>
                         )}
@@ -459,32 +726,35 @@ export function B2bExchangePanel({
                       <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
                         {isInbound ? (
                           <>
-                            {(o.status === 'SUBMITTED' || o.status === 'DISPATCHED') && (
-                              <>
-                                <Button size="sm" variant="secondary" onClick={() => void quickStatus(o, 'RECEIVED_AT_LAB')}>
-                                  <CheckCircle2 className="h-3.5 w-3.5" /> Receive
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  title="Reject Sample"
-                                  onClick={() => {
-                                    const reason = window.prompt('Rejection reason (e.g., hemolyzed, leaked, wrong tube):');
-                                    if (reason?.trim()) void quickStatus(o, 'REJECTED', reason.trim());
-                                  }}
-                                >
-                                  <XCircle className="h-3.5 w-3.5 text-danger" />
-                                </Button>
-                              </>
-                            )}
-                            {(o.status === 'RECEIVED_AT_LAB' || o.status === 'RECEIVED') && (
-                              <Button size="sm" variant="secondary" onClick={() => void quickStatus(o, 'PROCESSING')}>
-                                Processing
-                              </Button>
-                            )}
-                            {o.status !== 'REPORTED' && o.status !== 'REJECTED' && (
+                            {canAccession && (
                               <Button
                                 size="sm"
+                                loading={accessioningId === o.id}
+                                onClick={() => void handleAccession(o)}
+                                title="Auto-register patient, create Order, receive Sample into Core Lab & post B2B charge"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Receive &amp; Accession
+                              </Button>
+                            )}
+                            {(o.status === 'SUBMITTED' || o.status === 'DISPATCHED') && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                title="Reject Sample"
+                                onClick={() => {
+                                  const reason = window.prompt(
+                                    'Rejection reason (e.g., hemolyzed, leaked, wrong tube):',
+                                  );
+                                  if (reason?.trim()) void quickStatus(o, 'REJECTED', reason.trim());
+                                }}
+                              >
+                                <XCircle className="h-3.5 w-3.5 text-danger" />
+                              </Button>
+                            )}
+                            {o.status !== 'REPORTED' && o.status !== 'REJECTED' && o.status !== 'CANCELLED' && (
+                              <Button
+                                size="sm"
+                                variant={canAccession ? 'secondary' : 'primary'}
                                 onClick={() => {
                                   setReportTarget(o);
                                   setRLinkedReportId(o.linkedReportId ? String(o.linkedReportId) : '');
@@ -553,22 +823,30 @@ export function B2bExchangePanel({
                   toast.error('Partner code and name are required');
                   return;
                 }
-                await pathologyOpsApi.createPartner({
-                  partnerType: pType,
-                  code: pCode,
-                  name: pName,
-                  contactPerson: pContact || undefined,
-                  phone: pPhone || undefined,
-                  city: pCity || undefined,
-                  discountPercent: Number(pDiscount) || 0,
-                  creditLimit: Number(pCredit) || 0,
-                });
-                toast.success('Partner registered with live Client Portal link');
-                setShowPartnerModal(false);
-                setPCode('');
-                setPName('');
-                setPContact('');
-                await onRefresh();
+                try {
+                  await pathologyOpsApi.createPartner({
+                    partnerType: pType,
+                    code: pCode,
+                    name: pName,
+                    contactPerson: pContact || undefined,
+                    phone: pPhone || undefined,
+                    city: pCity || undefined,
+                    discountPercent: Number(pDiscount) || 0,
+                    creditLimit: Number(pCredit) || 0,
+                    portalPin: pPin.trim() || undefined,
+                    enforceCreditLimit: pEnforceCredit,
+                  });
+                  toast.success('Partner registered with live Client Portal link');
+                  setShowPartnerModal(false);
+                  setPCode('');
+                  setPName('');
+                  setPContact('');
+                  setPPin('');
+                  setPEnforceCredit(false);
+                  await onRefresh();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Unable to register partner');
+                }
               }}
             >
               Save Partner &amp; Generate Portal
@@ -599,14 +877,393 @@ export function B2bExchangePanel({
             <Input label="Phone" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
             <Input label="City" value={pCity} onChange={(e) => setPCity(e.target.value)} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <Input label="B2B Discount %" type="number" value={pDiscount} onChange={(e) => setPDiscount(e.target.value)} />
             <Input label="Credit Limit (NPR)" type="number" value={pCredit} onChange={(e) => setPCredit(e.target.value)} />
+            <Input
+              label="Portal Access PIN (Optional)"
+              placeholder="e.g. 4829"
+              value={pPin}
+              onChange={(e) => setPPin(e.target.value)}
+            />
           </div>
+          <Checkbox
+            label="Enforce strict credit limit (block new portal referrals when outstanding exceeds credit limit)"
+            checked={pEnforceCredit}
+            onChange={(e) => setPEnforceCredit(e.target.checked)}
+          />
         </div>
       </Modal>
 
-      {/* Modal 2: Create Bidirectional Sample Transfer */}
+      {/* Modal 2: Partner Settings, PIN Security & Custom Per-Test Contract Rates */}
+      <Modal
+        open={Boolean(configPartner)}
+        onClose={() => setConfigPartner(null)}
+        title={configPartner ? `Enterprise Contract Rates & Portal Security — ${configPartner.name}` : 'Partner Settings'}
+        size="lg"
+        footer={<Button variant="ghost" onClick={() => setConfigPartner(null)}>Done</Button>}
+      >
+        {configPartner && (
+          <div className="space-y-5">
+            {/* Section A: Credit, Discount & PIN Settings */}
+            <div className="rounded-lg border border-border bg-surface-muted/30 p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold uppercase text-foreground">Portal Security &amp; Credit Rules</div>
+                {configPartner.pinProtected ? (
+                  <Badge tone="success">PIN Protected</Badge>
+                ) : (
+                  <Badge tone="neutral">Open Token Link (No PIN)</Badge>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Input
+                  label="Default Discount %"
+                  type="number"
+                  value={cfgDiscount}
+                  onChange={(e) => setCfgDiscount(e.target.value)}
+                />
+                <Input
+                  label="Credit Limit (NPR)"
+                  type="number"
+                  value={cfgCredit}
+                  onChange={(e) => setCfgCredit(e.target.value)}
+                />
+                <Input
+                  label={configPartner.pinProtected ? 'Change Portal PIN (4–20 chars)' : 'Set Portal Access PIN (4–20 chars)'}
+                  type="password"
+                  placeholder="Leave blank to keep"
+                  value={cfgNewPin}
+                  onChange={(e) => setCfgNewPin(e.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-4">
+                <Checkbox
+                  label="Enforce strict credit limit on Partner Portal"
+                  checked={cfgEnforceCredit}
+                  onChange={(e) => setCfgEnforceCredit(e.target.checked)}
+                />
+                <Checkbox
+                  label="Allow blank / pre-printed letterhead reports"
+                  checked={cfgAllowBlank}
+                  onChange={(e) => setCfgAllowBlank(e.target.checked)}
+                />
+                {configPartner.pinProtected && (
+                  <Checkbox
+                    label="Remove Portal PIN protection"
+                    checked={cfgClearPin}
+                    onChange={(e) => setCfgClearPin(e.target.checked)}
+                  />
+                )}
+              </div>
+
+              <div className="flex justify-end">
+                <Button size="sm" loading={savingSettings} onClick={handleSavePartnerSettings}>
+                  Save Security &amp; Credit Rules
+                </Button>
+              </div>
+            </div>
+
+            {/* Section B: Custom Per-Test Contract Rate Overrides */}
+            <div className="space-y-3">
+              <div>
+                <div className="text-xs font-bold uppercase text-foreground">Custom Per-Test Contract Rate Overrides</div>
+                <p className="text-[11px] text-muted">
+                  Override the default {configPartner.discountPercent}% discount with fixed B2B contract prices for specific tests (e.g. CBC = NPR 250, Lipid Profile = NPR 600).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end rounded-lg border border-border p-3 bg-surface">
+                <div className="sm:col-span-7">
+                  <Combobox
+                    label="Select Test from Catalog"
+                    value={rateTestId}
+                    onChange={(val) => {
+                      setRateTestId(val);
+                      const tst = catalogTests.find((t) => String(t.id) === val);
+                      if (tst) {
+                        const suggested = Math.round(tst.price * (1 - (configPartner.discountPercent || 0) / 100));
+                        setRatePrice(String(suggested));
+                      }
+                    }}
+                    placeholder="Search test code or name…"
+                    options={testOptions}
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    label="Contract Price (NPR)"
+                    type="number"
+                    value={ratePrice}
+                    onChange={(e) => setRatePrice(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button size="sm" className="w-full" loading={savingRate} onClick={handleSaveContractRate}>
+                    <Plus className="h-3.5 w-3.5" /> Set Rate
+                  </Button>
+                </div>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
+                <table className="w-full text-xs">
+                  <thead className="bg-surface-muted/60 uppercase text-muted sticky top-0">
+                    <tr>
+                      <th className="px-3 py-2 text-left">Test</th>
+                      <th className="px-3 py-2 text-right">Retail</th>
+                      <th className="px-3 py-2 text-right">Std Disc Rate</th>
+                      <th className="px-3 py-2 text-right">Contract Override</th>
+                      <th className="px-3 py-2 text-right w-12"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {loadingRates ? (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-4 text-center text-muted">Loading contract rates…</td>
+                      </tr>
+                    ) : partnerRates.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-4 text-center text-muted">
+                          No custom overrides set. All tests currently use {configPartner.discountPercent}% flat discount.
+                        </td>
+                      </tr>
+                    ) : (
+                      partnerRates.map((r) => (
+                        <tr key={r.id}>
+                          <td className="px-3 py-2">
+                            <span className="font-mono font-semibold text-primary">{r.testCode}</span> — {r.testName}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-muted">{formatMoney(r.retailPrice)}</td>
+                          <td className="px-3 py-2 text-right font-mono text-muted">{formatMoney(r.defaultPartnerPrice)}</td>
+                          <td className="px-3 py-2 text-right font-mono font-bold text-emerald-700">
+                            {formatMoney(r.customPrice)}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              title="Remove override"
+                              onClick={async () => {
+                                await pathologyOpsApi.deletePartnerRate(configPartner.id, r.labTestId);
+                                setPartnerRates((prev) => prev.filter((x) => x.labTestId !== r.labTestId));
+                                toast.success('Removed custom rate override');
+                              }}
+                              className="rounded p-1 text-muted hover:text-danger"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal 3: B2B Credit Ledger, Payment Settlement & Monthly Statement */}
+      <Modal
+        open={Boolean(ledgerPartner)}
+        onClose={() => setLedgerPartner(null)}
+        title={ledgerPartner ? `B2B Credit Ledger & Monthly Statement — ${ledgerPartner.name}` : 'Partner Ledger'}
+        size="xl"
+        footer={
+          <div className="flex w-full items-center justify-between">
+            <Button
+              variant="secondary"
+              disabled={!statement}
+              onClick={() => {
+                if (!statement) return;
+                setPrintStatement(statement);
+                setTimeout(() => window.print(), 180);
+              }}
+            >
+              <Printer className="h-4 w-4" /> Print Monthly Consolidated Statement
+            </Button>
+            <Button variant="ghost" onClick={() => setLedgerPartner(null)}>Close</Button>
+          </div>
+        }
+      >
+        {ledgerPartner && (
+          <div className="space-y-4">
+            {/* Period Filter + KPI Summary */}
+            <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-surface-muted/30 p-3">
+              <div className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-muted mb-1">From Date</label>
+                  <input
+                    type="date"
+                    value={stmtFrom}
+                    onChange={(e) => setStmtFrom(e.target.value)}
+                    className="h-8 rounded border border-input bg-surface px-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-muted mb-1">To Date</label>
+                  <input
+                    type="date"
+                    value={stmtTo}
+                    onChange={(e) => setStmtTo(e.target.value)}
+                    className="h-8 rounded border border-input bg-surface px-2 text-xs"
+                  />
+                </div>
+                <Button size="sm" variant="secondary" loading={loadingLedger} onClick={() => void loadLedger(ledgerPartner)}>
+                  Load Period
+                </Button>
+              </div>
+
+              {statement && (
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <div className="text-right">
+                    <div className="text-muted">Opening</div>
+                    <div className="font-mono font-semibold">{formatMoney(statement.openingBalance)}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-muted">Billed</div>
+                    <div className="font-mono font-semibold">{formatMoney(statement.totalCharges)}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-muted">Paid</div>
+                    <div className="font-mono font-semibold text-emerald-600">-{formatMoney(statement.totalPayments)}</div>
+                  </div>
+                  <div className="text-right border-l border-border pl-3">
+                    <div className="text-muted font-semibold">Closing Due</div>
+                    <div className="font-mono font-extrabold text-sm text-primary">
+                      {formatMoney(statement.closingBalance)}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Record Settlement Payment (Auto-posts GL RECEIPT) */}
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+                <Wallet className="h-4 w-4 text-emerald-600" /> Record B2B Settlement Payment / Credit Note (Auto-Posts to Accounting GL)
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
+                <div className="sm:col-span-2">
+                  <Select
+                    label="Entry Type"
+                    value={payType}
+                    onChange={(e) => setPayType(e.target.value as 'PAYMENT' | 'CREDIT_NOTE' | 'ADJUSTMENT')}
+                    options={[
+                      { value: 'PAYMENT', label: 'Payment' },
+                      { value: 'CREDIT_NOTE', label: 'Credit Note' },
+                      { value: 'ADJUSTMENT', label: 'Adjustment' },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Amount (NPR)"
+                    type="number"
+                    placeholder="5000"
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Select
+                    label="Method"
+                    value={payMethod}
+                    onChange={(e) => setPayMethod(e.target.value)}
+                    options={[
+                      { value: 'BANK_TRANSFER', label: 'Bank / IPS' },
+                      { value: 'CASH', label: 'Cash' },
+                      { value: 'CHEQUE', label: 'Cheque' },
+                      { value: 'ESEWA', label: 'eSewa / Wallet' },
+                      { value: 'FONEPAY', label: 'Fonepay QR' },
+                    ]}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Ref / Cheque #"
+                    placeholder="IPS-8821"
+                    value={payRef}
+                    onChange={(e) => setPayRef(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Remarks"
+                    placeholder="Monthly settlement"
+                    value={payDesc}
+                    onChange={(e) => setPayDesc(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button size="sm" className="w-full" loading={savingPayment} onClick={handleRecordPayment}>
+                    Post Entry
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Ledger Entries Table */}
+            <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
+              <table className="w-full text-xs">
+                <thead className="bg-surface-muted/60 uppercase text-muted sticky top-0">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Date</th>
+                    <th className="px-3 py-2 text-left">Type</th>
+                    <th className="px-3 py-2 text-left">Ref #</th>
+                    <th className="px-3 py-2 text-left">Particulars</th>
+                    <th className="px-3 py-2 text-right">Charge (Dr)</th>
+                    <th className="px-3 py-2 text-right">Paid (Cr)</th>
+                    <th className="px-3 py-2 text-right">Balance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {loadingLedger ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-muted">Loading B2B statement…</td>
+                    </tr>
+                  ) : !statement || statement.entries.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-muted">
+                        No ledger transactions in this date range.
+                      </td>
+                    </tr>
+                  ) : (
+                    statement.entries.map((e) => {
+                      const isCharge = e.entryType === 'CHARGE' || (e.entryType === 'ADJUSTMENT' && e.amount > 0);
+                      return (
+                        <tr key={e.id}>
+                          <td className="px-3 py-2 font-mono whitespace-nowrap">{e.entryDate}</td>
+                          <td className="px-3 py-2">
+                            <Badge tone={isCharge ? 'warning' : 'success'}>{e.entryType}</Badge>
+                          </td>
+                          <td className="px-3 py-2 font-mono text-muted">{e.referenceNo || '—'}</td>
+                          <td className="px-3 py-2">
+                            {e.description}
+                            {e.paymentMethod && <span className="ml-1 text-muted">({e.paymentMethod})</span>}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono">
+                            {isCharge ? formatMoney(e.amount) : '—'}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-emerald-600 font-semibold">
+                            {!isCharge ? formatMoney(e.amount) : '—'}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-bold">
+                            {formatMoney(e.runningBalance)}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal 4: Create Bidirectional Sample Transfer */}
       <Modal
         open={showTransferModal}
         onClose={() => setShowTransferModal(false)}
@@ -765,7 +1422,7 @@ export function B2bExchangePanel({
         </div>
       </Modal>
 
-      {/* Modal 3: Link Released Lab Report or Upload PDF/Image Report */}
+      {/* Modal 5: Link Released Lab Report or Upload PDF/Image Report */}
       <Modal
         open={Boolean(reportTarget)}
         onClose={() => setReportTarget(null)}
@@ -826,7 +1483,7 @@ export function B2bExchangePanel({
         )}
       </Modal>
 
-      {/* Modal 4: View / Download Attached or Linked Report */}
+      {/* Modal 6: View / Download Attached or Linked Report */}
       <Modal
         open={Boolean(viewReport)}
         onClose={() => setViewReport(null)}
@@ -841,6 +1498,14 @@ export function B2bExchangePanel({
               <div><strong>Barcode:</strong> <span className="font-mono">{viewReport.sampleBarcode}</span></div>
               <div><strong>Test:</strong> {viewReport.testName}</div>
               <div><strong>Report Ref:</strong> <span className="font-mono">{viewReport.externalReportRef || '—'}</span></div>
+              {viewReport.linkedOrderNumber && (
+                <div className="col-span-2 text-emerald-700 font-medium">
+                  Accessioned Core Lab Order:{' '}
+                  <Link to={`/app/orders/${viewReport.linkedOrderId}`} className="font-mono underline font-bold">
+                    {viewReport.linkedOrderNumber}
+                  </Link>
+                </div>
+              )}
             </div>
             {viewReport.reportSummary && (
               <div className="rounded border border-border bg-surface p-3">
@@ -878,6 +1543,13 @@ export function B2bExchangePanel({
           </div>
         )}
       </Modal>
+
+      {/* Print Portal for Monthly Consolidated B2B Statement */}
+      {printStatement && (
+        <PrintPortal>
+          <B2bStatementPrintDocument statement={printStatement} />
+        </PrintPortal>
+      )}
     </div>
   );
 }

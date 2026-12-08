@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ChangeEvent } from 'react';
+import { Upload } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -14,23 +15,28 @@ interface ExpenseModalProps {
   open: boolean;
   onClose: () => void;
   accounts: Account[];
+  canPost?: boolean;
   onCreated: () => void;
 }
 
-export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModalProps) {
+export function ExpenseModal({ open, onClose, accounts, canPost = true, onCreated }: ExpenseModalProps) {
   const toast = useToast();
   const [expenseDate, setExpenseDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [vendorName, setVendorName] = useState('');
   const [vendorPan, setVendorPan] = useState('');
   const [categoryAccountId, setCategoryAccountId] = useState('');
   const [paymentAccountId, setPaymentAccountId] = useState('');
   const [subtotal, setSubtotal] = useState('');
   const [vatAmount, setVatAmount] = useState('0');
+  const [vatRecoverable, setVatRecoverable] = useState(true);
   const [tdsAmount, setTdsAmount] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState('BANK_TRANSFER');
   const [billReference, setBillReference] = useState('');
   const [notes, setNotes] = useState('');
-  const [payImmediately, setPayImmediately] = useState(true);
+  const [attachmentFileName, setAttachmentFileName] = useState('');
+  const [attachmentDataUri, setAttachmentDataUri] = useState('');
+  const [payImmediately, setPayImmediately] = useState(canPost);
   const [saving, setSaving] = useState(false);
 
   const expenseAccounts = useMemo(
@@ -55,12 +61,25 @@ export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModa
   const total = sub + vat;
   const netPayable = Math.max(0, total - tds);
 
+  const handleBillFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3_000_000) {
+      toast.error('Bill attachment must be under 3 MB');
+      return;
+    }
+    setAttachmentFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => setAttachmentDataUri(String(reader.result ?? ''));
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = async () => {
     if (!vendorName.trim() || !categoryAccountId || sub <= 0) {
       toast.error('Vendor name, expense account, and positive subtotal are required');
       return;
     }
-    if (payImmediately && !paymentAccountId) {
+    if (canPost && payImmediately && !paymentAccountId) {
       toast.error('Select a cash/bank account to pay immediately');
       return;
     }
@@ -68,17 +87,21 @@ export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModa
     try {
       const created = await accountingApi.createExpense({
         expenseDate,
+        dueDate: dueDate || expenseDate,
         vendorName: vendorName.trim(),
         vendorPan: vendorPan.trim() || undefined,
         categoryAccountId: Number(categoryAccountId),
         paymentAccountId: paymentAccountId ? Number(paymentAccountId) : undefined,
         subtotal: sub,
         vatAmount: vat,
+        vatRecoverable,
         tdsAmount: tds,
         paymentMethod,
         billReference: billReference.trim() || undefined,
         notes: notes.trim() || undefined,
-        payImmediately,
+        attachmentFileName: attachmentFileName || undefined,
+        attachmentDataUri: attachmentDataUri || undefined,
+        payImmediately: canPost && payImmediately,
       });
       toast.success(`Expense ${created.expenseNumber} recorded (${created.status})`);
       setVendorName('');
@@ -88,6 +111,8 @@ export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModa
       setTdsAmount('0');
       setBillReference('');
       setNotes('');
+      setAttachmentFileName('');
+      setAttachmentDataUri('');
       onCreated();
       onClose();
     } catch (err) {
@@ -102,26 +127,33 @@ export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModa
       open={open}
       onClose={onClose}
       title="Record Vendor Bill / Expense"
-      description="Automatically posts to Expense, Accounts Payable, TDS Payable, and Cash/Bank."
+      description="Automatically splits Input VAT Credit (1150), TDS Payable (2110), Accounts Payable (2010), and Cash/Bank."
       size="lg"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button onClick={handleSubmit} loading={saving}>
-            {payImmediately ? 'Record & Pay Now' : 'Save as Draft'}
+            {canPost && payImmediately ? 'Record & Pay Now' : 'Save as Draft'}
           </Button>
         </>
       }
     >
       <div className="space-y-3.5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <Input
-            label="Expense Date"
+            label="Bill Date"
             type="date"
             value={expenseDate}
-            onChange={(e) => setExpenseDate(e.target.value)}
+            onChange={(e) => {
+              setExpenseDate(e.target.value);
+              if (!dueDate || dueDate === expenseDate) setDueDate(e.target.value);
+            }}
+          />
+          <Input
+            label="Due Date (AP Aging)"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
           />
           <Input
             label="Vendor / Payee Name *"
@@ -131,7 +163,7 @@ export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModa
           />
           <Input
             label="Vendor PAN / VAT No."
-            placeholder="Optional 9-digit PAN"
+            placeholder="9-digit PAN (for e-TDS)"
             value={vendorPan}
             onChange={(e) => setVendorPan(e.target.value)}
           />
@@ -198,7 +230,7 @@ export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModa
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
           <Input
             label="Vendor Bill / Invoice Ref"
             placeholder="e.g. INV-2083-441"
@@ -211,21 +243,45 @@ export function ExpenseModal({ open, onClose, accounts, onCreated }: ExpenseModa
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
+          <div>
+            <label className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-surface px-3 py-2 text-xs font-medium hover:bg-surface-muted/40">
+              <Upload className="h-3.5 w-3.5 text-primary" />
+              <span className="truncate">{attachmentFileName || 'Attach Bill Scan (PDF/Img)'}</span>
+              <input type="file" accept="application/pdf,image/*" onChange={handleBillFile} className="hidden" />
+            </label>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/30 px-3 py-2 text-xs">
-          <label className="inline-flex items-center gap-2 font-medium text-foreground cursor-pointer">
-            <input
-              type="checkbox"
-              checked={payImmediately}
-              onChange={(e) => setPayImmediately(e.target.checked)}
-              className="h-4 w-4 rounded border-border accent-primary"
-            />
-            Approve & pay immediately (auto-posts to General Ledger)
-          </label>
-          <div className="flex items-center gap-4 font-semibold tabular-nums">
-            <span>Total Bill: {formatMoney(total)}</span>
-            <span className="text-primary">Net Payable: {formatMoney(netPayable)}</span>
+        <div className="space-y-2 rounded-lg border border-border bg-surface-muted/30 px-3 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 font-medium text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={vatRecoverable}
+                onChange={(e) => setVatRecoverable(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary"
+              />
+              VAT is recoverable Input Tax Credit (debit 1150 VAT Input Credit instead of expensing)
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+            {canPost ? (
+              <label className="inline-flex items-center gap-2 font-medium text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={payImmediately}
+                  onChange={(e) => setPayImmediately(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                Approve &amp; pay immediately (auto-posts to General Ledger)
+              </label>
+            ) : (
+              <span className="text-muted">Saves as DRAFT (requires Approver to approve &amp; pay)</span>
+            )}
+            <div className="flex items-center gap-4 font-semibold tabular-nums">
+              <span>Total Bill: {formatMoney(total)}</span>
+              <span className="text-primary">Net Payable: {formatMoney(netPayable)}</span>
+            </div>
           </div>
         </div>
       </div>

@@ -12,6 +12,7 @@ import np.com.lims.common.tenant.TenantContext;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "acc_journal_line")
@@ -44,6 +45,18 @@ public class JournalLine extends BaseEntity {
     @Column(name = "department_code", length = 40)
     private String departmentCode;
 
+    @Column(nullable = false)
+    private boolean reconciled = false;
+
+    @Column(name = "reconciled_date")
+    private LocalDate reconciledDate;
+
+    @Column(name = "reconciled_by", length = 100)
+    private String reconciledBy;
+
+    @Column(name = "bank_statement_ref", length = 80)
+    private String bankStatementRef;
+
     @PrePersist
     void assignTenant() {
         if (organizationId == null) {
@@ -66,4 +79,12 @@ public class JournalLine extends BaseEntity {
     public void setDescription(String description) { this.description = description; }
     public String getDepartmentCode() { return departmentCode; }
     public void setDepartmentCode(String departmentCode) { this.departmentCode = departmentCode; }
+    public boolean isReconciled() { return reconciled; }
+    public void setReconciled(boolean reconciled) { this.reconciled = reconciled; }
+    public LocalDate getReconciledDate() { return reconciledDate; }
+    public void setReconciledDate(LocalDate reconciledDate) { this.reconciledDate = reconciledDate; }
+    public String getReconciledBy() { return reconciledBy; }
+    public void setReconciledBy(String reconciledBy) { this.reconciledBy = reconciledBy; }
+    public String getBankStatementRef() { return bankStatementRef; }
+    public void setBankStatementRef(String bankStatementRef) { this.bankStatementRef = bankStatementRef; }
 }

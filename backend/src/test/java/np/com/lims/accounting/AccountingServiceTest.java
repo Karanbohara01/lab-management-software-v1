@@ -4,16 +4,21 @@ import np.com.lims.accounting.dto.AccountingDtos.*;
 import np.com.lims.accounting.entity.*;
 import np.com.lims.accounting.repository.*;
 import np.com.lims.accounting.service.AccountingService;
+import np.com.lims.billing.InvoiceRepository;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.pathologyops.repository.LabB2bPartnerRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -32,6 +37,9 @@ class AccountingServiceTest {
     @Mock private JournalEntryRepository journalEntryRepository;
     @Mock private JournalLineRepository journalLineRepository;
     @Mock private ExpenseRepository expenseRepository;
+    @Mock private AccountingBridgeFailureRepository failureRepository;
+    @Mock private InvoiceRepository invoiceRepository;
+    @Mock private LabB2bPartnerRepository b2bPartnerRepository;
     @Mock private SequenceService sequenceService;
     @Mock private AuditService auditService;
 
@@ -43,9 +51,14 @@ class AccountingServiceTest {
     @BeforeEach
     void setUp() {
         TenantContext.set(2L);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("accountant", "pwd",
+                        List.of(new SimpleGrantedAuthority("PERM_ACCOUNTING_WRITE"),
+                                new SimpleGrantedAuthority("PERM_ACCOUNTING_POST"))));
         service = new AccountingService(
                 fiscalYearRepository, accountRepository, journalEntryRepository,
-                journalLineRepository, expenseRepository, sequenceService, auditService);
+                journalLineRepository, expenseRepository, failureRepository,
+                invoiceRepository, b2bPartnerRepository, sequenceService, auditService);
 
         openFy = new FiscalYear();
         openFy.setCode("2083/84");
@@ -75,6 +88,7 @@ class AccountingServiceTest {
     @AfterEach
     void tearDown() {
         TenantContext.clear();
+        SecurityContextHolder.clearContext();
     }
 
     @Test

@@ -57,6 +57,15 @@ public class LabB2bPartner extends BaseEntity {
     @Column(name = "portal_enabled", nullable = false)
     private boolean portalEnabled = true;
 
+    @Column(name = "portal_pin", length = 20)
+    private String portalPin;
+
+    @Column(name = "enforce_credit_limit", nullable = false)
+    private boolean enforceCreditLimit = false;
+
+    @Column(name = "allow_blank_letterhead", nullable = false)
+    private boolean allowBlankLetterhead = true;
+
     @PrePersist
     void assignTenant() {
         if (organizationId == null) organizationId = TenantContext.require();
@@ -91,4 +100,10 @@ public class LabB2bPartner extends BaseEntity {
     public void setPortalToken(String portalToken) { this.portalToken = portalToken; }
     public boolean isPortalEnabled() { return portalEnabled; }
     public void setPortalEnabled(boolean portalEnabled) { this.portalEnabled = portalEnabled; }
+    public String getPortalPin() { return portalPin; }
+    public void setPortalPin(String portalPin) { this.portalPin = portalPin; }
+    public boolean isEnforceCreditLimit() { return enforceCreditLimit; }
+    public void setEnforceCreditLimit(boolean enforceCreditLimit) { this.enforceCreditLimit = enforceCreditLimit; }
+    public boolean isAllowBlankLetterhead() { return allowBlankLetterhead; }
+    public void setAllowBlankLetterhead(boolean allowBlankLetterhead) { this.allowBlankLetterhead = allowBlankLetterhead; }
 }

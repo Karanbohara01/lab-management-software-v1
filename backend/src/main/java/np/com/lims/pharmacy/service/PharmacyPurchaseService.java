@@ -1,5 +1,6 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
@@ -47,6 +48,7 @@ public class PharmacyPurchaseService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock clock;
+    private final AccountingBridgeService accountingBridgeService;
 
     public PharmacyPurchaseService(PharmacyPurchaseRepository purchaseRepository,
                                    PharmacyWholesalerRepository wholesalerRepository,
@@ -54,7 +56,9 @@ public class PharmacyPurchaseService {
                                    PharmacyBatchRepository batchRepository,
                                    SequenceService sequenceService,
                                    AuditService auditService,
-                                   AppClock clock) {
+                                   AppClock clock,
+                                   @org.springframework.beans.factory.annotation.Autowired(required = false)
+                                   AccountingBridgeService accountingBridgeService) {
         this.purchaseRepository = purchaseRepository;
         this.wholesalerRepository = wholesalerRepository;
         this.itemRepository = itemRepository;
@@ -62,6 +66,7 @@ public class PharmacyPurchaseService {
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.clock = clock;
+        this.accountingBridgeService = accountingBridgeService;
     }
 
     @Transactional(readOnly = true)
@@ -221,6 +226,7 @@ public class PharmacyPurchaseService {
         p.setPaymentStatus("UNPAID");
 
         PharmacyPurchase saved = purchaseRepository.save(p);
+        if (accountingBridgeService != null) accountingBridgeService.onPharmacyPurchaseReceived(saved);
         PurchaseSummaryDto summary = toSummary(saved);
         auditService.record(MODULE, "PURCHASE_RECEIVE", "PharmacyPurchase", saved.getId(),
                 "Received GRN " + saved.getPurchaseNumber() + " from " + wholesaler.getName()

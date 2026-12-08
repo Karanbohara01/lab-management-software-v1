@@ -9,5 +9,6 @@ public enum VoucherType {
     PURCHASE_AUTO,
     EXPENSE_AUTO,
     PAYROLL_AUTO,
-    REVERSAL
+    REVERSAL,
+    CLOSING
 }

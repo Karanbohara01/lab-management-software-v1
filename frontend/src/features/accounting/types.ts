@@ -9,9 +9,10 @@ export type VoucherType =
   | 'PURCHASE_AUTO'
   | 'EXPENSE_AUTO'
   | 'PAYROLL_AUTO'
-  | 'REVERSAL';
+  | 'REVERSAL'
+  | 'CLOSING';
 export type JournalStatus = 'DRAFT' | 'POSTED' | 'REVERSED';
-export type ExpenseStatus = 'DRAFT' | 'APPROVED' | 'PAID' | 'CANCELLED';
+export type ExpenseStatus = 'DRAFT' | 'APPROVED' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
 
 export interface FiscalYear {
   id: number;
@@ -23,6 +24,7 @@ export interface FiscalYear {
   isClosed: boolean;
   closedAt: string | null;
   closedBy: string | null;
+  closingJournalEntryId: number | null;
 }
 
 export interface FiscalYearRequest {
@@ -86,6 +88,9 @@ export interface JournalLine {
   creditAmount: number;
   description: string | null;
   departmentCode: string | null;
+  reconciled: boolean;
+  reconciledDate: string | null;
+  bankStatementRef: string | null;
 }
 
 export interface JournalSummary {
@@ -114,6 +119,7 @@ export interface Expense {
   id: number;
   expenseNumber: string;
   expenseDate: string;
+  dueDate: string;
   vendorName: string;
   vendorPan: string | null;
   categoryAccountId: number;
@@ -124,13 +130,18 @@ export interface Expense {
   paymentAccountName: string | null;
   subtotal: number;
   vatAmount: number;
+  vatRecoverable: boolean;
   tdsAmount: number;
   totalAmount: number;
   paidAmount: number;
+  remainingBalance: number;
   status: ExpenseStatus;
   paymentMethod: string | null;
+  paymentReference: string | null;
   billReference: string | null;
   notes: string | null;
+  attachmentFileName: string | null;
+  attachmentDataUri: string | null;
   journalEntryId: number | null;
   approvedBy: string | null;
   approvedAt: string | null;
@@ -138,17 +149,29 @@ export interface Expense {
 
 export interface ExpenseRequest {
   expenseDate: string;
+  dueDate?: string;
   vendorName: string;
   vendorPan?: string;
   categoryAccountId: number;
   paymentAccountId?: number;
   subtotal: number;
   vatAmount?: number;
+  vatRecoverable?: boolean;
   tdsAmount?: number;
   paymentMethod?: string;
   billReference?: string;
   notes?: string;
+  attachmentFileName?: string;
+  attachmentDataUri?: string;
   payImmediately: boolean;
+}
+
+export interface ExpensePayRequest {
+  paymentAccountId: number;
+  paymentMethod?: string;
+  amount?: number;
+  paymentDate?: string;
+  paymentReference?: string;
 }
 
 export interface TrialBalanceRow {
@@ -175,6 +198,7 @@ export interface TrialBalanceReport {
   totalPeriodCredit: number;
   totalClosingDebit: number;
   totalClosingCredit: number;
+  balanced: boolean;
 }
 
 export interface StatementRow {
@@ -204,9 +228,12 @@ export interface BalanceSheetReport {
   totalAssets: number;
   totalLiabilities: number;
   totalEquityAndEarnings: number;
+  balanced: boolean;
+  difference: number;
 }
 
 export interface LedgerLineRow {
+  lineId: number;
   journalEntryId: number;
   voucherNumber: string;
   voucherType: VoucherType;
@@ -216,6 +243,9 @@ export interface LedgerLineRow {
   debitAmount: number;
   creditAmount: number;
   runningBalance: number;
+  reconciled: boolean;
+  reconciledDate: string | null;
+  bankStatementRef: string | null;
 }
 
 export interface AccountLedgerReport {
@@ -225,6 +255,121 @@ export interface AccountLedgerReport {
   openingBalance: number;
   closingBalance: number;
   lines: LedgerLineRow[];
+}
+
+export interface DepartmentPlRow {
+  departmentCode: string;
+  revenue: number;
+  expense: number;
+  netProfit: number;
+  marginPercent: number;
+}
+
+export interface DepartmentPlReport {
+  fromDate: string;
+  toDate: string;
+  rows: DepartmentPlRow[];
+  totalRevenue: number;
+  totalExpense: number;
+  totalNetProfit: number;
+}
+
+export interface CashFlowLine {
+  section: string;
+  label: string;
+  amount: number;
+}
+
+export interface CashFlowReport {
+  fromDate: string;
+  toDate: string;
+  openingCash: number;
+  operatingLines: CashFlowLine[];
+  netOperating: number;
+  investingLines: CashFlowLine[];
+  netInvesting: number;
+  financingLines: CashFlowLine[];
+  netFinancing: number;
+  netChangeInCash: number;
+  closingCash: number;
+}
+
+export interface AgingItemRow {
+  partyType: string;
+  referenceNumber: string;
+  partyName: string;
+  billDate: string;
+  dueDate: string;
+  daysOverdue: number;
+  bucket: string;
+  totalAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+}
+
+export interface AgingSummary {
+  current0To30: number;
+  days31To60: number;
+  days61To90: number;
+  over90Days: number;
+  totalDue: number;
+  items: AgingItemRow[];
+}
+
+export interface AgingReport {
+  asOfDate: string;
+  receivableAging: AgingSummary;
+  payableAging: AgingSummary;
+}
+
+export interface TdsRegisterRow {
+  expenseId: number;
+  expenseNumber: string;
+  expenseDate: string;
+  vendorName: string;
+  vendorPan: string | null;
+  billReference: string | null;
+  grossAmount: number;
+  vatAmount: number;
+  tdsAmount: number;
+  netPayable: number;
+  status: string;
+}
+
+export interface TaxSummaryReport {
+  fromDate: string;
+  toDate: string;
+  outputVatCollected: number;
+  inputVatCredit: number;
+  netVatPayable: number;
+  vendorTdsWithheld: number;
+  payrollTdsWithheld: number;
+  totalTdsPayable: number;
+  tdsRegister: TdsRegisterRow[];
+}
+
+export interface BankReconciliationReport {
+  account: Account;
+  asOfDate: string;
+  bookBalance: number;
+  clearedBalance: number;
+  unclearedDeposits: number;
+  unclearedPayments: number;
+  reconciledCount: number;
+  unreconciledCount: number;
+  lines: LedgerLineRow[];
+}
+
+export interface BridgeFailureItem {
+  id: number;
+  sourceModule: string;
+  referenceType: string;
+  referenceId: number | null;
+  referenceLabel: string | null;
+  amount: number | null;
+  errorMessage: string;
+  resolved: boolean;
+  createdAt: string;
 }
 
 export interface AccountingOverview {
@@ -237,5 +382,7 @@ export interface AccountingOverview {
   netProfit: number;
   draftVouchersCount: number;
   pendingExpensesCount: number;
+  openingBalanceDifference: number;
+  unresolvedBridgeFailures: number;
   recentVouchers: JournalSummary[];
 }

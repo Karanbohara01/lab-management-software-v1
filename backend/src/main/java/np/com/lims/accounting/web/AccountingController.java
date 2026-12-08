@@ -87,6 +87,12 @@ public class AccountingController {
         return service.toggleAccountActive(id);
     }
 
+    @PostMapping("/accounts/balance-opening")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
+    public AccountResponse balanceOpeningBalances() {
+        return service.balanceOpeningBalances();
+    }
+
     // --- Journal Vouchers ---
 
     @GetMapping("/journals")
@@ -112,6 +118,19 @@ public class AccountingController {
     @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
     public JournalDetailResponse createJournal(@Valid @RequestBody JournalCreateRequest req) {
         return service.createJournal(req);
+    }
+
+    @PutMapping("/journals/{id}")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public JournalDetailResponse updateDraftJournal(@PathVariable Long id, @Valid @RequestBody JournalCreateRequest req) {
+        return service.updateDraftJournal(id, req);
+    }
+
+    @DeleteMapping("/journals/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public void deleteDraftJournal(@PathVariable Long id) {
+        service.deleteDraftJournal(id);
     }
 
     @PostMapping("/journals/{id}/post")
@@ -166,7 +185,7 @@ public class AccountingController {
         return service.cancelExpense(id);
     }
 
-    // --- Financial Statements ---
+    // --- Financial Statements & Enterprise CA/IRD Reports ---
 
     @GetMapping("/reports/trial-balance")
     @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
@@ -184,11 +203,27 @@ public class AccountingController {
         return service.profitAndLoss(fromDate, toDate);
     }
 
+    @GetMapping("/reports/department-pl")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public DepartmentPlReport departmentProfitAndLoss(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.departmentProfitAndLoss(fromDate, toDate);
+    }
+
     @GetMapping("/reports/balance-sheet")
     @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
     public BalanceSheetReport balanceSheet(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
         return service.balanceSheet(asOfDate);
+    }
+
+    @GetMapping("/reports/cash-flow")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public CashFlowReport cashFlowStatement(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.cashFlowStatement(fromDate, toDate);
     }
 
     @GetMapping("/reports/ledger")
@@ -198,5 +233,51 @@ public class AccountingController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
         return service.accountLedger(accountId, fromDate, toDate);
+    }
+
+    @GetMapping("/reports/aging")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public AgingReport agingReport(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
+        return service.agingReport(asOfDate);
+    }
+
+    @GetMapping("/reports/tax-summary")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public TaxSummaryReport taxSummary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.taxSummary(fromDate, toDate);
+    }
+
+    // --- Bank Reconciliation ---
+
+    @GetMapping("/reconciliation")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public BankReconciliationReport bankReconciliation(
+            @RequestParam Long accountId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
+        return service.bankReconciliation(accountId, fromDate, asOfDate);
+    }
+
+    @PostMapping("/reconciliation/toggle")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public LedgerLineRow toggleReconcileLine(@Valid @RequestBody ReconcileToggleRequest req) {
+        return service.toggleReconcileLine(req);
+    }
+
+    // --- Bridge Failure Alerts ---
+
+    @GetMapping("/bridge-failures")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public List<BridgeFailureResponse> listBridgeFailures() {
+        return service.listBridgeFailures();
+    }
+
+    @PostMapping("/bridge-failures/{id}/resolve")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public BridgeFailureResponse resolveBridgeFailure(@PathVariable Long id) {
+        return service.resolveBridgeFailure(id);
     }
 }

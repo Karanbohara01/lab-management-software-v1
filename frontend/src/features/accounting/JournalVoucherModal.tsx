@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -9,33 +9,85 @@ import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { accountingApi } from './api';
-import type { Account, VoucherType } from './types';
+import type { Account, JournalDetail, VoucherType } from './types';
 
 interface DraftLine {
   accountId: string;
   debitAmount: string;
   creditAmount: string;
   description: string;
+  departmentCode: string;
 }
+
+const DEPARTMENT_OPTIONS = [
+  { value: '', label: 'General' },
+  { value: 'LAB', label: 'LAB / Pathology' },
+  { value: 'OPD', label: 'OPD' },
+  { value: 'IPD', label: 'IPD' },
+  { value: 'PHARMACY', label: 'Pharmacy' },
+  { value: 'RADIOLOGY', label: 'Radiology' },
+  { value: 'DERMATOLOGY', label: 'Dermatology' },
+  { value: 'DENTAL', label: 'Dental' },
+  { value: 'B2B', label: 'B2B Partners' },
+  { value: 'HR', label: 'HR / Payroll' },
+  { value: 'ADMIN', label: 'Admin' },
+];
 
 interface JournalVoucherModalProps {
   open: boolean;
   onClose: () => void;
   accounts: Account[];
+  canPost?: boolean;
+  editTarget?: JournalDetail | null;
   onCreated: () => void;
 }
 
-export function JournalVoucherModal({ open, onClose, accounts, onCreated }: JournalVoucherModalProps) {
+export function JournalVoucherModal({
+  open,
+  onClose,
+  accounts,
+  canPost = true,
+  editTarget = null,
+  onCreated,
+}: JournalVoucherModalProps) {
   const toast = useToast();
   const [voucherType, setVoucherType] = useState<VoucherType>('JOURNAL');
   const [entryDate, setEntryDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [narration, setNarration] = useState('');
-  const [postImmediately, setPostImmediately] = useState(true);
+  const [postImmediately, setPostImmediately] = useState(canPost);
   const [saving, setSaving] = useState(false);
   const [lines, setLines] = useState<DraftLine[]>([
-    { accountId: '', debitAmount: '', creditAmount: '', description: '' },
-    { accountId: '', debitAmount: '', creditAmount: '', description: '' },
+    { accountId: '', debitAmount: '', creditAmount: '', description: '', departmentCode: '' },
+    { accountId: '', debitAmount: '', creditAmount: '', description: '', departmentCode: '' },
   ]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (editTarget) {
+      setVoucherType(editTarget.voucherType);
+      setEntryDate(editTarget.entryDate);
+      setNarration(editTarget.narration);
+      setPostImmediately(false);
+      setLines(
+        editTarget.lines.map((l) => ({
+          accountId: String(l.accountId),
+          debitAmount: l.debitAmount > 0 ? String(l.debitAmount) : '',
+          creditAmount: l.creditAmount > 0 ? String(l.creditAmount) : '',
+          description: l.description ?? '',
+          departmentCode: l.departmentCode ?? '',
+        })),
+      );
+    } else {
+      setVoucherType('JOURNAL');
+      setEntryDate(new Date().toISOString().slice(0, 10));
+      setNarration('');
+      setPostImmediately(canPost);
+      setLines([
+        { accountId: '', debitAmount: '', creditAmount: '', description: '', departmentCode: '' },
+        { accountId: '', debitAmount: '', creditAmount: '', description: '', departmentCode: '' },
+      ]);
+    }
+  }, [open, editTarget, canPost]);
 
   const accountOptions = useMemo(
     () =>
@@ -79,6 +131,7 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
         debitAmount: Number(l.debitAmount) || 0,
         creditAmount: Number(l.creditAmount) || 0,
         description: l.description.trim() || undefined,
+        departmentCode: l.departmentCode || undefined,
       }));
     if (parsedLines.length < 2) {
       toast.error('At least 2 valid lines are required');
@@ -87,23 +140,25 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
 
     setSaving(true);
     try {
-      const created = await accountingApi.createJournal({
+      const payload = {
         voucherType,
         entryDate,
         narration: narration.trim(),
-        postImmediately,
+        postImmediately: canPost && postImmediately,
         lines: parsedLines,
-      });
-      toast.success(`Voucher ${created.voucherNumber} created (${created.status})`);
-      setNarration('');
-      setLines([
-        { accountId: '', debitAmount: '', creditAmount: '', description: '' },
-        { accountId: '', debitAmount: '', creditAmount: '', description: '' },
-      ]);
+      };
+      const saved = editTarget
+        ? await accountingApi.updateDraftJournal(editTarget.id, payload)
+        : await accountingApi.createJournal(payload);
+      toast.success(
+        editTarget
+          ? `Updated draft voucher ${saved.voucherNumber} (${saved.status})`
+          : `Voucher ${saved.voucherNumber} created (${saved.status})`,
+      );
       onCreated();
       onClose();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Failed to create journal voucher');
+      toast.error(err instanceof ApiError ? err.message : 'Failed to save journal voucher');
     } finally {
       setSaving(false);
     }
@@ -113,16 +168,16 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
     <Modal
       open={open}
       onClose={onClose}
-      title="New Double-Entry Journal Voucher"
-      description="Debits and credits must balance before posting to the General Ledger."
-      size="lg"
+      title={editTarget ? `Edit Draft Voucher — ${editTarget.voucherNumber}` : 'New Double-Entry Journal Voucher'}
+      description="Debits and credits must balance before saving or posting to the General Ledger."
+      size="xl"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} loading={saving} disabled={!totals.balanced}>
-            {postImmediately ? 'Save & Post Voucher' : 'Save as Draft'}
+            {canPost && postImmediately ? 'Save & Post Voucher' : editTarget ? 'Update Draft' : 'Save as Draft'}
           </Button>
         </>
       }
@@ -148,15 +203,19 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
             <Input type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} className="h-8 text-sm" />
           </div>
           <div className="flex items-end pb-1.5">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-              <input
-                type="checkbox"
-                checked={postImmediately}
-                onChange={(e) => setPostImmediately(e.target.checked)}
-                className="h-4 w-4 rounded border-border accent-primary"
-              />
-              Post immediately to General Ledger
-            </label>
+            {canPost ? (
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={postImmediately}
+                  onChange={(e) => setPostImmediately(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                Post immediately to General Ledger
+              </label>
+            ) : (
+              <span className="text-xs text-muted">Will save as DRAFT (requires Approver to post)</span>
+            )}
           </div>
         </div>
 
@@ -175,7 +234,10 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
               size="sm"
               variant="secondary"
               onClick={() =>
-                setLines((prev) => [...prev, { accountId: '', debitAmount: '', creditAmount: '', description: '' }])
+                setLines((prev) => [
+                  ...prev,
+                  { accountId: '', debitAmount: '', creditAmount: '', description: '', departmentCode: '' },
+                ])
               }
             >
               <Plus className="h-3.5 w-3.5" /> Add Line
@@ -188,7 +250,7 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
                 key={idx}
                 className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-muted/30 p-2.5 sm:grid-cols-12 items-center"
               >
-                <div className="sm:col-span-5">
+                <div className="sm:col-span-4">
                   <Combobox
                     size="sm"
                     value={line.accountId}
@@ -204,7 +266,9 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
                     step="0.01"
                     placeholder="Debit"
                     value={line.debitAmount}
-                    onChange={(e) => updateLine(idx, { debitAmount: e.target.value, creditAmount: e.target.value ? '' : line.creditAmount })}
+                    onChange={(e) =>
+                      updateLine(idx, { debitAmount: e.target.value, creditAmount: e.target.value ? '' : line.creditAmount })
+                    }
                     className="h-8 text-xs text-right tabular-nums"
                   />
                 </div>
@@ -215,13 +279,23 @@ export function JournalVoucherModal({ open, onClose, accounts, onCreated }: Jour
                     step="0.01"
                     placeholder="Credit"
                     value={line.creditAmount}
-                    onChange={(e) => updateLine(idx, { creditAmount: e.target.value, debitAmount: e.target.value ? '' : line.debitAmount })}
+                    onChange={(e) =>
+                      updateLine(idx, { creditAmount: e.target.value, debitAmount: e.target.value ? '' : line.debitAmount })
+                    }
                     className="h-8 text-xs text-right tabular-nums"
                   />
                 </div>
                 <div className="sm:col-span-2">
+                  <Select
+                    size="sm"
+                    value={line.departmentCode}
+                    onChange={(e) => updateLine(idx, { departmentCode: e.target.value })}
+                    options={DEPARTMENT_OPTIONS}
+                  />
+                </div>
+                <div className="sm:col-span-1">
                   <Input
-                    placeholder="Line note"
+                    placeholder="Note"
                     value={line.description}
                     onChange={(e) => updateLine(idx, { description: e.target.value })}
                     className="h-8 text-xs"

@@ -35,8 +35,11 @@ public class LabOutsourceOrder extends BaseEntity {
     @Column(name = "patient_phone", length = 40)
     private String patientPhone;
 
-    @Column(name = "test_name", nullable = false, length = 200)
+    @Column(name = "test_name", nullable = false, length = 500)
     private String testName;
+
+    @Column(name = "requested_test_ids_json", columnDefinition = "TEXT")
+    private String requestedTestIdsJson;
 
     @Column(name = "specimen_type", length = 40)
     private String specimenType;
@@ -90,6 +93,24 @@ public class LabOutsourceOrder extends BaseEntity {
     @Column(name = "linked_report_id")
     private Long linkedReportId;
 
+    @Column(name = "linked_patient_id")
+    private Long linkedPatientId;
+
+    @Column(name = "linked_order_id")
+    private Long linkedOrderId;
+
+    @Column(name = "linked_order_number", length = 32)
+    private String linkedOrderNumber;
+
+    @Column(name = "linked_sample_id")
+    private Long linkedSampleId;
+
+    @Column(name = "submitted_by_name", length = 120)
+    private String submittedByName;
+
+    @Column(name = "ledger_posted", nullable = false)
+    private boolean ledgerPosted = false;
+
     @Column(length = 500)
     private String notes;
 
@@ -113,6 +134,8 @@ public class LabOutsourceOrder extends BaseEntity {
     public void setPatientPhone(String patientPhone) { this.patientPhone = patientPhone; }
     public String getTestName() { return testName; }
     public void setTestName(String testName) { this.testName = testName; }
+    public String getRequestedTestIdsJson() { return requestedTestIdsJson; }
+    public void setRequestedTestIdsJson(String requestedTestIdsJson) { this.requestedTestIdsJson = requestedTestIdsJson; }
     public String getSpecimenType() { return specimenType; }
     public void setSpecimenType(String specimenType) { this.specimenType = specimenType; }
     public String getPriority() { return priority; }
@@ -147,6 +170,18 @@ public class LabOutsourceOrder extends BaseEntity {
     public void setReportSummary(String reportSummary) { this.reportSummary = reportSummary; }
     public Long getLinkedReportId() { return linkedReportId; }
     public void setLinkedReportId(Long linkedReportId) { this.linkedReportId = linkedReportId; }
+    public Long getLinkedPatientId() { return linkedPatientId; }
+    public void setLinkedPatientId(Long linkedPatientId) { this.linkedPatientId = linkedPatientId; }
+    public Long getLinkedOrderId() { return linkedOrderId; }
+    public void setLinkedOrderId(Long linkedOrderId) { this.linkedOrderId = linkedOrderId; }
+    public String getLinkedOrderNumber() { return linkedOrderNumber; }
+    public void setLinkedOrderNumber(String linkedOrderNumber) { this.linkedOrderNumber = linkedOrderNumber; }
+    public Long getLinkedSampleId() { return linkedSampleId; }
+    public void setLinkedSampleId(Long linkedSampleId) { this.linkedSampleId = linkedSampleId; }
+    public String getSubmittedByName() { return submittedByName; }
+    public void setSubmittedByName(String submittedByName) { this.submittedByName = submittedByName; }
+    public boolean isLedgerPosted() { return ledgerPosted; }
+    public void setLedgerPosted(boolean ledgerPosted) { this.ledgerPosted = ledgerPosted; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
 }

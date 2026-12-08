@@ -1,5 +1,7 @@
 import { httpClient } from '@/api/client';
 import type {
+  B2bLedgerEntry,
+  B2bStatementResponse,
   LabAnalyzer,
   LabAnalyzerMessage,
   LabB2bPartner,
@@ -7,7 +9,9 @@ import type {
   LabHomeCollection,
   LabOutsourceOrder,
   LabWhatsappDispatch,
+  PartnerPortalAccessInfo,
   PartnerPortalSummary,
+  PartnerRateItem,
   WorklistResponse,
 } from './types';
 
@@ -61,6 +65,9 @@ export const pathologyOpsApi = {
     panNumber?: string;
     discountPercent?: number;
     creditLimit?: number;
+    portalPin?: string;
+    enforceCreditLimit?: boolean;
+    allowBlankLetterhead?: boolean;
   }) => httpClient.post<LabB2bPartner>('/pathology-ops/partners', req).then((r) => r.data),
   rotatePartnerPortalToken: (id: number) =>
     httpClient.post<LabB2bPartner>(`/pathology-ops/partners/${id}/rotate-portal-token`).then((r) => r.data),
@@ -68,6 +75,44 @@ export const pathologyOpsApi = {
     httpClient
       .patch<LabB2bPartner>(`/pathology-ops/partners/${id}/portal-toggle`, null, { params: { enabled } })
       .then((r) => r.data),
+  updatePartnerSettings: (
+    id: number,
+    req: {
+      discountPercent?: number;
+      creditLimit?: number;
+      enforceCreditLimit?: boolean;
+      allowBlankLetterhead?: boolean;
+      portalPin?: string;
+      clearPortalPin?: boolean;
+      portalEnabled?: boolean;
+      contactPerson?: string;
+      phone?: string;
+      email?: string;
+      city?: string;
+      panNumber?: string;
+    },
+  ) => httpClient.patch<LabB2bPartner>(`/pathology-ops/partners/${id}/settings`, req).then((r) => r.data),
+  listPartnerRates: (id: number) =>
+    httpClient.get<PartnerRateItem[]>(`/pathology-ops/partners/${id}/rates`).then((r) => r.data),
+  upsertPartnerRate: (id: number, req: { labTestId: number; customPrice: number }) =>
+    httpClient.put<PartnerRateItem>(`/pathology-ops/partners/${id}/rates`, req).then((r) => r.data),
+  deletePartnerRate: (id: number, testId: number) =>
+    httpClient.delete(`/pathology-ops/partners/${id}/rates/${testId}`).then((r) => r.data),
+  getPartnerStatement: (id: number, from?: string, to?: string) =>
+    httpClient
+      .get<B2bStatementResponse>(`/pathology-ops/partners/${id}/ledger`, { params: { from, to } })
+      .then((r) => r.data),
+  recordPartnerPayment: (
+    id: number,
+    req: {
+      amount: number;
+      entryType?: 'PAYMENT' | 'CREDIT_NOTE' | 'ADJUSTMENT' | 'CHARGE';
+      entryDate?: string;
+      paymentMethod?: string;
+      referenceNo?: string;
+      description?: string;
+    },
+  ) => httpClient.post<B2bLedgerEntry>(`/pathology-ops/partners/${id}/payments`, req).then((r) => r.data),
 
   listOutsourceOrders: () =>
     httpClient.get<LabOutsourceOrder[]>('/pathology-ops/outsource').then((r) => r.data),
@@ -102,10 +147,25 @@ export const pathologyOpsApi = {
       notes?: string;
     },
   ) => httpClient.patch<LabOutsourceOrder>(`/pathology-ops/outsource/${id}/status`, req).then((r) => r.data),
+  accessionInboundTransfer: (id: number) =>
+    httpClient.post<LabOutsourceOrder>(`/pathology-ops/outsource/${id}/accession`).then((r) => r.data),
 
   // Public token-scoped Partner / Client Hospital Portal API
-  partnerPortalSummary: (token: string) =>
-    httpClient.get<PartnerPortalSummary>(`/partner-portal/${token}`).then((r) => r.data),
+  partnerPortalAccess: (token: string) =>
+    httpClient.get<PartnerPortalAccessInfo>(`/partner-portal/${token}/access`).then((r) => r.data),
+  partnerPortalSummary: (token: string, pin?: string | null) =>
+    httpClient
+      .get<PartnerPortalSummary>(`/partner-portal/${token}`, {
+        headers: pin ? { 'X-Partner-Pin': pin } : undefined,
+      })
+      .then((r) => r.data),
+  partnerPortalStatement: (token: string, pin?: string | null, from?: string, to?: string) =>
+    httpClient
+      .get<B2bStatementResponse>(`/partner-portal/${token}/statement`, {
+        params: { from, to },
+        headers: pin ? { 'X-Partner-Pin': pin } : undefined,
+      })
+      .then((r) => r.data),
   partnerPortalSendSample: (
     token: string,
     req: {
@@ -114,15 +174,23 @@ export const pathologyOpsApi = {
       patientAgeSex?: string;
       patientPhone?: string;
       testId?: number;
-      testName: string;
+      testIds?: number[];
+      testName?: string;
       specimenType?: string;
       priority?: string;
       courierName?: string;
       courierTracking?: string;
       markDispatched?: boolean;
+      submittedByName?: string;
       notes?: string;
     },
-  ) => httpClient.post<LabOutsourceOrder>(`/partner-portal/${token}/samples`, req).then((r) => r.data),
+    pin?: string | null,
+  ) =>
+    httpClient
+      .post<LabOutsourceOrder>(`/partner-portal/${token}/samples`, req, {
+        headers: pin ? { 'X-Partner-Pin': pin } : undefined,
+      })
+      .then((r) => r.data),
   partnerPortalUpdateTransfer: (
     token: string,
     id: number,
@@ -135,9 +203,16 @@ export const pathologyOpsApi = {
       reportFileName?: string;
       reportFileDataUri?: string;
       reportSummary?: string;
+      submittedByName?: string;
       notes?: string;
     },
-  ) => httpClient.patch<LabOutsourceOrder>(`/partner-portal/${token}/samples/${id}/status`, req).then((r) => r.data),
+    pin?: string | null,
+  ) =>
+    httpClient
+      .patch<LabOutsourceOrder>(`/partner-portal/${token}/samples/${id}/status`, req, {
+        headers: pin ? { 'X-Partner-Pin': pin } : undefined,
+      })
+      .then((r) => r.data),
 
   listHomeCollections: () =>
     httpClient.get<LabHomeCollection[]>('/pathology-ops/home-collections').then((r) => r.data),

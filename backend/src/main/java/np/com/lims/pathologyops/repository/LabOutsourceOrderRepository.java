@@ -16,4 +16,9 @@ public interface LabOutsourceOrderRepository extends JpaRepository<LabOutsourceO
 
     @EntityGraph(attributePaths = {"referenceLab"})
     Optional<LabOutsourceOrder> findByIdAndReferenceLabId(Long id, Long referenceLabId);
+
+    @EntityGraph(attributePaths = {"referenceLab"})
+    List<LabOutsourceOrder> findByLinkedOrderId(Long linkedOrderId);
+
+    Optional<LabOutsourceOrder> findFirstBySampleBarcodeIgnoreCaseOrderByIdDesc(String sampleBarcode);
 }

@@ -73,6 +73,46 @@ export interface LabB2bPartner {
   active: boolean;
   portalToken: string | null;
   portalEnabled: boolean;
+  pinProtected: boolean;
+  enforceCreditLimit: boolean;
+  allowBlankLetterhead: boolean;
+}
+
+export interface PartnerRateItem {
+  id: number;
+  labTestId: number;
+  testCode: string;
+  testName: string;
+  departmentName: string;
+  retailPrice: number;
+  defaultPartnerPrice: number;
+  customPrice: number;
+}
+
+export interface B2bLedgerEntry {
+  id: number;
+  entryType: 'CHARGE' | 'PAYMENT' | 'CREDIT_NOTE' | 'ADJUSTMENT' | string;
+  entryDate: string;
+  amount: number;
+  runningBalance: number;
+  paymentMethod: string | null;
+  referenceNo: string | null;
+  transferId: number | null;
+  description: string;
+  postedBy: string | null;
+  createdAt: string | null;
+}
+
+export interface B2bStatementResponse {
+  partner: LabB2bPartner;
+  hostLab: PartnerPortalHostLab;
+  fromDate: string;
+  toDate: string;
+  openingBalance: number;
+  totalCharges: number;
+  totalPayments: number;
+  closingBalance: number;
+  entries: B2bLedgerEntry[];
 }
 
 export interface LabOutsourceOrder {
@@ -84,6 +124,7 @@ export interface LabOutsourceOrder {
   patientAgeSex: string | null;
   patientPhone: string | null;
   testName: string;
+  requestedTestIds: number[];
   specimenType: string | null;
   priority: string;
   referenceLabId: number;
@@ -105,7 +146,22 @@ export interface LabOutsourceOrder {
   reportFileDataUri: string | null;
   reportSummary: string | null;
   linkedReportId: number | null;
+  linkedPatientId: number | null;
+  linkedOrderId: number | null;
+  linkedOrderNumber: string | null;
+  linkedSampleId: number | null;
+  submittedByName: string | null;
+  ledgerPosted: boolean;
   notes: string | null;
+}
+
+export interface PartnerPortalAccessInfo {
+  partnerName: string;
+  partnerCode: string;
+  partnerType: string;
+  hostLabName: string;
+  hostLabLogoDataUri: string | null;
+  pinRequired: boolean;
 }
 
 export interface PartnerPortalHostLab {
@@ -125,6 +181,7 @@ export interface PartnerCatalogItem {
   specimenType: string;
   retailPrice: number;
   partnerPrice: number;
+  customRate: boolean;
   turnaroundHours: number | null;
 }
 
@@ -134,6 +191,7 @@ export interface PartnerPortalSummary {
   catalog: PartnerCatalogItem[];
   inboundTransfers: LabOutsourceOrder[];
   outboundTransfers: LabOutsourceOrder[];
+  ledgerEntries: B2bLedgerEntry[];
 }
 
 export interface LabHomeCollection {

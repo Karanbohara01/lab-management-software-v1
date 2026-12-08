@@ -122,7 +122,7 @@ public class SecurityConfig {
         // Patterns so dev ports (5173/5174/...) work without reconfiguration; lock this down per-env in prod.
         config.setAllowedOriginPatterns(List.of(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Analyzer-Key"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Analyzer-Key", "X-Partner-Pin"));
         // Retry-After lets the SPA tell a rate-limited user how long to wait (RateLimitFilter).
         config.setExposedHeaders(List.of("Location", "Retry-After"));
         config.setAllowCredentials(true);

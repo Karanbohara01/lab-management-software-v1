@@ -1,5 +1,6 @@
 package np.com.lims.commission;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.commission.dto.CommissionDtos.DoctorSummary;
 import np.com.lims.commission.dto.CommissionDtos.EntryRow;
@@ -30,13 +31,17 @@ public class CommissionService {
     private final CommissionPayoutRepository payoutRepository;
     private final DoctorRepository doctorRepository;
     private final AuditService auditService;
+    private final AccountingBridgeService accountingBridgeService;
 
     public CommissionService(CommissionEntryRepository entryRepository, CommissionPayoutRepository payoutRepository,
-                             DoctorRepository doctorRepository, AuditService auditService) {
+                             DoctorRepository doctorRepository, AuditService auditService,
+                             @org.springframework.beans.factory.annotation.Autowired(required = false)
+                             AccountingBridgeService accountingBridgeService) {
         this.entryRepository = entryRepository;
         this.payoutRepository = payoutRepository;
         this.doctorRepository = doctorRepository;
         this.auditService = auditService;
+        this.accountingBridgeService = accountingBridgeService;
     }
 
     /**
@@ -61,8 +66,9 @@ public class CommissionService {
         }
         CommissionEntry entry = CommissionEntry.earn(doctor.getId(), invoice.getId(), invoice.getInvoiceNumber(),
                 order.getId(), order.getOrderNumber(), invoice.getTaxableAmount(), doctor.getCommissionRate());
-        entryRepository.save(entry);
-        auditService.record(MODULE, "EARN", "CommissionEntry", entry.getId(),
+        CommissionEntry savedEntry = entryRepository.save(entry);
+        if (accountingBridgeService != null) accountingBridgeService.onCommissionEarned(savedEntry, doctor.getFullName());
+        auditService.record(MODULE, "EARN", "CommissionEntry", savedEntry.getId(),
                 "Earned " + entry.getCommissionAmount() + " commission for " + doctor.getFullName()
                         + " on invoice " + invoice.getInvoiceNumber() + " (" + doctor.getCommissionRate() + "%)",
                 null, null);
@@ -123,6 +129,7 @@ public class CommissionService {
         CommissionPayout payout = CommissionPayout.record(doctor.getId(), request.amount(), request.method(),
                 trimToNull(request.reference()), trimToNull(request.note()), CurrentUser.username());
         CommissionPayout saved = payoutRepository.save(payout);
+        if (accountingBridgeService != null) accountingBridgeService.onCommissionPaid(saved, doctor.getFullName());
         auditService.record(MODULE, "PAYOUT", "CommissionPayout", saved.getId(),
                 "Paid " + request.amount() + " commission to " + doctor.getFullName() + " via " + request.method(),
                 null, null);

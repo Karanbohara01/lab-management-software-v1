@@ -98,6 +98,53 @@ public class PathologyOpsController {
         return service.setPartnerPortalEnabled(id, enabled);
     }
 
+    @PatchMapping("/partners/{id}/settings")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    public B2bPartnerResponse updatePartnerSettings(
+            @PathVariable Long id,
+            @RequestBody B2bPartnerSettingsRequest req) {
+        return service.updatePartnerSettings(id, req);
+    }
+
+    @GetMapping("/partners/{id}/rates")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    public List<PartnerRateResponse> listPartnerRates(@PathVariable Long id) {
+        return service.listPartnerRates(id);
+    }
+
+    @PutMapping("/partners/{id}/rates")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    public PartnerRateResponse upsertPartnerRate(
+            @PathVariable Long id,
+            @Valid @RequestBody PartnerRateRequest req) {
+        return service.upsertPartnerRate(id, req);
+    }
+
+    @DeleteMapping("/partners/{id}/rates/{testId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    public void deletePartnerRate(@PathVariable Long id, @PathVariable Long testId) {
+        service.deletePartnerRate(id, testId);
+    }
+
+    @GetMapping("/partners/{id}/ledger")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    public B2bStatementResponse getPartnerStatement(
+            @PathVariable Long id,
+            @RequestParam(required = false) java.time.LocalDate from,
+            @RequestParam(required = false) java.time.LocalDate to) {
+        return service.getPartnerStatement(id, from, to);
+    }
+
+    @PostMapping("/partners/{id}/payments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    public B2bLedgerEntryResponse recordPartnerPayment(
+            @PathVariable Long id,
+            @Valid @RequestBody B2bPaymentRequest req) {
+        return service.recordPartnerPayment(id, req);
+    }
+
     @GetMapping("/outsource")
     @PreAuthorize("hasAuthority('PERM_SAMPLE_READ')")
     public List<OutsourceOrderResponse> listOutsourceOrders() {
@@ -115,6 +162,12 @@ public class PathologyOpsController {
     @PreAuthorize("hasAuthority('PERM_SAMPLE_RECEIVE')")
     public OutsourceOrderResponse updateOutsourceStatus(@PathVariable Long id, @Valid @RequestBody OutsourceStatusRequest req) {
         return service.updateOutsourceStatus(id, req);
+    }
+
+    @PostMapping("/outsource/{id}/accession")
+    @PreAuthorize("hasAuthority('PERM_SAMPLE_RECEIVE')")
+    public OutsourceOrderResponse accessionInboundTransfer(@PathVariable Long id) {
+        return service.accessionInboundTransfer(id);
     }
 
     // --- 3. Home Sample Collection ---

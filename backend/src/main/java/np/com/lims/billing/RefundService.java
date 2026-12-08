@@ -1,5 +1,6 @@
 package np.com.lims.billing;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.billing.dto.BillingDtos.RefundDto;
 import np.com.lims.billing.dto.BillingDtos.RefundRequest;
 import np.com.lims.billing.entity.Invoice;
@@ -23,13 +24,17 @@ public class RefundService {
     private final RefundRepository refundRepository;
     private final InvoiceRepository invoiceRepository;
     private final AuditService auditService;
+    private final AccountingBridgeService accountingBridgeService;
 
     public RefundService(RefundRepository refundRepository,
                          InvoiceRepository invoiceRepository,
-                         AuditService auditService) {
+                         AuditService auditService,
+                         @org.springframework.beans.factory.annotation.Autowired(required = false)
+                         AccountingBridgeService accountingBridgeService) {
         this.refundRepository = refundRepository;
         this.invoiceRepository = invoiceRepository;
         this.auditService = auditService;
+        this.accountingBridgeService = accountingBridgeService;
     }
 
     @Transactional(readOnly = true)
@@ -72,6 +77,7 @@ public class RefundService {
         Refund refund = load(id);
         refund.approve(CurrentUser.username(), trimToNull(note));
         refund.getInvoice().applyApprovedRefund(refund);
+        if (accountingBridgeService != null) accountingBridgeService.onRefundApproved(refund);
         auditService.record(MODULE, "APPROVE", "Refund", id,
                 "Approved refund of " + refund.getAmount() + " on invoice "
                         + refund.getInvoice().getInvoiceNumber(), null, RefundDto.from(refund));

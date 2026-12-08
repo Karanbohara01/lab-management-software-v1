@@ -126,24 +126,90 @@ public final class PathologyOpsDtos {
             String city,
             String panNumber,
             BigDecimal discountPercent,
-            BigDecimal creditLimit
+            BigDecimal creditLimit,
+            String portalPin,
+            Boolean enforceCreditLimit,
+            Boolean allowBlankLetterhead
+    ) {}
+
+    public record B2bPartnerSettingsRequest(
+            BigDecimal discountPercent,
+            BigDecimal creditLimit,
+            Boolean enforceCreditLimit,
+            Boolean allowBlankLetterhead,
+            String portalPin,
+            Boolean clearPortalPin,
+            Boolean portalEnabled,
+            String contactPerson,
+            String phone,
+            String email,
+            String city,
+            String panNumber
     ) {}
 
     public record B2bPartnerResponse(
             Long id, String partnerType, String code, String name, String contactPerson,
             String phone, String email, String city, String panNumber,
             BigDecimal discountPercent, BigDecimal creditLimit, BigDecimal currentBalance,
-            boolean active, String portalToken, boolean portalEnabled
+            boolean active, String portalToken, boolean portalEnabled,
+            boolean pinProtected, boolean enforceCreditLimit, boolean allowBlankLetterhead
     ) {
         public static B2bPartnerResponse from(LabB2bPartner p) {
             return new B2bPartnerResponse(
                     p.getId(), p.getPartnerType(), p.getCode(), p.getName(), p.getContactPerson(),
                     p.getPhone(), p.getEmail(), p.getCity(), p.getPanNumber(),
                     p.getDiscountPercent(), p.getCreditLimit(), p.getCurrentBalance(),
-                    p.isActive(), p.getPortalToken(), p.isPortalEnabled()
+                    p.isActive(), p.getPortalToken(), p.isPortalEnabled(),
+                    p.getPortalPin() != null && !p.getPortalPin().isBlank(),
+                    p.isEnforceCreditLimit(), p.isAllowBlankLetterhead()
             );
         }
     }
+
+    public record PartnerRateRequest(
+            @NotNull Long labTestId,
+            @NotNull BigDecimal customPrice
+    ) {}
+
+    public record PartnerRateResponse(
+            Long id, Long labTestId, String testCode, String testName, String departmentName,
+            BigDecimal retailPrice, BigDecimal defaultPartnerPrice, BigDecimal customPrice
+    ) {}
+
+    public record B2bLedgerEntryResponse(
+            Long id, String entryType, LocalDate entryDate, BigDecimal amount,
+            BigDecimal runningBalance, String paymentMethod, String referenceNo,
+            Long transferId, String description, String postedBy, Instant createdAt
+    ) {
+        public static B2bLedgerEntryResponse from(LabB2bLedgerEntry e) {
+            return new B2bLedgerEntryResponse(
+                    e.getId(), e.getEntryType(), e.getEntryDate(), e.getAmount(),
+                    e.getRunningBalance(), e.getPaymentMethod(), e.getReferenceNo(),
+                    e.getTransferId(), e.getDescription(), e.getPostedBy(), e.getCreatedAt()
+            );
+        }
+    }
+
+    public record B2bPaymentRequest(
+            @NotNull BigDecimal amount,
+            String entryType,
+            LocalDate entryDate,
+            String paymentMethod,
+            String referenceNo,
+            String description
+    ) {}
+
+    public record B2bStatementResponse(
+            B2bPartnerResponse partner,
+            PartnerPortalHostLab hostLab,
+            LocalDate fromDate,
+            LocalDate toDate,
+            BigDecimal openingBalance,
+            BigDecimal totalCharges,
+            BigDecimal totalPayments,
+            BigDecimal closingBalance,
+            java.util.List<B2bLedgerEntryResponse> entries
+    ) {}
 
     public record OutsourceOrderRequest(
             String direction,
@@ -178,20 +244,22 @@ public final class PathologyOpsDtos {
     public record OutsourceOrderResponse(
             Long id, String outsourceNumber, String direction, String sampleBarcode,
             String patientName, String patientAgeSex, String patientPhone,
-            String testName, String specimenType, String priority,
+            String testName, java.util.List<Long> requestedTestIds, String specimenType, String priority,
             Long referenceLabId, String referenceLabName, String partnerType,
             BigDecimal sendOutCost, BigDecimal patientPrice, BigDecimal margin,
             String courierName, String courierTracking, String status,
             Instant createdAt, Instant dispatchedAt, Instant receivedAt, Instant reportedAt,
             String externalReportRef, String reportUrl, String reportFileName,
             String reportFileDataUri, String reportSummary, Long linkedReportId,
+            Long linkedPatientId, Long linkedOrderId, String linkedOrderNumber, Long linkedSampleId,
+            String submittedByName, boolean ledgerPosted,
             String notes
     ) {
         public static OutsourceOrderResponse from(LabOutsourceOrder o) {
             return new OutsourceOrderResponse(
                     o.getId(), o.getOutsourceNumber(), o.getDirection(), o.getSampleBarcode(),
                     o.getPatientName(), o.getPatientAgeSex(), o.getPatientPhone(),
-                    o.getTestName(), o.getSpecimenType(), o.getPriority(),
+                    o.getTestName(), parseTestIds(o.getRequestedTestIdsJson()), o.getSpecimenType(), o.getPriority(),
                     o.getReferenceLab().getId(), o.getReferenceLab().getName(), o.getReferenceLab().getPartnerType(),
                     o.getSendOutCost(), o.getPatientPrice(),
                     o.getPatientPrice().subtract(o.getSendOutCost()),
@@ -199,12 +267,36 @@ public final class PathologyOpsDtos {
                     o.getCreatedAt(), o.getDispatchedAt(), o.getReceivedAt(), o.getReportedAt(),
                     o.getExternalReportRef(), o.getReportUrl(), o.getReportFileName(),
                     o.getReportFileDataUri(), o.getReportSummary(), o.getLinkedReportId(),
+                    o.getLinkedPatientId(), o.getLinkedOrderId(), o.getLinkedOrderNumber(), o.getLinkedSampleId(),
+                    o.getSubmittedByName(), o.isLedgerPosted(),
                     o.getNotes()
             );
+        }
+
+        private static java.util.List<Long> parseTestIds(String json) {
+            if (json == null || json.isBlank()) return java.util.List.of();
+            String stripped = json.replaceAll("[\\[\\]\\s]", "");
+            if (stripped.isEmpty()) return java.util.List.of();
+            java.util.List<Long> ids = new java.util.ArrayList<>();
+            for (String part : stripped.split(",")) {
+                try {
+                    if (!part.isBlank()) ids.add(Long.parseLong(part.trim()));
+                } catch (NumberFormatException ignored) {}
+            }
+            return ids;
         }
     }
 
     // --- Partner / Client Hospital Portal DTOs (/partner-portal/{token}) ---
+
+    public record PartnerPortalAccessInfo(
+            String partnerName,
+            String partnerCode,
+            String partnerType,
+            String hostLabName,
+            String hostLabLogoDataUri,
+            boolean pinRequired
+    ) {}
 
     public record PartnerPortalHostLab(
             String name, String addressLine, String city, String phone, String email, String logoDataUri
@@ -212,7 +304,7 @@ public final class PathologyOpsDtos {
 
     public record PartnerCatalogItem(
             Long id, String code, String name, String departmentName, String specimenType,
-            BigDecimal retailPrice, BigDecimal partnerPrice, Integer turnaroundHours
+            BigDecimal retailPrice, BigDecimal partnerPrice, boolean customRate, Integer turnaroundHours
     ) {}
 
     public record PartnerPortalSummary(
@@ -220,7 +312,8 @@ public final class PathologyOpsDtos {
             B2bPartnerResponse partner,
             java.util.List<PartnerCatalogItem> catalog,
             java.util.List<OutsourceOrderResponse> inboundTransfers,
-            java.util.List<OutsourceOrderResponse> outboundTransfers
+            java.util.List<OutsourceOrderResponse> outboundTransfers,
+            java.util.List<B2bLedgerEntryResponse> ledgerEntries
     ) {}
 
     public record PartnerSendSampleRequest(
@@ -229,12 +322,14 @@ public final class PathologyOpsDtos {
             String patientAgeSex,
             String patientPhone,
             Long testId,
-            @NotBlank String testName,
+            java.util.List<Long> testIds,
+            String testName,
             String specimenType,
             String priority,
             String courierName,
             String courierTracking,
             boolean markDispatched,
+            String submittedByName,
             String notes
     ) {}
 
@@ -247,6 +342,7 @@ public final class PathologyOpsDtos {
             String reportFileName,
             String reportFileDataUri,
             String reportSummary,
+            String submittedByName,
             String notes
     ) {}
 

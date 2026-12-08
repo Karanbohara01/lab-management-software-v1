@@ -2,14 +2,16 @@ package np.com.lims.accounting.service;
 
 import np.com.lims.accounting.dto.AccountingDtos.JournalCreateRequest;
 import np.com.lims.accounting.dto.AccountingDtos.JournalLineRequest;
-import np.com.lims.accounting.entity.Account;
-import np.com.lims.accounting.entity.JournalEntry;
-import np.com.lims.accounting.entity.JournalStatus;
-import np.com.lims.accounting.entity.VoucherType;
+import np.com.lims.accounting.entity.*;
 import np.com.lims.accounting.repository.AccountRepository;
+import np.com.lims.accounting.repository.AccountingBridgeFailureRepository;
 import np.com.lims.accounting.repository.JournalEntryRepository;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.PaymentMethod;
+import np.com.lims.billing.entity.Refund;
+import np.com.lims.commission.entity.CommissionEntry;
+import np.com.lims.commission.entity.CommissionPayout;
+import np.com.lims.pharmacy.entity.PharmacyPurchase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -22,8 +24,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Automatically posts balanced double-entry journal vouchers when clinical/billing
- * transactions occur (invoices issued, payments collected, invoices cancelled).
+ * Automatically posts balanced double-entry journal vouchers when clinical/billing/operational
+ * transactions occur (invoices, payments, refunds, cancellations, commissions, pharmacy GRNs,
+ * HR payroll, and B2B partner settlements). Any failure is recorded visibly in
+ * {@code acc_bridge_failure} so accounting staff are alerted and entries are never silently lost.
  */
 @Service
 public class AccountingBridgeService {
@@ -33,14 +37,17 @@ public class AccountingBridgeService {
     private final AccountingService accountingService;
     private final AccountRepository accountRepository;
     private final JournalEntryRepository journalEntryRepository;
+    private final AccountingBridgeFailureRepository failureRepository;
 
     public AccountingBridgeService(
             AccountingService accountingService,
             AccountRepository accountRepository,
-            JournalEntryRepository journalEntryRepository) {
+            JournalEntryRepository journalEntryRepository,
+            AccountingBridgeFailureRepository failureRepository) {
         this.accountingService = accountingService;
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
+        this.failureRepository = failureRepository;
     }
 
     @Transactional
@@ -62,36 +69,38 @@ public class AccountingBridgeService {
             BigDecimal total = invoice.getTotalAmount();
             BigDecimal tax = invoice.getTaxAmount() != null ? invoice.getTaxAmount() : BigDecimal.ZERO;
             BigDecimal netRev = total.subtract(tax);
+            String dept = invoice.getSourceModule() != null ? invoice.getSourceModule() : "LAB";
 
             List<JournalLineRequest> lines = new ArrayList<>();
             lines.add(new JournalLineRequest(ar.get().getId(), total, BigDecimal.ZERO,
-                    "Invoice " + invoice.getInvoiceNumber(), invoice.getSourceModule()));
+                    "Invoice " + invoice.getInvoiceNumber(), dept));
             if (netRev.signum() > 0) {
                 lines.add(new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, netRev,
-                        invoice.getSourceModule() + " revenue", invoice.getSourceModule()));
+                        dept + " revenue", dept));
             }
             if (tax.signum() > 0) {
                 Optional<Account> vatAcc = accountRepository.findByCode("2100");
                 if (vatAcc.isPresent()) {
                     lines.add(new JournalLineRequest(vatAcc.get().getId(), BigDecimal.ZERO, tax,
-                            "VAT on " + invoice.getInvoiceNumber(), invoice.getSourceModule()));
+                            "VAT on " + invoice.getInvoiceNumber(), dept));
                 } else if (netRev.signum() > 0) {
-                    // Fallback: keep balanced if VAT account was removed
                     lines.set(1, new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, total,
-                            invoice.getSourceModule() + " revenue", invoice.getSourceModule()));
+                            dept + " revenue", dept));
                 }
             }
-            accountingService.createJournal(new JournalCreateRequest(
+            accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.SALES_AUTO,
                     LocalDate.now(),
-                    "Invoice issued: " + invoice.getInvoiceNumber() + " (" + invoice.getSourceModule() + ")",
+                    "Invoice issued: " + invoice.getInvoiceNumber() + " (" + dept + ")",
                     "INVOICE",
                     invoice.getId(),
                     true,
                     lines
             ));
         } catch (Exception ex) {
-            log.warn("Auto-posting invoice {} to accounting failed: {}", invoice != null ? invoice.getId() : null, ex.getMessage());
+            recordFailure("BILLING", "INVOICE", invoice != null ? invoice.getId() : null,
+                    invoice != null ? invoice.getInvoiceNumber() : null,
+                    invoice != null ? invoice.getTotalAmount() : null, ex);
         }
     }
 
@@ -104,7 +113,8 @@ public class AccountingBridgeService {
             Optional<Account> asset = accountRepository.findByCode(assetCodeForPaymentMethod(method));
             if (ar.isEmpty() || asset.isEmpty()) return;
 
-            accountingService.createJournal(new JournalCreateRequest(
+            String dept = invoice.getSourceModule() != null ? invoice.getSourceModule() : "LAB";
+            accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.RECEIPT,
                     LocalDate.now(),
                     "Payment received for " + invoice.getInvoiceNumber() + " via " + (method != null ? method.name() : "CASH"),
@@ -113,13 +123,61 @@ public class AccountingBridgeService {
                     true,
                     List.of(
                             new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
-                                    "Receipt " + invoice.getInvoiceNumber(), invoice.getSourceModule()),
+                                    "Receipt " + invoice.getInvoiceNumber(), dept),
                             new JournalLineRequest(ar.get().getId(), BigDecimal.ZERO, amount,
-                                    "Clear AR " + invoice.getInvoiceNumber(), invoice.getSourceModule())
+                                    "Clear AR " + invoice.getInvoiceNumber(), dept)
                     )
             ));
         } catch (Exception ex) {
-            log.warn("Auto-posting payment for invoice {} failed: {}", invoice != null ? invoice.getId() : null, ex.getMessage());
+            recordFailure("BILLING", "INVOICE_PAYMENT", invoice != null ? invoice.getId() : null,
+                    invoice != null ? invoice.getInvoiceNumber() : null, amount, ex);
+        }
+    }
+
+    /**
+     * Posts an approved patient refund to the General Ledger:
+     * DR 1100 Accounts Receivable (mirrors Invoice.applyApprovedRefund increasing receivable / clearing overpay)
+     * CR 1010/1020/1030 Cash/Bank/Wallet (cash outflow back to patient)
+     */
+    @Transactional
+    public void onRefundApproved(Refund refund) {
+        try {
+            if (refund == null || refund.getId() == null || refund.getAmount() == null
+                    || refund.getAmount().signum() <= 0) {
+                return;
+            }
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "REFUND", refund.getId(), JournalStatus.POSTED).isPresent()) {
+                return;
+            }
+            Optional<Account> ar = accountRepository.findByCode("1100");
+            PaymentMethod method = refund.getPayment() != null ? refund.getPayment().getMethod() : PaymentMethod.CASH;
+            Optional<Account> asset = accountRepository.findByCode(assetCodeForPaymentMethod(method));
+            if (ar.isEmpty() || asset.isEmpty()) return;
+
+            Invoice inv = refund.getInvoice();
+            String invNo = inv != null ? inv.getInvoiceNumber() : ("REF-" + refund.getId());
+            String dept = inv != null && inv.getSourceModule() != null ? inv.getSourceModule() : "LAB";
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "Patient refund approved on " + invNo + " (" + refund.getReason() + ")",
+                    "REFUND",
+                    refund.getId(),
+                    true,
+                    List.of(
+                            new JournalLineRequest(ar.get().getId(), refund.getAmount(), BigDecimal.ZERO,
+                                    "Refund reversal AR " + invNo, dept),
+                            new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, refund.getAmount(),
+                                    "Refund disbursed via " + method.name(), dept)
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("BILLING", "REFUND", refund != null ? refund.getId() : null,
+                    refund != null && refund.getInvoice() != null ? refund.getInvoice().getInvoiceNumber() : null,
+                    refund != null ? refund.getAmount() : null, ex);
         }
     }
 
@@ -134,17 +192,149 @@ public class AccountingBridgeService {
                 accountingService.reverseJournal(posted.get().getId(), "Invoice cancelled: " + invoice.getInvoiceNumber());
             }
         } catch (Exception ex) {
-            log.warn("Auto-reversing invoice {} in accounting failed: {}", invoice != null ? invoice.getId() : null, ex.getMessage());
+            recordFailure("BILLING", "INVOICE_CANCEL", invoice != null ? invoice.getId() : null,
+                    invoice != null ? invoice.getInvoiceNumber() : null,
+                    invoice != null ? invoice.getTotalAmount() : null, ex);
         }
     }
 
     /**
-     * Posts monthly payroll accrual to General Ledger:
-     * DR 5030 Staff Salaries & Benefits (Gross + Employer SSF)
-     * CR 2300 Staff Salary & SSF Payable (Net Pay + Employee SSF + Employer SSF)
-     * CR 2110 TDS Payable (Income Tax / SST withheld)
-     * CR 4090 Other Operating Income (Other deductions / recoveries, if any)
+     * Posts accrued referring doctor commission:
+     * DR 5040 Doctor Commission Expense
+     * CR 2200 Doctor Commission Payable
      */
+    @Transactional
+    public void onCommissionEarned(CommissionEntry entry, String doctorName) {
+        try {
+            if (entry == null || entry.getId() == null || entry.getCommissionAmount() == null
+                    || entry.getCommissionAmount().signum() <= 0) {
+                return;
+            }
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "COMMISSION_EARN", entry.getId(), JournalStatus.POSTED).isPresent()) {
+                return;
+            }
+            Optional<Account> exp = accountRepository.findByCode("5040");
+            Optional<Account> payable = accountRepository.findByCode("2200");
+            if (exp.isEmpty() || payable.isEmpty()) return;
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.EXPENSE_AUTO,
+                    LocalDate.now(),
+                    "Doctor commission accrued: " + doctorName + " on " + entry.getInvoiceNumber(),
+                    "COMMISSION_EARN",
+                    entry.getId(),
+                    true,
+                    List.of(
+                            new JournalLineRequest(exp.get().getId(), entry.getCommissionAmount(), BigDecimal.ZERO,
+                                    "Referral commission (" + doctorName + ")", "LAB"),
+                            new JournalLineRequest(payable.get().getId(), BigDecimal.ZERO, entry.getCommissionAmount(),
+                                    "Payable to " + doctorName, "LAB")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("COMMISSION", "COMMISSION_EARN", entry != null ? entry.getId() : null,
+                    entry != null ? entry.getInvoiceNumber() : null,
+                    entry != null ? entry.getCommissionAmount() : null, ex);
+        }
+    }
+
+    /**
+     * Posts doctor commission settlement payout:
+     * DR 2200 Doctor Commission Payable
+     * CR 1010/1020/1030 Cash/Bank/Wallet
+     */
+    @Transactional
+    public void onCommissionPaid(CommissionPayout payout, String doctorName) {
+        try {
+            if (payout == null || payout.getId() == null || payout.getAmount() == null
+                    || payout.getAmount().signum() <= 0) {
+                return;
+            }
+            accountingService.ensureInitialized();
+            Optional<Account> payable = accountRepository.findByCode("2200");
+            Optional<Account> asset = accountRepository.findByCode(assetCodeForPaymentMethod(payout.getMethod()));
+            if (payable.isEmpty() || asset.isEmpty()) return;
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "Doctor commission paid to " + doctorName + " via " + payout.getMethod(),
+                    "COMMISSION_PAY",
+                    payout.getId(),
+                    true,
+                    List.of(
+                            new JournalLineRequest(payable.get().getId(), payout.getAmount(), BigDecimal.ZERO,
+                                    "Clear commission payable: " + doctorName, "LAB"),
+                            new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, payout.getAmount(),
+                                    "Commission payout via " + payout.getMethod(), "LAB")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("COMMISSION", "COMMISSION_PAY", payout != null ? payout.getId() : null,
+                    doctorName, payout != null ? payout.getAmount() : null, ex);
+        }
+    }
+
+    /**
+     * Posts a received Pharmacy Goods Receipt Note (GRN):
+     * DR 1200 Pharmacy & Lab Inventory (netTotal - vatAmount)
+     * DR 1150 VAT Input Credit / Receivable (vatAmount, if > 0)
+     * CR 2010 Accounts Payable (Suppliers) (netTotal)
+     */
+    @Transactional
+    public void onPharmacyPurchaseReceived(PharmacyPurchase purchase) {
+        try {
+            if (purchase == null || purchase.getId() == null || purchase.getNetTotal() == null
+                    || purchase.getNetTotal().signum() <= 0) {
+                return;
+            }
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "PHARMACY_GRN", purchase.getId(), JournalStatus.POSTED).isPresent()) {
+                return;
+            }
+            Optional<Account> inv = accountRepository.findByCode("1200");
+            Optional<Account> ap = accountRepository.findByCode("2010");
+            if (inv.isEmpty() || ap.isEmpty()) return;
+
+            BigDecimal netTotal = purchase.getNetTotal();
+            BigDecimal vat = purchase.getVatAmount() != null ? purchase.getVatAmount() : BigDecimal.ZERO;
+            BigDecimal stockCost = netTotal.subtract(vat);
+            String supplier = purchase.getWholesaler() != null ? purchase.getWholesaler().getName() : "Supplier";
+
+            List<JournalLineRequest> lines = new ArrayList<>();
+            if (stockCost.signum() > 0) {
+                lines.add(new JournalLineRequest(inv.get().getId(), stockCost, BigDecimal.ZERO,
+                        "Stock GRN " + purchase.getPurchaseNumber() + " (" + supplier + ")", "PHARMACY"));
+            }
+            if (vat.signum() > 0) {
+                Account vatInput = accountingService.ensureSystemAccount("1150", "VAT Input Credit / Receivable",
+                        AccountType.ASSET, "TAX_RECEIVABLE", NormalBalance.DEBIT,
+                        "Recoverable input VAT on vendor bills & pharmacy purchases");
+                lines.add(new JournalLineRequest(vatInput.getId(), vat, BigDecimal.ZERO,
+                        "Input VAT on GRN " + purchase.getPurchaseNumber(), "PHARMACY"));
+            }
+            lines.add(new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, netTotal,
+                    "Supplier payable: " + supplier + " (" + purchase.getWholesalerInvoiceNo() + ")", "PHARMACY"));
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PURCHASE_AUTO,
+                    purchase.getReceivedDate() != null ? purchase.getReceivedDate() : LocalDate.now(),
+                    "Pharmacy GRN received: " + purchase.getPurchaseNumber() + " — " + supplier,
+                    "PHARMACY_GRN",
+                    purchase.getId(),
+                    true,
+                    lines
+            ));
+        } catch (Exception ex) {
+            recordFailure("PHARMACY", "PHARMACY_GRN", purchase != null ? purchase.getId() : null,
+                    purchase != null ? purchase.getPurchaseNumber() : null,
+                    purchase != null ? purchase.getNetTotal() : null, ex);
+        }
+    }
+
     @Transactional
     public Long onPayrollApproved(
             Long payrollRunId,
@@ -186,7 +376,7 @@ public class AccountingBridgeService {
                 }
             }
 
-            var created = accountingService.createJournal(new JournalCreateRequest(
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.PAYROLL_AUTO,
                     LocalDate.now(),
                     "Payroll accrued: " + runNumber + " — " + periodLabel,
@@ -197,7 +387,7 @@ public class AccountingBridgeService {
             ));
             return created.id();
         } catch (Exception ex) {
-            log.warn("Auto-posting payroll {} to accounting failed: {}", runNumber, ex.getMessage());
+            recordFailure("HR", "PAYROLL_RUN", payrollRunId, runNumber, totalGross, ex);
             return null;
         }
     }
@@ -213,7 +403,7 @@ public class AccountingBridgeService {
                     : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
             if (salaryPayable.isEmpty() || bankOrCash.isEmpty()) return;
 
-            accountingService.createJournal(new JournalCreateRequest(
+            accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.PAYMENT,
                     LocalDate.now(),
                     "Payroll disbursed: " + runNumber + " — " + periodLabel,
@@ -228,8 +418,99 @@ public class AccountingBridgeService {
                     )
             ));
         } catch (Exception ex) {
-            log.warn("Auto-posting payroll disbursement {} failed: {}", runNumber, ex.getMessage());
+            recordFailure("HR", "PAYROLL_PAY", payrollRunId, runNumber, totalNetPay, ex);
         }
+    }
+
+    @Transactional
+    public void onB2bChargePosted(Long partnerId, String partnerCode, String partnerName,
+                                  Long transferId, String transferNumber, BigDecimal amount) {
+        try {
+            if (transferId == null || amount == null || amount.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "B2B_CHARGE", transferId, JournalStatus.POSTED).isPresent()) {
+                return;
+            }
+            Optional<Account> ar = accountRepository.findByCode("1100");
+            Optional<Account> rev = accountRepository.findByCode("4010");
+            if (ar.isEmpty() || rev.isEmpty()) return;
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.SALES_AUTO,
+                    LocalDate.now(),
+                    "B2B referral billed: " + transferNumber + " — " + partnerName + " (" + partnerCode + ")",
+                    "B2B_CHARGE",
+                    transferId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(ar.get().getId(), amount, BigDecimal.ZERO,
+                                    "B2B Receivable " + partnerCode + " (" + transferNumber + ")", "B2B"),
+                            new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, amount,
+                                    "B2B Lab Revenue " + transferNumber, "B2B")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("B2B", "B2B_CHARGE", transferId, transferNumber, amount, ex);
+        }
+    }
+
+    @Transactional
+    public void onB2bPaymentReceived(Long partnerId, String partnerCode, String partnerName,
+                                     Long ledgerEntryId, BigDecimal amount, String paymentMethod, String referenceNo) {
+        try {
+            if (ledgerEntryId == null || amount == null || amount.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> ar = accountRepository.findByCode("1100");
+            Optional<Account> asset = accountRepository.findByCode(assetCodeForB2bMethod(paymentMethod));
+            if (ar.isEmpty() || asset.isEmpty()) return;
+
+            String methodLabel = paymentMethod != null && !paymentMethod.isBlank() ? paymentMethod : "CASH";
+            String refSuffix = referenceNo != null && !referenceNo.isBlank() ? " [Ref: " + referenceNo + "]" : "";
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "B2B settlement from " + partnerName + " (" + partnerCode + ") via " + methodLabel + refSuffix,
+                    "B2B_PAYMENT",
+                    ledgerEntryId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "B2B Receipt " + partnerCode + refSuffix, "B2B"),
+                            new JournalLineRequest(ar.get().getId(), BigDecimal.ZERO, amount,
+                                    "Clear B2B AR " + partnerCode, "B2B")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("B2B", "B2B_PAYMENT", ledgerEntryId, partnerCode, amount, ex);
+        }
+    }
+
+    private void recordFailure(String module, String refType, Long refId, String refLabel, BigDecimal amount, Exception ex) {
+        String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        log.warn("Auto-posting {} {} ({}) to accounting failed: {}", module, refType, refLabel, msg);
+        try {
+            AccountingBridgeFailure f = new AccountingBridgeFailure();
+            f.setSourceModule(module);
+            f.setReferenceType(refType);
+            f.setReferenceId(refId);
+            f.setReferenceLabel(refLabel != null && refLabel.length() > 120 ? refLabel.substring(0, 120) : refLabel);
+            f.setAmount(amount);
+            f.setErrorMessage(msg.length() > 495 ? msg.substring(0, 495) : msg);
+            f.setResolved(false);
+            failureRepository.save(f);
+        } catch (Exception inner) {
+            log.warn("Could not persist AccountingBridgeFailure record: {}", inner.getMessage());
+        }
+    }
+
+    private static String assetCodeForB2bMethod(String method) {
+        if (method == null) return "1010";
+        return switch (method.trim().toUpperCase()) {
+            case "BANK_TRANSFER", "BANK", "CHEQUE", "RTGS", "IPS", "CONNECTIPS" -> "1020";
+            case "DIGITAL_WALLET", "CARD", "ESEWA", "KHALTI", "FONEPAY", "QR" -> "1030";
+            default -> "1010";
+        };
     }
 
     private static String revenueCodeForModule(String sourceModule) {

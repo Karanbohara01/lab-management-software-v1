@@ -20,6 +20,13 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     long countByStatusIn(java.util.Collection<ExpenseStatus> statuses);
 
     @EntityGraph(attributePaths = {"categoryAccount", "paymentAccount"})
+    java.util.List<Expense> findByStatusInOrderByExpenseDateAsc(java.util.Collection<ExpenseStatus> statuses);
+
+    @EntityGraph(attributePaths = {"categoryAccount", "paymentAccount"})
+    java.util.List<Expense> findByStatusInAndExpenseDateBetweenOrderByExpenseDateAsc(
+            java.util.Collection<ExpenseStatus> statuses, LocalDate fromDate, LocalDate toDate);
+
+    @EntityGraph(attributePaths = {"categoryAccount", "paymentAccount"})
     @Query("""
             SELECT e FROM Expense e
             WHERE (:status IS NULL OR e.status = :status)
