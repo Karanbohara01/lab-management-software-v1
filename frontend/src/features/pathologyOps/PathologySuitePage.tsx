@@ -30,6 +30,19 @@ import { formatMoney } from '@/lib/money';
 import { adToBs } from '@/lib/nepaliDate';
 import { ApiError } from '@/types/api';
 import { settingsApi, type ReportSignatory } from '@/features/settings/api';
+import { patientsApi } from '@/features/patients/api';
+import type { PatientListItem } from '@/features/patients/types';
+import { doctorsApi } from '@/features/doctors/api';
+import type { Doctor } from '@/features/doctors/types';
+import { testCatalogApi } from '@/features/catalog/api';
+import type { TestListItem } from '@/features/catalog/types';
+import { parameterMasterApi } from '@/features/catalog/parameterMaster/api';
+import type { ParameterMaster } from '@/features/catalog/parameterMaster/types';
+import { samplesApi } from '@/features/samples/api';
+import type { SampleListItem } from '@/features/samples/types';
+import { reportsApi } from '@/features/reports/api';
+import type { ReportListItem } from '@/features/reports/types';
+import { LisAnalyzerPanel } from './LisAnalyzerPanel';
 import { pathologyOpsApi } from './api';
 import type {
   HistopathImage,
@@ -76,19 +89,27 @@ export function PathologySuitePage() {
   const [waLogs, setWaLogs] = useState<LabWhatsappDispatch[]>([]);
   const [histoReports, setHistoReports] = useState<LabHistopathReport[]>([]);
 
+  // Shared searchable directory datasets (Patients, Doctors, Tests, Samples, Reports, Parameters)
+  const [patients, setPatients] = useState<PatientListItem[]>([]);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [catalogTests, setCatalogTests] = useState<TestListItem[]>([]);
+  const [samples, setSamples] = useState<SampleListItem[]>([]);
+  const [releasedReports, setReleasedReports] = useState<ReportListItem[]>([]);
+  const [parameterOptions, setParameterOptions] = useState<ParameterMaster[]>([]);
+
+  // Selection helpers for searchable Comboboxes
+  const [hcSelectedPatientId, setHcSelectedPatientId] = useState('');
+  const [hcAddTestId, setHcAddTestId] = useState('');
+  const [outSelectedSampleId, setOutSelectedSampleId] = useState('');
+  const [outSelectedTestId, setOutSelectedTestId] = useState('');
+  const [waSelectedReportId, setWaSelectedReportId] = useState('');
+  const [waSelectedPatientId, setWaSelectedPatientId] = useState('');
+  const [hpSelectedPatientId, setHpSelectedPatientId] = useState('');
+  const [hpSelectedDoctorId, setHpSelectedDoctorId] = useState('');
+  const [hpSelectedSampleId, setHpSelectedSampleId] = useState('');
+  const [hpSelectedSigId, setHpSelectedSigId] = useState('');
+
   // Modals & forms
-  const [showAnalyzerModal, setShowAnalyzerModal] = useState(false);
-  const [anCode, setAnCode] = useState('');
-  const [anName, setAnName] = useState('');
-  const [anMfg, setAnMfg] = useState('Mindray');
-  const [anProto, setAnProto] = useState('ASTM');
-  const [anConn, setAnConn] = useState('TCP 192.168.1.50:5000');
-
-  const [showIngestModal, setShowIngestModal] = useState(false);
-  const [ingAnalyzerId, setIngAnalyzerId] = useState('');
-  const [ingBarcode, setIngBarcode] = useState('');
-  const [ingJson, setIngJson] = useState('{"HB":"13.8","WBC":"7.4","PLT":"245"}');
-
   const [showPartnerModal, setShowPartnerModal] = useState(false);
   const [pType, setPType] = useState('REFERENCE_LAB');
   const [pCode, setPCode] = useState('');
@@ -154,6 +175,9 @@ export function PathologySuitePage() {
 
   const openNewHistoModal = () => {
     setEditingHistoId(null);
+    setHpSelectedPatientId('');
+    setHpSelectedDoctorId('');
+    setHpSelectedSampleId('');
     setHpAcc('');
     setHpPatient('');
     setHpAgeSex('');
@@ -169,6 +193,7 @@ export function PathologySuitePage() {
     setHpImpression('');
     setHpComment('Please correlate clinicoradiologically.');
     const defaultPath = signatories.find((s) => /patholog/i.test(s.title)) ?? signatories[0];
+    setHpSelectedSigId(defaultPath ? String(defaultPath.id) : '');
     setHpPathologist(defaultPath?.signatoryName || '');
     setHpQualification(defaultPath?.qualification || '');
     setHpCouncilNo(defaultPath?.councilRegNo || '');
@@ -203,15 +228,167 @@ export function PathologySuitePage() {
     setShowHistoModal(true);
   };
 
+  // Load shared lookup lists once so searchable Combobox dropdowns work across all tabs
+  useEffect(() => {
+    Promise.all([
+      patientsApi.list({ activeOnly: true, size: 100 }).then((r) => setPatients(r.content)).catch(() => {}),
+      doctorsApi.list({ activeOnly: true, size: 100 }).then((r) => setDoctors(r.content)).catch(() => {}),
+      testCatalogApi.list({ activeOnly: true, size: 150 }).then((r) => setCatalogTests(r.content)).catch(() => {}),
+      samplesApi.list({ size: 100 }).then((r) => setSamples(r.content)).catch(() => {}),
+      reportsApi.list({ size: 100 }).then((r) => setReleasedReports(r.content)).catch(() => {}),
+      parameterMasterApi.list({ activeOnly: true, size: 250 }).then((r) => setParameterOptions(r.content)).catch(() => {}),
+      settingsApi.getReportSignatories().then(setSignatories).catch(() => {}),
+    ]).catch(() => {});
+  }, []);
+
+  const formatAgeSex = (ageYears: number | null | undefined, gender: string | null | undefined): string => {
+    const g = gender ? (gender.startsWith('M') ? 'M' : gender.startsWith('F') ? 'F' : gender) : '';
+    const a = ageYears != null ? `${ageYears}Y` : '';
+    return [a, g].filter(Boolean).join(' / ');
+  };
+
+  const patientOptions = useMemo(
+    () =>
+      patients.map((p) => ({
+        value: String(p.id),
+        label: p.fullName,
+        description: `${p.mrn}${p.phone ? ` · ${p.phone}` : ''}${p.ageYears != null ? ` · ${formatAgeSex(p.ageYears, p.gender)}` : ''}`,
+        badge: p.mrn,
+      })),
+    [patients],
+  );
+
+  const doctorOptions = useMemo(
+    () =>
+      doctors.map((d) => ({
+        value: String(d.id),
+        label: d.fullName,
+        description: [d.qualification, d.specialization, d.affiliatedOrganization].filter(Boolean).join(' · ') || undefined,
+        badge: d.nmcNumber ?? undefined,
+      })),
+    [doctors],
+  );
+
+  const testOptions = useMemo(
+    () =>
+      catalogTests.map((tst) => ({
+        value: String(tst.id),
+        label: `${tst.name} (${tst.code})`,
+        description: `${tst.departmentName} · ${formatMoney(tst.price)}`,
+        badge: tst.code,
+      })),
+    [catalogTests],
+  );
+
+  const sampleOptions = useMemo(
+    () =>
+      samples.map((s) => ({
+        value: String(s.id),
+        label: `${s.accessionNumber} — ${s.patientName}`,
+        description: `${s.patientMrn} · ${s.specimenType.replace(/_/g, ' ')} · ${s.orderNumber}`,
+        badge: s.status,
+      })),
+    [samples],
+  );
+
+  const reportOptions = useMemo(
+    () =>
+      releasedReports.map((r) => ({
+        value: String(r.id),
+        label: `${r.reportNumber} — ${r.patientName}`,
+        description: `${r.patientMrn} · Order ${r.orderNumber}`,
+        badge: r.status,
+      })),
+    [releasedReports],
+  );
+
+  const signatoryOptions = useMemo(
+    () =>
+      signatories.map((s) => ({
+        value: String(s.id),
+        label: s.signatoryName ? `${s.signatoryName} (${s.title})` : s.title,
+        description: [s.qualification, s.councilRegNo].filter(Boolean).join(' · ') || undefined,
+      })),
+    [signatories],
+  );
+
+  const handlePickHomePatient = async (patientIdStr: string) => {
+    setHcSelectedPatientId(patientIdStr);
+    if (!patientIdStr) return;
+    const summary = patients.find((p) => String(p.id) === patientIdStr);
+    if (summary) {
+      setHcPatient(summary.fullName);
+      if (summary.phone) setHcPhone(summary.phone);
+    }
+    try {
+      const detail = await patientsApi.get(Number(patientIdStr));
+      setHcPatient(detail.fullName);
+      if (detail.phone) setHcPhone(detail.phone);
+      const addr = detail.currentAddress ?? detail.address;
+      if (addr) {
+        const formattedAddr = [addr.tole, addr.wardNo ? `Ward ${addr.wardNo}` : null, addr.municipality, addr.city, addr.district]
+          .filter(Boolean)
+          .join(', ');
+        if (formattedAddr) setHcAddress(formattedAddr);
+      }
+    } catch {
+      // keep summary fields
+    }
+  };
+
+  const handlePickWhatsappReport = async (reportIdStr: string) => {
+    setWaSelectedReportId(reportIdStr);
+    if (!reportIdStr) return;
+    try {
+      const detail = await reportsApi.get(Number(reportIdStr));
+      setWaPatient(detail.patientName);
+      if (detail.patientPhone) setWaPhone(detail.patientPhone);
+      setWaRef(detail.reportNumber);
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com';
+      if (detail.verificationToken) {
+        setWaUrl(`${origin}/verify/${detail.verificationToken}`);
+      } else {
+        setWaUrl(`${origin}/verify`);
+      }
+    } catch {
+      const fallback = releasedReports.find((r) => String(r.id) === reportIdStr);
+      if (fallback) {
+        setWaPatient(fallback.patientName);
+        setWaRef(fallback.reportNumber);
+      }
+    }
+  };
+
+  const handlePickWhatsappPatient = (patientIdStr: string) => {
+    setWaSelectedPatientId(patientIdStr);
+    const p = patients.find((x) => String(x.id) === patientIdStr);
+    if (p) {
+      setWaPatient(p.fullName);
+      if (p.phone) setWaPhone(p.phone);
+    }
+  };
+
+  const handlePickHistoPatient = (patientIdStr: string) => {
+    setHpSelectedPatientId(patientIdStr);
+    const p = patients.find((x) => String(x.id) === patientIdStr);
+    if (p) {
+      setHpPatient(p.fullName);
+      setHpAgeSex(formatAgeSex(p.ageYears, p.gender));
+      if (p.referringDoctorName && !hpRefDoc) setHpRefDoc(p.referringDoctorName);
+    }
+  };
+
   const loadTab = useCallback(async () => {
     try {
       if (tab === 'analyzers') {
-        const [a, m] = await Promise.all([
+        const [a, m, smp] = await Promise.all([
           pathologyOpsApi.listAnalyzers(),
           pathologyOpsApi.listAnalyzerMessages(),
+          samplesApi.list({ size: 100 }).catch(() => ({ content: samples })),
         ]);
         setAnalyzers(a);
         setMessages(m);
+        setSamples(smp.content);
       } else if (tab === 'home-collection') {
         setHomeBookings(await pathologyOpsApi.listHomeCollections());
       } else if (tab === 'outsource') {
@@ -222,7 +399,12 @@ export function PathologySuitePage() {
         setPartners(p);
         setOutsourceOrders(o);
       } else if (tab === 'whatsapp') {
-        setWaLogs(await pathologyOpsApi.listWhatsappDispatches());
+        const [logs, rpts] = await Promise.all([
+          pathologyOpsApi.listWhatsappDispatches(),
+          reportsApi.list({ size: 100 }).catch(() => ({ content: releasedReports })),
+        ]);
+        setWaLogs(logs);
+        setReleasedReports(rpts.content);
       } else if (tab === 'histopathology') {
         const [reports, sigs] = await Promise.all([
           pathologyOpsApi.listHistopathReports(),
@@ -329,88 +511,13 @@ export function PathologySuitePage() {
 
       {/* TAB 1: ANALYZERS & LIS BRIDGE */}
       {tab === 'analyzers' && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader
-              title="Connected Lab Analyzers"
-              description="ASTM / HL7 / REST machines pushing results by barcode to /api/pathology-ops/analyzers/ingest"
-              action={
-                <div className="flex gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => setShowIngestModal(true)}>
-                    Test Ingest
-                  </Button>
-                  <Button size="sm" onClick={() => setShowAnalyzerModal(true)}>
-                    <Plus className="h-3.5 w-3.5" /> Add Machine
-                  </Button>
-                </div>
-              }
-            />
-            <CardBody className="space-y-2.5">
-              {analyzers.length === 0 ? (
-                <div className="py-6 text-center text-xs text-muted">No analyzers registered yet.</div>
-              ) : (
-                analyzers.map((a) => (
-                  <div key={a.id} className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-foreground">
-                        {a.name} <span className="font-mono text-xs text-muted">({a.code})</span>
-                      </span>
-                      <Badge tone={a.active ? 'success' : 'neutral'}>{a.protocol}</Badge>
-                    </div>
-                    <div className="text-muted">
-                      {a.manufacturer || 'Generic'} · {a.connectionInfo || 'REST Bridge'}
-                    </div>
-                    <div className="font-mono text-[11px] text-primary">API Key: {a.apiKey}</div>
-                  </div>
-                ))
-              )}
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="Incoming LIS Result Queue" description="Barcode-matched machine readings ready to apply" />
-            <CardBody className="p-0 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-surface-muted/50 uppercase text-muted">
-                  <tr>
-                    <th className="px-3 py-2 text-left">Barcode</th>
-                    <th className="px-3 py-2 text-left">Analyzer</th>
-                    <th className="px-3 py-2 text-left">Readings</th>
-                    <th className="px-3 py-2 text-center">Status</th>
-                    <th className="px-3 py-2 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {messages.map((m) => (
-                    <tr key={m.id}>
-                      <td className="px-3 py-2 font-mono font-semibold">{m.sampleBarcode}</td>
-                      <td className="px-3 py-2">{m.analyzerName}</td>
-                      <td className="px-3 py-2 font-mono text-[11px] max-w-[200px] truncate">{m.parsedResultsJson}</td>
-                      <td className="px-3 py-2 text-center">
-                        <Badge tone={m.status === 'APPLIED' ? 'success' : 'warning'}>{m.status}</Badge>
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        {m.status !== 'APPLIED' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={async () => {
-                              await pathologyOpsApi.markMessageApplied(m.id);
-                              toast.success('Marked applied to lab result');
-                              void loadTab();
-                            }}
-                          >
-                            Apply
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardBody>
-          </Card>
-        </div>
+        <LisAnalyzerPanel
+          analyzers={analyzers}
+          messages={messages}
+          samples={samples}
+          parameterOptions={parameterOptions}
+          onRefresh={loadTab}
+        />
       )}
 
       {/* TAB 2: HOME COLLECTION */}
@@ -604,14 +711,28 @@ export function PathologySuitePage() {
       {tab === 'whatsapp' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card>
-            <CardHeader title="Send Report via WhatsApp" description="1-click WhatsApp launch + audit dispatch log" />
+            <CardHeader title="Send Report via WhatsApp" description="Pick a released report or patient to auto-fill phone & secure link" />
             <CardBody className="space-y-3">
+              <Combobox
+                label="Quick-Fill from Released Report"
+                value={waSelectedReportId}
+                onChange={(v) => void handlePickWhatsappReport(v)}
+                placeholder="Search report # or patient…"
+                options={reportOptions}
+              />
+              <Combobox
+                label="Or Pick Registered Patient"
+                value={waSelectedPatientId}
+                onChange={handlePickWhatsappPatient}
+                placeholder="Search patient by name, MRN, or phone…"
+                options={patientOptions}
+              />
               <Input label="Patient WhatsApp Phone *" placeholder="98XXXXXXXX" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} />
               <Input label="Patient Name *" value={waPatient} onChange={(e) => setWaPatient(e.target.value)} />
-              <Input label="Report / Order Ref *" placeholder="e.g. ORD-2083-0012" value={waRef} onChange={(e) => setWaRef(e.target.value)} />
+              <Input label="Report / Order Ref *" placeholder="e.g. RPT000001" value={waRef} onChange={(e) => setWaRef(e.target.value)} />
               <Input label="Secure Report / QR Portal Link" value={waUrl} onChange={(e) => setWaUrl(e.target.value)} />
               <Button className="w-full" onClick={handleSendWhatsapp}>
-                <Send className="h-4 w-4" /> Send & Open WhatsApp
+                <Send className="h-4 w-4" /> Send &amp; Open WhatsApp
               </Button>
             </CardBody>
           </Card>
@@ -725,100 +846,6 @@ export function PathologySuitePage() {
 
       {/* MODALS */}
       <Modal
-        open={showAnalyzerModal}
-        onClose={() => setShowAnalyzerModal(false)}
-        title="Register Lab Analyzer"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setShowAnalyzerModal(false)}>Cancel</Button>
-            <Button
-              onClick={async () => {
-                await pathologyOpsApi.createAnalyzer({
-                  code: anCode,
-                  name: anName,
-                  manufacturer: anMfg,
-                  protocol: anProto,
-                  connectionInfo: anConn,
-                });
-                toast.success('Analyzer registered');
-                setShowAnalyzerModal(false);
-                setAnCode('');
-                setAnName('');
-                void loadTab();
-              }}
-            >
-              Register
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Code *" placeholder="BC-5300" value={anCode} onChange={(e) => setAnCode(e.target.value)} />
-            <Input label="Manufacturer" value={anMfg} onChange={(e) => setAnMfg(e.target.value)} />
-          </div>
-          <Input label="Analyzer Name *" placeholder="Mindray BC-5300 Hematology" value={anName} onChange={(e) => setAnName(e.target.value)} />
-          <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="Protocol"
-              value={anProto}
-              onChange={(e) => setAnProto(e.target.value)}
-              options={[
-                { value: 'ASTM', label: 'ASTM E1381/1394' },
-                { value: 'HL7', label: 'HL7 v2.x (MLLP)' },
-                { value: 'REST_JSON', label: 'REST JSON Bridge' },
-              ]}
-            />
-            <Input label="Port / IP" value={anConn} onChange={(e) => setAnConn(e.target.value)} />
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={showIngestModal}
-        onClose={() => setShowIngestModal(false)}
-        title="Test LIS Analyzer Ingest"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setShowIngestModal(false)}>Cancel</Button>
-            <Button
-              onClick={async () => {
-                try {
-                  const parsed = JSON.parse(ingJson) as Record<string, string>;
-                  await pathologyOpsApi.ingestAnalyzerPayload({
-                    analyzerId: Number(ingAnalyzerId),
-                    sampleBarcode: ingBarcode,
-                    results: parsed,
-                  });
-                  toast.success('Payload ingested into LIS queue');
-                  setShowIngestModal(false);
-                  void loadTab();
-                } catch {
-                  toast.error('Check analyzer selection and valid JSON readings');
-                }
-              }}
-            >
-              Ingest Payload
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-foreground">Analyzer *</label>
-            <Combobox
-              value={ingAnalyzerId}
-              onChange={setIngAnalyzerId}
-              placeholder="Select analyzer…"
-              options={analyzers.map((a) => ({ value: String(a.id), label: a.name, badge: a.code }))}
-            />
-          </div>
-          <Input label="Sample Barcode *" placeholder="ACC-2083-0001" value={ingBarcode} onChange={(e) => setIngBarcode(e.target.value)} />
-          <Textarea label="Parsed Readings (JSON) *" value={ingJson} onChange={(e) => setIngJson(e.target.value)} rows={3} />
-        </div>
-      </Modal>
-
-      <Modal
         open={showPartnerModal}
         onClose={() => setShowPartnerModal(false)}
         title="Add B2B Partner / Reference Lab"
@@ -902,18 +929,53 @@ export function PathologySuitePage() {
         }
       >
         <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-border bg-surface-muted/30 p-3">
+            <Combobox
+              label="Quick-Fill from Lab Sample"
+              value={outSelectedSampleId}
+              onChange={(val) => {
+                setOutSelectedSampleId(val);
+                const s = samples.find((x) => String(x.id) === val);
+                if (s) {
+                  setOutBarcode(s.accessionNumber);
+                  setOutPatient(s.patientName);
+                }
+              }}
+              placeholder="Search sample accession or patient…"
+              options={sampleOptions}
+            />
+            <Combobox
+              label="Quick-Fill from Test Catalog"
+              value={outSelectedTestId}
+              onChange={(val) => {
+                setOutSelectedTestId(val);
+                const tst = catalogTests.find((x) => String(x.id) === val);
+                if (tst) {
+                  setOutTest(`${tst.name} (${tst.code})`);
+                  setOutPrice(String(tst.price));
+                }
+              }}
+              placeholder="Search test / panel…"
+              options={testOptions}
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Input label="Sample Barcode *" value={outBarcode} onChange={(e) => setOutBarcode(e.target.value)} />
             <Input label="Patient Name *" value={outPatient} onChange={(e) => setOutPatient(e.target.value)} />
           </div>
           <Input label="Test / Panel Name *" placeholder="e.g. Karyotyping / Biopsy IHC" value={outTest} onChange={(e) => setOutTest(e.target.value)} />
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-foreground">Reference Lab *</label>
             <Combobox
+              label="Reference Lab *"
               value={outRefLabId}
               onChange={setOutRefLabId}
               placeholder="Select reference lab…"
-              options={partners.map((p) => ({ value: String(p.id), label: p.name, badge: p.code }))}
+              options={partners.map((p) => ({
+                value: String(p.id),
+                label: p.name,
+                description: p.city || undefined,
+                badge: p.code,
+              }))}
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -953,6 +1015,15 @@ export function PathologySuitePage() {
         }
       >
         <div className="space-y-3">
+          <div className="rounded-lg border border-border bg-surface-muted/30 p-3">
+            <Combobox
+              label="Select Already Registered Patient (or leave blank for walk-in)"
+              value={hcSelectedPatientId}
+              onChange={(val) => void handlePickHomePatient(val)}
+              placeholder="Search patient by name, MRN, or phone…"
+              options={patientOptions}
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Input label="Patient Name *" value={hcPatient} onChange={(e) => setHcPatient(e.target.value)} />
             <Input label="Phone *" value={hcPhone} onChange={(e) => setHcPhone(e.target.value)} />
@@ -972,7 +1043,27 @@ export function PathologySuitePage() {
               ]}
             />
           </div>
-          <Input label="Requested Tests *" value={hcTests} onChange={(e) => setHcTests(e.target.value)} />
+          <div className="space-y-2">
+            <Combobox
+              label="Add Test from Lab Catalog"
+              value={hcAddTestId}
+              onChange={(val) => {
+                setHcAddTestId('');
+                const tst = catalogTests.find((x) => String(x.id) === val);
+                if (tst) {
+                  setHcTests((prev) => {
+                    const existing = prev.trim();
+                    if (!existing) return tst.name;
+                    if (existing.toLowerCase().includes(tst.name.toLowerCase())) return existing;
+                    return `${existing}, ${tst.name}`;
+                  });
+                }
+              }}
+              placeholder="Search & click a test to append…"
+              options={testOptions}
+            />
+            <Input label="Requested Tests *" value={hcTests} onChange={(e) => setHcTests(e.target.value)} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Input label="Assigned Phlebotomist" value={hcPhleb} onChange={(e) => setHcPhleb(e.target.value)} />
             <Input label="Visit Fee (NPR)" type="number" value={hcFee} onChange={(e) => setHcFee(e.target.value)} />
@@ -1034,6 +1125,43 @@ export function PathologySuitePage() {
         }
       >
         <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-lg border border-border bg-surface-muted/30 p-3">
+            <Combobox
+              label="Pick Registered Patient"
+              value={hpSelectedPatientId}
+              onChange={handlePickHistoPatient}
+              placeholder="Search patient by name / MRN…"
+              options={patientOptions}
+            />
+            <Combobox
+              label="Pick Referring Physician"
+              value={hpSelectedDoctorId}
+              onChange={(val) => {
+                setHpSelectedDoctorId(val);
+                const doc = doctors.find((d) => String(d.id) === val);
+                if (doc) setHpRefDoc(doc.fullName);
+              }}
+              placeholder="Search registered doctor…"
+              options={doctorOptions}
+            />
+            <Combobox
+              label="Link Lab Sample Accession"
+              value={hpSelectedSampleId}
+              onChange={(val) => {
+                setHpSelectedSampleId(val);
+                const s = samples.find((x) => String(x.id) === val);
+                if (s) {
+                  setHpAcc(s.accessionNumber);
+                  if (!hpPatient) {
+                    setHpPatient(s.patientName);
+                    setHpAgeSex(formatAgeSex(s.patientAgeYears, s.patientGender));
+                  }
+                }
+              }}
+              placeholder="Search accession #…"
+              options={sampleOptions}
+            />
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="Patient Name *" value={hpPatient} onChange={(e) => setHpPatient(e.target.value)} />
             <Input label="Age / Sex" placeholder="32Y / F" value={hpAgeSex} onChange={(e) => setHpAgeSex(e.target.value)} />
@@ -1054,6 +1182,23 @@ export function PathologySuitePage() {
           <Textarea label="Gross Description" rows={2} value={hpGross} onChange={(e) => setHpGross(e.target.value)} />
           <Textarea label="Microscopic Description" rows={3} value={hpMicro} onChange={(e) => setHpMicro(e.target.value)} />
           <Input label="Comment / Clinical Correlation" placeholder="Please correlate clinicoradiologically." value={hpComment} onChange={(e) => setHpComment(e.target.value)} />
+          {signatories.length > 0 && (
+            <Combobox
+              label="Quick-Fill Reporting Pathologist from Lab Signatories"
+              value={hpSelectedSigId}
+              onChange={(val) => {
+                setHpSelectedSigId(val);
+                const sig = signatories.find((s) => String(s.id) === val);
+                if (sig) {
+                  setHpPathologist(sig.signatoryName || sig.title);
+                  setHpQualification(sig.qualification || '');
+                  setHpCouncilNo(sig.councilRegNo || '');
+                }
+              }}
+              placeholder="Select configured pathologist / signatory…"
+              options={signatoryOptions}
+            />
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="Reporting Pathologist" placeholder="Dr. Sunita Karki" value={hpPathologist} onChange={(e) => setHpPathologist(e.target.value)} />
             <Input label="Qualification" placeholder="MBBS, MD (Pathology)" value={hpQualification} onChange={(e) => setHpQualification(e.target.value)} />

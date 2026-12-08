@@ -1,0 +1,3 @@
+# Optional — only required when connecting analyzers via RS-232 Serial COM ports (SERIAL_ASTM).
+# TCP_HL7 and TCP_ASTM run on Python 3.10+ standard library with zero third-party dependencies!
+pyserial>=3.5

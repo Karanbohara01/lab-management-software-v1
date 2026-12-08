@@ -1,21 +1,40 @@
 package np.com.lims.pathologyops.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import np.com.lims.catalog.entity.ParameterDataType;
+import np.com.lims.catalog.entity.TestParameter;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.pathologyops.dto.PathologyOpsDtos.*;
 import np.com.lims.pathologyops.entity.*;
+import np.com.lims.pathologyops.lis.LisProtocolParser;
+import np.com.lims.pathologyops.lis.LisProtocolParser.ParameterRule;
+import np.com.lims.pathologyops.lis.LisProtocolParser.ParsedSpecimen;
 import np.com.lims.pathologyops.repository.*;
+import np.com.lims.patient.PatientPrivacy;
+import np.com.lims.result.TestResultRepository;
+import np.com.lims.result.TestResultService;
+import np.com.lims.result.dto.ResultDtos.ValueInput;
+import np.com.lims.result.entity.ResultValue;
+import np.com.lims.result.entity.TestResult;
+import np.com.lims.sample.SampleRepository;
+import np.com.lims.sample.entity.Sample;
+import np.com.lims.sample.entity.SampleItem;
+import org.hibernate.Session;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.function.Function;
 
 @Service
 public class PathologyOpsService {
@@ -29,6 +48,10 @@ public class PathologyOpsService {
     private final LabHomeCollectionRepository homeCollectionRepository;
     private final LabWhatsappDispatchRepository whatsappDispatchRepository;
     private final LabHistopathReportRepository histopathReportRepository;
+    private final SampleRepository sampleRepository;
+    private final TestResultRepository testResultRepository;
+    private final TestResultService testResultService;
+    private final EntityManager entityManager;
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
@@ -41,6 +64,10 @@ public class PathologyOpsService {
             LabHomeCollectionRepository homeCollectionRepository,
             LabWhatsappDispatchRepository whatsappDispatchRepository,
             LabHistopathReportRepository histopathReportRepository,
+            SampleRepository sampleRepository,
+            TestResultRepository testResultRepository,
+            TestResultService testResultService,
+            EntityManager entityManager,
             SequenceService sequenceService,
             AuditService auditService,
             ObjectMapper objectMapper) {
@@ -51,6 +78,10 @@ public class PathologyOpsService {
         this.homeCollectionRepository = homeCollectionRepository;
         this.whatsappDispatchRepository = whatsappDispatchRepository;
         this.histopathReportRepository = histopathReportRepository;
+        this.sampleRepository = sampleRepository;
+        this.testResultRepository = testResultRepository;
+        this.testResultService = testResultService;
+        this.entityManager = entityManager;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
@@ -76,11 +107,50 @@ public class PathologyOpsService {
         a.setProtocol(StringUtils.hasText(req.protocol()) ? req.protocol().trim().toUpperCase() : "ASTM");
         a.setConnectionInfo(trimToNull(req.connectionInfo()));
         a.setParameterMapJson(trimToNull(req.parameterMapJson()));
+        a.setAutoApply(Boolean.TRUE.equals(req.autoApply()));
+        a.setBidirectionalEnabled(req.bidirectionalEnabled() == null || req.bidirectionalEnabled());
+        a.setQcBarcodePrefix(StringUtils.hasText(req.qcBarcodePrefix()) ? req.qcBarcodePrefix().trim().toUpperCase() : "QC");
         a.setApiKey("LIS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase());
-        a.setActive(true);
+        a.setActive(req.active() == null || req.active());
         LabAnalyzer saved = analyzerRepository.save(a);
         auditService.record(MODULE, "ANALYZER_CREATE", "LabAnalyzer", saved.getId(), "Registered analyzer " + code, null, null);
         return AnalyzerResponse.from(saved);
+    }
+
+    @Transactional
+    public AnalyzerResponse updateAnalyzer(Long id, AnalyzerRequest req) {
+        LabAnalyzer a = analyzerRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Analyzer", id));
+        a.setName(req.name().trim());
+        a.setManufacturer(trimToNull(req.manufacturer()));
+        if (StringUtils.hasText(req.protocol())) {
+            a.setProtocol(req.protocol().trim().toUpperCase());
+        }
+        a.setConnectionInfo(trimToNull(req.connectionInfo()));
+        a.setParameterMapJson(trimToNull(req.parameterMapJson()));
+        if (req.autoApply() != null) {
+            a.setAutoApply(req.autoApply());
+        }
+        if (req.bidirectionalEnabled() != null) {
+            a.setBidirectionalEnabled(req.bidirectionalEnabled());
+        }
+        if (req.qcBarcodePrefix() != null) {
+            a.setQcBarcodePrefix(trimToNull(req.qcBarcodePrefix().toUpperCase()));
+        }
+        if (req.active() != null) {
+            a.setActive(req.active());
+        }
+        auditService.record(MODULE, "ANALYZER_UPDATE", "LabAnalyzer", a.getId(), "Updated analyzer " + a.getCode(), null, null);
+        return AnalyzerResponse.from(a);
+    }
+
+    @Transactional
+    public AnalyzerResponse rotateAnalyzerKey(Long id) {
+        LabAnalyzer a = analyzerRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Analyzer", id));
+        a.setApiKey("LIS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase());
+        auditService.record(MODULE, "ANALYZER_KEY_ROTATE", "LabAnalyzer", a.getId(), "Rotated LIS API key for " + a.getCode(), null, null);
+        return AnalyzerResponse.from(a);
     }
 
     @Transactional(readOnly = true)
@@ -90,36 +160,420 @@ public class PathologyOpsService {
     }
 
     @Transactional
-    public AnalyzerMessageResponse ingestAnalyzerPayload(AnalyzerIngestRequest req) {
+    public List<AnalyzerMessageResponse> ingestAnalyzerPayload(AnalyzerIngestRequest req) {
         LabAnalyzer analyzer = analyzerRepository.findById(req.analyzerId())
                 .orElseThrow(() -> ApiException.notFound("Analyzer", req.analyzerId()));
-        analyzer.setLastSeenAt(Instant.now());
-
-        String parsedJson;
-        try {
-            parsedJson = objectMapper.writeValueAsString(req.results());
-        } catch (Exception ex) {
-            throw ApiException.badRequest("Invalid results payload");
-        }
-
-        LabAnalyzerMessage msg = new LabAnalyzerMessage();
-        msg.setAnalyzer(analyzer);
-        msg.setSampleBarcode(req.sampleBarcode().trim());
-        msg.setRawPayload(trimToNull(req.rawPayload()));
-        msg.setParsedResultsJson(parsedJson);
-        msg.setStatus("RECEIVED");
-        msg.setReceivedAt(Instant.now());
-        return AnalyzerMessageResponse.from(analyzerMessageRepository.save(msg));
+        return ingestForAnalyzer(analyzer, req.format(), req.sampleBarcode(), req.rawPayload(), req.results(),
+                "LIS:" + analyzer.getCode());
     }
 
     @Transactional
     public AnalyzerMessageResponse markMessageApplied(Long id) {
         LabAnalyzerMessage msg = analyzerMessageRepository.findById(id)
                 .orElseThrow(() -> ApiException.notFound("AnalyzerMessage", id));
-        msg.setStatus("APPLIED");
-        msg.setAppliedAt(Instant.now());
-        msg.setAppliedBy(CurrentUser.username());
+        String actor = CurrentUser.username() + " (LIS:" + msg.getAnalyzer().getCode() + ")";
+        applyMessageInternal(msg, actor);
         return AnalyzerMessageResponse.from(msg);
+    }
+
+    @Transactional(readOnly = true)
+    public WorklistResponse queryWorklistForAnalyzer(Long analyzerId, String barcode) {
+        LabAnalyzer analyzer = analyzerRepository.findById(analyzerId)
+                .orElseThrow(() -> ApiException.notFound("Analyzer", analyzerId));
+        return buildWorklistResponse(analyzer, barcode);
+    }
+
+    // --- Machine API-key authenticated endpoints (/api/lis/**) ---
+
+    @Transactional
+    public MachineHeartbeatResponse machineHeartbeat(String apiKey) {
+        return runWithMachineApiKey(apiKey, analyzer -> {
+            analyzer.setLastSeenAt(Instant.now());
+            return new MachineHeartbeatResponse(
+                    analyzer.getCode(),
+                    analyzer.getName(),
+                    analyzer.getProtocol(),
+                    analyzer.isAutoApply(),
+                    analyzer.isBidirectionalEnabled(),
+                    Instant.now()
+            );
+        });
+    }
+
+    @Transactional
+    public List<AnalyzerMessageResponse> machineIngest(String apiKey, String format, String sampleBarcode,
+                                                       String rawPayload, Map<String, String> results) {
+        return runWithMachineApiKey(apiKey, analyzer ->
+                ingestForAnalyzer(analyzer, format, sampleBarcode, rawPayload, results, "LIS:" + analyzer.getCode()));
+    }
+
+    @Transactional(readOnly = true)
+    public WorklistResponse machineQueryWorklist(String apiKey, String barcode) {
+        return runWithMachineApiKey(apiKey, analyzer -> {
+            analyzer.setLastSeenAt(Instant.now());
+            if (!analyzer.isBidirectionalEnabled()) {
+                throw ApiException.conflict("Bidirectional host-query is disabled for analyzer " + analyzer.getCode());
+            }
+            return buildWorklistResponse(analyzer, barcode);
+        });
+    }
+
+    private <T> T runWithMachineApiKey(String apiKey, Function<LabAnalyzer, T> callback) {
+        if (!StringUtils.hasText(apiKey)) {
+            throw new ApiException(ErrorCode.AUTHENTICATION_REQUIRED, "Missing X-Analyzer-Key header");
+        }
+        LabAnalyzer analyzer = analyzerRepository.findByApiKeyAndActiveTrue(apiKey.trim())
+                .orElseThrow(() -> new ApiException(ErrorCode.INVALID_CREDENTIALS, "Invalid or inactive analyzer API key"));
+        Long orgId = analyzer.getOrganizationId();
+        Session session = entityManager.unwrap(Session.class);
+        Long previousTenant = TenantContext.get();
+        try {
+            TenantContext.set(orgId);
+            session.enableFilter("tenantFilter").setParameter("tenantId", orgId);
+            return callback.apply(analyzer);
+        } finally {
+            session.disableFilter("tenantFilter");
+            if (previousTenant != null) {
+                TenantContext.set(previousTenant);
+                session.enableFilter("tenantFilter").setParameter("tenantId", previousTenant);
+            } else {
+                TenantContext.clear();
+            }
+        }
+    }
+
+    private List<AnalyzerMessageResponse> ingestForAnalyzer(LabAnalyzer analyzer,
+                                                            String formatHint,
+                                                            String barcodeHint,
+                                                            String rawPayload,
+                                                            Map<String, String> jsonResults,
+                                                            String actorLabel) {
+        analyzer.setLastSeenAt(Instant.now());
+        String detectedFormat = LisProtocolParser.detectFormat(rawPayload, formatHint);
+
+        List<ParsedSpecimen> batches;
+        if ("HL7".equals(detectedFormat) && StringUtils.hasText(rawPayload)) {
+            batches = LisProtocolParser.parseHl7(rawPayload, barcodeHint);
+        } else if ("ASTM".equals(detectedFormat) && StringUtils.hasText(rawPayload)) {
+            batches = LisProtocolParser.parseAstm(rawPayload, barcodeHint);
+        } else if (jsonResults != null && !jsonResults.isEmpty()) {
+            if (!StringUtils.hasText(barcodeHint)) {
+                throw ApiException.badRequest("Sample barcode is required for JSON readings");
+            }
+            batches = List.of(new ParsedSpecimen(barcodeHint.trim(), "JSON", jsonResults));
+        } else {
+            throw ApiException.badRequest("Provide either structured JSON readings or a valid HL7/ASTM payload");
+        }
+
+        if (batches.isEmpty()) {
+            throw ApiException.badRequest("No valid specimen readings found in " + detectedFormat + " payload");
+        }
+
+        List<AnalyzerMessageResponse> responses = new ArrayList<>();
+        String qcPrefix = trimToNull(analyzer.getQcBarcodePrefix());
+
+        for (ParsedSpecimen batch : batches) {
+            String parsedJson;
+            try {
+                parsedJson = objectMapper.writeValueAsString(batch.readings());
+            } catch (Exception ex) {
+                throw ApiException.badRequest("Unable to serialize parsed readings");
+            }
+
+            LabAnalyzerMessage msg = new LabAnalyzerMessage();
+            msg.setAnalyzer(analyzer);
+            msg.setSampleBarcode(batch.sampleBarcode().trim());
+            msg.setMessageFormat(batch.format());
+            msg.setRawPayload(trimToNull(rawPayload));
+            msg.setParsedResultsJson(parsedJson);
+            msg.setReceivedAt(Instant.now());
+
+            boolean isQc = qcPrefix != null
+                    && batch.sampleBarcode().trim().toUpperCase(Locale.ROOT).startsWith(qcPrefix.toUpperCase(Locale.ROOT));
+            msg.setQc(isQc);
+
+            if (isQc) {
+                msg.setStatus("QC_LOGGED");
+                msg.setStatusNote("Quality Control barcode detected (" + qcPrefix + "*) — isolated from patient results");
+                analyzerMessageRepository.save(msg);
+            } else {
+                // Preview sample lookup immediately so the queue shows matched patient before Apply
+                Sample previewSample = resolveSample(batch.sampleBarcode());
+                if (previewSample != null) {
+                    msg.setMatchedSampleId(previewSample.getId());
+                    msg.setMatchedPatientName(PatientPrivacy.displayName(previewSample.getPatient()));
+                }
+                msg.setStatus("RECEIVED");
+                analyzerMessageRepository.save(msg);
+
+                if (analyzer.isAutoApply()) {
+                    applyMessageInternal(msg, actorLabel);
+                }
+            }
+            responses.add(AnalyzerMessageResponse.from(msg));
+        }
+        return responses;
+    }
+
+    private void applyMessageInternal(LabAnalyzerMessage msg, String actorLabel) {
+        if (msg.isQc()) {
+            msg.setStatus("QC_LOGGED");
+            msg.setStatusNote("QC run cannot be applied to patient results");
+            return;
+        }
+
+        Sample sample = resolveSample(msg.getSampleBarcode());
+        if (sample == null) {
+            msg.setStatus("UNMATCHED");
+            msg.setStatusNote("No sample found for barcode/accession: " + msg.getSampleBarcode());
+            msg.setMatchedSampleId(null);
+            msg.setMatchedPatientName(null);
+            msg.setMatchedCount(0);
+            return;
+        }
+
+        msg.setMatchedSampleId(sample.getId());
+        String patientName = PatientPrivacy.displayName(sample.getPatient());
+        msg.setMatchedPatientName(patientName);
+
+        List<TestResult> results = testResultRepository.findBySampleIdOrderByIdAsc(sample.getId());
+        if (results.isEmpty()) {
+            msg.setStatus("UNMATCHED");
+            msg.setStatusNote("Sample found (" + sample.getStatus() + ") — receive sample in Lab to open results, then Reprocess");
+            msg.setMatchedCount(0);
+            return;
+        }
+
+        Map<String, String> readings;
+        try {
+            readings = objectMapper.readValue(msg.getParsedResultsJson(), new TypeReference<>() {});
+        } catch (Exception ex) {
+            msg.setStatus("FAILED");
+            msg.setStatusNote("Corrupt parsed readings JSON: " + ex.getMessage());
+            return;
+        }
+
+        Map<String, ParameterRule> paramRules = LisProtocolParser.parseParameterMap(
+                msg.getAnalyzer().getParameterMapJson(), objectMapper);
+
+        Set<String> matchedMachineKeys = new LinkedHashSet<>();
+        int totalMatchedValues = 0;
+        int updatedTests = 0;
+        int lockedMatchedTests = 0;
+
+        for (TestResult tr : results) {
+            if (tr.isCulture()) continue;
+
+            List<ValueInput> inputs = new ArrayList<>();
+            boolean hadMatchInLocked = false;
+
+            for (ResultValue rv : tr.getValues()) {
+                TestParameter tp = rv.getParameter();
+                if (tp == null || tp.isCalculated()) continue;
+
+                MatchedReading match = findReadingForParameter(tp, readings, paramRules);
+                if (match == null) continue;
+
+                if (!tr.getStatus().isValueEditable()) {
+                    hadMatchInLocked = true;
+                    continue;
+                }
+
+                String transformed = match.rule() != null ? match.rule().transform(match.rawValue()) : match.rawValue().trim();
+                if (rv.getDataType() == ParameterDataType.NUMERIC) {
+                    BigDecimal num = parseSafeDecimal(transformed);
+                    if (num != null) {
+                        inputs.add(new ValueInput(tp.getId(), num, null, null));
+                        matchedMachineKeys.add(match.machineCode());
+                    }
+                } else {
+                    if (StringUtils.hasText(transformed)) {
+                        inputs.add(new ValueInput(tp.getId(), null, transformed, null));
+                        matchedMachineKeys.add(match.machineCode());
+                    }
+                }
+            }
+
+            if (hadMatchInLocked) {
+                lockedMatchedTests++;
+            }
+
+            if (!inputs.isEmpty()) {
+                testResultService.applyAnalyzerValues(tr.getId(), inputs, actorLabel);
+                totalMatchedValues += inputs.size();
+                updatedTests++;
+            }
+        }
+
+        List<String> unmatched = new ArrayList<>();
+        for (String code : readings.keySet()) {
+            if (!matchedMachineKeys.contains(code)) {
+                unmatched.add(code);
+            }
+        }
+
+        msg.setMatchedCount(totalMatchedValues);
+        msg.setUnmatchedCodes(unmatched.isEmpty() ? null : String.join(", ", unmatched));
+
+        if (totalMatchedValues == 0 && lockedMatchedTests > 0) {
+            msg.setStatus("CONFLICT");
+            msg.setStatusNote("Matched result is already VERIFIED/APPROVED — blocked auto-overwrite (amend manually if needed)");
+            return;
+        }
+        if (totalMatchedValues == 0) {
+            msg.setStatus("UNMATCHED");
+            msg.setStatusNote("Sample matched (" + patientName + "), but 0 of " + readings.size()
+                    + " analyzer codes matched ordered test parameters — configure Parameter Mapping and Reprocess");
+            return;
+        }
+
+        msg.setAppliedAt(Instant.now());
+        msg.setAppliedBy(actorLabel);
+        if (unmatched.isEmpty()) {
+            msg.setStatus("APPLIED");
+            msg.setStatusNote("Applied " + totalMatchedValues + " reading(s) across " + updatedTests
+                    + " test(s) for " + patientName);
+        } else {
+            msg.setStatus("PARTIAL");
+            msg.setStatusNote("Applied " + totalMatchedValues + " reading(s); unmapped: " + String.join(", ", unmatched));
+        }
+    }
+
+    private record MatchedReading(String machineCode, String rawValue, ParameterRule rule) {}
+
+    private MatchedReading findReadingForParameter(TestParameter tp,
+                                                   Map<String, String> readings,
+                                                   Map<String, ParameterRule> paramRules) {
+        String tpCodeNorm = LisProtocolParser.normalizeKey(tp.getCode());
+        String tpNameNorm = LisProtocolParser.normalizeKey(tp.getName());
+
+        // 1. Explicit analyzer parameter map rule takes top precedence
+        for (var entry : readings.entrySet()) {
+            String mCode = entry.getKey();
+            ParameterRule rule = paramRules.get(LisProtocolParser.normalizeKey(mCode));
+            if (rule != null) {
+                String targetNorm = LisProtocolParser.normalizeKey(rule.targetCode());
+                if ((!tpCodeNorm.isEmpty() && targetNorm.equals(tpCodeNorm))
+                        || (!tpNameNorm.isEmpty() && targetNorm.equals(tpNameNorm))) {
+                    return new MatchedReading(mCode, entry.getValue(), rule);
+                }
+            }
+        }
+
+        // 2. Direct normalized match against TestParameter.code
+        if (!tpCodeNorm.isEmpty()) {
+            for (var entry : readings.entrySet()) {
+                if (LisProtocolParser.normalizeKey(entry.getKey()).equals(tpCodeNorm)) {
+                    return new MatchedReading(entry.getKey(), entry.getValue(), null);
+                }
+            }
+        }
+
+        // 3. Direct normalized match against TestParameter.name
+        if (!tpNameNorm.isEmpty()) {
+            for (var entry : readings.entrySet()) {
+                if (LisProtocolParser.normalizeKey(entry.getKey()).equals(tpNameNorm)) {
+                    return new MatchedReading(entry.getKey(), entry.getValue(), null);
+                }
+            }
+        }
+        return null;
+    }
+
+    private Sample resolveSample(String barcodeOrAccession) {
+        if (!StringUtils.hasText(barcodeOrAccession)) return null;
+        String clean = barcodeOrAccession.trim();
+        return sampleRepository.findByBarcodeValueIgnoreCase(clean)
+                .or(() -> sampleRepository.findByAccessionNumberIgnoreCase(clean))
+                .orElse(null);
+    }
+
+    private static BigDecimal parseSafeDecimal(String s) {
+        if (!StringUtils.hasText(s)) return null;
+        String clean = s.trim().replaceAll("^[<>≤≥]+", "").trim();
+        try {
+            return new BigDecimal(clean);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private WorklistResponse buildWorklistResponse(LabAnalyzer analyzer, String barcode) {
+        Sample sample = resolveSample(barcode);
+        if (sample == null) {
+            return new WorklistResponse(false, barcode, null, null, null, null,
+                    null, null, null, null, List.of(), null, null);
+        }
+
+        // Build reverse map: normalized lab parameter code -> machine code
+        Map<String, ParameterRule> forwardRules = LisProtocolParser.parseParameterMap(
+                analyzer.getParameterMapJson(), objectMapper);
+        Map<String, String> reverseMap = new HashMap<>();
+        for (ParameterRule r : forwardRules.values()) {
+            reverseMap.put(LisProtocolParser.normalizeKey(r.targetCode()), r.machineCode());
+        }
+
+        List<WorklistTestItem> testItems = new ArrayList<>();
+        Set<String> allMachineCodes = new LinkedHashSet<>();
+
+        for (SampleItem si : sample.getItems()) {
+            List<String> paramCodes = new ArrayList<>();
+            List<String> machineCodes = new ArrayList<>();
+            if (si.getTest() != null && si.getTest().getParameters() != null) {
+                for (TestParameter p : si.getTest().getParameters()) {
+                    if (p.isCalculated()) continue;
+                    String pCode = StringUtils.hasText(p.getCode()) ? p.getCode() : p.getName();
+                    paramCodes.add(pCode);
+                    String mCode = reverseMap.getOrDefault(LisProtocolParser.normalizeKey(pCode),
+                            reverseMap.getOrDefault(LisProtocolParser.normalizeKey(p.getName()), pCode));
+                    machineCodes.add(mCode);
+                    allMachineCodes.add(mCode);
+                }
+            }
+            testItems.add(new WorklistTestItem(si.getTestCode(), si.getTestName(), paramCodes, machineCodes));
+        }
+
+        String pName = PatientPrivacy.displayName(sample.getPatient());
+        String mrn = sample.getPatient().getMrn();
+        String gender = sample.getPatient().getGender() != null ? sample.getPatient().getGender().name() : "U";
+        String genderShort = gender.startsWith("M") ? "M" : (gender.startsWith("F") ? "F" : "U");
+        Integer age = sample.getPatient().ageYears();
+
+        // Build ready-to-transmit ASTM E1394 & HL7 ORM^O01 order snippets for the edge agent
+        String astmTests = allMachineCodes.stream().map(c -> "^^^" + c).collect(java.util.stream.Collectors.joining("\\"));
+        String astmOrder = "H|\\^&|||LabOS-LIS|||||||P|1\r"
+                + "P|1|" + mrn + "|||" + pName + "|||" + genderShort + "\r"
+                + "O|1|" + sample.getBarcodeValue() + "||" + astmTests + "|R\r"
+                + "L|1|N";
+
+        String hl7Now = java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+                .withZone(java.time.ZoneOffset.UTC).format(Instant.now());
+        StringBuilder hl7 = new StringBuilder();
+        hl7.append("MSH|^~\\&|LabOS|LAB|").append(analyzer.getCode()).append("|LAB|").append(hl7Now)
+                .append("||ORM^O01|").append(sample.getId()).append("|P|2.3.1\r");
+        hl7.append("PID|1||").append(mrn).append("||").append(pName).append("|||").append(genderShort).append("\r");
+        int seq = 1;
+        for (String mCode : allMachineCodes) {
+            hl7.append("ORC|NW|").append(sample.getBarcodeValue()).append("\r");
+            hl7.append("OBR|").append(seq++).append("|").append(sample.getBarcodeValue()).append("|")
+                    .append(sample.getAccessionNumber()).append("|").append(mCode).append("\r");
+        }
+
+        return new WorklistResponse(
+                true,
+                sample.getBarcodeValue(),
+                sample.getAccessionNumber(),
+                sample.getStatus().name(),
+                sample.getSpecimenType().name(),
+                sample.getOrder().getOrderNumber(),
+                mrn,
+                pName,
+                gender,
+                age,
+                testItems,
+                astmOrder,
+                hl7.toString().trim()
+        );
     }
 
     // --- 2. B2B Partners & Sample Outsourcing ---

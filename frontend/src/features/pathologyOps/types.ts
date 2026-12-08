@@ -7,6 +7,9 @@ export interface LabAnalyzer {
   connectionInfo: string | null;
   apiKey: string;
   parameterMapJson: string | null;
+  autoApply: boolean;
+  bidirectionalEnabled: boolean;
+  qcBarcodePrefix: string | null;
   active: boolean;
   lastSeenAt: string | null;
 }
@@ -16,12 +19,42 @@ export interface LabAnalyzerMessage {
   analyzerId: number;
   analyzerName: string;
   sampleBarcode: string;
+  messageFormat: string;
+  rawPayload: string | null;
   parsedResultsJson: string;
   status: string;
   statusNote: string | null;
+  matchedSampleId: number | null;
+  matchedPatientName: string | null;
+  matchedCount: number;
+  unmatchedCodes: string | null;
+  qc: boolean;
   receivedAt: string;
   appliedAt: string | null;
   appliedBy: string | null;
+}
+
+export interface WorklistTestItem {
+  testCode: string;
+  testName: string;
+  parameterCodes: string[];
+  machineCodes: string[];
+}
+
+export interface WorklistResponse {
+  found: boolean;
+  sampleBarcode: string;
+  accessionNumber: string | null;
+  sampleStatus: string | null;
+  specimenType: string | null;
+  orderNumber: string | null;
+  patientMrn: string | null;
+  patientName: string | null;
+  patientGender: string | null;
+  patientAgeYears: number | null;
+  tests: WorklistTestItem[];
+  astmOrderSnippet: string | null;
+  hl7OrmSnippet: string | null;
 }
 
 export interface LabB2bPartner {

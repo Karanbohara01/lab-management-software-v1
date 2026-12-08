@@ -213,6 +213,29 @@ public class TestResultService {
         return detail(result);
     }
 
+    /**
+     * Applies readings pushed from a connected LIS analyzer into an editable {@link TestResult}.
+     * Reuses the exact same validation, rounding, reference-range flagging, calculated-formula
+     * recomputation, delta-check, critical-callback, auto-verify, and reflex-rule pipeline as
+     * manual result entry, while attributing authorship to the analyzer (or operator applying it).
+     */
+    @Transactional
+    public Detail applyAnalyzerValues(Long id, List<ValueInput> values, String actorName) {
+        TestResult result = load(id);
+        if (!result.getStatus().isValueEditable()) {
+            throw ApiException.invalidTransition("Result is " + result.getStatus() + " and cannot be overwritten by LIS");
+        }
+        String actor = StringUtils.hasText(actorName) ? actorName.trim() : "LIS-BRIDGE";
+        applyValues(result, values, actor, null);
+        result.markEntered(actor);
+        result.recomputeAbnormalFlags();
+        audit(result, "LIS_APPLY", "Applied " + (values == null ? 0 : values.size())
+                + " analyzer reading(s) to " + result.getTestCode() + " via " + actor);
+        maybeAutoVerify(result);
+        checkReflexRules(result);
+        return detail(result);
+    }
+
     /** Enter a microbiology culture & sensitivity result: growth outcome + isolates with AST panels. */
     @Transactional
     public Detail saveCulture(Long id, CultureRequest request) {

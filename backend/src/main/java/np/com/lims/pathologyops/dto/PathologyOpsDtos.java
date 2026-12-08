@@ -20,18 +20,29 @@ public final class PathologyOpsDtos {
             String manufacturer,
             String protocol,
             String connectionInfo,
-            String parameterMapJson
-    ) {}
+            String parameterMapJson,
+            Boolean autoApply,
+            Boolean bidirectionalEnabled,
+            String qcBarcodePrefix,
+            Boolean active
+    ) {
+        public AnalyzerRequest(String code, String name, String manufacturer, String protocol,
+                               String connectionInfo, String parameterMapJson) {
+            this(code, name, manufacturer, protocol, connectionInfo, parameterMapJson, false, true, "QC", true);
+        }
+    }
 
     public record AnalyzerResponse(
             Long id, String code, String name, String manufacturer, String protocol,
             String connectionInfo, String apiKey, String parameterMapJson,
+            boolean autoApply, boolean bidirectionalEnabled, String qcBarcodePrefix,
             boolean active, Instant lastSeenAt
     ) {
         public static AnalyzerResponse from(LabAnalyzer a) {
             return new AnalyzerResponse(
                     a.getId(), a.getCode(), a.getName(), a.getManufacturer(), a.getProtocol(),
                     a.getConnectionInfo(), a.getApiKey(), a.getParameterMapJson(),
+                    a.isAutoApply(), a.isBidirectionalEnabled(), a.getQcBarcodePrefix(),
                     a.isActive(), a.getLastSeenAt()
             );
         }
@@ -39,24 +50,70 @@ public final class PathologyOpsDtos {
 
     public record AnalyzerIngestRequest(
             @NotNull Long analyzerId,
-            @NotBlank String sampleBarcode,
+            String sampleBarcode,
+            String format,
             String rawPayload,
-            @NotNull Map<String, String> results
+            Map<String, String> results
+    ) {}
+
+    public record MachineIngestRequest(
+            String sampleBarcode,
+            String format,
+            String rawPayload,
+            Map<String, String> results
+    ) {}
+
+    public record MachineHeartbeatResponse(
+            String analyzerCode,
+            String analyzerName,
+            String protocol,
+            boolean autoApply,
+            boolean bidirectionalEnabled,
+            Instant serverTime
     ) {}
 
     public record AnalyzerMessageResponse(
             Long id, Long analyzerId, String analyzerName, String sampleBarcode,
-            String parsedResultsJson, String status, String statusNote,
+            String messageFormat, String rawPayload, String parsedResultsJson,
+            String status, String statusNote,
+            Long matchedSampleId, String matchedPatientName,
+            int matchedCount, String unmatchedCodes, boolean qc,
             Instant receivedAt, Instant appliedAt, String appliedBy
     ) {
         public static AnalyzerMessageResponse from(LabAnalyzerMessage m) {
             return new AnalyzerMessageResponse(
                     m.getId(), m.getAnalyzer().getId(), m.getAnalyzer().getName(), m.getSampleBarcode(),
-                    m.getParsedResultsJson(), m.getStatus(), m.getStatusNote(),
+                    m.getMessageFormat(), m.getRawPayload(), m.getParsedResultsJson(),
+                    m.getStatus(), m.getStatusNote(),
+                    m.getMatchedSampleId(), m.getMatchedPatientName(),
+                    m.getMatchedCount(), m.getUnmatchedCodes(), m.isQc(),
                     m.getReceivedAt(), m.getAppliedAt(), m.getAppliedBy()
             );
         }
     }
+
+    public record WorklistTestItem(
+            String testCode,
+            String testName,
+            java.util.List<String> parameterCodes,
+            java.util.List<String> machineCodes
+    ) {}
+
+    public record WorklistResponse(
+            boolean found,
+            String sampleBarcode,
+            String accessionNumber,
+            String sampleStatus,
+            String specimenType,
+            String orderNumber,
+            String patientMrn,
+            String patientName,
+            String patientGender,
+            Integer patientAgeYears,
+            java.util.List<WorklistTestItem> tests,
+            String astmOrderSnippet,
+            String hl7OrmSnippet
+    ) {}
 
     // --- 2. B2B Partners & Sample Outsourcing ---
     public record B2bPartnerRequest(

@@ -7,26 +7,43 @@ import type {
   LabHomeCollection,
   LabOutsourceOrder,
   LabWhatsappDispatch,
+  WorklistResponse,
 } from './types';
+
+export interface AnalyzerUpsertPayload {
+  code: string;
+  name: string;
+  manufacturer?: string;
+  protocol?: string;
+  connectionInfo?: string;
+  parameterMapJson?: string;
+  autoApply?: boolean;
+  bidirectionalEnabled?: boolean;
+  qcBarcodePrefix?: string;
+  active?: boolean;
+}
 
 export const pathologyOpsApi = {
   listAnalyzers: () => httpClient.get<LabAnalyzer[]>('/pathology-ops/analyzers').then((r) => r.data),
-  createAnalyzer: (req: {
-    code: string;
-    name: string;
-    manufacturer?: string;
-    protocol?: string;
-    connectionInfo?: string;
-    parameterMapJson?: string;
-  }) => httpClient.post<LabAnalyzer>('/pathology-ops/analyzers', req).then((r) => r.data),
+  createAnalyzer: (req: AnalyzerUpsertPayload) =>
+    httpClient.post<LabAnalyzer>('/pathology-ops/analyzers', req).then((r) => r.data),
+  updateAnalyzer: (id: number, req: AnalyzerUpsertPayload) =>
+    httpClient.put<LabAnalyzer>(`/pathology-ops/analyzers/${id}`, req).then((r) => r.data),
+  rotateAnalyzerKey: (id: number) =>
+    httpClient.post<LabAnalyzer>(`/pathology-ops/analyzers/${id}/rotate-key`).then((r) => r.data),
+  queryWorklist: (analyzerId: number, barcode: string) =>
+    httpClient
+      .get<WorklistResponse>(`/pathology-ops/analyzers/${analyzerId}/worklist`, { params: { barcode } })
+      .then((r) => r.data),
   listAnalyzerMessages: () =>
     httpClient.get<LabAnalyzerMessage[]>('/pathology-ops/analyzers/messages').then((r) => r.data),
   ingestAnalyzerPayload: (req: {
     analyzerId: number;
-    sampleBarcode: string;
+    sampleBarcode?: string;
+    format?: string;
     rawPayload?: string;
-    results: Record<string, string>;
-  }) => httpClient.post<LabAnalyzerMessage>('/pathology-ops/analyzers/ingest', req).then((r) => r.data),
+    results?: Record<string, string>;
+  }) => httpClient.post<LabAnalyzerMessage[]>('/pathology-ops/analyzers/ingest', req).then((r) => r.data),
   markMessageApplied: (id: number) =>
     httpClient.post<LabAnalyzerMessage>(`/pathology-ops/analyzers/messages/${id}/apply`).then((r) => r.data),
 

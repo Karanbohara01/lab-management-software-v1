@@ -20,6 +20,9 @@ public interface SampleRepository extends JpaRepository<Sample, Long> {
     @EntityGraph(attributePaths = {"patient", "order", "items"})
     Optional<Sample> findByBarcodeValueIgnoreCase(String barcodeValue);
 
+    @EntityGraph(attributePaths = {"patient", "order", "items"})
+    Optional<Sample> findByAccessionNumberIgnoreCase(String accessionNumber);
+
     boolean existsByOrderId(Long orderId);
 
     long countByStatus(SampleStatus status);

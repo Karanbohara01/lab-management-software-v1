@@ -34,6 +34,24 @@ public class PathologyOpsController {
         return service.createAnalyzer(req);
     }
 
+    @PutMapping("/analyzers/{id}")
+    @PreAuthorize("hasAuthority('PERM_TEST_CATALOG_WRITE')")
+    public AnalyzerResponse updateAnalyzer(@PathVariable Long id, @Valid @RequestBody AnalyzerRequest req) {
+        return service.updateAnalyzer(id, req);
+    }
+
+    @PostMapping("/analyzers/{id}/rotate-key")
+    @PreAuthorize("hasAuthority('PERM_TEST_CATALOG_WRITE')")
+    public AnalyzerResponse rotateAnalyzerKey(@PathVariable Long id) {
+        return service.rotateAnalyzerKey(id);
+    }
+
+    @GetMapping("/analyzers/{id}/worklist")
+    @PreAuthorize("hasAuthority('PERM_RESULT_READ')")
+    public WorklistResponse queryWorklist(@PathVariable Long id, @RequestParam String barcode) {
+        return service.queryWorklistForAnalyzer(id, barcode);
+    }
+
     @GetMapping("/analyzers/messages")
     @PreAuthorize("hasAuthority('PERM_RESULT_READ')")
     public List<AnalyzerMessageResponse> listAnalyzerMessages() {
@@ -43,7 +61,7 @@ public class PathologyOpsController {
     @PostMapping("/analyzers/ingest")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_RESULT_ENTER')")
-    public AnalyzerMessageResponse ingestAnalyzerPayload(@Valid @RequestBody AnalyzerIngestRequest req) {
+    public List<AnalyzerMessageResponse> ingestAnalyzerPayload(@Valid @RequestBody AnalyzerIngestRequest req) {
         return service.ingestAnalyzerPayload(req);
     }
 

@@ -1,0 +1,28 @@
+{
+  "serverUrl": "https://limssoftwarenepal.com",
+  "spoolDb": "spool.db",
+  "logFile": "lis-bridge.log",
+  "analyzers": [
+    {
+      "code": "BC-5300",
+      "apiKey": "LIS-REPLACE-WITH-YOUR-ANALYZER-KEY",
+      "transport": "TCP_ASTM",
+      "listenHost": "0.0.0.0",
+      "listenPort": 5000
+    },
+    {
+      "code": "XL-200",
+      "apiKey": "LIS-REPLACE-WITH-YOUR-ANALYZER-KEY",
+      "transport": "TCP_HL7",
+      "listenHost": "0.0.0.0",
+      "listenPort": 5001
+    },
+    {
+      "code": "SYSMEX-XP",
+      "apiKey": "LIS-REPLACE-WITH-YOUR-ANALYZER-KEY",
+      "transport": "SERIAL_ASTM",
+      "serialPort": "COM1",
+      "baudRate": 9600
+    }
+  ]
+}
