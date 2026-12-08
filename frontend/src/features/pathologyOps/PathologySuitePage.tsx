@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Building2,
   Cpu,
   ExternalLink,
   Home,
@@ -43,6 +42,7 @@ import type { SampleListItem } from '@/features/samples/types';
 import { reportsApi } from '@/features/reports/api';
 import type { ReportListItem } from '@/features/reports/types';
 import { LisAnalyzerPanel } from './LisAnalyzerPanel';
+import { B2bExchangePanel } from './B2bExchangePanel';
 import { pathologyOpsApi } from './api';
 import type {
   HistopathImage,
@@ -100,8 +100,6 @@ export function PathologySuitePage() {
   // Selection helpers for searchable Comboboxes
   const [hcSelectedPatientId, setHcSelectedPatientId] = useState('');
   const [hcAddTestId, setHcAddTestId] = useState('');
-  const [outSelectedSampleId, setOutSelectedSampleId] = useState('');
-  const [outSelectedTestId, setOutSelectedTestId] = useState('');
   const [waSelectedReportId, setWaSelectedReportId] = useState('');
   const [waSelectedPatientId, setWaSelectedPatientId] = useState('');
   const [hpSelectedPatientId, setHpSelectedPatientId] = useState('');
@@ -110,23 +108,6 @@ export function PathologySuitePage() {
   const [hpSelectedSigId, setHpSelectedSigId] = useState('');
 
   // Modals & forms
-  const [showPartnerModal, setShowPartnerModal] = useState(false);
-  const [pType, setPType] = useState('REFERENCE_LAB');
-  const [pCode, setPCode] = useState('');
-  const [pName, setPName] = useState('');
-  const [pPhone, setPPhone] = useState('');
-  const [pCity, setPCity] = useState('Kathmandu');
-  const [pDiscount, setPDiscount] = useState('15');
-  const [pCredit, setPCredit] = useState('100000');
-
-  const [showOutsourceModal, setShowOutsourceModal] = useState(false);
-  const [outBarcode, setOutBarcode] = useState('');
-  const [outPatient, setOutPatient] = useState('');
-  const [outTest, setOutTest] = useState('');
-  const [outRefLabId, setOutRefLabId] = useState('');
-  const [outCost, setOutCost] = useState('1500');
-  const [outPrice, setOutPrice] = useState('2500');
-
   const [showHomeModal, setShowHomeModal] = useState(false);
   const [hcPatient, setHcPatient] = useState('');
   const [hcPhone, setHcPhone] = useState('');
@@ -606,105 +587,17 @@ export function PathologySuitePage() {
         </Card>
       )}
 
-      {/* TAB 3: OUTSOURCING & B2B */}
+      {/* TAB 3: OUTSOURCING & B2B CLIENT PORTAL EXCHANGE */}
       {tab === 'outsource' && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <Card>
-            <CardHeader
-              title="B2B & Reference Labs"
-              action={
-                <Button size="sm" variant="secondary" onClick={() => setShowPartnerModal(true)}>
-                  <Building2 className="h-3.5 w-3.5" /> Add Partner
-                </Button>
-              }
-            />
-            <CardBody className="space-y-2">
-              {partners.map((p) => (
-                <div key={p.id} className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-foreground">{p.name}</span>
-                    <Badge tone={p.partnerType === 'REFERENCE_LAB' ? 'info' : 'success'}>{p.partnerType}</Badge>
-                  </div>
-                  <div className="text-muted">
-                    {p.code} · {p.city || 'Nepal'} · Discount {p.discountPercent}% · Credit {formatMoney(p.creditLimit)}
-                  </div>
-                </div>
-              ))}
-            </CardBody>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <CardHeader
-              title="Outsourced Samples (Send-Out Tracker)"
-              description="Track send-out costs, margins, and external reference lab turnaround"
-              action={
-                <Button size="sm" onClick={() => setShowOutsourceModal(true)}>
-                  <Plus className="h-3.5 w-3.5" /> Send-Out Sample
-                </Button>
-              }
-            />
-            <CardBody className="p-0 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-surface-muted/50 uppercase text-muted">
-                  <tr>
-                    <th className="px-3 py-2 text-left">Ref #</th>
-                    <th className="px-3 py-2 text-left">Patient & Test</th>
-                    <th className="px-3 py-2 text-left">Reference Lab</th>
-                    <th className="px-3 py-2 text-right">Cost / Price</th>
-                    <th className="px-3 py-2 text-center">Status</th>
-                    <th className="px-3 py-2 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {outsourceOrders.map((o) => (
-                    <tr key={o.id}>
-                      <td className="px-3 py-2 font-mono font-semibold">{o.outsourceNumber}</td>
-                      <td className="px-3 py-2">
-                        <div className="font-medium">{o.patientName}</div>
-                        <div className="text-muted">{o.testName} ({o.sampleBarcode})</div>
-                      </td>
-                      <td className="px-3 py-2">{o.referenceLabName}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        <div>{formatMoney(o.sendOutCost)} / {formatMoney(o.patientPrice)}</div>
-                        <div className="text-emerald-600 font-semibold">Margin: {formatMoney(o.margin)}</div>
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <Badge tone={o.status === 'REPORTED' ? 'success' : o.status === 'DISPATCHED' ? 'info' : 'warning'}>
-                          {o.status}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        {o.status === 'PENDING' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={async () => {
-                              await pathologyOpsApi.updateOutsourceStatus(o.id, 'DISPATCHED');
-                              void loadTab();
-                            }}
-                          >
-                            Dispatch
-                          </Button>
-                        )}
-                        {o.status === 'DISPATCHED' && (
-                          <Button
-                            size="sm"
-                            onClick={async () => {
-                              await pathologyOpsApi.updateOutsourceStatus(o.id, 'REPORTED');
-                              void loadTab();
-                            }}
-                          >
-                            Mark Reported
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardBody>
-          </Card>
-        </div>
+        <B2bExchangePanel
+          partners={partners}
+          orders={outsourceOrders}
+          patients={patients}
+          samples={samples}
+          catalogTests={catalogTests}
+          releasedReports={releasedReports}
+          onRefresh={loadTab}
+        />
       )}
 
       {/* TAB 4: WHATSAPP REPORT DELIVERY */}
@@ -845,146 +738,6 @@ export function PathologySuitePage() {
       )}
 
       {/* MODALS */}
-      <Modal
-        open={showPartnerModal}
-        onClose={() => setShowPartnerModal(false)}
-        title="Add B2B Partner / Reference Lab"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setShowPartnerModal(false)}>Cancel</Button>
-            <Button
-              onClick={async () => {
-                await pathologyOpsApi.createPartner({
-                  partnerType: pType,
-                  code: pCode,
-                  name: pName,
-                  phone: pPhone,
-                  city: pCity,
-                  discountPercent: Number(pDiscount) || 0,
-                  creditLimit: Number(pCredit) || 0,
-                });
-                toast.success('Partner added');
-                setShowPartnerModal(false);
-                setPCode('');
-                setPName('');
-                void loadTab();
-              }}
-            >
-              Save Partner
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="Partner Type"
-              value={pType}
-              onChange={(e) => setPType(e.target.value)}
-              options={[
-                { value: 'REFERENCE_LAB', label: 'Reference Lab (Outsource)' },
-                { value: 'COLLECTION_CENTER', label: 'Collection Center (B2B)' },
-                { value: 'CORPORATE', label: 'Corporate / Panel Client' },
-              ]}
-            />
-            <Input label="Code *" placeholder="REF-NRL" value={pCode} onChange={(e) => setPCode(e.target.value)} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Partner Name *" value={pName} onChange={(e) => setPName(e.target.value)} />
-            <Input label="City" value={pCity} onChange={(e) => setPCity(e.target.value)} />
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <Input label="Phone" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
-            <Input label="Discount %" type="number" value={pDiscount} onChange={(e) => setPDiscount(e.target.value)} />
-            <Input label="Credit Limit" type="number" value={pCredit} onChange={(e) => setPCredit(e.target.value)} />
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={showOutsourceModal}
-        onClose={() => setShowOutsourceModal(false)}
-        title="Send-Out Sample to Reference Lab"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setShowOutsourceModal(false)}>Cancel</Button>
-            <Button
-              onClick={async () => {
-                await pathologyOpsApi.createOutsourceOrder({
-                  sampleBarcode: outBarcode,
-                  patientName: outPatient,
-                  testName: outTest,
-                  referenceLabId: Number(outRefLabId),
-                  sendOutCost: Number(outCost) || 0,
-                  patientPrice: Number(outPrice) || 0,
-                });
-                toast.success('Outsource order created');
-                setShowOutsourceModal(false);
-                void loadTab();
-              }}
-            >
-              Create Send-Out
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-border bg-surface-muted/30 p-3">
-            <Combobox
-              label="Quick-Fill from Lab Sample"
-              value={outSelectedSampleId}
-              onChange={(val) => {
-                setOutSelectedSampleId(val);
-                const s = samples.find((x) => String(x.id) === val);
-                if (s) {
-                  setOutBarcode(s.accessionNumber);
-                  setOutPatient(s.patientName);
-                }
-              }}
-              placeholder="Search sample accession or patient…"
-              options={sampleOptions}
-            />
-            <Combobox
-              label="Quick-Fill from Test Catalog"
-              value={outSelectedTestId}
-              onChange={(val) => {
-                setOutSelectedTestId(val);
-                const tst = catalogTests.find((x) => String(x.id) === val);
-                if (tst) {
-                  setOutTest(`${tst.name} (${tst.code})`);
-                  setOutPrice(String(tst.price));
-                }
-              }}
-              placeholder="Search test / panel…"
-              options={testOptions}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Sample Barcode *" value={outBarcode} onChange={(e) => setOutBarcode(e.target.value)} />
-            <Input label="Patient Name *" value={outPatient} onChange={(e) => setOutPatient(e.target.value)} />
-          </div>
-          <Input label="Test / Panel Name *" placeholder="e.g. Karyotyping / Biopsy IHC" value={outTest} onChange={(e) => setOutTest(e.target.value)} />
-          <div>
-            <Combobox
-              label="Reference Lab *"
-              value={outRefLabId}
-              onChange={setOutRefLabId}
-              placeholder="Select reference lab…"
-              options={partners.map((p) => ({
-                value: String(p.id),
-                label: p.name,
-                description: p.city || undefined,
-                badge: p.code,
-              }))}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Send-Out Cost (NPR)" type="number" value={outCost} onChange={(e) => setOutCost(e.target.value)} />
-            <Input label="Patient Charge (NPR)" type="number" value={outPrice} onChange={(e) => setOutPrice(e.target.value)} />
-          </div>
-        </div>
-      </Modal>
-
       <Modal
         open={showHomeModal}
         onClose={() => setShowHomeModal(false)}

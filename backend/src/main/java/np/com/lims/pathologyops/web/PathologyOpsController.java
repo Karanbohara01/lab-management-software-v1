@@ -86,6 +86,18 @@ public class PathologyOpsController {
         return service.createPartner(req);
     }
 
+    @PostMapping("/partners/{id}/rotate-portal-token")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    public B2bPartnerResponse rotatePartnerPortalToken(@PathVariable Long id) {
+        return service.rotatePartnerPortalToken(id);
+    }
+
+    @PatchMapping("/partners/{id}/portal-toggle")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    public B2bPartnerResponse setPartnerPortalEnabled(@PathVariable Long id, @RequestParam boolean enabled) {
+        return service.setPartnerPortalEnabled(id, enabled);
+    }
+
     @GetMapping("/outsource")
     @PreAuthorize("hasAuthority('PERM_SAMPLE_READ')")
     public List<OutsourceOrderResponse> listOutsourceOrders() {

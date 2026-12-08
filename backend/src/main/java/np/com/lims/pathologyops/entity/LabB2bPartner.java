@@ -51,6 +51,12 @@ public class LabB2bPartner extends BaseEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "portal_token", length = 64, unique = true)
+    private String portalToken;
+
+    @Column(name = "portal_enabled", nullable = false)
+    private boolean portalEnabled = true;
+
     @PrePersist
     void assignTenant() {
         if (organizationId == null) organizationId = TenantContext.require();
@@ -81,4 +87,8 @@ public class LabB2bPartner extends BaseEntity {
     public void setCurrentBalance(BigDecimal currentBalance) { this.currentBalance = currentBalance; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public String getPortalToken() { return portalToken; }
+    public void setPortalToken(String portalToken) { this.portalToken = portalToken; }
+    public boolean isPortalEnabled() { return portalEnabled; }
+    public void setPortalEnabled(boolean portalEnabled) { this.portalEnabled = portalEnabled; }
 }

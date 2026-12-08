@@ -56,6 +56,8 @@ public class SecurityConfig {
             // Patient self-service portal — same reasoning, token-authenticated instead of
             // username/password. See PatientPortalController's class javadoc.
             "/patient-portal/**",
+            // B2B Partner / Client Hospital & Reference Lab Portal — token-authenticated per partner.
+            "/partner-portal/**",
             // LIS Analyzer machine-to-cloud bridge endpoints — authenticated strictly by per-analyzer
             // X-Analyzer-Key header inside LisMachineController (auto-scoping tenant per API key).
             "/lis/**"

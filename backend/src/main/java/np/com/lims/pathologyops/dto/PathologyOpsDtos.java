@@ -115,7 +115,7 @@ public final class PathologyOpsDtos {
             String hl7OrmSnippet
     ) {}
 
-    // --- 2. B2B Partners & Sample Outsourcing ---
+    // --- 2. B2B Partners, Sample Exchange & Client Portal ---
     public record B2bPartnerRequest(
             @NotBlank String partnerType,
             @NotBlank String code,
@@ -132,53 +132,123 @@ public final class PathologyOpsDtos {
     public record B2bPartnerResponse(
             Long id, String partnerType, String code, String name, String contactPerson,
             String phone, String email, String city, String panNumber,
-            BigDecimal discountPercent, BigDecimal creditLimit, BigDecimal currentBalance, boolean active
+            BigDecimal discountPercent, BigDecimal creditLimit, BigDecimal currentBalance,
+            boolean active, String portalToken, boolean portalEnabled
     ) {
         public static B2bPartnerResponse from(LabB2bPartner p) {
             return new B2bPartnerResponse(
                     p.getId(), p.getPartnerType(), p.getCode(), p.getName(), p.getContactPerson(),
                     p.getPhone(), p.getEmail(), p.getCity(), p.getPanNumber(),
-                    p.getDiscountPercent(), p.getCreditLimit(), p.getCurrentBalance(), p.isActive()
+                    p.getDiscountPercent(), p.getCreditLimit(), p.getCurrentBalance(),
+                    p.isActive(), p.getPortalToken(), p.isPortalEnabled()
             );
         }
     }
 
     public record OutsourceOrderRequest(
+            String direction,
             @NotBlank String sampleBarcode,
             @NotBlank String patientName,
+            String patientAgeSex,
+            String patientPhone,
             @NotBlank String testName,
+            String specimenType,
+            String priority,
             @NotNull Long referenceLabId,
             BigDecimal sendOutCost,
             BigDecimal patientPrice,
+            String courierName,
             String courierTracking,
             String notes
     ) {}
 
     public record OutsourceStatusRequest(
             @NotBlank String status,
+            String courierName,
             String courierTracking,
             String externalReportRef,
+            String reportUrl,
+            String reportFileName,
+            String reportFileDataUri,
+            String reportSummary,
+            Long linkedReportId,
             String notes
     ) {}
 
     public record OutsourceOrderResponse(
-            Long id, String outsourceNumber, String sampleBarcode, String patientName,
-            String testName, Long referenceLabId, String referenceLabName,
+            Long id, String outsourceNumber, String direction, String sampleBarcode,
+            String patientName, String patientAgeSex, String patientPhone,
+            String testName, String specimenType, String priority,
+            Long referenceLabId, String referenceLabName, String partnerType,
             BigDecimal sendOutCost, BigDecimal patientPrice, BigDecimal margin,
-            String courierTracking, String status, Instant dispatchedAt, Instant receivedAt,
-            String externalReportRef, String notes
+            String courierName, String courierTracking, String status,
+            Instant createdAt, Instant dispatchedAt, Instant receivedAt, Instant reportedAt,
+            String externalReportRef, String reportUrl, String reportFileName,
+            String reportFileDataUri, String reportSummary, Long linkedReportId,
+            String notes
     ) {
         public static OutsourceOrderResponse from(LabOutsourceOrder o) {
             return new OutsourceOrderResponse(
-                    o.getId(), o.getOutsourceNumber(), o.getSampleBarcode(), o.getPatientName(),
-                    o.getTestName(), o.getReferenceLab().getId(), o.getReferenceLab().getName(),
+                    o.getId(), o.getOutsourceNumber(), o.getDirection(), o.getSampleBarcode(),
+                    o.getPatientName(), o.getPatientAgeSex(), o.getPatientPhone(),
+                    o.getTestName(), o.getSpecimenType(), o.getPriority(),
+                    o.getReferenceLab().getId(), o.getReferenceLab().getName(), o.getReferenceLab().getPartnerType(),
                     o.getSendOutCost(), o.getPatientPrice(),
                     o.getPatientPrice().subtract(o.getSendOutCost()),
-                    o.getCourierTracking(), o.getStatus(), o.getDispatchedAt(), o.getReceivedAt(),
-                    o.getExternalReportRef(), o.getNotes()
+                    o.getCourierName(), o.getCourierTracking(), o.getStatus(),
+                    o.getCreatedAt(), o.getDispatchedAt(), o.getReceivedAt(), o.getReportedAt(),
+                    o.getExternalReportRef(), o.getReportUrl(), o.getReportFileName(),
+                    o.getReportFileDataUri(), o.getReportSummary(), o.getLinkedReportId(),
+                    o.getNotes()
             );
         }
     }
+
+    // --- Partner / Client Hospital Portal DTOs (/partner-portal/{token}) ---
+
+    public record PartnerPortalHostLab(
+            String name, String addressLine, String city, String phone, String email, String logoDataUri
+    ) {}
+
+    public record PartnerCatalogItem(
+            Long id, String code, String name, String departmentName, String specimenType,
+            BigDecimal retailPrice, BigDecimal partnerPrice, Integer turnaroundHours
+    ) {}
+
+    public record PartnerPortalSummary(
+            PartnerPortalHostLab hostLab,
+            B2bPartnerResponse partner,
+            java.util.List<PartnerCatalogItem> catalog,
+            java.util.List<OutsourceOrderResponse> inboundTransfers,
+            java.util.List<OutsourceOrderResponse> outboundTransfers
+    ) {}
+
+    public record PartnerSendSampleRequest(
+            String sampleBarcode,
+            @NotBlank String patientName,
+            String patientAgeSex,
+            String patientPhone,
+            Long testId,
+            @NotBlank String testName,
+            String specimenType,
+            String priority,
+            String courierName,
+            String courierTracking,
+            boolean markDispatched,
+            String notes
+    ) {}
+
+    public record PartnerUpdateTransferRequest(
+            @NotBlank String status,
+            String courierName,
+            String courierTracking,
+            String externalReportRef,
+            String reportUrl,
+            String reportFileName,
+            String reportFileDataUri,
+            String reportSummary,
+            String notes
+    ) {}
 
     // --- 3. Home Sample Collection ---
     public record HomeCollectionRequest(

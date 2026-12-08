@@ -7,6 +7,7 @@ import type {
   LabHomeCollection,
   LabOutsourceOrder,
   LabWhatsappDispatch,
+  PartnerPortalSummary,
   WorklistResponse,
 } from './types';
 
@@ -61,23 +62,82 @@ export const pathologyOpsApi = {
     discountPercent?: number;
     creditLimit?: number;
   }) => httpClient.post<LabB2bPartner>('/pathology-ops/partners', req).then((r) => r.data),
+  rotatePartnerPortalToken: (id: number) =>
+    httpClient.post<LabB2bPartner>(`/pathology-ops/partners/${id}/rotate-portal-token`).then((r) => r.data),
+  setPartnerPortalEnabled: (id: number, enabled: boolean) =>
+    httpClient
+      .patch<LabB2bPartner>(`/pathology-ops/partners/${id}/portal-toggle`, null, { params: { enabled } })
+      .then((r) => r.data),
 
   listOutsourceOrders: () =>
     httpClient.get<LabOutsourceOrder[]>('/pathology-ops/outsource').then((r) => r.data),
   createOutsourceOrder: (req: {
+    direction?: 'OUTBOUND' | 'INBOUND';
     sampleBarcode: string;
     patientName: string;
+    patientAgeSex?: string;
+    patientPhone?: string;
     testName: string;
+    specimenType?: string;
+    priority?: string;
     referenceLabId: number;
     sendOutCost?: number;
     patientPrice?: number;
+    courierName?: string;
     courierTracking?: string;
     notes?: string;
   }) => httpClient.post<LabOutsourceOrder>('/pathology-ops/outsource', req).then((r) => r.data),
-  updateOutsourceStatus: (id: number, status: string, externalReportRef?: string) =>
-    httpClient
-      .patch<LabOutsourceOrder>(`/pathology-ops/outsource/${id}/status`, { status, externalReportRef })
-      .then((r) => r.data),
+  updateOutsourceStatus: (
+    id: number,
+    req: {
+      status: string;
+      courierName?: string;
+      courierTracking?: string;
+      externalReportRef?: string;
+      reportUrl?: string;
+      reportFileName?: string;
+      reportFileDataUri?: string;
+      reportSummary?: string;
+      linkedReportId?: number;
+      notes?: string;
+    },
+  ) => httpClient.patch<LabOutsourceOrder>(`/pathology-ops/outsource/${id}/status`, req).then((r) => r.data),
+
+  // Public token-scoped Partner / Client Hospital Portal API
+  partnerPortalSummary: (token: string) =>
+    httpClient.get<PartnerPortalSummary>(`/partner-portal/${token}`).then((r) => r.data),
+  partnerPortalSendSample: (
+    token: string,
+    req: {
+      sampleBarcode?: string;
+      patientName: string;
+      patientAgeSex?: string;
+      patientPhone?: string;
+      testId?: number;
+      testName: string;
+      specimenType?: string;
+      priority?: string;
+      courierName?: string;
+      courierTracking?: string;
+      markDispatched?: boolean;
+      notes?: string;
+    },
+  ) => httpClient.post<LabOutsourceOrder>(`/partner-portal/${token}/samples`, req).then((r) => r.data),
+  partnerPortalUpdateTransfer: (
+    token: string,
+    id: number,
+    req: {
+      status: string;
+      courierName?: string;
+      courierTracking?: string;
+      externalReportRef?: string;
+      reportUrl?: string;
+      reportFileName?: string;
+      reportFileDataUri?: string;
+      reportSummary?: string;
+      notes?: string;
+    },
+  ) => httpClient.patch<LabOutsourceOrder>(`/partner-portal/${token}/samples/${id}/status`, req).then((r) => r.data),
 
   listHomeCollections: () =>
     httpClient.get<LabHomeCollection[]>('/pathology-ops/home-collections').then((r) => r.data),

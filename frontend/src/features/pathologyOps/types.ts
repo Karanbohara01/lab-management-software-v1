@@ -71,25 +71,69 @@ export interface LabB2bPartner {
   creditLimit: number;
   currentBalance: number;
   active: boolean;
+  portalToken: string | null;
+  portalEnabled: boolean;
 }
 
 export interface LabOutsourceOrder {
   id: number;
   outsourceNumber: string;
+  direction: 'OUTBOUND' | 'INBOUND' | string;
   sampleBarcode: string;
   patientName: string;
+  patientAgeSex: string | null;
+  patientPhone: string | null;
   testName: string;
+  specimenType: string | null;
+  priority: string;
   referenceLabId: number;
   referenceLabName: string;
+  partnerType: string | null;
   sendOutCost: number;
   patientPrice: number;
   margin: number;
+  courierName: string | null;
   courierTracking: string | null;
   status: string;
+  createdAt: string | null;
   dispatchedAt: string | null;
   receivedAt: string | null;
+  reportedAt: string | null;
   externalReportRef: string | null;
+  reportUrl: string | null;
+  reportFileName: string | null;
+  reportFileDataUri: string | null;
+  reportSummary: string | null;
+  linkedReportId: number | null;
   notes: string | null;
+}
+
+export interface PartnerPortalHostLab {
+  name: string;
+  addressLine: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  logoDataUri: string | null;
+}
+
+export interface PartnerCatalogItem {
+  id: number;
+  code: string;
+  name: string;
+  departmentName: string;
+  specimenType: string;
+  retailPrice: number;
+  partnerPrice: number;
+  turnaroundHours: number | null;
+}
+
+export interface PartnerPortalSummary {
+  hostLab: PartnerPortalHostLab;
+  partner: LabB2bPartner;
+  catalog: PartnerCatalogItem[];
+  inboundTransfers: LabOutsourceOrder[];
+  outboundTransfers: LabOutsourceOrder[];
 }
 
 export interface LabHomeCollection {

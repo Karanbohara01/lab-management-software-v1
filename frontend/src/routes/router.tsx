@@ -53,6 +53,10 @@ export const router = createBrowserRouter([
     element: lazyPage(() => import('@/features/portal/PortalInvoicePage'), 'PortalInvoicePage'),
   },
   {
+    path: '/partner-portal/:token',
+    element: lazyPage(() => import('@/features/portal/PartnerPortalPage'), 'PartnerPortalPage'),
+  },
+  {
     path: '/app',
     element: (
       <ProtectedRoute>
