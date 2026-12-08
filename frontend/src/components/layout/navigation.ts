@@ -210,6 +210,14 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    heading: 'HR & Payroll',
+    items: [
+      { label: 'Staff Directory', to: '/app/hr', icon: FlatFrontDeskDoctorsIcon, anyPermission: [PERMISSIONS.HR_READ] },
+      { label: 'Attendance & Leaves', to: '/app/hr/attendance', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.HR_READ] },
+      { label: 'Payroll & Payslips', to: '/app/hr/payroll', icon: FlatFinCommissionIcon, anyPermission: [PERMISSIONS.HR_READ, PERMISSIONS.HR_PAYROLL_MANAGE] },
+    ],
+  },
+  {
     heading: 'Communication',
     items: [
       { label: 'Overview', to: '/app/communication', icon: FlatCommOverviewIcon, anyPermission: [PERMISSIONS.COMMUNICATION_READ] },

@@ -94,6 +94,9 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/accounting/expenses': { title: 'Expenses & Payables', parent: '/app/accounting' },
   '/app/accounting/coa': { title: 'Chart of Accounts', parent: '/app/accounting' },
   '/app/accounting/reports': { title: 'Financial Statements', parent: '/app/accounting' },
+  '/app/hr': { title: 'HR & Staff Directory' },
+  '/app/hr/attendance': { title: 'Attendance & Leaves', parent: '/app/hr' },
+  '/app/hr/payroll': { title: 'Payroll & Payslips', parent: '/app/hr' },
 
   '/app/inventory': { title: 'Inventory' },
   '/app/inventory/:id': { title: 'Inventory item', parent: '/app/inventory' },

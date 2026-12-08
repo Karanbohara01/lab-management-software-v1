@@ -138,6 +138,100 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Posts monthly payroll accrual to General Ledger:
+     * DR 5030 Staff Salaries & Benefits (Gross + Employer SSF)
+     * CR 2300 Staff Salary & SSF Payable (Net Pay + Employee SSF + Employer SSF)
+     * CR 2110 TDS Payable (Income Tax / SST withheld)
+     * CR 4090 Other Operating Income (Other deductions / recoveries, if any)
+     */
+    @Transactional
+    public Long onPayrollApproved(
+            Long payrollRunId,
+            String runNumber,
+            String periodLabel,
+            BigDecimal totalGross,
+            BigDecimal totalSsfEmployee,
+            BigDecimal totalSsfEmployer,
+            BigDecimal totalTds,
+            BigDecimal otherDeductions,
+            BigDecimal totalNetPay) {
+        try {
+            accountingService.ensureInitialized();
+            BigDecimal grossPlusEmprSsf = totalGross.add(totalSsfEmployer);
+            if (grossPlusEmprSsf.signum() <= 0) return null;
+
+            Optional<Account> salaryExp = accountRepository.findByCode("5030");
+            Optional<Account> salaryPayable = accountRepository.findByCode("2300");
+            Optional<Account> tdsPayable = accountRepository.findByCode("2110");
+            if (salaryExp.isEmpty() || salaryPayable.isEmpty()) return null;
+
+            BigDecimal ssfAndNetPayable = totalNetPay.add(totalSsfEmployee).add(totalSsfEmployer);
+            List<JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new JournalLineRequest(salaryExp.get().getId(), grossPlusEmprSsf, BigDecimal.ZERO,
+                    "Payroll " + runNumber + " (" + periodLabel + ") gross + employer SSF", "HR"));
+            if (ssfAndNetPayable.signum() > 0) {
+                lines.add(new JournalLineRequest(salaryPayable.get().getId(), BigDecimal.ZERO, ssfAndNetPayable,
+                        "Net salaries + SSF payable (" + periodLabel + ")", "HR"));
+            }
+            if (totalTds.signum() > 0 && tdsPayable.isPresent()) {
+                lines.add(new JournalLineRequest(tdsPayable.get().getId(), BigDecimal.ZERO, totalTds,
+                        "Payroll TDS / SST withheld (" + periodLabel + ")", "HR"));
+            }
+            if (otherDeductions != null && otherDeductions.signum() > 0) {
+                Optional<Account> otherAcc = accountRepository.findByCode("4090");
+                if (otherAcc.isPresent()) {
+                    lines.add(new JournalLineRequest(otherAcc.get().getId(), BigDecimal.ZERO, otherDeductions,
+                            "Other payroll deductions (" + periodLabel + ")", "HR"));
+                }
+            }
+
+            var created = accountingService.createJournal(new JournalCreateRequest(
+                    VoucherType.PAYROLL_AUTO,
+                    LocalDate.now(),
+                    "Payroll accrued: " + runNumber + " — " + periodLabel,
+                    "PAYROLL_RUN",
+                    payrollRunId,
+                    true,
+                    lines
+            ));
+            return created.id();
+        } catch (Exception ex) {
+            log.warn("Auto-posting payroll {} to accounting failed: {}", runNumber, ex.getMessage());
+            return null;
+        }
+    }
+
+    @Transactional
+    public void onPayrollPaid(Long payrollRunId, String runNumber, String periodLabel, BigDecimal totalNetPay, Long paymentAccountId) {
+        try {
+            if (totalNetPay == null || totalNetPay.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> salaryPayable = accountRepository.findByCode("2300");
+            Optional<Account> bankOrCash = paymentAccountId != null
+                    ? accountRepository.findById(paymentAccountId)
+                    : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
+            if (salaryPayable.isEmpty() || bankOrCash.isEmpty()) return;
+
+            accountingService.createJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "Payroll disbursed: " + runNumber + " — " + periodLabel,
+                    "PAYROLL_PAY",
+                    payrollRunId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(salaryPayable.get().getId(), totalNetPay, BigDecimal.ZERO,
+                                    "Clear net salaries payable (" + periodLabel + ")", "HR"),
+                            new JournalLineRequest(bankOrCash.get().getId(), BigDecimal.ZERO, totalNetPay,
+                                    "Disbursed via " + bankOrCash.get().getName(), "HR")
+                    )
+            ));
+        } catch (Exception ex) {
+            log.warn("Auto-posting payroll disbursement {} failed: {}", runNumber, ex.getMessage());
+        }
+    }
+
     private static String revenueCodeForModule(String sourceModule) {
         if (sourceModule == null) return "4010";
         return switch (sourceModule.toUpperCase()) {

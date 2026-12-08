@@ -139,6 +139,9 @@ export const router = createBrowserRouter([
       route('accounting/expenses', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
       route('accounting/coa', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
       route('accounting/reports', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
+      route('hr', lazyPage(() => import('@/features/hr/HrPage'), 'HrPage'), [P.HR_READ]),
+      route('hr/attendance', lazyPage(() => import('@/features/hr/HrPage'), 'HrPage'), [P.HR_READ]),
+      route('hr/payroll', lazyPage(() => import('@/features/hr/HrPage'), 'HrPage'), [P.HR_READ, P.HR_PAYROLL_MANAGE]),
 
       route('ird', lazyPage(() => import('@/features/ird/IrdSubmissionsPage'), 'IrdSubmissionsPage'), [P.IRD_SUBMISSION_READ]),
       route('ird/:id', lazyPage(() => import('@/features/ird/IrdSubmissionDetailPage'), 'IrdSubmissionDetailPage'), [P.IRD_SUBMISSION_READ]),
