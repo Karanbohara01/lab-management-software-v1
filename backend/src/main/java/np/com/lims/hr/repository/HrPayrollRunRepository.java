@@ -11,7 +11,7 @@ public interface HrPayrollRunRepository extends JpaRepository<HrPayrollRun, Long
 
     List<HrPayrollRun> findAllByOrderByPayYearDescPayMonthDesc();
 
-    @EntityGraph(attributePaths = {"items"})
+    @EntityGraph(attributePaths = {"items", "items.employee"})
     Optional<HrPayrollRun> findDetailedById(Long id);
 
     Optional<HrPayrollRun> findByPayYearAndPayMonth(int payYear, int payMonth);

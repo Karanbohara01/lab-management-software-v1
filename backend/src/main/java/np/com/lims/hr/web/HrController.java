@@ -29,6 +29,29 @@ public class HrController {
         return service.overview();
     }
 
+    @GetMapping("/alerts")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<HrComplianceAlert> complianceAlerts() {
+        return service.getComplianceAlerts();
+    }
+
+    // --- Employee Self-Service (ESS) ---
+
+    @GetMapping("/my-portal")
+    @PreAuthorize("isAuthenticated()")
+    public EmployeeSelfPortalResponse myPortal() {
+        return service.myPortal();
+    }
+
+    @PostMapping("/my-portal/leaves")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("isAuthenticated()")
+    public LeaveResponse createMyLeave(@Valid @RequestBody SelfLeaveCreateRequest req) {
+        return service.createMyLeave(req);
+    }
+
+    // --- Employees & Salary History ---
+
     @GetMapping("/employees")
     @PreAuthorize("hasAuthority('PERM_HR_READ')")
     public List<EmployeeResponse> listEmployees(@RequestParam(required = false) HrEmployee.Status status) {
@@ -48,6 +71,14 @@ public class HrController {
         return service.updateEmployee(id, req);
     }
 
+    @GetMapping("/employees/{id}/revisions")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<SalaryRevisionResponse> listSalaryRevisions(@PathVariable Long id) {
+        return service.listSalaryRevisions(id);
+    }
+
+    // --- Attendance, Shifts & Biometric ---
+
     @GetMapping("/attendance")
     @PreAuthorize("hasAuthority('PERM_HR_READ')")
     public List<AttendanceResponse> listAttendance(
@@ -59,6 +90,44 @@ public class HrController {
     @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
     public AttendanceResponse markAttendance(@Valid @RequestBody AttendanceMarkRequest req) {
         return service.markAttendance(req);
+    }
+
+    @PostMapping("/attendance/bulk")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public List<AttendanceResponse> markBulkAttendance(@Valid @RequestBody BulkAttendanceRequest req) {
+        return service.markBulkAttendance(req);
+    }
+
+    @PostMapping("/attendance/import-biometric")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public BiometricImportResult importBiometricAttendance(@Valid @RequestBody BiometricImportRequest req) {
+        return service.importBiometricAttendance(req);
+    }
+
+    @GetMapping("/attendance/monthly")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<MonthlyAttendanceSummaryRow> monthlyAttendanceSummary(
+            @RequestParam int year,
+            @RequestParam int month) {
+        return service.monthlyAttendanceSummary(year, month);
+    }
+
+    // --- Leave Balances & Requests ---
+
+    @GetMapping("/leave-balances")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<LeaveBalanceResponse> listLeaveBalances(
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Long employeeId) {
+        return service.listLeaveBalances(year, employeeId);
+    }
+
+    @PutMapping("/leave-balances/{id}")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public LeaveBalanceResponse updateLeaveBalance(
+            @PathVariable Long id,
+            @Valid @RequestBody LeaveBalanceUpdateRequest req) {
+        return service.updateLeaveBalance(id, req);
     }
 
     @GetMapping("/leaves")
@@ -80,6 +149,43 @@ public class HrController {
         return service.reviewLeave(id, req);
     }
 
+    @PostMapping("/leaves/{id}/cancel")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public LeaveResponse cancelLeave(@PathVariable Long id) {
+        return service.cancelLeave(id);
+    }
+
+    // --- Salary Advances & Staff Loans ---
+
+    @GetMapping("/advances")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<SalaryAdvanceResponse> listAdvances() {
+        return service.listAdvances();
+    }
+
+    @PostMapping("/advances")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public SalaryAdvanceResponse createAdvance(@Valid @RequestBody SalaryAdvanceCreateRequest req) {
+        return service.createAdvance(req);
+    }
+
+    @PostMapping("/advances/{id}/disburse")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public SalaryAdvanceResponse disburseAdvance(
+            @PathVariable Long id,
+            @RequestBody(required = false) SalaryAdvanceDisburseRequest req) {
+        return service.disburseAdvance(id, req);
+    }
+
+    @PostMapping("/advances/{id}/cancel")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public SalaryAdvanceResponse cancelAdvance(@PathVariable Long id) {
+        return service.cancelAdvance(id);
+    }
+
+    // --- Payroll Runs & Statutory Remittances ---
+
     @GetMapping("/payroll")
     @PreAuthorize("hasAuthority('PERM_HR_READ')")
     public List<PayrollRunSummary> listPayrollRuns() {
@@ -99,6 +205,34 @@ public class HrController {
         return service.generatePayroll(req);
     }
 
+    @PostMapping("/payroll/{id}/recalculate")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public PayrollRunDetail recalculatePayroll(@PathVariable Long id) {
+        return service.recalculatePayroll(id);
+    }
+
+    @DeleteMapping("/payroll/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public void deleteDraftPayroll(@PathVariable Long id) {
+        service.deleteDraftPayroll(id);
+    }
+
+    @PostMapping("/payroll/{id}/apply-festival-bonus")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public PayrollRunDetail applyFestivalBonus(@PathVariable Long id) {
+        return service.applyFestivalBonus(id);
+    }
+
+    @PutMapping("/payroll/{runId}/items/{itemId}")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public PayrollRunDetail updatePayrollItem(
+            @PathVariable Long runId,
+            @PathVariable Long itemId,
+            @Valid @RequestBody PayrollItemUpdateRequest req) {
+        return service.updatePayrollItem(runId, itemId, req);
+    }
+
     @PostMapping("/payroll/{id}/approve")
     @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
     public PayrollRunDetail approvePayroll(@PathVariable Long id) {
@@ -109,5 +243,17 @@ public class HrController {
     @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
     public PayrollRunDetail markPayrollPaid(@PathVariable Long id, @RequestBody(required = false) PayrollPayRequest req) {
         return service.markPayrollPaid(id, req);
+    }
+
+    @PostMapping("/payroll/{id}/remit-ssf")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public PayrollRunDetail remitSsf(@PathVariable Long id, @Valid @RequestBody StatutoryRemitRequest req) {
+        return service.remitSsf(id, req);
+    }
+
+    @PostMapping("/payroll/{id}/remit-tds")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public PayrollRunDetail remitTds(@PathVariable Long id, @Valid @RequestBody StatutoryRemitRequest req) {
+        return service.remitTds(id, req);
     }
 }

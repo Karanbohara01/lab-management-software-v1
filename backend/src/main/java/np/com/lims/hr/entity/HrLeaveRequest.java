@@ -22,7 +22,7 @@ import java.time.LocalDate;
 @Filter(name = "tenantFilter", condition = "organization_id = :tenantId")
 public class HrLeaveRequest extends BaseEntity {
 
-    public enum LeaveType { ANNUAL, SICK, CASUAL, MATERNITY, PATERNITY, UNPAID }
+    public enum LeaveType { ANNUAL, SICK, CASUAL, MATERNITY, PATERNITY, MOURNING, UNPAID }
     public enum Status { PENDING, APPROVED, REJECTED, CANCELLED }
 
     @Column(name = "organization_id", nullable = false, updatable = false)

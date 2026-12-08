@@ -22,6 +22,7 @@ import java.time.LocalDate;
 public class HrAttendance extends BaseEntity {
 
     public enum Status { PRESENT, ABSENT, HALF_DAY, LATE, ON_LEAVE, HOLIDAY }
+    public enum Source { MANUAL, LEAVE_SYNC, BIOMETRIC_CSV }
 
     @Column(name = "organization_id", nullable = false, updatable = false)
     private Long organizationId;
@@ -37,6 +38,13 @@ public class HrAttendance extends BaseEntity {
     @Column(nullable = false, length = 20)
     private Status status = Status.PRESENT;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "shift_code", nullable = false, length = 20)
+    private HrEmployee.ShiftCode shiftCode = HrEmployee.ShiftCode.DAY;
+
+    @Column(name = "night_shift", nullable = false)
+    private boolean nightShift = false;
+
     @Column(name = "check_in_time", length = 10)
     private String checkInTime;
 
@@ -45,6 +53,10 @@ public class HrAttendance extends BaseEntity {
 
     @Column(name = "overtime_hours", nullable = false, precision = 5, scale = 2)
     private BigDecimal overtimeHours = BigDecimal.ZERO;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Source source = Source.MANUAL;
 
     @Column(length = 300)
     private String remarks;
@@ -63,12 +75,18 @@ public class HrAttendance extends BaseEntity {
     public void setAttendanceDate(LocalDate attendanceDate) { this.attendanceDate = attendanceDate; }
     public Status getStatus() { return status; }
     public void setStatus(Status status) { this.status = status; }
+    public HrEmployee.ShiftCode getShiftCode() { return shiftCode; }
+    public void setShiftCode(HrEmployee.ShiftCode shiftCode) { this.shiftCode = shiftCode; }
+    public boolean isNightShift() { return nightShift; }
+    public void setNightShift(boolean nightShift) { this.nightShift = nightShift; }
     public String getCheckInTime() { return checkInTime; }
     public void setCheckInTime(String checkInTime) { this.checkInTime = checkInTime; }
     public String getCheckOutTime() { return checkOutTime; }
     public void setCheckOutTime(String checkOutTime) { this.checkOutTime = checkOutTime; }
     public BigDecimal getOvertimeHours() { return overtimeHours; }
     public void setOvertimeHours(BigDecimal overtimeHours) { this.overtimeHours = overtimeHours; }
+    public Source getSource() { return source; }
+    public void setSource(Source source) { this.source = source; }
     public String getRemarks() { return remarks; }
     public void setRemarks(String remarks) { this.remarks = remarks; }
 }

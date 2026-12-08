@@ -10,6 +10,7 @@ public interface HrEmployeeRepository extends JpaRepository<HrEmployee, Long> {
     List<HrEmployee> findAllByOrderByFullNameAsc();
     List<HrEmployee> findByStatusOrderByFullNameAsc(HrEmployee.Status status);
     Optional<HrEmployee> findByEmployeeCode(String employeeCode);
+    Optional<HrEmployee> findFirstByUserId(Long userId);
     boolean existsByEmployeeCode(String employeeCode);
     long countByStatus(HrEmployee.Status status);
 }

@@ -340,38 +340,86 @@ public class AccountingBridgeService {
             Long payrollRunId,
             String runNumber,
             String periodLabel,
+            java.util.Map<String, BigDecimal> expenseByDepartment,
             BigDecimal totalGross,
             BigDecimal totalSsfEmployee,
             BigDecimal totalSsfEmployer,
+            BigDecimal totalPfEmployee,
+            BigDecimal totalPfEmployer,
+            BigDecimal totalCit,
             BigDecimal totalTds,
+            BigDecimal totalAdvanceRecovery,
             BigDecimal otherDeductions,
             BigDecimal totalNetPay) {
         try {
             accountingService.ensureInitialized();
-            BigDecimal grossPlusEmprSsf = totalGross.add(totalSsfEmployer);
-            if (grossPlusEmprSsf.signum() <= 0) return null;
+            BigDecimal pfEmp = totalPfEmployee != null ? totalPfEmployee : BigDecimal.ZERO;
+            BigDecimal pfEmpr = totalPfEmployer != null ? totalPfEmployer : BigDecimal.ZERO;
+            BigDecimal cit = totalCit != null ? totalCit : BigDecimal.ZERO;
+            BigDecimal advRec = totalAdvanceRecovery != null ? totalAdvanceRecovery : BigDecimal.ZERO;
+            BigDecimal othDed = otherDeductions != null ? otherDeductions : BigDecimal.ZERO;
+
+            BigDecimal totalPayrollCost = totalGross.add(totalSsfEmployer).add(pfEmpr);
+            if (totalPayrollCost.signum() <= 0) return null;
 
             Optional<Account> salaryExp = accountRepository.findByCode("5030");
             Optional<Account> salaryPayable = accountRepository.findByCode("2300");
             Optional<Account> tdsPayable = accountRepository.findByCode("2110");
             if (salaryExp.isEmpty() || salaryPayable.isEmpty()) return null;
 
-            BigDecimal ssfAndNetPayable = totalNetPay.add(totalSsfEmployee).add(totalSsfEmployer);
             List<JournalLineRequest> lines = new ArrayList<>();
-            lines.add(new JournalLineRequest(salaryExp.get().getId(), grossPlusEmprSsf, BigDecimal.ZERO,
-                    "Payroll " + runNumber + " (" + periodLabel + ") gross + employer SSF", "HR"));
-            if (ssfAndNetPayable.signum() > 0) {
-                lines.add(new JournalLineRequest(salaryPayable.get().getId(), BigDecimal.ZERO, ssfAndNetPayable,
-                        "Net salaries + SSF payable (" + periodLabel + ")", "HR"));
+
+            // Department-wise payroll expense allocation (feeds accurate Department P&L!)
+            if (expenseByDepartment != null && !expenseByDepartment.isEmpty()) {
+                for (var entry : expenseByDepartment.entrySet()) {
+                    if (entry.getValue() != null && entry.getValue().signum() > 0) {
+                        String dept = (entry.getKey() != null && !entry.getKey().isBlank()) ? entry.getKey() : "HR";
+                        lines.add(new JournalLineRequest(salaryExp.get().getId(), entry.getValue(), BigDecimal.ZERO,
+                                "Payroll " + runNumber + " (" + periodLabel + ") — " + dept, dept));
+                    }
+                }
+            } else {
+                lines.add(new JournalLineRequest(salaryExp.get().getId(), totalPayrollCost, BigDecimal.ZERO,
+                        "Payroll " + runNumber + " (" + periodLabel + ") gross + employer SSF/PF", "HR"));
             }
+
+            // Net salaries payable -> 2300
+            if (totalNetPay.signum() > 0) {
+                lines.add(new JournalLineRequest(salaryPayable.get().getId(), BigDecimal.ZERO, totalNetPay,
+                        "Net salaries payable (" + periodLabel + ")", "HR"));
+            }
+
+            // Statutory SSF (31%) + PF (20%) + CIT -> 2310 (separate from Net Salaries!)
+            BigDecimal totalStatutoryRetirement = totalSsfEmployee.add(totalSsfEmployer)
+                    .add(pfEmp).add(pfEmpr).add(cit);
+            if (totalStatutoryRetirement.signum() > 0) {
+                Account ssfPayable = accountingService.ensureSystemAccount(
+                        "2310", "SSF / PF / CIT Payable", AccountType.LIABILITY, "PAYROLL_PAYABLE", NormalBalance.CREDIT,
+                        "Statutory Social Security Fund (31%), EPF (20%), and CIT payable");
+                lines.add(new JournalLineRequest(ssfPayable.getId(), BigDecimal.ZERO, totalStatutoryRetirement,
+                        "SSF/PF/CIT payable (" + periodLabel + ")", "HR"));
+            }
+
+            // Payroll TDS + 1% SST -> 2110
             if (totalTds.signum() > 0 && tdsPayable.isPresent()) {
                 lines.add(new JournalLineRequest(tdsPayable.get().getId(), BigDecimal.ZERO, totalTds,
                         "Payroll TDS / SST withheld (" + periodLabel + ")", "HR"));
             }
-            if (otherDeductions != null && otherDeductions.signum() > 0) {
+
+            // Staff Salary Advance EMI Recovery -> CR 1160 Asset (NOT Revenue 4090!)
+            if (advRec.signum() > 0) {
+                Account advAsset = accountingService.ensureSystemAccount(
+                        "1160", "Employee Salary Advances", AccountType.ASSET, "RECEIVABLE", NormalBalance.DEBIT,
+                        "Staff salary advances & loans recoverable via monthly payroll EMI");
+                lines.add(new JournalLineRequest(advAsset.getId(), BigDecimal.ZERO, advRec,
+                        "Staff advance EMI recovery (" + periodLabel + ")", "HR"));
+            }
+
+            // True miscellaneous deductions (canteen, penalties, etc.) -> 4090
+            if (othDed.signum() > 0) {
                 Optional<Account> otherAcc = accountRepository.findByCode("4090");
                 if (otherAcc.isPresent()) {
-                    lines.add(new JournalLineRequest(otherAcc.get().getId(), BigDecimal.ZERO, otherDeductions,
+                    lines.add(new JournalLineRequest(otherAcc.get().getId(), BigDecimal.ZERO, othDed,
                             "Other payroll deductions (" + periodLabel + ")", "HR"));
                 }
             }
@@ -393,17 +441,17 @@ public class AccountingBridgeService {
     }
 
     @Transactional
-    public void onPayrollPaid(Long payrollRunId, String runNumber, String periodLabel, BigDecimal totalNetPay, Long paymentAccountId) {
+    public Long onPayrollPaid(Long payrollRunId, String runNumber, String periodLabel, BigDecimal totalNetPay, Long paymentAccountId) {
         try {
-            if (totalNetPay == null || totalNetPay.signum() <= 0) return;
+            if (totalNetPay == null || totalNetPay.signum() <= 0) return null;
             accountingService.ensureInitialized();
             Optional<Account> salaryPayable = accountRepository.findByCode("2300");
             Optional<Account> bankOrCash = paymentAccountId != null
                     ? accountRepository.findById(paymentAccountId)
                     : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
-            if (salaryPayable.isEmpty() || bankOrCash.isEmpty()) return;
+            if (salaryPayable.isEmpty() || bankOrCash.isEmpty()) return null;
 
-            accountingService.createSystemJournal(new JournalCreateRequest(
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.PAYMENT,
                     LocalDate.now(),
                     "Payroll disbursed: " + runNumber + " — " + periodLabel,
@@ -417,8 +465,113 @@ public class AccountingBridgeService {
                                     "Disbursed via " + bankOrCash.get().getName(), "HR")
                     )
             ));
+            return created.id();
         } catch (Exception ex) {
             recordFailure("HR", "PAYROLL_PAY", payrollRunId, runNumber, totalNetPay, ex);
+            return null;
+        }
+    }
+
+    @Transactional
+    public Long onPayrollSsfRemitted(Long payrollRunId, String runNumber, String periodLabel, BigDecimal amount,
+                                     Long paymentAccountId, String voucherRef) {
+        try {
+            if (amount == null || amount.signum() <= 0) return null;
+            accountingService.ensureInitialized();
+            Account ssfPayable = accountingService.ensureSystemAccount(
+                    "2310", "SSF / PF / CIT Payable", AccountType.LIABILITY, "PAYROLL_PAYABLE", NormalBalance.CREDIT,
+                    "Statutory Social Security Fund (31%), EPF (20%), and CIT payable");
+            Optional<Account> bankOrCash = paymentAccountId != null
+                    ? accountRepository.findById(paymentAccountId)
+                    : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
+            if (bankOrCash.isEmpty()) return null;
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "SSF / PF / CIT remitted: " + runNumber + " — " + periodLabel + " [Ref: " + voucherRef + "]",
+                    "PAYROLL_SSF_REMIT",
+                    payrollRunId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(ssfPayable.getId(), amount, BigDecimal.ZERO,
+                                    "SSF/PF/CIT remittance (" + periodLabel + ") Ref: " + voucherRef, "HR"),
+                            new JournalLineRequest(bankOrCash.get().getId(), BigDecimal.ZERO, amount,
+                                    "Remitted via " + bankOrCash.get().getName(), "HR")
+                    )
+            ));
+            return created.id();
+        } catch (Exception ex) {
+            recordFailure("HR", "PAYROLL_SSF_REMIT", payrollRunId, runNumber, amount, ex);
+            return null;
+        }
+    }
+
+    @Transactional
+    public Long onPayrollTdsRemitted(Long payrollRunId, String runNumber, String periodLabel, BigDecimal amount,
+                                     Long paymentAccountId, String voucherRef) {
+        try {
+            if (amount == null || amount.signum() <= 0) return null;
+            accountingService.ensureInitialized();
+            Optional<Account> tdsPayable = accountRepository.findByCode("2110");
+            Optional<Account> bankOrCash = paymentAccountId != null
+                    ? accountRepository.findById(paymentAccountId)
+                    : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
+            if (tdsPayable.isEmpty() || bankOrCash.isEmpty()) return null;
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "IRD Payroll e-TDS deposited: " + runNumber + " — " + periodLabel + " [Voucher: " + voucherRef + "]",
+                    "PAYROLL_TDS_REMIT",
+                    payrollRunId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(tdsPayable.get().getId(), amount, BigDecimal.ZERO,
+                                    "IRD e-TDS deposit (" + periodLabel + ") Ref: " + voucherRef, "HR"),
+                            new JournalLineRequest(bankOrCash.get().getId(), BigDecimal.ZERO, amount,
+                                    "Deposited via " + bankOrCash.get().getName(), "HR")
+                    )
+            ));
+            return created.id();
+        } catch (Exception ex) {
+            recordFailure("HR", "PAYROLL_TDS_REMIT", payrollRunId, runNumber, amount, ex);
+            return null;
+        }
+    }
+
+    @Transactional
+    public Long onSalaryAdvanceDisbursed(Long advanceId, String advanceNumber, String employeeName,
+                                         BigDecimal amount, Long paymentAccountId) {
+        try {
+            if (amount == null || amount.signum() <= 0) return null;
+            accountingService.ensureInitialized();
+            Account advAsset = accountingService.ensureSystemAccount(
+                    "1160", "Employee Salary Advances", AccountType.ASSET, "RECEIVABLE", NormalBalance.DEBIT,
+                    "Staff salary advances & loans recoverable via monthly payroll EMI");
+            Optional<Account> bankOrCash = paymentAccountId != null
+                    ? accountRepository.findById(paymentAccountId)
+                    : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
+            if (bankOrCash.isEmpty()) return null;
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "Staff salary advance disbursed: " + advanceNumber + " — " + employeeName,
+                    "SALARY_ADVANCE",
+                    advanceId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(advAsset.getId(), amount, BigDecimal.ZERO,
+                                    "Salary advance to " + employeeName + " (" + advanceNumber + ")", "HR"),
+                            new JournalLineRequest(bankOrCash.get().getId(), BigDecimal.ZERO, amount,
+                                    "Disbursed via " + bankOrCash.get().getName(), "HR")
+                    )
+            ));
+            return created.id();
+        } catch (Exception ex) {
+            recordFailure("HR", "SALARY_ADVANCE", advanceId, advanceNumber, amount, ex);
+            return null;
         }
     }
 
