@@ -4,6 +4,7 @@ package np.com.lims.rbac.entity;
 public enum RoleName {
     SUPER_ADMIN,
     LAB_ADMINISTRATOR,
+    PATHOLOGY_ADMIN,
     RECEPTIONIST,
     LAB_TECHNICIAN,
     PATHOLOGIST,

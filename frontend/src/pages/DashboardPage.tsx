@@ -50,7 +50,7 @@ export function DashboardPage() {
     onRefresh: refetch,
   };
 
-  if (hasRole(ROLES.SUPER_ADMIN) || hasRole(ROLES.LAB_ADMINISTRATOR)) return <AdminDashboard {...props} />;
+  if (hasRole(ROLES.SUPER_ADMIN) || hasRole(ROLES.LAB_ADMINISTRATOR) || hasRole(ROLES.PATHOLOGY_ADMIN)) return <AdminDashboard {...props} />;
   if (hasRole(ROLES.PATHOLOGIST)) return <PathologistDashboard {...props} />;
   if (hasRole(ROLES.LAB_TECHNICIAN)) return <TechnicianDashboard {...props} />;
   if (hasRole(ROLES.SAMPLE_COLLECTION_STAFF)) return <CollectorDashboard {...props} />;

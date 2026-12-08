@@ -69,6 +69,9 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     [canDerm],
   );
   const canDental = hasPermission(PERMISSIONS.DENTAL_READ);
+  const canIpd = hasPermission(PERMISSIONS.IPD_READ);
+  const canRadiology = hasPermission(PERMISSIONS.RADIOLOGY_READ);
+  const canPharmacy = hasPermission(PERMISSIONS.PHARMACY_READ) || hasPermission(PERMISSIONS.PHARMACY_DISPENSE) || hasPermission(PERMISSIONS.PHARMACY_MANAGE);
   const dentalStatsQ = useQuery(
     () => (canDental ? dentalApi.stats().catch(() => null) : Promise.resolve(null)),
     [canDental],
@@ -209,6 +212,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             </motion.button>
           )}
 
+          {canIpd && (
           <motion.button
             type="button"
             onClick={() => navigate('/app/ipd')}
@@ -233,7 +237,9 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               <FlatDashIpdBedIcon className="h-9 w-9" />
             </span>
           </motion.button>
+          )}
 
+          {canRadiology && (
           <motion.button
             type="button"
             onClick={() => navigate('/app/radiology')}
@@ -261,7 +267,9 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               <FlatDashRadiologyIcon className="h-9 w-9" />
             </span>
           </motion.button>
+          )}
 
+          {canPharmacy && (
           <motion.button
             type="button"
             onClick={() => navigate('/app/pharmacy/prescriptions')}
@@ -283,6 +291,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               <FlatDashPharmacyIcon className="h-9 w-9" />
             </span>
           </motion.button>
+          )}
 
           <motion.button
             type="button"
