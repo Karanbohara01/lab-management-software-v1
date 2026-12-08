@@ -1,5 +1,7 @@
 package np.com.lims.billing;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
+import org.springframework.beans.factory.annotation.Autowired;
 import np.com.lims.billing.dto.BillingDtos.AdjustInvoiceRequest;
 import np.com.lims.billing.dto.BillingDtos.Detail;
 import np.com.lims.billing.dto.BillingDtos.ListItem;
@@ -55,6 +57,7 @@ public class InvoiceService {
     private final CommissionService commissionService;
     private final SmsAutomationTriggerService smsAutomationTriggerService;
     private final AppClock appClock;
+    private final AccountingBridgeService accountingBridgeService;
 
     public InvoiceService(InvoiceRepository invoiceRepository,
                           LabOrderRepository orderRepository,
@@ -67,6 +70,24 @@ public class InvoiceService {
                           CommissionService commissionService,
                           SmsAutomationTriggerService smsAutomationTriggerService,
                           AppClock appClock) {
+        this(invoiceRepository, orderRepository, pricingCalculator, laboratoryProfileService,
+                sequenceService, auditService, irdSubmissionService, irdSubmissionRepository,
+                commissionService, smsAutomationTriggerService, appClock, null);
+    }
+
+    @Autowired
+    public InvoiceService(InvoiceRepository invoiceRepository,
+                          LabOrderRepository orderRepository,
+                          OrderPricingCalculator pricingCalculator,
+                          LaboratoryProfileService laboratoryProfileService,
+                          SequenceService sequenceService,
+                          AuditService auditService,
+                          IrdSubmissionService irdSubmissionService,
+                          IrdSubmissionRepository irdSubmissionRepository,
+                          CommissionService commissionService,
+                          SmsAutomationTriggerService smsAutomationTriggerService,
+                          AppClock appClock,
+                          AccountingBridgeService accountingBridgeService) {
         this.invoiceRepository = invoiceRepository;
         this.orderRepository = orderRepository;
         this.pricingCalculator = pricingCalculator;
@@ -78,6 +99,7 @@ public class InvoiceService {
         this.commissionService = commissionService;
         this.smsAutomationTriggerService = smsAutomationTriggerService;
         this.appClock = appClock;
+        this.accountingBridgeService = accountingBridgeService;
     }
 
     @Transactional(readOnly = true)
@@ -143,6 +165,7 @@ public class InvoiceService {
         invoice.issue(CurrentUser.username(), number, fiscalYear);
         irdSubmissionService.onInvoiceIssued(invoice);
         commissionService.earnOnInvoiceIssued(invoice);
+        if (accountingBridgeService != null) accountingBridgeService.onInvoiceIssued(invoice);
         auditService.record(MODULE, "ISSUE", "Invoice", id,
                 "Issued invoice " + number, null, detail(invoice));
         return detail(invoice);
@@ -178,16 +201,19 @@ public class InvoiceService {
         invoice.issue(CurrentUser.username(), number, fiscalYear);
         Invoice saved = invoiceRepository.save(invoice);
         irdSubmissionService.onInvoiceIssued(saved);
+        if (accountingBridgeService != null) accountingBridgeService.onInvoiceIssued(saved);
 
         if (alreadyPaidAmount != null && alreadyPaidAmount.signum() > 0 && saved.balance().signum() > 0) {
             BigDecimal payAmt = alreadyPaidAmount.min(saved.balance());
             if (payAmt.signum() > 0) {
+                PaymentMethod effectiveMethod = paymentMethod != null ? paymentMethod : PaymentMethod.CASH;
                 saved.recordPayment(payAmt,
-                        paymentMethod != null ? paymentMethod : PaymentMethod.CASH,
+                        effectiveMethod,
                         trimToNull(sourceReference),
                         "Synced from " + sourceModule,
                         CurrentUser.username());
                 saved = invoiceRepository.save(saved);
+                if (accountingBridgeService != null) accountingBridgeService.onPaymentReceived(saved, payAmt, effectiveMethod);
             }
         }
 
@@ -201,6 +227,7 @@ public class InvoiceService {
         Invoice invoice = load(id);
         invoice.cancel(CurrentUser.username(), reason.trim());
         irdSubmissionService.onInvoiceCancelled(invoice);
+        if (accountingBridgeService != null) accountingBridgeService.onInvoiceCancelled(invoice);
         auditService.record(MODULE, "CANCEL", "Invoice", id,
                 "Cancelled invoice " + invoice.getInvoiceNumber() + " – " + reason, null, detail(invoice));
         return detail(invoice);
@@ -289,6 +316,7 @@ public class InvoiceService {
         Invoice invoice = load(id);
         invoice.recordPayment(request.amount(), request.method(),
                 trimToNull(request.reference()), trimToNull(request.note()), CurrentUser.username());
+        if (accountingBridgeService != null) accountingBridgeService.onPaymentReceived(invoice, request.amount(), request.method());
         auditService.record("PAYMENT", "RECORD", "Invoice", invoice.getId(),
                 "Recorded " + request.method() + " payment of " + request.amount()
                         + " against invoice " + invoice.getInvoiceNumber()

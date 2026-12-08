@@ -134,6 +134,11 @@ export const router = createBrowserRouter([
       route('commission', lazyPage(() => import('@/features/commission/CommissionPage'), 'CommissionPage'), [P.COMMISSION_READ]),
       route('revenue', lazyPage(() => import('@/features/revenue/RevenueDashboardPage'), 'RevenueDashboardPage'), [P.REPORTING_READ]),
       route('revenue/report', lazyPage(() => import('@/features/revenue/RevenueReportPage'), 'RevenueReportPage'), [P.REPORTING_READ]),
+      route('accounting', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
+      route('accounting/journals', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
+      route('accounting/expenses', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
+      route('accounting/coa', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
+      route('accounting/reports', lazyPage(() => import('@/features/accounting/AccountingPage'), 'AccountingPage'), [P.ACCOUNTING_READ]),
 
       route('ird', lazyPage(() => import('@/features/ird/IrdSubmissionsPage'), 'IrdSubmissionsPage'), [P.IRD_SUBMISSION_READ]),
       route('ird/:id', lazyPage(() => import('@/features/ird/IrdSubmissionDetailPage'), 'IrdSubmissionDetailPage'), [P.IRD_SUBMISSION_READ]),

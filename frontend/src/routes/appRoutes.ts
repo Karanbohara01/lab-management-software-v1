@@ -89,6 +89,11 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/commission': { title: 'Commission' },
   '/app/revenue': { title: 'Revenue' },
   '/app/revenue/report': { title: 'Revenue report', parent: '/app/revenue' },
+  '/app/accounting': { title: 'Accounting & General Ledger' },
+  '/app/accounting/journals': { title: 'Journal Vouchers', parent: '/app/accounting' },
+  '/app/accounting/expenses': { title: 'Expenses & Payables', parent: '/app/accounting' },
+  '/app/accounting/coa': { title: 'Chart of Accounts', parent: '/app/accounting' },
+  '/app/accounting/reports': { title: 'Financial Statements', parent: '/app/accounting' },
 
   '/app/inventory': { title: 'Inventory' },
   '/app/inventory/:id': { title: 'Inventory item', parent: '/app/inventory' },

@@ -1,0 +1,162 @@
+package np.com.lims.accounting.service;
+
+import np.com.lims.accounting.dto.AccountingDtos.JournalCreateRequest;
+import np.com.lims.accounting.dto.AccountingDtos.JournalLineRequest;
+import np.com.lims.accounting.entity.Account;
+import np.com.lims.accounting.entity.JournalEntry;
+import np.com.lims.accounting.entity.JournalStatus;
+import np.com.lims.accounting.entity.VoucherType;
+import np.com.lims.accounting.repository.AccountRepository;
+import np.com.lims.accounting.repository.JournalEntryRepository;
+import np.com.lims.billing.entity.Invoice;
+import np.com.lims.billing.entity.PaymentMethod;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Automatically posts balanced double-entry journal vouchers when clinical/billing
+ * transactions occur (invoices issued, payments collected, invoices cancelled).
+ */
+@Service
+public class AccountingBridgeService {
+
+    private static final Logger log = LoggerFactory.getLogger(AccountingBridgeService.class);
+
+    private final AccountingService accountingService;
+    private final AccountRepository accountRepository;
+    private final JournalEntryRepository journalEntryRepository;
+
+    public AccountingBridgeService(
+            AccountingService accountingService,
+            AccountRepository accountRepository,
+            JournalEntryRepository journalEntryRepository) {
+        this.accountingService = accountingService;
+        this.accountRepository = accountRepository;
+        this.journalEntryRepository = journalEntryRepository;
+    }
+
+    @Transactional
+    public void onInvoiceIssued(Invoice invoice) {
+        try {
+            if (invoice == null || invoice.getId() == null || invoice.getTotalAmount() == null
+                    || invoice.getTotalAmount().signum() <= 0) {
+                return;
+            }
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "INVOICE", invoice.getId(), JournalStatus.POSTED).isPresent()) {
+                return;
+            }
+            Optional<Account> ar = accountRepository.findByCode("1100");
+            Optional<Account> rev = accountRepository.findByCode(revenueCodeForModule(invoice.getSourceModule()));
+            if (ar.isEmpty() || rev.isEmpty()) return;
+
+            BigDecimal total = invoice.getTotalAmount();
+            BigDecimal tax = invoice.getTaxAmount() != null ? invoice.getTaxAmount() : BigDecimal.ZERO;
+            BigDecimal netRev = total.subtract(tax);
+
+            List<JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new JournalLineRequest(ar.get().getId(), total, BigDecimal.ZERO,
+                    "Invoice " + invoice.getInvoiceNumber(), invoice.getSourceModule()));
+            if (netRev.signum() > 0) {
+                lines.add(new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, netRev,
+                        invoice.getSourceModule() + " revenue", invoice.getSourceModule()));
+            }
+            if (tax.signum() > 0) {
+                Optional<Account> vatAcc = accountRepository.findByCode("2100");
+                if (vatAcc.isPresent()) {
+                    lines.add(new JournalLineRequest(vatAcc.get().getId(), BigDecimal.ZERO, tax,
+                            "VAT on " + invoice.getInvoiceNumber(), invoice.getSourceModule()));
+                } else if (netRev.signum() > 0) {
+                    // Fallback: keep balanced if VAT account was removed
+                    lines.set(1, new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, total,
+                            invoice.getSourceModule() + " revenue", invoice.getSourceModule()));
+                }
+            }
+            accountingService.createJournal(new JournalCreateRequest(
+                    VoucherType.SALES_AUTO,
+                    LocalDate.now(),
+                    "Invoice issued: " + invoice.getInvoiceNumber() + " (" + invoice.getSourceModule() + ")",
+                    "INVOICE",
+                    invoice.getId(),
+                    true,
+                    lines
+            ));
+        } catch (Exception ex) {
+            log.warn("Auto-posting invoice {} to accounting failed: {}", invoice != null ? invoice.getId() : null, ex.getMessage());
+        }
+    }
+
+    @Transactional
+    public void onPaymentReceived(Invoice invoice, BigDecimal amount, PaymentMethod method) {
+        try {
+            if (invoice == null || amount == null || amount.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> ar = accountRepository.findByCode("1100");
+            Optional<Account> asset = accountRepository.findByCode(assetCodeForPaymentMethod(method));
+            if (ar.isEmpty() || asset.isEmpty()) return;
+
+            accountingService.createJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Payment received for " + invoice.getInvoiceNumber() + " via " + (method != null ? method.name() : "CASH"),
+                    "INVOICE_PAYMENT",
+                    invoice.getId(),
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Receipt " + invoice.getInvoiceNumber(), invoice.getSourceModule()),
+                            new JournalLineRequest(ar.get().getId(), BigDecimal.ZERO, amount,
+                                    "Clear AR " + invoice.getInvoiceNumber(), invoice.getSourceModule())
+                    )
+            ));
+        } catch (Exception ex) {
+            log.warn("Auto-posting payment for invoice {} failed: {}", invoice != null ? invoice.getId() : null, ex.getMessage());
+        }
+    }
+
+    @Transactional
+    public void onInvoiceCancelled(Invoice invoice) {
+        try {
+            if (invoice == null || invoice.getId() == null) return;
+            Optional<JournalEntry> posted = journalEntryRepository
+                    .findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                            "INVOICE", invoice.getId(), JournalStatus.POSTED);
+            if (posted.isPresent()) {
+                accountingService.reverseJournal(posted.get().getId(), "Invoice cancelled: " + invoice.getInvoiceNumber());
+            }
+        } catch (Exception ex) {
+            log.warn("Auto-reversing invoice {} in accounting failed: {}", invoice != null ? invoice.getId() : null, ex.getMessage());
+        }
+    }
+
+    private static String revenueCodeForModule(String sourceModule) {
+        if (sourceModule == null) return "4010";
+        return switch (sourceModule.toUpperCase()) {
+            case "OPD" -> "4020";
+            case "IPD" -> "4030";
+            case "PHARMACY" -> "4040";
+            case "RADIOLOGY" -> "4050";
+            case "DERMATOLOGY" -> "4060";
+            case "DENTAL" -> "4070";
+            default -> "4010";
+        };
+    }
+
+    private static String assetCodeForPaymentMethod(PaymentMethod method) {
+        if (method == null) return "1010";
+        return switch (method) {
+            case BANK_TRANSFER, CHEQUE -> "1020";
+            case DIGITAL_WALLET, CARD -> "1030";
+            default -> "1010";
+        };
+    }
+}

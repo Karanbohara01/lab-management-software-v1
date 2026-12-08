@@ -1,0 +1,202 @@
+package np.com.lims.accounting.web;
+
+import jakarta.validation.Valid;
+import np.com.lims.accounting.dto.AccountingDtos.*;
+import np.com.lims.accounting.entity.*;
+import np.com.lims.accounting.service.AccountingService;
+import np.com.lims.common.api.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/accounting")
+public class AccountingController {
+
+    private final AccountingService service;
+
+    public AccountingController(AccountingService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/overview")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public AccountingOverview overview() {
+        return service.overview();
+    }
+
+    // --- Fiscal Years ---
+
+    @GetMapping("/fiscal-years")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public List<FiscalYearResponse> listFiscalYears() {
+        return service.listFiscalYears();
+    }
+
+    @PostMapping("/fiscal-years")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
+    public FiscalYearResponse createFiscalYear(@Valid @RequestBody FiscalYearRequest req) {
+        return service.createFiscalYear(req);
+    }
+
+    @PostMapping("/fiscal-years/{id}/set-current")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
+    public FiscalYearResponse setCurrentFiscalYear(@PathVariable Long id) {
+        return service.setCurrentFiscalYear(id);
+    }
+
+    @PostMapping("/fiscal-years/{id}/toggle-close")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
+    public FiscalYearResponse toggleCloseFiscalYear(@PathVariable Long id) {
+        return service.toggleCloseFiscalYear(id);
+    }
+
+    // --- Chart of Accounts ---
+
+    @GetMapping("/accounts")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public List<AccountResponse> listAccounts(
+            @RequestParam(required = false) AccountType type,
+            @RequestParam(defaultValue = "false") boolean activeOnly) {
+        return service.listAccounts(type, activeOnly);
+    }
+
+    @PostMapping("/accounts")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public AccountResponse createAccount(@Valid @RequestBody AccountRequest req) {
+        return service.createAccount(req);
+    }
+
+    @PutMapping("/accounts/{id}")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public AccountResponse updateAccount(@PathVariable Long id, @Valid @RequestBody AccountRequest req) {
+        return service.updateAccount(id, req);
+    }
+
+    @PatchMapping("/accounts/{id}/toggle-active")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public AccountResponse toggleAccountActive(@PathVariable Long id) {
+        return service.toggleAccountActive(id);
+    }
+
+    // --- Journal Vouchers ---
+
+    @GetMapping("/journals")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public PageResponse<JournalSummaryResponse> searchJournals(
+            @RequestParam(required = false) JournalStatus status,
+            @RequestParam(required = false) VoucherType voucherType,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 25) Pageable pageable) {
+        return PageResponse.from(service.searchJournals(status, voucherType, fromDate, toDate, search, pageable));
+    }
+
+    @GetMapping("/journals/{id}")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public JournalDetailResponse getJournal(@PathVariable Long id) {
+        return service.getJournal(id);
+    }
+
+    @PostMapping("/journals")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public JournalDetailResponse createJournal(@Valid @RequestBody JournalCreateRequest req) {
+        return service.createJournal(req);
+    }
+
+    @PostMapping("/journals/{id}/post")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public JournalDetailResponse postJournal(@PathVariable Long id) {
+        return service.postJournal(id);
+    }
+
+    @PostMapping("/journals/{id}/reverse")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public JournalDetailResponse reverseJournal(
+            @PathVariable Long id,
+            @RequestParam(required = false) String reason) {
+        return service.reverseJournal(id, reason);
+    }
+
+    // --- Expenses & Vendor Bills ---
+
+    @GetMapping("/expenses")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public PageResponse<ExpenseResponse> searchExpenses(
+            @RequestParam(required = false) ExpenseStatus status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 25) Pageable pageable) {
+        return PageResponse.from(service.searchExpenses(status, fromDate, toDate, search, pageable));
+    }
+
+    @PostMapping("/expenses")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public ExpenseResponse createExpense(@Valid @RequestBody ExpenseRequest req) {
+        return service.createExpense(req);
+    }
+
+    @PostMapping("/expenses/{id}/approve")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public ExpenseResponse approveExpense(@PathVariable Long id) {
+        return service.approveExpense(id);
+    }
+
+    @PostMapping("/expenses/{id}/pay")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public ExpenseResponse payExpense(@PathVariable Long id, @Valid @RequestBody ExpensePayRequest req) {
+        return service.payExpense(id, req);
+    }
+
+    @PostMapping("/expenses/{id}/cancel")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public ExpenseResponse cancelExpense(@PathVariable Long id) {
+        return service.cancelExpense(id);
+    }
+
+    // --- Financial Statements ---
+
+    @GetMapping("/reports/trial-balance")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public TrialBalanceReport trialBalance(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.trialBalance(fromDate, toDate);
+    }
+
+    @GetMapping("/reports/profit-loss")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public ProfitLossReport profitAndLoss(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.profitAndLoss(fromDate, toDate);
+    }
+
+    @GetMapping("/reports/balance-sheet")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public BalanceSheetReport balanceSheet(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
+        return service.balanceSheet(asOfDate);
+    }
+
+    @GetMapping("/reports/ledger")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public AccountLedgerReport accountLedger(
+            @RequestParam Long accountId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.accountLedger(accountId, fromDate, toDate);
+    }
+}
