@@ -7,10 +7,8 @@ import { Badge } from '@/components/ui/Badge';
 import { LinkFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
-import { ApiError } from '@/types/api';
-import { useToast } from '@/components/ui/toast';
-import { reportsApi } from './api';
 import { ReportDocument } from './ReportDocument';
+import { SignAndReleaseModal } from './SignAndReleaseModal';
 import { REPORT_STATUS_TONE, type ReportDetail } from './types';
 import { useT } from '@/i18n';
 
@@ -28,32 +26,12 @@ export function ReportPreviewModal({
   onUpdated,
 }: ReportPreviewModalProps) {
   const t = useT();
-  const toast = useToast();
   const { hasPermission } = useAuth();
   const canGenerate = hasPermission(PERMISSIONS.REPORT_GENERATE);
-  const [signing, setSigning] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
 
   const handlePrint = () => {
     window.print();
-  };
-
-  const handleSignAndRelease = async () => {
-    const cred = window.prompt(
-      t('Signing credentials (e.g. MBBS, MD Pathology, NMC 12345) — optional:'),
-      ''
-    );
-    if (cred === null) return;
-    setSigning(true);
-    try {
-      await reportsApi.release(report.id, cred.trim() || undefined);
-      toast.success(t('Report signed and released'));
-      onUpdated?.();
-      onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : t('Unable to sign report'));
-    } finally {
-      setSigning(false);
-    }
   };
 
   return (
@@ -92,7 +70,7 @@ export function ReportPreviewModal({
                 {t('Print')}
               </Button>
               {report.status === 'GENERATED' && canGenerate && (
-                <Button loading={signing} onClick={handleSignAndRelease}>
+                <Button onClick={() => setSignOpen(true)}>
                   <ShieldCheck className="h-4 w-4" aria-hidden />
                   {t('Sign & Release')}
                 </Button>
@@ -107,6 +85,19 @@ export function ReportPreviewModal({
           </div>
         </div>
       </Modal>
+
+      <SignAndReleaseModal
+        open={signOpen}
+        onClose={() => setSignOpen(false)}
+        reportId={report.id}
+        reportNumber={report.reportNumber}
+        patientName={report.patientName}
+        signatories={report.signatories}
+        onReleased={() => {
+          onUpdated?.();
+          onClose();
+        }}
+      />
 
       {open && (
         <PrintPortal>

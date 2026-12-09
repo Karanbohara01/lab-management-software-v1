@@ -71,11 +71,42 @@ export function TestCatalogPage() {
 
   const columns: Column<TestListItem>[] = [
     { key: 'code', header: t('Code'), cell: (row) => <span className="font-mono text-xs">{row.code}</span> },
-    { key: 'name', header: t('Test'), cell: (row) => <span className="font-medium">{row.name}</span> },
+    {
+      key: 'name',
+      header: t('Test'),
+      cell: (row) => (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <span className="font-medium">{row.name}</span>
+          {row.hasInterpretation && (
+            <Badge tone="info" variant="subtle">
+              {t('Interpretation')}
+            </Badge>
+          )}
+        </span>
+      ),
+    },
     { key: 'dept', header: t('Department'), cell: (row) => row.departmentName, hideOnMobile: true },
     { key: 'specimen', header: t('Specimen'), cell: (row) => t(SPECIMEN_LABELS[row.specimenType]), hideOnMobile: true },
     { key: 'params', header: t('Params'), cell: (row) => row.parameterCount, hideOnMobile: true },
-    { key: 'price', header: t('Price'), cell: (row) => npr.format(row.price), className: 'text-right' },
+    {
+      key: 'price',
+      header: t('Price / Comm.'),
+      cell: (row) => (
+        <div className="text-right">
+          <div className="font-medium">{npr.format(row.price)}</div>
+          {row.commissionRate != null && (
+            <div className="text-[11px] text-muted">
+              {row.commissionRate === 0
+                ? t('Comm: 0% excl.')
+                : row.commissionCalcType === 'FIXED_AMOUNT'
+                  ? `Comm: NPR ${row.commissionRate}`
+                  : `Comm: ${row.commissionRate}%`}
+            </div>
+          )}
+        </div>
+      ),
+      className: 'text-right',
+    },
     {
       key: 'status',
       header: t('Status'),

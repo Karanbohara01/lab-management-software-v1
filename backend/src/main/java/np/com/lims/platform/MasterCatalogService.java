@@ -91,6 +91,7 @@ public class MasterCatalogService {
     private void applyDetails(MasterLabTest test, UpsertRequest request) {
         test.update(request.name().trim(), request.departmentName().trim(), trimToNull(request.category()),
                 request.specimenType(), request.suggestedPrice(), request.turnaroundHours(), request.displayOrder());
+        test.setClinicalInterpretation(trimToNull(request.clinicalInterpretation()));
         test.setActive(request.active());
         replaceParameters(test, request.parameters());
     }
@@ -145,6 +146,9 @@ public class MasterCatalogService {
             test.updateDetails(master.getName(), np.com.lims.catalog.entity.TestType.ANALYTE, department,
                     master.getCategory(), master.getSpecimenType(), null, null,
                     master.getSuggestedPrice(), master.getTurnaroundHours(), null);
+            if (master.getClinicalInterpretation() != null && !master.getClinicalInterpretation().isBlank()) {
+                test.updateReportPresentation("STANDARD", null, master.getClinicalInterpretation());
+            }
 
             for (MasterTestParameter mp : master.getParameters()) {
                 TestParameter parameter = test.addParameter(mp.getCode(), mp.getName(), mp.getUnit(),

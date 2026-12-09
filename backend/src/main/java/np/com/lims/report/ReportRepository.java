@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ReportRepository extends JpaRepository<Report, Long> {
@@ -25,7 +26,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     boolean existsByOrderId(Long orderId);
 
     /** Patient portal: only fully authorized reports — GENERATED (unreleased/preliminary) stays hidden from patients. */
-    java.util.List<Report> findByPatientIdAndStatusInOrderByGeneratedAtDesc(Long patientId, java.util.Collection<ReportStatus> statuses);
+    List<Report> findByPatientIdAndStatusInOrderByGeneratedAtDesc(Long patientId, java.util.Collection<ReportStatus> statuses);
 
     long countByGeneratedAtGreaterThanEqual(java.time.Instant from);
 
@@ -44,4 +45,17 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
                         @Param("doctorId") Long doctorId,
                         @Param("search") String search,
                         Pageable pageable);
+
+    @Query("""
+            SELECT r.status AS status, COUNT(r) AS count
+            FROM Report r
+            WHERE (:doctorId IS NULL OR r.order.referringDoctor.id = :doctorId)
+            GROUP BY r.status
+            """)
+    List<StatusCount> countByStatus(@Param("doctorId") Long doctorId);
+
+    interface StatusCount {
+        ReportStatus getStatus();
+        long getCount();
+    }
 }

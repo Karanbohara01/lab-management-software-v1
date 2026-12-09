@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -11,12 +11,22 @@ import type { SampleDetail } from './types';
 import { useT } from '@/i18n';
 
 /** The minimum a caller needs to supply — both SampleDetail and SampleListItem satisfy it. */
-export type CollectableSample = Pick<SampleDetail, 'id' | 'accessionNumber' | 'patientName' | 'patientMrn'>;
+export type CollectableSample = Pick<
+  SampleDetail,
+  'id' | 'accessionNumber' | 'patientName' | 'patientMrn' | 'suggestedContainer'
+>;
+
+export const COLLECTION_SITE_PRESETS = [
+  'Left antecubital vein',
+  'Right antecubital vein',
+  'Dorsal hand vein',
+  'Fingerstick',
+  'Midstream urine',
+];
 
 /**
- * The one place a collection is recorded, from every screen that offers it. On success it calls
- * {@code onDone} only — the parent decides whether to close or move on to the next sample — and
- * {@code onClose} means the person dismissed it without collecting.
+ * The one place a single collection is recorded. Auto-prefills the tube/container from catalog
+ * defaults and provides 1-click collection site presets to cut phlebotomy typing time.
  */
 export function CollectSampleModal({
   open,
@@ -35,12 +45,22 @@ export function CollectSampleModal({
   const t = useT();
   const toast = useToast();
   const [site, setSite] = useState('');
-  const [container, setContainer] = useState('');
+  const [container, setContainer] = useState(sample.suggestedContainer ?? '');
   const [note, setNote] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
   const [paymentBlocked, setPaymentBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setContainer(sample.suggestedContainer ?? '');
+    setSite('');
+    setNote('');
+    setOverrideReason('');
+    setPaymentBlocked(false);
+    setError(null);
+  }, [open, sample.id, sample.suggestedContainer]);
 
   const submit = async () => {
     setBusy(true);
@@ -100,8 +120,36 @@ export function CollectSampleModal({
             onChange={(e) => setOverrideReason(e.target.value)}
           />
         )}
-        <Input label={t('Collection site')} placeholder={t('e.g. Left antecubital vein')} value={site} onChange={(e) => setSite(e.target.value)} />
-        <Input label={t('Container / tube')} placeholder={t('e.g. EDTA (lavender)')} value={container} onChange={(e) => setContainer(e.target.value)} />
+        <div className="space-y-1.5">
+          <Input
+            label={t('Collection site')}
+            placeholder={t('e.g. Left antecubital vein')}
+            value={site}
+            onChange={(e) => setSite(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {COLLECTION_SITE_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setSite(preset)}
+                className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                  site === preset
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-border bg-surface text-muted hover:bg-surface-muted hover:text-foreground'
+                }`}
+              >
+                {t(preset)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Input
+          label={t('Container / tube')}
+          placeholder={t('e.g. EDTA (lavender)')}
+          value={container}
+          onChange={(e) => setContainer(e.target.value)}
+        />
         <Textarea label={t('Note (optional)')} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
     </Modal>

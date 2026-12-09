@@ -63,12 +63,18 @@ export interface ReportListItem {
   patientId: number;
   patientName: string;
   patientMrn: string;
+  patientPhone?: string | null;
   status: ReportStatus;
   reportType: 'PRELIMINARY' | 'FINAL';
   reportVersion: number;
   testCount: number;
   hasCritical: boolean;
+  verificationToken?: string | null;
   generatedAt: string;
+}
+
+export interface ReportStatusSummary {
+  counts: Record<string, number>;
 }
 
 export interface ReportDetail {

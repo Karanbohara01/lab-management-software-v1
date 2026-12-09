@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react';
+import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { SearchInput } from '@/components/ui/SearchInput';
@@ -8,6 +11,10 @@ import { ErrorState, EmptyState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
+import { useToast } from '@/components/ui/toast';
+import { ApiError } from '@/types/api';
 import { departmentsApi } from '@/features/departments/api';
 import { formatDate } from '@/features/patients/format';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
@@ -55,8 +62,19 @@ const PARAMS = {
 export function ResultsQueuePage() {
   const navigate = useNavigateFrom();
   const t = useT();
+  const toast = useToast();
+  const { hasPermission } = useAuth();
+  const canVerify = hasPermission(PERMISSIONS.RESULT_VERIFY);
+  const canApprove = hasPermission(PERMISSIONS.RESULT_APPROVE);
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchBusy, setBatchBusy] = useState(false);
+
+  // Clear selection whenever queue filters or page change
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [params.status, params.departmentId, params.critical, params.overdueOnly, params.criticalPendingOnly, params.q, params.page]);
 
   const departments = useQuery(() => departmentsApi.list(true), []);
   const summary = useQuery(
@@ -90,8 +108,108 @@ export function ResultsQueuePage() {
     },
   );
 
+  const rows = data?.content ?? [];
+  const batchEligibleRows = rows.filter(
+    (r) =>
+      (r.status === 'ENTERED' && canVerify && (r.complete || r.resultMode === 'CULTURE')) ||
+      (r.status === 'VERIFIED' && canApprove && (r.complete || r.resultMode === 'CULTURE') && !r.criticalAckRequired),
+  );
+  const selectedRows = rows.filter((r) => selectedIds.has(r.id));
+  const selectedEntered = selectedRows.filter((r) => r.status === 'ENTERED');
+  const selectedVerified = selectedRows.filter((r) => r.status === 'VERIFIED');
+
+  const toggleRow = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllEligible = () => {
+    if (batchEligibleRows.length === 0) return;
+    if (batchEligibleRows.every((r) => selectedIds.has(r.id))) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(batchEligibleRows.map((r) => r.id)));
+    }
+  };
+
+  const runBatchAction = async (kind: 'verify' | 'approve', targets: ResultListItem[]) => {
+    if (targets.length === 0) return;
+    setBatchBusy(true);
+    let ok = 0;
+    let failed = 0;
+    let firstErr: string | null = null;
+    for (const row of targets) {
+      try {
+        if (kind === 'verify') {
+          await resultsApi.verify(row.id);
+        } else {
+          await resultsApi.approve(row.id);
+        }
+        ok++;
+      } catch (err) {
+        failed++;
+        if (!firstErr && err instanceof ApiError) firstErr = err.message;
+      }
+    }
+    setBatchBusy(false);
+    setSelectedIds(new Set());
+    if (ok > 0) {
+      toast.success(
+        kind === 'verify'
+          ? t('Batch verified {count} result(s)', { count: ok })
+          : t('Batch approved {count} result(s)', { count: ok }),
+      );
+    }
+    if (failed > 0) {
+      toast.error(
+        firstErr
+          ? t('{count} skipped: {msg}', { count: failed, msg: firstErr })
+          : t('{count} result(s) require individual review', { count: failed }),
+      );
+    }
+    refetch();
+    summary.refetch();
+  };
+
+  const showSelection = (canVerify || canApprove) && batchEligibleRows.length > 0;
+
   // r.priority and r.testName/testCode/departmentName are clinical catalog/order data — left untranslated.
   const columns: Column<ResultListItem>[] = [
+    ...(showSelection
+      ? [
+          {
+            key: 'select',
+            header: (
+              <input
+                type="checkbox"
+                aria-label={t('Select all eligible results')}
+                checked={batchEligibleRows.length > 0 && batchEligibleRows.every((r) => selectedIds.has(r.id))}
+                onChange={toggleAllEligible}
+                className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+              />
+            ),
+            cell: (r: ResultListItem) => {
+              const eligible = batchEligibleRows.some((x) => x.id === r.id);
+              return (
+                <div onClick={(e) => e.stopPropagation()}>
+                  <input
+                    type="checkbox"
+                    disabled={!eligible}
+                    checked={selectedIds.has(r.id)}
+                    onChange={() => toggleRow(r.id)}
+                    aria-label={t('Select {test}', { test: r.testName })}
+                    className="h-4 w-4 rounded border-input text-primary focus:ring-primary disabled:opacity-30"
+                  />
+                </div>
+              );
+            },
+          } as Column<ResultListItem>,
+        ]
+      : []),
     {
       key: 'test',
       header: t('Test'),
@@ -294,6 +412,40 @@ export function ResultsQueuePage() {
             ) : null}
           </label>
         </div>
+
+        {selectedRows.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/25 bg-primary/5 px-4 py-2.5 text-xs">
+            <span className="font-semibold text-foreground">
+              {t('{count} result(s) selected for batch sign-off', { count: selectedRows.length })}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedEntered.length > 0 && canVerify && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={batchBusy}
+                  onClick={() => runBatchAction('verify', selectedEntered)}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                  {t('Verify Selected ({n})', { n: selectedEntered.length })}
+                </Button>
+              )}
+              {selectedVerified.length > 0 && canApprove && (
+                <Button
+                  size="sm"
+                  loading={batchBusy}
+                  onClick={() => runBatchAction('approve', selectedVerified)}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+                  {t('Approve Selected ({n})', { n: selectedVerified.length })}
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())} disabled={batchBusy}>
+                {t('Clear')}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {error ? (
           <ErrorState message={error} onRetry={refetch} />

@@ -397,30 +397,36 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
 
             {/* Clinical Interpretation / Disease Association Reference Table */}
             {interpretation && (interpretation.rows.length > 0 || interpretation.prose.length > 0) && (
-              <div className="mt-3 break-inside-avoid rounded border border-gray-300 p-2 text-[10.5px]">
-                <div className="mb-1 font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">
-                  {t('Clinical Interpretation & Disease Association')}
+              <div className="mt-3 break-inside-avoid rounded border border-gray-300 p-2.5 text-[10.5px]">
+                <div className="mb-1.5 font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">
+                  {isSemiQuant
+                    ? t('Clinical Interpretation & Disease Association')
+                    : t('Clinical Interpretation')}
                 </div>
                 {interpretation.rows.length > 0 && (
                   <table className="w-full border-collapse text-[10px]">
                     <thead>
                       <tr className="border-b border-gray-300 bg-gray-50 text-left text-gray-700">
-                        <th className="w-40 px-2 py-0.5">{t('Antigen / Marker')}</th>
-                        <th className="px-2 py-0.5">{t('Associated Clinical Condition / Notes')}</th>
+                        <th className="w-44 px-2 py-1">
+                          {isSemiQuant ? t('Antigen / Marker') : t('Category / Parameter')}
+                        </th>
+                        <th className="px-2 py-1">
+                          {isSemiQuant ? t('Associated Clinical Condition / Notes') : t('Clinical Significance')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {interpretation.rows.map((row, idx) => (
                         <tr key={idx} className="border-b border-gray-200 last:border-b-0">
-                          <td className="px-2 py-0.5 font-semibold text-gray-900">{row.left}</td>
-                          <td className="px-2 py-0.5 text-gray-700">{row.right}</td>
+                          <td className="px-2 py-1 font-semibold text-gray-900 align-top">{row.left}</td>
+                          <td className="px-2 py-1 text-gray-700 align-top">{row.right}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 )}
                 {interpretation.prose.length > 0 && (
-                  <div className="mt-1 space-y-0.5 text-[10px] leading-snug text-gray-700">
+                  <div className="mt-1.5 space-y-0.5 text-[10px] leading-snug text-gray-700">
                     {interpretation.prose.map((line, idx) => (
                       <p key={idx}>{line}</p>
                     ))}

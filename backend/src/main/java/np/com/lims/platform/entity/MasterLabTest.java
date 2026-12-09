@@ -53,6 +53,9 @@ public class MasterLabTest extends BaseEntity {
     @Column(name = "turnaround_hours")
     private Integer turnaroundHours;
 
+    @Column(name = "clinical_interpretation", columnDefinition = "TEXT")
+    private String clinicalInterpretation;
+
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
 
@@ -87,6 +90,14 @@ public class MasterLabTest extends BaseEntity {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public String getClinicalInterpretation() {
+        return clinicalInterpretation;
+    }
+
+    public void setClinicalInterpretation(String clinicalInterpretation) {
+        this.clinicalInterpretation = clinicalInterpretation;
     }
 
     public MasterTestParameter addParameter(String code, String name, String unit,

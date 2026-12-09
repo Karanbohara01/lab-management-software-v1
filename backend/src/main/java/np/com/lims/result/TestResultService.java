@@ -133,9 +133,12 @@ public class TestResultService {
                 .map(CallbackDto::from).toList();
     }
 
-    /** Detail with critical callbacks and, for not-yet-entered values, the configured reference-range text. */
+    /** Detail with critical callbacks, reference-range text, and catalog clinical interpretation. */
     private Detail detail(TestResult result) {
-        return Detail.from(result, callbacksOf(result.getId()), referenceHints(result));
+        String clinicalInterpretation = labTestRepository.findById(result.getTestId())
+                .map(LabTest::getClinicalInterpretation)
+                .orElse(null);
+        return Detail.from(result, callbacksOf(result.getId()), referenceHints(result), clinicalInterpretation);
     }
 
     private Map<Long, ReferenceRangeResolver.Interpretation> referenceHints(TestResult result) {

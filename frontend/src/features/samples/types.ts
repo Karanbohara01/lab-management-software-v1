@@ -42,6 +42,7 @@ export interface SampleListItem {
   patientGender?: string;
   patientAgeYears?: number | null;
   specimenType: SpecimenType;
+  suggestedContainer?: string | null;
   status: SampleStatus;
   priority: OrderPriority;
   testCount: number;
@@ -62,6 +63,7 @@ export interface SampleDetail {
   patientGender?: string;
   patientAgeYears?: number | null;
   specimenType: SpecimenType;
+  suggestedContainer?: string | null;
   status: SampleStatus;
   priority: OrderPriority;
   container: string | null;

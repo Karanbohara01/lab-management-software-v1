@@ -94,8 +94,11 @@ export interface TestListItem {
   category: string | null;
   specimenType: SpecimenType;
   price: number;
+  commissionCalcType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
+  commissionRate?: number | null;
   turnaroundHours: number | null;
   referral: boolean;
+  hasInterpretation?: boolean;
   parameterCount: number;
   memberCount: number;
   active: boolean;
@@ -118,6 +121,8 @@ export interface TestDetail {
   method: string | null;
   loincCode: string | null;
   price: number;
+  commissionCalcType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
+  commissionRate?: number | null;
   turnaroundHours: number | null;
   specimenHandling: SpecimenHandling;
   autoVerifyEnabled: boolean;
@@ -156,6 +161,8 @@ export interface TestUpsertPayload {
   method?: string;
   loincCode?: string;
   price: string;
+  commissionCalcType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
+  commissionRate?: number | null;
   turnaroundHours?: number | null;
   specimenHandling: SpecimenHandling;
   autoVerifyEnabled: boolean;

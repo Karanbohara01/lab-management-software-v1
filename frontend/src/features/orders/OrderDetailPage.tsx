@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Ban, Pencil, Eye, FileText } from 'lucide-react';
+import { useLocation, useParams } from 'react-router-dom';
+import { Ban, CheckCircle2, Eye, FileText, Pencil, Plus, Printer, TestTubes, X } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -21,11 +21,19 @@ import { samplesApi } from '@/features/samples/api';
 import type { SampleListItem } from '@/features/samples/types';
 import { CollectSampleModal } from '@/features/samples/CollectSampleModal';
 import { ReceiveSampleModal } from '@/features/samples/ReceiveSampleModal';
+import { BatchSampleActionModal } from '@/features/samples/BatchSampleActionModal';
+import { ThermalLabelModal } from '@/features/samples/ThermalLabelModal';
+import { SPECIMEN_LABELS } from '@/features/catalog/types';
 import { resultsApi } from '@/features/results/api';
 import { approveWithPrompts, verifyWithPrompts } from '@/features/results/overrides';
 import { reportsApi } from '@/features/reports/api';
 import { DeliverReportModal } from '@/features/reports/DeliverReportModal';
 import { ReportGenerationModal } from '@/features/reports/ReportGenerationModal';
+import { SignAndReleaseModal } from '@/features/reports/SignAndReleaseModal';
+import { invoicesApi } from '@/features/billing/api';
+import type { InvoiceDetail } from '@/features/billing/types';
+import { CompactReceiptPrintDocument } from '@/features/billing/CompactReceiptPrintDocument';
+import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useT } from '@/i18n';
 import { ordersApi } from './api';
 import { ORDER_STATUS_TONE, type OrderStatus } from './types';
@@ -47,28 +55,40 @@ const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
 export function OrderDetailPage() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigateFrom();
   const { back } = useBackTarget();
   const toast = useToast();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
 
+  const navState =
+    location.state && typeof location.state === 'object'
+      ? (location.state as {
+          expressReady?: { invoiceId: number; invoiceNumber: string | null; paidAmount: number };
+        })
+      : undefined;
+  const [expressBanner, setExpressBanner] = useState(navState?.expressReady ?? null);
+  const [expressInvoice, setExpressInvoice] = useState<InvoiceDetail | null>(null);
+  const [printingExpressReceipt, setPrintingExpressReceipt] = useState(false);
+  const [printingBatchLabels, setPrintingBatchLabels] = useState(false);
+
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  // Owned here, not by OrderReportCard, so the workflow bar's "Deliver report" and the card's own
-  // button open the exact same modal instead of one of them navigating away to a different screen.
   const [deliverOpen, setDeliverOpen] = useState(false);
+  const [deliverMethod, setDeliverMethod] = useState<string | undefined>(undefined);
   const [reportGenOpen, setReportGenOpen] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
   const [prescriptionModalOpen, setPrescriptionModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyRow, setBusyRow] = useState<number | null>(null);
-  // Collecting and receiving go through the same capture modals the Sample page uses — never a
-  // bare API call — so container, collection site and specimen condition are actually recorded.
-  // Held as a run (remaining items + original total) so the workflow bar's "Collect samples" /
-  // "Receive into lab" walk every eligible sample one modal at a time; cancelling stops the run.
+  const [invoiceRefreshKey, setInvoiceRefreshKey] = useState(0);
+  // Single-sample modals (from individual row buttons)
   const [collectRun, setCollectRun] = useState<SampleListItem[]>([]);
   const [receiveRun, setReceiveRun] = useState<SampleListItem[]>([]);
   const [runTotal, setRunTotal] = useState(0);
+  // Consolidated batch modal (from workflow bar or "Collect All" / "Receive All")
+  const [batchModal, setBatchModal] = useState<{ mode: 'collect' | 'receive'; items: SampleListItem[] } | null>(null);
   const startRun = (setter: typeof setCollectRun, items: SampleListItem[]) => {
     setRunTotal(items.length);
     setter(items);
@@ -137,10 +157,16 @@ export function OrderDetailPage() {
     switch (action) {
       case 'confirm':
         return setConfirmOpen(true);
-      case 'collect':
-        return startRun(setCollectRun, samples.filter((s) => s.status === 'AWAITING_COLLECTION'));
-      case 'receive':
-        return startRun(setReceiveRun, samples.filter((s) => s.status === 'COLLECTED'));
+      case 'collect': {
+        const awaiting = samples.filter((s) => s.status === 'AWAITING_COLLECTION');
+        if (awaiting.length === 0) return;
+        return setBatchModal({ mode: 'collect', items: awaiting });
+      }
+      case 'receive': {
+        const collected = samples.filter((s) => s.status === 'COLLECTED');
+        if (collected.length === 0) return;
+        return setBatchModal({ mode: 'receive', items: collected });
+      }
       case 'enter': {
         const first = results.find((r) => r.status === 'PENDING');
         if (first) navigate(`/app/results/${first.id}`);
@@ -169,12 +195,12 @@ export function OrderDetailPage() {
       case 'report':
         return setReportGenOpen(true);
       case 'release': {
-        const creds = window.prompt(t('Signing credentials (e.g. "MD Pathology, NMC-12345"):'), '');
-        if (creds === null || !report) return;
-        return bulk(t('Report signed & released'), [reportsApi.release(report.id, creds.trim() || undefined)]);
+        if (!report) return;
+        return setSignOpen(true);
       }
       case 'deliver':
         if (!report) return;
+        setDeliverMethod(undefined);
         return setDeliverOpen(true);
     }
   };
@@ -237,6 +263,27 @@ export function OrderDetailPage() {
     }
   };
 
+  const printExpressReceipt = async () => {
+    if (!expressBanner) return;
+    try {
+      const inv = await invoicesApi.get(expressBanner.invoiceId);
+      setExpressInvoice(inv);
+      setPrintingExpressReceipt(true);
+      if (inv.status === 'ISSUED') {
+        await invoicesApi.markPrinted(inv.id).catch(() => undefined);
+      }
+      setTimeout(() => {
+        window.print();
+        setTimeout(() => setPrintingExpressReceipt(false), 500);
+      }, 250);
+    } catch {
+      toast.error(t('Unable to load receipt for printing'));
+    }
+  };
+
+  const printableSamples = samples.filter((s) => s.status !== 'REJECTED');
+  const awaitingSamples = samples.filter((s) => s.status === 'AWAITING_COLLECTION');
+
   return (
     <>
       <PageHeader
@@ -268,6 +315,65 @@ export function OrderDetailPage() {
           </div>
         }
       />
+
+      {expressBanner && order.status === 'CONFIRMED' && (
+        <div className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+              <div>
+                <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+                  {t('Front-Desk Checkout Complete · {order}', { order: order.orderNumber })}
+                </p>
+                <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
+                  {expressBanner.invoiceNumber ? `${t('Invoice')} ${expressBanner.invoiceNumber}` : t('Invoice issued')}
+                  {expressBanner.paidAmount > 0
+                    ? ` · ${t('Paid')} ${formatMoney(expressBanner.paidAmount)}`
+                    : ` · ${t('Issued unpaid')}`}
+                  {printableSamples.length > 0
+                    ? ` · ${t('{n} tube(s) ready for barcode & draw', { n: printableSamples.length })}`
+                    : ''}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={printExpressReceipt}>
+                <Printer className="h-3.5 w-3.5" aria-hidden />
+                {t('Print Bill Receipt')}
+              </Button>
+              {printableSamples.length > 0 && (
+                <Button size="sm" variant="secondary" onClick={() => setPrintingBatchLabels(true)}>
+                  <Printer className="h-3.5 w-3.5" aria-hidden />
+                  {t('Print All Barcodes ({n})', { n: printableSamples.length })}
+                </Button>
+              )}
+              {awaitingSamples.length > 0 && hasPermission(PERMISSIONS.SAMPLE_COLLECT) && (
+                <Button
+                  size="sm"
+                  onClick={() => setBatchModal({ mode: 'collect', items: awaitingSamples })}
+                >
+                  <TestTubes className="h-3.5 w-3.5" aria-hidden />
+                  {t('Collect All Samples')}
+                </Button>
+              )}
+              {canWrite && (
+                <Button size="sm" variant="ghost" onClick={() => navigate('/app/orders/new')}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                  {t('Next Order')}
+                </Button>
+              )}
+              <button
+                type="button"
+                onClick={() => setExpressBanner(null)}
+                aria-label={t('Dismiss')}
+                className="rounded p-1 text-emerald-800/60 hover:bg-emerald-500/15 hover:text-emerald-900 dark:text-emerald-300"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {order.status === 'CANCELLED' ? (
         <div className="mb-4">
@@ -324,6 +430,8 @@ export function OrderDetailPage() {
                 patientAge={order.patientAgeYears}
                 onCollect={(s) => startRun(setCollectRun, [s])}
                 onReceive={(s) => startRun(setReceiveRun, [s])}
+                onCollectAll={(list) => setBatchModal({ mode: 'collect', items: list })}
+                onReceiveAll={(list) => setBatchModal({ mode: 'receive', items: list })}
               />
               <OrderResultsCard
                 results={results}
@@ -392,7 +500,14 @@ export function OrderDetailPage() {
 
           {confirmed && (
             <>
-              <OrderInvoiceCard orderId={order.id} />
+              <OrderInvoiceCard
+                orderId={order.id}
+                refreshKey={invoiceRefreshKey}
+                onPaid={() => {
+                  setInvoiceRefreshKey((k) => k + 1);
+                  reload();
+                }}
+              />
               <OrderReportCard
                 orderId={order.id}
                 report={report}
@@ -433,6 +548,56 @@ export function OrderDetailPage() {
           }}
         />
       )}
+      {batchModal && (
+        <BatchSampleActionModal
+          open
+          mode={batchModal.mode}
+          samples={batchModal.items}
+          onClose={() => setBatchModal(null)}
+          onDone={() => {
+            setBatchModal(null);
+            reload();
+          }}
+        />
+      )}
+      {printingBatchLabels && printableSamples.length > 0 && (
+        <ThermalLabelModal
+          open={printingBatchLabels}
+          onClose={() => setPrintingBatchLabels(false)}
+          barcodeValue={printableSamples[0]!.accessionNumber}
+          patientName={printableSamples[0]!.patientName}
+          patientMrn={printableSamples[0]!.patientMrn}
+          patientGender={printableSamples[0]!.patientGender ?? order.patientGender}
+          patientAge={printableSamples[0]!.patientAgeYears ?? order.patientAgeYears}
+          specimen={t(SPECIMEN_LABELS[printableSamples[0]!.specimenType])}
+          container={printableSamples[0]!.suggestedContainer}
+          batchLabels={printableSamples.map((s) => ({
+            barcodeValue: s.accessionNumber,
+            patientName: s.patientName,
+            patientMrn: s.patientMrn,
+            patientGender: s.patientGender ?? order.patientGender,
+            patientAge: s.patientAgeYears ?? order.patientAgeYears,
+            specimen: t(SPECIMEN_LABELS[s.specimenType]),
+            container: s.suggestedContainer,
+          }))}
+        />
+      )}
+      {printingExpressReceipt && expressInvoice && (
+        <PrintPortal>
+          <CompactReceiptPrintDocument invoice={expressInvoice} />
+        </PrintPortal>
+      )}
+      {report && (
+        <SignAndReleaseModal
+          open={signOpen}
+          onClose={() => setSignOpen(false)}
+          reportId={report.id}
+          reportNumber={report.reportNumber}
+          patientName={report.patientName}
+          signatories={report.signatories}
+          onReleased={reload}
+        />
+      )}
       {report && (
         <DeliverReportModal
           open={deliverOpen}
@@ -443,6 +608,7 @@ export function OrderDetailPage() {
           patientPhone={report.patientPhone ?? order.patientPhone}
           verificationToken={report.verificationToken}
           labName={report.laboratory?.name}
+          initialMethod={deliverMethod}
           onDone={reload}
         />
       )}
@@ -455,6 +621,11 @@ export function OrderDetailPage() {
           onClose={() => setReportGenOpen(false)}
           onSuccess={() => {
             reload();
+          }}
+          onDeliverWhatsApp={() => {
+            reload();
+            setDeliverMethod('WHATSAPP_DIRECT');
+            setDeliverOpen(true);
           }}
         />
       )}

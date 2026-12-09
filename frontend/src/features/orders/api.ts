@@ -5,6 +5,7 @@ import type {
   OrderListItem,
   OrderPricing,
   OrderStatus,
+  OrderSummary,
   PreviewPayload,
   SaveOrderPayload,
 } from './types';
@@ -21,6 +22,9 @@ export interface OrderQuery {
 export const ordersApi = {
   list: (params: OrderQuery) =>
     httpClient.get<PageResponse<OrderListItem>>('/orders', { params }).then((r) => r.data),
+
+  summary: (branchId?: number) =>
+    httpClient.get<OrderSummary>('/orders/summary', { params: branchId ? { branchId } : undefined }).then((r) => r.data),
 
   get: (id: number) => httpClient.get<OrderDetail>(`/orders/${id}`).then((r) => r.data),
 

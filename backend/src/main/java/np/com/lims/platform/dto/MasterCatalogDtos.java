@@ -37,19 +37,23 @@ public final class MasterCatalogDtos {
 
     public record ListItem(Long id, String code, String name, String departmentName, String category,
                            SpecimenType specimenType, BigDecimal suggestedPrice, Integer turnaroundHours,
-                           int parameterCount, boolean active) {
+                           int parameterCount, boolean hasInterpretation, boolean active) {
         public static ListItem from(MasterLabTest t) {
+            boolean hasInterp = t.getClinicalInterpretation() != null && !t.getClinicalInterpretation().isBlank();
             return new ListItem(t.getId(), t.getCode(), t.getName(), t.getDepartmentName(), t.getCategory(),
-                    t.getSpecimenType(), t.getSuggestedPrice(), t.getTurnaroundHours(), t.getParameters().size(), t.isActive());
+                    t.getSpecimenType(), t.getSuggestedPrice(), t.getTurnaroundHours(), t.getParameters().size(),
+                    hasInterp, t.isActive());
         }
     }
 
     public record Detail(Long id, String code, String name, String departmentName, String category,
                          SpecimenType specimenType, BigDecimal suggestedPrice, Integer turnaroundHours,
+                         String clinicalInterpretation,
                          int displayOrder, boolean active, List<ParameterDto> parameters) {
         public static Detail from(MasterLabTest t) {
             return new Detail(t.getId(), t.getCode(), t.getName(), t.getDepartmentName(), t.getCategory(),
-                    t.getSpecimenType(), t.getSuggestedPrice(), t.getTurnaroundHours(), t.getDisplayOrder(), t.isActive(),
+                    t.getSpecimenType(), t.getSuggestedPrice(), t.getTurnaroundHours(),
+                    t.getClinicalInterpretation(), t.getDisplayOrder(), t.isActive(),
                     t.getParameters().stream().map(ParameterDto::from).toList());
         }
     }
@@ -65,8 +69,14 @@ public final class MasterCatalogDtos {
 
     public record UpsertRequest(@NotBlank String code, @NotBlank String name, @NotBlank String departmentName,
                                 String category, @NotNull SpecimenType specimenType, BigDecimal suggestedPrice,
-                                Integer turnaroundHours, int displayOrder, boolean active,
+                                Integer turnaroundHours, String clinicalInterpretation, int displayOrder, boolean active,
                                 @Valid List<ParameterRequest> parameters) {
+        public UpsertRequest(String code, String name, String departmentName, String category,
+                             SpecimenType specimenType, BigDecimal suggestedPrice, Integer turnaroundHours,
+                             int displayOrder, boolean active, List<ParameterRequest> parameters) {
+            this(code, name, departmentName, category, specimenType, suggestedPrice, turnaroundHours,
+                    null, displayOrder, active, parameters);
+        }
     }
 
     public record ImportRequest(@NotEmpty List<Long> masterTestIds) {

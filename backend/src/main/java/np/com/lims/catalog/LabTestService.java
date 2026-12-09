@@ -12,6 +12,7 @@ import np.com.lims.catalog.entity.AgeUnit;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.catalog.entity.TestParameter;
 import np.com.lims.catalog.entity.TestType;
+import np.com.lims.commission.entity.CommissionCalcType;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
@@ -68,6 +69,7 @@ public class LabTestService {
                 request.specimenType(), trimToNull(request.specimenRequirements()),
                 trimToNull(request.method()), request.price(), request.turnaroundHours(),
                 trimToNull(request.loincCode()));
+        applyCommission(test, request.commissionCalcType(), request.commissionRate());
         applyHandling(test, request.specimenHandling());
         test.setResultMode(request.resultMode());
         test.updateReportPresentation(request.reportLayout(), trimToNull(request.cutoffLegendJson()),
@@ -90,6 +92,7 @@ public class LabTestService {
                 request.specimenType(), trimToNull(request.specimenRequirements()),
                 trimToNull(request.method()), request.price(), request.turnaroundHours(),
                 trimToNull(request.loincCode()));
+        applyCommission(test, request.commissionCalcType(), request.commissionRate());
         applyHandling(test, request.specimenHandling());
         test.setResultMode(request.resultMode());
         test.updateReportPresentation(request.reportLayout(), trimToNull(request.cutoffLegendJson()),
@@ -120,6 +123,10 @@ public class LabTestService {
         applyHandling(test, fields.specimenHandling());
         test.setResultMode(fields.resultMode());
         test.setAutoVerifyEnabled(fields.autoVerifyEnabled());
+        if (fields.clinicalInterpretation() != null) {
+            test.updateReportPresentation(test.getReportLayout(), test.getCutoffLegendJson(),
+                    trimToNull(fields.clinicalInterpretation()));
+        }
         auditService.record(MODULE, "UPDATE", "LabTest", id,
                 "Updated test " + test.getCode() + " (CSV import)", before, Detail.from(test));
         return Detail.from(test);
@@ -129,6 +136,21 @@ public class LabTestService {
     @Transactional(readOnly = true)
     public List<LabTest> listAllForCsv() {
         return testRepository.findAllByOrderByNameAsc();
+    }
+
+    private void applyCommission(LabTest test, CommissionCalcType calcType, java.math.BigDecimal rate) {
+        if (rate != null) {
+            if (rate.signum() < 0) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "Commission rate cannot be negative");
+            }
+            CommissionCalcType effective = calcType != null ? calcType : CommissionCalcType.PERCENTAGE;
+            if (effective == CommissionCalcType.PERCENTAGE && rate.compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "Percentage commission rate cannot exceed 100%");
+            }
+            test.updateCommission(effective, rate);
+        } else {
+            test.updateCommission(null, null);
+        }
     }
 
     private void applyHandling(LabTest test, SpecimenHandling h) {

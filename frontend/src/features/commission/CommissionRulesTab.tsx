@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Layers, Plus, Trash2, Edit2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Edit2, Layers, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { Modal } from '@/components/ui/Modal';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/PageState';
@@ -18,12 +19,21 @@ import { doctorsApi } from '@/features/doctors/api';
 import { departmentsApi } from '@/features/departments/api';
 import { testCatalogApi } from '@/features/catalog/api';
 import { commissionApi } from './api';
-import type { CommissionCalcType, CommissionRuleRow } from './types';
+import type { CatalogTestCommissionRow, CommissionCalcType, CommissionRuleRow } from './types';
+
+type SubTab = 'catalog' | 'overrides';
+
+interface DraftRate {
+  calcType: CommissionCalcType;
+  rate: string;
+}
 
 export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
   const t = useT();
   const toast = useToast();
+  const [subTab, setSubTab] = useState<SubTab>('catalog');
 
+  const catalogQ = useQuery(() => commissionApi.catalogRates(), []);
   const rulesQ = useQuery(() => commissionApi.listRules(), []);
   const doctorsQ = useQuery(() => doctorsApi.list({ activeOnly: false, page: 0, size: 100 }), []);
   const deptsQ = useQuery(() => departmentsApi.list(false), []);
@@ -33,6 +43,140 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
     [testSearch],
   );
 
+  // ---- Test Catalog Bulk Rate Sheet state ----
+  const [sheetSearch, setSheetSearch] = useState('');
+  const [sheetDept, setSheetDept] = useState('');
+  const [drafts, setDrafts] = useState<Record<number, DraftRate>>({});
+  const [bulkType, setBulkType] = useState<CommissionCalcType>('PERCENTAGE');
+  const [bulkRate, setBulkRate] = useState('10');
+  const [savingSheet, setSavingSheet] = useState(false);
+
+  useEffect(() => {
+    if (!catalogQ.data) return;
+    const init: Record<number, DraftRate> = {};
+    for (const row of catalogQ.data) {
+      init[row.labTestId] = {
+        calcType: row.commissionCalcType ?? 'PERCENTAGE',
+        rate: row.commissionRate != null ? String(row.commissionRate) : '',
+      };
+    }
+    setDrafts(init);
+  }, [catalogQ.data]);
+
+  const filteredCatalog = useMemo(() => {
+    const rows = catalogQ.data ?? [];
+    const q = sheetSearch.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (sheetDept && String(r.departmentId) !== sheetDept) return false;
+      if (!q) return true;
+      return (
+        r.code.toLowerCase().includes(q) ||
+        r.name.toLowerCase().includes(q) ||
+        r.departmentName.toLowerCase().includes(q)
+      );
+    });
+  }, [catalogQ.data, sheetSearch, sheetDept]);
+
+  const dirtyRows = useMemo(() => {
+    const rows = catalogQ.data ?? [];
+    return rows.filter((r) => {
+      const d = drafts[r.labTestId];
+      if (!d) return false;
+      const origRate = r.commissionRate != null ? String(r.commissionRate) : '';
+      const origType = r.commissionCalcType ?? 'PERCENTAGE';
+      const curRate = d.rate.trim();
+      if (curRate === '' && origRate === '') return false;
+      if (curRate !== origRate) return true;
+      return curRate !== '' && d.calcType !== origType;
+    });
+  }, [catalogQ.data, drafts]);
+
+  const updateDraft = (labTestId: number, patch: Partial<DraftRate>) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [labTestId]: {
+        calcType: prev[labTestId]?.calcType ?? 'PERCENTAGE',
+        rate: prev[labTestId]?.rate ?? '',
+        ...patch,
+      },
+    }));
+  };
+
+  const applyBulkToFiltered = () => {
+    const num = Number(bulkRate);
+    if (bulkRate.trim() !== '' && (!Number.isFinite(num) || num < 0 || (bulkType === 'PERCENTAGE' && num > 100))) {
+      toast.error(bulkType === 'PERCENTAGE' ? t('Enter a percentage between 0 and 100') : t('Enter a valid NPR amount'));
+      return;
+    }
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const r of filteredCatalog) {
+        next[r.labTestId] = { calcType: bulkType, rate: bulkRate.trim() };
+      }
+      return next;
+    });
+    toast.success(
+      t('Applied to {count} test(s) — click Save Changes to commit', { count: filteredCatalog.length }),
+    );
+  };
+
+  const resetSheet = () => {
+    if (!catalogQ.data) return;
+    const init: Record<number, DraftRate> = {};
+    for (const row of catalogQ.data) {
+      init[row.labTestId] = {
+        calcType: row.commissionCalcType ?? 'PERCENTAGE',
+        rate: row.commissionRate != null ? String(row.commissionRate) : '',
+      };
+    }
+    setDrafts(init);
+  };
+
+  const saveSheet = async () => {
+    if (dirtyRows.length === 0) return;
+    const payload: { labTestId: number; commissionCalcType: CommissionCalcType | null; commissionRate: number | null }[] = [];
+    for (const r of dirtyRows) {
+      const d = drafts[r.labTestId];
+      if (!d) continue;
+      const raw = d.rate.trim();
+      if (raw === '') {
+        payload.push({ labTestId: r.labTestId, commissionCalcType: null, commissionRate: null });
+      } else {
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num < 0) {
+          toast.error(t('Invalid commission value on {code}', { code: r.code }));
+          return;
+        }
+        if (d.calcType === 'PERCENTAGE' && num > 100) {
+          toast.error(t('Percentage for {code} cannot exceed 100%', { code: r.code }));
+          return;
+        }
+        payload.push({ labTestId: r.labTestId, commissionCalcType: d.calcType, commissionRate: num });
+      }
+    }
+
+    setSavingSheet(true);
+    try {
+      await commissionApi.bulkUpdateCatalogRates(payload);
+      toast.success(t('Saved test-catalog commission rates for {count} test(s)', { count: payload.length }));
+      catalogQ.refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Unable to save test commission rates'));
+    } finally {
+      setSavingSheet(false);
+    }
+  };
+
+  const calcPreview = (row: CatalogTestCommissionRow, d?: DraftRate): { comm: number | null; net: number } => {
+    const raw = d?.rate.trim() ?? '';
+    if (raw === '') return { comm: null, net: row.price };
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val < 0) return { comm: null, net: row.price };
+    const comm = d?.calcType === 'FIXED_AMOUNT' ? val : Math.round(row.price * val) / 100;
+    return { comm, net: Math.max(0, row.price - comm) };
+  };
+
+  // ---- Override Rule modal state ----
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<CommissionRuleRow | null>(null);
   const [doctorId, setDoctorId] = useState('');
@@ -179,112 +323,322 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
     if (r.doctorId && r.labTestId) return 'P1 · Doctor + Test';
     if (r.doctorId && r.departmentId) return 'P2 · Doctor + Dept';
     if (!r.doctorId && r.labTestId) return 'P3 · Org + Test';
-    return 'P4 · Org + Dept';
+    return 'P5 · Org + Dept';
   };
+
+  const configuredCatalogCount = (catalogQ.data ?? []).filter((r) => r.commissionRate != null).length;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 px-4 py-3 text-xs text-muted">
-        <div className="flex items-start gap-2">
+      {/* Precedence Explainer + Sub-Tab Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/40 px-4 py-3 text-xs text-muted">
+        <div className="flex items-start gap-2.5 max-w-3xl">
           <Layers className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
           <div>
-            <p className="font-semibold text-foreground">{t('Tiered Rule Resolution Precedence')}</p>
-            <p>
-              <strong>P1</strong> Doctor + Specific Test → <strong>P2</strong> Doctor + Department → <strong>P3</strong>{' '}
-              Org Default + Test → <strong>P4</strong> Org Default + Department → <strong>P5</strong> Doctor&apos;s Default %.
-              Set rate to <strong>0</strong> to explicitly exclude a department or test (e.g. Histopathology or outsourced panels).
+            <p className="font-semibold text-foreground">{t('6-Level Test-Wise Commission Resolution')}</p>
+            <p className="mt-0.5 leading-relaxed">
+              <strong>P1</strong> Doctor + Test → <strong>P2</strong> Doctor + Dept → <strong>P3</strong> Org + Test Rule →{' '}
+              <strong className="text-primary">P4 Test Catalog Rate</strong> → <strong>P5</strong> Org + Dept Rule →{' '}
+              <strong>P6</strong> Doctor Default %. Enter <strong>0</strong> on any test to explicitly exclude it from commission.
             </p>
           </div>
         </div>
-        {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" aria-hidden />
-            {t('Add Commission Rule')}
-          </Button>
-        )}
+        <div className="inline-flex rounded-lg border border-border bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setSubTab('catalog')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              subTab === 'catalog' ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+            {t('Test Catalog Rate Sheet')} ({configuredCatalogCount}/{catalogQ.data?.length ?? 0})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('overrides')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              subTab === 'overrides' ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" aria-hidden />
+            {t('Doctor & Dept Overrides')} ({rulesQ.data?.length ?? 0})
+          </button>
+        </div>
       </div>
 
-      <Card>
-        {rulesQ.loading && !rulesQ.data ? (
-          <LoadingState />
-        ) : rulesQ.error ? (
-          <ErrorState message={rulesQ.error} onRetry={rulesQ.refetch} />
-        ) : rulesQ.data && rulesQ.data.length === 0 ? (
-          <EmptyState
-            title={t('No tiered commission rules yet')}
-            message={t(
-              'All referred orders currently use each doctor’s flat default %. Add test-wise or department-wise % or fixed NPR rules here.',
+      {/* SUB-TAB 1: TEST CATALOG COMMISSION RATE SHEET */}
+      {subTab === 'catalog' && (
+        <Card>
+          <div className="space-y-3 border-b border-border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 flex-1">
+                <div className="w-full sm:w-64">
+                  <SearchInput
+                    value={sheetSearch}
+                    onChange={(e) => setSheetSearch(e.target.value)}
+                    placeholder={t('Search CBC, Lipid, LFT, department…')}
+                  />
+                </div>
+                <div className="w-full sm:w-52">
+                  <Select
+                    size="sm"
+                    value={sheetDept}
+                    onChange={(e) => setSheetDept(e.target.value)}
+                    options={[
+                      { value: '', label: t('All Departments') },
+                      ...(deptsQ.data ?? []).map((d) => ({ value: String(d.id), label: d.name })),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {canManage && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {dirtyRows.length > 0 && (
+                    <Button variant="secondary" size="sm" onClick={resetSheet} disabled={savingSheet}>
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                      {t('Discard')}
+                    </Button>
+                  )}
+                  <Button size="sm" onClick={saveSheet} loading={savingSheet} disabled={dirtyRows.length === 0}>
+                    <Save className="h-3.5 w-3.5" aria-hidden />
+                    {dirtyRows.length > 0
+                      ? t('Save {count} Change(s)', { count: dirtyRows.length })
+                      : t('All Saved')}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Bulk Quick-Apply Helper Bar */}
+            {canManage && filteredCatalog.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2 text-xs">
+                <div className="flex items-center gap-1.5 font-medium text-foreground">
+                  <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />
+                  <span>
+                    {t('Bulk fill {count} shown test(s):', { count: filteredCatalog.length })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="w-32">
+                    <Select
+                      size="sm"
+                      value={bulkType}
+                      onChange={(e) => setBulkType(e.target.value as CommissionCalcType)}
+                      options={[
+                        { value: 'PERCENTAGE', label: '% of Net Bill' },
+                        { value: 'FIXED_AMOUNT', label: 'Fixed NPR' },
+                      ]}
+                    />
+                  </div>
+                  <div className="w-24">
+                    <Input
+                      inputSize="sm"
+                      type="number"
+                      step="any"
+                      min={0}
+                      placeholder="10"
+                      value={bulkRate}
+                      onChange={(e) => setBulkRate(e.target.value)}
+                    />
+                  </div>
+                  <Button size="sm" variant="secondary" type="button" onClick={applyBulkToFiltered}>
+                    <Check className="h-3.5 w-3.5" aria-hidden />
+                    {t('Apply to Filtered')}
+                  </Button>
+                </div>
+              </div>
             )}
-            action={canManage ? <Button onClick={openCreate}>{t('Add Commission Rule')}</Button> : undefined}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-label uppercase text-muted">
-                  <th className="px-4 py-2.5">{t('Priority')}</th>
-                  <th className="px-4 py-2.5">{t('Doctor Scope')}</th>
-                  <th className="px-4 py-2.5">{t('Target (Dept / Test)')}</th>
-                  <th className="px-4 py-2.5">{t('Rate / Fixed Fee')}</th>
-                  <th className="px-4 py-2.5">{t('Outsourced')}</th>
-                  <th className="px-4 py-2.5">{t('Status')}</th>
-                  {canManage && <th className="px-4 py-2.5 text-right">{t('Actions')}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {rulesQ.data?.map((r) => (
-                  <tr key={r.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-2.5">
-                      <Badge tone={r.doctorId ? 'info' : 'neutral'}>{priorityLabel(r)}</Badge>
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-foreground">
-                      {r.doctorName ?? <span className="text-muted">{t('All Doctors (Org Default)')}</span>}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {r.labTestId ? (
-                        <div>
-                          <span className="font-mono text-xs text-primary">{r.labTestCode}</span>{' '}
-                          <span className="font-medium">{r.labTestName}</span>
-                        </div>
-                      ) : (
-                        <span className="font-medium">{r.departmentName}</span>
-                      )}
-                      {r.notes && <p className="text-xs text-muted">{r.notes}</p>}
-                    </td>
-                    <td className="px-4 py-2.5 font-semibold">
-                      {r.rateValue === 0 ? (
-                        <Badge tone="danger">0% (Excluded)</Badge>
-                      ) : r.calcType === 'FIXED_AMOUNT' ? (
-                        <Badge tone="success">{formatMoney(r.rateValue)} / test</Badge>
-                      ) : (
-                        <span>{r.rateValue}%</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted">
-                      {r.appliesToReferralTests || r.labTestId ? t('Included') : t('Excluded')}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Badge tone={r.active ? 'success' : 'neutral'}>{t(r.active ? 'Active' : 'Inactive')}</Badge>
-                    </td>
-                    {canManage && (
-                      <td className="px-4 py-2.5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>
-                            <Edit2 className="h-3.5 w-3.5" aria-hidden />
-                          </Button>
-                          <Button variant="secondary" size="sm" onClick={() => removeRule(r)}>
-                            <Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden />
-                          </Button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-        )}
-      </Card>
+
+          {catalogQ.loading && !catalogQ.data ? (
+            <LoadingState />
+          ) : catalogQ.error ? (
+            <ErrorState message={catalogQ.error} onRetry={catalogQ.refetch} />
+          ) : filteredCatalog.length === 0 ? (
+            <EmptyState title={t('No matching tests')} message={t('Adjust your search or department filter.')} />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-label uppercase text-muted">
+                    <th className="px-4 py-2.5">{t('Test (Catalog)')}</th>
+                    <th className="px-4 py-2.5">{t('Department')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('Test Price')}</th>
+                    <th className="px-4 py-2.5 w-44">{t('Calc Type')}</th>
+                    <th className="px-4 py-2.5 w-36">{t('Rate (% / NPR)')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('Est. Comm.')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('Lab Keeps')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCatalog.map((row) => {
+                    const d = drafts[row.labTestId] ?? { calcType: 'PERCENTAGE' as CommissionCalcType, rate: '' };
+                    const isDirty = dirtyRows.some((x) => x.labTestId === row.labTestId);
+                    const preview = calcPreview(row, d);
+                    return (
+                      <tr
+                        key={row.labTestId}
+                        className={`border-b border-border last:border-0 transition-colors ${
+                          isDirty ? 'bg-primary/[0.04]' : 'hover:bg-surface-muted/30'
+                        }`}
+                      >
+                        <td className="px-4 py-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-semibold text-primary">{row.code}</span>
+                            <span className="font-medium text-foreground">{row.name}</span>
+                            {row.referral && <Badge tone="warning">{t('Outsourced')}</Badge>}
+                            {isDirty && <Badge tone="info">{t('Edited')}</Badge>}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2 text-xs text-muted">{row.departmentName}</td>
+                        <td className="px-4 py-2 text-right font-medium tabular-nums">{formatMoney(row.price)}</td>
+                        <td className="px-4 py-2">
+                          <Select
+                            size="sm"
+                            disabled={!canManage}
+                            value={d.calcType}
+                            onChange={(e) =>
+                              updateDraft(row.labTestId, { calcType: e.target.value as CommissionCalcType })
+                            }
+                            options={[
+                              { value: 'PERCENTAGE', label: t('Percentage (%)') },
+                              { value: 'FIXED_AMOUNT', label: t('Fixed (NPR)') },
+                            ]}
+                          />
+                        </td>
+                        <td className="px-4 py-2">
+                          <Input
+                            inputSize="sm"
+                            type="number"
+                            step="any"
+                            min={0}
+                            max={d.calcType === 'PERCENTAGE' ? 100 : undefined}
+                            disabled={!canManage}
+                            placeholder={t('Defer')}
+                            value={d.rate}
+                            onChange={(e) => updateDraft(row.labTestId, { rate: e.target.value })}
+                            className="text-right tabular-nums"
+                          />
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums">
+                          {preview.comm == null ? (
+                            <span className="text-xs text-muted">{t('Dept / Doctor default')}</span>
+                          ) : preview.comm === 0 ? (
+                            <Badge tone="danger">NPR 0 (Excl.)</Badge>
+                          ) : (
+                            <span className="font-semibold text-warning">{formatMoney(preview.comm)}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2 text-right tabular-nums text-xs font-medium text-success">
+                          {formatMoney(preview.net)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* SUB-TAB 2: DOCTOR & DEPARTMENT OVERRIDE RULES */}
+      {subTab === 'overrides' && (
+        <div className="space-y-3">
+          {canManage && (
+            <div className="flex justify-end">
+              <Button size="sm" onClick={openCreate}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {t('Add Doctor / Dept Override Rule')}
+              </Button>
+            </div>
+          )}
+
+          <Card>
+            {rulesQ.loading && !rulesQ.data ? (
+              <LoadingState />
+            ) : rulesQ.error ? (
+              <ErrorState message={rulesQ.error} onRetry={rulesQ.refetch} />
+            ) : rulesQ.data && rulesQ.data.length === 0 ? (
+              <EmptyState
+                title={t('No doctor or department override rules yet')}
+                message={t(
+                  'Use overrides when a specific VIP doctor gets a custom rate on a test/department, or to set a department-wide fallback.',
+                )}
+                action={canManage ? <Button onClick={openCreate}>{t('Add Override Rule')}</Button> : undefined}
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-label uppercase text-muted">
+                      <th className="px-4 py-2.5">{t('Priority')}</th>
+                      <th className="px-4 py-2.5">{t('Doctor Scope')}</th>
+                      <th className="px-4 py-2.5">{t('Target (Dept / Test)')}</th>
+                      <th className="px-4 py-2.5">{t('Rate / Fixed Fee')}</th>
+                      <th className="px-4 py-2.5">{t('Outsourced')}</th>
+                      <th className="px-4 py-2.5">{t('Status')}</th>
+                      {canManage && <th className="px-4 py-2.5 text-right">{t('Actions')}</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rulesQ.data?.map((r) => (
+                      <tr key={r.id} className="border-b border-border last:border-0">
+                        <td className="px-4 py-2.5">
+                          <Badge tone={r.doctorId ? 'info' : 'neutral'}>{priorityLabel(r)}</Badge>
+                        </td>
+                        <td className="px-4 py-2.5 font-medium text-foreground">
+                          {r.doctorName ?? <span className="text-muted">{t('All Doctors (Org Default)')}</span>}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {r.labTestId ? (
+                            <div>
+                              <span className="font-mono text-xs text-primary">{r.labTestCode}</span>{' '}
+                              <span className="font-medium">{r.labTestName}</span>
+                            </div>
+                          ) : (
+                            <span className="font-medium">{r.departmentName}</span>
+                          )}
+                          {r.notes && <p className="text-xs text-muted">{r.notes}</p>}
+                        </td>
+                        <td className="px-4 py-2.5 font-semibold">
+                          {r.rateValue === 0 ? (
+                            <Badge tone="danger">0% (Excluded)</Badge>
+                          ) : r.calcType === 'FIXED_AMOUNT' ? (
+                            <Badge tone="success">{formatMoney(r.rateValue)} / test</Badge>
+                          ) : (
+                            <span>{r.rateValue}%</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-xs text-muted">
+                          {r.appliesToReferralTests || r.labTestId ? t('Included') : t('Excluded')}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={r.active ? 'success' : 'neutral'}>{t(r.active ? 'Active' : 'Inactive')}</Badge>
+                        </td>
+                        {canManage && (
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>
+                                <Edit2 className="h-3.5 w-3.5" aria-hidden />
+                              </Button>
+                              <Button variant="secondary" size="sm" onClick={() => removeRule(r)}>
+                                <Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden />
+                              </Button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
 
       <Modal
         open={modalOpen}

@@ -148,3 +148,22 @@ export interface DateRangeParams {
   fromDate?: string;
   toDate?: string;
 }
+
+export interface CatalogTestCommissionRow {
+  labTestId: number;
+  code: string;
+  name: string;
+  departmentId: number;
+  departmentName: string;
+  price: number;
+  referral: boolean;
+  commissionCalcType: CommissionCalcType | null;
+  commissionRate: number | null;
+  active: boolean;
+}
+
+export interface CatalogRateUpdateItem {
+  labTestId: number;
+  commissionCalcType: CommissionCalcType | null;
+  commissionRate: number | null;
+}

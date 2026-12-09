@@ -42,6 +42,12 @@ public class ReportController {
         return PageResponse.from(service.search(status, patientId, query, pageable));
     }
 
+    @GetMapping("/summary")
+    @PreAuthorize("hasAuthority('PERM_REPORT_READ')")
+    public np.com.lims.report.dto.ReportDtos.StatusSummary summary() {
+        return service.statusSummary();
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('PERM_REPORT_READ')")
     public Detail get(@PathVariable Long id) {

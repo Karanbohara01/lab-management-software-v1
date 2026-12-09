@@ -3,6 +3,8 @@ package np.com.lims.commission.web;
 import jakarta.validation.Valid;
 import np.com.lims.commission.CommissionService;
 import np.com.lims.commission.dto.CommissionDtos.AdjustmentRequest;
+import np.com.lims.commission.dto.CommissionDtos.BulkCatalogRatesRequest;
+import np.com.lims.commission.dto.CommissionDtos.CatalogTestCommissionRow;
 import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRequest;
 import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRow;
 import np.com.lims.commission.dto.CommissionDtos.DoctorPortalView;
@@ -109,6 +111,18 @@ public class CommissionController {
     @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
     public void deleteRule(@PathVariable Long id) {
         service.deleteRule(id);
+    }
+
+    @GetMapping("/catalog-rates")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_READ')")
+    public List<CatalogTestCommissionRow> catalogRates() {
+        return service.listCatalogRates();
+    }
+
+    @PutMapping("/catalog-rates/bulk")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
+    public List<CatalogTestCommissionRow> bulkUpdateCatalogRates(@Valid @RequestBody BulkCatalogRatesRequest request) {
+        return service.bulkUpdateCatalogRates(request);
     }
 
     @GetMapping("/my-portal")

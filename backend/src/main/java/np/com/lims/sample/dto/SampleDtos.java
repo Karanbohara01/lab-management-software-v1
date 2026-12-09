@@ -104,6 +104,7 @@ public final class SampleDtos {
             Gender patientGender,
             Integer patientAgeYears,
             SpecimenType specimenType,
+            String suggestedContainer,
             SampleStatus status,
             String priority,
             int testCount,
@@ -115,7 +116,8 @@ public final class SampleDtos {
             return new ListItem(s.getId(), s.getAccessionNumber(), s.getOrder().getId(),
                     s.getOrder().getOrderNumber(), s.getPatient().getId(), PatientPrivacy.displayName(s.getPatient()),
                     s.getPatient().getMrn(), s.getPatient().getGender(), s.getPatient().ageYears(),
-                    s.getSpecimenType(), s.getStatus(), s.getPriority().name(), s.getItems().size(),
+                    s.getSpecimenType(), resolveSuggestedContainer(s), s.getStatus(), s.getPriority().name(),
+                    s.getItems().size(),
                     s.getItems().stream().map(SampleItem::getDepartmentName).distinct().sorted().toList(),
                     condSummary(s), s.getCreatedAt());
         }
@@ -133,6 +135,7 @@ public final class SampleDtos {
             Gender patientGender,
             Integer patientAgeYears,
             SpecimenType specimenType,
+            String suggestedContainer,
             SampleStatus status,
             String priority,
             String container,
@@ -155,7 +158,8 @@ public final class SampleDtos {
                     s.getOrder().getId(), s.getOrder().getOrderNumber(),
                     s.getPatient().getId(), PatientPrivacy.displayName(s.getPatient()), s.getPatient().getMrn(),
                     s.getPatient().getGender(), s.getPatient().ageYears(),
-                    s.getSpecimenType(), s.getStatus(), s.getPriority().name(), s.getContainer(), s.getCollectionSite(),
+                    s.getSpecimenType(), resolveSuggestedContainer(s), s.getStatus(), s.getPriority().name(),
+                    s.getContainer(), s.getCollectionSite(),
                     s.getRejectionReason(),
                     s.getCollectedAt(), s.getCollectedBy(), s.getReceivedAt(), s.getReceivedBy(),
                     s.getRejectedAt(), s.getRejectedBy(),
@@ -163,6 +167,37 @@ public final class SampleDtos {
                     s.getItems().stream().map(ItemDto::from).toList(),
                     s.getEvents().stream().map(EventDto::from).toList());
         }
+    }
+
+    private static String resolveSuggestedContainer(Sample s) {
+        if (s.getContainer() != null && !s.getContainer().isBlank()) {
+            return s.getContainer();
+        }
+        if (s.getItems() != null) {
+            for (SampleItem item : s.getItems()) {
+                if (item.getTest() != null && item.getTest().getContainerType() != null
+                        && !item.getTest().getContainerType().isBlank()) {
+                    return item.getTest().getContainerType();
+                }
+            }
+        }
+        if (s.getSpecimenType() == null) return null;
+        return switch (s.getSpecimenType()) {
+            case BLOOD_EDTA -> "EDTA (Lavender)";
+            case BLOOD_SERUM -> "SST / Plain (Red / Yellow)";
+            case BLOOD_CITRATE -> "Sodium Citrate (Light Blue)";
+            case BLOOD_FLUORIDE -> "Sodium Fluoride (Grey)";
+            case BLOOD_HEPARIN -> "Lithium Heparin (Green)";
+            case WHOLE_BLOOD -> "Whole Blood Tube";
+            case URINE -> "Sterile Urine Container";
+            case STOOL -> "Stool Collection Cup";
+            case SPUTUM -> "Wide-Mouth Sputum Cup";
+            case SWAB -> "Sterile Swab Transport Tube";
+            case CSF -> "Sterile CSF Tube";
+            case BODY_FLUID -> "Sterile Fluid Container";
+            case TISSUE -> "10% Formalin Biopsy Jar";
+            case OTHER -> "Standard Container";
+        };
     }
 
     private static String condSummary(Sample s) {

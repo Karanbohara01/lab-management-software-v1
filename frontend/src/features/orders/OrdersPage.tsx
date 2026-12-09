@@ -59,6 +59,11 @@ export function OrdersPage() {
     if (isHq) branchesApi.list(true).then(setBranches);
   }, [isHq]);
 
+  const summary = useQuery(
+    () => ordersApi.summary(params.branchId ? Number(params.branchId) : undefined),
+    [params.branchId],
+  );
+
   const { data, loading, error, refetch } = useQuery(
     () =>
       ordersApi.list({
@@ -135,10 +140,10 @@ export function OrdersPage() {
       : []),
   ];
 
-  const rows = data?.content ?? [];
-  const confirmedCount = rows.filter((o) => o.status === 'CONFIRMED').length;
-  const draftCount = rows.filter((o) => o.status === 'DRAFT').length;
-  const urgentCount = rows.filter((o) => o.priority !== 'ROUTINE' && o.status !== 'CANCELLED').length;
+  const totalCount = summary.data?.total ?? data?.totalElements ?? 0;
+  const confirmedCount = summary.data?.confirmed ?? 0;
+  const draftCount = summary.data?.draft ?? 0;
+  const urgentCount = summary.data?.urgent ?? 0;
 
   return (
     <PathologyPageMotion>
@@ -156,37 +161,43 @@ export function OrdersPage() {
       <PathologyKpiGrid className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <PathologyKpiCard
           label={t('Total orders')}
-          numericValue={data?.totalElements ?? 0}
-          subtitle={t('Requisitions matched')}
+          numericValue={totalCount}
+          subtitle={t('All requisitions')}
           icon={<FlatLabOrderIcon className="h-5 w-5" />}
           tone="primary"
-          loading={loading && !data}
+          active={params.status === ''}
+          onClick={() => set({ status: '' })}
+          loading={summary.loading && !summary.data}
         />
         <PathologyKpiCard
-          label={t('Confirmed (page)')}
+          label={t('Confirmed')}
           numericValue={confirmedCount}
           subtitle={t('Next → Sample Collection')}
           icon={<FlatApproveStampIcon className="h-5 w-5" />}
           tone="success"
-          loading={loading && !data}
+          active={params.status === 'CONFIRMED'}
+          onClick={() => set({ status: params.status === 'CONFIRMED' ? '' : 'CONFIRMED' })}
+          loading={summary.loading && !summary.data}
         />
         <PathologyKpiCard
-          label={t('Draft orders (page)')}
+          label={t('Draft orders')}
           numericValue={draftCount}
           subtitle={t('Awaiting confirmation')}
           icon={<FlatTurnaroundClockIcon className="h-5 w-5" />}
           tone="warning"
           highlight={draftCount > 0}
-          loading={loading && !data}
+          active={params.status === 'DRAFT'}
+          onClick={() => set({ status: params.status === 'DRAFT' ? '' : 'DRAFT' })}
+          loading={summary.loading && !summary.data}
         />
         <PathologyKpiCard
-          label={t('STAT / Urgent (page)')}
+          label={t('STAT / Urgent')}
           numericValue={urgentCount}
-          subtitle={t('Priority processing')}
+          subtitle={t('Active priority queue')}
           icon={<FlatStatUrgentIcon className="h-5 w-5" />}
           tone={urgentCount > 0 ? 'danger' : 'neutral'}
           highlight={urgentCount > 0}
-          loading={loading && !data}
+          loading={summary.loading && !summary.data}
         />
       </PathologyKpiGrid>
 

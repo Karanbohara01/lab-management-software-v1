@@ -1,6 +1,8 @@
 import { httpClient } from '@/api/client';
 import type {
   AdjustmentPayload,
+  CatalogRateUpdateItem,
+  CatalogTestCommissionRow,
   CommissionEntryRow,
   CommissionPayoutRow,
   CommissionRulePayload,
@@ -55,6 +57,14 @@ export const commissionApi = {
     httpClient.put<CommissionRuleRow>(`/commissions/rules/${id}`, payload).then((r) => r.data),
 
   deleteRule: (id: number) => httpClient.delete(`/commissions/rules/${id}`).then((r) => r.data),
+
+  catalogRates: () =>
+    httpClient.get<CatalogTestCommissionRow[]>('/commissions/catalog-rates').then((r) => r.data),
+
+  bulkUpdateCatalogRates: (items: CatalogRateUpdateItem[]) =>
+    httpClient
+      .put<CatalogTestCommissionRow[]>('/commissions/catalog-rates/bulk', { items })
+      .then((r) => r.data),
 
   myPortal: (params?: DateRangeParams) =>
     httpClient

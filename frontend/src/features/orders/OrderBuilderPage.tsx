@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { BedDouble, Trash2, X } from 'lucide-react';
+import { BedDouble, Check, CreditCard, Sparkles, Trash2, X, Zap } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -27,6 +27,10 @@ import { useAuth } from '@/features/auth/useAuth';
 import { appointmentsApi } from '@/features/appointments/api';
 import { ipdApi } from '@/features/ipd/api';
 import type { IpdAdmission } from '@/features/ipd/types';
+import { PERMISSIONS } from '@/features/auth/permissions';
+import { invoicesApi } from '@/features/billing/api';
+import type { PaymentMethod } from '@/features/billing/types';
+import type { TestListItem } from '@/features/catalog/types';
 import { useT } from '@/i18n';
 import { ordersApi } from './api';
 import type { DiscountType, OrderPricing, OrderPriority } from './types';
@@ -74,8 +78,9 @@ export function OrderBuilderPage() {
   const location = useLocation();
   const { back } = useBackTarget();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const isBranchScoped = !!user?.homeBranchId;
+  const canBill = hasPermission(PERMISSIONS.INVOICE_WRITE);
 
   const [loading, setLoading] = useState(
     isEdit || !!searchParams.get('patientId') || !!searchParams.get('appointmentId'),
@@ -97,6 +102,33 @@ export function OrderBuilderPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   useScrollToTopOnError(formError);
+
+  // Quick-add popular tests/profiles strip
+  const [popularTests, setPopularTests] = useState<TestListItem[]>([]);
+
+  // Express Front-Desk Billing Checkout state
+  const EXPRESS_BILL_KEY = 'lims:express_checkout_pref';
+  const [expressCheckout, setExpressCheckout] = useState(() => {
+    try {
+      const saved = localStorage.getItem(EXPRESS_BILL_KEY);
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [settleMode, setSettleMode] = useState<'FULL' | 'PARTIAL' | 'UNPAID'>('FULL');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('CASH');
+  const [partialAmount, setPartialAmount] = useState('');
+  const [payReference, setPayReference] = useState('');
+
+  const toggleExpressCheckout = (checked: boolean) => {
+    setExpressCheckout(checked);
+    try {
+      localStorage.setItem(EXPRESS_BILL_KEY, checked ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  };
 
   const [doctors, setDoctors] = useState<{ id: number; fullName: string }[]>([]);
   const RECENT_DOCTORS_KEY = 'lims:recent_referrers';
@@ -131,6 +163,18 @@ export function OrderBuilderPage() {
   // ---- initial load -------------------------------------------------
   useEffect(() => {
     doctorsApi.list({ activeOnly: true, size: 200 }).then((res) => setDoctors(res.content));
+    testCatalogApi
+      .list({ activeOnly: true, size: 14 })
+      .then((res) => {
+        // Surface profiles & common routine tests first for 1-click reception order entry
+        const sorted = [...res.content].sort((a, b) => {
+          if (a.type === 'PROFILE' && b.type !== 'PROFILE') return -1;
+          if (b.type === 'PROFILE' && a.type !== 'PROFILE') return 1;
+          return a.name.localeCompare(b.name);
+        });
+        setPopularTests(sorted.slice(0, 10));
+      })
+      .catch(() => setPopularTests([]));
   }, []);
 
   useEffect(() => {
@@ -321,11 +365,6 @@ export function OrderBuilderPage() {
       const saved = isEdit
         ? await ordersApi.update(Number(id), payload)
         : await ordersApi.create(payload);
-      toast.success(
-        confirm
-          ? t('Order {number} confirmed', { number: saved.orderNumber })
-          : t('Draft {number} saved', { number: saved.orderNumber }),
-      );
 
       // Booked from an appointment ("Convert to order")? Link the appointment to this order so
       // it moves to CONVERTED — best-effort: the order itself is already safely created either way.
@@ -338,10 +377,79 @@ export function OrderBuilderPage() {
         }
       }
 
+      // Express Front-Desk Checkout: atomically raise, issue, and collect payment on confirm
+      let expressReady: {
+        invoiceId: number;
+        invoiceNumber: string | null;
+        paidAmount: number;
+        paymentMethod: PaymentMethod | null;
+      } | undefined;
+
+      const willExpressBill = confirm && canBill && expressCheckout && !(activeIpd && chargeToIpd);
+      if (willExpressBill) {
+        try {
+          const draftInv = await invoicesApi.create(saved.id);
+          const issuedInv = await invoicesApi.issue(draftInv.id);
+          let paidAmt = 0;
+          if (settleMode === 'FULL' && issuedInv.totalAmount > 0) {
+            paidAmt = issuedInv.totalAmount;
+          } else if (settleMode === 'PARTIAL') {
+            const parsed = Number(partialAmount);
+            if (Number.isFinite(parsed) && parsed > 0) {
+              paidAmt = Math.min(parsed, issuedInv.totalAmount);
+            }
+          }
+          if (paidAmt > 0) {
+            await invoicesApi.recordPayment(issuedInv.id, {
+              amount: paidAmt,
+              method: payMethod,
+              reference: payReference.trim() || undefined,
+              note: 'Express front-desk checkout',
+            });
+          }
+          expressReady = {
+            invoiceId: issuedInv.id,
+            invoiceNumber: issuedInv.invoiceNumber,
+            paidAmount: paidAmt,
+            paymentMethod: paidAmt > 0 ? payMethod : null,
+          };
+          toast.success(
+            paidAmt > 0
+              ? t('Order {order} confirmed · Bill {bill} paid ({amount})', {
+                  order: saved.orderNumber,
+                  bill: issuedInv.invoiceNumber ?? '',
+                  amount: formatMoney(paidAmt),
+                })
+              : t('Order {order} confirmed · Invoice {bill} issued', {
+                  order: saved.orderNumber,
+                  bill: issuedInv.invoiceNumber ?? '',
+                }),
+          );
+        } catch (billErr) {
+          toast.success(t('Order {number} confirmed', { number: saved.orderNumber }));
+          toast.error(
+            billErr instanceof ApiError
+              ? t('Order confirmed, but express billing failed: {msg}', { msg: billErr.message })
+              : t('Order confirmed, but invoice could not be raised automatically'),
+          );
+        }
+      } else {
+        toast.success(
+          confirm
+            ? t('Order {number} confirmed', { number: saved.orderNumber })
+            : t('Draft {number} saved', { number: saved.orderNumber }),
+        );
+      }
+
       // The order is saved, so the unsaved-changes guard mustn't challenge this. Replace, so Back
       // from the order skips this builder and returns to wherever the user started.
       allowNextNavigation();
-      navigate(`/app/orders/${saved.id}`, { replace: true, state: location.state });
+      const prevState =
+        location.state && typeof location.state === 'object' ? (location.state as Record<string, unknown>) : {};
+      navigate(`/app/orders/${saved.id}`, {
+        replace: true,
+        state: expressReady ? { ...prevState, expressReady } : location.state,
+      });
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : t('Unable to save the order'));
     } finally {
@@ -423,6 +531,55 @@ export function OrderBuilderPage() {
           <Card>
             <CardHeader title={t('Tests')} description={t('Search the catalog and add the tests to order.')} />
             <CardBody className="space-y-4">
+              {popularTests.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />
+                    <span>{t('Quick-add common tests & panels:')}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {popularTests.map((pt) => {
+                      const added = rows.some((r) => r.testId === pt.id);
+                      return (
+                        <button
+                          key={pt.id}
+                          type="button"
+                          onClick={() => {
+                            if (added) {
+                              setRows((prev) => prev.filter((r) => r.testId !== pt.id));
+                            } else {
+                              setRows((prev) => [
+                                ...prev,
+                                {
+                                  testId: pt.id,
+                                  testCode: pt.code,
+                                  testName: pt.name,
+                                  departmentName: pt.departmentName,
+                                  unitPrice: pt.price,
+                                  quantity: 1,
+                                  lineDiscount: 0,
+                                  specimenType: pt.specimenType,
+                                },
+                              ]);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            added
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                              : 'border-border bg-surface hover:border-primary/40 hover:bg-primary/5 text-foreground'
+                          }`}
+                        >
+                          {added && <Check className="h-3 w-3 shrink-0" aria-hidden />}
+                          <span className="font-mono text-[11px] opacity-75">{pt.code}</span>
+                          <span>{pt.name}</span>
+                          <span className="text-[11px] text-muted">· {formatMoney(pt.price)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <TestPicker
                 existingIds={rows.map((r) => r.testId)}
                 onAdd={(t) =>
@@ -632,13 +789,134 @@ export function OrderBuilderPage() {
             </CardBody>
           </Card>
 
+          {canBill && !(activeIpd && chargeToIpd) && (
+            <Card>
+              <CardHeader
+                title={
+                  <span className="inline-flex items-center gap-1.5">
+                    <Zap className="h-4 w-4 text-primary" aria-hidden />
+                    {t('Express front-desk billing')}
+                  </span>
+                }
+                description={t('Issue invoice & collect payment in one click on confirm.')}
+              />
+              <CardBody className="space-y-3">
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-surface-muted/30 px-3 py-2 text-xs font-semibold text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={expressCheckout}
+                    onChange={(e) => toggleExpressCheckout(e.target.checked)}
+                    className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                  />
+                  <span>{t('Issue invoice & collect payment on confirm')}</span>
+                </label>
+
+                {expressCheckout && (
+                  <div className="space-y-3 pt-1">
+                    <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-surface-muted/40 p-1 text-xs">
+                      {(
+                        [
+                          { id: 'FULL', label: t('Full Pay') },
+                          { id: 'PARTIAL', label: t('Partial') },
+                          { id: 'UNPAID', label: t('Due / Credit') },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSettleMode(opt.id)}
+                          className={`rounded-md py-1.5 font-semibold transition-colors ${
+                            settleMode === opt.id
+                              ? 'bg-primary text-white shadow-sm'
+                              : 'text-muted hover:text-foreground'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {settleMode !== 'UNPAID' && (
+                      <>
+                        <div>
+                          <span className="mb-1.5 block text-xs font-medium text-muted">{t('Payment method')}</span>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(
+                              [
+                                { id: 'CASH', label: t('Cash') },
+                                { id: 'DIGITAL_WALLET', label: t('eSewa / Fonepay') },
+                                { id: 'BANK_TRANSFER', label: t('Bank / IPS') },
+                                { id: 'CARD', label: t('Card / POS') },
+                              ] as const
+                            ).map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setPayMethod(m.id)}
+                                className={`flex items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-xs font-medium transition-colors ${
+                                  payMethod === m.id
+                                    ? 'border-primary bg-primary/10 text-primary'
+                                    : 'border-border bg-surface text-foreground hover:bg-surface-muted/50'
+                                }`}
+                              >
+                                <CreditCard className="h-3 w-3 shrink-0" aria-hidden />
+                                <span>{m.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {settleMode === 'PARTIAL' && (
+                          <Input
+                            label={t('Amount received (NPR)')}
+                            type="number"
+                            min={0}
+                            max={pricing.totalAmount || undefined}
+                            step="any"
+                            placeholder={String(pricing.totalAmount || 0)}
+                            value={partialAmount}
+                            onChange={(e) => setPartialAmount(e.target.value)}
+                            hint={
+                              pricing.totalAmount > 0
+                                ? t('Remaining due: {due}', {
+                                    due: formatMoney(
+                                      Math.max(0, pricing.totalAmount - (Number(partialAmount) || 0)),
+                                    ),
+                                  })
+                                : undefined
+                            }
+                          />
+                        )}
+
+                        {payMethod !== 'CASH' && (
+                          <Input
+                            label={t('Transaction / QR ref (optional)')}
+                            placeholder={t('e.g. Fonepay #88412')}
+                            value={payReference}
+                            onChange={(e) => setPayReference(e.target.value)}
+                          />
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          )}
+
           <Card>
             <CardHeader title={t('Order summary')} />
             <CardBody className="space-y-4">
               <PricingSummary pricing={pricing} />
               <div className="flex flex-col gap-2">
                 <Button onClick={() => save(true)} loading={saving} disabled={rows.length === 0 || !patient}>
-                  {t('Save & confirm')}
+                  {canBill && expressCheckout && !(activeIpd && chargeToIpd)
+                    ? settleMode === 'FULL'
+                      ? t('Confirm, Bill & Pay {total}', { total: formatMoney(pricing.totalAmount) })
+                      : settleMode === 'PARTIAL'
+                        ? t('Confirm, Bill & Collect Partial')
+                        : t('Confirm & Issue Invoice')
+                    : t('Save & confirm')}
                 </Button>
                 <Button variant="secondary" onClick={() => save(false)} loading={saving}>
                   {t('Save as draft')}

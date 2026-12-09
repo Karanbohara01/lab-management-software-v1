@@ -46,6 +46,12 @@ public class LabOrderController {
         return PageResponse.from(service.search(patientId, status, branchId, query, pageable));
     }
 
+    @GetMapping("/summary")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    public np.com.lims.order.dto.OrderDtos.StatusSummary summary(@RequestParam(required = false) Long branchId) {
+        return service.statusSummary(branchId);
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
     public Detail get(@PathVariable Long id) {

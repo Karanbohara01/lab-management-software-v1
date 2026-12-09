@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { FileText, CheckCircle2, AlertCircle, ArrowRight, X } from 'lucide-react';
+import { FileText, CheckCircle2, AlertCircle, ArrowRight, X, ShieldCheck, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/ui/toast';
@@ -9,6 +9,7 @@ import { ApiError } from '@/types/api';
 import { isTestEnv, SPRING_SMOOTH } from '@/components/ui/motion';
 import { useT } from '@/i18n';
 import { reportsApi } from './api';
+import { getSavedSignerCredentials } from './SignAndReleaseModal';
 import type { ReportDetail } from './types';
 
 export interface ReportGenerationModalProps {
@@ -19,6 +20,7 @@ export interface ReportGenerationModalProps {
   patientName?: string;
   onClose: () => void;
   onSuccess?: (report: ReportDetail) => void;
+  onDeliverWhatsApp?: (report: ReportDetail) => void;
 }
 
 export function ReportGenerationModal({
@@ -29,6 +31,7 @@ export function ReportGenerationModal({
   patientName,
   onClose,
   onSuccess,
+  onDeliverWhatsApp,
 }: ReportGenerationModalProps) {
   const t = useT();
   const toast = useToast();
@@ -37,6 +40,7 @@ export function ReportGenerationModal({
   const [report, setReport] = useState<ReportDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<'generating' | 'completed' | 'error'>('generating');
+  const [releasing, setReleasing] = useState(false);
 
   const hasTriggeredRef = useRef(false);
   const inFlightRef = useRef(false);
@@ -70,23 +74,21 @@ export function ReportGenerationModal({
 
     try {
       const res = await promise;
-      // Brief smooth transition so the state change feels natural
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 350));
       setReport(res);
       setStatus('completed');
       toast.success(
-        preliminary ? t('Preliminary report generated') : t('Report generated successfully')
+        preliminary ? t('Preliminary report generated') : t('Report generated successfully'),
       );
       onSuccess?.(res);
     } catch (err) {
-      // Graceful check: verify if the report was already generated in the database
       try {
         const existing = await reportsApi.getByOrder(orderId);
         if (existing && existing.id) {
           setReport(existing);
           setStatus('completed');
           toast.success(
-            preliminary ? t('Preliminary report generated') : t('Report generated successfully')
+            preliminary ? t('Preliminary report generated') : t('Report generated successfully'),
           );
           onSuccess?.(existing);
           return;
@@ -103,6 +105,27 @@ export function ReportGenerationModal({
     }
   };
 
+  const quickSignAndRelease = async () => {
+    if (!report) return;
+    setReleasing(true);
+    try {
+      const savedCreds = getSavedSignerCredentials();
+      const firstSig = report.signatories?.[0];
+      const fallbackCreds = firstSig
+        ? [firstSig.qualification, firstSig.councilRegNo].filter(Boolean).join(', ')
+        : '';
+      const creds = savedCreds || fallbackCreds || undefined;
+      const released = await reportsApi.release(report.id, creds);
+      setReport(released);
+      toast.success(t('Report {number} signed & released', { number: released.reportNumber }));
+      onSuccess?.(released);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Unable to sign & release report'));
+    } finally {
+      setReleasing(false);
+    }
+  };
+
   useEffect(() => {
     if (open && !hasTriggeredRef.current) {
       hasTriggeredRef.current = true;
@@ -111,6 +134,7 @@ export function ReportGenerationModal({
     if (!open) {
       hasTriggeredRef.current = false;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, orderId, preliminary]);
 
   if (!open) return null;
@@ -127,7 +151,7 @@ export function ReportGenerationModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 bg-background/70 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-background/70 backdrop-blur-sm transition-opacity"
         onClick={status === 'completed' || status === 'error' ? onClose : undefined}
       />
 
@@ -138,7 +162,6 @@ export function ReportGenerationModal({
         transition={SPRING_SMOOTH}
         className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-xl"
       >
-        {/* Close Button when done or error */}
         {(status === 'completed' || status === 'error') && (
           <button
             type="button"
@@ -212,14 +235,13 @@ export function ReportGenerationModal({
               </p>
             </div>
 
-            {/* Clean Metadata Summary */}
             <div className="mb-5 rounded-xl border border-border/70 bg-surface-muted/30 p-3.5 text-center">
               <div className="text-xs text-muted-foreground">{t('Report Number')}</div>
               <div className="mt-0.5 font-mono text-base font-bold text-foreground">
                 {report.reportNumber}
               </div>
               <div className="mt-2 flex items-center justify-center gap-2">
-                <Badge tone="success">{report.status}</Badge>
+                <Badge tone={report.status === 'GENERATED' ? 'info' : 'success'}>{report.status}</Badge>
                 {report.reportType === 'PRELIMINARY' && (
                   <Badge tone="warning">{t('Preliminary')}</Badge>
                 )}
@@ -231,21 +253,44 @@ export function ReportGenerationModal({
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <Button
-                className="flex-1"
-                onClick={() => {
-                  onClose();
-                  navigate(`/app/reports/${report.id}`);
-                }}
-              >
-                <FileText className="h-4 w-4" />
-                <span>{t('View Report')}</span>
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-              <Button variant="secondary" onClick={onClose}>
-                {t('Done')}
-              </Button>
+            <div className="space-y-2">
+              {report.status === 'GENERATED' && (
+                <Button className="w-full" onClick={quickSignAndRelease} loading={releasing}>
+                  <ShieldCheck className="h-4 w-4" aria-hidden />
+                  <span>{t('Sign & Release Now')}</span>
+                </Button>
+              )}
+
+              {report.status !== 'GENERATED' && onDeliverWhatsApp && (
+                <Button
+                  className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
+                  onClick={() => {
+                    onClose();
+                    onDeliverWhatsApp(report);
+                  }}
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden />
+                  <span>{t('Send Report via WhatsApp')}</span>
+                </Button>
+              )}
+
+              <div className="flex gap-2">
+                <Button
+                  variant={report.status === 'GENERATED' ? 'secondary' : 'primary'}
+                  className="flex-1"
+                  onClick={() => {
+                    onClose();
+                    navigate(`/app/reports/${report.id}`);
+                  }}
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>{t('View Report')}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+                <Button variant="secondary" onClick={onClose}>
+                  {t('Done')}
+                </Button>
+              </div>
             </div>
           </div>
         )}

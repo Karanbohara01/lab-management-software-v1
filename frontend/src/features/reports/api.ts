@@ -14,6 +14,9 @@ export const reportsApi = {
   list: (params: ReportQuery) =>
     httpClient.get<PageResponse<ReportListItem>>('/reports', { params }).then((r) => r.data),
 
+  summary: () =>
+    httpClient.get<{ counts: Record<string, number> }>('/reports/summary').then((r) => r.data.counts),
+
   get: (id: number) => httpClient.get<ReportDetail>(`/reports/${id}`).then((r) => r.data),
 
   getByOrder: (orderId: number) =>

@@ -25,7 +25,7 @@ public final class TestCatalogCsvWriter {
             "code", "name", "department", "category", "resultMode", "specimenType",
             "specimenRequirements", "method", "loincCode", "price", "turnaroundHours",
             "containerType", "minVolumeMl", "stabilityNote", "fastingRequired", "fastingHours",
-            "referral", "referralLab", "autoVerifyEnabled", "active"
+            "referral", "referralLab", "autoVerifyEnabled", "active", "clinicalInterpretation"
     );
 
     private TestCatalogCsvWriter() {
@@ -55,7 +55,8 @@ public final class TestCatalogCsvWriter {
                     String.valueOf(t.isReferral()),
                     blank(t.getReferralLab()),
                     String.valueOf(t.isAutoVerifyEnabled()),
-                    String.valueOf(t.isActive())
+                    String.valueOf(t.isActive()),
+                    blank(t.getClinicalInterpretation())
             ));
         }
         return out.toString();
@@ -68,9 +69,11 @@ public final class TestCatalogCsvWriter {
         appendRow(out, HEADER);
         appendRow(out, List.of("CBC", "Complete Blood Count", "Haematology", "", "PARAMETRIC",
                 "BLOOD_EDTA", "", "Automated 5-part analyser", "", "450", "4", "Lavender EDTA", "2",
-                "24h at 2-8C", "false", "", "false", "", "true", "true"));
+                "24h at 2-8C", "false", "", "false", "", "true", "true",
+                "Anaemia | Correlate low Hb with MCV and peripheral smear."));
         appendRow(out, List.of("TSH", "Thyroid Stimulating Hormone", "Endocrinology", "", "PARAMETRIC",
-                "BLOOD_SERUM", "", "", "", "600", "24", "", "", "", "false", "", "false", "", "false", "true"));
+                "BLOOD_SERUM", "", "", "", "600", "24", "", "", "", "false", "", "false", "", "false", "true",
+                "Primary Hypothyroidism | High TSH with low Free T4."));
         appendRow(out, List.of());
         appendRow(out, List.of("HOW TO USE THIS TEMPLATE"));
         appendRow(out, List.of("1. code, name, department and price are required. Everything else can be left blank."));

@@ -7,6 +7,17 @@ import { Input } from '@/components/ui/Input';
 import { BarcodeLabel, type LabelPreset } from './BarcodeLabel';
 import { useT } from '@/i18n';
 
+export interface BatchLabelItem {
+  barcodeValue: string;
+  patientName: string;
+  patientMrn: string;
+  patientGender?: string | null;
+  patientAge?: string | number | null;
+  specimen: string;
+  container?: string | null;
+  collectedAt?: string | null;
+}
+
 interface ThermalLabelModalProps {
   open: boolean;
   onClose: () => void;
@@ -18,6 +29,8 @@ interface ThermalLabelModalProps {
   specimen: string;
   container?: string | null;
   collectedAt?: string | null;
+  /** Optional list of labels to print together in one thermal print job (e.g. all tubes of an order). */
+  batchLabels?: BatchLabelItem[];
 }
 
 const PRESETS: { value: LabelPreset; label: string; widthMm: number; heightMm: number }[] = [
@@ -37,33 +50,58 @@ export function ThermalLabelModal({
   specimen,
   container,
   collectedAt,
+  batchLabels,
 }: ThermalLabelModalProps) {
   const t = useT();
   const [preset, setPreset] = useState<LabelPreset>('50x25');
   const [copies, setCopies] = useState('1');
 
   const selectedPreset = PRESETS.find((p) => p.value === preset) ?? PRESETS[0]!;
+  const items: BatchLabelItem[] =
+    batchLabels && batchLabels.length > 0
+      ? batchLabels
+      : [
+          {
+            barcodeValue,
+            patientName,
+            patientMrn,
+            patientGender,
+            patientAge,
+            specimen,
+            container,
+            collectedAt,
+          },
+        ];
+
+  const isBatch = items.length > 1;
+  const numCopies = Math.max(1, parseInt(copies, 10) || 1);
+  const totalToPrint = items.length * numCopies;
 
   const handlePrint = () => {
-    const numCopies = Math.max(1, parseInt(copies, 10) || 1);
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
 
-    const labelHtml = `
-      <div style="width: ${selectedPreset.widthMm}mm; height: ${selectedPreset.heightMm}mm; page-break-after: always; display: flex; align-items: center; justify-content: center;">
-        <div style="width: 100%; height: 100%;">
-          ${document.getElementById('thermal-label-preview-target')?.innerHTML || ''}
+    const labelBlocks: string[] = [];
+    items.forEach((_, idx) => {
+      const targetId = isBatch ? `thermal-label-preview-${idx}` : 'thermal-label-preview-target';
+      const inner = document.getElementById(targetId)?.innerHTML || '';
+      const oneHtml = `
+        <div style="width: ${selectedPreset.widthMm}mm; height: ${selectedPreset.heightMm}mm; page-break-after: always; display: flex; align-items: center; justify-content: center;">
+          <div style="width: 100%; height: 100%;">
+            ${inner}
+          </div>
         </div>
-      </div>
-    `;
-
-    const labels = Array.from({ length: numCopies }, () => labelHtml).join('\n');
+      `;
+      for (let c = 0; c < numCopies; c++) {
+        labelBlocks.push(oneHtml);
+      }
+    });
 
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>${barcodeValue}</title>
+          <title>${isBatch ? `${items.length} Barcode Labels` : barcodeValue}</title>
           <style>
             @page {
               size: ${selectedPreset.widthMm}mm ${selectedPreset.heightMm}mm;
@@ -77,7 +115,7 @@ export function ThermalLabelModal({
           </style>
         </head>
         <body>
-          ${labels}
+          ${labelBlocks.join('\n')}
           <script>
             window.onload = function() {
               window.print();
@@ -94,9 +132,13 @@ export function ThermalLabelModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={t('Print Barcode Label')}
-      description={t('Print thermal label for accession {acc}', { acc: barcodeValue })}
-      size="md"
+      title={isBatch ? t('Print All Barcode Labels ({count})', { count: items.length }) : t('Print Barcode Label')}
+      description={
+        isBatch
+          ? t('Batch thermal print for {patient} ({count} tubes)', { patient: items[0]!.patientName, count: items.length })
+          : t('Print thermal label for accession {acc}', { acc: barcodeValue })
+      }
+      size={isBatch ? 'lg' : 'md'}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -104,7 +146,7 @@ export function ThermalLabelModal({
           </Button>
           <Button onClick={handlePrint}>
             <Printer className="h-4 w-4" aria-hidden />
-            {t('Print {count} Label(s)', { count: Math.max(1, parseInt(copies, 10) || 1) })}
+            {t('Print {count} Label(s)', { count: totalToPrint })}
           </Button>
         </>
       }
@@ -118,7 +160,7 @@ export function ThermalLabelModal({
             options={PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
           />
           <Input
-            label={t('Copies')}
+            label={isBatch ? t('Copies per tube') : t('Copies')}
             type="number"
             min={1}
             max={10}
@@ -129,25 +171,30 @@ export function ThermalLabelModal({
         </div>
 
         {/* Live Visual Preview */}
-        <div className="rounded-lg border border-border bg-surface-muted/50 p-6 flex flex-col items-center justify-center">
-          <span className="text-xs text-muted mb-2 font-mono">
+        <div className="rounded-lg border border-border bg-surface-muted/50 p-5 flex flex-col items-center justify-center gap-3 max-h-[55vh] overflow-y-auto">
+          <span className="text-xs text-muted font-mono">
             {t(selectedPreset.label)} · {t('1:1 Thermal Preview')}
           </span>
-          <div
-            id="thermal-label-preview-target"
-            className="shadow-md rounded-sm border border-neutral-300 overflow-hidden bg-white"
-          >
-            <BarcodeLabel
-              value={barcodeValue}
-              patientName={patientName}
-              patientMrn={patientMrn}
-              patientGender={patientGender}
-              patientAge={patientAge}
-              specimen={specimen}
-              container={container}
-              collectedAt={collectedAt}
-              size={preset}
-            />
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            {items.map((item, idx) => (
+              <div
+                key={item.barcodeValue}
+                id={isBatch ? `thermal-label-preview-${idx}` : 'thermal-label-preview-target'}
+                className="shadow-md rounded-sm border border-neutral-300 overflow-hidden bg-white"
+              >
+                <BarcodeLabel
+                  value={item.barcodeValue}
+                  patientName={item.patientName}
+                  patientMrn={item.patientMrn}
+                  patientGender={item.patientGender}
+                  patientAge={item.patientAge}
+                  specimen={item.specimen}
+                  container={item.container}
+                  collectedAt={item.collectedAt}
+                  size={preset}
+                />
+              </div>
+            ))}
           </div>
         </div>
       </div>

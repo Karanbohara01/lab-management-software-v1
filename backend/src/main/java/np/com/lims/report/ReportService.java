@@ -97,6 +97,21 @@ public class ReportService {
     }
 
     @Transactional(readOnly = true)
+    public np.com.lims.report.dto.ReportDtos.StatusSummary statusSummary() {
+        java.util.Map<String, Long> counts = new java.util.TreeMap<>();
+        long total = 0;
+        for (ReportStatus status : ReportStatus.values()) {
+            counts.put(status.name(), 0L);
+        }
+        for (ReportRepository.StatusCount row : reportRepository.countByStatus(CurrentUser.doctorId())) {
+            counts.put(row.getStatus().name(), row.getCount());
+            total += row.getCount();
+        }
+        counts.put("TOTAL", total);
+        return new np.com.lims.report.dto.ReportDtos.StatusSummary(counts);
+    }
+
+    @Transactional(readOnly = true)
     public Detail get(Long id) {
         Report report = reportRepository.findDetailedById(id)
                 .orElseThrow(() -> ApiException.notFound("Report", id));

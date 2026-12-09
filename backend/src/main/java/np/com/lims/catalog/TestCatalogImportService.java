@@ -119,6 +119,9 @@ public class TestCatalogImportService {
         String referralLab = cell(row, col, "referralLab");
         boolean autoVerifyEnabled = parseBool(cell(row, col, "autoVerifyEnabled"), false);
         boolean active = parseBool(cell(row, col, "active"), true);
+        String clinicalInterpretation = col.containsKey("clinicalInterpretation")
+                ? cell(row, col, "clinicalInterpretation")
+                : null;
 
         SpecimenHandling handling = new SpecimenHandling(containerType, minVolumeMl, stabilityNote,
                 fastingRequired, fastingHours, referral, referralLab);
@@ -132,7 +135,7 @@ public class TestCatalogImportService {
             }
             CatalogFieldsUpdate fields = new CatalogFieldsUpdate(name, department.getId(), category, specimenType,
                     specimenRequirements, method, loincCode, price, turnaroundHours, resultMode,
-                    autoVerifyEnabled, handling);
+                    autoVerifyEnabled, handling, clinicalInterpretation);
             testService.updateCatalogFields(test.getId(), fields);
             if (test.isActive() != active) {
                 testService.setActive(test.getId(), active);
@@ -141,7 +144,8 @@ public class TestCatalogImportService {
         } else {
             CreateRequest request = new CreateRequest(code, name, TestType.ANALYTE, resultMode, department.getId(),
                     category, specimenType, specimenRequirements, method, loincCode, price, turnaroundHours,
-                    handling, autoVerifyEnabled, List.of(), null);
+                    handling, autoVerifyEnabled, List.of(), null,
+                    "STANDARD", null, clinicalInterpretation);
             var createdTest = testService.create(request);
             if (!active) {
                 testService.setActive(createdTest.id(), false);

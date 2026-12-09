@@ -209,4 +209,13 @@ public final class OrderDtos {
                     Pricing.from(o));
         }
     }
+
+    public record StatusSummary(
+            long total,
+            long draft,
+            long confirmed,
+            long cancelled,
+            long urgent
+    ) {
+    }
 }

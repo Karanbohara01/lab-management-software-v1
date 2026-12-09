@@ -101,6 +101,20 @@ public class LabOrderService {
     }
 
     @Transactional(readOnly = true)
+    public np.com.lims.order.dto.OrderDtos.StatusSummary statusSummary(Long branchId) {
+        Long effectiveBranchId = CurrentUser.branchId() != null ? CurrentUser.branchId() : branchId;
+        Long doctorId = CurrentUser.doctorId();
+        long draft = 0, confirmed = 0, cancelled = 0;
+        for (LabOrderRepository.StatusCount row : orderRepository.countByStatus(effectiveBranchId, doctorId)) {
+            if (row.getStatus() == OrderStatus.DRAFT) draft = row.getCount();
+            else if (row.getStatus() == OrderStatus.CONFIRMED) confirmed = row.getCount();
+            else if (row.getStatus() == OrderStatus.CANCELLED) cancelled = row.getCount();
+        }
+        long urgent = orderRepository.countUrgentActive(effectiveBranchId, doctorId);
+        return new np.com.lims.order.dto.OrderDtos.StatusSummary(draft + confirmed + cancelled, draft, confirmed, cancelled, urgent);
+    }
+
+    @Transactional(readOnly = true)
     public Detail get(Long id) {
         return Detail.from(guardDoctorScope(load(id)));
     }

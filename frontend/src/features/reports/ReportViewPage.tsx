@@ -10,13 +10,12 @@ import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { LinkFrom, useBackTarget } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
-import { ApiError } from '@/types/api';
-import { useToast } from '@/components/ui/toast';
 import { reportsApi } from './api';
 import { REPORT_STATUS_TONE } from './types';
 import { ReportDocument } from './ReportDocument';
 import { DeliverReportModal } from './DeliverReportModal';
 import { ReportGenerationModal } from './ReportGenerationModal';
+import { SignAndReleaseModal } from './SignAndReleaseModal';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
 import { PathologyJourneyBar, PathologyPageMotion } from '@/features/pathology/PathologyUi';
 import { useT } from '@/i18n';
@@ -25,11 +24,10 @@ export function ReportViewPage() {
   const t = useT();
   const { id } = useParams<{ id: string }>();
   const { back } = useBackTarget();
-  const toast = useToast();
   const { hasPermission } = useAuth();
   const [deliverOpen, setDeliverOpen] = useState(false);
   const [deliverMethod, setDeliverMethod] = useState<string | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
   const [generateConfig, setGenerateConfig] = useState<{ preliminary: boolean } | null>(null);
 
   const { data: report, loading, error, refetch } = useQuery(() => reportsApi.get(Number(id)), [id]);
@@ -42,19 +40,6 @@ export function ReportViewPage() {
 
   const canGenerate = hasPermission(PERMISSIONS.REPORT_GENERATE);
   const canDeliver = hasPermission(PERMISSIONS.REPORT_DELIVER);
-
-  const act = async (fn: () => Promise<unknown>, msg: string) => {
-    setBusy(true);
-    try {
-      await fn();
-      toast.success(msg);
-      refetch();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : t('Action failed'));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <PathologyPageMotion>
@@ -84,7 +69,6 @@ export function ReportViewPage() {
           {canGenerate && (
             <Button
               variant="secondary"
-              disabled={busy}
               onClick={() => setGenerateConfig({ preliminary: false })}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
@@ -94,7 +78,6 @@ export function ReportViewPage() {
           {canGenerate && report.reportType === 'PRELIMINARY' && (
             <Button
               variant="secondary"
-              disabled={busy}
               onClick={() => setGenerateConfig({ preliminary: true })}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
@@ -102,13 +85,7 @@ export function ReportViewPage() {
             </Button>
           )}
           {canGenerate && report.status === 'GENERATED' && (
-            <Button
-              disabled={busy}
-              onClick={() => {
-                const cred = window.prompt(t('Signing credentials (e.g. MBBS, MD Pathology, NMC 12345) — optional:')) ?? '';
-                act(() => reportsApi.release(report.id, cred || undefined), t('Report signed & released'));
-              }}
-            >
+            <Button onClick={() => setSignOpen(true)}>
               <ShieldCheck className="h-4 w-4" aria-hidden />
               {t('Sign & release')}
             </Button>
@@ -116,7 +93,6 @@ export function ReportViewPage() {
           {canDeliver && report.status !== 'GENERATED' && (
             <Button
               variant="secondary"
-              disabled={busy}
               onClick={() => {
                 setDeliverMethod('WHATSAPP_DIRECT');
                 setDeliverOpen(true);
@@ -129,7 +105,6 @@ export function ReportViewPage() {
           )}
           {canDeliver && report.status !== 'GENERATED' && (
             <Button
-              disabled={busy}
               onClick={() => {
                 setDeliverMethod(undefined);
                 setDeliverOpen(true);
@@ -157,6 +132,16 @@ export function ReportViewPage() {
         labName={report.laboratory?.name}
         initialMethod={deliverMethod}
         onDone={refetch}
+      />
+
+      <SignAndReleaseModal
+        open={signOpen}
+        onClose={() => setSignOpen(false)}
+        reportId={report.id}
+        reportNumber={report.reportNumber}
+        patientName={report.patientName}
+        signatories={report.signatories}
+        onReleased={refetch}
       />
 
       {generateConfig && (

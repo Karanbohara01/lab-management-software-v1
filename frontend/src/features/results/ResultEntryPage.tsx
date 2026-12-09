@@ -3,12 +3,14 @@ import { useParams } from 'react-router-dom';
 import { cn } from '@/lib/cn';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   FileText,
   ImagePlus,
   MessageSquarePlus,
   Save,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Undo2,
 } from 'lucide-react';
@@ -23,7 +25,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
-import { LinkFrom, useBackTarget } from '@/lib/navigation';
+import { LinkFrom, useBackTarget, useNavigateFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
@@ -46,6 +48,8 @@ import { AmendResultModal } from './AmendResultModal';
 import { PrescriptionViewerModal } from '@/features/orders/PrescriptionViewerModal';
 import { CriticalCallbackModal } from './CriticalCallbackModal';
 import { CultureEntryForm } from './CultureEntryForm';
+import { ReportGenerationModal } from '@/features/reports/ReportGenerationModal';
+import { parseStructuredInterpretation } from '@/features/catalog/clinicalInterpretationPresets';
 
 // Deliberately not translated: these are the stored qualitative RESULT values themselves
 // (what gets saved as valueText), not UI chrome — like the S/I/R codes in a culture report,
@@ -58,11 +62,17 @@ const CHOICE_OPTIONS: Partial<Record<ResultValue['dataType'], string[]>> = {
 export function ResultEntryPage() {
   const { id } = useParams<{ id: string }>();
   const { back } = useBackTarget();
+  const navigate = useNavigateFrom();
   const toast = useToast();
   const t = useT();
   const { hasPermission } = useAuth();
 
   const { data: result, loading, error, refetch } = useQuery(() => resultsApi.get(Number(id)), [id]);
+  const siblingsQ = useQuery(
+    () => (result?.orderId ? resultsApi.list({ orderId: result.orderId, size: 50 }) : Promise.resolve(null)),
+    [result?.orderId],
+  );
+  const [reportGenOpen, setReportGenOpen] = useState(false);
 
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -143,17 +153,36 @@ export function ResultEntryPage() {
           })
       : [];
 
-  const save = async () => {
+  const save = async (options?: { nextId?: number; alsoVerify?: boolean }) => {
     if (!result) return;
     setSaving(true);
     try {
-      await resultsApi.saveValues(result.id, buildPayload(), comment || undefined, {
+      const savedRes = await resultsApi.saveValues(result.id, buildPayload(), comment || undefined, {
         stripImageDataUri: stripImageDataUri ?? '',
         lotNumber: lotNumber.trim(),
         incubationDate: incubationDate || null,
       });
-      toast.success(t('Results saved'));
-      refetch();
+
+      if (options?.alsoVerify && savedRes.status === 'ENTERED') {
+        const outcome = await verifyWithPrompts(result.id, {
+          incomplete: t('Enter a documented reason to verify this result as partial:'),
+          other: t('Enter a documented reason to verify it yourself:'),
+        });
+        if (outcome.ok) {
+          toast.success(outcome.overridden ? t('Saved & verified with override') : t('Results saved & verified'));
+        } else {
+          toast.success(t('Results saved'));
+        }
+      } else {
+        toast.success(t('Results saved'));
+      }
+
+      siblingsQ.refetch();
+      if (options?.nextId) {
+        navigate(`/app/results/${options.nextId}`, { replace: true });
+      } else {
+        refetch();
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Unable to save results'));
     } finally {
@@ -323,6 +352,7 @@ export function ResultEntryPage() {
       if (outcome.ok) {
         toast.success(outcome.overridden ? t('Result verified with override') : t('Result verified'));
         refetch();
+        siblingsQ.refetch();
       }
       return outcome.ok;
     } catch (err) {
@@ -347,6 +377,7 @@ export function ResultEntryPage() {
       if (outcome.ok) {
         toast.success(outcome.overridden ? t('Result approved with override') : t('Result approved'));
         refetch();
+        siblingsQ.refetch();
       }
       return outcome.ok;
     } catch (err) {
@@ -387,6 +418,20 @@ export function ResultEntryPage() {
       throw err;
     }
   };
+
+  const siblings = siblingsQ.data?.content ?? [];
+  const nextPendingSibling = siblings.find((s) => s.id !== result.id && s.status === 'PENDING') ?? null;
+  const nextVerifySibling = siblings.find((s) => s.id !== result.id && s.status === 'ENTERED') ?? null;
+  const nextApproveSibling = siblings.find((s) => s.id !== result.id && s.status === 'VERIFIED') ?? null;
+  const allOrderApproved =
+    siblings.length > 0 &&
+    siblings.every((s) => (s.id === result.id ? result.status === 'APPROVED' : s.status === 'APPROVED'));
+
+  const canSaveAndVerify =
+    editable &&
+    result.resultMode !== 'CULTURE' &&
+    hasPermission(PERMISSIONS.RESULT_VERIFY) &&
+    blank.length === 0;
 
   return (
     <PathologyPageMotion>
@@ -443,6 +488,77 @@ export function ResultEntryPage() {
           </Button>
         )}
       </div>
+
+      {/* Order Sibling Test Switcher — instant switching across all tests in the same order */}
+      {siblings.length > 1 && (
+        <div className="mb-4 rounded-xl border border-border bg-surface p-3 shadow-sm">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-foreground">
+              {t('Order {order} · All Tests ({done}/{total} approved)', {
+                order: result.orderNumber,
+                done: siblings.filter((s) => (s.id === result.id ? result.status === 'APPROVED' : s.status === 'APPROVED')).length,
+                total: siblings.length,
+              })}
+            </span>
+            <LinkFrom to={`/app/orders/${result.orderId}`} className="font-medium text-primary hover:underline">
+              {t('Open Order')}
+            </LinkFrom>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {siblings.map((sib) => {
+              const isCurrent = sib.id === result.id;
+              const st = isCurrent ? result.status : sib.status;
+              const dotClass =
+                st === 'APPROVED'
+                  ? 'bg-emerald-500'
+                  : st === 'VERIFIED'
+                    ? 'bg-blue-500'
+                    : st === 'ENTERED'
+                      ? 'bg-amber-500'
+                      : 'bg-slate-400';
+              return (
+                <button
+                  key={sib.id}
+                  type="button"
+                  onClick={() => {
+                    if (!isCurrent) navigate(`/app/results/${sib.id}`, { replace: true });
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                    isCurrent
+                      ? 'border-primary bg-primary text-white shadow-sm'
+                      : 'border-border bg-surface-muted/40 text-foreground hover:border-primary/40 hover:bg-primary/5',
+                  )}
+                >
+                  <span className={cn('h-2 w-2 rounded-full shrink-0', isCurrent ? 'bg-white' : dotClass)} />
+                  <span className="font-mono text-[11px] opacity-80">{sib.testCode}</span>
+                  <span>{sib.testName}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Instant Report Generation prompt once every test in the order is approved */}
+      {allOrderApproved && hasPermission(PERMISSIONS.REPORT_GENERATE) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3">
+          <div className="flex items-center gap-2 text-sm text-emerald-900 dark:text-emerald-200">
+            <Sparkles className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+            <span className="font-semibold">
+              {t('All {count} test(s) on Order {order} are approved!', {
+                count: siblings.length,
+                order: result.orderNumber,
+              })}
+            </span>
+          </div>
+          <Button size="sm" onClick={() => setReportGenOpen(true)}>
+            <FileText className="h-3.5 w-3.5" aria-hidden />
+            {t('Generate & Release Report')}
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Button>
+        </div>
+      )}
 
       {result.autoVerified && result.status !== 'PENDING' && (
         <div className="mb-4">
@@ -919,10 +1035,39 @@ export function ResultEntryPage() {
             <CardHeader title={t('Actions')} />
             <CardBody className="space-y-2">
               {editable && result.resultMode !== 'CULTURE' && (
-                <Button className="w-full" onClick={save} loading={saving}>
-                  <Save className="h-4 w-4" aria-hidden />
-                  {t('Save results')}
-                </Button>
+                <>
+                  {nextPendingSibling && (
+                    <Button
+                      className="w-full"
+                      onClick={() => save({ nextId: nextPendingSibling.id })}
+                      loading={saving}
+                    >
+                      <Save className="h-4 w-4" aria-hidden />
+                      {t('Save & Next ({code})', { code: nextPendingSibling.testCode })}
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                    </Button>
+                  )}
+                  <Button
+                    className="w-full"
+                    variant={nextPendingSibling ? 'secondary' : 'primary'}
+                    onClick={() => save()}
+                    loading={saving}
+                  >
+                    <Save className="h-4 w-4" aria-hidden />
+                    {t('Save results')}
+                  </Button>
+                  {canSaveAndVerify && (
+                    <Button
+                      className="w-full"
+                      variant="secondary"
+                      onClick={() => save({ alsoVerify: true, nextId: nextPendingSibling?.id })}
+                      loading={saving}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden />
+                      {t('Save & Verify')}
+                    </Button>
+                  )}
+                </>
               )}
               {result.resultMode === 'CULTURE' && (
                 <p className="text-xs text-muted">{t('Enter culture findings in the panel on the left, then verify.')}</p>
@@ -946,6 +1091,26 @@ export function ResultEntryPage() {
                 >
                   <ShieldCheck className="h-4 w-4" aria-hidden />
                   {t('Approve')}
+                </Button>
+              )}
+              {result.status === 'APPROVED' && nextApproveSibling && (
+                <Button
+                  className="w-full"
+                  variant="secondary"
+                  onClick={() => navigate(`/app/results/${nextApproveSibling.id}`, { replace: true })}
+                >
+                  {t('Next to Approve ({code})', { code: nextApproveSibling.testCode })}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              )}
+              {result.status === 'VERIFIED' && !hasPermission(PERMISSIONS.RESULT_APPROVE) && nextVerifySibling && (
+                <Button
+                  className="w-full"
+                  variant="secondary"
+                  onClick={() => navigate(`/app/results/${nextVerifySibling.id}`, { replace: true })}
+                >
+                  {t('Next to Verify ({code})', { code: nextVerifySibling.testCode })}
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                 </Button>
               )}
               {(result.status === 'ENTERED' || result.status === 'VERIFIED') &&
@@ -972,6 +1137,29 @@ export function ResultEntryPage() {
               {result.amendedAt && <Row label={t('Amended')} value={by(result.amendedAt, result.amendedBy)} />}
             </CardBody>
           </Card>
+
+          {result.clinicalInterpretation && (() => {
+            const parsed = parseStructuredInterpretation(result.clinicalInterpretation);
+            return (
+              <Card>
+                <CardHeader
+                  title={t('Clinical Interpretation Guide')}
+                  description={t('Catalog reference printed on patient report')}
+                />
+                <CardBody className="space-y-2 text-xs">
+                  {parsed.rows.map((r, idx) => (
+                    <div key={idx} className="rounded-md border border-border bg-surface-muted/30 p-2">
+                      <p className="font-semibold text-foreground">{r.left}</p>
+                      <p className="mt-0.5 text-muted leading-snug">{r.right}</p>
+                    </div>
+                  ))}
+                  {parsed.notes.trim() && (
+                    <p className="text-muted leading-snug whitespace-pre-wrap">{parsed.notes}</p>
+                  )}
+                </CardBody>
+              </Card>
+            );
+          })()}
         </div>
       </div>
 
@@ -1018,6 +1206,15 @@ export function ResultEntryPage() {
         prescription={result.prescription ?? null}
         onClose={() => setPrescriptionModalOpen(false)}
       />
+      {reportGenOpen && (
+        <ReportGenerationModal
+          open={reportGenOpen}
+          orderId={result.orderId}
+          orderNumber={result.orderNumber}
+          patientName={result.patientName}
+          onClose={() => setReportGenOpen(false)}
+        />
+      )}
     </PathologyPageMotion>
   );
 }

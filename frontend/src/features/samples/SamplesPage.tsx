@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CheckCircle2, FlaskConical, Search, TestTubes, Zap } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -16,6 +17,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { departmentsApi } from '@/features/departments/api';
 import { branchesApi, type Branch } from '@/features/branches/api';
 import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { SPECIMEN_LABELS } from '@/features/catalog/types';
 import { formatDate } from '@/features/patients/format';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
@@ -52,13 +54,24 @@ export function SamplesPage() {
   const t = useT();
   const navigate = useNavigateFrom();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const isHq = !user?.homeBranchId;
+  const canCollect = hasPermission(PERMISSIONS.SAMPLE_COLLECT);
+  const canReceive = hasPermission(PERMISSIONS.SAMPLE_RECEIVE);
   const tabs = tOpts(TABS);
 
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [scan, setScan] = useState('');
+  const [scanMode, setScanMode] = useState<'LOOKUP' | 'COLLECT' | 'RECEIVE'>('LOOKUP');
+  const [scanning, setScanning] = useState(false);
+  const [lastScanned, setLastScanned] = useState<{
+    id: number;
+    accession: string;
+    patientName: string;
+    message: string;
+  } | null>(null);
+  const scanInputRef = useRef<HTMLInputElement>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
 
   const departments = useQuery(() => departmentsApi.list(true), []);
@@ -86,16 +99,87 @@ export function SamplesPage() {
     e.preventDefault();
     const code = scan.trim();
     if (!code) return;
+    setScanning(true);
     try {
       const found = await samplesApi.lookup(code);
       setScan('');
-      navigate(`/app/samples/${found.id}`);
+
+      if (scanMode === 'LOOKUP') {
+        navigate(`/app/samples/${found.id}`);
+        return;
+      }
+
+      if (scanMode === 'COLLECT') {
+        if (found.status !== 'AWAITING_COLLECTION') {
+          toast.info(
+            t('{acc} is already {status} — opening sample.', {
+              acc: found.accessionNumber,
+              status: t(SAMPLE_STATUS_LABEL[found.status]),
+            }),
+          );
+          navigate(`/app/samples/${found.id}`);
+          return;
+        }
+        await samplesApi.collect(found.id, {
+          container: found.suggestedContainer ?? undefined,
+          collectionSite: found.specimenType === 'URINE' ? 'Midstream urine' : 'Venipuncture',
+        });
+        toast.success(t('Collected {acc} ({patient})', { acc: found.accessionNumber, patient: found.patientName }));
+        setLastScanned({
+          id: found.id,
+          accession: found.accessionNumber,
+          patientName: found.patientName,
+          message: t('Collected · ready for lab receipt'),
+        });
+        refetch();
+        summary.refetch();
+        scanInputRef.current?.focus();
+        return;
+      }
+
+      if (scanMode === 'RECEIVE') {
+        if (found.status !== 'COLLECTED') {
+          toast.info(
+            t('{acc} is currently {status} — opening sample.', {
+              acc: found.accessionNumber,
+              status: t(SAMPLE_STATUS_LABEL[found.status]),
+            }),
+          );
+          navigate(`/app/samples/${found.id}`);
+          return;
+        }
+        await samplesApi.receive(found.id, {});
+        toast.success(
+          t('Received {acc} into lab — result worklist ready', { acc: found.accessionNumber }),
+        );
+        setLastScanned({
+          id: found.id,
+          accession: found.accessionNumber,
+          patientName: found.patientName,
+          message: t('Received in Lab · results opened'),
+        });
+        refetch();
+        summary.refetch();
+        scanInputRef.current?.focus();
+      }
     } catch (err) {
-      toast.error(
-        err instanceof ApiError && err.status === 404
-          ? t('No sample with barcode {code}', { code })
-          : t('Lookup failed'),
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error(err.message);
+        // Payment gate or state conflict: open sample so user can inspect/override
+        const found = await samplesApi.lookup(code).catch(() => null);
+        if (found) navigate(`/app/samples/${found.id}`);
+      } else {
+        toast.error(
+          err instanceof ApiError && err.status === 404
+            ? t('No sample with barcode {code}', { code })
+            : err instanceof ApiError
+              ? err.message
+              : t('Lookup failed'),
+        );
+      }
+      scanInputRef.current?.focus();
+    } finally {
+      setScanning(false);
     }
   };
 
@@ -212,18 +296,106 @@ export function SamplesPage() {
       </PathologyKpiGrid>
 
       <Card className="mb-4">
-        <form onSubmit={onScan} className="flex items-center gap-2 p-3.5">
-          <div className="flex-1">
-            <Input
-              leadingIcon={<FlatBarcodeScanIcon className="h-4 w-4" />}
-              placeholder={t('Scan or type a barcode / accession number')}
-              value={scan}
-              onChange={(e) => setScan(e.target.value)}
-              autoFocus
-            />
+        <div className="space-y-2.5 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Zap className="h-3.5 w-3.5 text-primary" aria-hidden />
+              <span>{t('Express Barcode Station')}</span>
+            </div>
+            <div className="inline-flex rounded-lg border border-border bg-surface-muted/40 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setScanMode('LOOKUP');
+                  scanInputRef.current?.focus();
+                }}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                  scanMode === 'LOOKUP' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                <Search className="h-3 w-3" aria-hidden />
+                {t('Look up')}
+              </button>
+              {canCollect && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScanMode('COLLECT');
+                    scanInputRef.current?.focus();
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                    scanMode === 'COLLECT'
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <TestTubes className="h-3 w-3" aria-hidden />
+                  {t('Scan to Collect')}
+                </button>
+              )}
+              {canReceive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScanMode('RECEIVE');
+                    scanInputRef.current?.focus();
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                    scanMode === 'RECEIVE'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <FlaskConical className="h-3 w-3" aria-hidden />
+                  {t('Scan to Receive')}
+                </button>
+              )}
+            </div>
           </div>
-          <Button type="submit">{t('Look up')}</Button>
-        </form>
+
+          <form onSubmit={onScan} className="flex items-center gap-2">
+            <div className="flex-1">
+              <Input
+                ref={scanInputRef}
+                leadingIcon={<FlatBarcodeScanIcon className="h-4 w-4" />}
+                placeholder={
+                  scanMode === 'COLLECT'
+                    ? t('Scan tube barcode to immediately mark COLLECTED…')
+                    : scanMode === 'RECEIVE'
+                      ? t('Scan tube barcode to immediately RECEIVE into Lab…')
+                      : t('Scan or type a barcode / accession number')
+                }
+                value={scan}
+                onChange={(e) => setScan(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <Button type="submit" loading={scanning}>
+              {scanMode === 'COLLECT'
+                ? t('Collect')
+                : scanMode === 'RECEIVE'
+                  ? t('Receive')
+                  : t('Look up')}
+            </Button>
+          </form>
+
+          {lastScanned && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-800 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="font-mono font-bold">{lastScanned.accession}</span> · {lastScanned.patientName} —{' '}
+                {lastScanned.message}
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate(`/app/samples/${lastScanned.id}`)}
+                className="font-semibold underline hover:opacity-80"
+              >
+                {t('Open sample')}
+              </button>
+            </div>
+          )}
+        </div>
       </Card>
 
       <Card>

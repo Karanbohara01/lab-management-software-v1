@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useLocation, useParams } from 'react-router-dom';
-import { Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -196,12 +196,30 @@ export function RegisterPatientPage() {
   const location = useLocation();
   const { back } = useBackTarget();
   const toast = useToast();
-  const canConfidential = useAuth().hasPermission(PERMISSIONS.PATIENT_CONFIDENTIAL);
+  const auth = useAuth();
+  const canConfidential = auth.hasPermission(PERMISSIONS.PATIENT_CONFIDENTIAL);
+  const canOrderWrite = auth.hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
 
   const existing = useQuery(() => (isEdit ? patientsApi.get(Number(id)) : Promise.resolve(null)), [id]);
   const doctors = useQuery(() => doctorsApi.list({ activeOnly: true, size: 300 }), []);
 
-  const [quick, setQuick] = useState(false);
+  const QUICK_PREF_KEY = 'lims:quick_register_pref';
+  const [quick, setQuick] = useState(() => {
+    try {
+      return localStorage.getItem(QUICK_PREF_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleQuick = (checked: boolean) => {
+    setQuick(checked);
+    try {
+      localStorage.setItem(QUICK_PREF_KEY, checked ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  };
+  const submitIntentRef = useRef<'detail' | 'order'>('detail');
   const [candidates, setCandidates] = useState<MatchCandidate[]>([]);
   const [matching, setMatching] = useState(false);
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
@@ -601,7 +619,11 @@ export function RegisterPatientPage() {
       // saved, so the guard mustn't challenge this navigation. Replace, so Back from the patient
       // skips this form and returns to wherever the user started.
       allowNextNavigation();
-      navigate(`/app/patients/${saved.id}`, { replace: true, state: location.state });
+      if (!isEdit && submitIntentRef.current === 'order') {
+        navigate(`/app/orders/new?patientId=${saved.id}`, { replace: true, state: location.state });
+      } else {
+        navigate(`/app/patients/${saved.id}`, { replace: true, state: location.state });
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fieldErrors.length > 0) {
@@ -649,9 +671,9 @@ export function RegisterPatientPage() {
           !isEdit ? (
             <Checkbox
               label={t('Quick register')}
-              hint={t('Name, contact & category only')}
+              hint={t('Name, contact & doctor only')}
               checked={quick}
-              onChange={(e) => setQuick(e.target.checked)}
+              onChange={(e) => toggleQuick(e.target.checked)}
             />
           ) : undefined
         }
@@ -740,6 +762,28 @@ export function RegisterPatientPage() {
             <Input label={t('Alternate phone')} inputMode="tel" {...register('alternatePhone')} />
             <Input label={t('Email')} type="email" error={errors.email?.message} {...register('email')} />
           </div>
+          {quick && (
+            <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+              <Controller
+                control={control}
+                name="referringDoctorId"
+                render={({ field }) => (
+                  <Combobox
+                    label={t('Referring doctor (optional)')}
+                    placeholder={t('Search doctors…')}
+                    options={doctorOptions}
+                    disabled={doctors.loading}
+                    value={field.value ?? ''}
+                    onChange={(val) => {
+                      field.onChange(val);
+                      if (val) setValue('referralSourceType', 'DOCTOR');
+                    }}
+                  />
+                )}
+              />
+              <Select label={t('Patient category')} options={tOpts(PATIENT_CATEGORIES)} {...register('category')} />
+            </div>
+          )}
         </SectionCard>
 
         {!quick && (
@@ -898,14 +942,45 @@ export function RegisterPatientPage() {
         )}
 
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface/95 backdrop-blur">
-          <div className="mx-auto flex max-w-5xl items-center justify-end gap-3 px-4 py-3">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-2.5 px-4 py-3">
             {/* Leaves to wherever the user came from; the guard asks first if anything was typed. */}
             <Button variant="secondary" type="button" onClick={() => navigate(back.href)}>
               {t('Cancel')}
             </Button>
-            <Button type="submit" loading={isSubmitting}>
-              {isEdit ? t('Save changes') : t('Register patient')}
-            </Button>
+            {!isEdit && canOrderWrite ? (
+              <>
+                <Button
+                  variant="secondary"
+                  type="submit"
+                  loading={isSubmitting}
+                  onClick={() => {
+                    submitIntentRef.current = 'detail';
+                  }}
+                >
+                  {t('Register patient only')}
+                </Button>
+                <Button
+                  type="submit"
+                  loading={isSubmitting}
+                  onClick={() => {
+                    submitIntentRef.current = 'order';
+                  }}
+                >
+                  {t('Register & Create Lab Order')}
+                  <ArrowRight className="h-4 w-4" aria-hidden />
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="submit"
+                loading={isSubmitting}
+                onClick={() => {
+                  submitIntentRef.current = 'detail';
+                }}
+              >
+                {isEdit ? t('Save changes') : t('Register patient')}
+              </Button>
+            )}
           </div>
         </div>
       </form>

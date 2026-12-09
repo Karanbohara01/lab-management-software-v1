@@ -54,4 +54,27 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
             """)
     java.util.List<Object[]> topReferrersSince(@org.springframework.data.repository.query.Param("from") java.time.Instant from,
                                                org.springframework.data.domain.Pageable pageable);
+
+    @Query("""
+            SELECT o.status AS status, COUNT(o) AS count
+            FROM LabOrder o
+            WHERE (:branchId IS NULL OR o.branch.id = :branchId)
+              AND (:doctorId IS NULL OR o.referringDoctor.id = :doctorId)
+            GROUP BY o.status
+            """)
+    List<StatusCount> countByStatus(@Param("branchId") Long branchId, @Param("doctorId") Long doctorId);
+
+    @Query("""
+            SELECT COUNT(o) FROM LabOrder o
+            WHERE o.status <> 'CANCELLED'
+              AND o.priority <> 'ROUTINE'
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
+              AND (:doctorId IS NULL OR o.referringDoctor.id = :doctorId)
+            """)
+    long countUrgentActive(@Param("branchId") Long branchId, @Param("doctorId") Long doctorId);
+
+    interface StatusCount {
+        OrderStatus getStatus();
+        long getCount();
+    }
 }

@@ -7,12 +7,10 @@ import { LoadingState } from '@/components/ui/PageState';
 import { LinkFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
-import { ApiError } from '@/types/api';
-import { useToast } from '@/components/ui/toast';
-import { reportsApi } from '@/features/reports/api';
 import { REPORT_STATUS_TONE, type ReportDetail, type ReportStatus } from '@/features/reports/types';
 import { ReportPreviewModal } from '@/features/reports/ReportPreviewModal';
 import { ReportGenerationModal } from '@/features/reports/ReportGenerationModal';
+import { SignAndReleaseModal } from '@/features/reports/SignAndReleaseModal';
 import { useT } from '@/i18n';
 
 /** ReportStatus has no shared label map (just a tone map) — the raw value doubles as the label. */
@@ -41,32 +39,12 @@ export function OrderReportCard({
   onDeliver: () => void;
 }) {
   const t = useT();
-  const toast = useToast();
   const { hasPermission } = useAuth();
   const canGenerate = hasPermission(PERMISSIONS.REPORT_GENERATE);
   const canDeliver = hasPermission(PERMISSIONS.REPORT_DELIVER);
-  const [busy, setBusy] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [generateConfig, setGenerateConfig] = useState<{ preliminary: boolean } | null>(null);
-
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
-    setBusy(true);
-    try {
-      await fn();
-      toast.success(ok);
-      onChange();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : t('Action failed'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const release = () => {
-    const creds = window.prompt(t('Signing credentials (e.g. "MD Pathology, NMC-12345"):'), '');
-    if (creds === null) return;
-    run(() => reportsApi.release(report!.id, creds.trim() || undefined), t('Report signed & released'));
-  };
 
   return (
     <Card>
@@ -80,7 +58,7 @@ export function OrderReportCard({
             <Badge tone={REPORT_STATUS_TONE[report.status]}>{t(REPORT_STATUS_LABEL[report.status])}</Badge>
           </div>
           {report.status === 'GENERATED' && canGenerate && (
-            <Button className="w-full" loading={busy} onClick={release}>
+            <Button className="w-full" onClick={() => setSignOpen(true)}>
               {t('Sign & release')}
             </Button>
           )}
@@ -103,13 +81,21 @@ export function OrderReportCard({
             {canGenerate && report.status === 'GENERATED' && (
               <Button
                 variant="ghost"
-                disabled={busy}
                 onClick={() => setGenerateConfig({ preliminary: false })}
               >
                 {t('Regenerate')}
               </Button>
             )}
           </div>
+          <SignAndReleaseModal
+            open={signOpen}
+            onClose={() => setSignOpen(false)}
+            reportId={report.id}
+            reportNumber={report.reportNumber}
+            patientName={report.patientName}
+            signatories={report.signatories}
+            onReleased={onChange}
+          />
           {previewOpen && (
             <ReportPreviewModal
               open={previewOpen}
@@ -127,7 +113,6 @@ export function OrderReportCard({
             <>
               <Button
                 className="w-full"
-                disabled={busy}
                 onClick={() => setGenerateConfig({ preliminary: false })}
               >
                 <FileText className="h-4 w-4" aria-hidden />
@@ -136,7 +121,6 @@ export function OrderReportCard({
               <Button
                 variant="secondary"
                 className="w-full"
-                disabled={busy}
                 onClick={() => setGenerateConfig({ preliminary: true })}
               >
                 {t('Generate preliminary report')}
@@ -155,7 +139,6 @@ export function OrderReportCard({
           preliminary={generateConfig.preliminary}
           onClose={() => setGenerateConfig(null)}
           onSuccess={() => {
-            setGenerateConfig(null);
             onChange();
           }}
         />

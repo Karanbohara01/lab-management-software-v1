@@ -11,6 +11,9 @@ import np.com.lims.billing.entity.Refund;
 import np.com.lims.catalog.LabTestRepository;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.commission.dto.CommissionDtos.AdjustmentRequest;
+import np.com.lims.commission.dto.CommissionDtos.BulkCatalogRatesRequest;
+import np.com.lims.commission.dto.CommissionDtos.CatalogRateUpdateItem;
+import np.com.lims.commission.dto.CommissionDtos.CatalogTestCommissionRow;
 import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRequest;
 import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRow;
 import np.com.lims.commission.dto.CommissionDtos.DoctorPortalView;
@@ -673,6 +676,42 @@ public class CommissionService {
                 "Deleted tiered commission rule #" + id, null, null);
     }
 
+    // ---- Test Catalog Built-in Commission Rate Sheet -------------------------
+
+    @Transactional(readOnly = true)
+    public List<CatalogTestCommissionRow> listCatalogRates() {
+        return labTestRepository.findAllByOrderByNameAsc().stream()
+                .filter(LabTest::isActive)
+                .sorted(Comparator.comparing((LabTest t) -> t.getDepartment().getName())
+                        .thenComparing(LabTest::getName))
+                .map(CatalogTestCommissionRow::from)
+                .toList();
+    }
+
+    @Transactional
+    public List<CatalogTestCommissionRow> bulkUpdateCatalogRates(BulkCatalogRatesRequest request) {
+        int updatedCount = 0;
+        for (CatalogRateUpdateItem item : request.items()) {
+            LabTest test = TenantGuard.owned(labTestRepository.findById(item.labTestId()), LabTest::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("LabTest", item.labTestId()));
+            if (item.commissionRate() != null) {
+                CommissionCalcType type = item.commissionCalcType() != null
+                        ? item.commissionCalcType()
+                        : CommissionCalcType.PERCENTAGE;
+                if (type == CommissionCalcType.PERCENTAGE && item.commissionRate().compareTo(HUNDRED) > 0) {
+                    throw ApiException.conflict("Percentage commission for " + test.getCode() + " cannot exceed 100%");
+                }
+                test.updateCommission(type, item.commissionRate());
+            } else {
+                test.updateCommission(null, null);
+            }
+            updatedCount++;
+        }
+        auditService.record(MODULE, "CATALOG_RATES_BULK_UPDATE", "LabTest", null,
+                "Updated test-catalog referral commission rates on " + updatedCount + " test(s)", null, null);
+        return listCatalogRates();
+    }
+
     // ---- Internal Tiered Calculation Engine ---------------------------------
 
     record CalculationResult(BigDecimal eligibleBase, BigDecimal effectiveRate, BigDecimal commissionAmount, String description) {
@@ -718,11 +757,24 @@ public class CommissionService {
             Long deptId = (test != null && test.getDepartment() != null) ? test.getDepartment().getId() : null;
             boolean isReferralTest = test != null && test.isReferral();
 
-            Optional<CommissionRule> matchedRule = findBestRule(activeRules, doctor.getId(), deptId, testId);
+            // Precedence:
+            //  P1: Doctor + LabTest rule
+            //  P2: Doctor + Department rule
+            //  P3: Org-wide + LabTest rule
+            //  P4: LabTest built-in catalog commissionRate
+            //  P5: Org-wide + Department rule
+            //  P6: Doctor default commissionRate
+            Optional<CommissionRule> priorityRule = findHighPriorityRule(activeRules, doctor.getId(), deptId, testId);
+            boolean hasCatalogRate = priorityRule.isEmpty() && test != null && test.getCommissionRate() != null;
+            Optional<CommissionRule> orgDeptRule = (priorityRule.isEmpty() && !hasCatalogRate)
+                    ? findOrgDeptRule(activeRules, deptId)
+                    : Optional.empty();
+            Optional<CommissionRule> matchedRule = priorityRule.isPresent() ? priorityRule : orgDeptRule;
 
             if (isReferralTest) {
-                boolean explicitlyAllowed = matchedRule.isPresent()
-                        && (matchedRule.get().isAppliesToReferralTests() || matchedRule.get().getLabTestId() != null);
+                boolean explicitlyAllowed = hasCatalogRate
+                        || (matchedRule.isPresent()
+                        && (matchedRule.get().isAppliesToReferralTests() || matchedRule.get().getLabTestId() != null));
                 if (!explicitlyAllowed && doctor.isExcludeReferralTests()) {
                     excludedReferralCount++;
                     continue;
@@ -748,6 +800,28 @@ public class CommissionService {
                             : rule.getRateValue() + "%"));
                 } else {
                     notes.add(item.getTestCode() + ":0% (rule)");
+                }
+            } else if (hasCatalogRate) {
+                CommissionCalcType calcType = test.getCommissionCalcType() != null
+                        ? test.getCommissionCalcType()
+                        : CommissionCalcType.PERCENTAGE;
+                BigDecimal rateVal = test.getCommissionRate();
+                if (calcType == CommissionCalcType.FIXED_AMOUNT) {
+                    itemCommission = rateVal
+                            .multiply(BigDecimal.valueOf(Math.max(1, item.getQuantity())))
+                            .setScale(2, RoundingMode.HALF_UP);
+                } else {
+                    itemCommission = lineNetTaxable.multiply(rateVal)
+                            .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+                }
+                if (itemCommission.signum() > 0) {
+                    totalEligibleBase = totalEligibleBase.add(lineNetTaxable);
+                    totalCommission = totalCommission.add(itemCommission);
+                    notes.add(item.getTestCode() + ":" + (calcType == CommissionCalcType.FIXED_AMOUNT
+                            ? "NPR " + rateVal
+                            : rateVal + "%") + " (catalog)");
+                } else {
+                    notes.add(item.getTestCode() + ":0% (catalog)");
                 }
             } else if (doctor.getCommissionRate() != null && doctor.getCommissionRate().signum() > 0) {
                 itemCommission = lineNetTaxable.multiply(doctor.getCommissionRate())
@@ -777,7 +851,7 @@ public class CommissionService {
         return new CalculationResult(roundedBase, effectiveRate, roundedComm, desc.toString());
     }
 
-    private Optional<CommissionRule> findBestRule(List<CommissionRule> rules, Long doctorId, Long deptId, Long testId) {
+    private Optional<CommissionRule> findHighPriorityRule(List<CommissionRule> rules, Long doctorId, Long deptId, Long testId) {
         if (rules == null || rules.isEmpty()) return Optional.empty();
         // Priority 1: Doctor + LabTest
         if (doctorId != null && testId != null) {
@@ -801,15 +875,15 @@ public class CommissionService {
                     && Objects.equals(x.getLabTestId(), testId)).findFirst();
             if (r.isPresent()) return r;
         }
-        // Priority 4: Org-wide (doctorId == null) + Department
-        if (deptId != null) {
-            var r = rules.stream().filter(x -> x.isActive()
-                    && x.getDoctorId() == null
-                    && x.getLabTestId() == null
-                    && Objects.equals(x.getDepartmentId(), deptId)).findFirst();
-            if (r.isPresent()) return r;
-        }
         return Optional.empty();
+    }
+
+    private Optional<CommissionRule> findOrgDeptRule(List<CommissionRule> rules, Long deptId) {
+        if (rules == null || rules.isEmpty() || deptId == null) return Optional.empty();
+        return rules.stream().filter(x -> x.isActive()
+                && x.getDoctorId() == null
+                && x.getLabTestId() == null
+                && Objects.equals(x.getDepartmentId(), deptId)).findFirst();
     }
 
     // ---- Helpers ------------------------------------------------------------

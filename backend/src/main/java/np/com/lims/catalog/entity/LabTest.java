@@ -12,6 +12,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import np.com.lims.commission.entity.CommissionCalcType;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.department.entity.Department;
@@ -100,6 +101,15 @@ public class LabTest extends BaseEntity {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price = BigDecimal.ZERO;
+
+    /** Optional test-level default referral commission calculation type (PERCENTAGE or FIXED_AMOUNT). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "commission_calc_type", length = 16)
+    private CommissionCalcType commissionCalcType;
+
+    /** Optional test-level default referral commission value (% or fixed NPR per test). Null = defer to dept/doctor rules. */
+    @Column(name = "commission_rate", precision = 12, scale = 2)
+    private BigDecimal commissionRate;
 
     @Column(name = "turnaround_hours")
     private Integer turnaroundHours;
@@ -307,6 +317,24 @@ public class LabTest extends BaseEntity {
 
     public String getLoincCode() {
         return loincCode;
+    }
+
+    public void updateCommission(CommissionCalcType calcType, BigDecimal rate) {
+        if (rate == null) {
+            this.commissionCalcType = null;
+            this.commissionRate = null;
+        } else {
+            this.commissionCalcType = calcType != null ? calcType : CommissionCalcType.PERCENTAGE;
+            this.commissionRate = rate;
+        }
+    }
+
+    public CommissionCalcType getCommissionCalcType() {
+        return commissionCalcType;
+    }
+
+    public BigDecimal getCommissionRate() {
+        return commissionRate;
     }
 
     public BigDecimal getPrice() {

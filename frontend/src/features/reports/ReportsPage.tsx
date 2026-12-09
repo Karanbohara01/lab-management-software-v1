@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import { Eye, MessageCircle, ShieldCheck } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { DataTable, type Column } from '@/components/ui/DataTable';
@@ -8,6 +11,8 @@ import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState
 import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { formatDate } from '@/features/patients/format';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
 import {
@@ -25,18 +30,27 @@ import {
   PathologyPageMotion,
 } from '@/features/pathology/PathologyUi';
 import { reportsApi } from './api';
+import { SignAndReleaseModal } from './SignAndReleaseModal';
+import { DeliverReportModal } from './DeliverReportModal';
 import { REPORT_STATUS_TONE, type ReportListItem, type ReportStatus } from './types';
 import { useT, tOpts } from '@/i18n';
 
 const PAGE_SIZE = 20;
-/** Lives in the URL, so returning from a report lands on the same filter, search and page. */
 const PARAMS = { status: '', q: '', page: 1 };
 
 export function ReportsPage() {
   const t = useT();
   const navigate = useNavigateFrom();
+  const { hasPermission } = useAuth();
+  const canGenerate = hasPermission(PERMISSIONS.REPORT_GENERATE);
+  const canDeliver = hasPermission(PERMISSIONS.REPORT_DELIVER);
+
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
+  const [signingRow, setSigningRow] = useState<ReportListItem | null>(null);
+  const [deliverRow, setDeliverRow] = useState<ReportListItem | null>(null);
+
+  const summary = useQuery(() => reportsApi.summary(), []);
 
   const { data, loading, error, refetch } = useQuery(
     () =>
@@ -50,8 +64,13 @@ export function ReportsPage() {
     { cacheKey: `reports:${params.status}:${params.q}:${params.page}` },
   );
 
+  const refreshAll = () => {
+    refetch();
+    summary.refetch();
+  };
+
   const columns: Column<ReportListItem>[] = [
-    { key: 'no', header: t('Report'), cell: (r) => <span className="font-mono text-xs">{r.reportNumber}</span> },
+    { key: 'no', header: t('Report'), cell: (r) => <span className="font-mono text-xs font-semibold text-primary">{r.reportNumber}</span> },
     {
       key: 'patient',
       header: t('Patient'),
@@ -79,12 +98,49 @@ export function ReportsPage() {
         </div>
       ),
     },
+    {
+      key: 'actions',
+      header: t('Quick actions'),
+      className: 'text-right',
+      cell: (r) => (
+        <div
+          className="flex items-center justify-end gap-1.5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {r.status === 'GENERATED' && canGenerate && (
+            <Button size="sm" onClick={() => setSigningRow(r)}>
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+              {t('Sign & Release')}
+            </Button>
+          )}
+          {r.status !== 'GENERATED' && canDeliver && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-400"
+              onClick={() => setDeliverRow(r)}
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+              {t('WhatsApp')}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => navigate(`/app/reports/${r.id}`)}
+            title={t('Open & print report')}
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden />
+          </Button>
+        </div>
+      ),
+    },
   ];
 
-  const rows = data?.content ?? [];
-  const genCount = rows.filter((r) => r.status === 'GENERATED').length;
-  const relCount = rows.filter((r) => r.status === 'RELEASED').length;
-  const delCount = rows.filter((r) => r.status === 'DELIVERED').length;
+  const totalCount = summary.data?.TOTAL ?? data?.totalElements ?? 0;
+  const genCount = summary.data?.GENERATED ?? 0;
+  const relCount = summary.data?.RELEASED ?? 0;
+  const delCount = summary.data?.DELIVERED ?? 0;
 
   return (
     <PathologyPageMotion>
@@ -93,36 +149,44 @@ export function ReportsPage() {
       <PathologyKpiGrid className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <PathologyKpiCard
           label={t('Total reports')}
-          numericValue={data?.totalElements ?? 0}
-          subtitle={t('Diagnostic records')}
+          numericValue={totalCount}
+          subtitle={t('All diagnostic records')}
           icon={<FlatLabReportIcon className="h-5 w-5" />}
           tone="primary"
-          loading={loading && !data}
+          active={params.status === ''}
+          onClick={() => set({ status: '' })}
+          loading={summary.loading && !summary.data}
         />
         <PathologyKpiCard
-          label={t('Generated (page)')}
+          label={t('Generated')}
           numericValue={genCount}
           subtitle={t('Next → Sign & Release')}
           icon={<FlatTurnaroundClockIcon className="h-5 w-5" />}
           tone="warning"
           highlight={genCount > 0}
-          loading={loading && !data}
+          active={params.status === 'GENERATED'}
+          onClick={() => set({ status: params.status === 'GENERATED' ? '' : 'GENERATED' })}
+          loading={summary.loading && !summary.data}
         />
         <PathologyKpiCard
-          label={t('Released (page)')}
+          label={t('Released')}
           numericValue={relCount}
           subtitle={t('Next → Deliver to patient')}
           icon={<FlatApproveStampIcon className="h-5 w-5" />}
           tone="primary"
-          loading={loading && !data}
+          active={params.status === 'RELEASED'}
+          onClick={() => set({ status: params.status === 'RELEASED' ? '' : 'RELEASED' })}
+          loading={summary.loading && !summary.data}
         />
         <PathologyKpiCard
-          label={t('Delivered (page)')}
+          label={t('Delivered')}
           numericValue={delCount}
           subtitle={t('WhatsApp / Portal / Print')}
           icon={<FlatDeliverReportIcon className="h-5 w-5" />}
           tone="success"
-          loading={loading && !data}
+          active={params.status === 'DELIVERED'}
+          onClick={() => set({ status: params.status === 'DELIVERED' ? '' : 'DELIVERED' })}
+          loading={summary.loading && !summary.data}
         />
       </PathologyKpiGrid>
 
@@ -133,16 +197,24 @@ export function ReportsPage() {
             { value: 'GENERATED', label: 'Generated' },
             { value: 'RELEASED', label: 'Released' },
             { value: 'DELIVERED', label: 'Delivered' },
-          ]).map((tab) => (
-            <PathologyFilterPill
-              key={tab.value || 'all'}
-              active={params.status === tab.value}
-              tone={tab.value === 'GENERATED' ? 'warning' : 'primary'}
-              onClick={() => set({ status: tab.value })}
-            >
-              {tab.label}
-            </PathologyFilterPill>
-          ))}
+          ]).map((tab) => {
+            const count = tab.value ? summary.data?.[tab.value] : undefined;
+            return (
+              <PathologyFilterPill
+                key={tab.value || 'all'}
+                active={params.status === tab.value}
+                tone={tab.value === 'GENERATED' ? 'warning' : 'primary'}
+                onClick={() => set({ status: tab.value })}
+              >
+                <span>{tab.label}</span>
+                {count != null && count > 0 && (
+                  <span className="rounded-full bg-black/10 px-1.5 text-[10px] font-bold tabular-nums">
+                    {count}
+                  </span>
+                )}
+              </PathologyFilterPill>
+            );
+          })}
         </div>
 
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row">
@@ -196,6 +268,31 @@ export function ReportsPage() {
           )
         )}
       </Card>
+
+      {signingRow && (
+        <SignAndReleaseModal
+          open={!!signingRow}
+          onClose={() => setSigningRow(null)}
+          reportId={signingRow.id}
+          reportNumber={signingRow.reportNumber}
+          patientName={signingRow.patientName}
+          onReleased={refreshAll}
+        />
+      )}
+
+      {deliverRow && (
+        <DeliverReportModal
+          open={!!deliverRow}
+          onClose={() => setDeliverRow(null)}
+          reportId={deliverRow.id}
+          reportNumber={deliverRow.reportNumber}
+          patientName={deliverRow.patientName}
+          patientPhone={deliverRow.patientPhone}
+          verificationToken={deliverRow.verificationToken}
+          initialMethod="WHATSAPP_DIRECT"
+          onDone={refreshAll}
+        />
+      )}
     </PathologyPageMotion>
   );
 }

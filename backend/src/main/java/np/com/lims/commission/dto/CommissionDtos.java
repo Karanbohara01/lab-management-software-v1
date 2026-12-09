@@ -1,11 +1,14 @@
 package np.com.lims.commission.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import np.com.lims.billing.entity.PaymentMethod;
+import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.commission.entity.CommissionCalcType;
 import np.com.lims.commission.entity.CommissionEntry;
 import np.com.lims.commission.entity.CommissionEntryType;
@@ -193,6 +196,39 @@ public final class CommissionDtos {
             DoctorSummary summary,
             List<EntryRow> entries,
             List<PayoutRow> payouts
+    ) {
+    }
+
+    public record CatalogTestCommissionRow(
+            Long labTestId,
+            String code,
+            String name,
+            Long departmentId,
+            String departmentName,
+            BigDecimal price,
+            boolean referral,
+            CommissionCalcType commissionCalcType,
+            BigDecimal commissionRate,
+            boolean active
+    ) {
+        public static CatalogTestCommissionRow from(LabTest t) {
+            return new CatalogTestCommissionRow(
+                    t.getId(), t.getCode(), t.getName(),
+                    t.getDepartment().getId(), t.getDepartment().getName(),
+                    t.getPrice(), t.isReferral(),
+                    t.getCommissionCalcType(), t.getCommissionRate(), t.isActive());
+        }
+    }
+
+    public record CatalogRateUpdateItem(
+            @NotNull Long labTestId,
+            CommissionCalcType commissionCalcType,
+            @DecimalMin("0.0") BigDecimal commissionRate
+    ) {
+    }
+
+    public record BulkCatalogRatesRequest(
+            @NotEmpty @Valid List<CatalogRateUpdateItem> items
     ) {
     }
 }

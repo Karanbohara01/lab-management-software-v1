@@ -127,15 +127,20 @@ public final class ReportDtos {
 
     public record ListItem(
             Long id, String reportNumber, Long orderId, String orderNumber,
-            Long patientId, String patientName, String patientMrn,
-            ReportStatus status, String reportType, int reportVersion, int testCount, boolean hasCritical, Instant generatedAt
+            Long patientId, String patientName, String patientMrn, String patientPhone,
+            ReportStatus status, String reportType, int reportVersion, int testCount, boolean hasCritical,
+            String verificationToken, Instant generatedAt
     ) {
         public static ListItem from(Report r) {
             return new ListItem(r.getId(), r.getReportNumber(), r.getOrder().getId(), r.getOrder().getOrderNumber(),
                     r.getPatient().getId(), PatientPrivacy.displayName(r.getPatient()), r.getPatient().getMrn(),
+                    r.getPatient().getPhone(),
                     r.getStatus(), r.getReportType().name(), r.getReportVersion(), r.getTests().size(),
-                    r.hasCritical(), r.getGeneratedAt());
+                    r.hasCritical(), r.getVerificationToken(), r.getGeneratedAt());
         }
+    }
+
+    public record StatusSummary(java.util.Map<String, Long> counts) {
     }
 
     public record Detail(

@@ -302,6 +302,7 @@ public final class ResultDtos {
             boolean criticalAckRequired,
             List<CallbackDto> criticalCallbacks,
             String comment,
+            String clinicalInterpretation,
             String stripImageDataUri,
             String lotNumber,
             LocalDate incubationDate,
@@ -329,6 +330,12 @@ public final class ResultDtos {
         }
 
         public static Detail from(TestResult r, List<CallbackDto> callbacks, Map<Long, ReferenceRangeResolver.Interpretation> referenceHints) {
+            return from(r, callbacks, referenceHints, null);
+        }
+
+        public static Detail from(TestResult r, List<CallbackDto> callbacks,
+                                  Map<Long, ReferenceRangeResolver.Interpretation> referenceHints,
+                                  String clinicalInterpretation) {
             return new Detail(
                     r.getId(), r.getOrder().getId(), r.getOrder().getOrderNumber(),
                     r.getSample().getId(), r.getSample().getAccessionNumber(),
@@ -340,7 +347,7 @@ public final class ResultDtos {
                     sampleCondSummary(r),
                     np.com.lims.order.dto.OrderDtos.PrescriptionSummary.from(r.getOrder().getPrescriptionDocument()),
                     r.isCriticalAckRequired(), callbacks,
-                    r.getComment(), r.getStripImageDataUri(), r.getLotNumber(), r.getIncubationDate(),
+                    r.getComment(), clinicalInterpretation, r.getStripImageDataUri(), r.getLotNumber(), r.getIncubationDate(),
                     r.isHasAbnormal(), r.isHasCritical(),
                     r.isComplete(), r.missingValues().stream().map(ResultValue::getParameterName).toList(),
                     r.getRejectionReason(),

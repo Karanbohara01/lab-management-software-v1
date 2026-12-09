@@ -171,6 +171,57 @@ class CommissionServiceTest {
     }
 
     @Test
+    void testCatalogBuiltinCommission_overridesOrgDeptAndDoctorDefault_evenWhenDoctorHasNoDefaultRate() throws Exception {
+        // Doctor has NULL default commission rate -> still earns per-test catalog commission!
+        Doctor doc = makeDoctor(15L, "Dr. Catalog Test", null, new BigDecimal("15.00"), true);
+        Department biochem = makeDept(1L, "BIO", "Biochemistry");
+        Department hema = makeDept(2L, "HEM", "Hematology");
+
+        LabTest cbc = makeTest(301L, "CBC", "Complete Blood Count", hema, new BigDecimal("500.00"), false);
+        cbc.updateCommission(CommissionCalcType.PERCENTAGE, new BigDecimal("10.00")); // 500 * 10% = 50.00
+
+        LabTest lipid = makeTest(302L, "LIPID", "Lipid Profile", biochem, new BigDecimal("800.00"), false);
+        lipid.updateCommission(CommissionCalcType.PERCENTAGE, new BigDecimal("20.00")); // overrides 15% org Biochem rule -> 800 * 20% = 160.00
+
+        LabTest thyroid = makeTest(303L, "THYROID", "Thyroid Profile", biochem, new BigDecimal("900.00"), false);
+        thyroid.updateCommission(CommissionCalcType.FIXED_AMOUNT, new BigDecimal("180.00")); // fixed 180.00
+
+        LabTest ana = makeTest(304L, "ANA", "ANA Profile", biochem, new BigDecimal("4000.00"), false);
+        ana.updateCommission(CommissionCalcType.PERCENTAGE, BigDecimal.ZERO); // explicit 0% catalog exclusion -> 0.00
+
+        CommissionRule orgBiochem15 = CommissionRule.create(null, 1L, null, CommissionCalcType.PERCENTAGE, new BigDecimal("15.00"), false, null);
+
+        List<LabOrderItem> orderItems = List.of(
+                mockItem(cbc, "CBC", 1, new BigDecimal("500.00")),
+                mockItem(lipid, "LIPID", 1, new BigDecimal("800.00")),
+                mockItem(thyroid, "THYROID", 1, new BigDecimal("900.00")),
+                mockItem(ana, "ANA", 1, new BigDecimal("4000.00"))
+        );
+        LabOrder order = mock(LabOrder.class);
+        when(order.getId()).thenReturn(70L);
+        when(order.getOrderNumber()).thenReturn("ORD-2083-CAT");
+        when(order.getReferringDoctor()).thenReturn(doc);
+        when(order.getItems()).thenReturn(orderItems);
+
+        Invoice invoice = mockInvoice(150L, "INV-2083-CAT", order, new BigDecimal("6200.00"), new BigDecimal("6200.00"));
+        when(entryRepository.existsByInvoiceIdAndEntryType(150L, CommissionEntryType.EARNED)).thenReturn(false);
+        when(ruleRepository.findByActiveTrue()).thenReturn(List.of(orgBiochem15));
+        when(entryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.earnOnInvoiceIssued(invoice);
+
+        ArgumentCaptor<CommissionEntry> captor = ArgumentCaptor.forClass(CommissionEntry.class);
+        verify(entryRepository).save(captor.capture());
+        CommissionEntry saved = captor.getValue();
+        // 50 + 160 + 180 + 0 = 390.00
+        assertThat(saved.getCommissionAmount()).isEqualByComparingTo("390.00");
+        assertThat(saved.getDescription()).contains("CBC:10.00% (catalog)");
+        assertThat(saved.getDescription()).contains("LIPID:20.00% (catalog)");
+        assertThat(saved.getDescription()).contains("THYROID:NPR 180.00 (catalog)");
+        assertThat(saved.getDescription()).contains("ANA:0% (catalog)");
+    }
+
+    @Test
     void complimentaryZeroTaxableInvoice_earnsZeroEvenWithFixedRule() throws Exception {
         Doctor doc = makeDoctor(12L, "Dr. Free Test", new BigDecimal("20.00"), new BigDecimal("15.00"), false);
         LabOrder order = mock(LabOrder.class);

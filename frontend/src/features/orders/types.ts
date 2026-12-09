@@ -116,3 +116,11 @@ export const ORDER_STATUS_TONE: Record<OrderStatus, 'neutral' | 'info' | 'succes
   CONFIRMED: 'success',
   CANCELLED: 'danger',
 };
+
+export interface OrderSummary {
+  total: number;
+  draft: number;
+  confirmed: number;
+  cancelled: number;
+  urgent: number;
+}

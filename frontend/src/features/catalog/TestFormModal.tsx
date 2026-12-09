@@ -25,6 +25,7 @@ import { useQuery } from '@/hooks/useQuery';
 import type { Department } from '@/features/departments/api';
 import { testCatalogApi } from './api';
 import { UNIT_OPTIONS } from './analytePresets';
+import { ClinicalInterpretationEditor } from './ClinicalInterpretationEditor';
 import { parameterMasterApi } from './parameterMaster/api';
 import type { ParameterMaster } from './parameterMaster/types';
 import {
@@ -85,6 +86,8 @@ const schema = z.object({
   method: z.string().max(120).optional(),
   loincCode: z.string().max(20).optional(),
   price: z.coerce.number().min(0, 'Price cannot be negative'),
+  commissionCalcType: z.enum(['PERCENTAGE', 'FIXED_AMOUNT']),
+  commissionRate: numish.refine((v) => v == null || v >= 0, 'Commission cannot be negative'),
   turnaroundHours: z.union([z.coerce.number().int().min(0), z.literal('')]).optional(),
   containerType: z.string().max(60).optional(),
   minVolumeMl: numish,
@@ -139,6 +142,8 @@ const EMPTY: FormValues = {
   method: '',
   loincCode: '',
   price: 0,
+  commissionCalcType: 'PERCENTAGE',
+  commissionRate: '',
   turnaroundHours: '',
   containerType: '',
   minVolumeMl: '',
@@ -390,6 +395,8 @@ function buildPayload(v: ParsedValues, memberIds: number[]): TestUpsertPayload {
     method: v.method || undefined,
     loincCode: v.loincCode || undefined,
     price: v.price.toFixed(2),
+    commissionCalcType: v.commissionRate != null ? v.commissionCalcType : null,
+    commissionRate: v.commissionRate,
     turnaroundHours: v.turnaroundHours === '' || v.turnaroundHours == null ? null : Number(v.turnaroundHours),
     specimenHandling: {
       containerType: v.containerType || null,
@@ -503,6 +510,8 @@ export function TestFormModal({
         method: test.method ?? '',
         loincCode: test.loincCode ?? '',
         price: test.price,
+        commissionCalcType: test.commissionCalcType ?? 'PERCENTAGE',
+        commissionRate: test.commissionRate ?? '',
         turnaroundHours: test.turnaroundHours ?? '',
         containerType: test.specimenHandling.containerType ?? '',
         minVolumeMl: test.specimenHandling.minVolumeMl ?? '',
@@ -578,6 +587,9 @@ export function TestFormModal({
   const type = watch('type');
   const resultMode = watch('resultMode');
   const reportLayout = watch('reportLayout');
+  const watchedCode = watch('code');
+  const watchedName = watch('name');
+  const watchedInterpretation = watch('clinicalInterpretation') ?? '';
   const isCulture = resultMode === 'CULTURE';
   const fasting = watch('fastingRequired');
   const referral = watch('referral');
@@ -686,11 +698,37 @@ export function TestFormModal({
             hint={t('Leave blank for no turnaround deadline on results')}
             {...register('turnaroundHours')}
           />
+          <Select
+            label={t('Referral commission type')}
+            options={[
+              { value: 'PERCENTAGE', label: t('Percentage (%) of net bill') },
+              { value: 'FIXED_AMOUNT', label: t('Fixed amount (NPR per test)') },
+            ]}
+            {...register('commissionCalcType')}
+          />
+          <Input
+            label={t('Referral commission rate')}
+            type="number"
+            step="any"
+            min={0}
+            placeholder={t('e.g. 10 (or 0 to exclude)')}
+            hint={t('Test-catalog commission rate. Overrides department & doctor defaults; leave blank to defer.')}
+            error={errors.commissionRate?.message}
+            {...register('commissionRate')}
+          />
         </div>
+
+        <ClinicalInterpretationEditor
+          value={watchedInterpretation}
+          onChange={(next) => setValue('clinicalInterpretation', next, { shouldDirty: true })}
+          testCode={watchedCode}
+          testName={watchedName}
+          isSemiQuant={reportLayout === 'SEMI_QUANT_PROFILE'}
+        />
 
         <details className="rounded-md border border-border p-3" open={reportLayout === 'SEMI_QUANT_PROFILE'}>
           <summary className="cursor-pointer text-sm font-semibold text-foreground">
-            {t('Report cut-off legend & clinical interpretation (optional)')}
+            {t('Semi-quantitative cut-off legend JSON (for line-blot / intensity bar panels)')}
           </summary>
           <div className="mt-3 space-y-3">
             {reportLayout === 'SEMI_QUANT_PROFILE' && (
@@ -730,17 +768,6 @@ export function TestFormModal({
               placeholder='[{"max":10,"range":"0 - 10","symbol":"o","label":"Negative"},{"min":11,"max":15,"range":"11 - 15","symbol":"(+)","label":"Borderline"},{"min":16,"max":30,"range":"16 - 30","symbol":"+","label":"Positive"}]'
               {...register('cutoffLegendJson')}
             />
-            <div>
-              <Textarea
-                label={t('Clinical interpretation / disease association table')}
-                rows={4}
-                placeholder={'dsDNA | SLE (Systemic Lupus Erythematosus)\nSS-A / Ro-52 | Sjögren Syndrome, Neonatal Lupus\nScl-70 | Diffuse Systemic Sclerosis'}
-                {...register('clinicalInterpretation')}
-              />
-              <p className="mt-1 text-xs text-muted">
-                {t('Use "Antigen | Clinical Association" one per line to print a clean 2-column reference table, or enter plain clinical notes.')}
-              </p>
-            </div>
           </div>
         </details>
 
