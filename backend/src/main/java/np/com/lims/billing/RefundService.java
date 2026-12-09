@@ -1,6 +1,7 @@
 package np.com.lims.billing;
 
 import np.com.lims.accounting.service.AccountingBridgeService;
+import np.com.lims.commission.CommissionService;
 import np.com.lims.billing.dto.BillingDtos.RefundDto;
 import np.com.lims.billing.dto.BillingDtos.RefundRequest;
 import np.com.lims.billing.entity.Invoice;
@@ -25,16 +26,28 @@ public class RefundService {
     private final InvoiceRepository invoiceRepository;
     private final AuditService auditService;
     private final AccountingBridgeService accountingBridgeService;
+    private final CommissionService commissionService;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public RefundService(RefundRepository refundRepository,
                          InvoiceRepository invoiceRepository,
                          AuditService auditService,
                          @org.springframework.beans.factory.annotation.Autowired(required = false)
-                         AccountingBridgeService accountingBridgeService) {
+                         AccountingBridgeService accountingBridgeService,
+                         @org.springframework.beans.factory.annotation.Autowired(required = false)
+                         CommissionService commissionService) {
         this.refundRepository = refundRepository;
         this.invoiceRepository = invoiceRepository;
         this.auditService = auditService;
         this.accountingBridgeService = accountingBridgeService;
+        this.commissionService = commissionService;
+    }
+
+    public RefundService(RefundRepository refundRepository,
+                         InvoiceRepository invoiceRepository,
+                         AuditService auditService,
+                         AccountingBridgeService accountingBridgeService) {
+        this(refundRepository, invoiceRepository, auditService, accountingBridgeService, null);
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +90,7 @@ public class RefundService {
         Refund refund = load(id);
         refund.approve(CurrentUser.username(), trimToNull(note));
         refund.getInvoice().applyApprovedRefund(refund);
+        if (commissionService != null) commissionService.reverseOnRefundApproved(refund);
         if (accountingBridgeService != null) accountingBridgeService.onRefundApproved(refund);
         auditService.record(MODULE, "APPROVE", "Refund", id,
                 "Approved refund of " + refund.getAmount() + " on invoice "

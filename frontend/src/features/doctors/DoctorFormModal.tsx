@@ -17,6 +17,7 @@ const schema = z.object({
   specialization: z.string().max(120).optional(),
   qualification: z.string().max(160).optional(),
   nmcNumber: z.string().max(40).optional(),
+  panNumber: z.string().max(20).optional(),
   phone: z.string().max(32).optional(),
   email: z.string().email('Enter a valid email').max(160).or(z.literal('')).optional(),
   affiliatedOrganization: z.string().max(200).optional(),
@@ -24,6 +25,13 @@ const schema = z.object({
     .string()
     .optional()
     .refine((v) => !v || (Number(v) >= 0 && Number(v) <= 100), 'Must be between 0 and 100'),
+  tdsRate: z
+    .string()
+    .optional()
+    .refine((v) => !v || (Number(v) >= 0 && Number(v) <= 100), 'Must be between 0 and 100'),
+  bankName: z.string().max(120).optional(),
+  bankAccountNumber: z.string().max(64).optional(),
+  excludeReferralTests: z.boolean().optional(),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -32,10 +40,15 @@ const EMPTY: FormValues = {
   specialization: '',
   qualification: '',
   nmcNumber: '',
+  panNumber: '',
   phone: '',
   email: '',
   affiliatedOrganization: '',
   commissionRate: '',
+  tdsRate: '15',
+  bankName: '',
+  bankAccountNumber: '',
+  excludeReferralTests: true,
 };
 
 export function DoctorFormModal({
@@ -68,10 +81,15 @@ export function DoctorFormModal({
             specialization: doctor.specialization ?? '',
             qualification: doctor.qualification ?? '',
             nmcNumber: doctor.nmcNumber ?? '',
+            panNumber: doctor.panNumber ?? '',
             phone: doctor.phone ?? '',
             email: doctor.email ?? '',
             affiliatedOrganization: doctor.affiliatedOrganization ?? '',
             commissionRate: doctor.commissionRate != null ? String(doctor.commissionRate) : '',
+            tdsRate: doctor.tdsRate != null ? String(doctor.tdsRate) : '15',
+            bankName: doctor.bankName ?? '',
+            bankAccountNumber: doctor.bankAccountNumber ?? '',
+            excludeReferralTests: doctor.excludeReferralTests ?? true,
           }
         : EMPTY,
     );
@@ -83,10 +101,15 @@ export function DoctorFormModal({
       specialization: values.specialization || undefined,
       qualification: values.qualification || undefined,
       nmcNumber: values.nmcNumber || undefined,
+      panNumber: values.panNumber || undefined,
       phone: values.phone || undefined,
       email: values.email || undefined,
       affiliatedOrganization: values.affiliatedOrganization || undefined,
       commissionRate: values.commissionRate ? Number(values.commissionRate) : null,
+      tdsRate: values.tdsRate !== '' && values.tdsRate != null ? Number(values.tdsRate) : 15,
+      bankName: values.bankName || undefined,
+      bankAccountNumber: values.bankAccountNumber || undefined,
+      excludeReferralTests: values.excludeReferralTests ?? true,
     };
     try {
       if (doctor) {
@@ -138,16 +161,65 @@ export function DoctorFormModal({
             error={errors.affiliatedOrganization?.message}
             {...register('affiliatedOrganization')}
           />
-          <Input
-            label={t('Commission rate %')}
-            type="number"
-            step="any"
-            min={0}
-            max={100}
-            hint={t('% of taxable invoice value earned on orders this doctor refers. Leave blank for no commission.')}
-            error={errors.commissionRate?.message}
-            {...register('commissionRate')}
-          />
+        </div>
+
+        <div className="rounded-lg border border-border bg-surface-muted/40 p-4 space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+            {t('Commission, IRD Tax (TDS) & Bank Settlement Profile')}
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label={t('Default commission rate %')}
+              type="number"
+              step="any"
+              min={0}
+              max={100}
+              hint={t('Fallback % on taxable invoice value when no test/department rule overrides.')}
+              error={errors.commissionRate?.message}
+              {...register('commissionRate')}
+            />
+            <Input
+              label={t('IRD TDS rate % (Sec 88)')}
+              type="number"
+              step="any"
+              min={0}
+              max={100}
+              hint={t('Default 15% for individuals, 1.5% for VAT-registered medical firms, or 0% if exempt.')}
+              error={errors.tdsRate?.message}
+              {...register('tdsRate')}
+            />
+            <Input
+              label={t('PAN number (IRD)')}
+              placeholder="e.g. 601234567"
+              error={errors.panNumber?.message}
+              {...register('panNumber')}
+            />
+            <Input
+              label={t('Bank name')}
+              placeholder="e.g. Nabil Bank / NIC Asia"
+              error={errors.bankName?.message}
+              {...register('bankName')}
+            />
+            <Input
+              label={t('Bank account number')}
+              placeholder="Account no. for ConnectIPS / Bank transfer"
+              error={errors.bankAccountNumber?.message}
+              {...register('bankAccountNumber')}
+            />
+          </div>
+          <label className="flex items-start gap-2.5 pt-1 text-sm text-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+              {...register('excludeReferralTests')}
+            />
+            <span>
+              <span className="font-medium">{t('Exclude outsourced / referral tests from default commission')}</span>
+              <span className="block text-xs text-muted">
+                {t('Prevents paying commission on high-cost tests sent to reference labs unless an explicit rule is configured.')}
+              </span>
+            </span>
+          </label>
         </div>
       </form>
     </Modal>

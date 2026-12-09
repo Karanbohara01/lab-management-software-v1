@@ -199,81 +199,139 @@ public class AccountingBridgeService {
     }
 
     /**
-     * Posts accrued referring doctor commission:
-     * DR 5040 Doctor Commission Expense
-     * CR 2200 Doctor Commission Payable
+     * Posts referring doctor commission accrual OR reversal/clawback:
+     * - Positive (EARNED / MANUAL_BONUS):
+     *     DR 5040 Doctor Commission Expense
+     *     CR 2200 Doctor Commission Payable
+     * - Negative (CLAWBACK / REFUND_ADJUSTMENT / MANUAL_DEDUCTION):
+     *     DR 2200 Doctor Commission Payable
+     *     CR 5040 Doctor Commission Expense
      */
     @Transactional
-    public void onCommissionEarned(CommissionEntry entry, String doctorName) {
+    public Long onCommissionEarned(CommissionEntry entry, String doctorName) {
         try {
             if (entry == null || entry.getId() == null || entry.getCommissionAmount() == null
-                    || entry.getCommissionAmount().signum() <= 0) {
-                return;
+                    || entry.getCommissionAmount().signum() == 0) {
+                return null;
             }
             accountingService.ensureInitialized();
-            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
-                    "COMMISSION_EARN", entry.getId(), JournalStatus.POSTED).isPresent()) {
-                return;
+            boolean isReversal = entry.getCommissionAmount().signum() < 0;
+            String refType = isReversal ? "COMMISSION_REV" : "COMMISSION_EARN";
+            var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    refType, entry.getId(), JournalStatus.POSTED);
+            if (existing.isPresent()) {
+                return existing.get().getId();
             }
             Optional<Account> exp = accountRepository.findByCode("5040");
             Optional<Account> payable = accountRepository.findByCode("2200");
-            if (exp.isEmpty() || payable.isEmpty()) return;
+            if (exp.isEmpty() || payable.isEmpty()) return null;
 
-            accountingService.createSystemJournal(new JournalCreateRequest(
-                    VoucherType.EXPENSE_AUTO,
+            BigDecimal absAmount = entry.getCommissionAmount().abs();
+            String docRef = entry.getInvoiceNumber() != null ? entry.getInvoiceNumber()
+                    : (entry.getReference() != null ? entry.getReference() : entry.getEntryType().name());
+            String narration = isReversal
+                    ? "Doctor commission reversal (" + entry.getEntryType() + "): " + doctorName + " — " + docRef
+                    : "Doctor commission accrued (" + entry.getEntryType() + "): " + doctorName + " — " + docRef;
+
+            List<JournalLineRequest> lines = isReversal
+                    ? List.of(
+                            new JournalLineRequest(payable.get().getId(), absAmount, BigDecimal.ZERO,
+                                    "Commission clawback/reversal: " + doctorName + " (" + docRef + ")", "LAB"),
+                            new JournalLineRequest(exp.get().getId(), BigDecimal.ZERO, absAmount,
+                                    "Reverse referral commission expense (" + doctorName + ")", "LAB")
+                    )
+                    : List.of(
+                            new JournalLineRequest(exp.get().getId(), absAmount, BigDecimal.ZERO,
+                                    "Referral commission (" + doctorName + ") " + docRef, "LAB"),
+                            new JournalLineRequest(payable.get().getId(), BigDecimal.ZERO, absAmount,
+                                    "Payable to " + doctorName, "LAB")
+                    );
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                    isReversal ? VoucherType.JOURNAL : VoucherType.EXPENSE_AUTO,
                     LocalDate.now(),
-                    "Doctor commission accrued: " + doctorName + " on " + entry.getInvoiceNumber(),
-                    "COMMISSION_EARN",
+                    narration,
+                    refType,
                     entry.getId(),
                     true,
-                    List.of(
-                            new JournalLineRequest(exp.get().getId(), entry.getCommissionAmount(), BigDecimal.ZERO,
-                                    "Referral commission (" + doctorName + ")", "LAB"),
-                            new JournalLineRequest(payable.get().getId(), BigDecimal.ZERO, entry.getCommissionAmount(),
-                                    "Payable to " + doctorName, "LAB")
-                    )
+                    lines
             ));
+            return created.id();
         } catch (Exception ex) {
             recordFailure("COMMISSION", "COMMISSION_EARN", entry != null ? entry.getId() : null,
                     entry != null ? entry.getInvoiceNumber() : null,
                     entry != null ? entry.getCommissionAmount() : null, ex);
+            return null;
         }
     }
 
     /**
-     * Posts doctor commission settlement payout:
-     * DR 2200 Doctor Commission Payable
-     * CR 1010/1020/1030 Cash/Bank/Wallet
+     * Posts doctor commission settlement payout with Nepal IRD Section 88 TDS withholding:
+     * DR 2200 Doctor Commission Payable (gross amount)
+     * CR 2110 TDS Payable (tdsAmount, if > 0)
+     * CR Selected Bank / Cash / Wallet Account (netPaidAmount, if > 0)
      */
     @Transactional
-    public void onCommissionPaid(CommissionPayout payout, String doctorName) {
+    public Long onCommissionPaid(CommissionPayout payout, String doctorName) {
         try {
             if (payout == null || payout.getId() == null || payout.getAmount() == null
                     || payout.getAmount().signum() <= 0) {
-                return;
+                return null;
             }
             accountingService.ensureInitialized();
+            var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "COMMISSION_PAY", payout.getId(), JournalStatus.POSTED);
+            if (existing.isPresent()) {
+                return existing.get().getId();
+            }
             Optional<Account> payable = accountRepository.findByCode("2200");
-            Optional<Account> asset = accountRepository.findByCode(assetCodeForPaymentMethod(payout.getMethod()));
-            if (payable.isEmpty() || asset.isEmpty()) return;
+            Optional<Account> asset = payout.getPaymentAccountId() != null
+                    ? accountRepository.findById(payout.getPaymentAccountId())
+                    : accountRepository.findByCode(assetCodeForPaymentMethod(payout.getMethod()));
+            if (asset.isEmpty()) {
+                asset = accountRepository.findByCode(assetCodeForPaymentMethod(payout.getMethod()));
+            }
+            if (payable.isEmpty() || asset.isEmpty()) return null;
 
-            accountingService.createSystemJournal(new JournalCreateRequest(
+            BigDecimal gross = payout.getAmount();
+            BigDecimal tds = payout.getTdsAmount() != null ? payout.getTdsAmount() : BigDecimal.ZERO;
+            BigDecimal netPaid = (payout.getNetPaidAmount() != null && payout.getNetPaidAmount().signum() > 0)
+                    ? payout.getNetPaidAmount()
+                    : gross.subtract(tds);
+
+            String voucherLabel = payout.getVoucherNumber() != null ? " [" + payout.getVoucherNumber() + "]" : "";
+            List<JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new JournalLineRequest(payable.get().getId(), gross, BigDecimal.ZERO,
+                    "Clear commission payable: " + doctorName + voucherLabel, "LAB"));
+
+            if (tds.signum() > 0) {
+                Account tdsPayable = accountingService.ensureSystemAccount(
+                        "2110", "TDS Payable", AccountType.LIABILITY, "TAX_PAYABLE", NormalBalance.CREDIT,
+                        "Tax Deducted at Source (IRD Section 88 / Payroll / Commission TDS) payable");
+                lines.add(new JournalLineRequest(tdsPayable.getId(), BigDecimal.ZERO, tds,
+                        "Commission TDS withheld (" + payout.getTdsRate() + "%): " + doctorName + voucherLabel, "LAB"));
+            }
+
+            if (netPaid.signum() > 0) {
+                lines.add(new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, netPaid,
+                        "Net commission payout via " + asset.get().getName() + " (" + payout.getMethod() + ")" + voucherLabel, "LAB"));
+            }
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.PAYMENT,
                     LocalDate.now(),
-                    "Doctor commission paid to " + doctorName + " via " + payout.getMethod(),
+                    "Doctor commission paid to " + doctorName + voucherLabel + " via " + payout.getMethod()
+                            + (tds.signum() > 0 ? " (TDS " + payout.getTdsRate() + "%)" : ""),
                     "COMMISSION_PAY",
                     payout.getId(),
                     true,
-                    List.of(
-                            new JournalLineRequest(payable.get().getId(), payout.getAmount(), BigDecimal.ZERO,
-                                    "Clear commission payable: " + doctorName, "LAB"),
-                            new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, payout.getAmount(),
-                                    "Commission payout via " + payout.getMethod(), "LAB")
-                    )
+                    lines
             ));
+            return created.id();
         } catch (Exception ex) {
             recordFailure("COMMISSION", "COMMISSION_PAY", payout != null ? payout.getId() : null,
                     doctorName, payout != null ? payout.getAmount() : null, ex);
+            return null;
         }
     }
 

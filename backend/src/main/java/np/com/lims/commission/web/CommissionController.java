@@ -2,20 +2,29 @@ package np.com.lims.commission.web;
 
 import jakarta.validation.Valid;
 import np.com.lims.commission.CommissionService;
+import np.com.lims.commission.dto.CommissionDtos.AdjustmentRequest;
+import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRequest;
+import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRow;
+import np.com.lims.commission.dto.CommissionDtos.DoctorPortalView;
 import np.com.lims.commission.dto.CommissionDtos.DoctorSummary;
 import np.com.lims.commission.dto.CommissionDtos.EntryRow;
 import np.com.lims.commission.dto.CommissionDtos.PayoutRequest;
 import np.com.lims.commission.dto.CommissionDtos.PayoutRow;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -30,20 +39,36 @@ public class CommissionController {
 
     @GetMapping("/summary")
     @PreAuthorize("hasAuthority('PERM_COMMISSION_READ')")
-    public List<DoctorSummary> summary() {
-        return service.summary();
+    public List<DoctorSummary> summary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.summary(fromDate, toDate);
     }
 
     @GetMapping("/doctors/{doctorId}/entries")
     @PreAuthorize("hasAuthority('PERM_COMMISSION_READ')")
-    public List<EntryRow> entries(@PathVariable Long doctorId) {
-        return service.entriesForDoctor(doctorId);
+    public List<EntryRow> entries(
+            @PathVariable Long doctorId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.entriesForDoctor(doctorId, fromDate, toDate);
     }
 
     @GetMapping("/doctors/{doctorId}/payouts")
     @PreAuthorize("hasAuthority('PERM_COMMISSION_READ')")
-    public List<PayoutRow> payouts(@PathVariable Long doctorId) {
-        return service.payoutsForDoctor(doctorId);
+    public List<PayoutRow> payouts(
+            @PathVariable Long doctorId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.payoutsForDoctor(doctorId, fromDate, toDate);
+    }
+
+    @GetMapping("/payouts")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_READ')")
+    public List<PayoutRow> allPayouts(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.listAllPayouts(fromDate, toDate);
     }
 
     @PostMapping("/payouts")
@@ -51,5 +76,46 @@ public class CommissionController {
     @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
     public PayoutRow recordPayout(@Valid @RequestBody PayoutRequest request) {
         return service.recordPayout(request);
+    }
+
+    @PostMapping("/adjustments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
+    public EntryRow createAdjustment(@Valid @RequestBody AdjustmentRequest request) {
+        return service.createManualAdjustment(request);
+    }
+
+    @GetMapping("/rules")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_READ')")
+    public List<CommissionRuleRow> listRules() {
+        return service.listRules();
+    }
+
+    @PostMapping("/rules")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
+    public CommissionRuleRow createRule(@Valid @RequestBody CommissionRuleRequest request) {
+        return service.createRule(request);
+    }
+
+    @PutMapping("/rules/{id}")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
+    public CommissionRuleRow updateRule(@PathVariable Long id, @Valid @RequestBody CommissionRuleRequest request) {
+        return service.updateRule(id, request);
+    }
+
+    @DeleteMapping("/rules/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
+    public void deleteRule(@PathVariable Long id) {
+        service.deleteRule(id);
+    }
+
+    @GetMapping("/my-portal")
+    @PreAuthorize("isAuthenticated()")
+    public DoctorPortalView myPortal(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return service.myPortal(fromDate, toDate);
     }
 }

@@ -28,6 +28,9 @@ public class Doctor extends BaseEntity {
     @Column(name = "nmc_number", length = 40)
     private String nmcNumber;
 
+    @Column(name = "pan_number", length = 20)
+    private String panNumber;
+
     @Column(length = 32)
     private String phone;
 
@@ -40,6 +43,20 @@ public class Doctor extends BaseEntity {
     /** Percentage (0-100) of an invoice's taxable amount owed to this doctor for orders they referred. Null/zero = no commission. */
     @Column(name = "commission_rate", precision = 5, scale = 2)
     private java.math.BigDecimal commissionRate;
+
+    /** Nepal IRD Section 88 Commission TDS withholding rate (default 15.00% for individuals, 1.50% for VAT firms, or 0%). */
+    @Column(name = "tds_rate", nullable = false, precision = 5, scale = 2)
+    private java.math.BigDecimal tdsRate = new java.math.BigDecimal("15.00");
+
+    @Column(name = "bank_name", length = 120)
+    private String bankName;
+
+    @Column(name = "bank_account_number", length = 64)
+    private String bankAccountNumber;
+
+    /** When true, outsourced/referral tests (lab_test.is_referral = true) earn 0% default commission unless an explicit rule overrides. */
+    @Column(name = "exclude_referral_tests", nullable = false)
+    private boolean excludeReferralTests = true;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -64,6 +81,19 @@ public class Doctor extends BaseEntity {
         this.email = email;
         this.affiliatedOrganization = affiliatedOrganization;
         this.commissionRate = commissionRate;
+    }
+
+    public void updateFinancialProfile(String panNumber, java.math.BigDecimal tdsRate, String bankName,
+                                       String bankAccountNumber, Boolean excludeReferralTests) {
+        this.panNumber = panNumber;
+        if (tdsRate != null) {
+            this.tdsRate = tdsRate;
+        }
+        this.bankName = bankName;
+        this.bankAccountNumber = bankAccountNumber;
+        if (excludeReferralTests != null) {
+            this.excludeReferralTests = excludeReferralTests;
+        }
     }
 
     public void setActive(boolean active) {
@@ -111,6 +141,26 @@ public class Doctor extends BaseEntity {
 
     public java.math.BigDecimal getCommissionRate() {
         return commissionRate;
+    }
+
+    public String getPanNumber() {
+        return panNumber;
+    }
+
+    public java.math.BigDecimal getTdsRate() {
+        return tdsRate;
+    }
+
+    public String getBankName() {
+        return bankName;
+    }
+
+    public String getBankAccountNumber() {
+        return bankAccountNumber;
+    }
+
+    public boolean isExcludeReferralTests() {
+        return excludeReferralTests;
     }
 
     public boolean isActive() {

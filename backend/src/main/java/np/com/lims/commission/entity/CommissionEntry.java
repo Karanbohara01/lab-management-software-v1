@@ -2,6 +2,8 @@ package np.com.lims.commission.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import np.com.lims.common.audit.BaseEntity;
@@ -9,14 +11,17 @@ import np.com.lims.common.tenant.TenantContext;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 
 /**
- * One referring doctor's earned commission on one issued invoice — an immutable ledger row,
- * created once when the invoice is issued (never edited or deleted; a cancelled/refunded invoice
- * doesn't retroactively erase this, mirroring how the invoice itself stays immutable once issued).
- * {@code baseAmount} is the invoice's taxable amount (pre-VAT) — commission is a share of the
- * lab's actual revenue, not of the tax collected on the government's behalf.
+ * Immutable referring-doctor commission ledger entry.
+ * Supports:
+ * - EARNED: accrued on invoice issuance (positive commissionAmount)
+ * - CLAWBACK: full or remaining reversal when an invoice is cancelled (negative commissionAmount)
+ * - REFUND_ADJUSTMENT: proportional reversal when a refund is approved (negative commissionAmount)
+ * - MANUAL_BONUS: ad-hoc bonus / incentive adjustment (positive commissionAmount)
+ * - MANUAL_DEDUCTION: ad-hoc deduction / correction (negative commissionAmount)
  */
 @Entity
 @Table(name = "commission_entry")
@@ -29,17 +34,24 @@ public class CommissionEntry extends BaseEntity {
     @Column(name = "doctor_id", nullable = false, updatable = false)
     private Long doctorId;
 
-    @Column(name = "invoice_id", nullable = false, updatable = false)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "entry_type", nullable = false, length = 24, updatable = false)
+    private CommissionEntryType entryType = CommissionEntryType.EARNED;
+
+    @Column(name = "invoice_id", updatable = false)
     private Long invoiceId;
 
-    @Column(name = "invoice_number", nullable = false, length = 40, updatable = false)
+    @Column(name = "invoice_number", length = 40, updatable = false)
     private String invoiceNumber;
 
-    @Column(name = "order_id", nullable = false, updatable = false)
+    @Column(name = "order_id", updatable = false)
     private Long orderId;
 
-    @Column(name = "order_number", nullable = false, length = 40, updatable = false)
+    @Column(name = "order_number", length = 40, updatable = false)
     private String orderNumber;
+
+    @Column(name = "patient_name", length = 160, updatable = false)
+    private String patientName;
 
     @Column(name = "base_amount", nullable = false, precision = 12, scale = 2, updatable = false)
     private BigDecimal baseAmount;
@@ -50,6 +62,15 @@ public class CommissionEntry extends BaseEntity {
     @Column(name = "commission_amount", nullable = false, precision = 12, scale = 2, updatable = false)
     private BigDecimal commissionAmount;
 
+    @Column(length = 400, updatable = false)
+    private String description;
+
+    @Column(length = 120, updatable = false)
+    private String reference;
+
+    @Column(name = "journal_entry_id")
+    private Long journalEntryId;
+
     @Column(name = "earned_at", nullable = false, updatable = false)
     private Instant earnedAt;
 
@@ -58,17 +79,88 @@ public class CommissionEntry extends BaseEntity {
 
     public static CommissionEntry earn(Long doctorId, Long invoiceId, String invoiceNumber, Long orderId,
                                        String orderNumber, BigDecimal baseAmount, BigDecimal rate) {
+        BigDecimal amt = baseAmount.multiply(rate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        return earnCalculated(doctorId, invoiceId, invoiceNumber, orderId, orderNumber, null,
+                baseAmount, rate, amt, null);
+    }
+
+    public static CommissionEntry earnCalculated(Long doctorId, Long invoiceId, String invoiceNumber, Long orderId,
+                                                 String orderNumber, String patientName,
+                                                 BigDecimal baseAmount, BigDecimal effectiveRate,
+                                                 BigDecimal commissionAmount, String description) {
         CommissionEntry e = new CommissionEntry();
         e.doctorId = doctorId;
+        e.entryType = CommissionEntryType.EARNED;
         e.invoiceId = invoiceId;
         e.invoiceNumber = invoiceNumber;
         e.orderId = orderId;
         e.orderNumber = orderNumber;
-        e.baseAmount = baseAmount;
-        e.rate = rate;
-        e.commissionAmount = baseAmount.multiply(rate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+        e.patientName = truncate(patientName, 160);
+        e.baseAmount = baseAmount.setScale(2, RoundingMode.HALF_UP);
+        e.rate = clampRate(effectiveRate);
+        e.commissionAmount = commissionAmount.setScale(2, RoundingMode.HALF_UP);
+        e.description = truncate(description, 400);
         e.earnedAt = Instant.now();
         return e;
+    }
+
+    public static CommissionEntry reversal(CommissionEntryType type, Long doctorId, Long invoiceId, String invoiceNumber,
+                                           Long orderId, String orderNumber, String patientName,
+                                           BigDecimal baseAmountAbs, BigDecimal rate, BigDecimal clawbackAbs,
+                                           String reference, String description) {
+        CommissionEntry e = new CommissionEntry();
+        e.doctorId = doctorId;
+        e.entryType = type;
+        e.invoiceId = invoiceId;
+        e.invoiceNumber = invoiceNumber;
+        e.orderId = orderId;
+        e.orderNumber = orderNumber;
+        e.patientName = truncate(patientName, 160);
+        e.baseAmount = baseAmountAbs.abs().negate().setScale(2, RoundingMode.HALF_UP);
+        e.rate = clampRate(rate);
+        e.commissionAmount = clawbackAbs.abs().negate().setScale(2, RoundingMode.HALF_UP);
+        e.reference = truncate(reference, 120);
+        e.description = truncate(description, 400);
+        e.earnedAt = Instant.now();
+        return e;
+    }
+
+    public static CommissionEntry manualAdjustment(Long doctorId, CommissionEntryType type, BigDecimal amountAbs,
+                                                   String reference, String description) {
+        if (type != CommissionEntryType.MANUAL_BONUS && type != CommissionEntryType.MANUAL_DEDUCTION) {
+            throw new IllegalArgumentException("Manual adjustment must be MANUAL_BONUS or MANUAL_DEDUCTION");
+        }
+        BigDecimal signed = type == CommissionEntryType.MANUAL_DEDUCTION
+                ? amountAbs.abs().negate().setScale(2, RoundingMode.HALF_UP)
+                : amountAbs.abs().setScale(2, RoundingMode.HALF_UP);
+        CommissionEntry e = new CommissionEntry();
+        e.doctorId = doctorId;
+        e.entryType = type;
+        e.baseAmount = signed;
+        e.rate = new BigDecimal("100.00");
+        e.commissionAmount = signed;
+        e.reference = truncate(reference, 120);
+        e.description = truncate(description, 400);
+        e.earnedAt = Instant.now();
+        return e;
+    }
+
+    public void linkJournalEntry(Long journalEntryId) {
+        this.journalEntryId = journalEntryId;
+    }
+
+    private static BigDecimal clampRate(BigDecimal r) {
+        if (r == null) return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal scaled = r.setScale(2, RoundingMode.HALF_UP);
+        if (scaled.compareTo(BigDecimal.ZERO) < 0) return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal max = new BigDecimal("999.99");
+        return scaled.compareTo(max) > 0 ? max : scaled;
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null || s.isBlank()) return null;
+        String trimmed = s.trim();
+        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
     }
 
     @PrePersist
@@ -84,6 +176,10 @@ public class CommissionEntry extends BaseEntity {
 
     public Long getDoctorId() {
         return doctorId;
+    }
+
+    public CommissionEntryType getEntryType() {
+        return entryType;
     }
 
     public Long getInvoiceId() {
@@ -102,6 +198,10 @@ public class CommissionEntry extends BaseEntity {
         return orderNumber;
     }
 
+    public String getPatientName() {
+        return patientName;
+    }
+
     public BigDecimal getBaseAmount() {
         return baseAmount;
     }
@@ -112,6 +212,18 @@ public class CommissionEntry extends BaseEntity {
 
     public BigDecimal getCommissionAmount() {
         return commissionAmount;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public String getReference() {
+        return reference;
+    }
+
+    public Long getJournalEntryId() {
+        return journalEntryId;
     }
 
     public Instant getEarnedAt() {

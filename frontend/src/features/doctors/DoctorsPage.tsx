@@ -41,6 +41,18 @@ export function DoctorsPage() {
     { key: 'name', header: t('Name'), cell: (d) => <span className="font-medium">{d.fullName}</span> },
     { key: 'spec', header: t('Specialization'), cell: (d) => d.specialization ?? '—' },
     { key: 'nmc', header: t('NMC no.'), cell: (d) => d.nmcNumber ?? '—', hideOnMobile: true },
+    { key: 'pan', header: t('PAN'), cell: (d) => <span className="font-mono text-xs">{d.panNumber ?? '—'}</span>, hideOnMobile: true },
+    {
+      key: 'comm',
+      header: t('Comm / TDS'),
+      cell: (d) => (
+        <span className="text-xs">
+          {d.commissionRate != null ? `${d.commissionRate}%` : '—'}
+          <span className="text-muted"> · TDS {d.tdsRate ?? 15}%</span>
+        </span>
+      ),
+      hideOnMobile: true,
+    },
     { key: 'phone', header: t('Phone'), cell: (d) => d.phone ?? '—', hideOnMobile: true },
     {
       key: 'status',

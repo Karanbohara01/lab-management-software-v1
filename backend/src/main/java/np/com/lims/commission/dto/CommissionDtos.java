@@ -1,14 +1,21 @@
 package np.com.lims.commission.dto;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import np.com.lims.billing.entity.PaymentMethod;
+import np.com.lims.commission.entity.CommissionCalcType;
 import np.com.lims.commission.entity.CommissionEntry;
+import np.com.lims.commission.entity.CommissionEntryType;
 import np.com.lims.commission.entity.CommissionPayout;
+import np.com.lims.commission.entity.CommissionRule;
+import np.com.lims.doctor.entity.Doctor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 public final class CommissionDtos {
 
@@ -16,31 +23,108 @@ public final class CommissionDtos {
     }
 
     public record EntryRow(
-            Long id, Long doctorId, String doctorName, Long invoiceId, String invoiceNumber,
-            Long orderId, String orderNumber, BigDecimal baseAmount, BigDecimal rate,
-            BigDecimal commissionAmount, Instant earnedAt
+            Long id,
+            Long doctorId,
+            String doctorName,
+            CommissionEntryType entryType,
+            Long invoiceId,
+            String invoiceNumber,
+            Long orderId,
+            String orderNumber,
+            String patientName,
+            BigDecimal baseAmount,
+            BigDecimal rate,
+            BigDecimal commissionAmount,
+            String description,
+            String reference,
+            Long journalEntryId,
+            String invoicePaymentStatus,
+            Instant earnedAt
     ) {
+        public static EntryRow from(CommissionEntry e, String doctorName, String invoicePaymentStatus) {
+            return new EntryRow(
+                    e.getId(), e.getDoctorId(), doctorName, e.getEntryType(),
+                    e.getInvoiceId(), e.getInvoiceNumber(), e.getOrderId(), e.getOrderNumber(),
+                    e.getPatientName(), e.getBaseAmount(), e.getRate(), e.getCommissionAmount(),
+                    e.getDescription(), e.getReference(), e.getJournalEntryId(),
+                    invoicePaymentStatus, e.getEarnedAt());
+        }
+
         public static EntryRow from(CommissionEntry e, String doctorName) {
-            return new EntryRow(e.getId(), e.getDoctorId(), doctorName, e.getInvoiceId(), e.getInvoiceNumber(),
-                    e.getOrderId(), e.getOrderNumber(), e.getBaseAmount(), e.getRate(), e.getCommissionAmount(),
-                    e.getEarnedAt());
+            return from(e, doctorName, null);
         }
     }
 
     public record PayoutRow(
-            Long id, Long doctorId, BigDecimal amount, PaymentMethod method, String reference,
-            String note, Instant paidAt, String paidBy
+            Long id,
+            Long doctorId,
+            String doctorName,
+            String doctorPan,
+            String bankName,
+            String bankAccountNumber,
+            String voucherNumber,
+            BigDecimal amount,
+            BigDecimal tdsRate,
+            BigDecimal tdsAmount,
+            BigDecimal netPaidAmount,
+            PaymentMethod method,
+            Long paymentAccountId,
+            String paymentAccountName,
+            String reference,
+            String note,
+            Instant paidAt,
+            String paidBy,
+            Long journalEntryId
     ) {
+        public static PayoutRow from(CommissionPayout p, Doctor doctor) {
+            return new PayoutRow(
+                    p.getId(),
+                    p.getDoctorId(),
+                    doctor != null ? doctor.getFullName() : "Unknown",
+                    doctor != null ? doctor.getPanNumber() : null,
+                    doctor != null ? doctor.getBankName() : null,
+                    doctor != null ? doctor.getBankAccountNumber() : null,
+                    p.getVoucherNumber(),
+                    p.getAmount(),
+                    p.getTdsRate(),
+                    p.getTdsAmount(),
+                    p.getNetPaidAmount(),
+                    p.getMethod(),
+                    p.getPaymentAccountId(),
+                    p.getPaymentAccountName(),
+                    p.getReference(),
+                    p.getNote(),
+                    p.getPaidAt(),
+                    p.getPaidBy(),
+                    p.getJournalEntryId());
+        }
+
         public static PayoutRow from(CommissionPayout p) {
-            return new PayoutRow(p.getId(), p.getDoctorId(), p.getAmount(), p.getMethod(), p.getReference(),
-                    p.getNote(), p.getPaidAt(), p.getPaidBy());
+            return from(p, null);
         }
     }
 
-    /** One row per doctor with a nonzero commission rate — earned/paid/outstanding running totals. */
     public record DoctorSummary(
-            Long doctorId, String doctorName, BigDecimal commissionRate,
-            BigDecimal totalEarned, BigDecimal totalPaid, BigDecimal outstanding
+            Long doctorId,
+            String doctorName,
+            String specialization,
+            String nmcNumber,
+            String panNumber,
+            String bankName,
+            String bankAccountNumber,
+            BigDecimal commissionRate,
+            BigDecimal tdsRate,
+            boolean excludeReferralTests,
+            long referralCount,
+            BigDecimal grossEarned,
+            BigDecimal totalClawbacks,
+            BigDecimal totalEarned,
+            BigDecimal totalPaid,
+            BigDecimal totalTdsWithheld,
+            BigDecimal totalNetPaid,
+            BigDecimal outstanding,
+            BigDecimal collectedCommission,
+            BigDecimal uncollectedCommission
     ) {
     }
 
@@ -48,8 +132,67 @@ public final class CommissionDtos {
             @NotNull Long doctorId,
             @NotNull @DecimalMin(value = "0.01", message = "Amount must be greater than zero") BigDecimal amount,
             @NotNull PaymentMethod method,
+            @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal tdsRate,
+            Long paymentAccountId,
             @Size(max = 120) String reference,
             @Size(max = 500) String note
+    ) {
+        public PayoutRequest(Long doctorId, BigDecimal amount, PaymentMethod method, String reference, String note) {
+            this(doctorId, amount, method, null, null, reference, note);
+        }
+    }
+
+    public record AdjustmentRequest(
+            @NotNull Long doctorId,
+            @NotNull CommissionEntryType entryType,
+            @NotNull @DecimalMin(value = "0.01", message = "Amount must be greater than zero") BigDecimal amount,
+            @Size(max = 120) String reference,
+            @NotBlank @Size(max = 400) String description
+    ) {
+    }
+
+    public record CommissionRuleRow(
+            Long id,
+            Long doctorId,
+            String doctorName,
+            Long departmentId,
+            String departmentName,
+            Long labTestId,
+            String labTestCode,
+            String labTestName,
+            CommissionCalcType calcType,
+            BigDecimal rateValue,
+            boolean appliesToReferralTests,
+            boolean active,
+            String notes
+    ) {
+        public static CommissionRuleRow from(CommissionRule r, String doctorName, String deptName,
+                                             String testCode, String testName) {
+            return new CommissionRuleRow(
+                    r.getId(), r.getDoctorId(), doctorName,
+                    r.getDepartmentId(), deptName,
+                    r.getLabTestId(), testCode, testName,
+                    r.getCalcType(), r.getRateValue(),
+                    r.isAppliesToReferralTests(), r.isActive(), r.getNotes());
+        }
+    }
+
+    public record CommissionRuleRequest(
+            Long doctorId,
+            Long departmentId,
+            Long labTestId,
+            @NotNull CommissionCalcType calcType,
+            @NotNull @DecimalMin("0.0") BigDecimal rateValue,
+            boolean appliesToReferralTests,
+            Boolean active,
+            @Size(max = 300) String notes
+    ) {
+    }
+
+    public record DoctorPortalView(
+            DoctorSummary summary,
+            List<EntryRow> entries,
+            List<PayoutRow> payouts
     ) {
     }
 }

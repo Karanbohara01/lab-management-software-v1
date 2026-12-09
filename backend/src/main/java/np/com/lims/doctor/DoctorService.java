@@ -79,6 +79,12 @@ public class DoctorService {
                 trimToNull(r.email()),
                 trimToNull(r.affiliatedOrganization()),
                 r.commissionRate());
+        doctor.updateFinancialProfile(
+                trimToNull(r.panNumber()),
+                r.tdsRate(),
+                trimToNull(r.bankName()),
+                trimToNull(r.bankAccountNumber()),
+                r.excludeReferralTests());
     }
 
     private void assertNmcAvailable(String nmcNumber, Doctor current) {

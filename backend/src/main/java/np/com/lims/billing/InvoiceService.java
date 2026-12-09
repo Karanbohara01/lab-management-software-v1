@@ -227,6 +227,7 @@ public class InvoiceService {
         Invoice invoice = load(id);
         invoice.cancel(CurrentUser.username(), reason.trim());
         irdSubmissionService.onInvoiceCancelled(invoice);
+        commissionService.reverseOnInvoiceCancelled(invoice, reason.trim());
         if (accountingBridgeService != null) accountingBridgeService.onInvoiceCancelled(invoice);
         auditService.record(MODULE, "CANCEL", "Invoice", id,
                 "Cancelled invoice " + invoice.getInvoiceNumber() + " – " + reason, null, detail(invoice));
