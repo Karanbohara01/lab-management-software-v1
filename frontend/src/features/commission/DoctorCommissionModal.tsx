@@ -206,7 +206,21 @@ export function DoctorCommissionModal({
 
   return (
     <>
-      <Modal open onClose={onClose} title={summary.doctorName} size="xl">
+      <Modal
+        open
+        onClose={onClose}
+        title={summary.doctorName}
+        description={t('Referral commission ledger, auto-clawbacks, IRD Section 88 TDS settlements, and printable statements.')}
+        icon={<Receipt className="h-4 w-4" />}
+        badge={
+          summary.panNumber ? (
+            <Badge tone="info">PAN {summary.panNumber}</Badge>
+          ) : (
+            <Badge tone="warning">{t('PAN Missing')}</Badge>
+          )
+        }
+        size="xl"
+      >
         <div className="space-y-5">
           {/* Doctor Profile & Tax Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 px-4 py-3 text-xs">

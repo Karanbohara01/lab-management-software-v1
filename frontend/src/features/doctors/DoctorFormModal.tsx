@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Modal, ModalCancelButton } from '@/components/ui/Modal';
+import { Modal, ModalCancelButton, ModalSection } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
@@ -132,42 +132,42 @@ export function DoctorFormModal({
   });
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={doctor ? t('Edit referring doctor') : t('Add referring doctor')}
-      size="lg"
-      confirmClose={isDirty && !isSubmitting}
-      footer={
-        <>
-          <ModalCancelButton />
-          <Button type="submit" form="doctor-form" loading={isSubmitting}>
-            {doctor ? t('Save changes') : t('Add doctor')}
-          </Button>
-        </>
-      }
-    >
-      <form id="doctor-form" onSubmit={onSubmit} className="space-y-4" noValidate>
-        {errors.root && <Alert tone="danger">{errors.root.message}</Alert>}
-        <Input label={t('Full name')} error={errors.fullName?.message} {...register('fullName')} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Input label={t('Specialization')} error={errors.specialization?.message} {...register('specialization')} />
-          <Input label={t('Qualification')} error={errors.qualification?.message} {...register('qualification')} />
-          <Input label={t('NMC number')} error={errors.nmcNumber?.message} {...register('nmcNumber')} />
-          <Input label={t('Phone')} error={errors.phone?.message} {...register('phone')} />
-          <Input label={t('Email')} type="email" error={errors.email?.message} {...register('email')} />
-          <Input
-            label={t('Affiliated organization')}
-            error={errors.affiliatedOrganization?.message}
-            {...register('affiliatedOrganization')}
-          />
-        </div>
+      <Modal
+        open={open}
+        onClose={onClose}
+        title={doctor ? t('Edit referring doctor') : t('Add referring doctor')}
+        description={t('Manage physician contact details, commission rate, IRD TDS withholding profile, and bank payout account.')}
+        size="lg"
+        confirmClose={isDirty && !isSubmitting}
+        footer={
+          <>
+            <ModalCancelButton />
+            <Button type="submit" form="doctor-form" loading={isSubmitting}>
+              {doctor ? t('Save changes') : t('Add doctor')}
+            </Button>
+          </>
+        }
+      >
+        <form id="doctor-form" onSubmit={onSubmit} className="space-y-4" noValidate>
+          {errors.root && <Alert tone="danger">{errors.root.message}</Alert>}
+          <ModalSection title={t('Physician Profile')}>
+            <Input label={t('Full name')} error={errors.fullName?.message} {...register('fullName')} />
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <Input label={t('Specialization')} error={errors.specialization?.message} {...register('specialization')} />
+              <Input label={t('Qualification')} error={errors.qualification?.message} {...register('qualification')} />
+              <Input label={t('NMC number')} error={errors.nmcNumber?.message} {...register('nmcNumber')} />
+              <Input label={t('Phone')} error={errors.phone?.message} {...register('phone')} />
+              <Input label={t('Email')} type="email" error={errors.email?.message} {...register('email')} />
+              <Input
+                label={t('Affiliated organization')}
+                error={errors.affiliatedOrganization?.message}
+                {...register('affiliatedOrganization')}
+              />
+            </div>
+          </ModalSection>
 
-        <div className="rounded-lg border border-border bg-surface-muted/40 p-4 space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-            {t('Commission, IRD Tax (TDS) & Bank Settlement Profile')}
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <ModalSection title={t('Commission, IRD Tax (TDS) & Bank Settlement Profile')}>
+            <div className="grid gap-3.5 sm:grid-cols-2">
             <Input
               label={t('Default commission rate %')}
               type="number"
@@ -220,8 +220,8 @@ export function DoctorFormModal({
               </span>
             </span>
           </label>
-        </div>
-      </form>
-    </Modal>
+          </ModalSection>
+        </form>
+      </Modal>
   );
 }

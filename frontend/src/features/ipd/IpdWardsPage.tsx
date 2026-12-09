@@ -4,6 +4,10 @@ import {
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
 import { useToast } from '@/components/ui/toast';
+import { Modal } from '@/components/ui/Modal';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Button } from '@/components/ui/Button';
 import { ipdApi } from './api';
 import { IpdHeader } from './IpdHeader';
 import type {
@@ -207,191 +211,126 @@ export function IpdWardsPage() {
       </main>
 
       {/* CREATE WARD MODAL */}
-      {isWardModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
-          onClick={() => setIsWardModalOpen(false)}
-        >
-          <div
-            className="bg-surface rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-border">
-              <h3 className="text-base font-bold text-foreground">{t('Create New Hospital Ward')}</h3>
-            </div>
-
-            <form onSubmit={handleCreateWard} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Ward Code')} *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. ICU-A / SURG-M"
-                    value={wardForm.code}
-                    onChange={(e) => setWardForm({ ...wardForm, code: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Ward Name')} *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Intensive Care Unit"
-                    value={wardForm.name}
-                    onChange={(e) => setWardForm({ ...wardForm, name: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Ward Category')}</label>
-                  <select
-                    value={wardForm.category}
-                    onChange={(e) => setWardForm({ ...wardForm, category: e.target.value as WardCategory })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
-                  >
-                    <option value="GENERAL_MALE">General Male Ward</option>
-                    <option value="GENERAL_FEMALE">General Female Ward</option>
-                    <option value="ICU">Intensive Care Unit (ICU)</option>
-                    <option value="CCU">Coronary Care Unit (CCU)</option>
-                    <option value="NICU">Neonatal ICU (NICU)</option>
-                    <option value="POST_OP">Post-Operative Recovery</option>
-                    <option value="SEMI_PRIVATE">Semi-Private Room</option>
-                    <option value="DELUXE_CABIN">Deluxe Private Cabin</option>
-                    <option value="EMERGENCY_OBSERVATION">Emergency Observation</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Total Beds')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={wardForm.totalBeds ?? 0}
-                    onChange={(e) => setWardForm({ ...wardForm, totalBeds: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-bold focus:outline-none focus:border-teal-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Floor / Level')}</label>
-                  <input
-                    type="text"
-                    value={wardForm.floorNumber || ''}
-                    onChange={(e) => setWardForm({ ...wardForm, floorNumber: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Nurse-in-Charge')}</label>
-                  <input
-                    type="text"
-                    placeholder="Sr. Nurse Name"
-                    value={wardForm.inChargeNurse || ''}
-                    onChange={(e) => setWardForm({ ...wardForm, inChargeNurse: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsWardModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
-                >
-                  {t('Create Ward')}
-                </button>
-              </div>
-            </form>
+      <Modal
+        open={isWardModalOpen}
+        onClose={() => setIsWardModalOpen(false)}
+        title={t('Create New Hospital Ward')}
+        description={t('Define a new inpatient ward, bed capacity, floor level, and nurse-in-charge.')}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setIsWardModalOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="create-ward-form">
+              {t('Create Ward')}
+            </Button>
+          </>
+        }
+      >
+        <form id="create-ward-form" onSubmit={handleCreateWard} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <Input
+              label={`${t('Ward Code')} *`}
+              required
+              placeholder="e.g. ICU-A / SURG-M"
+              value={wardForm.code}
+              onChange={(e) => setWardForm({ ...wardForm, code: e.target.value })}
+            />
+            <Input
+              label={`${t('Ward Name')} *`}
+              required
+              placeholder="e.g. Intensive Care Unit"
+              value={wardForm.name}
+              onChange={(e) => setWardForm({ ...wardForm, name: e.target.value })}
+            />
+            <Select
+              label={t('Ward Category')}
+              value={wardForm.category}
+              onChange={(e) => setWardForm({ ...wardForm, category: e.target.value as WardCategory })}
+              options={[
+                { value: 'GENERAL_MALE', label: 'General Male Ward' },
+                { value: 'GENERAL_FEMALE', label: 'General Female Ward' },
+                { value: 'ICU', label: 'Intensive Care Unit (ICU)' },
+                { value: 'CCU', label: 'Coronary Care Unit (CCU)' },
+                { value: 'NICU', label: 'Neonatal ICU (NICU)' },
+                { value: 'POST_OP', label: 'Post-Operative Recovery' },
+                { value: 'SEMI_PRIVATE', label: 'Semi-Private Room' },
+                { value: 'DELUXE_CABIN', label: 'Deluxe Private Cabin' },
+                { value: 'EMERGENCY_OBSERVATION', label: 'Emergency Observation' },
+              ]}
+            />
+            <Input
+              label={t('Total Beds')}
+              type="number"
+              min="0"
+              value={wardForm.totalBeds ?? 0}
+              onChange={(e) => setWardForm({ ...wardForm, totalBeds: Number(e.target.value) })}
+            />
+            <Input
+              label={t('Floor / Level')}
+              value={wardForm.floorNumber || ''}
+              onChange={(e) => setWardForm({ ...wardForm, floorNumber: e.target.value })}
+            />
+            <Input
+              label={t('Nurse-in-Charge')}
+              placeholder="Sr. Nurse Name"
+              value={wardForm.inChargeNurse || ''}
+              onChange={(e) => setWardForm({ ...wardForm, inChargeNurse: e.target.value })}
+            />
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* CREATE BED MODAL */}
-      {isBedModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
-          onClick={() => setIsBedModalOpen(false)}
-        >
-          <div
-            className="bg-surface rounded-2xl max-w-md w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-border">
-              <h3 className="text-base font-bold text-foreground">{t('Add Bed to Ward')}</h3>
-            </div>
-
-            <form onSubmit={handleCreateBed} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1">{t('Bed Number / Identifier')} *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. ICU-05 / BED-10"
-                  value={bedForm.bedNumber}
-                  onChange={(e) => setBedForm({ ...bedForm, bedNumber: e.target.value })}
-                  className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Bed Type')}</label>
-                  <select
-                    value={bedForm.bedType}
-                    onChange={(e) => setBedForm({ ...bedForm, bedType: e.target.value as BedType })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-semibold focus:outline-none focus:border-teal-500"
-                  >
-                    <option value="STANDARD">Standard Ward Bed</option>
-                    <option value="FOWLER">Fowler Bed</option>
-                    <option value="ICU_VENTILATOR">ICU Ventilator Bed</option>
-                    <option value="OXYGEN_ATTACHED">Oxygen Attached Bed</option>
-                    <option value="ELECTRIC_CABIN">Electric Cabin Bed</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1">{t('Daily Rate (NPR)')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={bedForm.dailyRate || 0}
-                    onChange={(e) => setBedForm({ ...bedForm, dailyRate: Number(e.target.value) })}
-                    className="w-full p-2 rounded-lg border border-input bg-surface text-foreground font-bold focus:outline-none focus:border-teal-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsBedModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer"
-                >
-                  {t('Add Bed')}
-                </button>
-              </div>
-            </form>
+      <Modal
+        open={isBedModalOpen}
+        onClose={() => setIsBedModalOpen(false)}
+        title={t('Add Bed to Ward')}
+        description={t('Register a bed identifier, clinical bed type, and daily tariff.')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setIsBedModalOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="create-bed-form">
+              {t('Add Bed')}
+            </Button>
+          </>
+        }
+      >
+        <form id="create-bed-form" onSubmit={handleCreateBed} className="space-y-4">
+          <Input
+            label={`${t('Bed Number / Identifier')} *`}
+            required
+            placeholder="e.g. ICU-05 / BED-10"
+            value={bedForm.bedNumber}
+            onChange={(e) => setBedForm({ ...bedForm, bedNumber: e.target.value })}
+          />
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <Select
+              label={t('Bed Type')}
+              value={bedForm.bedType}
+              onChange={(e) => setBedForm({ ...bedForm, bedType: e.target.value as BedType })}
+              options={[
+                { value: 'STANDARD', label: 'Standard Ward Bed' },
+                { value: 'FOWLER', label: 'Fowler Bed' },
+                { value: 'ICU_VENTILATOR', label: 'ICU Ventilator Bed' },
+                { value: 'OXYGEN_ATTACHED', label: 'Oxygen Attached Bed' },
+                { value: 'ELECTRIC_CABIN', label: 'Electric Cabin Bed' },
+              ]}
+            />
+            <Input
+              label={t('Daily Rate (NPR)')}
+              type="number"
+              min="0"
+              value={bedForm.dailyRate || 0}
+              onChange={(e) => setBedForm({ ...bedForm, dailyRate: Number(e.target.value) })}
+            />
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 }

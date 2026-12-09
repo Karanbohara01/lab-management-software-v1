@@ -7,11 +7,12 @@ import {
   FaArrowRightArrowLeft,
   FaPrint,
   FaMagnifyingGlass,
-  FaXmark,
   FaCircleCheck,
   FaWrench,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { useAuth } from '@/features/auth/useAuth';
@@ -674,34 +675,25 @@ export function IpdBedCensusPage() {
       </main>
 
       {/* ADMIT INPATIENT MODAL */}
-      {isAdmitModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
-          onClick={() => setIsAdmitModalOpen(false)}
-        >
-          <div
-            className="bg-surface rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-lg shrink-0">
-                  <FaHospitalUser />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-base font-bold text-foreground truncate">{t('Admit Inpatient')}</h3>
-                  <p className="text-xs text-muted-foreground truncate">{t('Allocate bed, assign doctor and triage level')}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsAdmitModalOpen(false)}
-                className="text-muted hover:text-muted-foreground text-sm cursor-pointer p-1 shrink-0"
-              >
-                <FaXmark />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitAdmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
+      <Modal
+        open={isAdmitModalOpen}
+        onClose={() => setIsAdmitModalOpen(false)}
+        title={t('Admit Inpatient')}
+        description={t('Allocate bed, assign attending doctor, and set clinical triage level.')}
+        icon={<FaHospitalUser className="h-4 w-4" />}
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setIsAdmitModalOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="admit-inpatient-form">
+              {t('Confirm Admission')}
+            </Button>
+          </>
+        }
+      >
+        <form id="admit-inpatient-form" onSubmit={handleSubmitAdmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1.5">{t('Select Registered Patient')}</label>
@@ -888,115 +880,80 @@ export function IpdBedCensusPage() {
                   />
                 </div>
               </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsAdmitModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-foreground/90 font-semibold cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-sm cursor-pointer"
-                >
-                  {t('Confirm Admission')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* TRANSFER BED MODAL */}
-      {isTransferModalOpen && selectedBedForTransfer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 sm:p-4"
-          onClick={() => setIsTransferModalOpen(false)}
-        >
-          <div
-            className="bg-surface rounded-2xl max-w-md w-full max-h-[92vh] flex flex-col shadow-2xl border border-border overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border">
-              <h3 className="text-base font-bold text-foreground">{t('Bed / Ward Transfer')}</h3>
-              <button
-                onClick={() => setIsTransferModalOpen(false)}
-                className="text-muted hover:text-muted-foreground text-sm cursor-pointer p-1"
-              >
-                <FaXmark />
-              </button>
+      <Modal
+        open={Boolean(isTransferModalOpen && selectedBedForTransfer)}
+        onClose={() => setIsTransferModalOpen(false)}
+        title={t('Bed / Ward Transfer')}
+        description={t('Move inpatient to a vacant bed with an audited clinical transfer note.')}
+        icon={<FaArrowRightArrowLeft className="h-4 w-4" />}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setIsTransferModalOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="transfer-bed-form">
+              {t('Execute Transfer')}
+            </Button>
+          </>
+        }
+      >
+        {selectedBedForTransfer && (
+          <form id="transfer-bed-form" onSubmit={handleSubmitTransfer} className="space-y-4 text-xs">
+            <div className="p-3.5 bg-surface-muted/50 rounded-xl border border-border space-y-1">
+              <p className="text-muted-foreground">
+                {t('Patient')}:{' '}
+                <strong className="text-foreground uppercase">{selectedBedForTransfer.patientName}</strong>
+              </p>
+              <p className="text-muted-foreground">
+                {t('Current Bed')}:{' '}
+                <strong className="text-danger">
+                  {selectedBedForTransfer.wardName} - {selectedBedForTransfer.bedNumber}
+                </strong>
+              </p>
             </div>
 
-            <form onSubmit={handleSubmitTransfer} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
-              <div className="p-3 bg-surface-muted rounded-lg border border-border space-y-1">
-                <p className="text-muted-foreground">
-                  {t('Patient')}:{' '}
-                  <strong className="text-foreground uppercase">{selectedBedForTransfer.patientName}</strong>
-                </p>
-                <p className="text-muted-foreground">
-                  {t('Current Bed')}:{' '}
-                  <strong className="text-rose-700">
-                    {selectedBedForTransfer.wardName} - {selectedBedForTransfer.bedNumber}
-                  </strong>
-                </p>
-              </div>
+            <div>
+              <label className="block text-[13px] font-medium text-foreground/90 mb-1.5">{t('Destination Bed')} *</label>
+              <Combobox
+                value={transferForm.toBedId ? String(transferForm.toBedId) : ''}
+                onChange={(val) => {
+                  const id = Number(val);
+                  const b = vacantBeds.find((x) => x.id === id);
+                  setTransferForm({
+                    ...transferForm,
+                    toBedId: id,
+                    toWardId: b ? b.wardId : 0,
+                  });
+                }}
+                clearable={false}
+                placeholder={t('-- Choose Vacant Destination Bed --')}
+                options={vacantBeds.map((bed) => ({
+                  value: String(bed.id),
+                  label: `${bed.wardName} - ${bed.bedNumber}`,
+                  badge: bed.bedType.replace(/_/g, ' '),
+                }))}
+              />
+            </div>
 
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1.5">{t('Destination Bed')} *</label>
-                <Combobox
-                  value={transferForm.toBedId ? String(transferForm.toBedId) : ''}
-                  onChange={(val) => {
-                    const id = Number(val);
-                    const b = vacantBeds.find((x) => x.id === id);
-                    setTransferForm({
-                      ...transferForm,
-                      toBedId: id,
-                      toWardId: b ? b.wardId : 0,
-                    });
-                  }}
-                  clearable={false}
-                  placeholder={t('-- Choose Vacant Destination Bed --')}
-                  options={vacantBeds.map((bed) => ({
-                    value: String(bed.id),
-                    label: `${bed.wardName} - ${bed.bedNumber}`,
-                    badge: bed.bedType.replace(/_/g, ' '),
-                  }))}
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-foreground/90 mb-1.5">{t('Clinical Transfer Reason')} *</label>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder="e.g. Stepped down from ICU to General Ward following stabilization"
-                  value={transferForm.transferReason}
-                  onChange={(e) => setTransferForm({ ...transferForm, transferReason: e.target.value })}
-                  className={IPD_TEXTAREA_CLASS}
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsTransferModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-surface-muted hover:bg-surface-muted/80 text-foreground/90 font-semibold cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-sm cursor-pointer"
-                >
-                  {t('Execute Transfer')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <div>
+              <label className="block text-[13px] font-medium text-foreground/90 mb-1.5">{t('Clinical Transfer Reason')} *</label>
+              <textarea
+                rows={2}
+                required
+                placeholder="e.g. Stepped down from ICU to General Ward following stabilization"
+                value={transferForm.transferReason}
+                onChange={(e) => setTransferForm({ ...transferForm, transferReason: e.target.value })}
+                className={IPD_TEXTAREA_CLASS}
+              />
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* WRISTBAND PRINT MODAL */}
       <IpdWristbandPrint data={wristbandData} onClose={() => setWristbandData(null)} />

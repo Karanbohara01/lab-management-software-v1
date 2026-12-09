@@ -173,7 +173,7 @@ export function JournalVoucherModal({
       size="xl"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} loading={saving} disabled={!totals.balanced}>
@@ -248,7 +248,7 @@ export function JournalVoucherModal({
             {lines.map((line, idx) => (
               <div
                 key={idx}
-                className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-muted/30 p-2.5 sm:grid-cols-12 items-center"
+                className="grid grid-cols-1 gap-2.5 rounded-xl border border-border/80 bg-surface-muted/35 p-3 md:grid-cols-12 md:items-center"
               >
                 <div className="sm:col-span-4">
                   <Combobox

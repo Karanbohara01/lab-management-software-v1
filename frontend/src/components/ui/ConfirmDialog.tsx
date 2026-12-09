@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { AlertTriangle, HelpCircle } from 'lucide-react';
-import { cn } from '@/lib/cn';
 import { Modal } from './Modal';
 import { useT } from '@/i18n';
 import { Button } from './Button';
@@ -57,6 +56,9 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
+      size="sm"
+      tone={tone === 'danger' ? 'danger' : 'primary'}
+      icon={tone === 'danger' ? <AlertTriangle className="h-4 w-4" /> : <HelpCircle className="h-4 w-4" />}
       footer={
         <>
           <Button variant="secondary" type="button" onClick={onClose} disabled={busy}>
@@ -68,20 +70,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="flex items-start gap-3.5">
-        <span
-          className={cn(
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
-            tone === 'danger'
-              ? 'border-danger/20 bg-danger/10 text-danger'
-              : 'border-primary/20 bg-primary/10 text-primary',
-          )}
-          aria-hidden
-        >
-          {tone === 'danger' ? <AlertTriangle className="h-5 w-5" /> : <HelpCircle className="h-5 w-5" />}
-        </span>
-        <p className="pt-1 text-sm leading-relaxed text-foreground">{message}</p>
-      </div>
+      <p className="text-sm leading-relaxed text-foreground/90">{message}</p>
       {reason !== 'none' && (
         <div className="mt-4">
           <Textarea
@@ -92,7 +81,7 @@ export function ConfirmDialog({
           />
         </div>
       )}
-      {reason === 'none' && error && <p className="mt-2 text-sm text-danger">{error}</p>}
+      {reason === 'none' && error && <p className="mt-2 text-xs font-medium text-danger">{error}</p>}
     </Modal>
   );
 }

@@ -21,8 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
-import { Checkbox } from '@/components/ui/Checkbox';
-import { Modal } from '@/components/ui/Modal';
+import { Modal, ModalSection, ModalToggleCard } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import type { SampleListItem } from '@/features/samples/types';
@@ -630,14 +629,24 @@ export function LisAnalyzerPanel({
         open={showAnalyzerModal}
         onClose={() => setShowAnalyzerModal(false)}
         title={editingAnalyzer ? `Configure Analyzer — ${editingAnalyzer.code}` : 'Register Lab Analyzer'}
-        size="lg"
+        description="Configure instrument protocol, network endpoint, auto-apply rules, and catalog parameter code mappings."
+        icon={<Settings2 className="h-4 w-4" />}
+        badge={
+          editingAnalyzer ? (
+            <Badge tone="info">{editingAnalyzer.protocol}</Badge>
+          ) : (
+            <Badge tone="neutral">NEW INSTRUMENT</Badge>
+          )
+        }
+        size="xl"
         footer={
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex w-full flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               {editingAnalyzer && (
                 <Button
-                  variant="ghost"
+                  variant="secondary"
                   size="sm"
+                  className="w-full sm:w-auto"
                   onClick={async () => {
                     const rotated = await pathologyOpsApi.rotateAnalyzerKey(editingAnalyzer.id);
                     setEditingAnalyzer(rotated);
@@ -649,9 +658,11 @@ export function LisAnalyzerPanel({
                 </Button>
               )}
             </div>
-            <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => setShowAnalyzerModal(false)}>Cancel</Button>
-              <Button loading={savingAnalyzer} onClick={saveAnalyzer}>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+              <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setShowAnalyzerModal(false)}>
+                Cancel
+              </Button>
+              <Button className="w-full sm:w-auto" loading={savingAnalyzer} onClick={saveAnalyzer}>
                 {editingAnalyzer ? 'Save Configuration' : 'Register Analyzer'}
               </Button>
             </div>
@@ -659,72 +670,96 @@ export function LisAnalyzerPanel({
         }
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Input
-              label="Analyzer Code *"
-              placeholder="BC-5300"
-              disabled={Boolean(editingAnalyzer)}
-              value={anCode}
-              onChange={(e) => setAnCode(e.target.value)}
-            />
-            <Input
-              label="Analyzer Name *"
-              placeholder="Mindray BC-5300 Hematology"
-              value={anName}
-              onChange={(e) => setAnName(e.target.value)}
-            />
-            <Input label="Manufacturer" value={anMfg} onChange={(e) => setAnMfg(e.target.value)} />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Select
-              label="Protocol"
-              value={anProto}
-              onChange={(e) => setAnProto(e.target.value)}
-              options={[
-                { value: 'ASTM', label: 'ASTM E1381 / E1394' },
-                { value: 'HL7', label: 'HL7 v2.x (MLLP)' },
-                { value: 'REST_JSON', label: 'REST JSON Push' },
-              ]}
-            />
-            <Input
-              label="LAN IP:Port or COM Port"
-              placeholder="TCP 192.168.1.50:5000 or COM1"
-              value={anConn}
-              onChange={(e) => setAnConn(e.target.value)}
-            />
-            <Input
-              label="QC Barcode Prefix"
-              placeholder="QC"
-              value={anQcPrefix}
-              onChange={(e) => setAnQcPrefix(e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-5 rounded-lg border border-border bg-surface-muted/30 px-3 py-2.5">
-            <Checkbox
-              label="Auto-Apply matched readings directly to Lab Results (still blocks overwriting Approved results)"
-              checked={anAutoApply}
-              onChange={(e) => setAnAutoApply(e.target.checked)}
-            />
-            <Checkbox
-              label="Enable Bidirectional Host-Query Worklist (GET /api/lis/worklist/{barcode})"
-              checked={anBidirectional}
-              onChange={(e) => setAnBidirectional(e.target.checked)}
-            />
-          </div>
-
-          {/* Visual Parameter Code Mapping Table */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wide text-foreground">
-                  Machine Parameter Code Mapping &amp; Unit Conversion
-                </div>
-                <p className="text-[11px] text-muted">
-                  Map analyzer codes (e.g. <code>HGB</code>, <code>ALT</code>) to your catalog parameters and optional unit multiplier (e.g. <code>0.1</code> for g/L → g/dL).
-                </p>
+          <ModalSection
+            title="Instrument Identity & Connection"
+            description="Machine metadata and ASTM / HL7 / REST transport settings."
+            icon={<Wifi className="h-3.5 w-3.5" />}
+          >
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+              <div className="lg:col-span-3">
+                <Input
+                  label="Analyzer Code *"
+                  placeholder="BC-5300"
+                  disabled={Boolean(editingAnalyzer)}
+                  value={anCode}
+                  onChange={(e) => setAnCode(e.target.value)}
+                />
               </div>
+              <div className="lg:col-span-6">
+                <Input
+                  label="Analyzer Name *"
+                  placeholder="Mindray BC-5300 Hematology"
+                  value={anName}
+                  onChange={(e) => setAnName(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <Input label="Manufacturer" placeholder="Mindray / Erba" value={anMfg} onChange={(e) => setAnMfg(e.target.value)} />
+              </div>
+
+              <div className="lg:col-span-4">
+                <Select
+                  label="Protocol"
+                  value={anProto}
+                  onChange={(e) => setAnProto(e.target.value)}
+                  options={[
+                    { value: 'ASTM', label: 'ASTM E1381 / E1394' },
+                    { value: 'HL7', label: 'HL7 v2.x (MLLP)' },
+                    { value: 'REST_JSON', label: 'REST JSON Push' },
+                  ]}
+                />
+              </div>
+              <div className="lg:col-span-5">
+                <Input
+                  label="LAN IP:Port or COM Port"
+                  placeholder="TCP 192.168.1.50:5000 or COM1"
+                  value={anConn}
+                  onChange={(e) => setAnConn(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <Input
+                  label="QC Barcode Prefix"
+                  placeholder="QC"
+                  value={anQcPrefix}
+                  onChange={(e) => setAnQcPrefix(e.target.value)}
+                />
+              </div>
+            </div>
+          </ModalSection>
+
+          <ModalSection
+            title="Automation & Bidirectional Policies"
+            description="Control direct result application and live worklist queries."
+            icon={<Zap className="h-3.5 w-3.5" />}
+          >
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <ModalToggleCard
+                checked={anAutoApply}
+                onChange={setAnAutoApply}
+                title="Auto-Apply Matched Readings"
+                description="Writes matched machine values directly into Lab Results (verified & approved reports remain locked)."
+              />
+              <ModalToggleCard
+                checked={anBidirectional}
+                onChange={setAnBidirectional}
+                title="Bidirectional Host-Query Worklist"
+                description="Allows analyzer to pull ordered tests via GET /api/lis/worklist/{barcode}."
+              />
+            </div>
+          </ModalSection>
+
+          <ModalSection
+            title="Machine Parameter Code Mapping & Unit Conversion"
+            description={
+              <>
+                Map analyzer codes (e.g. <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">HGB</code>,{' '}
+                <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">ALT</code>) to catalog parameters with optional unit multiplier (e.g.{' '}
+                <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px]">0.1</code> for g/L → g/dL).
+              </>
+            }
+            icon={<Activity className="h-3.5 w-3.5" />}
+            action={
               <Button
                 type="button"
                 size="sm"
@@ -735,88 +770,124 @@ export function LisAnalyzerPanel({
               >
                 <Plus className="h-3.5 w-3.5" /> Add Mapping
               </Button>
-            </div>
-
+            }
+          >
             {mappingRows.length === 0 ? (
-              <div className="rounded border border-dashed border-border p-3 text-center text-xs text-muted">
+              <div className="rounded-xl border border-dashed border-border bg-surface/70 px-4 py-5 text-center text-xs text-muted">
                 No custom mappings — analyzer codes will match catalog parameter codes directly (case-insensitive).
               </div>
             ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {mappingRows.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-12 items-end gap-2 rounded border border-border p-2 bg-surface">
-                    <div className="col-span-3">
-                      <Input
-                        label={idx === 0 ? 'Machine Code' : undefined}
-                        placeholder="HGB"
-                        value={row.machineCode}
-                        onChange={(e) =>
-                          setMappingRows((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, machineCode: e.target.value } : r)),
-                          )
-                        }
-                      />
+              <div className="space-y-2">
+                {/* Desktop Column Header */}
+                <div className="hidden md:grid md:grid-cols-[minmax(120px,1.1fr)_minmax(220px,2.5fr)_110px_90px_40px] items-center gap-2.5 px-3 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                  <span>Machine Code</span>
+                  <span>Lab Parameter (Searchable)</span>
+                  <span>Multiplier</span>
+                  <span className="text-center">Decimals</span>
+                  <span className="sr-only">Actions</span>
+                </div>
+
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-0.5 [scrollbar-width:thin]">
+                  {mappingRows.map((row, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 gap-2.5 rounded-xl border border-border/80 bg-surface p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] md:grid-cols-[minmax(120px,1.1fr)_minmax(220px,2.5fr)_110px_90px_40px] md:items-center md:p-2.5"
+                    >
+                      <div>
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted md:hidden">
+                          Machine Code
+                        </span>
+                        <Input
+                          inputSize="sm"
+                          placeholder="HGB"
+                          className="font-mono"
+                          value={row.machineCode}
+                          onChange={(e) =>
+                            setMappingRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, machineCode: e.target.value } : r)),
+                            )
+                          }
+                        />
+                      </div>
+
+                      <div>
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted md:hidden">
+                          Lab Parameter (Searchable)
+                        </span>
+                        <Combobox
+                          size="sm"
+                          value={row.targetCode}
+                          onChange={(val) =>
+                            setMappingRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, targetCode: val } : r)),
+                            )
+                          }
+                          placeholder="Pick lab parameter…"
+                          options={
+                            row.targetCode && !paramComboboxOptions.some((o) => o.value === row.targetCode)
+                              ? [{ value: row.targetCode, label: row.targetCode }, ...paramComboboxOptions]
+                              : paramComboboxOptions
+                          }
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 md:contents">
+                        <div>
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted md:hidden">
+                            Multiplier
+                          </span>
+                          <Input
+                            inputSize="sm"
+                            placeholder="1.0"
+                            type="number"
+                            step="any"
+                            className="tabular-nums"
+                            value={row.multiplier}
+                            onChange={(e) =>
+                              setMappingRows((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, multiplier: e.target.value } : r)),
+                              )
+                            }
+                          />
+                        </div>
+
+                        <div>
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted md:hidden">
+                            Decimals
+                          </span>
+                          <Input
+                            inputSize="sm"
+                            placeholder="1"
+                            type="number"
+                            min={0}
+                            max={6}
+                            className="text-center tabular-nums"
+                            value={row.decimalPlaces}
+                            onChange={(e) =>
+                              setMappingRows((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, decimalPlaces: e.target.value } : r)),
+                              )
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end md:justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setMappingRows((prev) => prev.filter((_, i) => i !== idx))}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-muted transition-colors hover:border-danger/25 hover:bg-danger/10 hover:text-danger"
+                          aria-label="Remove mapping"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="col-span-5">
-                      <Combobox
-                        label={idx === 0 ? 'Lab Parameter (Searchable)' : undefined}
-                        value={row.targetCode}
-                        onChange={(val) =>
-                          setMappingRows((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, targetCode: val } : r)),
-                          )
-                        }
-                        placeholder="Pick lab parameter…"
-                        options={
-                          row.targetCode && !paramComboboxOptions.some((o) => o.value === row.targetCode)
-                            ? [{ value: row.targetCode, label: row.targetCode }, ...paramComboboxOptions]
-                            : paramComboboxOptions
-                        }
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <Input
-                        label={idx === 0 ? 'Multiplier' : undefined}
-                        placeholder="1.0"
-                        type="number"
-                        step="any"
-                        value={row.multiplier}
-                        onChange={(e) =>
-                          setMappingRows((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, multiplier: e.target.value } : r)),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="col-span-1">
-                      <Input
-                        label={idx === 0 ? 'Dec.' : undefined}
-                        placeholder="1"
-                        type="number"
-                        min={0}
-                        value={row.decimalPlaces}
-                        onChange={(e) =>
-                          setMappingRows((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, decimalPlaces: e.target.value } : r)),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="col-span-1 flex justify-end pb-1">
-                      <button
-                        type="button"
-                        onClick={() => setMappingRows((prev) => prev.filter((_, i) => i !== idx))}
-                        className="rounded p-1.5 text-muted hover:text-danger"
-                        aria-label="Remove mapping"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
-          </div>
+          </ModalSection>
         </div>
       </Modal>
 
@@ -824,11 +895,14 @@ export function LisAnalyzerPanel({
       <Modal
         open={showIngestModal}
         onClose={() => setShowIngestModal(false)}
-        title="Test LIS Analyzer Ingest (JSON / HL7 / ASTM)"
+        title="Test LIS Analyzer Ingest"
+        description="Simulate an incoming Structured JSON, HL7 v2.x ORU^R01, or ASTM E1394 result frame from a lab analyzer."
+        icon={<Zap className="h-4 w-4" />}
+        badge={<Badge tone="info">{ingFormat}</Badge>}
         size="lg"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setShowIngestModal(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setShowIngestModal(false)}>Cancel</Button>
             <Button loading={ingesting} onClick={submitIngest}>
               Ingest &amp; Parse Payload
             </Button>
@@ -915,8 +989,10 @@ export function LisAnalyzerPanel({
         open={showWorklistModal}
         onClose={() => setShowWorklistModal(false)}
         title="Bidirectional Host-Query Worklist Lookup"
+        description="Simulates an analyzer scanning a tube barcode and querying ordered tests & reverse-mapped machine codes."
+        icon={<Search className="h-4 w-4" />}
         size="lg"
-        footer={<Button variant="ghost" onClick={() => setShowWorklistModal(false)}>Close</Button>}
+        footer={<Button variant="secondary" onClick={() => setShowWorklistModal(false)}>Close</Button>}
       >
         <div className="space-y-3">
           <p className="text-xs text-muted">
@@ -996,8 +1072,11 @@ export function LisAnalyzerPanel({
         open={Boolean(inspectMsg)}
         onClose={() => setInspectMsg(null)}
         title={inspectMsg ? `LIS Message #${inspectMsg.id} — ${inspectMsg.sampleBarcode}` : 'Inspect Message'}
+        description="Inspect parsed readings, mapping diagnostics, and raw instrument wire frame."
+        icon={<Eye className="h-4 w-4" />}
+        badge={inspectMsg ? <Badge tone="info">{inspectMsg.messageFormat}</Badge> : undefined}
         size="lg"
-        footer={<Button variant="ghost" onClick={() => setInspectMsg(null)}>Close</Button>}
+        footer={<Button variant="secondary" onClick={() => setInspectMsg(null)}>Close</Button>}
       >
         {inspectMsg && (
           <div className="space-y-3 text-xs">

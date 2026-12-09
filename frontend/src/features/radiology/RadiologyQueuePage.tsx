@@ -17,6 +17,9 @@ import {
   FaBedPulse,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { Modal } from '@/components/ui/Modal';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { patientsApi } from '@/features/patients/api';
@@ -680,24 +683,25 @@ export function RadiologyQueuePage() {
       </main>
 
       {/* Modal 1: New Radiology Imaging Order */}
-      {isOrderModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-neutral-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/80">
-              <div className="flex items-center gap-2">
-                <FaCirclePlus className="text-cyan-600" />
-                <h3 className="font-bold text-neutral-800 text-sm">{t('Create Radiology Imaging Order')}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsOrderModalOpen(false)}
-                className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/50"
-              >
-                <FaXmark />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateOrder} className="p-6 space-y-4 text-xs">
+      <Modal
+        open={isOrderModalOpen}
+        onClose={() => setIsOrderModalOpen(false)}
+        title={t('Create Radiology Imaging Order')}
+        description={t('Register an imaging study, link a patient or active IPD folio, and assign urgency.')}
+        icon={<FaCirclePlus className="h-4 w-4" />}
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setIsOrderModalOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="rad-order-form">
+              {t('Confirm & Register Order')}
+            </Button>
+          </>
+        }
+      >
+        <form id="rad-order-form" onSubmit={handleCreateOrder} className="space-y-4 text-xs">
               <div className="p-3 bg-cyan-50/70 border border-cyan-200 rounded-xl space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-cyan-900">
@@ -894,124 +898,71 @@ export function RadiologyQueuePage() {
                   </label>
                 </div>
               )}
-
-              <div className="pt-3 border-t border-neutral-200 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsOrderModalOpen(false)}
-                  className="px-4 py-2 text-neutral-600 hover:text-neutral-900 bg-neutral-100 rounded-xl font-semibold"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl font-semibold shadow-xs"
-                >
-                  {t('Confirm & Register Order')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </Modal>
 
       {/* Modal 2: Quick Scan Acquisition */}
-      {isAcquireModalOpen && selectedOrderForAcquire && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full border border-neutral-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/80">
-              <div className="flex items-center gap-2">
-                <FaXRay className="text-amber-600" />
-                <h3 className="font-bold text-neutral-800 text-sm">
-                  {t('Log Scan Acquisition & Attach PACS Image')}
-                </h3>
+      <Modal
+        open={Boolean(isAcquireModalOpen && selectedOrderForAcquire)}
+        onClose={() => setIsAcquireModalOpen(false)}
+        title={t('Log Scan Acquisition & Attach PACS Image')}
+        description={t('Record acquisition protocol, exposure parameters, and PACS image reference.')}
+        icon={<FaXRay className="h-4 w-4" />}
+        tone="warning"
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setIsAcquireModalOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="rad-acquire-form">
+              {t('Log Acquisition & Send to PACS')}
+            </Button>
+          </>
+        }
+      >
+        {selectedOrderForAcquire && (
+          <form id="rad-acquire-form" onSubmit={handleAcquireSubmit} className="space-y-4">
+            <div className="rounded-xl border border-border bg-surface-muted/50 p-3.5 text-xs space-y-1">
+              <div className="font-semibold text-foreground">{selectedOrderForAcquire.patientName}</div>
+              <div className="text-muted">
+                {t('Exam')}: {selectedOrderForAcquire.items[0]?.procedureName} ({selectedOrderForAcquire.items[0]?.modalityCode})
               </div>
-              <button
-                type="button"
-                onClick={() => setIsAcquireModalOpen(false)}
-                className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/50"
-              >
-                <FaXmark />
-              </button>
             </div>
 
-            <form onSubmit={handleAcquireSubmit} className="p-6 space-y-4 text-xs">
-              <div className="p-3 bg-neutral-100 rounded-xl space-y-1">
-                <div className="font-bold text-neutral-900">{selectedOrderForAcquire.patientName}</div>
-                <div className="text-neutral-600">
-                  {t('Exam')}: {selectedOrderForAcquire.items[0]?.procedureName} ({selectedOrderForAcquire.items[0]?.modalityCode})
-                </div>
-              </div>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Input
+                label={t('Radiographer / Technologist')}
+                value={acquireData.technologistName}
+                onChange={(e) => setAcquireData({ ...acquireData, technologistName: e.target.value })}
+              />
+              <Input
+                label={t('Technique / Protocol')}
+                value={acquireData.techniqueProtocol}
+                onChange={(e) => setAcquireData({ ...acquireData, techniqueProtocol: e.target.value })}
+              />
+              <Input
+                label={t('kVp')}
+                value={acquireData.kvp}
+                onChange={(e) => setAcquireData({ ...acquireData, kvp: e.target.value })}
+              />
+              <Input
+                label={t('mAs')}
+                value={acquireData.mas}
+                onChange={(e) => setAcquireData({ ...acquireData, mas: e.target.value })}
+              />
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('Radiographer / Technologist')}</label>
-                  <input
-                    type="text"
-                    value={acquireData.technologistName}
-                    onChange={(e) => setAcquireData({ ...acquireData, technologistName: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('Technique / Protocol')}</label>
-                  <input
-                    type="text"
-                    value={acquireData.techniqueProtocol}
-                    onChange={(e) => setAcquireData({ ...acquireData, techniqueProtocol: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('kVp')}</label>
-                  <input
-                    type="text"
-                    value={acquireData.kvp}
-                    onChange={(e) => setAcquireData({ ...acquireData, kvp: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('mAs')}</label>
-                  <input
-                    type="text"
-                    value={acquireData.mas}
-                    onChange={(e) => setAcquireData({ ...acquireData, mas: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-neutral-700 mb-1">{t('PACS DICOM / Image URL')}</label>
-                <input
-                  type="text"
-                  value={acquireData.imageUrl}
-                  onChange={(e) => setAcquireData({ ...acquireData, imageUrl: e.target.value })}
-                  placeholder={t('https://...')}
-                  className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-mono text-[11px]"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-neutral-200 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsAcquireModalOpen(false)}
-                  className="px-4 py-2 text-neutral-600 bg-neutral-100 rounded-xl font-semibold"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold shadow-xs"
-                >
-                  {t('Log Acquisition & Send to PACS')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <Input
+              label={t('PACS DICOM / Image URL')}
+              value={acquireData.imageUrl}
+              onChange={(e) => setAcquireData({ ...acquireData, imageUrl: e.target.value })}
+              placeholder={t('https://...')}
+              className="font-mono text-xs"
+            />
+          </form>
+        )}
+      </Modal>
 
       {/* Modal 3: DICOM Study Viewer */}
       {viewerStudy && (

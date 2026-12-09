@@ -290,6 +290,8 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? t('Edit Commission Rule') : t('New Tiered Commission Rule')}
+        description={t('Configure percentage or fixed NPR referral rules by doctor, department, or specific lab test.')}
+        icon={<Layers className="h-4 w-4" />}
         size="md"
         footer={
           <>

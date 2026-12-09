@@ -2,10 +2,14 @@ import { useState, useEffect } from 'react';
 import {
   FaBookMedical,
   FaCirclePlus,
-  FaXmark,
   FaServer,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { Modal } from '@/components/ui/Modal';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
+import { Button } from '@/components/ui/Button';
 import { ApiError } from '@/types/api';
 import { radiologyApi } from './api';
 import type { RadiologyModality, RadiologyProcedure } from './types';
@@ -179,114 +183,80 @@ export function RadiologyCatalogPage() {
       </main>
 
       {/* Modal */}
-      {isProcModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full border border-neutral-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50/80">
-              <div className="flex items-center gap-2">
-                <FaBookMedical className="text-cyan-600" />
-                <h3 className="font-bold text-neutral-800 text-sm">{t('Add Examination Procedure')}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsProcModalOpen(false)}
-                className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-200/50"
-              >
-                <FaXmark />
-              </button>
+      <Modal
+        open={isProcModalOpen}
+        onClose={() => setIsProcModalOpen(false)}
+        title={t('Add Examination Procedure')}
+        description={t('Define a radiology imaging procedure code, modality, body part, and tariff.')}
+        icon={<FaBookMedical className="h-4 w-4" />}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setIsProcModalOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="rad-proc-form">
+              {t('Save Procedure')}
+            </Button>
+          </>
+        }
+      >
+        <form id="rad-proc-form" onSubmit={handleCreateProcedure} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <Input
+              label={`${t('Procedure Code')} *`}
+              required
+              value={newProc.code}
+              onChange={(e) => setNewProc({ ...newProc, code: e.target.value })}
+              placeholder={t('e.g. XR-PELVIS-AP')}
+              className="font-mono uppercase"
+            />
+            <Select
+              label={t('Modality')}
+              value={newProc.modalityCode}
+              onChange={(e) => setNewProc({ ...newProc, modalityCode: e.target.value })}
+              options={[
+                { value: 'XRAY', label: t('Digital X-Ray (DR)') },
+                { value: 'USG', label: t('Ultrasound (USG)') },
+                { value: 'CT', label: t('CT Scan') },
+                { value: 'MRI', label: 'MRI' },
+                { value: 'MAMMOGRAPHY', label: t('Mammography') },
+              ]}
+            />
+            <div className="sm:col-span-2">
+              <Input
+                label={`${t('Full Procedure Name')} *`}
+                required
+                value={newProc.name}
+                onChange={(e) => setNewProc({ ...newProc, name: e.target.value })}
+                placeholder={t('e.g. Pelvis AP View (Digital)')}
+              />
             </div>
-
-            <form onSubmit={handleCreateProcedure} className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('Procedure Code')} *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newProc.code}
-                    onChange={(e) => setNewProc({ ...newProc, code: e.target.value })}
-                    placeholder={t('e.g. XR-PELVIS-AP')}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-mono uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('Modality')}</label>
-                  <select
-                    value={newProc.modalityCode}
-                    onChange={(e) => setNewProc({ ...newProc, modalityCode: e.target.value })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-semibold"
-                  >
-                    <option value="XRAY">{t('Digital X-Ray (DR)')}</option>
-                    <option value="USG">{t('Ultrasound (USG)')}</option>
-                    <option value="CT">{t('CT Scan')}</option>
-                    <option value="MRI">MRI</option>
-                    <option value="MAMMOGRAPHY">{t('Mammography')}</option>
-                  </select>
-                </div>
-                <div className="col-span-2">
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('Full Procedure Name')} *</label>
-                  <input
-                    type="text"
-                    required
-                    value={newProc.name}
-                    onChange={(e) => setNewProc({ ...newProc, name: e.target.value })}
-                    placeholder={t('e.g. Pelvis AP View (Digital)')}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('Body Part')}</label>
-                  <input
-                    type="text"
-                    required
-                    value={newProc.bodyPart}
-                    onChange={(e) => setNewProc({ ...newProc, bodyPart: e.target.value })}
-                    placeholder={t('e.g. PELVIS')}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">{t('Price (NPR)')} *</label>
-                  <input
-                    type="number"
-                    required
-                    value={newProc.price}
-                    onChange={(e) => setNewProc({ ...newProc, price: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white font-bold"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-neutral-700 mb-1">{t('Preparation Notes for Patient')}</label>
-                <textarea
-                  rows={2}
-                  value={newProc.preparationNotes}
-                  onChange={(e) => setNewProc({ ...newProc, preparationNotes: e.target.value })}
-                  placeholder={t('e.g. Empty bladder, remove metallic items...')}
-                  className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-xl focus:bg-white"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-neutral-200 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsProcModalOpen(false)}
-                  className="px-4 py-2 text-neutral-600 bg-neutral-100 rounded-xl font-semibold"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl font-semibold shadow-xs"
-                >
-                  {t('Save Procedure')}
-                </button>
-              </div>
-            </form>
+            <Input
+              label={t('Body Part')}
+              required
+              value={newProc.bodyPart}
+              onChange={(e) => setNewProc({ ...newProc, bodyPart: e.target.value })}
+              placeholder={t('e.g. PELVIS')}
+            />
+            <Input
+              label={`${t('Price (NPR)')} *`}
+              type="number"
+              required
+              value={newProc.price}
+              onChange={(e) => setNewProc({ ...newProc, price: parseFloat(e.target.value) || 0 })}
+            />
           </div>
-        </div>
-      )}
+
+          <Textarea
+            label={t('Preparation Notes for Patient')}
+            rows={2}
+            value={newProc.preparationNotes}
+            onChange={(e) => setNewProc({ ...newProc, preparationNotes: e.target.value })}
+            placeholder={t('e.g. Empty bladder, remove metallic items...')}
+          />
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -131,7 +131,7 @@ export function Combobox({
   return (
     <div className={cn('flex flex-col gap-1.5', className)} ref={rootRef}>
       {label && (
-        <label htmlFor={generatedId} className="text-sm font-medium text-foreground">
+        <label htmlFor={generatedId} className="text-[13px] font-medium leading-tight text-foreground/90">
           {label}
         </label>
       )}
@@ -146,9 +146,9 @@ export function Combobox({
           aria-controls={listboxId}
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            'flex w-full items-center justify-between gap-2 rounded-md border bg-surface text-foreground shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] transition-colors duration-150',
-            'hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
-            size === 'sm' ? 'h-8 px-2.5 text-sm' : 'h-10 px-3 text-sm',
+            'flex w-full items-center justify-between gap-2 rounded-lg border bg-surface text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150',
+            'hover:border-muted/60 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted/75 disabled:text-muted',
+            size === 'sm' ? 'h-9 px-2.5 text-sm' : 'h-10 px-3 text-sm',
             error ? 'border-danger' : 'border-input',
           )}
         >
@@ -174,7 +174,7 @@ export function Combobox({
         </button>
 
         <DropdownPortal open={open} anchorRef={triggerRef} portalRef={portalRef}>
-          <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
+          <div className="overflow-hidden rounded-xl border border-border/90 bg-surface shadow-popover">
             <div className="flex items-center gap-2 border-b border-border px-2.5">
               {loading ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted" aria-hidden />
