@@ -81,20 +81,22 @@ export function ThermalLabelModal({
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
 
-    const labelBlocks: string[] = [];
+    const rawInners: string[] = [];
     items.forEach((_, idx) => {
       const targetId = isBatch ? `thermal-label-preview-${idx}` : 'thermal-label-preview-target';
       const inner = document.getElementById(targetId)?.innerHTML || '';
-      const oneHtml = `
-        <div style="width: ${selectedPreset.widthMm}mm; height: ${selectedPreset.heightMm}mm; page-break-after: always; display: flex; align-items: center; justify-content: center;">
-          <div style="width: 100%; height: 100%;">
-            ${inner}
-          </div>
+      for (let c = 0; c < numCopies; c++) {
+        rawInners.push(inner);
+      }
+    });
+
+    const labelBlocks = rawInners.map((inner, i) => {
+      const isLast = i === rawInners.length - 1;
+      return `
+        <div style="width: ${selectedPreset.widthMm}mm; height: ${selectedPreset.heightMm}mm; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; justify-content: center; page-break-inside: avoid; break-inside: avoid; ${isLast ? '' : 'page-break-after: always; break-after: page;'}">
+          ${inner}
         </div>
       `;
-      for (let c = 0; c < numCopies; c++) {
-        labelBlocks.push(oneHtml);
-      }
     });
 
     printWindow.document.write(`
@@ -105,12 +107,16 @@ export function ThermalLabelModal({
           <style>
             @page {
               size: ${selectedPreset.widthMm}mm ${selectedPreset.heightMm}mm;
-              margin: 0;
+              margin: 0mm;
             }
-            body {
+            html, body {
               margin: 0;
               padding: 0;
-              font-family: system-ui, -apple-system, sans-serif;
+              width: ${selectedPreset.widthMm}mm;
+              background: #ffffff;
+              font-family: Arial, Helvetica, sans-serif;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
             }
           </style>
         </head>

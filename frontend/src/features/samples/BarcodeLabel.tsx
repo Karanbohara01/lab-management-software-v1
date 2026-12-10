@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import JsBarcode from 'jsbarcode';
+import { adToBs } from '@/lib/nepaliDate';
 import { useT } from '@/i18n';
 
 export type LabelPreset = '50x25' | '50x30' | '50x70';
@@ -29,11 +30,30 @@ export function formatDemographics(gender?: string | null, age?: string | number
   return g || a;
 }
 
+function formatLabelDate(collectedAt?: string | null): string {
+  const iso = collectedAt ? collectedAt.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const bs = adToBs(iso);
+  return bs ? bs.formatted : iso;
+}
+
+function formatSpecimenLine(specimen: string, container?: string | null, mrn?: string): string {
+  const cleanSpec = specimen.trim();
+  const cleanCont = container?.trim() ?? '';
+  // Avoid repeating container text if specimen already includes it
+  const main =
+    cleanCont && !cleanSpec.toLowerCase().includes(cleanCont.toLowerCase())
+      ? `${cleanSpec} · ${cleanCont}`
+      : cleanSpec;
+  return mrn ? `${main} (${mrn})` : main;
+}
+
 /**
  * A print-ready specimen label sized to physical direct-thermal label stocks.
- * Sizing is in mm (physical unit in CSS) so it prints true-to-size regardless of screen DPI.
+ * Uses pure inline CSS (mm physical units) so it renders identically both in the
+ * on-screen preview and in the standalone thermal print popup (which has no Tailwind).
+ *
  * Supports:
- * - 50x25mm: Compact vacutainer blood collection tube standard
+ * - 50x25mm: Compact vacutainer blood collection tube standard (2" x 1")
  * - 50x30mm: Standard blood & aliquot tube
  * - 50x70mm: Large bottle / specimen requisition container
  */
@@ -45,23 +65,26 @@ export function BarcodeLabel({
   patientAge,
   specimen,
   container,
-  size = '50x70',
+  collectedAt,
+  size = '50x25',
 }: BarcodeLabelProps) {
   const t = useT();
   const svgRef = useRef<SVGSVGElement>(null);
   const demoTag = formatDemographics(patientGender, patientAge);
+  const dateLabel = formatLabelDate(collectedAt);
+  const specimenLine = formatSpecimenLine(specimen, container, patientMrn);
 
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     try {
-      const barcodeHeight = size === '50x25' ? 24 : size === '50x30' ? 34 : 44;
+      const barcodeHeight = size === '50x25' ? 26 : size === '50x30' ? 32 : 44;
       JsBarcode(svg, value, {
         format: 'CODE128',
         displayValue: false,
         margin: 0,
         height: barcodeHeight,
-        width: 1.5,
+        width: 1.4,
       });
 
       const w = parseFloat(svg.getAttribute('width') ?? '');
@@ -75,30 +98,83 @@ export function BarcodeLabel({
   if (size === '50x25') {
     return (
       <div
-        style={{ width: '50mm', height: '25mm', padding: '1.2mm 1.5mm' }}
-        className="box-border flex flex-col items-stretch justify-between overflow-hidden border border-border bg-white text-black print:border-0"
+        style={{
+          width: '50mm',
+          height: '24.6mm',
+          padding: '1.5mm 2.5mm 1.2mm 2.5mm',
+          boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          overflow: 'hidden',
+          background: '#ffffff',
+          color: '#000000',
+          fontFamily: 'Arial, Helvetica, sans-serif',
+        }}
       >
-        <svg
-          ref={svgRef}
-          style={{ height: '9.5mm', width: '100%' }}
-          role="img"
-          aria-label={t('Barcode {value}', { value })}
-        />
-        <div className="flex items-center justify-between text-black" style={{ fontSize: '2.5mm', lineHeight: '1.1' }}>
-          <span className="font-mono font-bold tracking-tight">{value}</span>
-          <span className="font-mono text-[2.2mm]">{patientMrn}</span>
+        {/* Top Line: Patient Name & Age/Sex centered */}
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '1.5mm',
+            fontSize: '2.5mm',
+            lineHeight: 1.15,
+            fontWeight: 700,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+          }}
+        >
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '34mm' }}>{patientName}</span>
+          {demoTag && <span style={{ flexShrink: 0, fontWeight: 700 }}>{demoTag}</span>}
         </div>
-        <div className="flex items-center justify-between text-black truncate" style={{ fontSize: '2.4mm', lineHeight: '1.1' }}>
-          <span className="font-semibold truncate max-w-[28mm]">{patientName}</span>
-          {demoTag && (
-            <span className="font-bold text-[2.2mm] shrink-0 border border-black/40 px-[0.6mm] rounded-[0.4mm] bg-black/5">
-              {demoTag}
-            </span>
-          )}
+
+        {/* Center: Crisp Code-128 Barcode with clean left/right quiet zones */}
+        <div style={{ width: '100%', padding: '0.3mm 2mm', boxSizing: 'border-box', display: 'flex', justifyContent: 'center' }}>
+          <svg
+            ref={svgRef}
+            style={{ height: '8.8mm', width: '100%', maxWidth: '41mm', display: 'block' }}
+            role="img"
+            aria-label={t('Barcode {value}', { value })}
+          />
         </div>
-        <div className="flex items-center justify-between text-black truncate" style={{ fontSize: '2.1mm', lineHeight: '1' }}>
-          <span className="truncate max-w-[32mm]">{specimen}</span>
-          {container ? <span className="truncate text-[2mm] text-black/80">{container}</span> : null}
+
+        {/* Below Barcode: Sample/Accession ID (left) + Nepali BS Date (right) */}
+        <div
+          style={{
+            width: '100%',
+            padding: '0 1mm',
+            boxSizing: 'border-box',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: '2.35mm',
+            lineHeight: 1.1,
+            fontWeight: 700,
+            fontFamily: 'Consolas, "Courier New", monospace',
+          }}
+        >
+          <span>{value}</span>
+          <span>{dateLabel}</span>
+        </div>
+
+        {/* Bottom Line: Specimen / Tube / MRN centered */}
+        <div
+          style={{
+            width: '100%',
+            textAlign: 'center',
+            fontSize: '2.15mm',
+            lineHeight: 1.1,
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {specimenLine}
         </div>
       </div>
     );
@@ -107,26 +183,79 @@ export function BarcodeLabel({
   if (size === '50x30') {
     return (
       <div
-        style={{ width: '50mm', height: '30mm', padding: '1.8mm 2mm' }}
-        className="box-border flex flex-col items-stretch justify-between overflow-hidden border border-border bg-white text-black print:border-0"
+        style={{
+          width: '50mm',
+          height: '29.6mm',
+          padding: '2mm 2.5mm',
+          boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          overflow: 'hidden',
+          background: '#ffffff',
+          color: '#000000',
+          fontFamily: 'Arial, Helvetica, sans-serif',
+        }}
       >
-        <svg
-          ref={svgRef}
-          style={{ height: '11.5mm', width: '100%' }}
-          role="img"
-          aria-label={t('Barcode {value}', { value })}
-        />
-        <p style={{ fontSize: '2.7mm' }} className="text-center font-mono font-semibold tracking-wider">
-          {value}
-        </p>
-        <div style={{ fontSize: '2.6mm' }} className="text-center leading-tight">
-          <p className="truncate font-semibold">
-            {patientName} {demoTag ? `(${demoTag})` : ''}
-          </p>
-          <p className="truncate text-[2.3mm]">
-            {patientMrn} · {specimen}
-            {container ? ` · ${container}` : ''}
-          </p>
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '1.5mm',
+            fontSize: '2.7mm',
+            lineHeight: 1.15,
+            fontWeight: 700,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+          }}
+        >
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '34mm' }}>{patientName}</span>
+          {demoTag && <span style={{ flexShrink: 0 }}>{demoTag}</span>}
+        </div>
+
+        <div style={{ width: '100%', padding: '0.4mm 2mm', boxSizing: 'border-box', display: 'flex', justifyContent: 'center' }}>
+          <svg
+            ref={svgRef}
+            style={{ height: '11mm', width: '100%', maxWidth: '41mm', display: 'block' }}
+            role="img"
+            aria-label={t('Barcode {value}', { value })}
+          />
+        </div>
+
+        <div
+          style={{
+            width: '100%',
+            padding: '0 1mm',
+            boxSizing: 'border-box',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: '2.5mm',
+            lineHeight: 1.1,
+            fontWeight: 700,
+            fontFamily: 'Consolas, "Courier New", monospace',
+          }}
+        >
+          <span>{value}</span>
+          <span>{dateLabel}</span>
+        </div>
+
+        <div
+          style={{
+            width: '100%',
+            textAlign: 'center',
+            fontSize: '2.3mm',
+            lineHeight: 1.15,
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {specimenLine}
         </div>
       </div>
     );
@@ -135,27 +264,63 @@ export function BarcodeLabel({
   // Default: 50x70mm
   return (
     <div
-      style={{ width: '50mm', height: '70mm', padding: '3mm' }}
-      className="box-border flex flex-col items-stretch justify-start gap-[2mm] overflow-hidden border border-border bg-white text-black print:border-0"
+      style={{
+        width: '50mm',
+        height: '69.4mm',
+        padding: '3mm',
+        boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'flex-start',
+        gap: '2.2mm',
+        overflow: 'hidden',
+        background: '#ffffff',
+        color: '#000000',
+        fontFamily: 'Arial, Helvetica, sans-serif',
+      }}
     >
+      <div
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '1.5mm',
+          fontSize: '3.2mm',
+          fontWeight: 700,
+          textAlign: 'center',
+        }}
+      >
+        <span>{patientName}</span>
+        {demoTag && <span>{demoTag}</span>}
+      </div>
+
       <svg
         ref={svgRef}
-        style={{ height: '20mm', width: '100%' }}
+        style={{ height: '19mm', width: '100%', maxWidth: '42mm', display: 'block' }}
         role="img"
         aria-label={t('Barcode {value}', { value })}
       />
-      <p style={{ fontSize: '3.4mm' }} className="text-center font-mono font-semibold tracking-wider">
-        {value}
-      </p>
-      <div style={{ fontSize: '3mm' }} className="text-center leading-snug">
-        <p className="truncate font-semibold">{patientName}</p>
-        <p className="truncate">
-          {patientMrn} {demoTag ? `· ${demoTag}` : ''}
-        </p>
-        <p className="mt-[1mm] truncate">
-          {specimen}
-          {container ? ` · ${container}` : ''}
-        </p>
+
+      <div
+        style={{
+          width: '100%',
+          display: 'flex',
+          justifyContent: 'space-between',
+          fontSize: '3mm',
+          fontWeight: 700,
+          fontFamily: 'Consolas, "Courier New", monospace',
+        }}
+      >
+        <span>{value}</span>
+        <span>{dateLabel}</span>
+      </div>
+
+      <div style={{ width: '100%', textAlign: 'center', fontSize: '2.8mm', lineHeight: 1.3 }}>
+        <div style={{ fontWeight: 600 }}>{specimen}</div>
+        {container && <div>{container}</div>}
+        <div style={{ fontFamily: 'Consolas, "Courier New", monospace', marginTop: '1mm' }}>MRN: {patientMrn}</div>
       </div>
     </div>
   );
