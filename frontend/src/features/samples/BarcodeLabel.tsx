@@ -13,6 +13,7 @@ export interface BarcodeLabelProps {
   patientAge?: string | number | null;
   specimen: string;
   container?: string | null;
+  tests?: string | null;
   collectedAt?: string | null;
   size?: LabelPreset;
 }
@@ -36,15 +37,27 @@ function formatLabelDate(collectedAt?: string | null): string {
   return bs ? bs.formatted : iso;
 }
 
-function formatSpecimenLine(specimen: string, container?: string | null, mrn?: string): string {
-  const cleanSpec = specimen.trim();
-  const cleanCont = container?.trim() ?? '';
-  // Avoid repeating container text if specimen already includes it
-  const main =
-    cleanCont && !cleanSpec.toLowerCase().includes(cleanCont.toLowerCase())
-      ? `${cleanSpec} · ${cleanCont}`
-      : cleanSpec;
-  return mrn ? `${main} (${mrn})` : main;
+function compactSpecimen(specimen: string, container?: string | null): string {
+  // Shorten verbose labels like "Blood — Serum (gel/red)" + "SST / Plain (Red / Yellow)"
+  const shortSpec = specimen
+    .replace(/^Blood\s*[—–-]\s*/i, '')
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .trim();
+  const shortCont = container
+    ? container.replace(/\s*\([^)]*\)\s*/g, ' ').split('/')[0]?.trim() ?? ''
+    : '';
+  if (shortCont && !shortSpec.toLowerCase().includes(shortCont.toLowerCase())) {
+    return `${shortSpec} (${shortCont})`;
+  }
+  return shortSpec || specimen.trim();
+}
+
+function formatBottomLine(specimen: string, container?: string | null, tests?: string | null, mrn?: string): string {
+  const spec = compactSpecimen(specimen, container);
+  if (tests && tests.trim()) {
+    return `${tests.trim()} · ${spec}`;
+  }
+  return mrn ? `${spec} · ${mrn}` : spec;
 }
 
 /**
@@ -65,6 +78,7 @@ export function BarcodeLabel({
   patientAge,
   specimen,
   container,
+  tests,
   collectedAt,
   size = '50x25',
 }: BarcodeLabelProps) {
@@ -72,7 +86,7 @@ export function BarcodeLabel({
   const svgRef = useRef<SVGSVGElement>(null);
   const demoTag = formatDemographics(patientGender, patientAge);
   const dateLabel = formatLabelDate(collectedAt);
-  const specimenLine = formatSpecimenLine(specimen, container, patientMrn);
+  const specimenLine = formatBottomLine(specimen, container, tests, patientMrn);
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -101,7 +115,7 @@ export function BarcodeLabel({
         style={{
           width: '50mm',
           height: '24.6mm',
-          padding: '1.5mm 2.5mm 1.2mm 2.5mm',
+          padding: '1.2mm 1.8mm 1mm 1.8mm',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
@@ -120,23 +134,23 @@ export function BarcodeLabel({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '1.5mm',
-            fontSize: '2.5mm',
+            gap: '1.2mm',
+            fontSize: '2.45mm',
             lineHeight: 1.15,
             fontWeight: 700,
             whiteSpace: 'nowrap',
             overflow: 'hidden',
           }}
         >
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '34mm' }}>{patientName}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '35mm' }}>{patientName}</span>
           {demoTag && <span style={{ flexShrink: 0, fontWeight: 700 }}>{demoTag}</span>}
         </div>
 
         {/* Center: Crisp Code-128 Barcode with clean left/right quiet zones */}
-        <div style={{ width: '100%', padding: '0.3mm 2mm', boxSizing: 'border-box', display: 'flex', justifyContent: 'center' }}>
+        <div style={{ width: '100%', padding: '0.2mm 1.8mm', boxSizing: 'border-box', display: 'flex', justifyContent: 'center' }}>
           <svg
             ref={svgRef}
-            style={{ height: '8.8mm', width: '100%', maxWidth: '41mm', display: 'block' }}
+            style={{ height: '7.8mm', width: '100%', maxWidth: '42mm', display: 'block' }}
             role="img"
             aria-label={t('Barcode {value}', { value })}
           />
@@ -146,12 +160,12 @@ export function BarcodeLabel({
         <div
           style={{
             width: '100%',
-            padding: '0 1mm',
+            padding: '0 0.8mm',
             boxSizing: 'border-box',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            fontSize: '2.35mm',
+            fontSize: '2.3mm',
             lineHeight: 1.1,
             fontWeight: 700,
             fontFamily: 'Consolas, "Courier New", monospace',
@@ -161,17 +175,15 @@ export function BarcodeLabel({
           <span>{dateLabel}</span>
         </div>
 
-        {/* Bottom Line: Specimen / Tube / MRN centered */}
+        {/* Bottom Line: Full Test / Specimen info (wraps cleanly up to 2 lines, never cut off) */}
         <div
           style={{
             width: '100%',
             textAlign: 'center',
-            fontSize: '2.15mm',
-            lineHeight: 1.1,
+            fontSize: '2.1mm',
+            lineHeight: 1.15,
             fontWeight: 600,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
+            wordBreak: 'break-word',
           }}
         >
           {specimenLine}

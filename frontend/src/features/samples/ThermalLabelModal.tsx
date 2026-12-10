@@ -15,6 +15,7 @@ export interface BatchLabelItem {
   patientAge?: string | number | null;
   specimen: string;
   container?: string | null;
+  tests?: string | null;
   collectedAt?: string | null;
 }
 
@@ -28,6 +29,7 @@ interface ThermalLabelModalProps {
   patientAge?: string | number | null;
   specimen: string;
   container?: string | null;
+  tests?: string | null;
   collectedAt?: string | null;
   /** Optional list of labels to print together in one thermal print job (e.g. all tubes of an order). */
   batchLabels?: BatchLabelItem[];
@@ -49,6 +51,7 @@ export function ThermalLabelModal({
   patientAge,
   specimen,
   container,
+  tests,
   collectedAt,
   batchLabels,
 }: ThermalLabelModalProps) {
@@ -69,6 +72,7 @@ export function ThermalLabelModal({
             patientAge,
             specimen,
             container,
+            tests,
             collectedAt,
           },
         ];
@@ -196,6 +200,7 @@ export function ThermalLabelModal({
                   patientAge={item.patientAge}
                   specimen={item.specimen}
                   container={item.container}
+                  tests={item.tests}
                   collectedAt={item.collectedAt}
                   size={preset}
                 />

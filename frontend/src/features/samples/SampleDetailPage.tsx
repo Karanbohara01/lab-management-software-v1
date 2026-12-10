@@ -360,6 +360,7 @@ export function SampleDetailPage() {
           patientAge={sample.patientAgeYears}
           specimen={t(SPECIMEN_LABELS[sample.specimenType])}
           container={sample.container}
+          tests={sample.items.map((i) => i.testName).join(', ')}
           collectedAt={sample.collectedAt}
         />
       )}
