@@ -25,7 +25,7 @@ import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
 import { Modal } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
-import { PrintLetterhead } from '@/components/print';
+import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { Code128Barcode, CompactQrCode } from '@/components/print/ReportCodes';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
@@ -153,11 +153,13 @@ export function PathologySuitePage() {
   const [hpImages, setHpImages] = useState<HistopathImage[]>([]);
   const [printHisto, setPrintHisto] = useState<LabHistopathReport | null>(null);
   const [signatories, setSignatories] = useState<ReportSignatory[]>([]);
+  const { branding } = usePrintBranding();
+  const isPreprinted = branding ? !branding.printReportLetterhead : false;
 
   const formatDualDate = (isoDate: string | null | undefined): string => {
     if (!isoDate) return '—';
     const bs = adToBs(isoDate);
-    return bs ? `${bs.formatted} BS (${isoDate})` : isoDate;
+    return bs ? `${bs.formatted} BS` : isoDate;
   };
 
   const openNewHistoModal = () => {
@@ -1102,53 +1104,48 @@ export function PathologySuitePage() {
         return (
           <PrintPortal>
             <div id="report-print" className="mx-auto max-w-3xl bg-white text-[13px] text-black">
-              <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />
-              <div className="p-7 space-y-4">
+              {!isPreprinted && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
+              <div className="p-6 space-y-3">
                 <PrintLetterhead
                   variant="full"
+                  preprinted={isPreprinted}
                   documentTitle="HISTOPATHOLOGY & CYTOLOGY REPORT"
                   documentSubtitle={`Case #: ${printHisto.caseNumber}${printHisto.accessionNumber ? ` · Ref: ${printHisto.accessionNumber}` : ''}`}
                 />
 
-                {/* Patient & Clinical Metadata + Top Barcode */}
-                <section className="flex items-center justify-between gap-4 rounded-md border border-gray-300 bg-gray-50/80 p-3 text-xs">
-                  <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-1.5">
-                    <div>
-                      <span className="inline-block w-28 font-semibold text-gray-700">Patient Name</span>
-                      <span className="font-semibold">{printHisto.patientName}</span>
+                {/* Compact Patient & Clinical Metadata + Top Barcode */}
+                <section className="flex items-center justify-between gap-3 rounded-md border border-gray-300 bg-gray-50/80 px-3 py-2 text-xs">
+                  <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-1">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="w-24 shrink-0 font-semibold text-gray-700">Patient Name</span>
+                      <span className="font-semibold truncate">{printHisto.patientName}</span>
                     </div>
-                    <div>
-                      <span className="inline-block w-28 font-semibold text-gray-700">Histopathology #</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="w-24 shrink-0 font-semibold text-gray-700">Histopathology #</span>
                       <span className="font-mono font-semibold">{printHisto.caseNumber}</span>
                     </div>
-                    <div>
-                      <span className="inline-block w-28 font-semibold text-gray-700">Age / Sex</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="w-24 shrink-0 font-semibold text-gray-700">Age / Sex</span>
                       <span>{printHisto.patientAgeSex || '—'}</span>
                     </div>
-                    <div>
-                      <span className="inline-block w-28 font-semibold text-gray-700">Date of Receipt</span>
-                      <span>{formatDualDate(printHisto.receiptDate)}</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="w-24 shrink-0 font-semibold text-gray-700">Receipt Date</span>
+                      <span className="whitespace-nowrap">{formatDualDate(printHisto.receiptDate)}</span>
                     </div>
-                    <div>
-                      <span className="inline-block w-28 font-semibold text-gray-700">Referring Dr.</span>
-                      <span>{printHisto.referringPhysician || '—'}</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="w-24 shrink-0 font-semibold text-gray-700">Referring Dr.</span>
+                      <span className="truncate">{printHisto.referringPhysician || '—'}</span>
                     </div>
-                    <div>
-                      <span className="inline-block w-28 font-semibold text-gray-700">Date of Dispatch</span>
-                      <span>{formatDualDate(printHisto.dispatchDate)}</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="w-24 shrink-0 font-semibold text-gray-700">Dispatch Date</span>
+                      <span className="whitespace-nowrap">{formatDualDate(printHisto.dispatchDate)}</span>
                     </div>
-                    {printHisto.clinicalHistory && (
-                      <div className="col-span-2 border-t border-gray-200 pt-1.5 mt-0.5">
-                        <span className="inline-block w-28 font-semibold text-gray-700 align-top">Clinical Features</span>
-                        <span className="inline-block max-w-[calc(100%-7.5rem)]">{printHisto.clinicalHistory}</span>
-                      </div>
-                    )}
                   </div>
                   <div className="shrink-0 border-l border-gray-300 pl-3 flex flex-col items-center justify-center">
                     <Code128Barcode
                       value={printHisto.accessionNumber || printHisto.caseNumber}
                       label={`Case: ${printHisto.caseNumber}`}
-                      height={30}
+                      height={26}
                     />
                   </div>
                 </section>
@@ -1179,7 +1176,14 @@ export function PathologySuitePage() {
                   </p>
                 </section>
 
-                {/* Narrative Sections */}
+                {/* Narrative Sections: Clinical Features just above Gross Description */}
+                {printHisto.clinicalHistory && (
+                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
+                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Clinical Features</div>
+                    <p className="whitespace-pre-wrap leading-relaxed text-gray-900">{printHisto.clinicalHistory}</p>
+                  </section>
+                )}
+
                 {printHisto.grossExamination && (
                   <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
                     <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Gross Description</div>
@@ -1221,8 +1225,8 @@ export function PathologySuitePage() {
                 <footer className="break-inside-avoid pt-6 space-y-4">
                   <div className="flex items-end justify-between gap-4">
                     <CompactQrCode
-                      value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/app/pathology/histopathology?case=${encodeURIComponent(printHisto.caseNumber)}`}
-                      caption="Scan Case"
+                      value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/verify-case/${encodeURIComponent(printHisto.caseNumber)}`}
+                      caption="Scan to Verify"
                       size={60}
                     />
                     <div className="min-w-[230px] text-center text-xs">

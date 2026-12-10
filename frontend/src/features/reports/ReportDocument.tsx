@@ -232,7 +232,7 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             regardless of the viewer's light/dark mode. This only renders once, on page 1 (it isn't
             in a @page margin box), which matches how a real letterhead masthead works — the
             per-test patient-identification row further down is what actually repeats per page. */}
-        <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />
+        {lab.printLetterhead && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
         <div className="p-6">
         {/* The clinic identity is the one the report payload carries — the laboratory as it was
             when this report was generated — so a public verify/portal view with no signed-in

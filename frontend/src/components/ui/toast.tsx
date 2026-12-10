@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, X, AlertCircle, Info } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -53,35 +54,39 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [notify],
   );
 
+  const toastViewport = (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[90] flex flex-col items-center gap-2 p-4 sm:items-end">
+      {toasts.map((toast) => {
+        const Icon = ICONS[toast.tone];
+        return (
+          <div
+            key={toast.id}
+            role="status"
+            className={cn(
+              'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-md border bg-surface p-3 text-sm shadow-popover animate-fade-in',
+              TONE_CLASS[toast.tone],
+            )}
+          >
+            <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <p className="flex-1 text-foreground">{toast.message}</p>
+            <button
+              type="button"
+              onClick={() => dismiss(toast.id)}
+              className="text-muted hover:text-foreground"
+              aria-label="Dismiss notification"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end">
-        {toasts.map((toast) => {
-          const Icon = ICONS[toast.tone];
-          return (
-            <div
-              key={toast.id}
-              role="status"
-              className={cn(
-                'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-md border bg-surface p-3 text-sm shadow-popover animate-fade-in',
-                TONE_CLASS[toast.tone],
-              )}
-            >
-              <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <p className="flex-1 text-foreground">{toast.message}</p>
-              <button
-                type="button"
-                onClick={() => dismiss(toast.id)}
-                className="text-muted hover:text-foreground"
-                aria-label="Dismiss notification"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      {typeof document !== 'undefined' ? createPortal(toastViewport, document.body) : toastViewport}
     </ToastContext.Provider>
   );
 }

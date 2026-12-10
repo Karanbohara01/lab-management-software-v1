@@ -18,7 +18,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
 import { Modal } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
-import { PrintLetterhead } from '@/components/print';
+import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { Code128Barcode, CompactQrCode } from '@/components/print/ReportCodes';
 import { useToast } from '@/components/ui/toast';
 import { adToBs } from '@/lib/nepaliDate';
@@ -277,7 +277,7 @@ function formatAgeSex(ageYears: number | null | undefined, gender: string | null
 function formatDualDate(isoDate: string | null | undefined): string {
   if (!isoDate) return '—';
   const bs = adToBs(isoDate);
-  return bs ? `${bs.formatted} BS (${isoDate})` : isoDate;
+  return bs ? `${bs.formatted} BS` : isoDate;
 }
 
 function parseJsonArray<T>(raw: string | null | undefined): T[] {
@@ -305,6 +305,8 @@ export function SpecialtyPathologyPanel({
 }: Props) {
   const toast = useToast();
   const isIhc = mode === 'IHC';
+  const { branding } = usePrintBranding();
+  const isPreprinted = branding ? !branding.printReportLetterhead : false;
 
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -1223,13 +1225,20 @@ export function SpecialtyPathologyPanel({
         return (
           <PrintPortal>
             <div id="report-print" className="mx-auto max-w-3xl bg-white text-[13px] text-black">
-              <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />
-              <div className="p-7 space-y-4">
+              {!isPreprinted && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
+              <div className="p-6 space-y-3">
                 <PrintLetterhead
                   variant="full"
+                  preprinted={isPreprinted}
                   documentTitle={isIhc ? 'IMMUNOHISTOCHEMISTRY (IHC) REPORT' : 'MOLECULAR PATHOLOGY REPORT'}
-                  documentSubtitle={`${printReport.panelName ? `${printReport.panelName} · ` : ''}Case #: ${printReport.caseNumber}${printReport.accessionNumber ? ` · Ref: ${printReport.accessionNumber}` : ''}`}
+                  documentSubtitle={`Case #: ${printReport.caseNumber}${printReport.accessionNumber ? ` · Ref: ${printReport.accessionNumber}` : ''}`}
                 />
+
+                {printReport.panelName && (
+                  <div className="rounded border-l-4 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))]/70 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">
+                    {printReport.panelName}
+                  </div>
+                )}
 
                 {/* Patient & Clinical Metadata + Top Barcode */}
                 <section className="flex items-center justify-between gap-4 rounded-md border border-gray-300 bg-gray-50/80 p-3 text-xs">
@@ -1443,8 +1452,8 @@ export function SpecialtyPathologyPanel({
                 <footer className="break-inside-avoid pt-5 space-y-4">
                   <div className="flex items-end justify-between gap-4">
                     <CompactQrCode
-                      value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/app/pathology/${isIhc ? 'ihc' : 'molecular'}?case=${encodeURIComponent(printReport.caseNumber)}`}
-                      caption="Scan Case"
+                      value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/verify-case/${encodeURIComponent(printReport.caseNumber)}`}
+                      caption="Scan to Verify"
                       size={60}
                     />
                     <div className="min-w-[230px] text-center text-xs">
