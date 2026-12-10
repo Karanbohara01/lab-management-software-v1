@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
+import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useQuery } from '@/hooks/useQuery';
 import { reportsApi } from './api';
 import { ReportDocument } from './ReportDocument';
@@ -30,6 +31,8 @@ export function VerifyReportPage() {
   const [copiedHash, setCopiedHash] = useState(false);
   const [showDocument, setShowDocument] = useState(false);
   const [documentLoading, setDocumentLoading] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [pendingPrint, setPendingPrint] = useState(false);
   const [fullReport, setFullReport] = useState<ReportDetail | null>(null);
   const [documentError, setDocumentError] = useState<string | null>(null);
 
@@ -37,6 +40,17 @@ export function VerifyReportPage() {
     () => (token ? reportsApi.verify(token) : Promise.resolve(null as unknown as VerificationResult)),
     [token]
   );
+
+  // Trigger window.print() once fullReport is mounted inside PrintPortal (#report-print)
+  useEffect(() => {
+    if (!pendingPrint || !fullReport) return;
+    const timer = window.setTimeout(() => {
+      window.print();
+      setPendingPrint(false);
+      setPrinting(false);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [pendingPrint, fullReport]);
 
   const copyHashToClipboard = async (hash: string) => {
     try {
@@ -74,8 +88,30 @@ export function VerifyReportPage() {
     }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    if (fullReport) {
+      window.print();
+      return;
+    }
+    if (!token) {
+      window.print();
+      return;
+    }
+    setPrinting(true);
+    setDocumentError(null);
+    try {
+      const doc = await reportsApi.getDocumentByToken(token);
+      if (doc) {
+        setFullReport(doc);
+        setPendingPrint(true);
+      } else {
+        setPrinting(false);
+        window.print();
+      }
+    } catch {
+      setPrinting(false);
+      setDocumentError(t('Unable to load full diagnostic document for printing.'));
+    }
   };
 
   const locale = getLocale();
@@ -320,7 +356,7 @@ export function VerifyReportPage() {
                   )}
                 </Button>
 
-                <Button onClick={handlePrint}>
+                <Button onClick={() => void handlePrint()} loading={printing}>
                   <Printer className="h-4 w-4" />
                   <span>{t('Print / Save PDF')}</span>
                 </Button>
@@ -336,7 +372,7 @@ export function VerifyReportPage() {
 
             {/* Full Diagnostic Document Preview */}
             {showDocument && fullReport && (
-              <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
+              <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xl print:hidden">
                 <div className="flex items-center justify-between border-b border-border bg-surface-muted/40 px-6 py-3 print:hidden">
                   <div className="text-xs font-medium text-muted-foreground">
                     {t('Official Diagnostic Report Preview')}
@@ -346,9 +382,16 @@ export function VerifyReportPage() {
                   </Button>
                 </div>
                 <div className="p-4 sm:p-8">
-                  <ReportDocument report={fullReport} />
+                  <ReportDocument report={fullReport} isPreview />
                 </div>
               </div>
+            )}
+
+            {/* Dedicated PrintPortal target (#report-print) so patient Print / Save PDF renders the full A4 report */}
+            {fullReport && (
+              <PrintPortal>
+                <ReportDocument report={fullReport} />
+              </PrintPortal>
             )}
           </div>
         )}

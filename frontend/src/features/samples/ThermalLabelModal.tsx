@@ -4,8 +4,24 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
-import { BarcodeLabel, type LabelPreset } from './BarcodeLabel';
+import { BarcodeLabel, THERMAL_LABEL_PRESETS, type LabelPreset } from './BarcodeLabel';
 import { useT } from '@/i18n';
+
+const STORAGE_PRESET_KEY = 'lims_thermal_label_preset';
+const STORAGE_CUSTOM_W_KEY = 'lims_thermal_label_custom_w';
+const STORAGE_CUSTOM_H_KEY = 'lims_thermal_label_custom_h';
+
+function readStoredPreset(): LabelPreset {
+  if (typeof window === 'undefined') return '50x25';
+  const saved = window.localStorage.getItem(STORAGE_PRESET_KEY) as LabelPreset | null;
+  if (saved && THERMAL_LABEL_PRESETS.some((p) => p.value === saved)) return saved;
+  return '50x25';
+}
+
+function readStoredDim(key: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  return window.localStorage.getItem(key) || fallback;
+}
 
 export interface BatchLabelItem {
   barcodeValue: string;
@@ -35,12 +51,6 @@ interface ThermalLabelModalProps {
   batchLabels?: BatchLabelItem[];
 }
 
-const PRESETS: { value: LabelPreset; label: string; widthMm: number; heightMm: number }[] = [
-  { value: '50x25', label: '50 × 25 mm (Vacutainer Tube)', widthMm: 50, heightMm: 25 },
-  { value: '50x30', label: '50 × 30 mm (Standard Blood Tube)', widthMm: 50, heightMm: 30 },
-  { value: '50x70', label: '50 × 70 mm (Large Requisition / Bottle)', widthMm: 50, heightMm: 70 },
-];
-
 export function ThermalLabelModal({
   open,
   onClose,
@@ -56,10 +66,35 @@ export function ThermalLabelModal({
   batchLabels,
 }: ThermalLabelModalProps) {
   const t = useT();
-  const [preset, setPreset] = useState<LabelPreset>('50x25');
+  const [preset, setPreset] = useState<LabelPreset>(readStoredPreset);
+  const [customWidth, setCustomWidth] = useState<string>(() => readStoredDim(STORAGE_CUSTOM_W_KEY, '50'));
+  const [customHeight, setCustomHeight] = useState<string>(() => readStoredDim(STORAGE_CUSTOM_H_KEY, '25'));
   const [copies, setCopies] = useState('1');
 
-  const selectedPreset = PRESETS.find((p) => p.value === preset) ?? PRESETS[0]!;
+  const selectedPreset = THERMAL_LABEL_PRESETS.find((p) => p.value === preset) ?? THERMAL_LABEL_PRESETS[3]!;
+  const activeWidthMm =
+    preset === 'custom'
+      ? Math.max(25, Math.min(110, Number(customWidth) || 50))
+      : selectedPreset.widthMm;
+  const activeHeightMm =
+    preset === 'custom'
+      ? Math.max(15, Math.min(150, Number(customHeight) || 25))
+      : selectedPreset.heightMm;
+
+  const handlePresetChange = (next: LabelPreset) => {
+    setPreset(next);
+    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_PRESET_KEY, next);
+  };
+
+  const handleCustomWidthChange = (val: string) => {
+    setCustomWidth(val);
+    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_CUSTOM_W_KEY, val);
+  };
+
+  const handleCustomHeightChange = (val: string) => {
+    setCustomHeight(val);
+    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_CUSTOM_H_KEY, val);
+  };
   const items: BatchLabelItem[] =
     batchLabels && batchLabels.length > 0
       ? batchLabels
@@ -97,7 +132,7 @@ export function ThermalLabelModal({
     const labelBlocks = rawInners.map((inner, i) => {
       const isLast = i === rawInners.length - 1;
       return `
-        <div style="width: ${selectedPreset.widthMm}mm; height: ${selectedPreset.heightMm}mm; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; justify-content: center; page-break-inside: avoid; break-inside: avoid; ${isLast ? '' : 'page-break-after: always; break-after: page;'}">
+        <div style="width: ${activeWidthMm}mm; height: ${activeHeightMm}mm; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; justify-content: center; page-break-inside: avoid; break-inside: avoid; ${isLast ? '' : 'page-break-after: always; break-after: page;'}">
           ${inner}
         </div>
       `;
@@ -110,13 +145,13 @@ export function ThermalLabelModal({
           <title>${isBatch ? `${items.length} Barcode Labels` : barcodeValue}</title>
           <style>
             @page {
-              size: ${selectedPreset.widthMm}mm ${selectedPreset.heightMm}mm;
+              size: ${activeWidthMm}mm ${activeHeightMm}mm;
               margin: 0mm;
             }
             html, body {
               margin: 0;
               padding: 0;
-              width: ${selectedPreset.widthMm}mm;
+              width: ${activeWidthMm}mm;
               background: #ffffff;
               font-family: Arial, Helvetica, sans-serif;
               -webkit-print-color-adjust: exact;
@@ -166,8 +201,8 @@ export function ThermalLabelModal({
           <Select
             label={t('Label Size')}
             value={preset}
-            onChange={(e) => setPreset(e.target.value as LabelPreset)}
-            options={PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
+            onChange={(e) => handlePresetChange(e.target.value as LabelPreset)}
+            options={THERMAL_LABEL_PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
           />
           <Input
             label={isBatch ? t('Copies per tube') : t('Copies')}
@@ -180,10 +215,34 @@ export function ThermalLabelModal({
           />
         </div>
 
+        {preset === 'custom' && (
+          <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-surface-muted/40 p-3">
+            <Input
+              label={t('Width (mm)')}
+              type="number"
+              min={25}
+              max={110}
+              value={customWidth}
+              onChange={(e) => handleCustomWidthChange(e.target.value)}
+            />
+            <Input
+              label={t('Height (mm)')}
+              type="number"
+              min={15}
+              max={150}
+              value={customHeight}
+              onChange={(e) => handleCustomHeightChange(e.target.value)}
+            />
+          </div>
+        )}
+
         {/* Live Visual Preview */}
         <div className="rounded-lg border border-border bg-surface-muted/50 p-5 flex flex-col items-center justify-center gap-3 max-h-[55vh] overflow-y-auto">
           <span className="text-xs text-muted font-mono">
-            {t(selectedPreset.label)} · {t('1:1 Thermal Preview')}
+            {preset === 'custom'
+              ? `${activeWidthMm} × ${activeHeightMm} mm (${t('Custom')})`
+              : t(selectedPreset.label)}{' '}
+            · {t('1:1 Thermal Preview')}
           </span>
           <div className="flex flex-wrap items-center justify-center gap-4">
             {items.map((item, idx) => (
@@ -203,6 +262,8 @@ export function ThermalLabelModal({
                   tests={item.tests}
                   collectedAt={item.collectedAt}
                   size={preset}
+                  widthMm={activeWidthMm}
+                  heightMm={activeHeightMm}
                 />
               </div>
             ))}

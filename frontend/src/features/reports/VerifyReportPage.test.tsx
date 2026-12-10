@@ -195,8 +195,8 @@ describe('VerifyReportPage', () => {
 
     await waitFor(() => {
       expect(reportsApi.getDocumentByToken).toHaveBeenCalledWith('valid-token-123');
-      expect(screen.getByTestId('mock-report-document')).toBeInTheDocument();
-      expect(screen.getByText(/Mocked Report Document: RPT-2026-0042/i)).toBeInTheDocument();
+      expect(screen.getAllByTestId('mock-report-document').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/Mocked Report Document: RPT-2026-0042/i).length).toBeGreaterThanOrEqual(1);
     });
   });
 
@@ -235,7 +235,9 @@ describe('VerifyReportPage', () => {
     });
 
     fireEvent.click(screen.getByText('Print / Save PDF'));
-    expect(printSpy).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(printSpy).toHaveBeenCalled();
+    });
 
     printSpy.mockRestore();
   });
