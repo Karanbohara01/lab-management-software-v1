@@ -19,6 +19,9 @@ public class LabHistopathReport extends BaseEntity {
     @Column(name = "case_number", nullable = false, length = 50)
     private String caseNumber;
 
+    @Column(name = "report_category", nullable = false, length = 24)
+    private String reportCategory = "HISTOPATHOLOGY";
+
     @Column(name = "accession_number", length = 80)
     private String accessionNumber;
 
@@ -34,8 +37,20 @@ public class LabHistopathReport extends BaseEntity {
     @Column(name = "specimen_type", nullable = false, length = 200)
     private String specimenType;
 
+    @Column(name = "block_id", length = 120)
+    private String blockId;
+
+    @Column(name = "fixation_info", length = 200)
+    private String fixationInfo;
+
     @Column(name = "procedure_performed", length = 200)
     private String procedurePerformed;
+
+    @Column(name = "panel_name", length = 200)
+    private String panelName;
+
+    @Column(name = "methodology", length = 240)
+    private String methodology;
 
     @Column(name = "receipt_date")
     private LocalDate receiptDate;
@@ -54,6 +69,12 @@ public class LabHistopathReport extends BaseEntity {
 
     @Column(name = "special_stains", columnDefinition = "TEXT")
     private String specialStains;
+
+    @Column(name = "markers_json", columnDefinition = "MEDIUMTEXT")
+    private String markersJson;
+
+    @Column(name = "controls_note", columnDefinition = "TEXT")
+    private String controlsNote;
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String impression;
@@ -87,6 +108,8 @@ public class LabHistopathReport extends BaseEntity {
     public Long getOrganizationId() { return organizationId; }
     public String getCaseNumber() { return caseNumber; }
     public void setCaseNumber(String caseNumber) { this.caseNumber = caseNumber; }
+    public String getReportCategory() { return reportCategory; }
+    public void setReportCategory(String reportCategory) { this.reportCategory = reportCategory; }
     public String getAccessionNumber() { return accessionNumber; }
     public void setAccessionNumber(String accessionNumber) { this.accessionNumber = accessionNumber; }
     public String getPatientName() { return patientName; }
@@ -97,8 +120,16 @@ public class LabHistopathReport extends BaseEntity {
     public void setReferringPhysician(String referringPhysician) { this.referringPhysician = referringPhysician; }
     public String getSpecimenType() { return specimenType; }
     public void setSpecimenType(String specimenType) { this.specimenType = specimenType; }
+    public String getBlockId() { return blockId; }
+    public void setBlockId(String blockId) { this.blockId = blockId; }
+    public String getFixationInfo() { return fixationInfo; }
+    public void setFixationInfo(String fixationInfo) { this.fixationInfo = fixationInfo; }
     public String getProcedurePerformed() { return procedurePerformed; }
     public void setProcedurePerformed(String procedurePerformed) { this.procedurePerformed = procedurePerformed; }
+    public String getPanelName() { return panelName; }
+    public void setPanelName(String panelName) { this.panelName = panelName; }
+    public String getMethodology() { return methodology; }
+    public void setMethodology(String methodology) { this.methodology = methodology; }
     public LocalDate getReceiptDate() { return receiptDate; }
     public void setReceiptDate(LocalDate receiptDate) { this.receiptDate = receiptDate; }
     public LocalDate getDispatchDate() { return dispatchDate; }
@@ -111,6 +142,10 @@ public class LabHistopathReport extends BaseEntity {
     public void setMicroscopy(String microscopy) { this.microscopy = microscopy; }
     public String getSpecialStains() { return specialStains; }
     public void setSpecialStains(String specialStains) { this.specialStains = specialStains; }
+    public String getMarkersJson() { return markersJson; }
+    public void setMarkersJson(String markersJson) { this.markersJson = markersJson; }
+    public String getControlsNote() { return controlsNote; }
+    public void setControlsNote(String controlsNote) { this.controlsNote = controlsNote; }
     public String getImpression() { return impression; }
     public void setImpression(String impression) { this.impression = impression; }
     public String getClinicalComment() { return clinicalComment; }

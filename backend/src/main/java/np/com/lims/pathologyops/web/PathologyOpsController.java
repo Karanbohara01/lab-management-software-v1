@@ -206,12 +206,12 @@ public class PathologyOpsController {
         return service.logWhatsappDispatch(req);
     }
 
-    // --- 5. Histopathology & Cytology ---
+    // --- 5. Histopathology, IHC & Molecular Pathology ---
 
     @GetMapping("/histopathology")
     @PreAuthorize("hasAuthority('PERM_REPORT_READ')")
-    public List<HistopathResponse> listHistopathReports() {
-        return service.listHistopathReports();
+    public List<HistopathResponse> listHistopathReports(@RequestParam(required = false) String category) {
+        return service.listHistopathReports(category);
     }
 
     @PostMapping("/histopathology")

@@ -244,21 +244,30 @@ export const pathologyOpsApi = {
     channel?: string;
   }) => httpClient.post<LabWhatsappDispatch>('/pathology-ops/whatsapp/send', req).then((r) => r.data),
 
-  listHistopathReports: () =>
-    httpClient.get<LabHistopathReport[]>('/pathology-ops/histopathology').then((r) => r.data),
+  listHistopathReports: (category?: 'HISTOPATHOLOGY' | 'IHC' | 'MOLECULAR') =>
+    httpClient
+      .get<LabHistopathReport[]>('/pathology-ops/histopathology', { params: category ? { category } : undefined })
+      .then((r) => r.data),
   createHistopathReport: (req: {
+    reportCategory?: 'HISTOPATHOLOGY' | 'IHC' | 'MOLECULAR';
     accessionNumber?: string;
     patientName: string;
     patientAgeSex?: string;
     referringPhysician?: string;
     specimenType: string;
+    blockId?: string;
+    fixationInfo?: string;
     procedurePerformed?: string;
+    panelName?: string;
+    methodology?: string;
     receiptDate?: string;
     dispatchDate?: string;
     clinicalHistory?: string;
     grossExamination?: string;
     microscopy?: string;
     specialStains?: string;
+    markersJson?: string;
+    controlsNote?: string;
     impression: string;
     clinicalComment?: string;
     pathologistName?: string;
@@ -270,18 +279,25 @@ export const pathologyOpsApi = {
   updateHistopathReport: (
     id: number,
     req: {
+      reportCategory?: 'HISTOPATHOLOGY' | 'IHC' | 'MOLECULAR';
       accessionNumber?: string;
       patientName: string;
       patientAgeSex?: string;
       referringPhysician?: string;
       specimenType: string;
+      blockId?: string;
+      fixationInfo?: string;
       procedurePerformed?: string;
+      panelName?: string;
+      methodology?: string;
       receiptDate?: string;
       dispatchDate?: string;
       clinicalHistory?: string;
       grossExamination?: string;
       microscopy?: string;
       specialStains?: string;
+      markersJson?: string;
+      controlsNote?: string;
       impression: string;
       clinicalComment?: string;
       pathologistName?: string;

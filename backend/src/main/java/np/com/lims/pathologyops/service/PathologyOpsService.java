@@ -1569,19 +1569,42 @@ public class PathologyOpsService {
         return WhatsappDispatchResponse.from(whatsappDispatchRepository.save(w));
     }
 
-    // --- 5. Histopathology / Cytology ---
+    // --- 5. Histopathology, IHC & Molecular Pathology ---
+
+    private static String normalizeReportCategory(String raw) {
+        if (!StringUtils.hasText(raw)) return "HISTOPATHOLOGY";
+        String upper = raw.trim().toUpperCase(Locale.ROOT);
+        return switch (upper) {
+            case "IHC", "MOLECULAR", "HISTOPATHOLOGY" -> upper;
+            default -> throw ApiException.badRequest("Unsupported pathology report category: " + raw);
+        };
+    }
 
     @Transactional(readOnly = true)
-    public List<HistopathResponse> listHistopathReports() {
-        return histopathReportRepository.findAllByOrderByCreatedAtDesc().stream()
-                .map(HistopathResponse::from).toList();
+    public List<HistopathResponse> listHistopathReports(String category) {
+        List<LabHistopathReport> rows = StringUtils.hasText(category)
+                ? histopathReportRepository.findByReportCategoryOrderByCreatedAtDesc(normalizeReportCategory(category))
+                : histopathReportRepository.findAllByOrderByCreatedAtDesc();
+        return rows.stream().map(HistopathResponse::from).toList();
     }
 
     @Transactional
     public HistopathResponse createHistopathReport(HistopathRequest req) {
-        long seq = sequenceService.nextOrCreate("LAB_HISTO");
+        String category = normalizeReportCategory(req.reportCategory());
+        String seqKey = switch (category) {
+            case "IHC" -> "LAB_IHC";
+            case "MOLECULAR" -> "LAB_MOLECULAR";
+            default -> "LAB_HISTO";
+        };
+        String prefix = switch (category) {
+            case "IHC" -> "IHC";
+            case "MOLECULAR" -> "MOL";
+            default -> "HP";
+        };
+        long seq = sequenceService.nextOrCreate(seqKey);
         LabHistopathReport r = new LabHistopathReport();
-        r.setCaseNumber("HP-%05d".formatted(seq));
+        r.setCaseNumber("%s-%05d".formatted(prefix, seq));
+        r.setReportCategory(category);
         applyHistopathFields(r, req);
         if (r.getReceiptDate() == null) {
             r.setReceiptDate(java.time.LocalDate.now());
@@ -1602,6 +1625,9 @@ public class PathologyOpsService {
     public HistopathResponse updateHistopathReport(Long id, HistopathRequest req) {
         LabHistopathReport r = histopathReportRepository.findById(id)
                 .orElseThrow(() -> ApiException.notFound("HistopathReport", id));
+        if (StringUtils.hasText(req.reportCategory())) {
+            r.setReportCategory(normalizeReportCategory(req.reportCategory()));
+        }
         applyHistopathFields(r, req);
         if (req.finalizeNow() && !"FINALIZED".equals(r.getStatus())) {
             r.setStatus("FINALIZED");
@@ -1631,7 +1657,11 @@ public class PathologyOpsService {
         r.setPatientAgeSex(trimToNull(req.patientAgeSex()));
         r.setReferringPhysician(trimToNull(req.referringPhysician()));
         r.setSpecimenType(req.specimenType().trim());
+        r.setBlockId(trimToNull(req.blockId()));
+        r.setFixationInfo(trimToNull(req.fixationInfo()));
         r.setProcedurePerformed(trimToNull(req.procedurePerformed()));
+        r.setPanelName(trimToNull(req.panelName()));
+        r.setMethodology(trimToNull(req.methodology()));
         if (req.receiptDate() != null) {
             r.setReceiptDate(req.receiptDate());
         }
@@ -1640,6 +1670,8 @@ public class PathologyOpsService {
         r.setGrossExamination(trimToNull(req.grossExamination()));
         r.setMicroscopy(trimToNull(req.microscopy()));
         r.setSpecialStains(trimToNull(req.specialStains()));
+        r.setMarkersJson(trimToNull(req.markersJson()));
+        r.setControlsNote(trimToNull(req.controlsNote()));
         r.setImpression(req.impression().trim());
         r.setClinicalComment(trimToNull(req.clinicalComment()));
         r.setPathologistName(StringUtils.hasText(req.pathologistName()) ? req.pathologistName().trim() : CurrentUser.username());

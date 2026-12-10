@@ -224,26 +224,54 @@ export interface LabWhatsappDispatch {
   sentAt: string;
 }
 
+export type PathologyReportCategory = 'HISTOPATHOLOGY' | 'IHC' | 'MOLECULAR';
+
 export interface HistopathImage {
   caption: string;
   dataUri: string;
 }
 
+export interface IhcMarkerRow {
+  marker: string;
+  clone: string;
+  platform: string;
+  result: string;
+  score: string;
+  pattern: string;
+  remarks: string;
+}
+
+export interface MolecularTargetRow {
+  target: string;
+  gene: string;
+  result: string;
+  value: string;
+  unit: string;
+  interpretation: string;
+}
+
 export interface LabHistopathReport {
   id: number;
   caseNumber: string;
+  reportCategory: PathologyReportCategory;
   accessionNumber: string | null;
   patientName: string;
   patientAgeSex: string | null;
   referringPhysician: string | null;
   specimenType: string;
+  blockId: string | null;
+  fixationInfo: string | null;
   procedurePerformed: string | null;
+  panelName: string | null;
+  methodology: string | null;
   receiptDate: string | null;
   dispatchDate: string | null;
   clinicalHistory: string | null;
   grossExamination: string | null;
   microscopy: string | null;
   specialStains: string | null;
+  markersJson: string | null;
+  controlsNote: string | null;
   impression: string;
   clinicalComment: string | null;
   pathologistName: string | null;

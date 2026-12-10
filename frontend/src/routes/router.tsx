@@ -151,6 +151,8 @@ export const router = createBrowserRouter([
       route('pathology/outsource', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.SAMPLE_READ, P.LAB_ORDER_READ]),
       route('pathology/whatsapp', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.REPORT_READ]),
       route('pathology/histopathology', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.REPORT_READ]),
+      route('pathology/ihc', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.REPORT_READ]),
+      route('pathology/molecular', lazyPage(() => import('@/features/pathologyOps/PathologySuitePage'), 'PathologySuitePage'), [P.REPORT_READ]),
 
       route('ird', lazyPage(() => import('@/features/ird/IrdSubmissionsPage'), 'IrdSubmissionsPage'), [P.IRD_SUBMISSION_READ]),
       route('ird/:id', lazyPage(() => import('@/features/ird/IrdSubmissionDetailPage'), 'IrdSubmissionDetailPage'), [P.IRD_SUBMISSION_READ]),

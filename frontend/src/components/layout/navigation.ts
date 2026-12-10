@@ -159,6 +159,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Outsourcing & B2B', to: '/app/pathology/outsource', icon: FlatPharmTransferIcon, anyPermission: [PERMISSIONS.SAMPLE_READ, PERMISSIONS.LAB_ORDER_READ] },
       { label: 'WhatsApp Reports', to: '/app/pathology/whatsapp', icon: FlatDeliverReportIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
       { label: 'Histopathology', to: '/app/pathology/histopathology', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
+      { label: 'IHC (Immunohistochemistry)', to: '/app/pathology/ihc', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
+      { label: 'Molecular Pathology', to: '/app/pathology/molecular', icon: FlatLabReportIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
     ],
   },
   {

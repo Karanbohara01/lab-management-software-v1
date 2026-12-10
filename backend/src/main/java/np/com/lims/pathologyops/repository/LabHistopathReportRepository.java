@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface LabHistopathReportRepository extends JpaRepository<LabHistopathReport, Long> {
     List<LabHistopathReport> findAllByOrderByCreatedAtDesc();
+    List<LabHistopathReport> findByReportCategoryOrderByCreatedAtDesc(String reportCategory);
 }

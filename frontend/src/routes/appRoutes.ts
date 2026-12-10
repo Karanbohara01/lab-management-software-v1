@@ -82,6 +82,8 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/pathology/outsource': { title: 'Outsourcing & B2B Centers' },
   '/app/pathology/whatsapp': { title: 'WhatsApp Report Delivery' },
   '/app/pathology/histopathology': { title: 'Histopathology & Cytology' },
+  '/app/pathology/ihc': { title: 'IHC (Immunohistochemistry)' },
+  '/app/pathology/molecular': { title: 'Molecular Pathology' },
 
   '/app/invoices': { title: 'Invoices' },
   '/app/invoices/:id': { title: 'Invoice', parent: '/app/invoices' },

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { PrintLetterhead } from '@/components/print';
+import { Code128Barcode } from '@/components/print/ReportCodes';
 import type { Branding } from '@/features/settings/api';
 import { useT } from '@/i18n';
 import type { LabHeader, ReportDetail, ReportParameterLine, ReportTestBlock } from './types';
@@ -487,23 +488,31 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             {report.signedAt ? ` ${t('on {date}', { date: new Date(report.signedAt).toLocaleString() })}` : ''}.
           </p>
         )}
-        {report.verificationToken && (
-          <div className="mt-2 flex items-start gap-3 break-inside-avoid">
-            <VerificationQr url={verificationUrl} />
-            <p className="flex-1">
-              {t('Scan to verify, or visit')}{' '}
-              <span className="font-mono">
-                {typeof window !== 'undefined' ? window.location.origin : ''}/verify/{report.verificationToken}
-              </span>
-              {report.contentHash ? (
-                <>
-                  <br />
-                  SHA-256 {report.contentHash.slice(0, 16)}…
-                </>
-              ) : null}
-            </p>
-          </div>
-        )}
+        <div className="mt-2 flex items-center justify-between gap-4 break-inside-avoid">
+          {report.verificationToken ? (
+            <div className="flex items-start gap-3">
+              <VerificationQr url={verificationUrl} />
+              <p className="flex-1">
+                {t('Scan to verify, or visit')}{' '}
+                <span className="font-mono">
+                  {typeof window !== 'undefined' ? window.location.origin : ''}/verify/{report.verificationToken}
+                </span>
+                {report.contentHash ? (
+                  <>
+                    <br />
+                    SHA-256 {report.contentHash.slice(0, 16)}…
+                  </>
+                ) : null}
+              </p>
+            </div>
+          ) : (
+            <div />
+          )}
+          <Code128Barcode
+            value={report.reportNumber}
+            label={report.orderNumber ? `Order: ${report.orderNumber}` : undefined}
+          />
+        </div>
         {lab.reportFooter && <p>{lab.reportFooter}</p>}
         <p className="mt-1">
           {t('Report')} {report.reportNumber} · {report.reportType} · {t('Status')}: {report.status}

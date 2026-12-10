@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'rea
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Cpu,
+  Dna,
   ExternalLink,
+  FlaskConical,
   Home,
   ImagePlus,
   MessageCircle,
@@ -24,6 +26,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Modal } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { PrintLetterhead } from '@/components/print';
+import { Code128Barcode, CompactQrCode } from '@/components/print/ReportCodes';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { adToBs } from '@/lib/nepaliDate';
@@ -43,6 +46,7 @@ import { reportsApi } from '@/features/reports/api';
 import type { ReportListItem } from '@/features/reports/types';
 import { LisAnalyzerPanel } from './LisAnalyzerPanel';
 import { B2bExchangePanel } from './B2bExchangePanel';
+import { SpecialtyPathologyPanel } from './SpecialtyPathologyPanel';
 import { pathologyOpsApi } from './api';
 import type {
   HistopathImage,
@@ -55,7 +59,7 @@ import type {
   LabWhatsappDispatch,
 } from './types';
 
-type TabKey = 'analyzers' | 'home-collection' | 'outsource' | 'whatsapp' | 'histopathology';
+type TabKey = 'analyzers' | 'home-collection' | 'outsource' | 'whatsapp' | 'histopathology' | 'ihc' | 'molecular';
 
 export function PathologySuitePage() {
   const location = useLocation();
@@ -67,6 +71,8 @@ export function PathologySuitePage() {
     if (p.includes('home-collection')) return 'home-collection';
     if (p.includes('outsource')) return 'outsource';
     if (p.includes('whatsapp')) return 'whatsapp';
+    if (p.includes('/ihc')) return 'ihc';
+    if (p.includes('/molecular')) return 'molecular';
     if (p.includes('histopathology')) return 'histopathology';
     return 'analyzers';
   }, [location.pathname]);
@@ -386,9 +392,10 @@ export function PathologySuitePage() {
         ]);
         setWaLogs(logs);
         setReleasedReports(rpts.content);
-      } else if (tab === 'histopathology') {
+      } else if (tab === 'histopathology' || tab === 'ihc' || tab === 'molecular') {
+        const category = tab === 'ihc' ? 'IHC' : tab === 'molecular' ? 'MOLECULAR' : 'HISTOPATHOLOGY';
         const [reports, sigs] = await Promise.all([
-          pathologyOpsApi.listHistopathReports(),
+          pathologyOpsApi.listHistopathReports(category),
           settingsApi.getReportSignatories().catch(() => [] as ReportSignatory[]),
         ]);
         setHistoReports(reports);
@@ -456,7 +463,7 @@ export function PathologySuitePage() {
     <div className="space-y-5">
       <PageHeader
         title="Pathology Commercial Suite"
-        description="LIS Analyzer Interfacing, Home Sample Collection, Outsourcing & B2B Centers, WhatsApp Reports, and Histopathology"
+        description="LIS Analyzer Interfacing, Home Sample Collection, Outsourcing & B2B Centers, WhatsApp Reports, Histopathology, IHC & Molecular Pathology"
       />
 
       {/* Tabs */}
@@ -468,6 +475,8 @@ export function PathologySuitePage() {
             { key: 'outsource', label: 'Outsourcing & B2B', icon: Truck },
             { key: 'whatsapp', label: 'WhatsApp Reports', icon: MessageCircle },
             { key: 'histopathology', label: 'Histopathology & Cytology', icon: Microscope },
+            { key: 'ihc', label: 'IHC (Immunohistochemistry)', icon: FlaskConical },
+            { key: 'molecular', label: 'Molecular Pathology', icon: Dna },
           ] as const
         ).map((item) => {
           const Icon = item.icon;
@@ -737,6 +746,40 @@ export function PathologySuitePage() {
         </Card>
       )}
 
+      {/* TAB 6: IMMUNOHISTOCHEMISTRY (IHC) */}
+      {tab === 'ihc' && (
+        <SpecialtyPathologyPanel
+          mode="IHC"
+          reports={histoReports}
+          patients={patients}
+          doctors={doctors}
+          samples={samples}
+          signatories={signatories}
+          patientOptions={patientOptions}
+          doctorOptions={doctorOptions}
+          sampleOptions={sampleOptions}
+          signatoryOptions={signatoryOptions}
+          onRefresh={loadTab}
+        />
+      )}
+
+      {/* TAB 7: MOLECULAR PATHOLOGY */}
+      {tab === 'molecular' && (
+        <SpecialtyPathologyPanel
+          mode="MOLECULAR"
+          reports={histoReports}
+          patients={patients}
+          doctors={doctors}
+          samples={samples}
+          signatories={signatories}
+          patientOptions={patientOptions}
+          doctorOptions={doctorOptions}
+          sampleOptions={sampleOptions}
+          signatoryOptions={signatoryOptions}
+          onRefresh={loadTab}
+        />
+      )}
+
       {/* MODALS */}
       <Modal
         open={showHomeModal}
@@ -839,6 +882,7 @@ export function PathologySuitePage() {
                   return;
                 }
                 const payload = {
+                  reportCategory: 'HISTOPATHOLOGY' as const,
                   accessionNumber: hpAcc || undefined,
                   patientName: hpPatient,
                   patientAgeSex: hpAgeSex || undefined,
@@ -1164,9 +1208,21 @@ export function PathologySuitePage() {
                   </section>
                 )}
 
-                {/* Pathologist Signature Block */}
+                {/* Pathologist Signature + QR & Barcode Block */}
                 <footer className="break-inside-avoid pt-6 space-y-4">
-                  <div className="flex justify-end">
+                  <div className="flex items-end justify-between gap-4">
+                    <div className="flex items-end gap-3">
+                      <CompactQrCode
+                        value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/app/pathology/histopathology?case=${encodeURIComponent(printHisto.caseNumber)}`}
+                        caption="Scan Case"
+                        size={60}
+                      />
+                      <Code128Barcode
+                        value={printHisto.accessionNumber || printHisto.caseNumber}
+                        label={`Case: ${printHisto.caseNumber}`}
+                        height={30}
+                      />
+                    </div>
                     <div className="min-w-[230px] text-center text-xs">
                       <div className="flex h-10 items-end justify-center border-b border-gray-500 pb-1">
                         {matchedSig?.signatureDataUri && (
