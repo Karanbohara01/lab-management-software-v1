@@ -163,18 +163,38 @@ function VerificationQr({ url }: { url: string }) {
   return <img src={dataUri} alt={t('Scan to verify this report')} className="h-[70px] w-[70px]" />;
 }
 
-function flagMark(flag: ReportParameterLine['flag']): { text: string; className: string } | null {
+function flagBadge(flag: ReportParameterLine['flag']): { label: string; className: string; rowClass: string } | null {
   switch (flag) {
     case 'LOW':
-      return { text: 'L', className: 'text-amber-600' };
+      return {
+        label: 'Low',
+        className: 'border border-amber-300 bg-amber-50 text-amber-800',
+        rowClass: 'bg-amber-50/30',
+      };
     case 'HIGH':
-      return { text: 'H', className: 'text-amber-600' };
+      return {
+        label: 'High',
+        className: 'border border-amber-300 bg-amber-50 text-amber-800',
+        rowClass: 'bg-amber-50/30',
+      };
     case 'CRITICAL_LOW':
-      return { text: 'LL ⚠', className: 'font-bold text-red-600' };
+      return {
+        label: 'Critical Low',
+        className: 'border border-red-400 bg-red-100 font-bold text-red-800',
+        rowClass: 'bg-red-50/50',
+      };
     case 'CRITICAL_HIGH':
-      return { text: 'HH ⚠', className: 'font-bold text-red-600' };
+      return {
+        label: 'Critical High',
+        className: 'border border-red-400 bg-red-100 font-bold text-red-800',
+        rowClass: 'bg-red-50/50',
+      };
     case 'ABNORMAL':
-      return { text: '*', className: 'text-amber-600' };
+      return {
+        label: 'Abnormal',
+        className: 'border border-amber-300 bg-amber-50 text-amber-800',
+        rowClass: 'bg-amber-50/30',
+      };
     default:
       return null;
   }
@@ -240,19 +260,28 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         </p>
       )}
 
-      <section className="mt-3 grid grid-cols-2 gap-x-8 gap-y-1 bg-gray-50 p-2.5 text-xs">
-        <Line label={t('Patient')} value={report.patientName} />
-        <Line label={t('Referred by')} value={report.referringDoctorName ?? '—'} />
-        <Line label={t('MRN')} value={report.patientMrn} />
-        <Line label={t('Order no.')} value={report.orderNumber} />
-        <Line
-          label={t('Age / Sex')}
-          value={`${report.patientAgeYears != null ? (report.patientAgeYears === 0 ? t('Infant (<1 yr)') : t('{age} yrs', { age: report.patientAgeYears })) : '—'} / ${report.patientGender}`}
-        />
-        <Line
-          label={t('Report date')}
-          value={`${dt(report.generatedAt)}${adToBs(report.generatedAt) ? ` (${adToBs(report.generatedAt)!.formatted} BS)` : ''}`}
-        />
+      <section className="mt-3 flex items-center justify-between gap-4 rounded-md border border-gray-300 bg-gray-50/80 px-3 py-2.5 text-xs">
+        <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-1">
+          <Line label={t('Patient')} value={report.patientName} />
+          <Line label={t('Referred by')} value={report.referringDoctorName ?? '—'} />
+          <Line label={t('MRN')} value={report.patientMrn} />
+          <Line label={t('Order no.')} value={report.orderNumber} />
+          <Line
+            label={t('Age / Sex')}
+            value={`${report.patientAgeYears != null ? (report.patientAgeYears === 0 ? t('Infant (<1 yr)') : t('{age} yrs', { age: report.patientAgeYears })) : '—'} / ${report.patientGender}`}
+          />
+          <Line
+            label={t('Report date')}
+            value={`${dt(report.generatedAt)}${adToBs(report.generatedAt) ? ` (${adToBs(report.generatedAt)!.formatted} BS)` : ''}`}
+          />
+        </div>
+        <div className="shrink-0 border-l border-gray-300 pl-3 flex flex-col items-center justify-center">
+          <Code128Barcode
+            value={report.reportNumber}
+            label={report.orderNumber ? `Order: ${report.orderNumber}` : undefined}
+            height={30}
+          />
+        </div>
       </section>
 
       {report.hasCritical && (
@@ -267,35 +296,39 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         const interpretation = parseInterpretationTable(test.clinicalInterpretation);
 
         return (
-          <section key={test.testCode} className="mt-4">
-            <div className="flex items-baseline justify-between border-b-2 border-[hsl(var(--brand-700))] break-after-avoid">
-              <h2 className="text-sm font-bold uppercase text-[hsl(var(--brand-900))]">{test.testName}</h2>
-              <span className="text-[11px] text-gray-600">{test.departmentName}</span>
+          <section key={test.testCode} className="mt-3.5">
+            <div className="flex items-center justify-between border-l-4 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))]/70 px-2.5 py-1.5 break-after-avoid">
+              <h2 className="text-[13px] font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">{test.testName}</h2>
+              <span className="rounded bg-white/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-600 border border-gray-200">
+                {test.departmentName}
+              </span>
             </div>
-            <p className="break-after-avoid text-[11px] text-gray-600">
-              {[
-                test.method && `${t('Method')}: ${test.method}`,
-                test.specimen && `${t('Specimen')}: ${test.specimen.replace(/_/g, ' ')}`,
-                test.accessionNumber && `${t('Accession')}: ${test.accessionNumber}`,
-                test.lotNumber && `${t('Lot')}: ${test.lotNumber}`,
-                test.incubationDate &&
-                  `${t('Incubation')}: ${test.incubationDate}${adToBs(test.incubationDate) ? ` (${adToBs(test.incubationDate)!.formatted} BS)` : ''}`,
-              ]
-                .filter(Boolean)
-                .join('   ·   ')}
-            </p>
-            {(test.collectedAt || test.receivedAt) && (
-              <p className="break-after-avoid text-[11px] text-gray-600">
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-1 text-[10.5px] text-gray-600 break-after-avoid">
+              <span>
                 {[
-                  test.collectedAt &&
-                    `${t('Collected')}: ${dt(test.collectedAt)}${adToBs(test.collectedAt) ? ` (${adToBs(test.collectedAt)!.formatted} BS)` : ''}`,
-                  test.receivedAt &&
-                    `${t('Received')}: ${dt(test.receivedAt)}${adToBs(test.receivedAt) ? ` (${adToBs(test.receivedAt)!.formatted} BS)` : ''}`,
+                  test.method && `${t('Method')}: ${test.method}`,
+                  test.specimen && `${t('Specimen')}: ${test.specimen.replace(/_/g, ' ')}`,
+                  test.accessionNumber && `${t('Accession')}: ${test.accessionNumber}`,
+                  test.lotNumber && `${t('Lot')}: ${test.lotNumber}`,
+                  test.incubationDate &&
+                    `${t('Incubation')}: ${test.incubationDate}${adToBs(test.incubationDate) ? ` (${adToBs(test.incubationDate)!.formatted} BS)` : ''}`,
                 ]
                   .filter(Boolean)
-                  .join('   ·   ')}
-              </p>
-            )}
+                  .join('  ·  ')}
+              </span>
+              {(test.collectedAt || test.receivedAt) && (
+                <span>
+                  {[
+                    test.collectedAt &&
+                      `${t('Collected')}: ${dt(test.collectedAt)}${adToBs(test.collectedAt) ? ` (${adToBs(test.collectedAt)!.formatted} BS)` : ''}`,
+                    test.receivedAt &&
+                      `${t('Received')}: ${dt(test.receivedAt)}${adToBs(test.receivedAt) ? ` (${adToBs(test.receivedAt)!.formatted} BS)` : ''}`,
+                  ]
+                    .filter(Boolean)
+                    .join('  ·  ')}
+                </span>
+              )}
+            </div>
 
             {/* Optional scanned line-blot / electrophoresis strip image */}
             {test.stripImageDataUri && (
@@ -315,49 +348,79 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             {isSemiQuant ? (
               <SemiQuantResultTable report={report} test={test} cutoffs={cutoffs ?? DEFAULT_LINE_BLOT_CUTOFFS} />
             ) : (
-              <table className="mt-1 w-full text-xs">
+              <table className="mt-1.5 w-full table-fixed border-collapse text-xs">
+                <colgroup>
+                  <col className="w-[38%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[21%]" />
+                  <col className="w-[13%]" />
+                </colgroup>
                 <thead>
                   <tr>
-                    <td colSpan={4} className="pb-1 text-[9px] uppercase tracking-wide text-gray-400">
+                    <td colSpan={5} className="pb-1 text-[9px] uppercase tracking-wide text-gray-400">
                       {report.patientName} · MRN {report.patientMrn} · {report.reportNumber}
                     </td>
                   </tr>
-                  <tr className="border-b-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left">
-                    <th className="py-1 pl-1 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
-                    <th className="py-1 text-[hsl(var(--brand-900))]">{t('Result')}</th>
-                    <th className="py-1 text-[hsl(var(--brand-900))]">{t('Unit')}</th>
-                    <th className="py-1 text-[hsl(var(--brand-900))]">{t('Reference range')}</th>
+                  <tr className="border-y-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left text-[11px] uppercase tracking-wide">
+                    <th className="py-1.5 pl-2 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
+                    <th className="py-1.5 text-center text-[hsl(var(--brand-900))]">{t('Result')}</th>
+                    <th className="py-1.5 text-left text-[hsl(var(--brand-900))]">{t('Unit')}</th>
+                    <th className="py-1.5 text-left text-[hsl(var(--brand-900))]">{t('Biological Ref. Interval')}</th>
+                    <th className="py-1.5 pr-2 text-right text-[hsl(var(--brand-900))]">{t('Status')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {test.parameters.map((p, i) => {
-                    const mark = flagMark(p.flag);
+                    const badge = flagBadge(p.flag);
                     const previousHeading = i > 0 ? (test.parameters[i - 1]?.groupHeading ?? null) : null;
                     const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
+                    const isCritical = p.flag === 'CRITICAL_LOW' || p.flag === 'CRITICAL_HIGH';
+                    const isAbnormal = badge !== null;
                     return (
                       <Fragment key={p.name}>
                         {showHeading && (
                           <tr className="break-inside-avoid break-after-avoid">
                             <td
-                              colSpan={4}
-                              className="border-l-2 border-[hsl(var(--brand-300))] bg-gray-50 py-1 pl-1.5 pt-2 text-[11px] font-bold uppercase tracking-wide text-gray-700"
+                              colSpan={5}
+                              className="border-l-2 border-[hsl(var(--brand-400))] bg-gray-100/80 py-1 pl-2 pt-1.5 text-[10.5px] font-bold uppercase tracking-wider text-gray-700"
                             >
                               {p.groupHeading}
                             </td>
                           </tr>
                         )}
-                        <tr className="break-inside-avoid border-b border-gray-200">
-                          <td className={`py-1 ${p.groupHeading ? 'pl-3' : ''}`}>{p.name}</td>
-                          <td className="py-1 font-semibold">
-                            {p.value ?? <span className="font-normal italic text-gray-500">{t('Not performed')}</span>}
-                            {mark && <span className={`ml-1 ${mark.className}`}>{mark.text}</span>}
+                        <tr className={`break-inside-avoid border-b border-gray-200 ${badge ? badge.rowClass : i % 2 === 1 ? 'bg-gray-50/40' : ''}`}>
+                          <td className={`py-1.5 pr-2 text-gray-900 ${p.groupHeading ? 'pl-3.5' : 'pl-2'}`}>{p.name}</td>
+                          <td
+                            className={`py-1.5 text-center font-mono ${
+                              isCritical
+                                ? 'font-extrabold text-red-700'
+                                : isAbnormal
+                                  ? 'font-bold text-amber-800'
+                                  : 'font-semibold text-gray-950'
+                            }`}
+                          >
+                            {p.value ?? <span className="font-sans font-normal italic text-gray-500">{t('Not performed')}</span>}
                           </td>
-                          <td className="py-1">{p.unit ?? ''}</td>
-                          <td className="py-1">{p.value == null ? '' : (p.referenceText ?? '')}</td>
+                          <td className="py-1.5 text-gray-600">{p.unit ?? ''}</td>
+                          <td className="py-1.5 font-mono text-[11px] text-gray-700">
+                            {p.value == null ? '' : (p.referenceText ?? '—')}
+                          </td>
+                          <td className="py-1.5 pr-2 text-right">
+                            {p.value == null ? (
+                              <span className="text-[10px] italic text-gray-400">—</span>
+                            ) : badge ? (
+                              <span className={`inline-block rounded px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${badge.className}`}>
+                                {badge.label}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-medium text-emerald-700">{t('Normal')}</span>
+                            )}
+                          </td>
                         </tr>
                         {p.comment && (
                           <tr className="break-inside-avoid">
-                            <td colSpan={4} className="pb-1 text-[10px] italic text-gray-600">
+                            <td colSpan={5} className="pb-1 pl-3 text-[10px] italic text-gray-600">
                               {p.name}: {p.comment}
                             </td>
                           </tr>
@@ -398,12 +461,13 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
 
             {/* Clinical Interpretation / Disease Association Reference Table */}
             {interpretation && (interpretation.rows.length > 0 || interpretation.prose.length > 0) && (
-              <div className="mt-3 break-inside-avoid rounded border border-gray-300 p-2.5 text-[10.5px]">
-                <div className="mb-1.5 font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">
+              <div className="mt-3 break-inside-avoid overflow-hidden rounded-md border border-gray-300 text-[10.5px]">
+                <div className="border-b border-gray-300 bg-gray-100/80 px-2.5 py-1 font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">
                   {isSemiQuant
                     ? t('Clinical Interpretation & Disease Association')
                     : t('Clinical Interpretation')}
                 </div>
+                <div className="p-2">
                 {interpretation.rows.length > 0 && (
                   <table className="w-full border-collapse text-[10px]">
                     <thead>
@@ -433,6 +497,7 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
                     ))}
                   </div>
                 )}
+                </div>
               </div>
             )}
 
@@ -445,7 +510,13 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         );
       })}
 
-      <footer className="mt-6 break-inside-avoid border-t border-[hsl(var(--brand-700))] pt-3 text-[11px] text-gray-700">
+      <div className="mt-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-gray-400 break-inside-avoid">
+        <div className="h-px flex-1 bg-gray-300" />
+        <span>*** {t('End of Report')} ***</span>
+        <div className="h-px flex-1 bg-gray-300" />
+      </div>
+
+      <footer className="mt-3 break-inside-avoid pt-2 text-[11px] text-gray-700">
         {report.signatories.length > 0 && (
           <div
             className={`mb-5 grid gap-x-6 gap-y-4 ${
@@ -488,31 +559,25 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             {report.signedAt ? ` ${t('on {date}', { date: new Date(report.signedAt).toLocaleString() })}` : ''}.
           </p>
         )}
-        <div className="mt-2 flex items-center justify-between gap-4 break-inside-avoid">
-          {report.verificationToken ? (
-            <div className="flex items-start gap-3">
-              <VerificationQr url={verificationUrl} />
-              <p className="flex-1">
-                {t('Scan to verify, or visit')}{' '}
-                <span className="font-mono">
-                  {typeof window !== 'undefined' ? window.location.origin : ''}/verify/{report.verificationToken}
-                </span>
-                {report.contentHash ? (
-                  <>
-                    <br />
-                    SHA-256 {report.contentHash.slice(0, 16)}…
-                  </>
-                ) : null}
-              </p>
-            </div>
-          ) : (
-            <div />
-          )}
-          <Code128Barcode
-            value={report.reportNumber}
-            label={report.orderNumber ? `Order: ${report.orderNumber}` : undefined}
-          />
-        </div>
+        {report.verificationToken && (
+          <div className="mt-2.5 flex items-center gap-3 rounded-md border border-gray-200 bg-gray-50/70 p-2 break-inside-avoid">
+            <VerificationQr url={verificationUrl} />
+            <p className="flex-1 text-[10.5px] leading-snug">
+              <span className="font-semibold text-gray-900">{t('Verify Report Authenticity')}</span>
+              <br />
+              {t('Scan QR code or visit')}{' '}
+              <span className="font-mono text-[10px] text-gray-800">
+                {typeof window !== 'undefined' ? window.location.origin : ''}/verify/{report.verificationToken}
+              </span>
+              {report.contentHash ? (
+                <>
+                  <br />
+                  <span className="font-mono text-[9.5px] text-gray-500">SHA-256: {report.contentHash.slice(0, 16)}…</span>
+                </>
+              ) : null}
+            </p>
+          </div>
+        )}
         {lab.reportFooter && <p>{lab.reportFooter}</p>}
         <p className="mt-1">
           {t('Report')} {report.reportNumber} · {report.reportType} · {t('Status')}: {report.status}

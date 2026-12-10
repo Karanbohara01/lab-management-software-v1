@@ -1231,38 +1231,47 @@ export function SpecialtyPathologyPanel({
                   documentSubtitle={`${printReport.panelName ? `${printReport.panelName} · ` : ''}Case #: ${printReport.caseNumber}${printReport.accessionNumber ? ` · Ref: ${printReport.accessionNumber}` : ''}`}
                 />
 
-                {/* Patient & Clinical Metadata */}
-                <section className="grid grid-cols-2 gap-x-8 gap-y-1.5 rounded border border-gray-300 bg-gray-50/70 p-3 text-xs">
-                  <div>
-                    <span className="inline-block w-32 font-semibold text-gray-700">Patient Name</span>
-                    <span className="font-semibold">{printReport.patientName}</span>
-                  </div>
-                  <div>
-                    <span className="inline-block w-32 font-semibold text-gray-700">{isIhc ? 'IHC Case #' : 'Molecular #'}</span>
-                    <span className="font-mono font-semibold">{printReport.caseNumber}</span>
-                  </div>
-                  <div>
-                    <span className="inline-block w-32 font-semibold text-gray-700">Age / Sex</span>
-                    <span>{printReport.patientAgeSex || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="inline-block w-32 font-semibold text-gray-700">Date of Receipt</span>
-                    <span>{formatDualDate(printReport.receiptDate)}</span>
-                  </div>
-                  <div>
-                    <span className="inline-block w-32 font-semibold text-gray-700">Referring Physician</span>
-                    <span>{printReport.referringPhysician || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="inline-block w-32 font-semibold text-gray-700">Date of Dispatch</span>
-                    <span>{formatDualDate(printReport.dispatchDate)}</span>
-                  </div>
-                  {printReport.clinicalHistory && (
-                    <div className="col-span-2 border-t border-gray-200 pt-1.5 mt-0.5">
-                      <span className="inline-block w-32 font-semibold text-gray-700 align-top">Clinical Findings</span>
-                      <span className="inline-block max-w-[calc(100%-8.5rem)] whitespace-pre-wrap">{printReport.clinicalHistory}</span>
+                {/* Patient & Clinical Metadata + Top Barcode */}
+                <section className="flex items-center justify-between gap-4 rounded-md border border-gray-300 bg-gray-50/80 p-3 text-xs">
+                  <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-1.5">
+                    <div>
+                      <span className="inline-block w-28 font-semibold text-gray-700">Patient Name</span>
+                      <span className="font-semibold">{printReport.patientName}</span>
                     </div>
-                  )}
+                    <div>
+                      <span className="inline-block w-28 font-semibold text-gray-700">{isIhc ? 'IHC Case #' : 'Molecular #'}</span>
+                      <span className="font-mono font-semibold">{printReport.caseNumber}</span>
+                    </div>
+                    <div>
+                      <span className="inline-block w-28 font-semibold text-gray-700">Age / Sex</span>
+                      <span>{printReport.patientAgeSex || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="inline-block w-28 font-semibold text-gray-700">Date of Receipt</span>
+                      <span>{formatDualDate(printReport.receiptDate)}</span>
+                    </div>
+                    <div>
+                      <span className="inline-block w-28 font-semibold text-gray-700">Referring Dr.</span>
+                      <span>{printReport.referringPhysician || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="inline-block w-28 font-semibold text-gray-700">Date of Dispatch</span>
+                      <span>{formatDualDate(printReport.dispatchDate)}</span>
+                    </div>
+                    {printReport.clinicalHistory && (
+                      <div className="col-span-2 border-t border-gray-200 pt-1.5 mt-0.5">
+                        <span className="inline-block w-28 font-semibold text-gray-700 align-top">Clinical Findings</span>
+                        <span className="inline-block max-w-[calc(100%-7.5rem)] whitespace-pre-wrap">{printReport.clinicalHistory}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="shrink-0 border-l border-gray-300 pl-3 flex flex-col items-center justify-center">
+                    <Code128Barcode
+                      value={printReport.accessionNumber || printReport.caseNumber}
+                      label={`Case: ${printReport.caseNumber}`}
+                      height={30}
+                    />
+                  </div>
                 </section>
 
                 {/* Specimen / Block / Platform Strip */}
@@ -1430,21 +1439,14 @@ export function SpecialtyPathologyPanel({
                   </section>
                 )}
 
-                {/* Consultant Signature + QR & Barcode Block */}
+                {/* Consultant Signature + QR Block */}
                 <footer className="break-inside-avoid pt-5 space-y-4">
                   <div className="flex items-end justify-between gap-4">
-                    <div className="flex items-end gap-3">
-                      <CompactQrCode
-                        value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/app/pathology/${isIhc ? 'ihc' : 'molecular'}?case=${encodeURIComponent(printReport.caseNumber)}`}
-                        caption="Scan Case"
-                        size={60}
-                      />
-                      <Code128Barcode
-                        value={printReport.accessionNumber || printReport.caseNumber}
-                        label={`Case: ${printReport.caseNumber}`}
-                        height={30}
-                      />
-                    </div>
+                    <CompactQrCode
+                      value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/app/pathology/${isIhc ? 'ihc' : 'molecular'}?case=${encodeURIComponent(printReport.caseNumber)}`}
+                      caption="Scan Case"
+                      size={60}
+                    />
                     <div className="min-w-[230px] text-center text-xs">
                       <div className="flex h-10 items-end justify-center border-b border-gray-500 pb-1">
                         {matchedSig?.signatureDataUri && (
