@@ -2,6 +2,8 @@ package np.com.lims.doctor.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import np.com.lims.common.audit.BaseEntity;
@@ -16,8 +18,15 @@ public class Doctor extends BaseEntity {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private Long organizationId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "referrer_type", nullable = false, length = 24)
+    private ReferrerType referrerType = ReferrerType.DOCTOR;
+
     @Column(name = "full_name", nullable = false, length = 160)
     private String fullName;
+
+    @Column(name = "contact_person", length = 160)
+    private String contactPerson;
 
     @Column(length = 120)
     private String specialization;
@@ -71,9 +80,15 @@ public class Doctor extends BaseEntity {
         return d;
     }
 
-    public void update(String fullName, String specialization, String qualification, String nmcNumber,
-                       String phone, String email, String affiliatedOrganization, java.math.BigDecimal commissionRate) {
+    public void updateProfile(ReferrerType referrerType, String fullName, String contactPerson,
+                              String specialization, String qualification, String nmcNumber,
+                              String phone, String email, String affiliatedOrganization,
+                              java.math.BigDecimal commissionRate) {
+        if (referrerType != null) {
+            this.referrerType = referrerType;
+        }
         this.fullName = fullName;
+        this.contactPerson = contactPerson;
         this.specialization = specialization;
         this.qualification = qualification;
         this.nmcNumber = nmcNumber;
@@ -81,6 +96,12 @@ public class Doctor extends BaseEntity {
         this.email = email;
         this.affiliatedOrganization = affiliatedOrganization;
         this.commissionRate = commissionRate;
+    }
+
+    public void update(String fullName, String specialization, String qualification, String nmcNumber,
+                       String phone, String email, String affiliatedOrganization, java.math.BigDecimal commissionRate) {
+        updateProfile(this.referrerType, fullName, this.contactPerson, specialization, qualification,
+                nmcNumber, phone, email, affiliatedOrganization, commissionRate);
     }
 
     public void updateFinancialProfile(String panNumber, java.math.BigDecimal tdsRate, String bankName,
@@ -111,8 +132,16 @@ public class Doctor extends BaseEntity {
         return organizationId;
     }
 
+    public ReferrerType getReferrerType() {
+        return referrerType != null ? referrerType : ReferrerType.DOCTOR;
+    }
+
     public String getFullName() {
         return fullName;
+    }
+
+    public String getContactPerson() {
+        return contactPerson;
     }
 
     public String getSpecialization() {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { BedDouble, Check, CreditCard, Sparkles, Trash2, X, Zap } from 'lucide-react';
+import { BedDouble, Building2, Check, CreditCard, Plus, Sparkles, Stethoscope, Trash2, X, Zap } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +20,8 @@ import { formatMoney } from '@/lib/money';
 import { patientsApi } from '@/features/patients/api';
 import { PatientPicker } from '@/features/patients/PatientPicker';
 import { doctorsApi } from '@/features/doctors/api';
+import type { Doctor, ReferrerType } from '@/features/doctors/types';
+import { DoctorFormModal } from '@/features/doctors/DoctorFormModal';
 import { testCatalogApi } from '@/features/catalog/api';
 import { TestPicker } from '@/features/catalog/TestPicker';
 import { branchesApi, type Branch } from '@/features/branches/api';
@@ -81,6 +83,7 @@ export function OrderBuilderPage() {
   const { user, hasPermission } = useAuth();
   const isBranchScoped = !!user?.homeBranchId;
   const canBill = hasPermission(PERMISSIONS.INVOICE_WRITE);
+  const canAddReferrer = hasPermission(PERMISSIONS.DOCTOR_WRITE);
 
   const [loading, setLoading] = useState(
     isEdit || !!searchParams.get('patientId') || !!searchParams.get('appointmentId'),
@@ -130,7 +133,9 @@ export function OrderBuilderPage() {
     }
   };
 
-  const [doctors, setDoctors] = useState<{ id: number; fullName: string }[]>([]);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [quickReferrerOpen, setQuickReferrerOpen] = useState(false);
+  const [quickReferrerType, setQuickReferrerType] = useState<ReferrerType>('CLIENT');
   const RECENT_DOCTORS_KEY = 'lims:recent_referrers';
   const [recentDoctorIds, setRecentDoctorIds] = useState<number[]>(() => {
     try {
@@ -157,8 +162,13 @@ export function OrderBuilderPage() {
   const recentDoctors = useMemo(() => {
     return recentDoctorIds
       .map((id) => doctors.find((d) => d.id === id))
-      .filter((d): d is { id: number; fullName: string } => !!d);
+      .filter((d): d is Doctor => !!d);
   }, [recentDoctorIds, doctors]);
+
+  const selectedReferrer = useMemo(
+    () => (referringDoctorId ? doctors.find((d) => String(d.id) === referringDoctorId) ?? null : null),
+    [doctors, referringDoctorId],
+  );
 
   // ---- initial load -------------------------------------------------
   useEffect(() => {
@@ -694,16 +704,79 @@ export function OrderBuilderPage() {
                 />
               )}
               <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-sm font-medium text-foreground">{t('Referring Doctor / Client')}</label>
+                  {canAddReferrer && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickReferrerType('DOCTOR');
+                          setQuickReferrerOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-xs font-medium text-foreground hover:border-primary/40 hover:bg-primary/5 transition-colors"
+                      >
+                        <Plus className="h-3 w-3" aria-hidden />
+                        {t('Add Doctor')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickReferrerType('CLIENT');
+                          setQuickReferrerOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                      >
+                        <Building2 className="h-3 w-3" aria-hidden />
+                        {t('Add Client')}
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <Combobox
-                  label={t('Referring doctor')}
-                  placeholder={t('No referring doctor')}
-                  options={doctors.map((d) => ({ value: String(d.id), label: d.fullName }))}
+                  placeholder={t('Search referring doctor or client (leave blank for self / walk-in)…')}
+                  options={doctors.map((d) => ({
+                    value: String(d.id),
+                    label: d.fullName,
+                    badge: d.referrerType === 'CLIENT' ? t('Client') : t('Doctor'),
+                    description:
+                      [
+                        d.specialization,
+                        d.contactPerson ? `${t('Contact')}: ${d.contactPerson}` : null,
+                        d.commissionRate != null ? `${t('Comm')}: ${d.commissionRate}%` : null,
+                        d.phone,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined,
+                  }))}
                   value={referringDoctorId}
                   onChange={(val) => {
                     setReferringDoctorId(val);
                     recordRecentDoctor(val);
                   }}
                 />
+                {selectedReferrer && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-muted/40 px-2.5 py-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                      {selectedReferrer.referrerType === 'CLIENT' ? (
+                        <Building2 className="h-3.5 w-3.5 text-primary" aria-hidden />
+                      ) : (
+                        <Stethoscope className="h-3.5 w-3.5 text-primary" aria-hidden />
+                      )}
+                      <span>
+                        {selectedReferrer.referrerType === 'CLIENT' ? t('Referring Client') : t('Referring Doctor')}:{' '}
+                        {selectedReferrer.fullName}
+                      </span>
+                    </span>
+                    <span className="text-muted">
+                      {selectedReferrer.commissionRate != null
+                        ? t('Commission: {rate}% fallback / test rules', { rate: selectedReferrer.commissionRate })
+                        : t('Commission: Catalog & tiered rules')}
+                      {' · '}
+                      {t('TDS {tds}%', { tds: selectedReferrer.tdsRate ?? 15 })}
+                    </span>
+                  </div>
+                )}
                 {recentDoctors.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
                     <span className="text-muted">{t('Recent:')}</span>
@@ -715,13 +788,14 @@ export function OrderBuilderPage() {
                           setReferringDoctorId(String(doc.id));
                           recordRecentDoctor(String(doc.id));
                         }}
-                        className={`rounded-full px-2.5 py-0.5 border text-xs font-medium transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 border text-xs font-medium transition-colors ${
                           referringDoctorId === String(doc.id)
                             ? 'border-primary bg-primary/10 text-primary'
                             : 'border-border bg-surface hover:bg-surface-muted text-foreground'
                         }`}
                       >
-                        {doc.fullName}
+                        {doc.referrerType === 'CLIENT' && <Building2 className="h-3 w-3 opacity-75" aria-hidden />}
+                        <span>{doc.fullName}</span>
                       </button>
                     ))}
                   </div>
@@ -929,6 +1003,22 @@ export function OrderBuilderPage() {
           </Card>
         </div>
       </div>
+      <DoctorFormModal
+        open={quickReferrerOpen}
+        onClose={() => setQuickReferrerOpen(false)}
+        doctor={null}
+        defaultType={quickReferrerType}
+        onSaved={(saved) => {
+          doctorsApi.list({ activeOnly: true, size: 200 }).then((res) => {
+            setDoctors(res.content);
+            if (saved) {
+              const idStr = String(saved.id);
+              setReferringDoctorId(idStr);
+              recordRecentDoctor(idStr);
+            }
+          });
+        }}
+      />
     </>
   );
 }

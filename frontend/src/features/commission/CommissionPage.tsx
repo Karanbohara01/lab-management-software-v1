@@ -69,6 +69,7 @@ export function CommissionPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
+  const [referrerFilter, setReferrerFilter] = useState<'ALL' | 'DOCTOR' | 'CLIENT'>('ALL');
   const [payableOnly, setPayableOnly] = useState(false);
 
   // Store selected doctor ID (NOT a stale snapshot object!) so modal balances refresh live after partial payout
@@ -117,6 +118,7 @@ export function CommissionPage() {
     const list = summaryQ.data ?? [];
     const q = search.trim().toLowerCase();
     return list.filter((d) => {
+      if (referrerFilter !== 'ALL' && (d.referrerType ?? 'DOCTOR') !== referrerFilter) return false;
       if (payableOnly && d.outstanding <= 0) return false;
       if (!q) return true;
       return (
@@ -126,7 +128,7 @@ export function CommissionPage() {
         (d.specialization && d.specialization.toLowerCase().includes(q))
       );
     });
-  }, [summaryQ.data, search, payableOnly]);
+  }, [summaryQ.data, search, payableOnly, referrerFilter]);
 
   const selectedSummary: DoctorCommissionSummary | null = useMemo(
     () => (selectedDoctorId != null ? (summaryQ.data ?? []).find((d) => d.doctorId === selectedDoctorId) ?? null : null),
@@ -402,9 +404,9 @@ export function CommissionPage() {
       <SectionWorkspaceHeader
         section="finance"
         active="commission"
-        title={t('Referring Doctor Commission')}
+        title={t('Referral Commission (Doctors & Clients)')}
         description={t(
-          'Tiered test/department commission rules, automatic cancel/refund clawbacks, Nepal IRD Section 88 TDS withholding, and real-time GL accounting.',
+          'Tiered test/department commission rules for referring doctors and clients, automatic cancel/refund clawbacks, Nepal IRD Section 88 TDS withholding, and real-time GL accounting.',
         )}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -537,18 +539,42 @@ export function CommissionPage() {
                 <SearchInput
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t('Search doctor by name, PAN, NMC, or specialty…')}
+                  placeholder={t('Search doctor or client by name, PAN, NMC, or specialty…')}
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-border accent-primary"
-                  checked={payableOnly}
-                  onChange={(e) => setPayableOnly(e.target.checked)}
-                />
-                <span>{t('Show only doctors with payable balance > 0')}</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="inline-flex rounded-lg border border-border bg-surface-muted/40 p-1 text-xs">
+                  {(
+                    [
+                      { value: 'ALL', label: t('All') },
+                      { value: 'DOCTOR', label: t('Doctors') },
+                      { value: 'CLIENT', label: t('Referring Clients') },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setReferrerFilter(opt.value)}
+                      className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                        referrerFilter === opt.value
+                          ? 'bg-primary text-white shadow-sm'
+                          : 'text-muted hover:text-foreground'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-border accent-primary"
+                    checked={payableOnly}
+                    onChange={(e) => setPayableOnly(e.target.checked)}
+                  />
+                  <span>{t('Payable > 0 only')}</span>
+                </label>
+              </div>
             </div>
 
             {summaryQ.loading && !summaryQ.data ? (
@@ -582,7 +608,12 @@ export function CommissionPage() {
                     {filteredDoctors.map((d) => (
                       <tr key={d.doctorId} className="border-b border-border last:border-0 hover:bg-surface-muted/30">
                         <td className="px-4 py-2.5">
-                          <div className="font-medium text-foreground">{d.doctorName}</div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-foreground">{d.doctorName}</span>
+                            <Badge tone={d.referrerType === 'CLIENT' ? 'info' : 'neutral'}>
+                              {d.referrerType === 'CLIENT' ? t('Client') : t('Doctor')}
+                            </Badge>
+                          </div>
                           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
                             {d.specialization && <span>{d.specialization}</span>}
                             <span>PAN: {d.panNumber ? <span className="font-mono text-foreground">{d.panNumber}</span> : <span className="text-warning">Missing</span>}</span>

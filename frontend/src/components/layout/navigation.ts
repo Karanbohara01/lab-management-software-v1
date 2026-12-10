@@ -113,7 +113,7 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'Front desk',
     items: [
       { label: 'Patients', to: '/app/patients', icon: FlatFrontDeskPatientsIcon, anyPermission: [PERMISSIONS.PATIENT_READ] },
-      { label: 'Referring doctors', to: '/app/doctors', icon: FlatFrontDeskDoctorsIcon, anyPermission: [PERMISSIONS.DOCTOR_READ] },
+      { label: 'Doctors & Referring Clients', to: '/app/doctors', icon: FlatFrontDeskDoctorsIcon, anyPermission: [PERMISSIONS.DOCTOR_READ] },
       { label: 'Appointments', to: '/app/appointments', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.APPOINTMENT_READ] },
       { label: 'Lab orders', to: '/app/orders', icon: FlatLabOrderIcon, anyPermission: [PERMISSIONS.LAB_ORDER_READ] },
       { label: 'Test catalog', to: '/app/tests', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },

@@ -15,6 +15,7 @@ import np.com.lims.commission.entity.CommissionEntryType;
 import np.com.lims.commission.entity.CommissionPayout;
 import np.com.lims.commission.entity.CommissionRule;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.doctor.entity.ReferrerType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -109,6 +110,7 @@ public final class CommissionDtos {
 
     public record DoctorSummary(
             Long doctorId,
+            ReferrerType referrerType,
             String doctorName,
             String specialization,
             String nmcNumber,

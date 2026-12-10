@@ -1,6 +1,10 @@
+export type ReferrerType = 'DOCTOR' | 'CLIENT';
+
 export interface Doctor {
   id: number;
+  referrerType: ReferrerType;
   fullName: string;
+  contactPerson: string | null;
   specialization: string | null;
   qualification: string | null;
   nmcNumber: string | null;
@@ -17,7 +21,9 @@ export interface Doctor {
 }
 
 export interface DoctorUpsertPayload {
+  referrerType?: ReferrerType;
   fullName: string;
+  contactPerson?: string;
   specialization?: string;
   qualification?: string;
   nmcNumber?: string;

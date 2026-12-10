@@ -5,6 +5,7 @@ import np.com.lims.common.api.PageResponse;
 import np.com.lims.doctor.DoctorService;
 import np.com.lims.doctor.dto.DoctorDtos.Response;
 import np.com.lims.doctor.dto.DoctorDtos.UpsertRequest;
+import np.com.lims.doctor.entity.ReferrerType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
@@ -35,8 +36,9 @@ public class DoctorController {
     public PageResponse<Response> list(
             @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "true") boolean activeOnly,
+            @RequestParam(required = false) ReferrerType referrerType,
             @PageableDefault(sort = "fullName") Pageable pageable) {
-        return PageResponse.from(service.search(query, activeOnly, pageable));
+        return PageResponse.from(service.search(query, activeOnly, referrerType, pageable));
     }
 
     @GetMapping("/{id}")

@@ -1,10 +1,11 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
-import type { Doctor, DoctorUpsertPayload } from './types';
+import type { Doctor, DoctorUpsertPayload, ReferrerType } from './types';
 
 export interface DoctorQuery {
   query?: string;
   activeOnly?: boolean;
+  referrerType?: ReferrerType;
   page?: number;
   size?: number;
 }

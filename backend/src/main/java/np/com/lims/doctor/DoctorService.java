@@ -6,6 +6,7 @@ import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.doctor.dto.DoctorDtos.Response;
 import np.com.lims.doctor.dto.DoctorDtos.UpsertRequest;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.doctor.entity.ReferrerType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -26,9 +27,14 @@ public class DoctorService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Response> search(String query, boolean activeOnly, Pageable pageable) {
+    public Page<Response> search(String query, boolean activeOnly, ReferrerType referrerType, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        return repository.search(normalized, activeOnly, pageable).map(Response::from);
+        return repository.search(normalized, activeOnly, referrerType, pageable).map(Response::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Response> search(String query, boolean activeOnly, Pageable pageable) {
+        return search(query, activeOnly, null, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -70,8 +76,11 @@ public class DoctorService {
     }
 
     private void apply(Doctor doctor, UpsertRequest r) {
-        doctor.update(
+        ReferrerType type = r.referrerType() != null ? r.referrerType() : ReferrerType.DOCTOR;
+        doctor.updateProfile(
+                type,
                 r.fullName().trim(),
+                trimToNull(r.contactPerson()),
                 trimToNull(r.specialization()),
                 trimToNull(r.qualification()),
                 trimToNull(r.nmcNumber()),

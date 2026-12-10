@@ -36,6 +36,7 @@ import np.com.lims.department.DepartmentRepository;
 import np.com.lims.department.entity.Department;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.doctor.entity.ReferrerType;
 import np.com.lims.order.entity.LabOrder;
 import np.com.lims.order.entity.LabOrderItem;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -496,6 +497,7 @@ public class CommissionService {
 
                     return new DoctorSummary(
                             docId,
+                            d != null ? d.getReferrerType() : ReferrerType.DOCTOR,
                             d != null ? d.getFullName() : "Unknown",
                             d != null ? d.getSpecialization() : null,
                             d != null ? d.getNmcNumber() : null,
@@ -935,7 +937,7 @@ public class CommissionService {
 
     private DoctorSummary emptySummary(Doctor d) {
         return new DoctorSummary(
-                d.getId(), d.getFullName(), d.getSpecialization(), d.getNmcNumber(),
+                d.getId(), d.getReferrerType(), d.getFullName(), d.getSpecialization(), d.getNmcNumber(),
                 d.getPanNumber(), d.getBankName(), d.getBankAccountNumber(),
                 d.getCommissionRate(), d.getTdsRate(), d.isExcludeReferralTests(),
                 0L, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,

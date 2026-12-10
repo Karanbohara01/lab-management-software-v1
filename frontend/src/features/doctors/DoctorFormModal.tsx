@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { Building2, Stethoscope } from 'lucide-react';
 import { Modal, ModalCancelButton, ModalSection } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -9,11 +10,13 @@ import { Alert } from '@/components/ui/Alert';
 import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { doctorsApi } from './api';
-import type { Doctor, DoctorUpsertPayload } from './types';
+import type { Doctor, DoctorUpsertPayload, ReferrerType } from './types';
 import { useT } from '@/i18n';
 
 const schema = z.object({
+  referrerType: z.enum(['DOCTOR', 'CLIENT']),
   fullName: z.string().min(1, 'Name is required').max(160),
+  contactPerson: z.string().max(160).optional(),
   specialization: z.string().max(120).optional(),
   qualification: z.string().max(160).optional(),
   nmcNumber: z.string().max(40).optional(),
@@ -36,7 +39,9 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 const EMPTY: FormValues = {
+  referrerType: 'DOCTOR',
   fullName: '',
+  contactPerson: '',
   specialization: '',
   qualification: '',
   nmcNumber: '',
@@ -55,12 +60,14 @@ export function DoctorFormModal({
   open,
   onClose,
   doctor,
+  defaultType = 'DOCTOR',
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   doctor: Doctor | null;
-  onSaved: () => void;
+  defaultType?: ReferrerType;
+  onSaved: (saved?: Doctor) => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -68,16 +75,23 @@ export function DoctorFormModal({
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     setError,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY });
+
+  const referrerType = watch('referrerType');
+  const isClient = referrerType === 'CLIENT';
 
   useEffect(() => {
     if (!open) return;
     reset(
       doctor
         ? {
+            referrerType: doctor.referrerType ?? 'DOCTOR',
             fullName: doctor.fullName,
+            contactPerson: doctor.contactPerson ?? '',
             specialization: doctor.specialization ?? '',
             qualification: doctor.qualification ?? '',
             nmcNumber: doctor.nmcNumber ?? '',
@@ -91,13 +105,32 @@ export function DoctorFormModal({
             bankAccountNumber: doctor.bankAccountNumber ?? '',
             excludeReferralTests: doctor.excludeReferralTests ?? true,
           }
-        : EMPTY,
+        : {
+            ...EMPTY,
+            referrerType: defaultType,
+            tdsRate: defaultType === 'CLIENT' ? '1.5' : '15',
+          },
     );
-  }, [open, doctor, reset]);
+  }, [open, doctor, defaultType, reset]);
+
+  const switchType = (next: ReferrerType) => {
+    setValue('referrerType', next, { shouldDirty: true });
+    // When creating a new referrer, auto-suggest Nepal IRD Sec 88 default TDS rate
+    if (!doctor) {
+      const currentTds = watch('tdsRate');
+      if (next === 'CLIENT' && (currentTds === '15' || !currentTds)) {
+        setValue('tdsRate', '1.5', { shouldDirty: true });
+      } else if (next === 'DOCTOR' && (currentTds === '1.5' || !currentTds)) {
+        setValue('tdsRate', '15', { shouldDirty: true });
+      }
+    }
+  };
 
   const onSubmit = handleSubmit(async (values) => {
     const payload: DoctorUpsertPayload = {
+      referrerType: values.referrerType,
       fullName: values.fullName.trim(),
+      contactPerson: values.contactPerson || undefined,
       specialization: values.specialization || undefined,
       qualification: values.qualification || undefined,
       nmcNumber: values.nmcNumber || undefined,
@@ -106,68 +139,138 @@ export function DoctorFormModal({
       email: values.email || undefined,
       affiliatedOrganization: values.affiliatedOrganization || undefined,
       commissionRate: values.commissionRate ? Number(values.commissionRate) : null,
-      tdsRate: values.tdsRate !== '' && values.tdsRate != null ? Number(values.tdsRate) : 15,
+      tdsRate:
+        values.tdsRate !== '' && values.tdsRate != null
+          ? Number(values.tdsRate)
+          : values.referrerType === 'CLIENT'
+            ? 1.5
+            : 15,
       bankName: values.bankName || undefined,
       bankAccountNumber: values.bankAccountNumber || undefined,
       excludeReferralTests: values.excludeReferralTests ?? true,
     };
     try {
+      let saved: Doctor;
       if (doctor) {
-        await doctorsApi.update(doctor.id, payload);
-        toast.success(t('Doctor updated'));
+        saved = await doctorsApi.update(doctor.id, payload);
+        toast.success(isClient ? t('Referring client updated') : t('Doctor updated'));
       } else {
-        await doctorsApi.create(payload);
-        toast.success(t('Doctor added'));
+        saved = await doctorsApi.create(payload);
+        toast.success(isClient ? t('Referring client added') : t('Doctor added'));
       }
-      onSaved();
+      onSaved(saved);
       onClose();
     } catch (err) {
       if (err instanceof ApiError) {
         err.fieldErrors.forEach((fe) => setError(fe.field as keyof FormValues, { message: fe.message }));
         if (err.fieldErrors.length === 0) setError('root', { message: err.message });
       } else {
-        setError('root', { message: t('Unable to save doctor') });
+        setError('root', { message: t('Unable to save referrer') });
       }
     }
   });
 
   return (
-      <Modal
-        open={open}
-        onClose={onClose}
-        title={doctor ? t('Edit referring doctor') : t('Add referring doctor')}
-        description={t('Manage physician contact details, commission rate, IRD TDS withholding profile, and bank payout account.')}
-        size="lg"
-        confirmClose={isDirty && !isSubmitting}
-        footer={
-          <>
-            <ModalCancelButton />
-            <Button type="submit" form="doctor-form" loading={isSubmitting}>
-              {doctor ? t('Save changes') : t('Add doctor')}
-            </Button>
-          </>
-        }
-      >
-        <form id="doctor-form" onSubmit={onSubmit} className="space-y-4" noValidate>
-          {errors.root && <Alert tone="danger">{errors.root.message}</Alert>}
-          <ModalSection title={t('Physician Profile')}>
-            <Input label={t('Full name')} error={errors.fullName?.message} {...register('fullName')} />
-            <div className="grid gap-3.5 sm:grid-cols-2">
-              <Input label={t('Specialization')} error={errors.specialization?.message} {...register('specialization')} />
-              <Input label={t('Qualification')} error={errors.qualification?.message} {...register('qualification')} />
-              <Input label={t('NMC number')} error={errors.nmcNumber?.message} {...register('nmcNumber')} />
-              <Input label={t('Phone')} error={errors.phone?.message} {...register('phone')} />
-              <Input label={t('Email')} type="email" error={errors.email?.message} {...register('email')} />
-              <Input
-                label={t('Affiliated organization')}
-                error={errors.affiliatedOrganization?.message}
-                {...register('affiliatedOrganization')}
-              />
-            </div>
-          </ModalSection>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={
+        doctor
+          ? isClient
+            ? t('Edit referring client')
+            : t('Edit referring doctor')
+          : isClient
+            ? t('Add referring client')
+            : t('Add referring doctor')
+      }
+      description={t(
+        'Manage physician or referring client (clinic/hospital/center) profile, commission rate, IRD TDS withholding, and bank payout details.',
+      )}
+      size="lg"
+      confirmClose={isDirty && !isSubmitting}
+      footer={
+        <>
+          <ModalCancelButton />
+          <Button type="submit" form="doctor-form" loading={isSubmitting}>
+            {doctor ? t('Save changes') : isClient ? t('Add referring client') : t('Add doctor')}
+          </Button>
+        </>
+      }
+    >
+      <form id="doctor-form" onSubmit={onSubmit} className="space-y-4" noValidate>
+        {errors.root && <Alert tone="danger">{errors.root.message}</Alert>}
 
-          <ModalSection title={t('Commission, IRD Tax (TDS) & Bank Settlement Profile')}>
-            <div className="grid gap-3.5 sm:grid-cols-2">
+        {/* Referrer Type Switcher */}
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface-muted/40 p-1.5">
+          <button
+            type="button"
+            onClick={() => switchType('DOCTOR')}
+            className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
+              !isClient
+                ? 'bg-primary text-white shadow-sm'
+                : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <Stethoscope className="h-4 w-4" aria-hidden />
+            <span>{t('Referring Doctor')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => switchType('CLIENT')}
+            className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
+              isClient
+                ? 'bg-primary text-white shadow-sm'
+                : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <Building2 className="h-4 w-4" aria-hidden />
+            <span>{t('Referring Client (Clinic / Center)')}</span>
+          </button>
+        </div>
+
+        <ModalSection title={isClient ? t('Referring Client Profile') : t('Physician Profile')}>
+          <Input
+            label={isClient ? t('Client / Clinic / Organization name *') : t('Full name *')}
+            placeholder={isClient ? t('e.g. Chitwan Polyclinic / Narayani Medical Hall') : t('e.g. Dr. Rajesh Sharma')}
+            error={errors.fullName?.message}
+            {...register('fullName')}
+          />
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {isClient && (
+              <Input
+                label={t('Contact person')}
+                placeholder={t('e.g. Manager / Coordinator name')}
+                error={errors.contactPerson?.message}
+                {...register('contactPerson')}
+              />
+            )}
+            <Input
+              label={isClient ? t('Client category / type') : t('Specialization')}
+              placeholder={isClient ? t('e.g. Polyclinic / Hospital / Collection Center / Agent') : undefined}
+              error={errors.specialization?.message}
+              {...register('specialization')}
+            />
+            {!isClient && (
+              <Input label={t('Qualification')} error={errors.qualification?.message} {...register('qualification')} />
+            )}
+            <Input
+              label={isClient ? t('Registration / License no. (optional)') : t('NMC number')}
+              error={errors.nmcNumber?.message}
+              {...register('nmcNumber')}
+            />
+            <Input label={t('Phone')} error={errors.phone?.message} {...register('phone')} />
+            <Input label={t('Email')} type="email" error={errors.email?.message} {...register('email')} />
+            <Input
+              label={isClient ? t('Address / Location') : t('Affiliated organization')}
+              placeholder={isClient ? t('e.g. Bharatpur-10, Chitwan') : undefined}
+              error={errors.affiliatedOrganization?.message}
+              {...register('affiliatedOrganization')}
+            />
+          </div>
+        </ModalSection>
+
+        <ModalSection title={t('Commission, IRD Tax (TDS) & Bank Settlement Profile')}>
+          <div className="grid gap-3.5 sm:grid-cols-2">
             <Input
               label={t('Default commission rate %')}
               type="number"
@@ -220,8 +323,8 @@ export function DoctorFormModal({
               </span>
             </span>
           </label>
-          </ModalSection>
-        </form>
-      </Modal>
+        </ModalSection>
+      </form>
+    </Modal>
   );
 }

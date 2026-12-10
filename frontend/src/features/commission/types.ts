@@ -30,6 +30,7 @@ export type CommissionCalcType = 'PERCENTAGE' | 'FIXED_AMOUNT';
 
 export interface DoctorCommissionSummary {
   doctorId: number;
+  referrerType?: 'DOCTOR' | 'CLIENT';
   doctorName: string;
   specialization: string | null;
   nmcNumber: string | null;
