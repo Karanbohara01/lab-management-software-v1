@@ -17,6 +17,11 @@ export interface Doctor {
   bankName: string | null;
   bankAccountNumber: string | null;
   excludeReferralTests: boolean;
+  /**
+   * Institutional client (B2B partner) this referrer bills through. The order builder offers that
+   * client's contract rates when this referrer is picked; commission still goes to the referrer.
+   */
+  b2bPartnerId: number | null;
   active: boolean;
 }
 
@@ -36,4 +41,5 @@ export interface DoctorUpsertPayload {
   bankName?: string;
   bankAccountNumber?: string;
   excludeReferralTests?: boolean;
+  b2bPartnerId?: number | null;
 }

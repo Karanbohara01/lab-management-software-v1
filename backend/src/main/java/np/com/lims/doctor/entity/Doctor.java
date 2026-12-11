@@ -49,6 +49,19 @@ public class Doctor extends BaseEntity {
     @Column(name = "affiliated_organization", length = 200)
     private String affiliatedOrganization;
 
+    /**
+     * The institutional client (lab_b2b_partner) this referrer bills through, if any.
+     *
+     * <p>Deliberately only a pricing hint: commission still accrues to this referrer personally
+     * through {@code commission_rule.doctor_id}, because who is billed and who earns commission
+     * vary independently — a client-billed order may carry no commission at all, and a self-paying
+     * walk-in may still have earned one. Held as a plain id rather than a {@code @ManyToOne} to
+     * keep the doctor module free of a dependency on the pathology-ops module, matching how
+     * {@code LabB2bPartnerRate} already references {@code labTestId}.
+     */
+    @Column(name = "b2b_partner_id")
+    private Long b2bPartnerId;
+
     /** Percentage (0-100) of an invoice's taxable amount owed to this doctor for orders they referred. Null/zero = no commission. */
     @Column(name = "commission_rate", precision = 5, scale = 2)
     private java.math.BigDecimal commissionRate;
@@ -117,6 +130,11 @@ public class Doctor extends BaseEntity {
         }
     }
 
+    /** Null detaches the referrer from any client, putting their orders back on catalogue pricing. */
+    public void assignClient(Long b2bPartnerId) {
+        this.b2bPartnerId = b2bPartnerId;
+    }
+
     public void setActive(boolean active) {
         this.active = active;
     }
@@ -166,6 +184,10 @@ public class Doctor extends BaseEntity {
 
     public String getAffiliatedOrganization() {
         return affiliatedOrganization;
+    }
+
+    public Long getB2bPartnerId() {
+        return b2bPartnerId;
     }
 
     public java.math.BigDecimal getCommissionRate() {

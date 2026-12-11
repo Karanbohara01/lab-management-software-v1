@@ -39,6 +39,12 @@ public final class OrderDtos {
     public record SaveRequest(
             @NotNull Long patientId,
             Long referringDoctorId,
+            /**
+             * The institutional client to bill, whose negotiated rate card prices every line.
+             * Null charges the catalogue price (self-pay/walk-in). Independent of
+             * {@code referringDoctorId}, which only decides who earns commission.
+             */
+            Long billToClientId,
             Long branchId,
             Long prescriptionDocumentId,
             @Size(max = 1000) String clinicalNotes,
@@ -51,16 +57,29 @@ public final class OrderDtos {
             Boolean chargeToIpd,
             Long ipdAdmissionId
     ) {
+        /**
+         * Self-pay overload for the in-house department flows (OPD, dental, dermatology, IPD) that
+         * raise lab orders for their own patient: the patient is the payer there, so there is no
+         * client rate card to apply.
+         */
+        public SaveRequest(Long patientId, Long referringDoctorId, Long branchId, Long prescriptionDocumentId,
+                           String clinicalNotes, Priority priority, List<ItemRequest> items, DiscountType discountType,
+                           BigDecimal discountValue, BigDecimal taxRate, boolean confirm, Boolean chargeToIpd,
+                           Long ipdAdmissionId) {
+            this(patientId, referringDoctorId, null, branchId, prescriptionDocumentId, clinicalNotes, priority, items,
+                    discountType, discountValue, taxRate, confirm, chargeToIpd, ipdAdmissionId);
+        }
+
         public SaveRequest(Long patientId, Long referringDoctorId, Long branchId, Long prescriptionDocumentId,
                            String clinicalNotes, Priority priority, List<ItemRequest> items, DiscountType discountType,
                            BigDecimal discountValue, BigDecimal taxRate, boolean confirm) {
-            this(patientId, referringDoctorId, branchId, prescriptionDocumentId, clinicalNotes, priority, items,
+            this(patientId, referringDoctorId, null, branchId, prescriptionDocumentId, clinicalNotes, priority, items,
                     discountType, discountValue, taxRate, confirm, null, null);
         }
 
         public SaveRequest(Long patientId, Long referringDoctorId, Long branchId, String clinicalNotes, Priority priority,
                            List<ItemRequest> items, DiscountType discountType, BigDecimal discountValue, BigDecimal taxRate, boolean confirm) {
-            this(patientId, referringDoctorId, branchId, null, clinicalNotes, priority, items, discountType, discountValue, taxRate, confirm, null, null);
+            this(patientId, referringDoctorId, null, branchId, null, clinicalNotes, priority, items, discountType, discountValue, taxRate, confirm, null, null);
         }
     }
 
@@ -68,8 +87,14 @@ public final class OrderDtos {
             @NotEmpty @Valid List<ItemRequest> items,
             @NotNull DiscountType discountType,
             @PositiveOrZero BigDecimal discountValue,
-            @PositiveOrZero BigDecimal taxRate
+            @PositiveOrZero BigDecimal taxRate,
+            /** Prices the preview against this client's rate card; null previews self-pay. */
+            Long billToClientId
     ) {
+        public PreviewRequest(List<ItemRequest> items, DiscountType discountType, BigDecimal discountValue,
+                              BigDecimal taxRate) {
+            this(items, discountType, discountValue, taxRate, null);
+        }
     }
 
     public record CancelRequest(
@@ -79,6 +104,21 @@ public final class OrderDtos {
 
     // ----- responses --------------------------------------------------
 
+    /**
+     * What one test resolved to, so the order builder can show "catalogue 500 → client 300" without
+     * re-implementing the rate-card formula in the browser. The server stays the only place that
+     * decides a price.
+     */
+    public record PricingLine(
+            Long testId,
+            BigDecimal unitPrice,
+            BigDecimal catalogPrice
+    ) {
+        public static PricingLine from(LabOrderItem i) {
+            return new PricingLine(i.getTest().getId(), i.getUnitPrice(), i.getCatalogPrice());
+        }
+    }
+
     public record Pricing(
             BigDecimal subtotal,
             DiscountType discountType,
@@ -87,16 +127,22 @@ public final class OrderDtos {
             BigDecimal taxableAmount,
             BigDecimal taxRate,
             BigDecimal taxAmount,
-            BigDecimal totalAmount
+            BigDecimal totalAmount,
+            List<PricingLine> lines
     ) {
         public static Pricing from(LabOrder o) {
             return new Pricing(o.getSubtotal(), o.getDiscountType(), o.getDiscountValue(), o.getDiscountAmount(),
-                    o.getTaxableAmount(), o.getTaxRate(), o.getTaxAmount(), o.getTotalAmount());
+                    o.getTaxableAmount(), o.getTaxRate(), o.getTaxAmount(), o.getTotalAmount(),
+                    o.getItems().stream().map(PricingLine::from).toList());
         }
 
         public static Pricing from(OrderPricingCalculator.Result r) {
+            return from(r, List.of());
+        }
+
+        public static Pricing from(OrderPricingCalculator.Result r, List<PricingLine> lines) {
             return new Pricing(r.subtotal(), r.discountType(), r.discountValue(), r.discountAmount(),
-                    r.taxableAmount(), r.taxRate(), r.taxAmount(), r.totalAmount());
+                    r.taxableAmount(), r.taxRate(), r.taxAmount(), r.totalAmount(), lines);
         }
     }
 
@@ -107,6 +153,8 @@ public final class OrderDtos {
             String testName,
             String departmentName,
             BigDecimal unitPrice,
+            /** Catalogue price when the line was created; differs from unitPrice on client rates. */
+            BigDecimal catalogPrice,
             int quantity,
             BigDecimal lineDiscount,
             BigDecimal lineTotal,
@@ -114,7 +162,7 @@ public final class OrderDtos {
     ) {
         static ItemResponse from(LabOrderItem i) {
             return new ItemResponse(i.getId(), i.getTest().getId(), i.getTestCode(), i.getTestName(),
-                    i.getDepartmentName(), i.getUnitPrice(), i.getQuantity(), i.getLineDiscount(),
+                    i.getDepartmentName(), i.getUnitPrice(), i.getCatalogPrice(), i.getQuantity(), i.getLineDiscount(),
                     i.getLineTotal(), i.getStatus());
         }
     }
@@ -181,6 +229,8 @@ public final class OrderDtos {
             String branchName,
             Long referringDoctorId,
             String referringDoctorName,
+            Long billToClientId,
+            String billToClientName,
             PrescriptionSummary prescription,
             OrderStatus status,
             String priority,
@@ -202,6 +252,7 @@ public final class OrderDtos {
                     o.getBranch() == null ? null : o.getBranch().getName(),
                     o.getReferringDoctor() == null ? null : o.getReferringDoctor().getId(),
                     o.getReferringDoctor() == null ? null : o.getReferringDoctor().getFullName(),
+                    o.getBillToPartnerId(), o.getBillToClientName(),
                     PrescriptionSummary.from(o.getPrescriptionDocument()),
                     o.getStatus(), o.getPriority().name(), o.getClinicalNotes(), o.getOrderedAt(), o.getConfirmedAt(),
                     o.getCancelledAt(), o.getCancelReason(), o.getIpdAdmissionId(),

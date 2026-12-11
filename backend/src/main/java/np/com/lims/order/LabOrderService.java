@@ -19,10 +19,13 @@ import np.com.lims.order.dto.OrderDtos.Detail;
 import np.com.lims.order.dto.OrderDtos.ItemRequest;
 import np.com.lims.order.dto.OrderDtos.ListItem;
 import np.com.lims.order.dto.OrderDtos.Pricing;
+import np.com.lims.order.dto.OrderDtos.PricingLine;
 import np.com.lims.order.dto.OrderDtos.PreviewRequest;
 import np.com.lims.order.dto.OrderDtos.SaveRequest;
 import np.com.lims.order.entity.LabOrder;
 import np.com.lims.order.entity.OrderStatus;
+import np.com.lims.pathologyops.entity.LabB2bPartner;
+import np.com.lims.pathologyops.service.ClientRateService;
 import np.com.lims.patient.PatientDocumentRepository;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
@@ -56,6 +59,7 @@ public class LabOrderService {
     private final SmsAutomationTriggerService smsAutomationTriggerService;
     private final PatientDocumentRepository patientDocumentRepository;
     private final IpdService ipdService;
+    private final ClientRateService clientRateService;
 
     public LabOrderService(LabOrderRepository orderRepository,
                            PatientRepository patientRepository,
@@ -68,7 +72,8 @@ public class LabOrderService {
                            SampleService sampleService,
                            SmsAutomationTriggerService smsAutomationTriggerService,
                            PatientDocumentRepository patientDocumentRepository,
-                           IpdService ipdService) {
+                           IpdService ipdService,
+                           ClientRateService clientRateService) {
         this.orderRepository = orderRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
@@ -81,6 +86,7 @@ public class LabOrderService {
         this.smsAutomationTriggerService = smsAutomationTriggerService;
         this.patientDocumentRepository = patientDocumentRepository;
         this.ipdService = ipdService;
+        this.clientRateService = clientRateService;
     }
 
     @Transactional(readOnly = true)
@@ -123,9 +129,11 @@ public class LabOrderService {
     @Transactional(readOnly = true)
     public Pricing preview(PreviewRequest request) {
         LabOrder scratch = LabOrder.open("PREVIEW", null, null, null);
-        addItems(scratch, request.items());
-        return Pricing.from(pricingCalculator.calculate(scratch.getItems(),
-                request.discountType(), request.discountValue(), request.taxRate()));
+        addItems(scratch, request.items(), clientRateService.findBillableClient(request.billToClientId()).orElse(null));
+        return Pricing.from(
+                pricingCalculator.calculate(scratch.getItems(),
+                        request.discountType(), request.discountValue(), request.taxRate()),
+                scratch.getItems().stream().map(PricingLine::from).toList());
     }
 
     @Transactional
@@ -139,11 +147,14 @@ public class LabOrderService {
         Branch branch = resolveBranch(request.branchId());
         PatientDocument prescription = resolvePrescription(request.prescriptionDocumentId(), patient.getId());
 
+        LabB2bPartner client = resolveBillToClient(request.billToClientId());
+
         String number = sequenceService.nextFormatted(ORDER_SEQUENCE, "ORD", 6);
         LabOrder order = LabOrder.open(number, patient, doctor, branch, trimToNull(request.clinicalNotes()));
         order.setPrescriptionDocument(prescription);
         order.applyPriority(request.priority());
-        addItems(order, request.items());
+        order.assignBillToClient(client == null ? null : client.getId(), client == null ? null : client.getName());
+        addItems(order, request.items(), client);
         repriceAndPersist(order, request);
 
         LabOrder saved = orderRepository.save(order);
@@ -168,10 +179,12 @@ public class LabOrderService {
 
         Doctor doctor = resolveDoctor(request.referringDoctorId(), order.getPatient());
         PatientDocument prescription = resolvePrescription(request.prescriptionDocumentId(), order.getPatient().getId());
+        LabB2bPartner client = resolveBillToClient(request.billToClientId());
         order.updateHeader(doctor, trimToNull(request.clinicalNotes()), prescription);
         order.applyPriority(request.priority());
+        order.assignBillToClient(client == null ? null : client.getId(), client == null ? null : client.getName());
         order.clearItems();
-        addItems(order, request.items());
+        addItems(order, request.items(), client);
         repriceAndPersist(order, request);
 
         if (request.confirm()) {
@@ -223,7 +236,12 @@ public class LabOrderService {
                 .ifPresent(order::setIpdAdmissionId);
     }
 
-    private void addItems(LabOrder order, List<ItemRequest> items) {
+    /**
+     * @param client the institutional client being billed, or null for a self-paying walk-in —
+     *               which is what decides whether each line is charged the client's negotiated
+     *               rate or the catalogue price.
+     */
+    private void addItems(LabOrder order, List<ItemRequest> items, LabB2bPartner client) {
         Map<Long, ItemRequest> byTest = new LinkedHashMap<>();
         for (ItemRequest item : items) {
             if (byTest.putIfAbsent(item.testId(), item) != null) {
@@ -234,11 +252,23 @@ public class LabOrderService {
         List<Long> testIds = List.copyOf(byTest.keySet());
         Map<Long, LabTest> tests = new LinkedHashMap<>();
         labTestService.requireActiveTests(testIds).forEach(t -> tests.put(t.getId(), t));
+        Map<Long, java.math.BigDecimal> contractPrices = clientRateService.priceTests(client, tests.values());
 
         for (Long testId : testIds) {
             ItemRequest req = byTest.get(testId);
-            order.addItem(tests.get(testId), req.quantity(), req.lineDiscount());
+            order.addItem(tests.get(testId), req.quantity(), req.lineDiscount(), contractPrices.get(testId));
         }
+    }
+
+    /**
+     * Null means self-pay — never "work it out from the referrer". A client's rate card can only
+     * be applied when it was explicitly asked for, so a discount can never be granted by a
+     * server-side inference the person taking the order didn't see. The order builder fills this
+     * in (and shows it) when the chosen referrer belongs to a client; see
+     * {@code Doctor.b2bPartnerId}.
+     */
+    private LabB2bPartner resolveBillToClient(Long clientId) {
+        return clientId == null ? null : clientRateService.requireBillableClient(clientId);
     }
 
     private void repriceAndPersist(LabOrder order, SaveRequest request) {

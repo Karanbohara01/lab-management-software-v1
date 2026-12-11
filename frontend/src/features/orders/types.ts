@@ -2,6 +2,13 @@ export type OrderStatus = 'DRAFT' | 'CONFIRMED' | 'CANCELLED';
 export type DiscountType = 'NONE' | 'PERCENT' | 'AMOUNT';
 export type OrderItemStatus = 'PENDING' | 'CANCELLED';
 
+/** Per-test prices as the server resolved them, so the UI never recomputes a rate card itself. */
+export interface OrderPricingLine {
+  testId: number;
+  unitPrice: number;
+  catalogPrice: number;
+}
+
 export interface OrderPricing {
   subtotal: number;
   discountType: DiscountType;
@@ -11,6 +18,7 @@ export interface OrderPricing {
   taxRate: number;
   taxAmount: number;
   totalAmount: number;
+  lines?: OrderPricingLine[];
 }
 
 export interface OrderItem {
@@ -20,6 +28,8 @@ export interface OrderItem {
   testName: string;
   departmentName: string;
   unitPrice: number;
+  /** Catalogue price at order time; above unitPrice when a client rate card applied. */
+  catalogPrice?: number;
   quantity: number;
   lineDiscount: number;
   lineTotal: number;
@@ -68,6 +78,9 @@ export interface OrderDetail {
   branchName: string;
   referringDoctorId: number | null;
   referringDoctorName: string | null;
+  /** Institutional client billed for this order; null for a self-paying walk-in. */
+  billToClientId: number | null;
+  billToClientName: string | null;
   prescription: OrderPrescriptionSummary | null;
   status: OrderStatus;
   priority: OrderPriority;
@@ -92,6 +105,12 @@ export interface SaveOrderPayload {
   /** Omit for HQ default resolution: explicit request > actor's home branch > first active branch. */
   branchId?: number | null;
   referringDoctorId?: number | null;
+  /**
+   * Bill this order to an institutional client, pricing every line from their contract rate card.
+   * Null/omitted charges the catalogue price (self-pay). Separate from referringDoctorId, which
+   * only decides who earns commission.
+   */
+  billToClientId?: number | null;
   prescriptionDocumentId?: number | null;
   clinicalNotes?: string;
   priority?: OrderPriority;
@@ -109,6 +128,8 @@ export interface PreviewPayload {
   discountType: DiscountType;
   discountValue: number;
   taxRate: number;
+  /** Prices the preview against this client's rate card; omit to preview self-pay. */
+  billToClientId?: number | null;
 }
 
 export const ORDER_STATUS_TONE: Record<OrderStatus, 'neutral' | 'info' | 'success' | 'danger'> = {

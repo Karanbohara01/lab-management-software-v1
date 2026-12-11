@@ -46,6 +46,18 @@ public class LabOrder extends BaseEntity {
     @JoinColumn(name = "referring_doctor_id")
     private Doctor referringDoctor;
 
+    /**
+     * The institutional client billed for this order, or null for a self-paying walk-in. Drives
+     * which rate card priced the lines; independent of {@link #referringDoctor}, who earns any
+     * commission regardless of who pays.
+     */
+    @Column(name = "bill_to_partner_id")
+    private Long billToPartnerId;
+
+    /** Snapshotted so a historical order still names who was billed after a client is renamed. */
+    @Column(name = "bill_to_client_name", length = 180)
+    private String billToClientName;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "prescription_document_id")
     private PatientDocument prescriptionDocument;
@@ -170,10 +182,26 @@ public class LabOrder extends BaseEntity {
     }
 
     public LabOrderItem addItem(LabTest test, int quantity, BigDecimal lineDiscount) {
+        return addItem(test, quantity, lineDiscount, null);
+    }
+
+    /** {@code contractPrice} null charges the catalogue price (self-pay). */
+    public LabOrderItem addItem(LabTest test, int quantity, BigDecimal lineDiscount, BigDecimal contractPrice) {
         assertEditable();
-        LabOrderItem item = new LabOrderItem(this, test, quantity, lineDiscount);
+        LabOrderItem item = new LabOrderItem(this, test, quantity, lineDiscount, contractPrice);
         items.add(item);
         return item;
+    }
+
+    /**
+     * Sets (or with nulls clears, back to self-pay) the client this order bills to. Only the
+     * header changes — callers must re-add the lines afterwards for the new rate card to apply,
+     * which is what {@code LabOrderService.update} already does.
+     */
+    public void assignBillToClient(Long partnerId, String clientName) {
+        assertEditable();
+        this.billToPartnerId = partnerId;
+        this.billToClientName = partnerId == null ? null : clientName;
     }
 
     /** Overwrites the stored financial snapshot. Callers must pass values from the pricing calculator. */
@@ -237,6 +265,14 @@ public class LabOrder extends BaseEntity {
 
     public Doctor getReferringDoctor() {
         return referringDoctor;
+    }
+
+    public Long getBillToPartnerId() {
+        return billToPartnerId;
+    }
+
+    public String getBillToClientName() {
+        return billToClientName;
     }
 
     public OrderStatus getStatus() {

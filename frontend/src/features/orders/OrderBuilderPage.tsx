@@ -22,6 +22,8 @@ import { PatientPicker } from '@/features/patients/PatientPicker';
 import { doctorsApi } from '@/features/doctors/api';
 import type { Doctor, ReferrerType } from '@/features/doctors/types';
 import { DoctorFormModal } from '@/features/doctors/DoctorFormModal';
+import { pathologyOpsApi } from '@/features/pathologyOps/api';
+import type { LabB2bPartner } from '@/features/pathologyOps/types';
 import { testCatalogApi } from '@/features/catalog/api';
 import { TestPicker } from '@/features/catalog/TestPicker';
 import { branchesApi, type Branch } from '@/features/branches/api';
@@ -94,6 +96,7 @@ export function OrderBuilderPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState('');
   const [referringDoctorId, setReferringDoctorId] = useState('');
+  const [billToClientId, setBillToClientId] = useState('');
   const [prescriptionDocumentId, setPrescriptionDocumentId] = useState<number | null>(null);
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [priority, setPriority] = useState<OrderPriority>('ROUTINE');
@@ -170,9 +173,38 @@ export function OrderBuilderPage() {
     [doctors, referringDoctorId],
   );
 
+  // ---- institutional clients (contract rate cards) ------------------
+  const [clients, setClients] = useState<LabB2bPartner[]>([]);
+  const selectedClient = useMemo(
+    () => (billToClientId ? clients.find((c) => String(c.id) === billToClientId) ?? null : null),
+    [clients, billToClientId],
+  );
+
+  /**
+   * Picking a referrer who belongs to a client proposes that client's rate card, because that is
+   * nearly always the intent and forgetting it would silently bill a contracted hospital at
+   * walk-in rates. Only ever a proposal: it is shown as a chip the user can clear back to
+   * self-pay, and the server applies a rate card only when explicitly told to.
+   */
+  const applyReferrerClientDefault = (referrerIdStr: string) => {
+    const referrer = referrerIdStr ? doctors.find((d) => String(d.id) === referrerIdStr) : null;
+    setBillToClientId(referrer?.b2bPartnerId ? String(referrer.b2bPartnerId) : '');
+  };
+
+  const chooseReferrer = (idStr: string) => {
+    setReferringDoctorId(idStr);
+    applyReferrerClientDefault(idStr);
+    recordRecentDoctor(idStr);
+  };
+
   // ---- initial load -------------------------------------------------
   useEffect(() => {
     doctorsApi.list({ activeOnly: true, size: 200 }).then((res) => setDoctors(res.content));
+    // Non-fatal: without the client list the builder still works, just self-pay only.
+    pathologyOpsApi
+      .listPartners()
+      .then((list) => setClients(list.filter((c) => c.active)))
+      .catch(() => setClients([]));
     testCatalogApi
       .list({ activeOnly: true, size: 14 })
       .then((res) => {
@@ -230,6 +262,9 @@ export function OrderBuilderPage() {
         });
         setBranchId(String(order.branchId));
         setReferringDoctorId(order.referringDoctorId ? String(order.referringDoctorId) : '');
+        // Kept as saved rather than re-derived from the referrer: an order already billed to a
+        // client (or deliberately left self-pay) must reopen exactly as it was priced.
+        setBillToClientId(order.billToClientId ? String(order.billToClientId) : '');
         setPrescriptionDocumentId(order.prescription?.id ?? null);
         setClinicalNotes(order.clinicalNotes ?? '');
         setPriority(order.priority ?? 'ROUTINE');
@@ -303,6 +338,7 @@ export function OrderBuilderPage() {
     patient: patient?.id ?? null,
     branchId,
     referringDoctorId,
+    billToClientId,
     prescriptionDocumentId,
     clinicalNotes,
     priority,
@@ -325,8 +361,9 @@ export function OrderBuilderPage() {
       discountType,
       discountValue: Number(discountValue) || 0,
       taxRate: Number(taxRate) || 0,
+      billToClientId: billToClientId ? Number(billToClientId) : null,
     }),
-    [rows, discountType, discountValue, taxRate],
+    [rows, discountType, discountValue, taxRate, billToClientId],
   );
   const debouncedInputs = useDebouncedValue(priceInputs, 350);
 
@@ -350,6 +387,32 @@ export function OrderBuilderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedInputs]);
 
+  /**
+   * Prices as the server resolved them, keyed by test. The rows themselves only ever hold the
+   * catalogue price they were picked at, so this is what the table renders once a client is
+   * chosen — the rate-card formula stays server-side and is never reimplemented here.
+   */
+  const resolvedRates = useMemo(() => {
+    const map = new Map<number, { unitPrice: number; catalogPrice: number }>();
+    for (const line of pricing.lines ?? []) {
+      map.set(line.testId, { unitPrice: line.unitPrice, catalogPrice: line.catalogPrice });
+    }
+    return map;
+  }, [pricing.lines]);
+
+  /** The charged rate for a row, falling back to its catalogue price until the preview lands. */
+  const rateFor = (row: Row) => resolvedRates.get(row.testId)?.unitPrice ?? row.unitPrice;
+
+  const clientSavings = useMemo(
+    () =>
+      rows.reduce((sum, row) => {
+        const resolved = resolvedRates.get(row.testId);
+        if (!resolved) return sum;
+        return sum + Math.max(0, resolved.catalogPrice - resolved.unitPrice) * row.quantity;
+      }, 0),
+    [rows, resolvedRates],
+  );
+
   // ---- save -------------------------------------------------------
   const save = async (confirm: boolean) => {
     setFormError(null);
@@ -361,6 +424,7 @@ export function OrderBuilderPage() {
         patientId: patient.id,
         branchId: !isBranchScoped && branchId ? Number(branchId) : undefined,
         referringDoctorId: referringDoctorId ? Number(referringDoctorId) : null,
+        billToClientId: billToClientId ? Number(billToClientId) : null,
         prescriptionDocumentId: prescriptionDocumentId ?? null,
         clinicalNotes: clinicalNotes || undefined,
         priority,
@@ -401,12 +465,16 @@ export function OrderBuilderPage() {
           const draftInv = await invoicesApi.create(saved.id);
           const issuedInv = await invoicesApi.issue(draftInv.id);
           let paidAmt = 0;
-          if (settleMode === 'FULL' && issuedInv.totalAmount > 0) {
-            paidAmt = issuedInv.totalAmount;
-          } else if (settleMode === 'PARTIAL') {
-            const parsed = Number(partialAmount);
-            if (Number.isFinite(parsed) && parsed > 0) {
-              paidAmt = Math.min(parsed, issuedInv.totalAmount);
+          // A client-billed invoice is already a receivable on that client's account the moment it
+          // is issued; taking cash from the patient here would charge for the same tests twice.
+          if (!issuedInv.billToClientId) {
+            if (settleMode === 'FULL' && issuedInv.totalAmount > 0) {
+              paidAmt = issuedInv.totalAmount;
+            } else if (settleMode === 'PARTIAL') {
+              const parsed = Number(partialAmount);
+              if (Number.isFinite(parsed) && parsed > 0) {
+                paidAmt = Math.min(parsed, issuedInv.totalAmount);
+              }
             }
           }
           if (paidAmt > 0) {
@@ -424,16 +492,22 @@ export function OrderBuilderPage() {
             paymentMethod: paidAmt > 0 ? payMethod : null,
           };
           toast.success(
-            paidAmt > 0
-              ? t('Order {order} confirmed · Bill {bill} paid ({amount})', {
+            issuedInv.billToClientId
+              ? t('Order {order} confirmed · Bill {bill} charged to {client}', {
                   order: saved.orderNumber,
                   bill: issuedInv.invoiceNumber ?? '',
-                  amount: formatMoney(paidAmt),
+                  client: issuedInv.billToClientName ?? '',
                 })
-              : t('Order {order} confirmed · Invoice {bill} issued', {
-                  order: saved.orderNumber,
-                  bill: issuedInv.invoiceNumber ?? '',
-                }),
+              : paidAmt > 0
+                ? t('Order {order} confirmed · Bill {bill} paid ({amount})', {
+                    order: saved.orderNumber,
+                    bill: issuedInv.invoiceNumber ?? '',
+                    amount: formatMoney(paidAmt),
+                  })
+                : t('Order {order} confirmed · Invoice {bill} issued', {
+                    order: saved.orderNumber,
+                    bill: issuedInv.invoiceNumber ?? '',
+                  }),
           );
         } catch (billErr) {
           toast.success(t('Order {number} confirmed', { number: saved.orderNumber }));
@@ -633,7 +707,24 @@ export function OrderBuilderPage() {
                             <span className="font-medium text-foreground">{row.testName}</span>
                             <span className="ml-1.5 font-mono text-xs text-muted">{row.testCode}</span>
                           </td>
-                          <td className="px-2 py-2 text-right">{formatMoney(row.unitPrice)}</td>
+                          <td className="px-2 py-2 text-right">
+                            {(() => {
+                              const rate = rateFor(row);
+                              const discounted = rate < row.unitPrice;
+                              return (
+                                <span className="inline-flex flex-col items-end leading-tight">
+                                  <span className={discounted ? 'font-medium text-primary' : undefined}>
+                                    {formatMoney(rate)}
+                                  </span>
+                                  {discounted && (
+                                    <span className="text-xs text-muted line-through">
+                                      {formatMoney(row.unitPrice)}
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            })()}
+                          </td>
                           <td className="px-2 py-2">
                             <input
                               type="number"
@@ -668,7 +759,7 @@ export function OrderBuilderPage() {
                             />
                           </td>
                           <td className="px-2 py-2 text-right font-medium">
-                            {formatMoney(Math.max(0, row.unitPrice * row.quantity - row.lineDiscount))}
+                            {formatMoney(Math.max(0, rateFor(row) * row.quantity - row.lineDiscount))}
                           </td>
                           <td className="py-2 pl-2 text-right">
                             <button
@@ -750,10 +841,7 @@ export function OrderBuilderPage() {
                         .join(' · ') || undefined,
                   }))}
                   value={referringDoctorId}
-                  onChange={(val) => {
-                    setReferringDoctorId(val);
-                    recordRecentDoctor(val);
-                  }}
+                  onChange={chooseReferrer}
                 />
                 {selectedReferrer && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-muted/40 px-2.5 py-1.5 text-xs">
@@ -784,10 +872,7 @@ export function OrderBuilderPage() {
                       <button
                         key={doc.id}
                         type="button"
-                        onClick={() => {
-                          setReferringDoctorId(String(doc.id));
-                          recordRecentDoctor(String(doc.id));
-                        }}
+                        onClick={() => chooseReferrer(String(doc.id))}
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 border text-xs font-medium transition-colors ${
                           referringDoctorId === String(doc.id)
                             ? 'border-primary bg-primary/10 text-primary'
@@ -801,6 +886,63 @@ export function OrderBuilderPage() {
                   </div>
                 )}
               </div>
+
+              {/*
+                Who pays, kept separate from who referred: a contracted hospital's rate card
+                prices the tests, while any commission still follows the referring doctor.
+              */}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-sm font-medium text-foreground">{t('Bill to')}</label>
+                  {selectedClient && (
+                    <button
+                      type="button"
+                      onClick={() => setBillToClientId('')}
+                      className="text-xs font-medium text-muted underline-offset-2 hover:text-foreground hover:underline"
+                    >
+                      {t('Charge patient instead (self-pay)')}
+                    </button>
+                  )}
+                </div>
+                <Combobox
+                  placeholder={t('Self-pay — patient charged catalogue price…')}
+                  options={clients.map((c) => ({
+                    value: String(c.id),
+                    label: c.name,
+                    badge: c.code,
+                    description:
+                      [
+                        c.partnerType ? c.partnerType.replace(/_/g, ' ').toLowerCase() : null,
+                        Number(c.discountPercent) > 0
+                          ? t('{pct}% off catalogue', { pct: c.discountPercent })
+                          : t('contract rates'),
+                        c.city,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined,
+                  }))}
+                  value={billToClientId}
+                  onChange={setBillToClientId}
+                />
+                {selectedClient ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                      <Building2 className="h-3.5 w-3.5 text-primary" aria-hidden />
+                      <span>{t('Billing {client} at contract rates', { client: selectedClient.name })}</span>
+                    </span>
+                    <span className="text-muted">
+                      {clientSavings > 0
+                        ? t('Saves {amount} vs catalogue', { amount: formatMoney(clientSavings) })
+                        : t('Rate card applied')}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted">
+                    {t('Patient pays the catalogue price. Pick a client to apply their agreed rates.')}
+                  </p>
+                )}
+              </div>
+
               <Select
                 label={t('Priority')}
                 options={[
@@ -882,10 +1024,27 @@ export function OrderBuilderPage() {
                     onChange={(e) => toggleExpressCheckout(e.target.checked)}
                     className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
                   />
-                  <span>{t('Issue invoice & collect payment on confirm')}</span>
+                  <span>
+                    {selectedClient
+                      ? t('Issue invoice on confirm')
+                      : t('Issue invoice & collect payment on confirm')}
+                  </span>
                 </label>
 
-                {expressCheckout && (
+                {expressCheckout && selectedClient && (
+                  <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
+                    <p className="font-semibold">
+                      {t('{client} is billed, not the patient', { client: selectedClient.name })}
+                    </p>
+                    <p className="mt-0.5 text-muted">
+                      {t(
+                        'The invoice is added to their account on confirm. Collect nothing at the desk — settle it from their statement.',
+                      )}
+                    </p>
+                  </div>
+                )}
+
+                {expressCheckout && !selectedClient && (
                   <div className="space-y-3 pt-1">
                     <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-surface-muted/40 p-1 text-xs">
                       {(

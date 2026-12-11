@@ -42,6 +42,14 @@ public class LabOrderItem extends BaseEntity {
     @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
+    /**
+     * The catalogue (walk-in) price when this line was created, kept beside the {@link #unitPrice}
+     * actually charged so list-vs-contract is answerable later. Equal to {@code unitPrice} on a
+     * self-pay order; lower on one priced from a client's rate card.
+     */
+    @Column(name = "catalog_price", nullable = false, precision = 12, scale = 2)
+    private BigDecimal catalogPrice;
+
     @Column(nullable = false)
     private int quantity = 1;
 
@@ -59,12 +67,18 @@ public class LabOrderItem extends BaseEntity {
     }
 
     LabOrderItem(LabOrder order, LabTest test, int quantity, BigDecimal lineDiscount) {
+        this(order, test, quantity, lineDiscount, null);
+    }
+
+    /** {@code contractPrice} null falls back to the catalogue price, i.e. self-pay. */
+    LabOrderItem(LabOrder order, LabTest test, int quantity, BigDecimal lineDiscount, BigDecimal contractPrice) {
         this.order = order;
         this.test = test;
         this.testCode = test.getCode();
         this.testName = test.getName();
         this.departmentName = test.getDepartment().getName();
-        this.unitPrice = test.getPrice();
+        this.catalogPrice = test.getPrice();
+        this.unitPrice = contractPrice == null ? test.getPrice() : contractPrice.max(BigDecimal.ZERO);
         this.quantity = Math.max(1, quantity);
         this.lineDiscount = lineDiscount == null ? BigDecimal.ZERO : lineDiscount.max(BigDecimal.ZERO);
         recalculate();
@@ -94,6 +108,10 @@ public class LabOrderItem extends BaseEntity {
 
     public BigDecimal getUnitPrice() {
         return unitPrice;
+    }
+
+    public BigDecimal getCatalogPrice() {
+        return catalogPrice;
     }
 
     public int getQuantity() {

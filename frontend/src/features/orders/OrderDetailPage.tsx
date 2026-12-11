@@ -460,6 +460,14 @@ export function OrderDetailPage() {
                 <span className="text-muted">{t('Referring doctor')}</span>
                 <p className="text-foreground">{order.referringDoctorName ?? '—'}</p>
               </div>
+              <div>
+                <span className="text-muted">{t('Billed to')}</span>
+                <p className="text-foreground">
+                  {order.billToClientName
+                    ? t('{client} — contract rates', { client: order.billToClientName })
+                    : t('Patient (self-pay)')}
+                </p>
+              </div>
               {order.clinicalNotes && (
                 <div>
                   <span className="text-muted">{t('Clinical notes')}</span>

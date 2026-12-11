@@ -20,10 +20,13 @@ public class DoctorService {
 
     private final DoctorRepository repository;
     private final AuditService auditService;
+    private final np.com.lims.pathologyops.service.ClientRateService clientRateService;
 
-    public DoctorService(DoctorRepository repository, AuditService auditService) {
+    public DoctorService(DoctorRepository repository, AuditService auditService,
+                         np.com.lims.pathologyops.service.ClientRateService clientRateService) {
         this.repository = repository;
         this.auditService = auditService;
+        this.clientRateService = clientRateService;
     }
 
     @Transactional(readOnly = true)
@@ -94,6 +97,19 @@ public class DoctorService {
                 trimToNull(r.bankName()),
                 trimToNull(r.bankAccountNumber()),
                 r.excludeReferralTests());
+        doctor.assignClient(resolveClientId(r.b2bPartnerId()));
+    }
+
+    /**
+     * Validated rather than stored raw: the id arrives from a request, so without this a caller
+     * could point a referrer at another organisation's client and quietly price orders off that
+     * tenant's rate card.
+     */
+    private Long resolveClientId(Long b2bPartnerId) {
+        if (b2bPartnerId == null) {
+            return null;
+        }
+        return clientRateService.requireBillableClient(b2bPartnerId).getId();
     }
 
     private void assertNmcAvailable(String nmcNumber, Doctor current) {

@@ -30,7 +30,13 @@ public final class DoctorDtos {
             @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal tdsRate,
             @Size(max = 120) String bankName,
             @Size(max = 64) String bankAccountNumber,
-            Boolean excludeReferralTests
+            Boolean excludeReferralTests,
+            /**
+             * Institutional client this referrer bills through, so the order builder can offer that
+             * client's contract rates when they are selected. Null leaves their orders on
+             * catalogue pricing. Does not affect commission, which stays with the referrer.
+             */
+            Long b2bPartnerId
     ) {
         public UpsertRequest(String fullName, String specialization, String qualification, String nmcNumber,
                              String phone, String email, String affiliatedOrganization, BigDecimal commissionRate,
@@ -38,13 +44,13 @@ public final class DoctorDtos {
                              Boolean excludeReferralTests) {
             this(ReferrerType.DOCTOR, fullName, null, specialization, qualification, nmcNumber,
                     phone, email, affiliatedOrganization, commissionRate, panNumber, tdsRate,
-                    bankName, bankAccountNumber, excludeReferralTests);
+                    bankName, bankAccountNumber, excludeReferralTests, null);
         }
 
         public UpsertRequest(String fullName, String specialization, String qualification, String nmcNumber,
                              String phone, String email, String affiliatedOrganization, BigDecimal commissionRate) {
             this(ReferrerType.DOCTOR, fullName, null, specialization, qualification, nmcNumber,
-                    phone, email, affiliatedOrganization, commissionRate, null, null, null, null, null);
+                    phone, email, affiliatedOrganization, commissionRate, null, null, null, null, null, null);
         }
     }
 
@@ -65,6 +71,7 @@ public final class DoctorDtos {
             String bankName,
             String bankAccountNumber,
             boolean excludeReferralTests,
+            Long b2bPartnerId,
             boolean active
     ) {
         public static Response from(Doctor d) {
@@ -73,7 +80,7 @@ public final class DoctorDtos {
                     d.getSpecialization(), d.getQualification(),
                     d.getNmcNumber(), d.getPanNumber(), d.getPhone(), d.getEmail(), d.getAffiliatedOrganization(),
                     d.getCommissionRate(), d.getTdsRate(), d.getBankName(), d.getBankAccountNumber(),
-                    d.isExcludeReferralTests(), d.isActive());
+                    d.isExcludeReferralTests(), d.getB2bPartnerId(), d.isActive());
         }
     }
 }

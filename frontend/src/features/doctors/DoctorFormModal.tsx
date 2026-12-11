@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Building2, Stethoscope } from 'lucide-react';
 import { Modal, ModalCancelButton, ModalSection } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { pathologyOpsApi } from '@/features/pathologyOps/api';
+import type { LabB2bPartner } from '@/features/pathologyOps/types';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { ApiError } from '@/types/api';
@@ -35,6 +38,7 @@ const schema = z.object({
   bankName: z.string().max(120).optional(),
   bankAccountNumber: z.string().max(64).optional(),
   excludeReferralTests: z.boolean().optional(),
+  b2bPartnerId: z.string().optional(),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -54,6 +58,7 @@ const EMPTY: FormValues = {
   bankName: '',
   bankAccountNumber: '',
   excludeReferralTests: true,
+  b2bPartnerId: '',
 };
 
 export function DoctorFormModal({
@@ -84,6 +89,17 @@ export function DoctorFormModal({
   const referrerType = watch('referrerType');
   const isClient = referrerType === 'CLIENT';
 
+  // Institutional clients available to bill through. Non-fatal if unavailable: the field simply
+  // offers "None", leaving this referrer's orders on catalogue pricing.
+  const [clients, setClients] = useState<LabB2bPartner[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    pathologyOpsApi
+      .listPartners()
+      .then((list) => setClients(list.filter((c) => c.active)))
+      .catch(() => setClients([]));
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     reset(
@@ -104,6 +120,7 @@ export function DoctorFormModal({
             bankName: doctor.bankName ?? '',
             bankAccountNumber: doctor.bankAccountNumber ?? '',
             excludeReferralTests: doctor.excludeReferralTests ?? true,
+            b2bPartnerId: doctor.b2bPartnerId != null ? String(doctor.b2bPartnerId) : '',
           }
         : {
             ...EMPTY,
@@ -148,6 +165,7 @@ export function DoctorFormModal({
       bankName: values.bankName || undefined,
       bankAccountNumber: values.bankAccountNumber || undefined,
       excludeReferralTests: values.excludeReferralTests ?? true,
+      b2bPartnerId: values.b2bPartnerId ? Number(values.b2bPartnerId) : null,
     };
     try {
       let saved: Doctor;
@@ -266,6 +284,22 @@ export function DoctorFormModal({
               error={errors.affiliatedOrganization?.message}
               {...register('affiliatedOrganization')}
             />
+            <div className="space-y-1">
+              <Select
+                label={t('Bills through client (contract rates)')}
+                options={[
+                  { value: '', label: t('None — catalogue price') },
+                  ...clients.map((c) => ({ value: String(c.id), label: `${c.name} (${c.code})` })),
+                ]}
+                error={errors.b2bPartnerId?.message}
+                {...register('b2bPartnerId')}
+              />
+              <p className="text-xs text-muted">
+                {t(
+                  'Orders from this referrer propose that client’s agreed rates. Commission is unaffected — it still goes to this referrer.',
+                )}
+              </p>
+            </div>
           </div>
         </ModalSection>
 

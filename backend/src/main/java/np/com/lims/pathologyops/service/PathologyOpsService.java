@@ -70,6 +70,7 @@ public class PathologyOpsService {
     private final LabB2bPartnerRepository b2bPartnerRepository;
     private final LabB2bPartnerRateRepository partnerRateRepository;
     private final LabB2bLedgerEntryRepository ledgerEntryRepository;
+    private final ClientLedgerService clientLedgerService;
     private final LabOutsourceOrderRepository outsourceOrderRepository;
     private final LabHomeCollectionRepository homeCollectionRepository;
     private final LabWhatsappDispatchRepository whatsappDispatchRepository;
@@ -96,6 +97,7 @@ public class PathologyOpsService {
             LabB2bPartnerRepository b2bPartnerRepository,
             LabB2bPartnerRateRepository partnerRateRepository,
             LabB2bLedgerEntryRepository ledgerEntryRepository,
+            ClientLedgerService clientLedgerService,
             LabOutsourceOrderRepository outsourceOrderRepository,
             LabHomeCollectionRepository homeCollectionRepository,
             LabWhatsappDispatchRepository whatsappDispatchRepository,
@@ -120,6 +122,7 @@ public class PathologyOpsService {
         this.b2bPartnerRepository = b2bPartnerRepository;
         this.partnerRateRepository = partnerRateRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
+        this.clientLedgerService = clientLedgerService;
         this.outsourceOrderRepository = outsourceOrderRepository;
         this.homeCollectionRepository = homeCollectionRepository;
         this.whatsappDispatchRepository = whatsappDispatchRepository;
@@ -840,6 +843,18 @@ public class PathologyOpsService {
         if (!List.of("PAYMENT", "CREDIT_NOTE", "ADJUSTMENT", "CHARGE").contains(type)) {
             throw ApiException.conflict("Unsupported ledger entry type: " + type);
         }
+        // A settlement has to reach the invoices it pays for, not just the account balance —
+        // otherwise client-billed invoices stay ISSUED/unpaid forever and reception keeps chasing
+        // a patient who owes nothing. ClientLedgerService allocates oldest-invoice-first and books
+        // each slice exactly once. The other entry types are pure account adjustments and stay here.
+        if ("PAYMENT".equals(type)) {
+            ClientLedgerService.Settlement settlement = clientLedgerService.settle(
+                    partnerId, req.amount().abs(), req.paymentMethod(), req.referenceNo(),
+                    req.entryDate(), req.description());
+            return ledgerEntryRepository.findById(settlement.ledgerEntryId())
+                    .map(B2bLedgerEntryResponse::from)
+                    .orElseThrow(() -> ApiException.notFound("LedgerEntry", settlement.ledgerEntryId()));
+        }
         BigDecimal amt = req.amount().setScale(2, RoundingMode.HALF_UP);
         BigDecimal delta = switch (type) {
             case "PAYMENT", "CREDIT_NOTE" -> amt.abs().negate();
@@ -1067,9 +1082,14 @@ public class PathologyOpsService {
                 + (StringUtils.hasText(o.getNotes()) ? " | Note: " + o.getNotes() : "");
         if (clinicalNotes.length() > 980) clinicalNotes = clinicalNotes.substring(0, 980);
 
+        // Billed to the referring partner, so the order charges their contract rate card. Before
+        // this, an accessioned referral was silently re-priced at the catalogue price and the
+        // negotiated rate only ever showed up on the partner's credit ledger — two different
+        // prices for the same test in one transaction.
         OrderDtos.Detail orderDetail = labOrderService.create(new OrderDtos.SaveRequest(
                 patient.getId(),
                 null,
+                partner.getId(),
                 null,
                 null,
                 clinicalNotes,
