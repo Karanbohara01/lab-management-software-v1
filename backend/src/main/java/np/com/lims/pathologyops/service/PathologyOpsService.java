@@ -695,6 +695,7 @@ public class PathologyOpsService {
         p.setPanNumber(trimToNull(req.panNumber()));
         p.setDiscountPercent(req.discountPercent() != null ? req.discountPercent() : BigDecimal.ZERO);
         p.setCreditLimit(req.creditLimit() != null ? req.creditLimit() : BigDecimal.ZERO);
+        if (req.creditDays() != null) p.setCreditDays(req.creditDays());
         p.setCurrentBalance(BigDecimal.ZERO);
         p.setActive(true);
         p.setPortalEnabled(true);
@@ -735,6 +736,7 @@ public class PathologyOpsService {
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", id));
         if (req.discountPercent() != null) p.setDiscountPercent(req.discountPercent());
         if (req.creditLimit() != null) p.setCreditLimit(req.creditLimit());
+        if (req.creditDays() != null) p.setCreditDays(req.creditDays());
         if (req.enforceCreditLimit() != null) p.setEnforceCreditLimit(req.enforceCreditLimit());
         if (req.allowBlankLetterhead() != null) p.setAllowBlankLetterhead(req.allowBlankLetterhead());
         if (req.portalEnabled() != null) {
@@ -887,6 +889,13 @@ public class PathologyOpsService {
             accountingBridgeService.onB2bPaymentReceived(
                     partner.getId(), partner.getCode(), partner.getName(),
                     saved.getId(), amt.abs(), method, refNo);
+        } else if ("CREDIT_NOTE".equals(type) || "ADJUSTMENT".equals(type)) {
+            // Previously posted nothing at all, so writing off a client's balance moved their
+            // statement while AR kept carrying the debt. `delta` rather than the absolute amount:
+            // a negative ADJUSTMENT increases what they owe.
+            accountingBridgeService.onB2bCreditNotePosted(
+                    partner.getId(), partner.getCode(), partner.getName(),
+                    saved.getId(), delta.negate(), type, desc);
         }
         auditService.record(MODULE, "B2B_LEDGER_" + type, "LabB2bPartner", partnerId,
                 type + " of NPR " + amt.abs() + " for " + partner.getCode() + " (Balance: NPR " + newBal + ")",

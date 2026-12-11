@@ -127,6 +127,8 @@ public final class PathologyOpsDtos {
             String panNumber,
             BigDecimal discountPercent,
             BigDecimal creditLimit,
+            /** Days to pay; null keeps the 30-day default. */
+            Integer creditDays,
             String portalPin,
             Boolean enforceCreditLimit,
             Boolean allowBlankLetterhead
@@ -135,6 +137,7 @@ public final class PathologyOpsDtos {
     public record B2bPartnerSettingsRequest(
             BigDecimal discountPercent,
             BigDecimal creditLimit,
+            Integer creditDays,
             Boolean enforceCreditLimit,
             Boolean allowBlankLetterhead,
             String portalPin,
@@ -150,7 +153,7 @@ public final class PathologyOpsDtos {
     public record B2bPartnerResponse(
             Long id, String partnerType, String code, String name, String contactPerson,
             String phone, String email, String city, String panNumber,
-            BigDecimal discountPercent, BigDecimal creditLimit, BigDecimal currentBalance,
+            BigDecimal discountPercent, BigDecimal creditLimit, int creditDays, BigDecimal currentBalance,
             boolean active, String portalToken, boolean portalEnabled,
             boolean pinProtected, boolean enforceCreditLimit, boolean allowBlankLetterhead
     ) {
@@ -158,7 +161,7 @@ public final class PathologyOpsDtos {
             return new B2bPartnerResponse(
                     p.getId(), p.getPartnerType(), p.getCode(), p.getName(), p.getContactPerson(),
                     p.getPhone(), p.getEmail(), p.getCity(), p.getPanNumber(),
-                    p.getDiscountPercent(), p.getCreditLimit(), p.getCurrentBalance(),
+                    p.getDiscountPercent(), p.getCreditLimit(), p.getCreditDays(), p.getCurrentBalance(),
                     p.isActive(), p.getPortalToken(), p.isPortalEnabled(),
                     p.getPortalPin() != null && !p.getPortalPin().isBlank(),
                     p.isEnforceCreditLimit(), p.isAllowBlankLetterhead()

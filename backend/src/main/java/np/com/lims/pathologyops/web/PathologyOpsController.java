@@ -14,9 +14,12 @@ import java.util.List;
 public class PathologyOpsController {
 
     private final PathologyOpsService service;
+    private final np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService;
 
-    public PathologyOpsController(PathologyOpsService service) {
+    public PathologyOpsController(PathologyOpsService service,
+                                  np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService) {
         this.service = service;
+        this.clientLedgerService = clientLedgerService;
     }
 
     // --- 1. Analyzers & LIS Bridge ---
@@ -134,6 +137,19 @@ public class PathologyOpsController {
             @RequestParam(required = false) java.time.LocalDate from,
             @RequestParam(required = false) java.time.LocalDate to) {
         return service.getPartnerStatement(id, from, to);
+    }
+
+    /** Who owes money and how late it is, worst first. Clients who are square are omitted. */
+    @GetMapping("/partners/receivables")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    public List<np.com.lims.pathologyops.service.ClientLedgerService.Ageing> clientReceivables() {
+        return clientLedgerService.ageingForAllClients();
+    }
+
+    @GetMapping("/partners/{id}/receivables")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    public np.com.lims.pathologyops.service.ClientLedgerService.Ageing clientReceivable(@PathVariable Long id) {
+        return clientLedgerService.ageingFor(id);
     }
 
     @PostMapping("/partners/{id}/payments")

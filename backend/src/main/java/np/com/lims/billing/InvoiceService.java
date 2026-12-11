@@ -179,7 +179,12 @@ public class InvoiceService {
         irdSubmissionService.onInvoiceIssued(invoice);
         commissionService.earnOnInvoiceIssued(invoice);
         if (accountingBridgeService != null) accountingBridgeService.onInvoiceIssued(invoice);
-        // Must follow the issue above: the charge references the minted invoice number.
+        // Both must follow the issue above: the charge references the minted invoice number, and
+        // the due date counts from the issue instant.
+        if (invoice.isClientBilled() && clientRateService != null) {
+            clientRateService.findBillableClient(invoice.getBillToPartnerId())
+                    .ifPresent(client -> invoice.applyCreditTerms(client.getCreditDays()));
+        }
         if (clientLedgerService != null) clientLedgerService.chargeInvoice(invoice);
         auditService.record(MODULE, "ISSUE", "Invoice", id,
                 "Issued invoice " + number

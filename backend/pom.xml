@@ -20,6 +20,12 @@
     <properties>
         <java.version>21</java.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <!--
+          Where the test suite's own schema lives (see maven-surefire-plugin below). Created on
+          first run; never the dev database, so the suite can neither read demo data nor write into
+          it. CI overrides this with its throwaway service container.
+        -->
+        <test.datasource.url>jdbc:mysql://localhost:3306/lims_test?createDatabaseIfNotExist=true</test.datasource.url>
     </properties>
 
     <dependencies>
@@ -118,6 +124,25 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!--
+                      Integration tests get their own schema instead of the shared dev database.
+
+                      They used to run against whatever DB_URL the developer's dev server uses, which
+                      meant the suite wrote test patients and orders into the demo data, a running dev
+                      server's @Scheduled workers raced the tests for their own job rows, and a Flyway
+                      checksum drift in the dev DB failed every @SpringBootTest at context load rather
+                      than anything to do with the code under test.
+
+                      Overridable for CI, which supplies its own throwaway database:
+                      mvn test -Dtest.datasource.url=...
+                    -->
+                    <argLine>-Dspring.datasource.url=${test.datasource.url}</argLine>
+                </configuration>
             </plugin>
         </plugins>
     </build>

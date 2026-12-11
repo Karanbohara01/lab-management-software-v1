@@ -38,6 +38,7 @@ import java.util.List;
 public class ClientLedgerService {
 
     private static final String MODULE = "PATHOLOGY_OPS";
+    private static final int MONEY_SCALE = 2;
     private static final String CHARGE = "CHARGE";
     private static final String PAYMENT = "PAYMENT";
     private static final String CREDIT_NOTE = "CREDIT_NOTE";
@@ -58,6 +59,48 @@ public class ClientLedgerService {
         this.invoiceRepository = invoiceRepository;
         this.accountingBridgeService = accountingBridgeService;
         this.auditService = auditService;
+    }
+
+    /** One outstanding invoice, with how late it is. */
+    public record OutstandingInvoice(
+            Long invoiceId,
+            String invoiceNumber,
+            LocalDate issuedOn,
+            LocalDate dueDate,
+            BigDecimal total,
+            BigDecimal balance,
+            int daysOverdue
+    ) {
+    }
+
+    /**
+     * What a client owes, split by how overdue it is.
+     *
+     * <p>{@code notYetDue} plus the four buckets account for every outstanding <i>invoice</i>.
+     * {@code unInvoiced} is the rest of their ledger balance — legacy transfer charges that never
+     * produced an invoice, and any advance they are holding (negative). The two together always
+     * reconcile to the account balance, which is the point: an ageing report whose total disagrees
+     * with the balance it claims to explain is worse than none.
+     */
+    public record Ageing(
+            Long clientId,
+            String clientCode,
+            String clientName,
+            int creditDays,
+            BigDecimal balance,
+            BigDecimal notYetDue,
+            BigDecimal overdue1to30,
+            BigDecimal overdue31to60,
+            BigDecimal overdue61to90,
+            BigDecimal overdue90plus,
+            BigDecimal unInvoiced,
+            BigDecimal creditLimit,
+            boolean overLimit,
+            List<OutstandingInvoice> invoices
+    ) {
+        public BigDecimal totalOverdue() {
+            return overdue1to30.add(overdue31to60).add(overdue61to90).add(overdue90plus);
+        }
     }
 
     /** What one settlement did, so the caller can report it back and audit it. */
@@ -255,6 +298,112 @@ public class ClientLedgerService {
                         + " to account (Balance: NPR " + newBalance + ")", null, null);
 
         return new Settlement(savedEntry.getId(), total, allocated, remaining, paid, newBalance);
+    }
+
+    /** One client's receivables, aged. */
+    @Transactional(readOnly = true)
+    public Ageing ageingFor(Long clientId) {
+        return ageingFor(requireClient(clientId), LocalDate.now());
+    }
+
+    /**
+     * Every client with something outstanding, worst overdue first — the "who owes us money" list.
+     * Clients who are square are left out, so the report is a worklist rather than a directory.
+     */
+    @Transactional(readOnly = true)
+    public List<Ageing> ageingForAllClients() {
+        LocalDate today = LocalDate.now();
+        List<Ageing> rows = new ArrayList<>();
+        for (LabB2bPartner client : partnerRepository.findAllByOrderByNameAsc()) {
+            Ageing ageing = ageingFor(client, today);
+            if (ageing.balance().signum() != 0 || !ageing.invoices().isEmpty()) {
+                rows.add(ageing);
+            }
+        }
+        rows.sort(java.util.Comparator
+                .comparing((Ageing a) -> a.overdue90plus().add(a.overdue61to90()))
+                .thenComparing(Ageing::totalOverdue)
+                .thenComparing(Ageing::balance)
+                .reversed());
+        return rows;
+    }
+
+    private Ageing ageingFor(LabB2bPartner client, LocalDate today) {
+        BigDecimal notYetDue = BigDecimal.ZERO;
+        BigDecimal b1 = BigDecimal.ZERO;
+        BigDecimal b2 = BigDecimal.ZERO;
+        BigDecimal b3 = BigDecimal.ZERO;
+        BigDecimal b4 = BigDecimal.ZERO;
+        BigDecimal invoiced = BigDecimal.ZERO;
+        List<OutstandingInvoice> invoices = new ArrayList<>();
+
+        for (Invoice invoice : invoiceRepository.findOutstandingForClient(client.getId())) {
+            BigDecimal due = invoice.balance();
+            if (due.signum() <= 0) {
+                continue;
+            }
+            invoiced = invoiced.add(due);
+            LocalDate dueDate = invoice.getDueDate();
+            // An invoice issued before credit terms existed has no due date; treat it as due on
+            // issue rather than never due, so historic debt still ages instead of hiding.
+            LocalDate effectiveDue = dueDate != null ? dueDate : issuedOn(invoice);
+            long overdueDays = overdueDaysFor(effectiveDue, today);
+            switch (bucketFor(overdueDays)) {
+                case 0 -> notYetDue = notYetDue.add(due);
+                case 1 -> b1 = b1.add(due);
+                case 2 -> b2 = b2.add(due);
+                case 3 -> b3 = b3.add(due);
+                default -> b4 = b4.add(due);
+            }
+            invoices.add(new OutstandingInvoice(invoice.getId(), invoice.getInvoiceNumber(),
+                    issuedOn(invoice), dueDate, invoice.getTotalAmount(), due,
+                    (int) Math.max(0, overdueDays)));
+        }
+
+        BigDecimal balance = zeroIfNull(client.getCurrentBalance());
+        BigDecimal limit = zeroIfNull(client.getCreditLimit());
+        invoices.sort(java.util.Comparator.comparingInt(OutstandingInvoice::daysOverdue).reversed());
+        return new Ageing(
+                client.getId(), client.getCode(), client.getName(), client.getCreditDays(),
+                scale(balance), scale(notYetDue), scale(b1), scale(b2), scale(b3), scale(b4),
+                // Whatever the balance is not explained by open invoices.
+                balance.subtract(invoiced).setScale(MONEY_SCALE, RoundingMode.HALF_UP),
+                scale(limit),
+                client.isEnforceCreditLimit() && limit.signum() > 0 && balance.compareTo(limit) > 0,
+                invoices);
+    }
+
+    /**
+     * How many days past due, floored at zero. A null due date (an invoice issued before credit
+     * terms existed, and never backfilled) is treated as not overdue by the caller, which supplies
+     * the issue date as a fallback.
+     */
+    static long overdueDaysFor(LocalDate effectiveDue, LocalDate today) {
+        if (effectiveDue == null || today == null) {
+            return 0;
+        }
+        return Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(effectiveDue, today));
+    }
+
+    /**
+     * Which ageing bucket a number of overdue days falls in: 0 not yet due, then 1-30, 31-60,
+     * 61-90, 90+. Due today is not yet overdue — it becomes so tomorrow.
+     */
+    static int bucketFor(long overdueDays) {
+        if (overdueDays <= 0) return 0;
+        if (overdueDays <= 30) return 1;
+        if (overdueDays <= 60) return 2;
+        if (overdueDays <= 90) return 3;
+        return 4;
+    }
+
+    private static LocalDate issuedOn(Invoice invoice) {
+        return invoice.getIssuedAt() == null ? null
+                : LocalDate.ofInstant(invoice.getIssuedAt(), java.time.ZoneId.of("Asia/Kathmandu"));
+    }
+
+    private static BigDecimal scale(BigDecimal value) {
+        return zeroIfNull(value).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
     }
 
     private LabB2bPartner requireClient(Long clientId) {

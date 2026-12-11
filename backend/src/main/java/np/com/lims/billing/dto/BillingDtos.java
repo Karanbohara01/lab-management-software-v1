@@ -202,6 +202,8 @@ public final class BillingDtos {
             String notes, String buyerPan, String cancelReason, Instant cancelledAt, String cancelledBy,
             /** Set when an institutional client owes this invoice rather than the patient. */
             Long billToClientId, String billToClientName,
+            /** When a client-billed invoice falls due, from the client's terms at issue. */
+            java.time.LocalDate dueDate,
             Instant issuedAt, String issuedAtBs, String issuedBy,
             int printCount, Instant lastPrintedAt, String lastPrintedBy,
             String labName, String labAddress, String labPhone, String labEmail, String labPan, String labLogoDataUri,
@@ -248,7 +250,7 @@ public final class BillingDtos {
                     i.getTaxableAmount(), i.getTaxRate(), i.getTaxAmount(), i.getTotalAmount(),
                     i.getAmountPaid(), i.getAmountRefunded(), i.balance(),
                     i.getNotes(), i.getBuyerPan(), i.getCancelReason(), i.getCancelledAt(), i.getCancelledBy(),
-                    i.getBillToPartnerId(), i.getBillToClientName(),
+                    i.getBillToPartnerId(), i.getBillToClientName(), i.getDueDate(),
                     i.getIssuedAt(), issuedAtBs(i.getIssuedAt()), i.getIssuedBy(),
                     i.getPrintCount(), i.getLastPrintedAt(), i.getLastPrintedBy(),
                     lab == null ? null : lab.getName(),

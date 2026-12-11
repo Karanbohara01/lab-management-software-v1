@@ -45,6 +45,10 @@ public class LabB2bPartner extends BaseEntity {
     @Column(name = "credit_limit", nullable = false, precision = 14, scale = 2)
     private BigDecimal creditLimit = BigDecimal.ZERO;
 
+    /** Days a client has to pay an invoice; 0 means due on receipt. Drives invoice.due_date. */
+    @Column(name = "credit_days", nullable = false)
+    private int creditDays = 30;
+
     @Column(name = "current_balance", nullable = false, precision = 14, scale = 2)
     private BigDecimal currentBalance = BigDecimal.ZERO;
 
@@ -92,6 +96,8 @@ public class LabB2bPartner extends BaseEntity {
     public void setDiscountPercent(BigDecimal discountPercent) { this.discountPercent = discountPercent; }
     public BigDecimal getCreditLimit() { return creditLimit; }
     public void setCreditLimit(BigDecimal creditLimit) { this.creditLimit = creditLimit; }
+    public int getCreditDays() { return creditDays; }
+    public void setCreditDays(int creditDays) { this.creditDays = Math.max(0, creditDays); }
     public BigDecimal getCurrentBalance() { return currentBalance; }
     public void setCurrentBalance(BigDecimal currentBalance) { this.currentBalance = currentBalance; }
     public boolean isActive() { return active; }

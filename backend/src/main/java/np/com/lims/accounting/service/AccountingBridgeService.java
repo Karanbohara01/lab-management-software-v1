@@ -667,6 +667,65 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * A credit note or write-off against a client's account, posted as Dr Discount/Write-off /
+     * Cr AR.
+     *
+     * <p>Before this, only {@code PAYMENT} ledger entries ever reached the books, so forgiving a
+     * client's balance moved their statement while AR kept carrying the debt — the receivable on
+     * the balance sheet quietly disagreed with the ledger that was supposed to explain it.
+     *
+     * <p>Not used for an invoice-linked reversal (cancellation, refund): those are already booked
+     * by {@code onInvoiceCancelled} / {@code onRefundApproved}, and posting here as well would
+     * credit AR twice for one event.
+     */
+    @Transactional
+    public void onB2bCreditNotePosted(Long partnerId, String partnerCode, String partnerName,
+                                      Long ledgerEntryId, BigDecimal amount, String entryType,
+                                      String description) {
+        try {
+            if (ledgerEntryId == null || amount == null || amount.signum() == 0) return;
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "B2B_CREDIT_NOTE", ledgerEntryId, JournalStatus.POSTED).isPresent()) {
+                return;
+            }
+            Optional<Account> ar = accountRepository.findByCode("1100");
+            // 4200 is the discounts/write-offs contra-revenue account; falling back to lab revenue
+            // keeps the books balanced on a chart that predates it rather than skipping the entry.
+            Optional<Account> writeOff = accountRepository.findByCode("4200")
+                    .or(() -> accountRepository.findByCode("4010"));
+            if (ar.isEmpty() || writeOff.isEmpty()) return;
+
+            // An ADJUSTMENT may be signed either way: a negative one increases what is owed.
+            BigDecimal magnitude = amount.abs();
+            boolean reducesReceivable = amount.signum() > 0;
+            String label = (entryType == null ? "Adjustment" : entryType.replace('_', ' '))
+                    + " " + partnerCode;
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.JOURNAL,
+                    LocalDate.now(),
+                    (reducesReceivable ? "B2B credit note for " : "B2B charge adjustment for ")
+                            + partnerName + " (" + partnerCode + ")"
+                            + (description != null && !description.isBlank() ? " — " + description : ""),
+                    "B2B_CREDIT_NOTE",
+                    ledgerEntryId,
+                    true,
+                    reducesReceivable
+                            ? List.of(
+                                    new JournalLineRequest(writeOff.get().getId(), magnitude, BigDecimal.ZERO, label, "B2B"),
+                                    new JournalLineRequest(ar.get().getId(), BigDecimal.ZERO, magnitude,
+                                            "Reduce B2B AR " + partnerCode, "B2B"))
+                            : List.of(
+                                    new JournalLineRequest(ar.get().getId(), magnitude, BigDecimal.ZERO,
+                                            "Increase B2B AR " + partnerCode, "B2B"),
+                                    new JournalLineRequest(writeOff.get().getId(), BigDecimal.ZERO, magnitude, label, "B2B"))
+            ));
+        } catch (Exception ex) {
+            recordFailure("B2B", "B2B_CREDIT_NOTE", ledgerEntryId, partnerCode, amount, ex);
+        }
+    }
+
     @Transactional
     public void onB2bPaymentReceived(Long partnerId, String partnerCode, String partnerName,
                                      Long ledgerEntryId, BigDecimal amount, String paymentMethod, String referenceNo) {

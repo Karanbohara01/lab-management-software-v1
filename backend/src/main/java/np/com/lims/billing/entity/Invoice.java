@@ -120,6 +120,16 @@ public class Invoice extends BaseEntity {
     @Column(name = "bill_to_client_name", length = 180)
     private String billToClientName;
 
+    /**
+     * When a client-billed invoice falls due, stamped at issue from the client's terms as they
+     * stood then. Null on patient-paid invoices, which are settled at the desk and never aged.
+     *
+     * <p>Deliberately stored rather than derived: changing a client's payment terms must not
+     * silently re-age invoices already sent to them.
+     */
+    @Column(name = "due_date")
+    private java.time.LocalDate dueDate;
+
     // Per the e-invoice procedure (दफा ६(च)): a bill number may print as the ORIGINAL only once
     // per fiscal year; any further print of the same invoice number must show a "Copy of
     // Original" watermark, and how many times it has been reprinted must be tracked.
@@ -291,6 +301,18 @@ public class Invoice extends BaseEntity {
     /** True when an institutional client owes this invoice, not the patient. */
     public boolean isClientBilled() {
         return billToPartnerId != null;
+    }
+
+    /** Applied at issue from the paying client's terms; ignored for a patient-paid invoice. */
+    public void applyCreditTerms(int creditDays) {
+        if (isClientBilled() && issuedAt != null) {
+            this.dueDate = java.time.LocalDate.ofInstant(issuedAt, java.time.ZoneId.of("Asia/Kathmandu"))
+                    .plusDays(Math.max(0, creditDays));
+        }
+    }
+
+    public java.time.LocalDate getDueDate() {
+        return dueDate;
     }
 
     public Long getBillToPartnerId() {
