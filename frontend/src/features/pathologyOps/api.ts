@@ -11,6 +11,7 @@ import type {
   LabOutsourceOrder,
   LabWhatsappDispatch,
   PartnerPortalAccessInfo,
+  PartnerCatalogItem,
   PartnerPortalSummary,
   PartnerRateItem,
   WorklistResponse,
@@ -114,6 +115,10 @@ export const pathologyOpsApi = {
       description?: string;
     },
   ) => httpClient.post<B2bLedgerEntry>(`/pathology-ops/partners/${id}/payments`, req).then((r) => r.data),
+
+  /** The catalogue priced for one client — what the order builder's picker should show. */
+  getClientPriceList: (id: number) =>
+    httpClient.get<PartnerCatalogItem[]>(`/pathology-ops/partners/${id}/price-list`).then((r) => r.data),
 
   /** Who owes money and how late, worst first; clients who are square are omitted. */
   listClientReceivables: () =>

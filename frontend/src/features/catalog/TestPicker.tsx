@@ -15,9 +15,16 @@ import { useT } from '@/i18n';
 export function TestPicker({
   existingIds,
   onAdd,
+  priceFor,
 }: {
   existingIds: number[];
   onAdd: (t: TestListItem) => void;
+  /**
+   * What the payer will actually be charged for a test, when that differs from the catalogue
+   * price (an institutional client on contract rates). Showing the catalogue price here while the
+   * order lines charge the contract rate puts the same test at two prices on one screen.
+   */
+  priceFor?: (test: TestListItem) => number;
 }) {
   const t = useT();
   const [term, setTerm] = useState('');
@@ -58,7 +65,17 @@ export function TestPicker({
                   <span>
                     <span className="font-medium text-foreground">{row.name}</span>
                     <span className="ml-2 font-mono text-xs text-muted">{row.code}</span>
-                    <span className="ml-2 text-muted">{formatMoney(row.price)}</span>
+                    {(() => {
+                      const charged = priceFor ? priceFor(row) : row.price;
+                      return charged === row.price ? (
+                        <span className="ml-2 text-muted">{formatMoney(row.price)}</span>
+                      ) : (
+                        <>
+                          <span className="ml-2 font-semibold text-primary">{formatMoney(charged)}</span>
+                          <span className="ml-1 text-xs text-muted line-through">{formatMoney(row.price)}</span>
+                        </>
+                      );
+                    })()}
                   </span>
                   <span className="flex items-center gap-1 text-xs font-medium text-muted">
                     {added ? t('Added') : <><Plus className="h-4 w-4" aria-hidden /> {t('Add')}</>}

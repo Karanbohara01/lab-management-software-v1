@@ -8,7 +8,13 @@ set -euo pipefail
 SERVER_USER=ubuntu
 SERVER_HOST=202.51.83.217
 SSH_KEY=~/.ssh/datahub-lims.pem
-SSH="ssh -i $SSH_KEY $SERVER_USER@$SERVER_HOST"
+
+# A function, not a command string: the key path contains a space on a typical Windows home
+# ("/c/Users/First Last/.ssh/..."), and an unquoted "$SSH" word-splits it into a bad -i argument
+# and a hostname made of the remainder.
+ssh_run() {
+  ssh -i "$SSH_KEY" "$SERVER_USER@$SERVER_HOST" "$@"
+}
 
 if [[ ! -d backend || ! -d frontend ]]; then
   echo "Run this from the repo root (backend/ and frontend/ not found here)." >&2
@@ -28,7 +34,7 @@ docker save lims-frontend:latest | gzip > .deploy-tmp/lims-frontend.tar.gz
 ls -lh .deploy-tmp
 
 echo "==> Server disk space before transfer:"
-$SSH "df -h /"
+ssh_run "df -h /"
 
 echo "==> Transferring images..."
 scp -i "$SSH_KEY" .deploy-tmp/lims-backend.tar.gz .deploy-tmp/lims-frontend.tar.gz "$SERVER_USER@$SERVER_HOST:~/"
@@ -38,7 +44,7 @@ echo "==> Restarting on the server..."
 # can be dropped (an in-use tag can't be removed), and the tags must be dropped before loading
 # the new ones or the old layers just go dangling and silently eat the 8GB disk (see the runbook's
 # "Disk space" section) instead of being reclaimed.
-$SSH bash -s <<'REMOTE'
+ssh_run bash -s <<'REMOTE'
 set -euo pipefail
 cd ~/lims
 docker compose -f docker-compose.prod.yml -f docker-compose.images.yml --env-file .env.prod rm -fs backend frontend
@@ -51,10 +57,10 @@ REMOTE
 
 echo "==> Waiting for the backend to report healthy..."
 for i in $(seq 1 20); do
-  status=$($SSH "docker inspect -f '{{.State.Health.Status}}' lims-backend-prod" 2>/dev/null || echo "starting")
+  status=$(ssh_run "docker inspect -f '{{.State.Health.Status}}' lims-backend-prod" 2>/dev/null || echo "starting")
   echo "  backend: $status"
   [[ "$status" == "healthy" ]] && break
-  [[ "$status" == "unhealthy" ]] && { echo "Backend reported unhealthy — check: $SSH docker logs lims-backend-prod" >&2; exit 1; }
+  [[ "$status" == "unhealthy" ]] && { echo "Backend reported unhealthy — check: ssh -i \"$SSH_KEY\" $SERVER_USER@$SERVER_HOST docker logs lims-backend-prod" >&2; exit 1; }
   sleep 5
 done
 
@@ -66,4 +72,4 @@ curl -s -o /dev/null -w "Frontend: HTTP %{http_code}\n" https://limssoftwarenepa
 curl -s -o /dev/null -w "Backend:  HTTP %{http_code}\n" https://limssoftwarenepal.com/api/auth/login \
   -X POST -H "Content-Type: application/json" -d '{"username":"x","password":"y"}'
 
-echo "==> Done. Tail logs with: $SSH docker logs -f lims-backend-prod"
+echo "==> Done. Tail logs with: ssh -i \"$SSH_KEY\" $SERVER_USER@$SERVER_HOST docker logs -f lims-backend-prod"

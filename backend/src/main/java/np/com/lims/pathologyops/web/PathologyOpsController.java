@@ -15,11 +15,14 @@ public class PathologyOpsController {
 
     private final PathologyOpsService service;
     private final np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService;
+    private final np.com.lims.pathologyops.service.ClientRateService clientRateService;
 
     public PathologyOpsController(PathologyOpsService service,
-                                  np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService) {
+                                  np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService,
+                                  np.com.lims.pathologyops.service.ClientRateService clientRateService) {
         this.service = service;
         this.clientLedgerService = clientLedgerService;
+        this.clientRateService = clientRateService;
     }
 
     // --- 1. Analyzers & LIS Bridge ---
@@ -137,6 +140,16 @@ public class PathologyOpsController {
             @RequestParam(required = false) java.time.LocalDate from,
             @RequestParam(required = false) java.time.LocalDate to) {
         return service.getPartnerStatement(id, from, to);
+    }
+
+    /**
+     * The catalogue priced for one client, so the order builder's test picker can show the price
+     * that will actually be charged rather than the walk-in price.
+     */
+    @GetMapping("/partners/{id}/price-list")
+    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    public List<PartnerCatalogItem> clientPriceList(@PathVariable Long id) {
+        return clientRateService.priceCatalogueFor(id);
     }
 
     /** Who owes money and how late it is, worst first. Clients who are square are omitted. */

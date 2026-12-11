@@ -388,6 +388,39 @@ export function OrderBuilderPage() {
   }, [debouncedInputs]);
 
   /**
+   * The selected client's price for every catalogue test, so the picker and the quick-add chips
+   * can offer the price that will actually be charged.
+   *
+   * <p>Without this the chips show catalogue prices while the rows below charge contract rates —
+   * you click NPR 400 and the line says NPR 780 — and the only way to learn the real price is to
+   * add the test first, which is what made the form feel like it had to be filled in order.
+   */
+  const [clientPrices, setClientPrices] = useState<Map<number, number>>(new Map());
+  useEffect(() => {
+    if (!billToClientId) {
+      setClientPrices(new Map());
+      return;
+    }
+    let cancelled = false;
+    pathologyOpsApi
+      .getClientPriceList(Number(billToClientId))
+      .then((list) => {
+        if (!cancelled) setClientPrices(new Map(list.map((i) => [i.id, i.partnerPrice])));
+      })
+      .catch(() => {
+        // Non-fatal: the server still prices the order correctly, the picker just shows catalogue.
+        if (!cancelled) setClientPrices(new Map());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [billToClientId]);
+
+  /** What this client pays for a test, falling back to the catalogue price for self-pay. */
+  const offerPriceFor = (testId: number, catalogPrice: number) =>
+    clientPrices.get(testId) ?? catalogPrice;
+
+  /**
    * Prices as the server resolved them, keyed by test. The rows themselves only ever hold the
    * catalogue price they were picked at, so this is what the table renders once a client is
    * chosen — the rate-card formula stays server-side and is never reimplemented here.
@@ -400,8 +433,12 @@ export function OrderBuilderPage() {
     return map;
   }, [pricing.lines]);
 
-  /** The charged rate for a row, falling back to its catalogue price until the preview lands. */
-  const rateFor = (row: Row) => resolvedRates.get(row.testId)?.unitPrice ?? row.unitPrice;
+  /**
+   * The charged rate for a row. The server's preview wins once it lands; until then the client's
+   * price list already knows the answer, so the row never flashes the catalogue price first.
+   */
+  const rateFor = (row: Row) =>
+    resolvedRates.get(row.testId)?.unitPrice ?? offerPriceFor(row.testId, row.unitPrice);
 
   const clientSavings = useMemo(
     () =>
@@ -613,176 +650,6 @@ export function OrderBuilderPage() {
           </Card>
 
           <Card>
-            <CardHeader title={t('Tests')} description={t('Search the catalog and add the tests to order.')} />
-            <CardBody className="space-y-4">
-              {popularTests.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                    <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />
-                    <span>{t('Quick-add common tests & panels:')}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {popularTests.map((pt) => {
-                      const added = rows.some((r) => r.testId === pt.id);
-                      return (
-                        <button
-                          key={pt.id}
-                          type="button"
-                          onClick={() => {
-                            if (added) {
-                              setRows((prev) => prev.filter((r) => r.testId !== pt.id));
-                            } else {
-                              setRows((prev) => [
-                                ...prev,
-                                {
-                                  testId: pt.id,
-                                  testCode: pt.code,
-                                  testName: pt.name,
-                                  departmentName: pt.departmentName,
-                                  unitPrice: pt.price,
-                                  quantity: 1,
-                                  lineDiscount: 0,
-                                  specimenType: pt.specimenType,
-                                },
-                              ]);
-                            }
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                            added
-                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                              : 'border-border bg-surface hover:border-primary/40 hover:bg-primary/5 text-foreground'
-                          }`}
-                        >
-                          {added && <Check className="h-3 w-3 shrink-0" aria-hidden />}
-                          <span className="font-mono text-[11px] opacity-75">{pt.code}</span>
-                          <span>{pt.name}</span>
-                          <span className="text-[11px] text-muted">· {formatMoney(pt.price)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <TestPicker
-                existingIds={rows.map((r) => r.testId)}
-                onAdd={(t) =>
-                  setRows((prev) => [
-                    ...prev,
-                    {
-                      testId: t.id,
-                      testCode: t.code,
-                      testName: t.name,
-                      departmentName: t.departmentName,
-                      unitPrice: t.price,
-                      quantity: 1,
-                      lineDiscount: 0,
-                      specimenType: t.specimenType,
-                    },
-                  ])
-                }
-              />
-
-              {rows.length === 0 ? (
-                <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted">
-                  {t('No tests added yet.')}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-label uppercase text-muted">
-                        <th className="py-2 pr-3">{t('Test')}</th>
-                        <th className="px-2 py-2 text-right">{t('Rate')}</th>
-                        <th className="px-2 py-2 text-center">{t('Qty')}</th>
-                        <th className="px-2 py-2 text-right">{t('Line disc.')}</th>
-                        <th className="px-2 py-2 text-right">{t('Total')}</th>
-                        <th className="py-2 pl-2" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row, index) => (
-                        <tr key={row.testId} className="border-b border-border last:border-0">
-                          <td className="py-2 pr-3">
-                            <span className="font-medium text-foreground">{row.testName}</span>
-                            <span className="ml-1.5 font-mono text-xs text-muted">{row.testCode}</span>
-                          </td>
-                          <td className="px-2 py-2 text-right">
-                            {(() => {
-                              const rate = rateFor(row);
-                              const discounted = rate < row.unitPrice;
-                              return (
-                                <span className="inline-flex flex-col items-end leading-tight">
-                                  <span className={discounted ? 'font-medium text-primary' : undefined}>
-                                    {formatMoney(rate)}
-                                  </span>
-                                  {discounted && (
-                                    <span className="text-xs text-muted line-through">
-                                      {formatMoney(row.unitPrice)}
-                                    </span>
-                                  )}
-                                </span>
-                              );
-                            })()}
-                          </td>
-                          <td className="px-2 py-2">
-                            <input
-                              type="number"
-                              min={1}
-                              value={row.quantity}
-                              onChange={(e) =>
-                                setRows((prev) =>
-                                  prev.map((r, i) =>
-                                    i === index ? { ...r, quantity: Math.max(1, Number(e.target.value) || 1) } : r,
-                                  ),
-                                )
-                              }
-                              className="h-8 w-16 rounded-md border border-input bg-surface px-2 text-center"
-                              aria-label={t('Quantity for {test}', { test: row.testName })}
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <input
-                              type="number"
-                              min={0}
-                              step="any"
-                              value={row.lineDiscount}
-                              onChange={(e) =>
-                                setRows((prev) =>
-                                  prev.map((r, i) =>
-                                    i === index ? { ...r, lineDiscount: Math.max(0, Number(e.target.value) || 0) } : r,
-                                  ),
-                                )
-                              }
-                              className="h-8 w-20 rounded-md border border-input bg-surface px-2 text-right"
-                              aria-label={t('Line discount for {test}', { test: row.testName })}
-                            />
-                          </td>
-                          <td className="px-2 py-2 text-right font-medium">
-                            {formatMoney(Math.max(0, rateFor(row) * row.quantity - row.lineDiscount))}
-                          </td>
-                          <td className="py-2 pl-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-                              className="text-muted hover:text-danger"
-                              aria-label={t('Remove {test}', { test: row.testName })}
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {rows.length > 0 && <SpecimenCollectionGuide items={rows} />}
-            </CardBody>
-          </Card>
-
-          <Card>
             <CardHeader title={t('Referral & notes')} />
             <CardBody className="space-y-4">
               {!isBranchScoped && (
@@ -965,6 +832,189 @@ export function OrderBuilderPage() {
                 value={clinicalNotes}
                 onChange={(e) => setClinicalNotes(e.target.value)}
               />
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title={t('Tests')} description={t('Search the catalog and add the tests to order.')} />
+            <CardBody className="space-y-4">
+              {popularTests.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />
+                    <span>{t('Quick-add common tests & panels:')}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {popularTests.map((pt) => {
+                      const added = rows.some((r) => r.testId === pt.id);
+                      return (
+                        <button
+                          key={pt.id}
+                          type="button"
+                          onClick={() => {
+                            if (added) {
+                              setRows((prev) => prev.filter((r) => r.testId !== pt.id));
+                            } else {
+                              setRows((prev) => [
+                                ...prev,
+                                {
+                                  testId: pt.id,
+                                  testCode: pt.code,
+                                  testName: pt.name,
+                                  departmentName: pt.departmentName,
+                                  unitPrice: pt.price,
+                                  quantity: 1,
+                                  lineDiscount: 0,
+                                  specimenType: pt.specimenType,
+                                },
+                              ]);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            added
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                              : 'border-border bg-surface hover:border-primary/40 hover:bg-primary/5 text-foreground'
+                          }`}
+                        >
+                          {added && <Check className="h-3 w-3 shrink-0" aria-hidden />}
+                          <span className="font-mono text-[11px] opacity-75">{pt.code}</span>
+                          <span>{pt.name}</span>
+                          {(() => {
+                            // Show what this order will actually be charged, not the walk-in price.
+                            const offer = offerPriceFor(pt.id, pt.price);
+                            return offer === pt.price ? (
+                              <span className="text-[11px] text-muted">· {formatMoney(pt.price)}</span>
+                            ) : (
+                              <span className="text-[11px]">
+                                <span className="text-muted">· </span>
+                                <span className="font-semibold text-primary">{formatMoney(offer)}</span>
+                                <span className="ml-1 text-muted line-through">{formatMoney(pt.price)}</span>
+                              </span>
+                            );
+                          })()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <TestPicker
+                priceFor={(test) => offerPriceFor(test.id, test.price)}
+                existingIds={rows.map((r) => r.testId)}
+                onAdd={(t) =>
+                  setRows((prev) => [
+                    ...prev,
+                    {
+                      testId: t.id,
+                      testCode: t.code,
+                      testName: t.name,
+                      departmentName: t.departmentName,
+                      unitPrice: t.price,
+                      quantity: 1,
+                      lineDiscount: 0,
+                      specimenType: t.specimenType,
+                    },
+                  ])
+                }
+              />
+
+              {rows.length === 0 ? (
+                <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted">
+                  {t('No tests added yet.')}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-label uppercase text-muted">
+                        <th className="py-2 pr-3">{t('Test')}</th>
+                        <th className="px-2 py-2 text-right">{t('Rate')}</th>
+                        <th className="px-2 py-2 text-center">{t('Qty')}</th>
+                        <th className="px-2 py-2 text-right">{t('Line disc.')}</th>
+                        <th className="px-2 py-2 text-right">{t('Total')}</th>
+                        <th className="py-2 pl-2" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row, index) => (
+                        <tr key={row.testId} className="border-b border-border last:border-0">
+                          <td className="py-2 pr-3">
+                            <span className="font-medium text-foreground">{row.testName}</span>
+                            <span className="ml-1.5 font-mono text-xs text-muted">{row.testCode}</span>
+                          </td>
+                          <td className="px-2 py-2 text-right">
+                            {(() => {
+                              const rate = rateFor(row);
+                              const discounted = rate < row.unitPrice;
+                              return (
+                                <span className="inline-flex flex-col items-end leading-tight">
+                                  <span className={discounted ? 'font-medium text-primary' : undefined}>
+                                    {formatMoney(rate)}
+                                  </span>
+                                  {discounted && (
+                                    <span className="text-xs text-muted line-through">
+                                      {formatMoney(row.unitPrice)}
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            })()}
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="number"
+                              min={1}
+                              value={row.quantity}
+                              onChange={(e) =>
+                                setRows((prev) =>
+                                  prev.map((r, i) =>
+                                    i === index ? { ...r, quantity: Math.max(1, Number(e.target.value) || 1) } : r,
+                                  ),
+                                )
+                              }
+                              className="h-8 w-16 rounded-md border border-input bg-surface px-2 text-center"
+                              aria-label={t('Quantity for {test}', { test: row.testName })}
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={row.lineDiscount}
+                              onChange={(e) =>
+                                setRows((prev) =>
+                                  prev.map((r, i) =>
+                                    i === index ? { ...r, lineDiscount: Math.max(0, Number(e.target.value) || 0) } : r,
+                                  ),
+                                )
+                              }
+                              className="h-8 w-20 rounded-md border border-input bg-surface px-2 text-right"
+                              aria-label={t('Line discount for {test}', { test: row.testName })}
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right font-medium">
+                            {formatMoney(Math.max(0, rateFor(row) * row.quantity - row.lineDiscount))}
+                          </td>
+                          <td className="py-2 pl-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                              className="text-muted hover:text-danger"
+                              aria-label={t('Remove {test}', { test: row.testName })}
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {rows.length > 0 && <SpecimenCollectionGuide items={rows} />}
             </CardBody>
           </Card>
         </div>

@@ -1,8 +1,10 @@
 package np.com.lims.pathologyops.service;
 
+import np.com.lims.catalog.LabTestRepository;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.pathologyops.dto.PathologyOpsDtos;
 import np.com.lims.pathologyops.entity.LabB2bPartner;
 import np.com.lims.pathologyops.entity.LabB2bPartnerRate;
 import np.com.lims.pathologyops.repository.LabB2bPartnerRateRepository;
@@ -14,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -40,11 +43,14 @@ public class ClientRateService {
 
     private final LabB2bPartnerRepository partnerRepository;
     private final LabB2bPartnerRateRepository rateRepository;
+    private final LabTestRepository labTestRepository;
 
     public ClientRateService(LabB2bPartnerRepository partnerRepository,
-                             LabB2bPartnerRateRepository rateRepository) {
+                             LabB2bPartnerRateRepository rateRepository,
+                             LabTestRepository labTestRepository) {
         this.partnerRepository = partnerRepository;
         this.rateRepository = rateRepository;
+        this.labTestRepository = labTestRepository;
     }
 
     /**
@@ -95,6 +101,31 @@ public class ClientRateService {
             return scale(catalogPrice(test));
         }
         return priceFor(test, rateCardFor(client.getId()), client.getDiscountPercent());
+    }
+
+    /**
+     * The whole active catalogue priced for one client: what the order builder shows in the test
+     * picker, so the price staff click is the price the client is charged.
+     *
+     * <p>Without it the picker can only show catalogue prices while the lines below charge contract
+     * rates — the same test at two prices on one screen, and no way to see the real one without
+     * adding the test first.
+     */
+    @Transactional(readOnly = true)
+    public List<PathologyOpsDtos.PartnerCatalogItem> priceCatalogueFor(Long clientId) {
+        LabB2bPartner client = requireBillableClient(clientId);
+        Map<Long, BigDecimal> rateCard = rateCardFor(client.getId());
+        return labTestRepository.findAllByOrderByNameAsc().stream()
+                .filter(LabTest::isActive)
+                .map(test -> new PathologyOpsDtos.PartnerCatalogItem(
+                        test.getId(), test.getCode(), test.getName(),
+                        test.getDepartment() != null ? test.getDepartment().getName() : "General",
+                        test.getSpecimenType() != null ? test.getSpecimenType().name() : "BLOOD_SERUM",
+                        scale(catalogPrice(test)),
+                        priceFor(test, rateCard, client.getDiscountPercent()),
+                        rateCard.containsKey(test.getId()),
+                        test.getTurnaroundHours()))
+                .toList();
     }
 
     private BigDecimal priceFor(LabTest test, Map<Long, BigDecimal> rateCard, BigDecimal discountPercent) {
