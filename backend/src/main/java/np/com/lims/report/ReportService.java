@@ -171,6 +171,7 @@ public class ReportService {
         String actor = CurrentUser.username();
         Report report = reportRepository.findByOrderId(orderId).orElse(null);
         boolean fresh = report == null;
+        boolean wasReleased = !fresh && (report.getStatus() == ReportStatus.RELEASED || report.getStatus() == ReportStatus.DELIVERED);
         if (fresh) {
             report = Report.open(sequenceService.nextFormatted(REPORT_SEQUENCE, "RPT", 6), order, actor);
         } else {
@@ -205,7 +206,9 @@ public class ReportService {
         Report saved = fresh ? reportRepository.save(report) : report;
         auditService.record(MODULE, fresh ? "GENERATE" : "REGENERATE", "Report", saved.getId(),
                 (fresh ? "Generated" : "Regenerated (v" + saved.getReportVersion() + ")")
-                        + " report " + saved.getReportNumber() + " covering " + approved.size() + " test(s)",
+                        + " report " + saved.getReportNumber() + " covering " + approved.size() + " test(s)"
+                        + (wasReleased ? " — was previously released/delivered; signature and verification token "
+                                + "cleared, report returned to GENERATED pending a fresh sign & release" : ""),
                 null, null);
         return toDetail(saved);
     }

@@ -24,6 +24,7 @@ import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { Code128Barcode, CompactQrCode } from '@/components/print/ReportCodes';
@@ -133,6 +134,9 @@ export function PathologySuitePage() {
   // Histopathology modal & print preview
   const [showHistoModal, setShowHistoModal] = useState(false);
   const [editingHistoId, setEditingHistoId] = useState<number | null>(null);
+  const [histoFinalized, setHistoFinalized] = useState(false);
+  const [showHistoAmendConfirm, setShowHistoAmendConfirm] = useState(false);
+  const [finalizeHistoTarget, setFinalizeHistoTarget] = useState<LabHistopathReport | null>(null);
   const [hpAcc, setHpAcc] = useState('');
   const [hpPatient, setHpPatient] = useState('');
   const [hpAgeSex, setHpAgeSex] = useState('');
@@ -164,6 +168,7 @@ export function PathologySuitePage() {
 
   const openNewHistoModal = () => {
     setEditingHistoId(null);
+    setHistoFinalized(false);
     setHpSelectedPatientId('');
     setHpSelectedDoctorId('');
     setHpSelectedSampleId('');
@@ -190,8 +195,56 @@ export function PathologySuitePage() {
     setShowHistoModal(true);
   };
 
+  const saveHisto = async (amendReason?: string) => {
+    if (!hpPatient.trim() || !hpSpecimen.trim() || !hpImpression.trim()) {
+      const msg = 'Patient name, biopsy site/specimen, and diagnosis are required.';
+      toast.error(msg);
+      throw new Error(msg);
+    }
+    const payload = {
+      reportCategory: 'HISTOPATHOLOGY' as const,
+      accessionNumber: hpAcc || undefined,
+      patientName: hpPatient,
+      patientAgeSex: hpAgeSex || undefined,
+      referringPhysician: hpRefDoc || undefined,
+      specimenType: hpSpecimen,
+      procedurePerformed: hpProcedure || undefined,
+      receiptDate: hpReceiptDate || undefined,
+      dispatchDate: hpDispatchDate || undefined,
+      clinicalHistory: hpHistory || undefined,
+      grossExamination: hpGross || undefined,
+      microscopy: hpMicro || undefined,
+      specialStains: hpStains || undefined,
+      impression: hpImpression,
+      clinicalComment: hpComment || undefined,
+      pathologistName: hpPathologist || undefined,
+      pathologistQualification: hpQualification || undefined,
+      pathologistCouncilNo: hpCouncilNo || undefined,
+      imagesJson: hpImages.length > 0 ? JSON.stringify(hpImages) : undefined,
+      finalizeNow: false,
+      amendReason: amendReason || undefined,
+    };
+    try {
+      if (editingHistoId) {
+        await pathologyOpsApi.updateHistopathReport(editingHistoId, payload);
+        toast.success(amendReason ? 'Amendment recorded' : 'Histopathology report updated');
+      } else {
+        await pathologyOpsApi.createHistopathReport(payload);
+        toast.success('Histopathology report saved');
+      }
+      setShowHistoModal(false);
+      setEditingHistoId(null);
+      setHpImages([]);
+      void loadTab();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to save histopathology report');
+      throw err;
+    }
+  };
+
   const openEditHistoModal = (r: LabHistopathReport) => {
     setEditingHistoId(r.id);
+    setHistoFinalized(r.status === 'FINALIZED');
     setHpAcc(r.accessionNumber ?? '');
     setHpPatient(r.patientName);
     setHpAgeSex(r.patientAgeSex ?? '');
@@ -572,8 +625,12 @@ export function PathologySuitePage() {
                           size="sm"
                           variant="secondary"
                           onClick={async () => {
-                            await pathologyOpsApi.updateHomeCollectionStatus(h.id, 'COLLECTED');
-                            void loadTab();
+                            try {
+                              await pathologyOpsApi.updateHomeCollectionStatus(h.id, 'COLLECTED');
+                              void loadTab();
+                            } catch (err) {
+                              toast.error(err instanceof ApiError ? err.message : 'Unable to update status');
+                            }
                           }}
                         >
                           Mark Collected
@@ -582,8 +639,12 @@ export function PathologySuitePage() {
                         <Button
                           size="sm"
                           onClick={async () => {
-                            await pathologyOpsApi.updateHomeCollectionStatus(h.id, 'RECEIVED_AT_LAB');
-                            void loadTab();
+                            try {
+                              await pathologyOpsApi.updateHomeCollectionStatus(h.id, 'RECEIVED_AT_LAB');
+                              void loadTab();
+                            } catch (err) {
+                              toast.error(err instanceof ApiError ? err.message : 'Unable to update status');
+                            }
                           }}
                         >
                           Receive at Lab
@@ -722,22 +783,19 @@ export function PathologySuitePage() {
                       <Button size="sm" variant="secondary" onClick={() => setPrintHisto(r)}>
                         <ExternalLink className="h-3.5 w-3.5" /> View / Print
                       </Button>
-                      {r.status !== 'FINALIZED' && (
+                      {r.status !== 'FINALIZED' ? (
                         <>
                           <Button size="sm" variant="ghost" onClick={() => openEditHistoModal(r)}>
                             <Pencil className="h-3.5 w-3.5" /> Edit
                           </Button>
-                          <Button
-                            size="sm"
-                            onClick={async () => {
-                              await pathologyOpsApi.finalizeHistopathReport(r.id);
-                              toast.success('Histopathology report finalized');
-                              void loadTab();
-                            }}
-                          >
+                          <Button size="sm" onClick={() => setFinalizeHistoTarget(r)}>
                             Finalize
                           </Button>
                         </>
+                      ) : (
+                        <Button size="sm" variant="ghost" onClick={() => openEditHistoModal(r)}>
+                          <Pencil className="h-3.5 w-3.5" /> Amend
+                        </Button>
                       )}
                     </td>
                   </tr>
@@ -792,19 +850,23 @@ export function PathologySuitePage() {
             <Button variant="ghost" onClick={() => setShowHomeModal(false)}>Cancel</Button>
             <Button
               onClick={async () => {
-                await pathologyOpsApi.createHomeCollection({
-                  patientName: hcPatient,
-                  patientPhone: hcPhone,
-                  address: hcAddress,
-                  scheduledDate: hcDate,
-                  timeSlot: hcSlot,
-                  requestedTests: hcTests,
-                  phlebotomistName: hcPhleb || undefined,
-                  visitFee: Number(hcFee) || 0,
-                });
-                toast.success('Home collection booked');
-                setShowHomeModal(false);
-                void loadTab();
+                try {
+                  await pathologyOpsApi.createHomeCollection({
+                    patientName: hcPatient,
+                    patientPhone: hcPhone,
+                    address: hcAddress,
+                    scheduledDate: hcDate,
+                    timeSlot: hcSlot,
+                    requestedTests: hcTests,
+                    phlebotomistName: hcPhleb || undefined,
+                    visitFee: Number(hcFee) || 0,
+                  });
+                  toast.success('Home collection booked');
+                  setShowHomeModal(false);
+                  void loadTab();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Unable to book home collection');
+                }
               }}
             >
               Confirm Booking
@@ -879,43 +941,15 @@ export function PathologySuitePage() {
             <Button variant="ghost" onClick={() => setShowHistoModal(false)}>Cancel</Button>
             <Button
               onClick={async () => {
-                if (!hpPatient.trim() || !hpSpecimen.trim() || !hpImpression.trim()) {
-                  toast.error('Patient name, biopsy site/specimen, and diagnosis are required.');
+                if (editingHistoId && histoFinalized) {
+                  setShowHistoAmendConfirm(true);
                   return;
                 }
-                const payload = {
-                  reportCategory: 'HISTOPATHOLOGY' as const,
-                  accessionNumber: hpAcc || undefined,
-                  patientName: hpPatient,
-                  patientAgeSex: hpAgeSex || undefined,
-                  referringPhysician: hpRefDoc || undefined,
-                  specimenType: hpSpecimen,
-                  procedurePerformed: hpProcedure || undefined,
-                  receiptDate: hpReceiptDate || undefined,
-                  dispatchDate: hpDispatchDate || undefined,
-                  clinicalHistory: hpHistory || undefined,
-                  grossExamination: hpGross || undefined,
-                  microscopy: hpMicro || undefined,
-                  specialStains: hpStains || undefined,
-                  impression: hpImpression,
-                  clinicalComment: hpComment || undefined,
-                  pathologistName: hpPathologist || undefined,
-                  pathologistQualification: hpQualification || undefined,
-                  pathologistCouncilNo: hpCouncilNo || undefined,
-                  imagesJson: hpImages.length > 0 ? JSON.stringify(hpImages) : undefined,
-                  finalizeNow: false,
-                };
-                if (editingHistoId) {
-                  await pathologyOpsApi.updateHistopathReport(editingHistoId, payload);
-                  toast.success('Histopathology report updated');
-                } else {
-                  await pathologyOpsApi.createHistopathReport(payload);
-                  toast.success('Histopathology report saved');
+                try {
+                  await saveHisto();
+                } catch {
+                  // already surfaced via toast inside saveHisto
                 }
-                setShowHistoModal(false);
-                setEditingHistoId(null);
-                setHpImages([]);
-                void loadTab();
               }}
             >
               {editingHistoId ? 'Save Changes' : 'Save Draft Report'}
@@ -1024,6 +1058,38 @@ export function PathologySuitePage() {
         </div>
       </Modal>
 
+      <ConfirmDialog
+        open={showHistoAmendConfirm}
+        onClose={() => setShowHistoAmendConfirm(false)}
+        onConfirm={(reason) => saveHisto(reason)}
+        title="Amend a finalized report?"
+        message="This report has already been finalized and may have been dispatched to the patient. Document why it's being changed — the previous content and this reason are recorded against the case."
+        confirmLabel="Save amendment"
+        tone="danger"
+        reason="required"
+      />
+
+      <ConfirmDialog
+        open={Boolean(finalizeHistoTarget)}
+        onClose={() => setFinalizeHistoTarget(null)}
+        onConfirm={async () => {
+          if (!finalizeHistoTarget) return;
+          try {
+            await pathologyOpsApi.finalizeHistopathReport(finalizeHistoTarget.id);
+            toast.success('Histopathology report finalized');
+            void loadTab();
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Unable to finalize report');
+            throw err;
+          }
+        }}
+        title="Finalize this report?"
+        message={`This locks case ${finalizeHistoTarget?.caseNumber ?? ''} as the released diagnosis. Further changes afterwards will require a documented amendment.`}
+        confirmLabel="Finalize"
+        tone="danger"
+        reason="none"
+      />
+
       <Modal
         open={Boolean(printHisto)}
         onClose={() => setPrintHisto(null)}
@@ -1103,9 +1169,9 @@ export function PathologySuitePage() {
         );
         return (
           <PrintPortal>
-            <div id="report-print" className="mx-auto max-w-3xl bg-white text-[13px] text-black">
-              {!isPreprinted && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
-              <div className="p-6 space-y-3">
+            <div id="report-print" className="mx-auto max-w-3xl bg-white text-[12px] text-black">
+              {!isPreprinted && <div className="h-1.5 bg-[hsl(var(--brand-600))]" aria-hidden />}
+              <div className="p-4 space-y-2.5">
                 <PrintLetterhead
                   variant="full"
                   preprinted={isPreprinted}
@@ -1151,7 +1217,7 @@ export function PathologySuitePage() {
                 </section>
 
                 {/* Specimen & Procedure Strip */}
-                <section className="grid grid-cols-3 gap-3 border-y-2 border-[hsl(var(--brand-700))] py-2 text-xs">
+                <section className="grid grid-cols-3 gap-3 border-y border-[hsl(var(--brand-700))] bg-gray-50/50 px-2 py-1.5 text-[11px]">
                   <div>
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-500">Biopsy Site / Specimen</span>
                     <span className="font-semibold text-gray-900">{printHisto.specimenType}</span>
@@ -1167,40 +1233,40 @@ export function PathologySuitePage() {
                 </section>
 
                 {/* Diagnosis-First Prominent Callout */}
-                <section className="break-inside-avoid rounded border-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))]/60 p-3.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
+                <section className="break-inside-avoid rounded border border-[hsl(var(--brand-700))] border-l-4 bg-[hsl(var(--brand-50))]/60 px-3 py-2">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
                     Diagnosis / Final Impression
                   </div>
-                  <p className="mt-1.5 text-[13.5px] font-bold leading-snug whitespace-pre-wrap text-gray-950">
+                  <p className="mt-1 text-[12.5px] font-bold leading-snug whitespace-pre-wrap text-gray-950">
                     {printHisto.impression}
                   </p>
                 </section>
 
                 {/* Narrative Sections: Clinical Features just above Gross Description */}
                 {printHisto.clinicalHistory && (
-                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
-                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Clinical Features</div>
-                    <p className="whitespace-pre-wrap leading-relaxed text-gray-900">{printHisto.clinicalHistory}</p>
+                  <section className="break-inside-avoid grid grid-cols-[120px_1fr] gap-3 border-b border-gray-100 pb-1.5 text-[11.5px]">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-gray-700">Clinical Features</div>
+                    <p className="whitespace-pre-wrap leading-snug text-gray-900">{printHisto.clinicalHistory}</p>
                   </section>
                 )}
 
                 {printHisto.grossExamination && (
-                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
-                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Gross Description</div>
-                    <p className="whitespace-pre-wrap leading-relaxed text-gray-900">{printHisto.grossExamination}</p>
+                  <section className="break-inside-avoid grid grid-cols-[120px_1fr] gap-3 border-b border-gray-100 pb-1.5 text-[11.5px]">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-gray-700">Gross Description</div>
+                    <p className="whitespace-pre-wrap leading-snug text-gray-900">{printHisto.grossExamination}</p>
                   </section>
                 )}
 
                 {printHisto.microscopy && (
-                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
-                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Microscopic Description</div>
-                    <p className="whitespace-pre-wrap leading-relaxed text-gray-900">{printHisto.microscopy}</p>
+                  <section className="break-inside-avoid grid grid-cols-[120px_1fr] gap-3 border-b border-gray-100 pb-1.5 text-[11.5px]">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-gray-700">Microscopic Description</div>
+                    <p className="whitespace-pre-wrap leading-snug text-gray-900">{printHisto.microscopy}</p>
                   </section>
                 )}
 
                 {printHisto.clinicalComment && (
-                  <section className="break-inside-avoid grid grid-cols-[130px_1fr] gap-4 pt-1">
-                    <div className="text-xs font-bold uppercase tracking-wide text-gray-700">Comment</div>
+                  <section className="break-inside-avoid grid grid-cols-[120px_1fr] gap-3 text-[11.5px]">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-gray-700">Comment</div>
                     <p className="italic text-gray-800 whitespace-pre-wrap">{printHisto.clinicalComment}</p>
                   </section>
                 )}
@@ -1222,15 +1288,17 @@ export function PathologySuitePage() {
                 )}
 
                 {/* Pathologist Signature + QR Block */}
-                <footer className="break-inside-avoid pt-6 space-y-4">
+                <footer className="break-inside-avoid pt-3 space-y-2.5">
                   <div className="flex items-end justify-between gap-4">
-                    <CompactQrCode
-                      value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/verify-case/${encodeURIComponent(printHisto.caseNumber)}`}
-                      caption="Scan to Verify"
-                      size={60}
-                    />
-                    <div className="min-w-[230px] text-center text-xs">
-                      <div className="flex h-10 items-end justify-center border-b border-gray-500 pb-1">
+                    {printHisto.verificationToken && (
+                      <CompactQrCode
+                        value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/verify-case/${encodeURIComponent(printHisto.verificationToken)}`}
+                        caption="Scan to Verify"
+                        size={52}
+                      />
+                    )}
+                    <div className="min-w-[210px] text-center text-xs">
+                      <div className="flex h-8 items-end justify-center border-b border-gray-500 pb-0.5">
                         {matchedSig?.signatureDataUri && (
                           <img
                             src={matchedSig.signatureDataUri}

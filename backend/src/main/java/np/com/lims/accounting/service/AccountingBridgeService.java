@@ -11,6 +11,7 @@ import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.billing.entity.Refund;
 import np.com.lims.commission.entity.CommissionEntry;
 import np.com.lims.commission.entity.CommissionPayout;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.pharmacy.entity.PharmacyPurchase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -286,7 +287,7 @@ public class AccountingBridgeService {
             }
             Optional<Account> payable = accountRepository.findByCode("2200");
             Optional<Account> asset = payout.getPaymentAccountId() != null
-                    ? accountRepository.findById(payout.getPaymentAccountId())
+                    ? TenantGuard.owned(accountRepository.findById(payout.getPaymentAccountId()), Account::getOrganizationId)
                     : accountRepository.findByCode(assetCodeForPaymentMethod(payout.getMethod()));
             if (asset.isEmpty()) {
                 asset = accountRepository.findByCode(assetCodeForPaymentMethod(payout.getMethod()));
@@ -505,7 +506,7 @@ public class AccountingBridgeService {
             accountingService.ensureInitialized();
             Optional<Account> salaryPayable = accountRepository.findByCode("2300");
             Optional<Account> bankOrCash = paymentAccountId != null
-                    ? accountRepository.findById(paymentAccountId)
+                    ? TenantGuard.owned(accountRepository.findById(paymentAccountId), Account::getOrganizationId)
                     : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
             if (salaryPayable.isEmpty() || bankOrCash.isEmpty()) return null;
 
@@ -540,7 +541,7 @@ public class AccountingBridgeService {
                     "2310", "SSF / PF / CIT Payable", AccountType.LIABILITY, "PAYROLL_PAYABLE", NormalBalance.CREDIT,
                     "Statutory Social Security Fund (31%), EPF (20%), and CIT payable");
             Optional<Account> bankOrCash = paymentAccountId != null
-                    ? accountRepository.findById(paymentAccountId)
+                    ? TenantGuard.owned(accountRepository.findById(paymentAccountId), Account::getOrganizationId)
                     : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
             if (bankOrCash.isEmpty()) return null;
 
@@ -573,7 +574,7 @@ public class AccountingBridgeService {
             accountingService.ensureInitialized();
             Optional<Account> tdsPayable = accountRepository.findByCode("2110");
             Optional<Account> bankOrCash = paymentAccountId != null
-                    ? accountRepository.findById(paymentAccountId)
+                    ? TenantGuard.owned(accountRepository.findById(paymentAccountId), Account::getOrganizationId)
                     : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
             if (tdsPayable.isEmpty() || bankOrCash.isEmpty()) return null;
 
@@ -608,7 +609,7 @@ public class AccountingBridgeService {
                     "1160", "Employee Salary Advances", AccountType.ASSET, "RECEIVABLE", NormalBalance.DEBIT,
                     "Staff salary advances & loans recoverable via monthly payroll EMI");
             Optional<Account> bankOrCash = paymentAccountId != null
-                    ? accountRepository.findById(paymentAccountId)
+                    ? TenantGuard.owned(accountRepository.findById(paymentAccountId), Account::getOrganizationId)
                     : accountRepository.findByCode("1020").or(() -> accountRepository.findByCode("1010"));
             if (bankOrCash.isEmpty()) return null;
 

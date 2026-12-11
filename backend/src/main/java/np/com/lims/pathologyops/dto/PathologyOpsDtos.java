@@ -433,7 +433,8 @@ public final class PathologyOpsDtos {
             String pathologistQualification,
             String pathologistCouncilNo,
             String imagesJson,
-            boolean finalizeNow
+            boolean finalizeNow,
+            String amendReason
     ) {}
 
     public record HistopathResponse(
@@ -445,7 +446,7 @@ public final class PathologyOpsDtos {
             String specialStains, String markersJson, String controlsNote,
             String impression, String clinicalComment,
             String pathologistName, String pathologistQualification, String pathologistCouncilNo,
-            String status, String imagesJson, Instant finalizedAt
+            String status, String imagesJson, Instant finalizedAt, String verificationToken
     ) {
         public static HistopathResponse from(LabHistopathReport r) {
             return new HistopathResponse(
@@ -457,7 +458,7 @@ public final class PathologyOpsDtos {
                     r.getSpecialStains(), r.getMarkersJson(), r.getControlsNote(),
                     r.getImpression(), r.getClinicalComment(),
                     r.getPathologistName(), r.getPathologistQualification(), r.getPathologistCouncilNo(),
-                    r.getStatus(), r.getImagesJson(), r.getFinalizedAt()
+                    r.getStatus(), r.getImagesJson(), r.getFinalizedAt(), r.getVerificationToken()
             );
         }
     }

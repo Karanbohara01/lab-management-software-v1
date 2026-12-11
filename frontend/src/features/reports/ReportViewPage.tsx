@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Printer, RefreshCw, Send, ShieldCheck, MessageCircle } from 'lucide-react';
 import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Badge } from '@/components/ui/Badge';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
@@ -29,6 +30,7 @@ export function ReportViewPage() {
   const [deliverMethod, setDeliverMethod] = useState<string | undefined>(undefined);
   const [signOpen, setSignOpen] = useState(false);
   const [generateConfig, setGenerateConfig] = useState<{ preliminary: boolean } | null>(null);
+  const [regenerateConfirmPreliminary, setRegenerateConfirmPreliminary] = useState<boolean | null>(null);
 
   const { data: report, loading, error, refetch } = useQuery(() => reportsApi.get(Number(id)), [id]);
   // This page draws its own print-aware header rather than PageHeader, so it publishes its title itself.
@@ -69,7 +71,13 @@ export function ReportViewPage() {
           {canGenerate && (
             <Button
               variant="secondary"
-              onClick={() => setGenerateConfig({ preliminary: false })}
+              onClick={() => {
+                if (report.status === 'RELEASED' || report.status === 'DELIVERED') {
+                  setRegenerateConfirmPreliminary(false);
+                } else {
+                  setGenerateConfig({ preliminary: false });
+                }
+              }}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
               {t('Regenerate (final)')}
@@ -78,7 +86,13 @@ export function ReportViewPage() {
           {canGenerate && report.reportType === 'PRELIMINARY' && (
             <Button
               variant="secondary"
-              onClick={() => setGenerateConfig({ preliminary: true })}
+              onClick={() => {
+                if (report.status === 'RELEASED' || report.status === 'DELIVERED') {
+                  setRegenerateConfirmPreliminary(true);
+                } else {
+                  setGenerateConfig({ preliminary: true });
+                }
+              }}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
               {t('Update preliminary')}
@@ -142,6 +156,22 @@ export function ReportViewPage() {
         patientName={report.patientName}
         signatories={report.signatories}
         onReleased={refetch}
+      />
+
+      <ConfirmDialog
+        open={regenerateConfirmPreliminary !== null}
+        onClose={() => setRegenerateConfirmPreliminary(null)}
+        onConfirm={() => {
+          setGenerateConfig({ preliminary: regenerateConfirmPreliminary ?? false });
+        }}
+        title={t('Regenerate this released report?')}
+        message={t(
+          'This report was already signed and {verb}. Regenerating it rebuilds the content from the current results, returns it to GENERATED, and clears its signature and verification link — it will need to be signed & released again before anyone can verify it.',
+          { verb: report.status === 'DELIVERED' ? t('delivered') : t('released') },
+        )}
+        confirmLabel={t('Regenerate')}
+        tone="danger"
+        reason="none"
       />
 
       {generateConfig && (

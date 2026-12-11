@@ -262,6 +262,14 @@ lims:
     # statutory archive of each fiscal year's backups must be copied elsewhere.
     retention-days: ${BACKUP_RETENTION_DAYS:45}
     keep-minimum: ${BACKUP_KEEP_MINIMUM:7}
+  retention:
+    # audit_log and sms_message otherwise grow forever (see RetentionSweepService). 0 or less
+    # disables pruning for that table. audit_log defaults long (2 years) since it is the record
+    # relied on for "who changed this and when"; sms_message is operational history, not a
+    # compliance record, so it defaults much shorter.
+    cron: ${RETENTION_SWEEP_CRON:0 30 2 * * *}
+    audit-log-days: ${RETENTION_AUDIT_LOG_DAYS:730}
+    sms-message-days: ${RETENTION_SMS_MESSAGE_DAYS:180}
   ipd:
     # Nightly bed-tariff posting for every open admission (IpdService); default 00:05 clinic
     # time so each night's charge lands on the day it belongs to.

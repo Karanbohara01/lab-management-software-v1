@@ -57,7 +57,7 @@ public class LabB2bPartner extends BaseEntity {
     @Column(name = "portal_enabled", nullable = false)
     private boolean portalEnabled = true;
 
-    @Column(name = "portal_pin", length = 20)
+    @Column(name = "portal_pin", length = 100)
     private String portalPin;
 
     @Column(name = "enforce_credit_limit", nullable = false)

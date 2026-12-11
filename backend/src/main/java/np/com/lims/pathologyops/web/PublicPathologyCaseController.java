@@ -50,11 +50,13 @@ public class PublicPathologyCaseController {
             String laboratoryPhone
     ) {}
 
-    @GetMapping("/{caseNumber}")
+    @GetMapping("/{token}")
     @Transactional(readOnly = true)
-    public PublicCaseVerificationResponse verifyCase(@PathVariable String caseNumber) {
-        LabHistopathReport r = repository.findFirstByCaseNumberOrderByIdDesc(caseNumber.trim())
-                .orElseThrow(() -> ApiException.notFound("PathologyCase", caseNumber));
+    public PublicCaseVerificationResponse verifyCase(@PathVariable String token) {
+        // Looked up by an unguessable per-report token (minted only once FINALIZED, never by the
+        // sequential case number) — a DRAFT report, which has no token yet, is never reachable here.
+        LabHistopathReport r = repository.findByVerificationToken(token.trim())
+                .orElseThrow(() -> ApiException.notFound("PathologyCase", token));
 
         LaboratoryProfile lab = labProfileRepository.findByOrganizationId(r.getOrganizationId()).orElse(null);
 

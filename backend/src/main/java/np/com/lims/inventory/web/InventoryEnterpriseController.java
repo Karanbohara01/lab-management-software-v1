@@ -69,7 +69,7 @@ public class InventoryEnterpriseController {
 
     @PostMapping("/requisitions")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('PERM_INVENTORY_READ')")
+    @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
     public RequisitionResponse createRequisition(@Valid @RequestBody RequisitionCreateRequest request) {
         return service.createRequisition(request);
     }

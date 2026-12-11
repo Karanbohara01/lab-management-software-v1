@@ -61,6 +61,15 @@ export function QcPage() {
   const [shift, setShift] = useState('');
   const [busy, setBusy] = useState(false);
   const [lj, setLj] = useState<LeveyJennings | null>(null);
+  // Groups levels recorded together as one analytical run, so a genuine Westgard R-4s check
+  // (two different control levels exceeding a combined 4 SD range in the SAME run) is possible —
+  // see WestgardEvaluator. Switching the selected material/level while staying on the same
+  // parameter keeps this id (that's the normal "Level 1 then Level 2" workflow); switching to a
+  // different parameter starts a fresh one, since R-4s only compares within one parameter.
+  const [runGroupId, setRunGroupId] = useState<string>(() => crypto.randomUUID());
+  useEffect(() => {
+    setRunGroupId(crypto.randomUUID());
+  }, [paramId]);
 
   const status = useQuery(
     () => (selected ? qcApi.status(selected.testId) : Promise.resolve(null)),
@@ -93,6 +102,7 @@ export function QcPage() {
         value: Number(value),
         analyzer: analyzer || undefined,
         shift: shift || undefined,
+        runGroupId,
       });
       if (run.status === 'REJECTED') toast.error(t('QC REJECTED — {rules}', { rules: run.violatedRules ?? '' }));
       else if (run.status === 'WARNING') toast.error(t('QC warning — {rules}', { rules: run.violatedRules ?? '' }));
@@ -256,6 +266,18 @@ export function QcPage() {
                     </Button>
                   )}
                 </div>
+                {canRun && (
+                  <p className="text-xs text-muted">
+                    {t('Switching levels above for this same parameter counts as the same run (needed for the R-4s check). ')}
+                    <button
+                      type="button"
+                      className="font-medium text-primary hover:underline"
+                      onClick={() => setRunGroupId(crypto.randomUUID())}
+                    >
+                      {t('Starting a different run? Click here first.')}
+                    </button>
+                  </p>
+                )}
               </CardBody>
             </Card>
 

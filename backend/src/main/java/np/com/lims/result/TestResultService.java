@@ -413,12 +413,22 @@ public class TestResultService {
         }
         result.amend(actor);
         result.recomputeAbnormalFlags();
-        audit(result, "AMEND", "Amended approved results for " + result.getTestCode() + " – " + request.reason());
+        result.refreshCriticalAck();
+        audit(result, "AMEND", "Amended approved results for " + result.getTestCode() + " – " + request.reason()
+                + (result.isHasCritical() ? " (CRITICAL values present)" : ""));
         if (!newlyMissing.isEmpty()) {
             audit(result, "INCOMPLETE_AMEND_OVERRIDE", "Amendment left " + newlyMissing.size()
                     + " previously-resulted parameter(s) with no value on " + result.getTestCode()
                     + " (" + names(newlyMissing) + ") — " + incompleteReason);
         }
+        if (result.isHasCritical()) {
+            notificationService.publish(Notification.Type.CRITICAL_RESULT, Notification.Severity.CRITICAL,
+                    "Critical result amended",
+                    result.getTestName() + " for " + result.getPatient().getFullName()
+                            + " (" + result.getPatient().getMrn() + ") — follow the critical-value protocol",
+                    "/results/" + result.getId(), "RESULT_READ", "result:" + result.getId());
+        }
+        checkReflexRules(result);
         return detail(result);
     }
 

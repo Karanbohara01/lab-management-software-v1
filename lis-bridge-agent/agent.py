@@ -50,6 +50,12 @@ LF = b"\x0a"
 MLLP_START = b"\x0b"
 MLLP_END = b"\x1c\x0d"
 
+# A device that never sends its terminator (MLLP end sequence / ASTM EOT) would otherwise grow
+# these buffers without bound — a local DoS against the bridge PC itself. Real messages are at
+# most a few KB; these caps are generous multiples of that.
+MAX_SESSION_BUFFER_BYTES = 2 * 1024 * 1024
+MAX_FRAME_BUFFER_BYTES = 64 * 1024
+
 
 def setup_logging(log_file: str) -> logging.Logger:
     logger = logging.getLogger("labos-lis-bridge")
@@ -252,6 +258,31 @@ def extract_hl7_query_barcode(raw_hl7: str) -> Optional[str]:
 
 # ---------------- Listeners ----------------
 
+def _connection_allowed(analyzer: dict, addr, logger: logging.Logger) -> bool:
+    """Checks the connecting IP against the analyzer's configured allowlist.
+
+    The TCP listeners below otherwise accept a connection from anything that can reach this
+    bridge PC on the LAN and feed it arbitrary HL7/ASTM frames, which get relayed to the cloud
+    under this analyzer's real, legitimate API key — there is no other check standing between a
+    rogue device on the network and a fabricated lab result. An empty/missing `allowedIps` is
+    treated as "not yet locked down" (warn, don't break an existing deployment) rather than
+    silently open; set it to the analyzer's real IP (or a short list) to close this off.
+    """
+    allowed = analyzer.get("allowedIps") or []
+    peer_ip = addr[0] if isinstance(addr, tuple) else str(addr)
+    if not allowed:
+        logger.warning(
+            "[%s] No allowedIps configured — accepting connection from %s with no IP check. "
+            "Add \"allowedIps\": [\"%s\"] to config.json to restrict this.",
+            analyzer["code"], peer_ip, peer_ip,
+        )
+        return True
+    if "*" in allowed or peer_ip in allowed:
+        return True
+    logger.error("[%s] Rejected connection from %s — not in allowedIps %s", analyzer["code"], peer_ip, allowed)
+    return False
+
+
 def start_hl7_mllp_server(analyzer: dict, spool: OfflineSpool, cloud: CloudClient, logger: logging.Logger):
     host = analyzer.get("listenHost", "0.0.0.0")
     port = int(analyzer.get("listenPort", 5001))
@@ -273,6 +304,12 @@ def start_hl7_mllp_server(analyzer: dict, spool: OfflineSpool, cloud: CloudClien
                 if not chunk:
                     break
                 buf += chunk
+                if len(buf) > MAX_SESSION_BUFFER_BYTES:
+                    logger.error(
+                        "[%s] HL7 buffer exceeded %d bytes with no MLLP terminator — dropping connection",
+                        code, MAX_SESSION_BUFFER_BYTES,
+                    )
+                    break
                 while MLLP_END in buf:
                     end_pos = buf.index(MLLP_END)
                     frame = buf[:end_pos]
@@ -307,6 +344,9 @@ def start_hl7_mllp_server(analyzer: dict, spool: OfflineSpool, cloud: CloudClien
 
     while True:
         conn, addr = srv.accept()
+        if not _connection_allowed(analyzer, addr, logger):
+            conn.close()
+            continue
         threading.Thread(target=handle_conn, args=(conn, addr), name=f"{code}-hl7", daemon=True).start()
 
 
@@ -315,6 +355,7 @@ def run_astm_stream(read_fn, write_fn, analyzer: dict, spool: OfflineSpool, clou
     code = analyzer["code"]
     api_key = analyzer["apiKey"]
     session_chunks: list[bytes] = []
+    session_bytes = 0
     frame_buf = b""
     in_session = False
 
@@ -325,8 +366,15 @@ def run_astm_stream(read_fn, write_fn, analyzer: dict, spool: OfflineSpool, clou
         if b == ENQ:
             in_session = True
             session_chunks = []
+            session_bytes = 0
             frame_buf = b""
             write_fn(ACK)
+        elif in_session and (session_bytes > MAX_SESSION_BUFFER_BYTES or len(frame_buf) > MAX_FRAME_BUFFER_BYTES):
+            logger.error("[%s] ASTM session/frame buffer exceeded its cap with no EOT/terminator — aborting session", code)
+            in_session = False
+            session_chunks = []
+            session_bytes = 0
+            frame_buf = b""
         elif b == EOT:
             if in_session and session_chunks:
                 full_text = b"".join(session_chunks).decode("ascii", errors="replace")
@@ -352,6 +400,7 @@ def run_astm_stream(read_fn, write_fn, analyzer: dict, spool: OfflineSpool, clou
                     logger.info("[%s] Queued ASTM session (spool #%d, %d bytes)", code, row_id, len(full_text))
             in_session = False
             session_chunks = []
+            session_bytes = 0
             frame_buf = b""
         elif in_session:
             frame_buf += b
@@ -359,6 +408,7 @@ def run_astm_stream(read_fn, write_fn, analyzer: dict, spool: OfflineSpool, clou
                 valid, payload = verify_astm_frame(frame_buf)
                 if valid:
                     session_chunks.append(payload)
+                    session_bytes += len(payload)
                     write_fn(ACK)
                 else:
                     logger.warning("[%s] ASTM checksum mismatch — requesting retransmit (NAK)", code)
@@ -388,6 +438,9 @@ def start_astm_tcp_server(analyzer: dict, spool: OfflineSpool, cloud: CloudClien
 
     while True:
         conn, addr = srv.accept()
+        if not _connection_allowed(analyzer, addr, logger):
+            conn.close()
+            continue
         threading.Thread(target=handle_conn, args=(conn, addr), name=f"{code}-astm", daemon=True).start()
 
 

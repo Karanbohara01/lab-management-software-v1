@@ -100,6 +100,9 @@ public class LabHistopathReport extends BaseEntity {
     @Column(name = "finalized_at")
     private Instant finalizedAt;
 
+    @Column(name = "verification_token", length = 64, unique = true)
+    private String verificationToken;
+
     @PrePersist
     void assignTenant() {
         if (organizationId == null) organizationId = TenantContext.require();
@@ -162,4 +165,6 @@ public class LabHistopathReport extends BaseEntity {
     public void setImagesJson(String imagesJson) { this.imagesJson = imagesJson; }
     public Instant getFinalizedAt() { return finalizedAt; }
     public void setFinalizedAt(Instant finalizedAt) { this.finalizedAt = finalizedAt; }
+    public String getVerificationToken() { return verificationToken; }
+    public void setVerificationToken(String verificationToken) { this.verificationToken = verificationToken; }
 }

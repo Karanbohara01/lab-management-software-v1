@@ -56,9 +56,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /** The error code clients see — {@link ErrorCode#RATE_LIMITED}, so the filter and any service-layer throttle agree. */
     static final String ERROR_CODE = ErrorCode.RATE_LIMITED.name();
 
-    private record Rule(HttpMethod method, String path, RateLimiter limiter, String message) {
+    /** {@code method == null} matches any HTTP method — used for multi-verb endpoint groups like the partner portal. */
+    private record Rule(HttpMethod method, String path, boolean prefix, RateLimiter limiter, String message) {
         boolean matches(String requestMethod, String requestPath) {
-            return method.matches(requestMethod) && path.equals(requestPath);
+            if (method != null && !method.matches(requestMethod)) return false;
+            return prefix ? requestPath.startsWith(path) : path.equals(requestPath);
         }
     }
 
@@ -68,12 +70,21 @@ public class RateLimitFilter extends OncePerRequestFilter {
     public RateLimitFilter(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
         this.rules = List.of(
-                new Rule(HttpMethod.POST, "/auth/refresh",
+                new Rule(HttpMethod.POST, "/auth/refresh", false,
                         new RateLimiter(30, Duration.ofMinutes(5), Duration.ofMinutes(5)),
                         "Too many session refreshes from this address. Try again shortly."),
-                new Rule(HttpMethod.POST, "/public/signup",
+                new Rule(HttpMethod.POST, "/public/signup", false,
                         new RateLimiter(5, Duration.ofHours(1), Duration.ofHours(1)),
-                        "Too many signup attempts from this address. Try again in an hour."));
+                        "Too many signup attempts from this address. Try again in an hour."),
+                new Rule(HttpMethod.GET, "/public/pathology-cases/", true,
+                        new RateLimiter(30, Duration.ofMinutes(5), Duration.ofMinutes(5)),
+                        "Too many case-verification lookups from this address. Try again shortly."),
+                new Rule(null, "/partner-portal/", true,
+                        new RateLimiter(20, Duration.ofMinutes(5), Duration.ofMinutes(10)),
+                        "Too many partner portal requests from this address. Try again shortly."),
+                new Rule(null, "/lis/", true,
+                        new RateLimiter(120, Duration.ofMinutes(1), Duration.ofMinutes(5)),
+                        "Too many analyzer requests from this address. Try again shortly."));
     }
 
     @Override

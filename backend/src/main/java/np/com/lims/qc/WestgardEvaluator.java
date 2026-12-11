@@ -14,8 +14,19 @@ public class WestgardEvaluator {
 
     public record Evaluation(QcStatus status, List<String> rules) {}
 
-    /** @param history z-scores of prior runs, newest first (this point excluded). */
-    public Evaluation evaluate(double z, List<Double> history) {
+    /**
+     * @param history             z-scores of prior runs of this exact material+parameter, newest
+     *                            first (this point excluded).
+     * @param sameRunOtherLevelZ  the z-score of a <em>different</em> QC level's run recorded in
+     *                            the same run/session for this test+parameter, or {@code null} if
+     *                            no such companion run exists. R-4s is, by definition, about two
+     *                            different control levels run together exceeding a combined 4 SD
+     *                            range — it is evaluated only when a same-run companion is given;
+     *                            comparing this point against its own level's history (what this
+     *                            method used to do here) is a different thing and cannot detect
+     *                            the across-level imprecision R-4s exists to catch.
+     */
+    public Evaluation evaluate(double z, List<Double> history, Double sameRunOtherLevelZ) {
         List<String> rejects = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
 
@@ -27,13 +38,12 @@ public class WestgardEvaluator {
         }
 
         Double prev = history.isEmpty() ? null : history.get(0);
-        if (prev != null) {
-            if (Math.abs(prev) >= 2 && az >= 2 && sameSign(z, prev)) {
-                rejects.add("2-2s");
-            }
-            if ((z >= 2 && prev <= -2) || (z <= -2 && prev >= 2)) {
-                rejects.add("R-4s");
-            }
+        if (prev != null && Math.abs(prev) >= 2 && az >= 2 && sameSign(z, prev)) {
+            rejects.add("2-2s");
+        }
+
+        if (sameRunOtherLevelZ != null && Math.abs(z - sameRunOtherLevelZ) > 4) {
+            rejects.add("R-4s");
         }
 
         if (allSameSideAtLeast(z, history, 4, 1.0)) {

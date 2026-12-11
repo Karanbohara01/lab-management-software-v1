@@ -25,6 +25,8 @@ export const qcApi = {
     analyzer?: string;
     shift?: string;
     comment?: string;
+    /** Same value across multiple levels entered together so a same-run R-4s check can compare them. */
+    runGroupId?: string;
   }) => httpClient.post<QcRun>('/qc/runs', body).then((r) => r.data),
   acceptRun: (id: number, comment?: string) =>
     httpClient.post<QcRun>(`/qc/runs/${id}/accept`, null, { params: { comment } }).then((r) => r.data),

@@ -75,12 +75,23 @@ public class QcRun extends BaseEntity {
     @Column(name = "run_at", nullable = false)
     private Instant runAt = Instant.now();
 
+    /**
+     * Identifies runs recorded together as one analytical run — e.g. Level 1 and Level 2 of the
+     * same test entered back-to-back in the same QC session. Null for a run entered with no
+     * known companion. This is what makes a genuine Westgard R-4s check possible: that rule is
+     * about two different control levels exceeding a combined 4 SD range within the SAME run, not
+     * about comparing a level against its own history (see {@code WestgardEvaluator}).
+     */
+    @Column(name = "run_group_id", length = 40)
+    private String runGroupId;
+
     protected QcRun() {
     }
 
     public static QcRun record(QcMaterial material, TestParameter parameter, BigDecimal value,
                                BigDecimal mean, BigDecimal sd, BigDecimal zScore, QcStatus status,
-                               String violatedRules, String analyzer, String shift, String operator, String comment) {
+                               String violatedRules, String analyzer, String shift, String operator,
+                               String comment, String runGroupId) {
         QcRun r = new QcRun();
         r.material = material;
         r.parameter = parameter;
@@ -95,6 +106,7 @@ public class QcRun extends BaseEntity {
         r.shift = shift;
         r.operator = operator;
         r.comment = comment;
+        r.runGroupId = runGroupId;
         r.runAt = Instant.now();
         return r;
     }
@@ -130,4 +142,5 @@ public class QcRun extends BaseEntity {
     public boolean isAccepted() { return accepted; }
     public String getComment() { return comment; }
     public Instant getRunAt() { return runAt; }
+    public String getRunGroupId() { return runGroupId; }
 }

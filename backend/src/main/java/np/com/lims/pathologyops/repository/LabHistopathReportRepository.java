@@ -9,5 +9,5 @@ import java.util.Optional;
 public interface LabHistopathReportRepository extends JpaRepository<LabHistopathReport, Long> {
     List<LabHistopathReport> findAllByOrderByCreatedAtDesc();
     List<LabHistopathReport> findByReportCategoryOrderByCreatedAtDesc(String reportCategory);
-    Optional<LabHistopathReport> findFirstByCaseNumberOrderByIdDesc(String caseNumber);
+    Optional<LabHistopathReport> findByVerificationToken(String verificationToken);
 }

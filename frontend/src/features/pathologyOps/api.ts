@@ -305,6 +305,8 @@ export const pathologyOpsApi = {
       pathologistCouncilNo?: string;
       imagesJson?: string;
       finalizeNow: boolean;
+      /** Required when the report being edited is already FINALIZED — documents why it's changing. */
+      amendReason?: string;
     },
   ) => httpClient.put<LabHistopathReport>(`/pathology-ops/histopathology/${id}`, req).then((r) => r.data),
   finalizeHistopathReport: (id: number) =>

@@ -211,7 +211,7 @@ public class CommissionService {
                 desc);
 
         CommissionEntry saved = entryRepository.save(reversal);
-        Doctor doctor = doctorRepository.findById(original.getDoctorId()).orElse(null);
+        Doctor doctor = TenantGuard.owned(doctorRepository.findById(original.getDoctorId()), Doctor::getOrganizationId).orElse(null);
         String doctorName = doctor != null ? doctor.getFullName() : "Doctor #" + original.getDoctorId();
         if (accountingBridgeService != null) {
             Long jeId = accountingBridgeService.onCommissionEarned(saved, doctorName);
@@ -288,7 +288,7 @@ public class CommissionService {
                 desc);
 
         CommissionEntry saved = entryRepository.save(reversal);
-        Doctor doctor = doctorRepository.findById(original.getDoctorId()).orElse(null);
+        Doctor doctor = TenantGuard.owned(doctorRepository.findById(original.getDoctorId()), Doctor::getOrganizationId).orElse(null);
         String doctorName = doctor != null ? doctor.getFullName() : "Doctor #" + original.getDoctorId();
         if (accountingBridgeService != null) {
             Long jeId = accountingBridgeService.onCommissionEarned(saved, doctorName);
@@ -533,7 +533,11 @@ public class CommissionService {
         if (request.method() == PaymentMethod.CREDIT) {
             throw ApiException.conflict("Commission payouts cannot be recorded as CREDIT; select Cash, Bank Transfer, Cheque, Digital Wallet, or Card");
         }
-        Doctor doctor = findDoctor(request.doctorId());
+        // Pessimistic lock on the doctor row serializes concurrent payout requests for the same
+        // doctor, so the outstanding-balance check below can never race two payouts past each
+        // other and overpay — the second request blocks here until the first transaction commits.
+        Doctor doctor = TenantGuard.owned(doctorRepository.findWithLockById(request.doctorId()), Doctor::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Doctor", request.doctorId()));
         BigDecimal outstanding = entryRepository.sumEarnedByDoctor(doctor.getId())
                 .subtract(payoutRepository.sumPaidByDoctor(doctor.getId()));
         if (request.amount().compareTo(outstanding) > 0) {
@@ -547,7 +551,7 @@ public class CommissionService {
 
         String paymentAccountName = null;
         if (request.paymentAccountId() != null && accountRepository != null) {
-            Account acct = accountRepository.findById(request.paymentAccountId())
+            Account acct = TenantGuard.owned(accountRepository.findById(request.paymentAccountId()), Account::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Account", request.paymentAccountId()));
             paymentAccountName = acct.getCode() + " - " + acct.getName();
         }
@@ -901,21 +905,22 @@ public class CommissionService {
             findDoctor(req.doctorId());
         }
         if (req.departmentId() != null && departmentRepository != null) {
-            departmentRepository.findById(req.departmentId())
+            TenantGuard.owned(departmentRepository.findById(req.departmentId()), Department::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Department", req.departmentId()));
         }
         if (req.labTestId() != null && labTestRepository != null) {
-            labTestRepository.findById(req.labTestId())
+            TenantGuard.owned(labTestRepository.findById(req.labTestId()), LabTest::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("LabTest", req.labTestId()));
         }
     }
 
     private CommissionRuleRow resolveRuleRow(CommissionRule r) {
-        Doctor doc = r.getDoctorId() != null ? doctorRepository.findById(r.getDoctorId()).orElse(null) : null;
+        Doctor doc = r.getDoctorId() != null
+                ? TenantGuard.owned(doctorRepository.findById(r.getDoctorId()), Doctor::getOrganizationId).orElse(null) : null;
         Department dept = (r.getDepartmentId() != null && departmentRepository != null)
-                ? departmentRepository.findById(r.getDepartmentId()).orElse(null) : null;
+                ? TenantGuard.owned(departmentRepository.findById(r.getDepartmentId()), Department::getOrganizationId).orElse(null) : null;
         LabTest test = (r.getLabTestId() != null && labTestRepository != null)
-                ? labTestRepository.findById(r.getLabTestId()).orElse(null) : null;
+                ? TenantGuard.owned(labTestRepository.findById(r.getLabTestId()), LabTest::getOrganizationId).orElse(null) : null;
         return CommissionRuleRow.from(r,
                 doc != null ? doc.getFullName() : null,
                 dept != null ? dept.getName() : null,
@@ -963,12 +968,16 @@ public class CommissionService {
     }
 
     private String nextVoucherNumber() {
-        int year = Year.now(ZoneOffset.UTC).getValue();
-        if (sequenceService != null) {
-            long seq = sequenceService.nextOrCreate("COMMISSION_PAYOUT:" + year);
-            return "CMP-" + year + "-" + String.format("%04d", seq);
+        if (sequenceService == null) {
+            // No ad-hoc fallback: a timestamp/random suffix here could collide across concurrent
+            // payouts with nothing in the schema to catch it (see commission_payout's unique
+            // constraint, which is keyed on this number) — fail loudly instead of risking a
+            // silently duplicate voucher on the Nepal IRD TDS register.
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Commission payout numbering is unavailable (SequenceService not wired)");
         }
-        return "CMP-" + year + "-" + System.currentTimeMillis() % 10000;
+        int year = Year.now(ZoneOffset.UTC).getValue();
+        long seq = sequenceService.nextOrCreate("COMMISSION_PAYOUT:" + year);
+        return "CMP-" + year + "-" + String.format("%04d", seq);
     }
 
     private Long enforceDoctorScope(Long requestedDoctorId) {

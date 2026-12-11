@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { cn } from '@/lib/cn';
 import { useQuery } from '@/hooks/useQuery';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { useT, tOpts } from '@/i18n';
@@ -93,27 +94,37 @@ export function CultureEntryForm({
   const [comment, setComment] = useState(result.comment ?? '');
   const [isolates, setIsolates] = useState<EditIsolate[]>([]);
   const [saving, setSaving] = useState(false);
+  const baseline = useRef<string | null>(null);
 
   useEffect(() => {
-    setGrowth(result.culture?.growth ?? 'NO_GROWTH');
-    setComment(result.comment ?? '');
-    setIsolates(
-      (result.culture?.isolates ?? []).map((i) => ({
-        organismName: i.organismName,
-        colonyCount: i.colonyCount ?? '',
-        significance: i.significance,
-        note: i.note ?? '',
-        susceptibilities: i.susceptibilities.map((s) => ({
-          antibioticId: s.antibioticId,
-          antibioticName: s.antibioticName,
-          interpretation: s.interpretation,
-          mic: s.mic ?? '',
-          zone: s.zone ?? '',
-          method: s.method ?? '',
-        })),
+    const growthInit = result.culture?.growth ?? 'NO_GROWTH';
+    const commentInit = result.comment ?? '';
+    const isolatesInit: EditIsolate[] = (result.culture?.isolates ?? []).map((i) => ({
+      organismName: i.organismName,
+      colonyCount: i.colonyCount ?? '',
+      significance: i.significance,
+      note: i.note ?? '',
+      susceptibilities: i.susceptibilities.map((s) => ({
+        antibioticId: s.antibioticId,
+        antibioticName: s.antibioticName,
+        interpretation: s.interpretation,
+        mic: s.mic ?? '',
+        zone: s.zone ?? '',
+        method: s.method ?? '',
       })),
-    );
+    }));
+    setGrowth(growthInit);
+    setComment(commentInit);
+    setIsolates(isolatesInit);
+    baseline.current = JSON.stringify({ growth: growthInit, comment: commentInit, isolates: isolatesInit });
   }, [result]);
+
+  const snapshot = useMemo(
+    () => JSON.stringify({ growth, comment, isolates }),
+    [growth, comment, isolates],
+  );
+  const isDirty = editable && baseline.current !== null && snapshot !== baseline.current;
+  const { dialog: unsavedDialog } = useUnsavedChanges(isDirty);
 
   // Antibiotic names/classes come from the drug catalogue and must never be translated — only
   // the static placeholder option passes through the dictionary (tOpts leaves any label that
@@ -143,6 +154,11 @@ export function CultureEntryForm({
     );
 
   const save = async () => {
+    const namedIsolates = isolates.filter((i) => i.organismName.trim());
+    if (growth === 'GROWTH' && namedIsolates.length === 0) {
+      toast.error(t('Record at least one isolate with an organism name, or change the outcome to no growth / normal flora / mixed flora.'));
+      return;
+    }
     setSaving(true);
     try {
       const body = {
@@ -150,8 +166,7 @@ export function CultureEntryForm({
         comment: comment.trim() || null,
         isolates:
           growth === 'GROWTH'
-            ? isolates
-                .filter((i) => i.organismName.trim())
+            ? namedIsolates
                 .map((i) => ({
                   organismName: i.organismName.trim(),
                   colonyCount: i.colonyCount.trim() || null,
@@ -432,6 +447,7 @@ export function CultureEntryForm({
           {t('Save culture result')}
         </Button>
       </CardBody>
+      {unsavedDialog}
     </Card>
   );
 }

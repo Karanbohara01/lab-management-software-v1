@@ -11,6 +11,7 @@ import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.pathologyops.entity.LabB2bPartner;
 import np.com.lims.pathologyops.repository.LabB2bPartnerRepository;
@@ -255,11 +256,12 @@ public class AccountingService {
 
     @Transactional
     public FiscalYearResponse setCurrentFiscalYear(Long id) {
-        FiscalYear target = fiscalYearRepository.findById(id)
+        FiscalYear target = TenantGuard.owned(fiscalYearRepository.findById(id), FiscalYear::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("FiscalYear", id));
         for (FiscalYear fy : fiscalYearRepository.findAll()) {
             fy.setCurrent(fy.getId().equals(id));
         }
+        auditService.record(MODULE, "FY_SET_CURRENT", "FiscalYear", id, "Set current fiscal year to " + target.getCode(), null, null);
         return FiscalYearResponse.from(target);
     }
 
@@ -271,7 +273,7 @@ public class AccountingService {
      */
     @Transactional
     public FiscalYearResponse toggleCloseFiscalYear(Long id) {
-        FiscalYear fy = fiscalYearRepository.findById(id)
+        FiscalYear fy = TenantGuard.owned(fiscalYearRepository.findById(id), FiscalYear::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("FiscalYear", id));
         if (fy.isClosed()) {
             fy.setClosed(false);
@@ -386,7 +388,7 @@ public class AccountingService {
 
     @Transactional
     public AccountResponse updateAccount(Long id, AccountRequest req) {
-        Account a = accountRepository.findById(id)
+        Account a = TenantGuard.owned(accountRepository.findById(id), Account::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Account", id));
         String code = req.code().trim();
         if (!a.getCode().equals(code) && accountRepository.existsByCode(code)) {
@@ -399,7 +401,7 @@ public class AccountingService {
 
     @Transactional
     public AccountResponse toggleAccountActive(Long id) {
-        Account a = accountRepository.findById(id)
+        Account a = TenantGuard.owned(accountRepository.findById(id), Account::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Account", id));
         if (a.isSystem() && a.isActive()) {
             throw ApiException.conflict("System accounts used for auto-posting cannot be deactivated");
@@ -582,7 +584,7 @@ public class AccountingService {
             if ((dr.signum() > 0 && cr.signum() > 0) || (dr.signum() == 0 && cr.signum() == 0)) {
                 throw ApiException.badRequest("Each journal line must have either a positive debit or a positive credit");
             }
-            Account acc = accountRepository.findById(lr.accountId())
+            Account acc = TenantGuard.owned(accountRepository.findById(lr.accountId()), Account::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Account", lr.accountId()));
             if (!acc.isActive()) {
                 throw ApiException.badRequest("Account is inactive: " + acc.getCode() + " - " + acc.getName());
@@ -693,10 +695,11 @@ public class AccountingService {
             throw new ApiException(ErrorCode.ACCESS_DENIED,
                     "Approving & paying expenses immediately requires ACCOUNTING_POST permission. Save as DRAFT instead.");
         }
-        Account cat = accountRepository.findById(req.categoryAccountId())
+        Account cat = TenantGuard.owned(accountRepository.findById(req.categoryAccountId()), Account::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Account", req.categoryAccountId()));
         Account payAcc = req.paymentAccountId() != null
-                ? accountRepository.findById(req.paymentAccountId()).orElseThrow(() -> ApiException.notFound("Account", req.paymentAccountId()))
+                ? TenantGuard.owned(accountRepository.findById(req.paymentAccountId()), Account::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("Account", req.paymentAccountId()))
                 : null;
 
         BigDecimal vat = req.vatAmount() != null ? req.vatAmount() : BigDecimal.ZERO;
@@ -799,7 +802,7 @@ public class AccountingService {
         if (exp.getStatus() == ExpenseStatus.CANCELLED || exp.getStatus() == ExpenseStatus.PAID) {
             throw ApiException.invalidTransition("Expense is already " + exp.getStatus());
         }
-        Account payAcc = accountRepository.findById(req.paymentAccountId())
+        Account payAcc = TenantGuard.owned(accountRepository.findById(req.paymentAccountId()), Account::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Account", req.paymentAccountId()));
         if (exp.getStatus() == ExpenseStatus.DRAFT) {
             approveExpense(id);
@@ -999,7 +1002,7 @@ public class AccountingService {
     @Transactional
     public AccountLedgerReport accountLedger(Long accountId, LocalDate fromDate, LocalDate toDate) {
         ensureInitialized();
-        Account acc = accountRepository.findById(accountId)
+        Account acc = TenantGuard.owned(accountRepository.findById(accountId), Account::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Account", accountId));
         FiscalYear fy = currentFiscalYear();
         LocalDate from = fromDate != null ? fromDate : fy.getStartDate();
@@ -1315,7 +1318,7 @@ public class AccountingService {
     @Transactional
     public BankReconciliationReport bankReconciliation(Long accountId, LocalDate fromDate, LocalDate asOfDate) {
         ensureInitialized();
-        Account acc = accountRepository.findById(accountId)
+        Account acc = TenantGuard.owned(accountRepository.findById(accountId), Account::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Account", accountId));
         LocalDate asOf = asOfDate != null ? asOfDate : LocalDate.now();
         List<JournalLine> allLines = journalLineRepository.findPostedLedgerLines(accountId, null, asOf);
@@ -1368,7 +1371,7 @@ public class AccountingService {
 
     @Transactional
     public LedgerLineRow toggleReconcileLine(ReconcileToggleRequest req) {
-        JournalLine l = journalLineRepository.findById(req.lineId())
+        JournalLine l = TenantGuard.owned(journalLineRepository.findById(req.lineId()), JournalLine::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("JournalLine", req.lineId()));
         l.setReconciled(req.reconciled());
         if (req.reconciled()) {
@@ -1411,7 +1414,7 @@ public class AccountingService {
 
     @Transactional
     public BridgeFailureResponse resolveBridgeFailure(Long id) {
-        AccountingBridgeFailure f = bridgeFailureRepository.findById(id)
+        AccountingBridgeFailure f = TenantGuard.owned(bridgeFailureRepository.findById(id), AccountingBridgeFailure::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("BridgeFailure", id));
         f.setResolved(true);
         f.setResolvedBy(CurrentUser.username());

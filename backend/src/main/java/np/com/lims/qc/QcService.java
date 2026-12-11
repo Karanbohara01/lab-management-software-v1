@@ -50,18 +50,21 @@ public class QcService {
                                QcTargetSource source) {}
 
     public record RunRequest(Long materialId, Long parameterId, BigDecimal value,
-                             String analyzer, String shift, String comment) {}
+                             String analyzer, String shift, String comment,
+                             /** Pass the same value across multiple levels entered together in one QC session
+                              * so a genuine Westgard R-4s check can compare them; leave null for a standalone run. */
+                             String runGroupId) {}
 
     public record RunDto(Long id, Long materialId, String materialName, QcLevel level,
                          Long parameterId, String parameterName, BigDecimal value, BigDecimal targetMean,
                          BigDecimal targetSd, BigDecimal zScore, QcStatus status, String violatedRules,
                          String analyzer, String shift, String operator, boolean accepted, String comment,
-                         Instant runAt) {
+                         Instant runAt, String runGroupId) {
         static RunDto from(QcRun r) {
             return new RunDto(r.getId(), r.getMaterial().getId(), r.getMaterial().getName(), r.getMaterial().getLevel(),
                     r.getParameter().getId(), r.getParameter().getName(), r.getValue(), r.getTargetMean(),
                     r.getTargetSd(), r.getZScore(), r.getStatus(), r.getViolatedRules(), r.getAnalyzer(),
-                    r.getShift(), r.getOperator(), r.isAccepted(), r.getComment(), r.getRunAt());
+                    r.getShift(), r.getOperator(), r.isAccepted(), r.getComment(), r.getRunAt(), r.getRunGroupId());
         }
     }
 
@@ -147,12 +150,34 @@ public class QcService {
                 .findByMaterialIdAndParameterIdOrderByRunAtDesc(material.getId(), req.parameterId(), PageRequest.of(0, 12))
                 .stream().map(r -> r.getZScore() == null ? 0.0 : r.getZScore().doubleValue()).toList();
 
-        var evaluation = westgard.evaluate(z.doubleValue(), history);
+        // A caller entering several QC levels together in one session passes the same runGroupId
+        // for each; a standalone run gets a fresh one so it can never spuriously pair with an
+        // unrelated run. Whichever companion level (same group, same parameter, different
+        // material) has the widest spread from this point is what a genuine R-4s check compares
+        // against — see WestgardEvaluator.
+        String groupId = trim(req.runGroupId());
+        if (groupId == null) {
+            groupId = java.util.UUID.randomUUID().toString();
+        }
+        Double sameRunOtherLevelZ = null;
+        double worstDiff = -1;
+        for (QcRun companion : runRepository.findByParameterIdAndRunGroupIdAndMaterialIdNot(
+                req.parameterId(), groupId, material.getId())) {
+            if (companion.getZScore() == null) continue;
+            double otherZ = companion.getZScore().doubleValue();
+            double diff = Math.abs(z.doubleValue() - otherZ);
+            if (diff > worstDiff) {
+                worstDiff = diff;
+                sameRunOtherLevelZ = otherZ;
+            }
+        }
+
+        var evaluation = westgard.evaluate(z.doubleValue(), history, sameRunOtherLevelZ);
         String rules = evaluation.rules().isEmpty() ? null : String.join(",", evaluation.rules());
 
         QcRun run = runRepository.save(QcRun.record(material, target.getParameter(), req.value(),
                 target.getTargetMean(), sd, z, evaluation.status(), rules, trim(req.analyzer()), trim(req.shift()),
-                np.com.lims.common.web.CurrentUser.username(), trim(req.comment())));
+                np.com.lims.common.web.CurrentUser.username(), trim(req.comment()), groupId));
 
         auditService.record(MODULE, "RUN", "QcRun", run.getId(),
                 "QC " + material.getName() + " / " + target.getParameter().getName() + " = " + req.value()

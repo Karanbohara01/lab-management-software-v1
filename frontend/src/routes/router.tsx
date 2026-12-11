@@ -41,7 +41,7 @@ export const router = createBrowserRouter([
     element: lazyPage(() => import('@/features/reports/VerifyReportPage'), 'VerifyReportPage'),
   },
   {
-    path: '/verify-case/:caseNumber',
+    path: '/verify-case/:token',
     element: lazyPage(() => import('@/features/reports/VerifyCasePage'), 'VerifyCasePage'),
   },
   {

@@ -26,6 +26,18 @@ pyinstaller --onefile --name LabOS-LIS-Bridge agent.py
 
 Then register `dist\LabOS-LIS-Bridge.exe --config C:\LabOS-LIS\config.json` as an auto-starting Windows Service using [NSSM](https://nssm.cc/) (`nssm install LabOS-LIS-Bridge`).
 
+## Securing the LAN listeners (`TCP_HL7` / `TCP_ASTM`)
+
+By default these ports accept a connection from **any** device that can reach the bridge PC on
+the network, not just the real analyzer — anything that connects can push frames that get relayed
+to the cloud under that analyzer's live API key. Set `allowedIps` on an analyzer entry in
+`config.json` to the analyzer's real LAN IP(s) to reject everything else before it can send a
+byte:
+```json
+{ "code": "BC-5300", "transport": "TCP_ASTM", "listenPort": 5000, "allowedIps": ["192.168.1.50"] }
+```
+Leaving it empty only logs a warning per connection — it does not block anything.
+
 ## Supported Analyzer Protocols
 - **`TCP_HL7`**: HL7 v2.x MLLP (`0x0B ... 0x1C 0x0D`) with automatic `MSA|AA` ACK and `QRY`/`QBP` bidirectional host-query (`ORM^O01`). Tested for Mindray BC/BS series, Erba XL, Maglumi, Cobas.
 - **`TCP_ASTM`**: ASTM E1381/E1394 (`ENQ/ACK/STX/ETX/ETB` checksum verification + `Q|` bidirectional host-query).

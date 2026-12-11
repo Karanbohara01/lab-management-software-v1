@@ -287,6 +287,17 @@ public class TestResult extends BaseEntity {
         transition(ResultStatus.APPROVED);
         this.approvedAt = Instant.now();
         this.approvedBy = actor;
+        refreshCriticalAck();
+    }
+
+    /**
+     * Re-arms the critical-value acknowledgement gate if the result is (now) critical. Called
+     * after {@link #approve} and, just as importantly, after any amendment that recomputes the
+     * flags — a correction is exactly as capable of turning a normal result critical as original
+     * entry is (e.g. a transcription error caught on review), and the callback protocol this gate
+     * exists to enforce must not depend on which workflow produced the critical value.
+     */
+    public void refreshCriticalAck() {
         if (hasCritical) {
             this.criticalAckRequired = true;
         }

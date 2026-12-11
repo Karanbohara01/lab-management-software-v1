@@ -17,11 +17,13 @@ import { Input } from '@/components/ui/Input';
 import { Combobox, type ComboboxOption } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { Code128Barcode, CompactQrCode } from '@/components/print/ReportCodes';
 import { useToast } from '@/components/ui/toast';
 import { adToBs } from '@/lib/nepaliDate';
+import { ApiError } from '@/types/api';
 import type { ReportSignatory } from '@/features/settings/api';
 import type { PatientListItem } from '@/features/patients/types';
 import type { Doctor } from '@/features/doctors/types';
@@ -310,6 +312,9 @@ export function SpecialtyPathologyPanel({
 
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingFinalized, setEditingFinalized] = useState(false);
+  const [showAmendConfirm, setShowAmendConfirm] = useState(false);
+  const [finalizeTarget, setFinalizeTarget] = useState<LabHistopathReport | null>(null);
   const [printReport, setPrintReport] = useState<LabHistopathReport | null>(null);
 
   // Lookup comboboxes
@@ -346,6 +351,7 @@ export function SpecialtyPathologyPanel({
 
   const openNewModal = () => {
     setEditingId(null);
+    setEditingFinalized(false);
     setSelectedPatientId('');
     setSelectedDoctorId('');
     setSelectedSampleId('');
@@ -392,6 +398,7 @@ export function SpecialtyPathologyPanel({
 
   const openEditModal = (r: LabHistopathReport) => {
     setEditingId(r.id);
+    setEditingFinalized(r.status === 'FINALIZED');
     setSelectedPatientId('');
     setSelectedDoctorId('');
     setSelectedSampleId('');
@@ -461,10 +468,11 @@ export function SpecialtyPathologyPanel({
     reader.readAsDataURL(file);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (amendReason?: string) => {
     if (!patient.trim() || !specimen.trim() || !impression.trim()) {
-      toast.error('Patient name, specimen, and final diagnosis / impression are required.');
-      return;
+      const msg = 'Patient name, specimen, and final diagnosis / impression are required.';
+      toast.error(msg);
+      throw new Error(msg);
     }
     const cleanedMarkers = isIhc
       ? ihcRows.filter((r) => r.marker.trim().length > 0)
@@ -496,18 +504,24 @@ export function SpecialtyPathologyPanel({
       pathologistCouncilNo: councilNo || undefined,
       imagesJson: images.length > 0 ? JSON.stringify(images) : undefined,
       finalizeNow: false,
+      amendReason: amendReason || undefined,
     };
 
-    if (editingId) {
-      await pathologyOpsApi.updateHistopathReport(editingId, payload);
-      toast.success(`${isIhc ? 'IHC' : 'Molecular'} report updated`);
-    } else {
-      await pathologyOpsApi.createHistopathReport(payload);
-      toast.success(`${isIhc ? 'IHC' : 'Molecular'} report saved as draft`);
+    try {
+      if (editingId) {
+        await pathologyOpsApi.updateHistopathReport(editingId, payload);
+        toast.success(amendReason ? 'Amendment recorded' : `${isIhc ? 'IHC' : 'Molecular'} report updated`);
+      } else {
+        await pathologyOpsApi.createHistopathReport(payload);
+        toast.success(`${isIhc ? 'IHC' : 'Molecular'} report saved as draft`);
+      }
+      setShowModal(false);
+      setEditingId(null);
+      void onRefresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : `Unable to save ${isIhc ? 'IHC' : 'molecular'} report`);
+      throw err;
     }
-    setShowModal(false);
-    setEditingId(null);
-    void onRefresh();
   };
 
   const printMarkersIhc = useMemo(
@@ -603,22 +617,19 @@ export function SpecialtyPathologyPanel({
                         <Button size="sm" variant="secondary" onClick={() => setPrintReport(r)}>
                           <ExternalLink className="h-3.5 w-3.5" /> View / Print
                         </Button>
-                        {r.status !== 'FINALIZED' && (
+                        {r.status !== 'FINALIZED' ? (
                           <>
                             <Button size="sm" variant="ghost" onClick={() => openEditModal(r)}>
                               <Pencil className="h-3.5 w-3.5" /> Edit
                             </Button>
-                            <Button
-                              size="sm"
-                              onClick={async () => {
-                                await pathologyOpsApi.finalizeHistopathReport(r.id);
-                                toast.success(`${isIhc ? 'IHC' : 'Molecular'} report finalized`);
-                                void onRefresh();
-                              }}
-                            >
+                            <Button size="sm" onClick={() => setFinalizeTarget(r)}>
                               Finalize
                             </Button>
                           </>
+                        ) : (
+                          <Button size="sm" variant="ghost" onClick={() => openEditModal(r)}>
+                            <Pencil className="h-3.5 w-3.5" /> Amend
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -643,7 +654,21 @@ export function SpecialtyPathologyPanel({
         footer={
           <>
             <Button variant="ghost" onClick={() => setShowModal(false)}>Cancel</Button>
-            <Button onClick={handleSave}>{editingId ? 'Save Changes' : 'Save Draft Report'}</Button>
+            <Button
+              onClick={async () => {
+                if (editingId && editingFinalized) {
+                  setShowAmendConfirm(true);
+                  return;
+                }
+                try {
+                  await handleSave();
+                } catch {
+                  // already surfaced via toast inside handleSave
+                }
+              }}
+            >
+              {editingId ? 'Save Changes' : 'Save Draft Report'}
+            </Button>
           </>
         }
       >
@@ -1079,6 +1104,38 @@ export function SpecialtyPathologyPanel({
         </div>
       </Modal>
 
+      <ConfirmDialog
+        open={showAmendConfirm}
+        onClose={() => setShowAmendConfirm(false)}
+        onConfirm={(reason) => handleSave(reason)}
+        title="Amend a finalized report?"
+        message="This report has already been finalized and may have been dispatched to the patient. Document why it's being changed — the previous content and this reason are recorded against the case."
+        confirmLabel="Save amendment"
+        tone="danger"
+        reason="required"
+      />
+
+      <ConfirmDialog
+        open={Boolean(finalizeTarget)}
+        onClose={() => setFinalizeTarget(null)}
+        onConfirm={async () => {
+          if (!finalizeTarget) return;
+          try {
+            await pathologyOpsApi.finalizeHistopathReport(finalizeTarget.id);
+            toast.success(`${isIhc ? 'IHC' : 'Molecular'} report finalized`);
+            void onRefresh();
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Unable to finalize report');
+            throw err;
+          }
+        }}
+        title="Finalize this report?"
+        message={`This locks case ${finalizeTarget?.caseNumber ?? ''} as the released diagnosis. Further changes afterwards will require a documented amendment.`}
+        confirmLabel="Finalize"
+        tone="danger"
+        reason="none"
+      />
+
       {/* ON-SCREEN VIEW / PRINT PREVIEW MODAL */}
       <Modal
         open={Boolean(printReport)}
@@ -1224,9 +1281,9 @@ export function SpecialtyPathologyPanel({
         );
         return (
           <PrintPortal>
-            <div id="report-print" className="mx-auto max-w-3xl bg-white text-[13px] text-black">
-              {!isPreprinted && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
-              <div className="p-6 space-y-3">
+            <div id="report-print" className="mx-auto max-w-3xl bg-white text-[12px] text-black">
+              {!isPreprinted && <div className="h-1.5 bg-[hsl(var(--brand-600))]" aria-hidden />}
+              <div className="p-4 space-y-2.5">
                 <PrintLetterhead
                   variant="full"
                   preprinted={isPreprinted}
@@ -1304,11 +1361,11 @@ export function SpecialtyPathologyPanel({
                 </section>
 
                 {/* Prominent Diagnosis / Final Impression */}
-                <section className="break-inside-avoid rounded border-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))]/60 p-3.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
+                <section className="break-inside-avoid rounded border border-[hsl(var(--brand-700))] border-l-4 bg-[hsl(var(--brand-50))]/60 px-3 py-2">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
                     Diagnosis / Final Impression
                   </div>
-                  <p className="mt-1.5 text-[13.5px] font-bold leading-snug whitespace-pre-wrap text-gray-950">
+                  <p className="mt-1 text-[12.5px] font-bold leading-snug whitespace-pre-wrap text-gray-950">
                     {printReport.impression}
                   </p>
                 </section>
@@ -1449,15 +1506,17 @@ export function SpecialtyPathologyPanel({
                 )}
 
                 {/* Consultant Signature + QR Block */}
-                <footer className="break-inside-avoid pt-5 space-y-4">
+                <footer className="break-inside-avoid pt-3 space-y-2.5">
                   <div className="flex items-end justify-between gap-4">
-                    <CompactQrCode
-                      value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/verify-case/${encodeURIComponent(printReport.caseNumber)}`}
-                      caption="Scan to Verify"
-                      size={60}
-                    />
-                    <div className="min-w-[230px] text-center text-xs">
-                      <div className="flex h-10 items-end justify-center border-b border-gray-500 pb-1">
+                    {printReport.verificationToken && (
+                      <CompactQrCode
+                        value={`${typeof window !== 'undefined' ? window.location.origin : 'https://limssoftwarenepal.com'}/verify-case/${encodeURIComponent(printReport.verificationToken)}`}
+                        caption="Scan to Verify"
+                        size={52}
+                      />
+                    )}
+                    <div className="min-w-[210px] text-center text-xs">
+                      <div className="flex h-8 items-end justify-center border-b border-gray-500 pb-0.5">
                         {matchedSig?.signatureDataUri && (
                           <img
                             src={matchedSig.signatureDataUri}

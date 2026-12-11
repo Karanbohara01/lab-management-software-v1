@@ -11,6 +11,9 @@ public interface QcRunRepository extends JpaRepository<QcRun, Long> {
 
     List<QcRun> findByMaterialIdAndParameterIdOrderByRunAtDesc(Long materialId, Long parameterId, Pageable pageable);
 
+    /** Other QC levels' runs recorded in the same run/session for this parameter — see {@link QcRun#getRunGroupId()}. */
+    List<QcRun> findByParameterIdAndRunGroupIdAndMaterialIdNot(Long parameterId, String runGroupId, Long materialId);
+
     List<QcRun> findByTestIdOrderByRunAtDesc(Long testId, Pageable pageable);
 
     /** The most recent run per (material, parameter) for a test — used for the lockout decision. */

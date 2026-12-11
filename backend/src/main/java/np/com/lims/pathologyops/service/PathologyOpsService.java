@@ -14,6 +14,7 @@ import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.model.Priority;
 import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.order.LabOrderService;
 import np.com.lims.order.dto.OrderDtos;
@@ -45,14 +46,13 @@ import np.com.lims.settings.entity.LaboratoryProfile;
 import org.hibernate.Session;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -88,6 +88,7 @@ public class PathologyOpsService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
+    private final PasswordEncoder passwordEncoder;
 
     public PathologyOpsService(
             LabAnalyzerRepository analyzerRepository,
@@ -112,7 +113,8 @@ public class PathologyOpsService {
             EntityManager entityManager,
             SequenceService sequenceService,
             AuditService auditService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            PasswordEncoder passwordEncoder) {
         this.analyzerRepository = analyzerRepository;
         this.analyzerMessageRepository = analyzerMessageRepository;
         this.b2bPartnerRepository = b2bPartnerRepository;
@@ -136,6 +138,7 @@ public class PathologyOpsService {
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     // --- 1. Analyzers & LIS Bridge ---
@@ -170,7 +173,7 @@ public class PathologyOpsService {
 
     @Transactional
     public AnalyzerResponse updateAnalyzer(Long id, AnalyzerRequest req) {
-        LabAnalyzer a = analyzerRepository.findById(id)
+        LabAnalyzer a = TenantGuard.owned(analyzerRepository.findById(id), LabAnalyzer::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Analyzer", id));
         a.setName(req.name().trim());
         a.setManufacturer(trimToNull(req.manufacturer()));
@@ -197,7 +200,7 @@ public class PathologyOpsService {
 
     @Transactional
     public AnalyzerResponse rotateAnalyzerKey(Long id) {
-        LabAnalyzer a = analyzerRepository.findById(id)
+        LabAnalyzer a = TenantGuard.owned(analyzerRepository.findById(id), LabAnalyzer::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Analyzer", id));
         a.setApiKey("LIS-" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase());
         auditService.record(MODULE, "ANALYZER_KEY_ROTATE", "LabAnalyzer", a.getId(), "Rotated LIS API key for " + a.getCode(), null, null);
@@ -212,7 +215,7 @@ public class PathologyOpsService {
 
     @Transactional
     public List<AnalyzerMessageResponse> ingestAnalyzerPayload(AnalyzerIngestRequest req) {
-        LabAnalyzer analyzer = analyzerRepository.findById(req.analyzerId())
+        LabAnalyzer analyzer = TenantGuard.owned(analyzerRepository.findById(req.analyzerId()), LabAnalyzer::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Analyzer", req.analyzerId()));
         return ingestForAnalyzer(analyzer, req.format(), req.sampleBarcode(), req.rawPayload(), req.results(),
                 "LIS:" + analyzer.getCode());
@@ -220,7 +223,7 @@ public class PathologyOpsService {
 
     @Transactional
     public AnalyzerMessageResponse markMessageApplied(Long id) {
-        LabAnalyzerMessage msg = analyzerMessageRepository.findById(id)
+        LabAnalyzerMessage msg = TenantGuard.owned(analyzerMessageRepository.findById(id), LabAnalyzerMessage::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("AnalyzerMessage", id));
         String actor = CurrentUser.username() + " (LIS:" + msg.getAnalyzer().getCode() + ")";
         applyMessageInternal(msg, actor);
@@ -229,7 +232,7 @@ public class PathologyOpsService {
 
     @Transactional(readOnly = true)
     public WorklistResponse queryWorklistForAnalyzer(Long analyzerId, String barcode) {
-        LabAnalyzer analyzer = analyzerRepository.findById(analyzerId)
+        LabAnalyzer analyzer = TenantGuard.owned(analyzerRepository.findById(analyzerId), LabAnalyzer::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Analyzer", analyzerId));
         return buildWorklistResponse(analyzer, barcode);
     }
@@ -407,6 +410,14 @@ public class PathologyOpsService {
         Map<String, ParameterRule> paramRules = LisProtocolParser.parseParameterMap(
                 msg.getAnalyzer().getParameterMapJson(), objectMapper);
 
+        // One analyzer reading must land on exactly one result slot. `readings` stays untouched
+        // (it's still needed below to report which incoming codes matched nothing at all); this
+        // copy is drained as each code is claimed, so two result parameters that both resolve to
+        // the same machine code — e.g. a standalone Glucose test and a GTT panel whose timepoints
+        // are also coded/named "Glucose" on this analyzer — can no longer both receive the single
+        // reading meant for only one of them. First match wins, in sample-item order.
+        Map<String, String> available = new LinkedHashMap<>(readings);
+
         Set<String> matchedMachineKeys = new LinkedHashSet<>();
         int totalMatchedValues = 0;
         int updatedTests = 0;
@@ -422,8 +433,9 @@ public class PathologyOpsService {
                 TestParameter tp = rv.getParameter();
                 if (tp == null || tp.isCalculated()) continue;
 
-                MatchedReading match = findReadingForParameter(tp, readings, paramRules);
+                MatchedReading match = findReadingForParameter(tp, available, paramRules);
                 if (match == null) continue;
+                available.remove(match.machineCode());
 
                 if (!tr.getStatus().isValueEditable()) {
                     hadMatchInLocked = true;
@@ -434,7 +446,11 @@ public class PathologyOpsService {
                 if (rv.getDataType() == ParameterDataType.NUMERIC) {
                     BigDecimal num = parseSafeDecimal(transformed);
                     if (num != null) {
-                        inputs.add(new ValueInput(tp.getId(), num, null, null));
+                        String qualifier = detectionLimitQualifier(transformed);
+                        String comment = qualifier == null ? null
+                                : "Analyzer reported " + qualifier + " " + num
+                                        + " — detection-limit result, not an exact measurement";
+                        inputs.add(new ValueInput(tp.getId(), num, null, comment));
                         matchedMachineKeys.add(match.machineCode());
                     }
                 } else {
@@ -545,6 +561,8 @@ public class PathologyOpsService {
                 .orElse(null);
     }
 
+    private static final Pattern DETECTION_LIMIT_QUALIFIER = Pattern.compile("^([<>≤≥]+)");
+
     private static BigDecimal parseSafeDecimal(String s) {
         if (!StringUtils.hasText(s)) return null;
         String clean = s.trim().replaceAll("^[<>≤≥]+", "").trim();
@@ -553,6 +571,20 @@ public class PathologyOpsService {
         } catch (NumberFormatException ex) {
             return null;
         }
+    }
+
+    /**
+     * A reading like {@code <0.012} or {@code >1000} is reporting a detection-limit boundary, not
+     * an exact measurement — {@link #parseSafeDecimal} has to return a bare number for the flag
+     * and delta-check logic to work with, but discarding the qualifier entirely would make
+     * "less than 0.012" indistinguishable from an actual 0.012 result everywhere downstream,
+     * including on the printed report. Callers that successfully parse a qualified reading should
+     * carry this back into the value's comment instead of silently dropping it.
+     */
+    private static String detectionLimitQualifier(String s) {
+        if (!StringUtils.hasText(s)) return null;
+        Matcher m = DETECTION_LIMIT_QUALIFIER.matcher(s.trim());
+        return m.find() ? m.group(1) : null;
     }
 
     private WorklistResponse buildWorklistResponse(LabAnalyzer analyzer, String barcode) {
@@ -674,7 +706,7 @@ public class PathologyOpsService {
 
     @Transactional
     public B2bPartnerResponse rotatePartnerPortalToken(Long id) {
-        LabB2bPartner p = b2bPartnerRepository.findById(id)
+        LabB2bPartner p = TenantGuard.owned(b2bPartnerRepository.findById(id), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", id));
         p.setPortalToken(newPortalToken());
         p.setPortalEnabled(true);
@@ -685,7 +717,7 @@ public class PathologyOpsService {
 
     @Transactional
     public B2bPartnerResponse setPartnerPortalEnabled(Long id, boolean enabled) {
-        LabB2bPartner p = b2bPartnerRepository.findById(id)
+        LabB2bPartner p = TenantGuard.owned(b2bPartnerRepository.findById(id), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", id));
         p.setPortalEnabled(enabled);
         if (enabled && !StringUtils.hasText(p.getPortalToken())) {
@@ -696,7 +728,7 @@ public class PathologyOpsService {
 
     @Transactional
     public B2bPartnerResponse updatePartnerSettings(Long id, B2bPartnerSettingsRequest req) {
-        LabB2bPartner p = b2bPartnerRepository.findById(id)
+        LabB2bPartner p = TenantGuard.owned(b2bPartnerRepository.findById(id), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", id));
         if (req.discountPercent() != null) p.setDiscountPercent(req.discountPercent());
         if (req.creditLimit() != null) p.setCreditLimit(req.creditLimit());
@@ -727,7 +759,7 @@ public class PathologyOpsService {
 
     @Transactional(readOnly = true)
     public List<PartnerRateResponse> listPartnerRates(Long partnerId) {
-        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+        LabB2bPartner partner = TenantGuard.owned(b2bPartnerRepository.findById(partnerId), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
         BigDecimal multiplier = discountMultiplier(partner);
         List<LabB2bPartnerRate> rates = partnerRateRepository.findByPartnerIdOrderByIdAsc(partnerId);
@@ -743,12 +775,12 @@ public class PathologyOpsService {
 
     @Transactional
     public PartnerRateResponse upsertPartnerRate(Long partnerId, PartnerRateRequest req) {
-        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+        LabB2bPartner partner = TenantGuard.owned(b2bPartnerRepository.findById(partnerId), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
         if (req.customPrice().signum() < 0) {
             throw ApiException.conflict("Custom contract price cannot be negative");
         }
-        LabTest test = labTestRepository.findById(req.labTestId())
+        LabTest test = TenantGuard.owned(labTestRepository.findById(req.labTestId()), LabTest::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("LabTest", req.labTestId()));
         LabB2bPartnerRate rate = partnerRateRepository
                 .findByPartnerIdAndLabTestId(partnerId, test.getId())
@@ -768,7 +800,7 @@ public class PathologyOpsService {
 
     @Transactional
     public void deletePartnerRate(Long partnerId, Long labTestId) {
-        b2bPartnerRepository.findById(partnerId)
+        TenantGuard.owned(b2bPartnerRepository.findById(partnerId), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
         partnerRateRepository.deleteByPartnerIdAndLabTestId(partnerId, labTestId);
     }
@@ -792,14 +824,14 @@ public class PathologyOpsService {
 
     @Transactional(readOnly = true)
     public B2bStatementResponse getPartnerStatement(Long partnerId, LocalDate from, LocalDate to) {
-        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+        LabB2bPartner partner = TenantGuard.owned(b2bPartnerRepository.findById(partnerId), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
         return buildPartnerStatement(partner, from, to);
     }
 
     @Transactional
     public B2bLedgerEntryResponse recordPartnerPayment(Long partnerId, B2bPaymentRequest req) {
-        LabB2bPartner partner = b2bPartnerRepository.findById(partnerId)
+        LabB2bPartner partner = TenantGuard.owned(b2bPartnerRepository.findById(partnerId), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
         if (req.amount() == null || req.amount().compareTo(BigDecimal.ZERO) == 0) {
             throw ApiException.conflict("Amount must be non-zero");
@@ -926,7 +958,7 @@ public class PathologyOpsService {
 
     @Transactional
     public OutsourceOrderResponse createOutsourceOrder(OutsourceOrderRequest req) {
-        LabB2bPartner refLab = b2bPartnerRepository.findById(req.referenceLabId())
+        LabB2bPartner refLab = TenantGuard.owned(b2bPartnerRepository.findById(req.referenceLabId()), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("ReferenceLab", req.referenceLabId()));
         String direction = "INBOUND".equalsIgnoreCase(req.direction()) ? "INBOUND" : "OUTBOUND";
         long seq = sequenceService.nextOrCreate("LAB_OUTSOURCE");
@@ -952,7 +984,7 @@ public class PathologyOpsService {
 
     @Transactional
     public OutsourceOrderResponse updateOutsourceStatus(Long id, OutsourceStatusRequest req) {
-        LabOutsourceOrder o = outsourceOrderRepository.findById(id)
+        LabOutsourceOrder o = TenantGuard.owned(outsourceOrderRepository.findById(id), LabOutsourceOrder::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("OutsourceOrder", id));
         String st = req.status().trim().toUpperCase();
         o.setStatus(st);
@@ -1001,7 +1033,7 @@ public class PathologyOpsService {
      */
     @Transactional
     public OutsourceOrderResponse accessionInboundTransfer(Long id) {
-        LabOutsourceOrder o = outsourceOrderRepository.findById(id)
+        LabOutsourceOrder o = TenantGuard.owned(outsourceOrderRepository.findById(id), LabOutsourceOrder::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("OutsourceOrder", id));
         if (!"INBOUND".equalsIgnoreCase(o.getDirection())) {
             throw ApiException.conflict("Only INBOUND partner referrals can be accessioned into the core lab");
@@ -1136,15 +1168,23 @@ public class PathologyOpsService {
         for (String token : raw.split("[+,]")) {
             String needle = token.trim().toLowerCase(Locale.ROOT);
             if (needle.isEmpty()) continue;
-            activeTests.stream()
-                    .filter(t -> t.getName().equalsIgnoreCase(needle)
-                            || t.getCode().equalsIgnoreCase(needle)
-                            || t.getName().toLowerCase(Locale.ROOT).contains(needle)
-                            || needle.contains(t.getCode().toLowerCase(Locale.ROOT)))
-                    .findFirst()
-                    .ifPresent(t -> {
-                        if (seen.add(t.getId())) resolved.add(t);
-                    });
+            // An exact name/code match always wins over a substring one, regardless of which
+            // happens to sort first alphabetically — otherwise a token like "T3" can resolve to
+            // "FT3" (Free T3) instead of the catalog's actual T3 test whenever the substring
+            // match is scanned before the exact one, silently accessioning, performing, and
+            // billing the wrong test for a B2B referral.
+            Optional<LabTest> match = activeTests.stream()
+                    .filter(t -> t.getName().equalsIgnoreCase(needle) || t.getCode().equalsIgnoreCase(needle))
+                    .findFirst();
+            if (match.isEmpty()) {
+                match = activeTests.stream()
+                        .filter(t -> t.getName().toLowerCase(Locale.ROOT).contains(needle)
+                                || needle.contains(t.getCode().toLowerCase(Locale.ROOT)))
+                        .findFirst();
+            }
+            match.ifPresent(t -> {
+                if (seen.add(t.getId())) resolved.add(t);
+            });
         }
         return resolved;
     }
@@ -1447,9 +1487,7 @@ public class PathologyOpsService {
             if (!StringUtils.hasText(pin)) {
                 throw new ApiException(ErrorCode.ACCESS_DENIED, "PIN_REQUIRED: Please enter your Partner Portal PIN to continue.");
             }
-            byte[] expected = partner.getPortalPin().trim().getBytes(StandardCharsets.UTF_8);
-            byte[] provided = pin.trim().getBytes(StandardCharsets.UTF_8);
-            if (!MessageDigest.isEqual(expected, provided)) {
+            if (!passwordEncoder.matches(pin.trim(), partner.getPortalPin())) {
                 throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "INVALID_PIN: Incorrect Partner Portal PIN.");
             }
         }
@@ -1495,12 +1533,13 @@ public class PathologyOpsService {
         );
     }
 
-    private static String validatePin(String rawPin) {
+    /** Validates the PIN's plaintext form and returns a bcrypt hash — never stored or compared raw. */
+    private String validatePin(String rawPin) {
         String clean = rawPin.trim();
         if (clean.length() < 4 || clean.length() > 20) {
             throw ApiException.conflict("Partner Portal PIN must be between 4 and 20 characters");
         }
-        return clean;
+        return passwordEncoder.encode(clean);
     }
 
     private static String newPortalToken() {
@@ -1536,7 +1575,7 @@ public class PathologyOpsService {
 
     @Transactional
     public HomeCollectionResponse updateHomeCollectionStatus(Long id, HomeCollectionStatusRequest req) {
-        LabHomeCollection h = homeCollectionRepository.findById(id)
+        LabHomeCollection h = TenantGuard.owned(homeCollectionRepository.findById(id), LabHomeCollection::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("HomeCollection", id));
         String st = req.status().trim().toUpperCase();
         h.setStatus(st);
@@ -1615,16 +1654,33 @@ public class PathologyOpsService {
             if (r.getDispatchDate() == null) {
                 r.setDispatchDate(java.time.LocalDate.now());
             }
+            ensureVerificationToken(r);
         } else {
             r.setStatus("DRAFT");
         }
-        return HistopathResponse.from(histopathReportRepository.save(r));
+        LabHistopathReport saved = histopathReportRepository.save(r);
+        auditService.record(MODULE, "HISTOPATH_CREATE", "LabHistopathReport", saved.getId(),
+                "Created " + saved.getReportCategory() + " case " + saved.getCaseNumber()
+                        + (saved.getFinalizedAt() != null ? " (finalized)" : " (draft)"),
+                null, null);
+        return HistopathResponse.from(saved);
     }
 
     @Transactional
     public HistopathResponse updateHistopathReport(Long id, HistopathRequest req) {
-        LabHistopathReport r = histopathReportRepository.findById(id)
+        LabHistopathReport r = TenantGuard.owned(histopathReportRepository.findById(id), LabHistopathReport::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("HistopathReport", id));
+        boolean wasFinalized = "FINALIZED".equals(r.getStatus());
+        String amendReason = trimToNull(req.amendReason());
+        // A FINALIZED diagnosis is a dispatched clinical document, not a draft — editing it without
+        // a documented reason and a before/after trail is exactly how a cancer diagnosis could be
+        // changed after the fact with no record it ever said something else, while the public
+        // verify-by-token page keeps vouching for whatever is currently stored as original.
+        if (wasFinalized && amendReason == null) {
+            throw ApiException.badRequest(
+                    "This report is already finalized. Provide amendReason to document why it's being changed.");
+        }
+        HistopathResponse before = wasFinalized ? HistopathResponse.from(r) : null;
         if (StringUtils.hasText(req.reportCategory())) {
             r.setReportCategory(normalizeReportCategory(req.reportCategory()));
         }
@@ -1635,20 +1691,41 @@ public class PathologyOpsService {
             if (r.getDispatchDate() == null) {
                 r.setDispatchDate(java.time.LocalDate.now());
             }
+            ensureVerificationToken(r);
+        }
+        if (wasFinalized) {
+            auditService.record(MODULE, "HISTOPATH_AMEND", "LabHistopathReport", r.getId(),
+                    "Amended finalized " + r.getReportCategory() + " case " + r.getCaseNumber() + " — " + amendReason,
+                    before, HistopathResponse.from(r));
         }
         return HistopathResponse.from(r);
     }
 
     @Transactional
     public HistopathResponse finalizeHistopathReport(Long id) {
-        LabHistopathReport r = histopathReportRepository.findById(id)
+        LabHistopathReport r = TenantGuard.owned(histopathReportRepository.findById(id), LabHistopathReport::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("HistopathReport", id));
         r.setStatus("FINALIZED");
         r.setFinalizedAt(Instant.now());
         if (r.getDispatchDate() == null) {
             r.setDispatchDate(java.time.LocalDate.now());
         }
+        ensureVerificationToken(r);
+        auditService.record(MODULE, "HISTOPATH_FINALIZE", "LabHistopathReport", r.getId(),
+                "Finalized " + r.getReportCategory() + " case " + r.getCaseNumber(), null, null);
         return HistopathResponse.from(r);
+    }
+
+    /** Random, unguessable public-verification token — only minted once a report is FINALIZED, same pattern as {@code Report.verificationToken}. */
+    private static void ensureVerificationToken(LabHistopathReport r) {
+        if (r.getVerificationToken() != null) {
+            return;
+        }
+        byte[] b = new byte[16];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        r.setVerificationToken(sb.toString());
     }
 
     private void applyHistopathFields(LabHistopathReport r, HistopathRequest req) {

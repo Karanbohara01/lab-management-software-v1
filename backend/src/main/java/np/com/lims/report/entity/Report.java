@@ -109,7 +109,18 @@ public class Report extends BaseEntity {
         return report;
     }
 
-    /** Wipes the snapshot for a fresh regeneration and bumps the version. */
+    /**
+     * Wipes the snapshot for a fresh regeneration and bumps the version.
+     *
+     * <p>If the report being replaced was already RELEASED/DELIVERED, its signature, verification
+     * token, and delivery record all described the content this call is about to discard — left
+     * in place, they'd keep vouching for superseded content under a signature that no longer
+     * matches it (the public {@code /reports/verify/{token}} page would confirm stale text as
+     * genuine). So this also resets status back to GENERATED and clears all of that, forcing the
+     * normal sign → release cycle to run again against the new content before anyone can verify
+     * it. A regeneration that happens before first release (still DRAFT/GENERATED) is unaffected —
+     * there was nothing signed yet to invalidate.
+     */
     public void beginRegeneration(String actor) {
         tests.clear();
         this.reportVersion += 1;
@@ -117,6 +128,20 @@ public class Report extends BaseEntity {
         this.generatedBy = actor;
         this.referringDoctorName = order.getReferringDoctor() == null ? null
                 : order.getReferringDoctor().getFullName();
+        if (status == ReportStatus.RELEASED || status == ReportStatus.DELIVERED) {
+            this.status = ReportStatus.GENERATED;
+            this.signedBy = null;
+            this.signerCredentials = null;
+            this.contentHash = null;
+            this.verificationToken = null;
+            this.signedAt = null;
+            this.releasedAt = null;
+            this.releasedBy = null;
+            this.deliveredAt = null;
+            this.deliveredBy = null;
+            this.deliveryMethod = null;
+            this.deliveryRecipient = null;
+        }
     }
 
     public ReportTest addTest(String testCode, String testName, String departmentName, String method,

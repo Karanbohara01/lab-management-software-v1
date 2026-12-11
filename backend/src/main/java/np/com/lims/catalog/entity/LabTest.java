@@ -224,6 +224,11 @@ public class LabTest extends BaseEntity {
         parameters.clear();
     }
 
+    /** Drops exactly the given parameters from the live collection (triggers orphan-removal delete for each). */
+    public void removeParameters(java.util.Collection<TestParameter> toRemove) {
+        parameters.removeAll(toRemove);
+    }
+
     public void addProfileMember(LabTest member, int displayOrder) {
         profileMembers.add(new TestProfileMember(this, member, displayOrder));
     }

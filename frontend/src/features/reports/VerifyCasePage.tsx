@@ -30,16 +30,16 @@ interface PublicCaseVerification {
 }
 
 export function VerifyCasePage() {
-  const { caseNumber } = useParams<{ caseNumber: string }>();
+  const { token } = useParams<{ token: string }>();
 
   const { data, loading, error } = useQuery(
     () =>
-      caseNumber
+      token
         ? httpClient
-            .get<PublicCaseVerification>(`/public/pathology-cases/${encodeURIComponent(caseNumber)}`)
+            .get<PublicCaseVerification>(`/public/pathology-cases/${encodeURIComponent(token)}`)
             .then((r) => r.data)
         : Promise.resolve(null as unknown as PublicCaseVerification),
-    [caseNumber],
+    [token],
   );
 
   const fmtDate = (iso: string | null) => {
@@ -74,7 +74,7 @@ export function VerifyCasePage() {
               <div>
                 <h2 className="text-base font-semibold">Case Not Verified</h2>
                 <p className="text-xs opacity-90">
-                  No matching pathology case was found for reference {caseNumber || '—'}.
+                  No matching pathology case was found for this verification link.
                 </p>
               </div>
             </div>

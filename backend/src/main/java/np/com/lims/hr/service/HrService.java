@@ -4,6 +4,7 @@ import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.hr.dto.HrDtos.*;
 import np.com.lims.hr.entity.*;
@@ -116,7 +117,7 @@ public class HrService {
 
     @Transactional
     public EmployeeResponse updateEmployee(Long id, EmployeeRequest req) {
-        HrEmployee e = employeeRepository.findById(id)
+        HrEmployee e = TenantGuard.owned(employeeRepository.findById(id), HrEmployee::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Employee", id));
 
         BigDecimal oldBasic = e.getBasicSalary();
@@ -258,7 +259,7 @@ public class HrService {
 
     @Transactional
     public AttendanceResponse markAttendance(AttendanceMarkRequest req) {
-        HrEmployee emp = employeeRepository.findById(req.employeeId())
+        HrEmployee emp = TenantGuard.owned(employeeRepository.findById(req.employeeId()), HrEmployee::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Employee", req.employeeId()));
         HrAttendance att = attendanceRepository
                 .findByEmployeeIdAndAttendanceDate(emp.getId(), req.attendanceDate())
@@ -280,7 +281,10 @@ public class HrService {
         att.setOvertimeHours(req.overtimeHours() != null ? req.overtimeHours() : BigDecimal.ZERO);
         att.setSource(HrAttendance.Source.MANUAL);
         att.setRemarks(trimToNull(req.remarks()));
-        return AttendanceResponse.from(attendanceRepository.save(att));
+        HrAttendance saved = attendanceRepository.save(att);
+        auditService.record(MODULE, "ATTENDANCE_MARK", "HrAttendance", saved.getId(),
+                "Marked " + emp.getFullName() + " " + req.status() + " on " + req.attendanceDate(), null, null);
+        return AttendanceResponse.from(saved);
     }
 
     @Transactional
@@ -317,6 +321,8 @@ public class HrService {
             att.setSource(HrAttendance.Source.MANUAL);
             out.add(AttendanceResponse.from(attendanceRepository.save(att)));
         }
+        auditService.record(MODULE, "ATTENDANCE_BULK_MARK", "HrAttendance", null,
+                "Bulk-marked " + out.size() + " employee(s) " + req.status() + " on " + req.attendanceDate(), null, null);
         return out;
     }
 
@@ -413,7 +419,7 @@ public class HrService {
     public List<LeaveBalanceResponse> listLeaveBalances(Integer year, Long employeeId) {
         int yr = year != null ? year : LocalDate.now().getYear();
         if (employeeId != null) {
-            HrEmployee emp = employeeRepository.findById(employeeId)
+            HrEmployee emp = TenantGuard.owned(employeeRepository.findById(employeeId), HrEmployee::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Employee", employeeId));
             ensureLeaveBalancesForEmployee(emp, yr);
             return leaveBalanceRepository.findByEmployeeIdAndLeaveYearOrderByLeaveTypeAsc(employeeId, yr)
@@ -429,11 +435,23 @@ public class HrService {
 
     @Transactional
     public LeaveBalanceResponse updateLeaveBalance(Long id, LeaveBalanceUpdateRequest req) {
-        HrLeaveBalance b = leaveBalanceRepository.findById(id)
+        HrLeaveBalance b = TenantGuard.owned(leaveBalanceRepository.findById(id), HrLeaveBalance::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("LeaveBalance", id));
+        if (req.allocatedDays() == null || req.allocatedDays().signum() < 0
+                || req.carriedForwardDays() == null || req.carriedForwardDays().signum() < 0) {
+            throw ApiException.badRequest("Allocated and carried-forward days cannot be negative");
+        }
+        BigDecimal oldAllocated = b.getAllocatedDays();
+        BigDecimal oldCarried = b.getCarriedForwardDays();
         b.setAllocatedDays(req.allocatedDays());
         b.setCarriedForwardDays(req.carriedForwardDays());
-        return LeaveBalanceResponse.from(leaveBalanceRepository.save(b));
+        HrLeaveBalance saved = leaveBalanceRepository.save(b);
+        auditService.record(MODULE, "LEAVE_BALANCE_UPDATE", "HrLeaveBalance", id,
+                "Adjusted " + saved.getLeaveType() + " balance for employee #" + saved.getEmployee().getId()
+                        + ": allocated " + oldAllocated + " -> " + saved.getAllocatedDays()
+                        + ", carried forward " + oldCarried + " -> " + saved.getCarriedForwardDays(),
+                null, null);
+        return LeaveBalanceResponse.from(saved);
     }
 
     private void ensureLeaveBalancesForEmployee(HrEmployee emp, int year) {
@@ -475,7 +493,7 @@ public class HrService {
         if (req.endDate().isBefore(req.startDate())) {
             throw ApiException.badRequest("Leave end date must be on or after start date");
         }
-        HrEmployee emp = employeeRepository.findById(req.employeeId())
+        HrEmployee emp = TenantGuard.owned(employeeRepository.findById(req.employeeId()), HrEmployee::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Employee", req.employeeId()));
 
         long overlaps = leaveRequestRepository.countOverlappingForEmployee(
@@ -614,7 +632,7 @@ public class HrService {
 
     @Transactional
     public SalaryAdvanceResponse createAdvance(SalaryAdvanceCreateRequest req) {
-        HrEmployee emp = employeeRepository.findById(req.employeeId())
+        HrEmployee emp = TenantGuard.owned(employeeRepository.findById(req.employeeId()), HrEmployee::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Employee", req.employeeId()));
         if (req.monthlyEmi().compareTo(req.principalAmount()) > 0) {
             throw ApiException.badRequest("Monthly EMI cannot exceed principal amount");
@@ -667,6 +685,9 @@ public class HrService {
             throw ApiException.invalidTransition("Only PENDING advances can be cancelled");
         }
         adv.setStatus(HrSalaryAdvance.Status.CANCELLED);
+        auditService.record(MODULE, "ADVANCE_CANCEL", "HrSalaryAdvance", id,
+                "Cancelled salary advance " + adv.getAdvanceNumber() + " for " + adv.getEmployee().getFullName(),
+                null, null);
         return SalaryAdvanceResponse.from(adv);
     }
 

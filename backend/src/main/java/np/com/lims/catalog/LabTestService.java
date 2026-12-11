@@ -205,16 +205,36 @@ public class LabTestService {
                 (active ? "Activated" : "Deactivated") + " test " + test.getCode(), null, null);
     }
 
-    /** Full replace of the parameter/range tree — the catalog editor always sends the complete set. */
+    /**
+     * Replaces the parameter/range tree — the catalog editor always sends the complete set. A
+     * parameter whose incoming {@code code} matches an existing one is updated in place rather
+     * than deleted-and-recreated: {@code result_value}/{@code qc_run} rows carry a foreign key to
+     * the specific {@code test_parameter} row they were recorded against, so deleting and
+     * recreating every parameter on every edit permanently froze editing of any test that had
+     * ever produced a single result (the delete failed with a constraint violation). Only
+     * parameters genuinely dropped from the test — no incoming entry references their code, or
+     * they never had one — are actually removed; if one of those still has historical results,
+     * the same foreign key still protects it exactly as before, which is correct: you can't
+     * silently make a parameter that real patient data points to stop having existed.
+     */
     private void replaceParameters(LabTest test, List<ParameterRequest> parameters) {
-        test.clearParameters();
         if (parameters == null) {
+            test.clearParameters();
             return;
         }
+        List<TestParameter> existing = new java.util.ArrayList<>(test.getParameters());
+        java.util.Map<String, TestParameter> existingByCode = new java.util.HashMap<>();
+        for (TestParameter p : existing) {
+            if (p.getCode() != null) {
+                existingByCode.put(p.getCode().toLowerCase(), p);
+            }
+        }
+
         java.util.Set<String> codes = parameters.stream()
                 .map(p -> trimToNull(p.code())).filter(java.util.Objects::nonNull)
                 .map(String::toLowerCase).collect(java.util.stream.Collectors.toSet());
 
+        List<TestParameter> reused = new java.util.ArrayList<>();
         for (ParameterRequest pr : parameters) {
             String formula = trimToNull(pr.calculationFormula());
             if (formula != null) {
@@ -228,8 +248,16 @@ public class LabTestService {
                             + ". Use the codes of other parameters in this test.");
                 }
             }
-            TestParameter parameter = test.addParameter(trimToNull(pr.code()), pr.name().trim(),
-                    trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
+            String normCode = trimToNull(pr.code());
+            TestParameter parameter = normCode != null ? existingByCode.get(normCode.toLowerCase()) : null;
+            if (parameter != null) {
+                parameter.updateIdentity(pr.name().trim(), trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
+                parameter.clearRanges();
+                reused.add(parameter);
+            } else {
+                parameter = test.addParameter(trimToNull(pr.code()), pr.name().trim(),
+                        trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
+            }
             parameter.configure(pr.decimalPlaces(), formula, normalizeAllowed(pr.allowedValues()),
                     pr.absurdLow(), pr.absurdHigh(), trimToNull(pr.method()), trimToNull(pr.loincCode()),
                     trimToNull(pr.groupHeading()), pr.deltaCheckPercent());
@@ -243,6 +271,8 @@ public class LabTestService {
                 }
             }
         }
+        existing.removeAll(reused);
+        test.removeParameters(existing);
     }
 
     private static String normalizeAllowed(String raw) {

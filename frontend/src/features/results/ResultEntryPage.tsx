@@ -25,6 +25,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { LinkFrom, useBackTarget, useNavigateFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
@@ -91,17 +92,21 @@ export function ResultEntryPage() {
   const [prescriptionModalOpen, setPrescriptionModalOpen] = useState(false);
   const [incompleteAction, setIncompleteAction] = useState<'verify' | 'approve' | null>(null);
 
+  // The unsaved-changes baseline this page compares against — set from the same values the form
+  // is prefilled from, right below, so a freshly loaded/reloaded result never reports as dirty.
+  const baseline = useRef<string | null>(null);
+
   useEffect(() => {
     if (result) {
-      setDraft(
-        Object.fromEntries(
-          result.values.map((v) => [
-            v.parameterId,
-            v.valueNumeric != null ? String(v.valueNumeric) : (v.valueText ?? ''),
-          ]),
-        ),
+      const draftInit = Object.fromEntries(
+        result.values.map((v) => [
+          v.parameterId,
+          v.valueNumeric != null ? String(v.valueNumeric) : (v.valueText ?? ''),
+        ]),
       );
-      setNotes(Object.fromEntries(result.values.map((v) => [v.parameterId, v.comment ?? ''])));
+      const notesInit = Object.fromEntries(result.values.map((v) => [v.parameterId, v.comment ?? '']));
+      setDraft(draftInit);
+      setNotes(notesInit);
       // Rows that already carry a note (e.g. re-opening a partially-entered result) start revealed
       // so nothing already-filled is silently hidden behind the toggle.
       setRevealedNotes(
@@ -111,6 +116,14 @@ export function ResultEntryPage() {
       setStripImageDataUri(result.stripImageDataUri ?? null);
       setLotNumber(result.lotNumber ?? '');
       setIncubationDate(result.incubationDate ?? '');
+      baseline.current = JSON.stringify({
+        draft: draftInit,
+        notes: notesInit,
+        comment: result.comment ?? '',
+        stripImageDataUri: result.stripImageDataUri ?? null,
+        lotNumber: result.lotNumber ?? '',
+        incubationDate: result.incubationDate ?? '',
+      });
     }
   }, [result]);
 
@@ -124,6 +137,13 @@ export function ResultEntryPage() {
     () => !!result && (result.status === 'PENDING' || result.status === 'ENTERED') && hasPermission(PERMISSIONS.RESULT_ENTER),
     [result, hasPermission],
   );
+
+  const draftSnapshot = useMemo(
+    () => JSON.stringify({ draft, notes, comment, stripImageDataUri, lotNumber, incubationDate }),
+    [draft, notes, comment, stripImageDataUri, lotNumber, incubationDate],
+  );
+  const isDirty = editable && baseline.current !== null && draftSnapshot !== baseline.current;
+  const { allowNextNavigation, dialog: unsavedDialog } = useUnsavedChanges(isDirty);
 
   const valuesTableRef = useRef<HTMLTableElement>(null);
   const noteInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -179,6 +199,7 @@ export function ResultEntryPage() {
 
       siblingsQ.refetch();
       if (options?.nextId) {
+        allowNextNavigation();
         navigate(`/app/results/${options.nextId}`, { replace: true });
       } else {
         refetch();
@@ -1215,6 +1236,7 @@ export function ResultEntryPage() {
           onClose={() => setReportGenOpen(false)}
         />
       )}
+      {unsavedDialog}
     </PathologyPageMotion>
   );
 }

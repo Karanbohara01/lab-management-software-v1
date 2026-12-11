@@ -280,4 +280,5 @@ export interface LabHistopathReport {
   status: string;
   imagesJson: string | null;
   finalizedAt: string | null;
+  verificationToken: string | null;
 }

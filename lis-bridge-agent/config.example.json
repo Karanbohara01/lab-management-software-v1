@@ -8,14 +8,17 @@
       "apiKey": "LIS-REPLACE-WITH-YOUR-ANALYZER-KEY",
       "transport": "TCP_ASTM",
       "listenHost": "0.0.0.0",
-      "listenPort": 5000
+      "listenPort": 5000,
+      "_comment_allowedIps": "Recommended: list the analyzer's real LAN IP(s) here. Anything NOT in this list is rejected before it can send a single byte. Leave empty/omit only if you accept that any device on this network segment can pose as the analyzer.",
+      "allowedIps": ["192.168.1.50"]
     },
     {
       "code": "XL-200",
       "apiKey": "LIS-REPLACE-WITH-YOUR-ANALYZER-KEY",
       "transport": "TCP_HL7",
       "listenHost": "0.0.0.0",
-      "listenPort": 5001
+      "listenPort": 5001,
+      "allowedIps": ["192.168.1.51"]
     },
     {
       "code": "SYSMEX-XP",
