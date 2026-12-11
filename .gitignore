@@ -34,3 +34,6 @@ backend/patient-imports/
 # Local output of the same checks CI runs (eslint JSON report, backup-script dry runs)
 frontend/eslint-report.json
 backend/backups-test/
+
+# deploy.sh's staging area for the images it ships to the production server
+.deploy-tmp/
