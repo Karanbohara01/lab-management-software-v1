@@ -42,6 +42,15 @@ public class LabB2bLedgerEntry extends BaseEntity {
     @Column(name = "transfer_id")
     private Long transferId;
 
+    /**
+     * The invoice that produced this line, when there is one.
+     *
+     * <p>Also marks the line as already booked by that invoice's own journal: a charge with an
+     * invoice must never post through {@code onB2bChargePosted}, or revenue is recognised twice.
+     */
+    @Column(name = "invoice_id")
+    private Long invoiceId;
+
     @Column(nullable = false, length = 300)
     private String description;
 
@@ -70,6 +79,8 @@ public class LabB2bLedgerEntry extends BaseEntity {
     public void setReferenceNo(String referenceNo) { this.referenceNo = referenceNo; }
     public Long getTransferId() { return transferId; }
     public void setTransferId(Long transferId) { this.transferId = transferId; }
+    public Long getInvoiceId() { return invoiceId; }
+    public void setInvoiceId(Long invoiceId) { this.invoiceId = invoiceId; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
     public String getPostedBy() { return postedBy; }

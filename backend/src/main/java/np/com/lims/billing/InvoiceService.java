@@ -58,6 +58,9 @@ public class InvoiceService {
     private final SmsAutomationTriggerService smsAutomationTriggerService;
     private final AppClock appClock;
     private final AccountingBridgeService accountingBridgeService;
+    /** Null-tolerated, like {@link #accountingBridgeService}, so the slim test constructor works. */
+    private final np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService;
+    private final np.com.lims.pathologyops.service.ClientRateService clientRateService;
 
     public InvoiceService(InvoiceRepository invoiceRepository,
                           LabOrderRepository orderRepository,
@@ -72,7 +75,7 @@ public class InvoiceService {
                           AppClock appClock) {
         this(invoiceRepository, orderRepository, pricingCalculator, laboratoryProfileService,
                 sequenceService, auditService, irdSubmissionService, irdSubmissionRepository,
-                commissionService, smsAutomationTriggerService, appClock, null);
+                commissionService, smsAutomationTriggerService, appClock, null, null, null);
     }
 
     @Autowired
@@ -87,7 +90,11 @@ public class InvoiceService {
                           CommissionService commissionService,
                           SmsAutomationTriggerService smsAutomationTriggerService,
                           AppClock appClock,
-                          AccountingBridgeService accountingBridgeService) {
+                          AccountingBridgeService accountingBridgeService,
+                          np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService,
+                          np.com.lims.pathologyops.service.ClientRateService clientRateService) {
+        this.clientLedgerService = clientLedgerService;
+        this.clientRateService = clientRateService;
         this.invoiceRepository = invoiceRepository;
         this.orderRepository = orderRepository;
         this.pricingCalculator = pricingCalculator;
@@ -160,14 +167,24 @@ public class InvoiceService {
         if (invoice.getStatus() != InvoiceStatus.DRAFT) {
             throw ApiException.invalidTransition("Only a draft invoice can be issued");
         }
+        // Checked before the number is minted: refusing afterwards would burn an invoice number
+        // out of a gap-free IRD sequence.
+        if (invoice.isClientBilled() && clientRateService != null && clientLedgerService != null) {
+            clientRateService.findBillableClient(invoice.getBillToPartnerId())
+                    .ifPresent(client -> clientLedgerService.assertWithinCreditLimit(client, invoice.getTotalAmount()));
+        }
         String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(appClock.instant());
         String number = nextInvoiceNumber(fiscalYear);
         invoice.issue(CurrentUser.username(), number, fiscalYear);
         irdSubmissionService.onInvoiceIssued(invoice);
         commissionService.earnOnInvoiceIssued(invoice);
         if (accountingBridgeService != null) accountingBridgeService.onInvoiceIssued(invoice);
+        // Must follow the issue above: the charge references the minted invoice number.
+        if (clientLedgerService != null) clientLedgerService.chargeInvoice(invoice);
         auditService.record(MODULE, "ISSUE", "Invoice", id,
-                "Issued invoice " + number, null, detail(invoice));
+                "Issued invoice " + number
+                        + (invoice.isClientBilled() ? " billed to " + invoice.getBillToClientName() : ""),
+                null, detail(invoice));
         return detail(invoice);
     }
 
@@ -229,6 +246,11 @@ public class InvoiceService {
         irdSubmissionService.onInvoiceCancelled(invoice);
         commissionService.reverseOnInvoiceCancelled(invoice, reason.trim());
         if (accountingBridgeService != null) accountingBridgeService.onInvoiceCancelled(invoice);
+        // Take it back off the client's account too, or they keep being billed for a cancelled
+        // invoice: the statement, their balance and the credit limit would all still count it.
+        if (clientLedgerService != null) {
+            clientLedgerService.reverseInvoiceCharge(invoice, invoice.getTotalAmount(), "Invoice cancelled: " + reason.trim());
+        }
         auditService.record(MODULE, "CANCEL", "Invoice", id,
                 "Cancelled invoice " + invoice.getInvoiceNumber() + " – " + reason, null, detail(invoice));
         return detail(invoice);

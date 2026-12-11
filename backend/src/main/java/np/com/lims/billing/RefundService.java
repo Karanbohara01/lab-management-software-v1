@@ -27,6 +27,8 @@ public class RefundService {
     private final AuditService auditService;
     private final AccountingBridgeService accountingBridgeService;
     private final CommissionService commissionService;
+    /** Optional, like the two above, so the slim test constructor keeps working. */
+    private final np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService;
 
     @org.springframework.beans.factory.annotation.Autowired
     public RefundService(RefundRepository refundRepository,
@@ -35,7 +37,10 @@ public class RefundService {
                          @org.springframework.beans.factory.annotation.Autowired(required = false)
                          AccountingBridgeService accountingBridgeService,
                          @org.springframework.beans.factory.annotation.Autowired(required = false)
-                         CommissionService commissionService) {
+                         CommissionService commissionService,
+                         @org.springframework.beans.factory.annotation.Autowired(required = false)
+                         np.com.lims.pathologyops.service.ClientLedgerService clientLedgerService) {
+        this.clientLedgerService = clientLedgerService;
         this.refundRepository = refundRepository;
         this.invoiceRepository = invoiceRepository;
         this.auditService = auditService;
@@ -47,7 +52,7 @@ public class RefundService {
                          InvoiceRepository invoiceRepository,
                          AuditService auditService,
                          AccountingBridgeService accountingBridgeService) {
-        this(refundRepository, invoiceRepository, auditService, accountingBridgeService, null);
+        this(refundRepository, invoiceRepository, auditService, accountingBridgeService, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +97,12 @@ public class RefundService {
         refund.getInvoice().applyApprovedRefund(refund);
         if (commissionService != null) commissionService.reverseOnRefundApproved(refund);
         if (accountingBridgeService != null) accountingBridgeService.onRefundApproved(refund);
+        // On a client-billed invoice the money goes back to the client, so their account has to
+        // reflect it — otherwise the refund shows in the books but never on their statement.
+        if (clientLedgerService != null) {
+            clientLedgerService.reverseInvoiceCharge(refund.getInvoice(), refund.getAmount(),
+                    "Refund approved");
+        }
         auditService.record(MODULE, "APPROVE", "Refund", id,
                 "Approved refund of " + refund.getAmount() + " on invoice "
                         + refund.getInvoice().getInvoiceNumber(), null, RefundDto.from(refund));

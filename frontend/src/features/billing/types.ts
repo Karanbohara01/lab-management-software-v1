@@ -97,6 +97,9 @@ export interface InvoiceDetail {
   cancelReason: string | null;
   cancelledAt: string | null;
   cancelledBy: string | null;
+  /** Set when an institutional client owes this invoice; the patient then owes nothing. */
+  billToClientId: number | null;
+  billToClientName: string | null;
   issuedAt: string | null;
   issuedAtBs: string | null;
   issuedBy: string | null;

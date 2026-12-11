@@ -107,6 +107,19 @@ public class Invoice extends BaseEntity {
     @Column(name = "buyer_pan", length = 20)
     private String buyerPan;
 
+    /**
+     * The institutional client this invoice is billed to, or null when the patient pays.
+     *
+     * <p>When set, the total becomes a receivable on that client's account rather than cash
+     * expected at reception, and reception must not chase the patient for it.
+     */
+    @Column(name = "bill_to_partner_id")
+    private Long billToPartnerId;
+
+    /** Snapshotted so a historical invoice still names its payer after the client is renamed. */
+    @Column(name = "bill_to_client_name", length = 180)
+    private String billToClientName;
+
     // Per the e-invoice procedure (दफा ६(च)): a bill number may print as the ORIGINAL only once
     // per fiscal year; any further print of the same invoice number must show a "Copy of
     // Original" watermark, and how many times it has been reprinted must be tracked.
@@ -143,6 +156,8 @@ public class Invoice extends BaseEntity {
         invoice.sourceModule = "LAB";
         invoice.sourceReference = order.getOrderNumber();
         invoice.patient = order.getPatient();
+        invoice.billToPartnerId = order.getBillToPartnerId();
+        invoice.billToClientName = order.getBillToClientName();
         invoice.fiscalYear = fiscalYear;
         invoice.status = InvoiceStatus.DRAFT;
         order.getItems().forEach(item -> invoice.items.add(new InvoiceItem(invoice,
@@ -271,6 +286,19 @@ public class Invoice extends BaseEntity {
         if (refund.getPayment() != null) {
             refund.getPayment().markReversed();
         }
+    }
+
+    /** True when an institutional client owes this invoice, not the patient. */
+    public boolean isClientBilled() {
+        return billToPartnerId != null;
+    }
+
+    public Long getBillToPartnerId() {
+        return billToPartnerId;
+    }
+
+    public String getBillToClientName() {
+        return billToClientName;
     }
 
     public BigDecimal netPaid() {

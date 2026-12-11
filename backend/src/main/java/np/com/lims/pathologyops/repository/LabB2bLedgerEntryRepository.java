@@ -13,4 +13,7 @@ public interface LabB2bLedgerEntryRepository extends JpaRepository<LabB2bLedgerE
             Long partnerId, LocalDate from, LocalDate to);
 
     List<LabB2bLedgerEntry> findByPartnerIdOrderByEntryDateAscIdAsc(Long partnerId);
+
+    /** Guards against charging a client twice for one invoice when issue is retried. */
+    boolean existsByInvoiceIdAndEntryType(Long invoiceId, String entryType);
 }

@@ -27,6 +27,27 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("SELECT COALESCE(SUM(i.totalAmount - i.amountPaid + i.amountRefunded), 0) FROM Invoice i WHERE i.status = 'ISSUED'")
     java.math.BigDecimal totalOutstanding();
 
+    /**
+     * A client's unpaid invoices, oldest first — the order a settlement is applied in, so the
+     * longest-standing debt clears before a newer one.
+     */
+    @EntityGraph(attributePaths = {"payments"})
+    @Query("""
+            SELECT i FROM Invoice i
+            WHERE i.billToPartnerId = :partnerId
+              AND i.status = 'ISSUED'
+              AND (i.totalAmount - i.amountPaid + i.amountRefunded) > 0
+            ORDER BY i.issuedAt ASC, i.id ASC
+            """)
+    java.util.List<Invoice> findOutstandingForClient(@Param("partnerId") Long partnerId);
+
+    /** What a client currently owes across issued invoices, for the credit-limit check. */
+    @Query("""
+            SELECT COALESCE(SUM(i.totalAmount - i.amountPaid + i.amountRefunded), 0) FROM Invoice i
+            WHERE i.billToPartnerId = :partnerId AND i.status = 'ISSUED'
+            """)
+    java.math.BigDecimal outstandingForClient(@Param("partnerId") Long partnerId);
+
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Invoice i JOIN i.payments p "
             + "WHERE p.reversed = FALSE AND p.receivedAt >= :from")
     java.math.BigDecimal revenueSince(@Param("from") java.time.Instant from);

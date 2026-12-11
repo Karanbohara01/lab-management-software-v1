@@ -200,6 +200,8 @@ public final class BillingDtos {
             BigDecimal taxableAmount, BigDecimal taxRate, BigDecimal taxAmount, BigDecimal totalAmount,
             BigDecimal amountPaid, BigDecimal amountRefunded, BigDecimal balance,
             String notes, String buyerPan, String cancelReason, Instant cancelledAt, String cancelledBy,
+            /** Set when an institutional client owes this invoice rather than the patient. */
+            Long billToClientId, String billToClientName,
             Instant issuedAt, String issuedAtBs, String issuedBy,
             int printCount, Instant lastPrintedAt, String lastPrintedBy,
             String labName, String labAddress, String labPhone, String labEmail, String labPan, String labLogoDataUri,
@@ -246,6 +248,7 @@ public final class BillingDtos {
                     i.getTaxableAmount(), i.getTaxRate(), i.getTaxAmount(), i.getTotalAmount(),
                     i.getAmountPaid(), i.getAmountRefunded(), i.balance(),
                     i.getNotes(), i.getBuyerPan(), i.getCancelReason(), i.getCancelledAt(), i.getCancelledBy(),
+                    i.getBillToPartnerId(), i.getBillToClientName(),
                     i.getIssuedAt(), issuedAtBs(i.getIssuedAt()), i.getIssuedBy(),
                     i.getPrintCount(), i.getLastPrintedAt(), i.getLastPrintedBy(),
                     lab == null ? null : lab.getName(),
