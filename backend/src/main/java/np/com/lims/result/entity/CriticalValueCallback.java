@@ -91,6 +91,7 @@ public class CriticalValueCallback extends BaseEntity {
     public String getNotifiedName() { return notifiedName; }
     public String getNotifiedRole() { return notifiedRole; }
     public ContactMethod getContactMethod() { return contactMethod; }
+    public TestResult getResult() { return result; }
     public boolean isReadBackConfirmed() { return readBackConfirmed; }
     public String getRemarks() { return remarks; }
     public boolean isWaived() { return waived; }

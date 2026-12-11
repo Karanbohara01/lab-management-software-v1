@@ -5,6 +5,8 @@ import { Code128Barcode } from '@/components/print/ReportCodes';
 import type { Branding } from '@/features/settings/api';
 import { useT } from '@/i18n';
 import type { LabHeader, ReportDetail, ReportParameterLine, ReportTestBlock } from './types';
+import { REPORT_STATUS_LABEL, REPORT_TYPE_LABEL } from './types';
+import { genderLabel } from '@/features/patients/constants';
 import { adToBs } from '@/lib/nepaliDate';
 
 interface CutoffBand {
@@ -163,45 +165,123 @@ function VerificationQr({ url }: { url: string }) {
   return <img src={dataUri} alt={t('Scan to verify this report')} className="h-[70px] w-[70px]" />;
 }
 
-function flagBadge(flag: ReportParameterLine['flag']): { label: string; className: string; rowClass: string } | null {
+interface FlagPresentation {
+  label: string;
+  className: string;
+  rowClass: string;
+  /**
+   * Printed against the value itself. On a forty-row panel the reader finds the abnormal numbers
+   * by the marker next to them, not by a badge sitting at the far edge of the page.
+   */
+  arrow: '↑' | '↓' | null;
+  critical: boolean;
+}
+
+const AMBER_FLAG = 'border border-amber-300 bg-amber-50 text-amber-800';
+const RED_FLAG = 'border border-red-400 bg-red-100 font-bold text-red-800';
+
+function flagBadge(flag: ReportParameterLine['flag']): FlagPresentation | null {
   switch (flag) {
     case 'LOW':
-      return {
-        label: 'Low',
-        className: 'border border-amber-300 bg-amber-50 text-amber-800',
-        rowClass: 'bg-amber-50/30',
-      };
+      return { label: 'Low', className: AMBER_FLAG, rowClass: 'bg-amber-50/30', arrow: '↓', critical: false };
     case 'HIGH':
-      return {
-        label: 'High',
-        className: 'border border-amber-300 bg-amber-50 text-amber-800',
-        rowClass: 'bg-amber-50/30',
-      };
+      return { label: 'High', className: AMBER_FLAG, rowClass: 'bg-amber-50/30', arrow: '↑', critical: false };
     case 'CRITICAL_LOW':
-      return {
-        label: 'Critical Low',
-        className: 'border border-red-400 bg-red-100 font-bold text-red-800',
-        rowClass: 'bg-red-50/50',
-      };
+      return { label: 'Critical Low', className: RED_FLAG, rowClass: 'bg-red-50/50', arrow: '↓', critical: true };
     case 'CRITICAL_HIGH':
-      return {
-        label: 'Critical High',
-        className: 'border border-red-400 bg-red-100 font-bold text-red-800',
-        rowClass: 'bg-red-50/50',
-      };
+      return { label: 'Critical High', className: RED_FLAG, rowClass: 'bg-red-50/50', arrow: '↑', critical: true };
     case 'ABNORMAL':
-      return {
-        label: 'Abnormal',
-        className: 'border border-amber-300 bg-amber-50 text-amber-800',
-        rowClass: 'bg-amber-50/30',
-      };
+      // Out of range with no direction to point in — a qualitative result, so no arrow.
+      return { label: 'Abnormal', className: AMBER_FLAG, rowClass: 'bg-amber-50/30', arrow: null, critical: false };
     default:
       return null;
   }
 }
 
+interface AbnormalFinding {
+  testName: string;
+  name: string;
+  value: string;
+  unit: string | null;
+  arrow: '↑' | '↓' | null;
+  critical: boolean;
+  label: string;
+}
+
+/**
+ * Below this many parameters the table is still one glance, and a summary would do nothing but
+ * repeat a row a few centimetres further down.
+ */
+const SUMMARY_MIN_PARAMETERS = 10;
+
+function collectAbnormal(report: ReportDetail): AbnormalFinding[] {
+  const found: AbnormalFinding[] = [];
+  for (const test of report.tests) {
+    for (const p of test.parameters) {
+      // A parameter that was never run is not a finding — it is already called out by its own banner.
+      if (p.value == null) continue;
+      const badge = flagBadge(p.flag);
+      if (!badge) continue;
+      found.push({
+        testName: test.testName,
+        name: p.name,
+        value: p.value,
+        unit: p.unit,
+        arrow: badge.arrow,
+        critical: badge.critical,
+        label: badge.label,
+      });
+    }
+  }
+  return found;
+}
+
+interface FindingGroup {
+  testName: string;
+  findings: AbnormalFinding[];
+  hasCritical: boolean;
+}
+
+/**
+ * One row per panel rather than one per finding. Tagging each finding with its panel name repeated
+ * "Complete Blood Count" nine times down the block, so the summary meant to cut scanning became
+ * something to scan. Criticals sort first at both levels — within a panel and between panels — so
+ * what may need a phone call is the first thing read, not whatever the panel happened to list
+ * first. Both sorts are stable, so everything else keeps report order.
+ */
+function groupAbnormal(findings: AbnormalFinding[]): FindingGroup[] {
+  const byTest = new Map<string, AbnormalFinding[]>();
+  for (const f of findings) {
+    const existing = byTest.get(f.testName);
+    if (existing) existing.push(f);
+    else byTest.set(f.testName, [f]);
+  }
+  return [...byTest.entries()]
+    .map(([testName, list]) => ({
+      testName,
+      findings: [...list].sort((a, b) => Number(b.critical) - Number(a.critical)),
+      hasCritical: list.some((f) => f.critical),
+    }))
+    .sort((a, b) => Number(b.hasCritical) - Number(a.hasCritical));
+}
+
+/**
+ * Every time on a report is the laboratory's local time, never the reader's.
+ *
+ * <p>Collection and reporting times are clinical facts about when something happened at the bench.
+ * Formatting them in the viewer's timezone meant the same report showed different collection times
+ * depending on who opened it, while the backend pins Asia/Kathmandu everywhere else.
+ */
+const LAB_TIME_ZONE = 'Asia/Kathmandu';
+
 function dt(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  return iso
+    ? new Date(iso).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: LAB_TIME_ZONE,
+      })
+    : '—';
 }
 
 export function ReportDocument({ report, isPreview = false }: { report: ReportDetail; isPreview?: boolean }) {
@@ -209,6 +289,13 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
   const lab = report.laboratory;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const verificationUrl = `${origin}/verify/${report.verificationToken}`;
+  const abnormal = collectAbnormal(report);
+  const abnormalGroups = groupAbnormal(abnormal);
+  const totalParameters = report.tests.reduce((n, test) => n + test.parameters.length, 0);
+  const showAbnormalSummary = abnormal.length > 0 && totalParameters >= SUMMARY_MIN_PARAMETERS;
+  // With one test the parameter name is unambiguous; across bundled panels the same analyte can
+  // appear twice, so say which panel each finding came from.
+  const qualifyFindings = report.tests.length > 1;
   return (
     <>
       {/* Scoped to this route's own print context (always opened in its own tab) — Chromium's
@@ -268,7 +355,7 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
           <Line label={t('Order no.')} value={report.orderNumber} />
           <Line
             label={t('Age / Sex')}
-            value={`${report.patientAgeYears != null ? (report.patientAgeYears === 0 ? t('Infant (<1 yr)') : t('{age} yrs', { age: report.patientAgeYears })) : '—'} / ${report.patientGender}`}
+            value={`${report.patientAgeYears != null ? (report.patientAgeYears === 0 ? t('Infant (<1 yr)') : t('{age} yrs', { age: report.patientAgeYears })) : '—'} / ${genderLabel(report.patientGender)}`}
           />
           <Line
             label={t('Report date')}
@@ -285,9 +372,90 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
       </section>
 
       {report.hasCritical && (
-        <p className="my-2 border border-red-600 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">
-          {t('⚠ Critical value present — verbal notification protocol applies.')}
-        </p>
+        <div className="my-2 break-inside-avoid border border-red-600 bg-red-50 px-2 py-1 text-xs text-red-700">
+          <p className="font-semibold">{t('⚠ Critical value present — verbal notification protocol applies.')}</p>
+          {/* The warning above is only half the record. What the lab is asked to prove is that
+              somebody actually made the call, so the log goes on the document itself rather than
+              living only in the system. */}
+          {report.criticalNotices && report.criticalNotices.length > 0 ? (
+            <ul className="mt-1 space-y-0.5 text-[10.5px] font-normal text-red-900">
+              {report.criticalNotices.map((n, i) => (
+                <li key={i}>
+                  {n.waived ? (
+                    <>
+                      {n.testName ? <span className="font-semibold">{n.testName}: </span> : null}
+                      {t('Callback waived')}
+                      {n.waivedReason ? ` — ${n.waivedReason}` : ''}
+                      {n.loggedBy ? ` (${t('by')} ${n.loggedBy})` : ''}
+                    </>
+                  ) : (
+                    <>
+                      {n.testName ? <span className="font-semibold">{n.testName}: </span> : null}
+                      {t('Notified')} {n.notifiedName ?? '—'}
+                      {n.notifiedRole ? ` (${n.notifiedRole})` : ''}
+                      {n.contactMethod ? ` ${t('by')} ${n.contactMethod.toLowerCase()}` : ''}
+                      {n.notifiedAt ? ` ${t('on')} ${dt(n.notifiedAt)}` : ''}
+                      {n.readBackConfirmed ? ` · ${t('read-back confirmed')}` : ''}
+                      {n.loggedBy ? ` · ${t('logged by')} ${n.loggedBy}` : ''}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            // Saying nothing here would read as "no call was needed"; the absence of a record is
+            // itself the thing the lab needs to see.
+            <p className="mt-1 text-[10.5px] font-normal italic text-red-900">
+              {t('No callback has been logged for this report.')}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Sits below the critical banner, which stays the loudest thing on the page. This is the
+          orientation layer under it: on a bundled panel a clinician should not have to read forty
+          rows to learn which three are out of range. */}
+      {showAbnormalSummary && (
+        <section className="mt-2 break-inside-avoid rounded-md border border-gray-300 bg-gray-50/70 px-3 py-2">
+          <h2 className="text-[9.5px] font-bold uppercase tracking-wider text-gray-600">
+            {t('Out-of-range findings ({count} of {total})', {
+              count: abnormal.length,
+              total: totalParameters,
+            })}
+          </h2>
+          {/* Each panel's label sits in its own fixed column so the rows line up as a definition
+              list — left to wrap inline, a panel whose findings overflow pushes its own label onto
+              a separate line and the block loses its alignment from row to row. */}
+          <ul className="mt-1 space-y-1 text-[11px]">
+            {abnormalGroups.map((group) => (
+              <li key={group.testName} className="flex items-baseline gap-x-2">
+                {qualifyFindings && (
+                  <span className="w-28 shrink-0 text-[9px] font-semibold uppercase leading-snug tracking-wide text-gray-500">
+                    {group.testName}
+                  </span>
+                )}
+                <span className="flex flex-1 flex-wrap gap-x-3 gap-y-0.5">
+                  {group.findings.map((f) => (
+                    <span
+                      key={f.name}
+                      className={f.critical ? 'font-bold text-red-700' : 'text-amber-900'}
+                    >
+                      {f.name}{' '}
+                      <span className="font-mono font-semibold">
+                        {f.value}
+                        {f.unit ? ` ${f.unit}` : ''}
+                      </span>
+                      {f.arrow ? <span className="ml-0.5 font-bold">{f.arrow}</span> : null}
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-[9px] italic text-gray-500">
+            {t('Orientation only — reference intervals, methods and comments are in the tables below.')}
+          </p>
+        </section>
       )}
 
       {report.tests.map((test) => {
@@ -401,21 +569,27 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
                             }`}
                           >
                             {p.value ?? <span className="font-sans font-normal italic text-gray-500">{t('Not performed')}</span>}
+                            {p.value != null && badge?.arrow ? (
+                              <span className="ml-0.5 font-bold" aria-label={t(badge.label)}>
+                                {badge.arrow}
+                              </span>
+                            ) : null}
                           </td>
                           <td className="py-1.5 text-gray-600">{p.unit ?? ''}</td>
                           <td className="py-1.5 font-mono text-[11px] text-gray-700">
                             {p.value == null ? '' : (p.referenceText ?? '—')}
                           </td>
+                          {/* Deliberately blank for an in-range result. Labelling all forty normal
+                              rows "Normal" spends the reader's attention on the rows that need
+                              none and leaves the two that matter competing with the noise. */}
                           <td className="py-1.5 pr-2 text-right">
                             {p.value == null ? (
                               <span className="text-[10px] italic text-gray-400">—</span>
                             ) : badge ? (
                               <span className={`inline-block rounded px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${badge.className}`}>
-                                {badge.label}
+                                {t(badge.label)}
                               </span>
-                            ) : (
-                              <span className="text-[10px] font-medium text-emerald-700">{t('Normal')}</span>
-                            )}
+                            ) : null}
                           </td>
                         </tr>
                         {p.comment && (
@@ -556,7 +730,7 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
           <p className="mt-1">
             {t('Electronically signed by')} <span className="font-semibold">{report.signedBy}</span>
             {report.signerCredentials ? `, ${report.signerCredentials}` : ''}
-            {report.signedAt ? ` ${t('on {date}', { date: new Date(report.signedAt).toLocaleString() })}` : ''}.
+            {report.signedAt ? ` ${t('on {date}', { date: dt(report.signedAt) })}` : ''}.
           </p>
         )}
         {report.verificationToken && (
@@ -580,7 +754,8 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         )}
         {lab.reportFooter && <p>{lab.reportFooter}</p>}
         <p className="mt-1">
-          {t('Report')} {report.reportNumber} · {report.reportType} · {t('Status')}: {report.status}
+          {t('Report')} {report.reportNumber} · {t(REPORT_TYPE_LABEL[report.reportType])} ·{' '}
+          {t('Status')}: {t(REPORT_STATUS_LABEL[report.status])}
           {report.status === 'DELIVERED' && report.deliveryMethod
             ? ` (${report.deliveryMethod}${report.deliveryRecipient ? ` → ${report.deliveryRecipient}` : ''})`
             : ''}

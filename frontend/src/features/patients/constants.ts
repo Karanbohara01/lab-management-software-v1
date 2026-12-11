@@ -112,12 +112,17 @@ export const PAYER_TYPES: Opt<PayerType>[] = [
 /**
  * A read-only lookup — a table cell, a detail view — rather than a Select's options, so the
  * dictionary is consulted at the point the English source would otherwise be shown directly.
+ *
+ * Takes a plain `string`, not the option union: callers hand it values straight off the wire
+ * (a DTO field typed `string`), and a miss already falls back to an em dash, so narrowing the
+ * parameter would only force casts at every such call site without making any of them safer.
  */
-const label = <T extends string>(opts: Opt<T>[]) => (v: T | null | undefined) => {
+const label = <T extends string>(opts: Opt<T>[]) => (v: string | null | undefined) => {
   const found = v && opts.find((o) => o.value === v)?.label;
   return found ? translate(getLocale(), found) : '—';
 };
 
+export const genderLabel = label(GENDERS);
 export const categoryLabel = label(PATIENT_CATEGORIES);
 export const bloodGroupLabel = label(BLOOD_GROUPS);
 export const maritalStatusLabel = label(MARITAL_STATUSES);

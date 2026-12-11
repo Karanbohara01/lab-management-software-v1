@@ -52,6 +52,7 @@ public class ReportService {
     private final LabTestRepository testRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final ReportSignatoryRepository signatoryRepository;
+    private final np.com.lims.result.CriticalValueCallbackRepository criticalValueCallbackRepository;
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final PatientMessagingService messagingService;
@@ -64,6 +65,7 @@ public class ReportService {
                          LabTestRepository testRepository,
                          LaboratoryProfileService laboratoryProfileService,
                          ReportSignatoryRepository signatoryRepository,
+                         np.com.lims.result.CriticalValueCallbackRepository criticalValueCallbackRepository,
                          SequenceService sequenceService,
                          AuditService auditService,
                          PatientMessagingService messagingService,
@@ -75,6 +77,7 @@ public class ReportService {
         this.testRepository = testRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.signatoryRepository = signatoryRepository;
+        this.criticalValueCallbackRepository = criticalValueCallbackRepository;
         this.messagingService = messagingService;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
@@ -85,7 +88,9 @@ public class ReportService {
     /** Every {@link Detail} needs the same two cross-cutting reads — the letterhead and the
      * lab's configured signature lines — alongside the report itself. */
     private Detail toDetail(Report report) {
-        return Detail.from(report, laboratoryProfileService.require(), signatoryRepository.findAllByOrderByDisplayOrderAscIdAsc());
+        return Detail.from(report, laboratoryProfileService.require(),
+                signatoryRepository.findAllByOrderByDisplayOrderAscIdAsc(),
+                criticalValueCallbackRepository.findByOrderId(report.getOrder().getId()));
     }
 
     @Transactional(readOnly = true)
@@ -272,6 +277,9 @@ public class ReportService {
         Long orgId = report.getOrganizationId();
         LaboratoryProfile lab = laboratoryProfileService.findByOrganizationId(orgId).orElse(null);
         var signatories = signatoryRepository.findAllByOrganizationIdOrderByDisplayOrderAscIdAsc(orgId);
+        // Deliberately without the critical-callback record: this view is reachable by anyone
+        // holding the QR link, and who the lab phoned is a third party's details, not part of
+        // proving the document is authentic.
         return Detail.from(report, lab, signatories);
     }
 

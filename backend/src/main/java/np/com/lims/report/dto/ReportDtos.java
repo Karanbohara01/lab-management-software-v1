@@ -143,6 +143,39 @@ public final class ReportDtos {
     public record StatusSummary(java.util.Map<String, Long> counts) {
     }
 
+    /**
+     * One critical-value callback, printed on the report as the record that the value was
+     * communicated.
+     *
+     * <p>The report already warned that the verbal-notification protocol applies; without this it
+     * never said whether anyone followed it, so the document that becomes the legal record was
+     * silent on the one action the warning demanded.
+     */
+    public record CriticalNotice(
+            String testName,
+            String notifiedName,
+            String notifiedRole,
+            String contactMethod,
+            boolean readBackConfirmed,
+            Instant notifiedAt,
+            String loggedBy,
+            boolean waived,
+            String waivedReason
+    ) {
+        public static CriticalNotice from(np.com.lims.result.entity.CriticalValueCallback c) {
+            return new CriticalNotice(
+                    c.getResult() == null ? null : c.getResult().getTestName(),
+                    c.getNotifiedName(),
+                    c.getNotifiedRole(),
+                    c.getContactMethod() == null ? null : c.getContactMethod().name(),
+                    c.isReadBackConfirmed(),
+                    c.getNotifiedAt(),
+                    c.getCreatedBy(),
+                    c.isWaived(),
+                    c.getWaivedReason());
+        }
+    }
+
     public record Detail(
             Long id, String reportNumber, Long orderId, String orderNumber,
             Long patientId, String patientName, String patientMrn, String patientGender, Integer patientAgeYears,
@@ -155,9 +188,17 @@ public final class ReportDtos {
             Instant deliveredAt, String deliveredBy, String deliveryMethod, String deliveryRecipient,
             LabHeader laboratory,
             List<SignatoryLine> signatories,
+            /** Evidence the critical value was communicated; empty when there was nothing critical. */
+            List<CriticalNotice> criticalNotices,
             List<TestBlock> tests
     ) {
         public static Detail from(Report r, LaboratoryProfile lab, List<np.com.lims.settings.entity.ReportSignatory> signatories) {
+            return from(r, lab, signatories, List.of());
+        }
+
+        public static Detail from(Report r, LaboratoryProfile lab,
+                                  List<np.com.lims.settings.entity.ReportSignatory> signatories,
+                                  List<np.com.lims.result.entity.CriticalValueCallback> callbacks) {
             return new Detail(
                     r.getId(), r.getReportNumber(), r.getOrder().getId(), r.getOrder().getOrderNumber(),
                     r.getPatient().getId(), PatientPrivacy.displayName(r.getPatient()), r.getPatient().getMrn(),
@@ -171,6 +212,7 @@ public final class ReportDtos {
                     r.getDeliveredAt(), r.getDeliveredBy(), r.getDeliveryMethod(), r.getDeliveryRecipient(),
                     LabHeader.from(lab),
                     signatories.stream().map(SignatoryLine::from).toList(),
+                    callbacks.stream().map(CriticalNotice::from).toList(),
                     r.getTests().stream().map(TestBlock::from).toList());
         }
     }

@@ -108,13 +108,47 @@ export interface ReportDetail {
   deliveryRecipient: string | null;
   laboratory: LabHeader;
   signatories: ReportSignatoryLine[];
+  /**
+   * Record that each critical value was actually communicated. Empty on the public verification
+   * view, which deliberately omits it — who the lab phoned is a third party's details.
+   */
+  criticalNotices?: ReportCriticalNotice[];
   tests: ReportTestBlock[];
+}
+
+/** One logged critical-value callback, printed as evidence the protocol was followed. */
+export interface ReportCriticalNotice {
+  testName: string | null;
+  notifiedName: string | null;
+  notifiedRole: string | null;
+  contactMethod: string | null;
+  readBackConfirmed: boolean;
+  notifiedAt: string | null;
+  loggedBy: string | null;
+  waived: boolean;
+  waivedReason: string | null;
 }
 
 export const REPORT_STATUS_TONE: Record<ReportStatus, 'neutral' | 'info' | 'success'> = {
   GENERATED: 'neutral',
   RELEASED: 'info',
   DELIVERED: 'success',
+};
+
+/**
+ * Printable wording for the wire enums. A clinical report is read by patients and referring
+ * doctors, so it must never show the raw constant — `RELEASED` / `FINAL` / `FEMALE` read as a
+ * database dump, and being outside the translation dictionary they stayed English even in Nepali.
+ */
+export const REPORT_STATUS_LABEL: Record<ReportStatus, string> = {
+  GENERATED: 'Generated',
+  RELEASED: 'Released',
+  DELIVERED: 'Delivered',
+};
+
+export const REPORT_TYPE_LABEL: Record<ReportDetail['reportType'], string> = {
+  PRELIMINARY: 'Preliminary',
+  FINAL: 'Final',
 };
 
 export interface VerificationResult {
