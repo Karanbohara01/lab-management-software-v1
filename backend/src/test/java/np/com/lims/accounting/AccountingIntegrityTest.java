@@ -129,6 +129,11 @@ class AccountingIntegrityTest {
     private static Account acc(Long id, String code, String name, AccountType type, String sub, NormalBalance nb) {
         Account a = new Account();
         ReflectionTestUtils.setField(a, "id", id);
+        // TenantContext.set(1L) is active for the whole test (see setUp()); a real Account row
+        // always gets this stamped by @PrePersist, but a hand-built fixture never goes through
+        // that, so it must be set here or TenantGuard.owned() (correctly) filters it out as not
+        // belonging to the current tenant.
+        ReflectionTestUtils.setField(a, "organizationId", 1L);
         a.setCode(code);
         a.setName(name);
         a.setAccountType(type);
