@@ -26,6 +26,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
+import { ClientReceivablesCard } from './ClientReceivablesCard';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
@@ -459,6 +460,9 @@ export function B2bExchangePanel({
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      {/* Who owes money, before anything else on the desk */}
+      <ClientReceivablesCard onSettled={onRefresh} />
+
       {/* Partners & Client Portal Links */}
       <Card className="xl:col-span-4">
         <CardHeader

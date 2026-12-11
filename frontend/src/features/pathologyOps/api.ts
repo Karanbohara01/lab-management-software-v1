@@ -2,6 +2,7 @@ import { httpClient } from '@/api/client';
 import type {
   B2bLedgerEntry,
   B2bStatementResponse,
+  ClientReceivable,
   LabAnalyzer,
   LabAnalyzerMessage,
   LabB2bPartner,
@@ -113,6 +114,12 @@ export const pathologyOpsApi = {
       description?: string;
     },
   ) => httpClient.post<B2bLedgerEntry>(`/pathology-ops/partners/${id}/payments`, req).then((r) => r.data),
+
+  /** Who owes money and how late, worst first; clients who are square are omitted. */
+  listClientReceivables: () =>
+    httpClient.get<ClientReceivable[]>('/pathology-ops/partners/receivables').then((r) => r.data),
+  getClientReceivable: (id: number) =>
+    httpClient.get<ClientReceivable>(`/pathology-ops/partners/${id}/receivables`).then((r) => r.data),
 
   listOutsourceOrders: () =>
     httpClient.get<LabOutsourceOrder[]>('/pathology-ops/outsource').then((r) => r.data),

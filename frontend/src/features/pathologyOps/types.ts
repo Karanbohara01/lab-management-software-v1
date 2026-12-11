@@ -282,3 +282,38 @@ export interface LabHistopathReport {
   finalizedAt: string | null;
   verificationToken: string | null;
 }
+
+/** One of a client's unpaid invoices, with how late it is. */
+export interface ClientOutstandingInvoice {
+  invoiceId: number;
+  invoiceNumber: string | null;
+  issuedOn: string | null;
+  dueDate: string | null;
+  total: number;
+  balance: number;
+  daysOverdue: number;
+}
+
+/**
+ * What a client owes, split by how overdue it is.
+ *
+ * The buckets plus `notYetDue` cover every open invoice; `unInvoiced` is the rest of their ledger
+ * balance (legacy transfer charges, or an advance they are holding, which is negative). The two
+ * together always reconcile to `balance`.
+ */
+export interface ClientReceivable {
+  clientId: number;
+  clientCode: string;
+  clientName: string;
+  creditDays: number;
+  balance: number;
+  notYetDue: number;
+  overdue1to30: number;
+  overdue31to60: number;
+  overdue61to90: number;
+  overdue90plus: number;
+  unInvoiced: number;
+  creditLimit: number;
+  overLimit: boolean;
+  invoices: ClientOutstandingInvoice[];
+}
