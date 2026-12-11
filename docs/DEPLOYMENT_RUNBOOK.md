@@ -150,3 +150,44 @@ the first real account:
   container on the `lims` network and hit the others directly, e.g.
   `docker exec lims-caddy-prod wget -qO- -S http://frontend:8080/` or
   `http://backend:8080/api/...` — bypasses DNS/TLS entirely.
+
+## Release: remediation/system-audit (V116–V122) — pre-deploy checks
+
+Run these on the production database **before** starting the new backend image.
+They are read-only; record the counts in the deployment log.
+
+**1. IPD bed charges mis-attributed to organization 1 (V118 corrects them).**
+The old nightly bed-tariff job ran with no tenant set and stamped every
+charge it created with organization 1. V118 re-points each `ipd_charge` at
+its admission's organization. This query is the only evidence of the leak
+once the migration has run, so capture it first:
+
+```sql
+SELECT COUNT(*)
+FROM ipd_charge c
+JOIN ipd_admission a ON a.id = c.admission_id
+WHERE c.organization_id <> a.organization_id;
+```
+
+**2. Duplicate pharmacy document numbers (V121 adds per-org unique keys).**
+The old transfer/indent numbers ended in four random hex characters and may
+have collided. V121 renames any duplicate beyond the first in its group to
+`<number>-D<id>` before adding the key, so it cannot fail — but know what it
+will rename:
+
+```sql
+SELECT organization_id, transfer_number, COUNT(*) FROM pharmacy_stock_transfer
+GROUP BY organization_id, transfer_number HAVING COUNT(*) > 1;
+SELECT organization_id, indent_number, COUNT(*) FROM pharmacy_ward_indent
+GROUP BY organization_id, indent_number HAVING COUNT(*) > 1;
+```
+
+After the deploy, `SELECT ... WHERE transfer_number LIKE '%-D%'` lists what
+was renamed. V122 does the same for `dental_visit` / `dental_treatment_session`.
+
+**3. New operator-tunable properties** (all have defaults; see
+`backend/src/main/resources/application.yml`): `APP_TIME_ZONE`,
+`SCHEDULER_POOL_SIZE`, `BACKUP_RETENTION_DAYS`, `BACKUP_KEEP_MINIMUM`,
+`IPD_BED_CHARGE_CRON`, `REFRESH_DENYLIST_PURGE_CRON`. The scheduler now takes a
+row lock in `scheduler_lock` (V117) per job, so running two backend replicas no
+longer runs each nightly job twice.
