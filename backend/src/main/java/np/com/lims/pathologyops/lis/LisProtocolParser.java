@@ -34,8 +34,46 @@ public final class LisProtocolParser {
     public record ParsedSpecimen(
             String sampleBarcode,
             String format,
-            Map<String, String> readings
+            Map<String, Reading> readings
     ) {}
+
+    /**
+     * One observation from the instrument, with the context the instrument sent alongside the
+     * number.
+     *
+     * <p>Only the value used to be kept. Dropping the rest meant a <em>corrected</em> result was
+     * indistinguishable from a first final one, and a value whose unit had changed (a reagent or
+     * firmware change) looked identical to one that had not — both silently overwriting a patient
+     * result.
+     *
+     * @param status instrument result status, normalised: {@code F} final, {@code P} preliminary,
+     *               {@code C} corrected, {@code X} cannot be obtained. Null when the instrument
+     *               said nothing, which is treated as final.
+     */
+    public record Reading(
+            String value,
+            String units,
+            String status,
+            String abnormalFlag,
+            String referenceRange
+    ) {
+        public static Reading of(String value) {
+            return new Reading(value, null, null, null, null);
+        }
+
+        public boolean isCorrected() {
+            return "C".equalsIgnoreCase(status);
+        }
+
+        public boolean isPreliminary() {
+            return "P".equalsIgnoreCase(status);
+        }
+
+        /** True when the instrument is saying it could not produce a result at all. */
+        public boolean isUnobtainable() {
+            return status != null && ("X".equalsIgnoreCase(status) || "N".equalsIgnoreCase(status));
+        }
+    }
 
     public record ParameterRule(
             String machineCode,
@@ -107,7 +145,7 @@ public final class LisProtocolParser {
         char compSep = '^';
         String pidBarcode = null;
         String currentBarcode = trimToNull(fallbackBarcode);
-        Map<String, Map<String, String>> grouped = new LinkedHashMap<>();
+        Map<String, Map<String, Reading>> grouped = new LinkedHashMap<>();
 
         for (String rawLine : lines) {
             String line = rawLine.trim();
@@ -157,7 +195,14 @@ public final class LisProtocolParser {
                     String val = cleanObservationValue(obsVal, compSep);
                     if (code != null && val != null) {
                         String bc = currentBarcode != null ? currentBarcode : (pidBarcode != null ? pidBarcode : "UNKNOWN");
-                        grouped.computeIfAbsent(bc, k -> new LinkedHashMap<>()).put(code, val);
+                        grouped.computeIfAbsent(bc, k -> new LinkedHashMap<>()).put(code, new Reading(
+                                val,
+                                trimToNull(field(fields, 6)),                // OBX-6 units, kept whole:
+                                // splitting on the component separator would turn 10^9/L into "10"
+                                
+                                normalizeStatus(field(fields, 11)),          // OBX-11 result status
+                                trimToNull(field(fields, 8)),                // OBX-8 abnormal flags
+                                trimToNull(field(fields, 7))));              // OBX-7 reference range
                     }
                 }
                 default -> {
@@ -184,7 +229,7 @@ public final class LisProtocolParser {
         char fieldSep = '|';
         char compSep = '^';
         String currentBarcode = trimToNull(fallbackBarcode);
-        Map<String, Map<String, String>> grouped = new LinkedHashMap<>();
+        Map<String, Map<String, Reading>> grouped = new LinkedHashMap<>();
 
         for (String rawLine : lines) {
             String line = rawLine.trim();
@@ -226,7 +271,12 @@ public final class LisProtocolParser {
                     String val = cleanObservationValue(valueField, compSep);
                     if (code != null && val != null) {
                         String bc = currentBarcode != null ? currentBarcode : "UNKNOWN";
-                        grouped.computeIfAbsent(bc, k -> new LinkedHashMap<>()).put(code, val);
+                        grouped.computeIfAbsent(bc, k -> new LinkedHashMap<>()).put(code, new Reading(
+                                val,
+                                trimToNull(field(fields, 4)),        // R-4 units
+                                normalizeStatus(field(fields, 8)),   // R-8 result status
+                                trimToNull(field(fields, 6)),        // R-6 abnormal flag
+                                trimToNull(field(fields, 5))));      // R-5 reference range
                     }
                 }
                 default -> {
@@ -363,6 +413,26 @@ public final class LisProtocolParser {
                 ? firstComponent(rawVal, compSep)
                 : rawVal.trim();
         return trimToNull(first);
+    }
+
+    /**
+     * Reduces an instrument's result-status field to the single letter the rest of the system
+     * reasons about. Instruments spell these inconsistently — "F", "Final", "C", "Corrected" —
+     * and HL7 and ASTM use the same letters, so one normaliser serves both.
+     */
+    static String normalizeStatus(String raw) {
+        String s = trimToNull(raw);
+        if (s == null) {
+            return null;
+        }
+        String upper = s.toUpperCase(Locale.ROOT);
+        if (upper.startsWith("F")) return "F";   // final
+        if (upper.startsWith("C")) return "C";   // corrected
+        if (upper.startsWith("P")) return "P";   // preliminary
+        if (upper.startsWith("X")) return "X";   // cannot be obtained
+        // ASTM uses N for "no result"; HL7 uses it for "not asked", both mean nothing to apply.
+        if (upper.startsWith("N")) return "N";
+        return null;
     }
 
     private static String trimToNull(String s) {

@@ -1,6 +1,7 @@
 package np.com.lims.pathologyops.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import np.com.lims.accounting.service.AccountingBridgeService;
@@ -317,7 +318,10 @@ public class PathologyOpsService {
             if (!StringUtils.hasText(barcodeHint)) {
                 throw ApiException.badRequest("Sample barcode is required for JSON readings");
             }
-            batches = List.of(new ParsedSpecimen(barcodeHint.trim(), "JSON", jsonResults));
+            // A JSON push carries bare values, so every reading is taken at face value as final.
+            Map<String, LisProtocolParser.Reading> jsonReadings = new LinkedHashMap<>();
+            jsonResults.forEach((code, value) -> jsonReadings.put(code, LisProtocolParser.Reading.of(value)));
+            batches = List.of(new ParsedSpecimen(barcodeHint.trim(), "JSON", jsonReadings));
         } else {
             throw ApiException.badRequest("Provide either structured JSON readings or a valid HL7/ASTM payload");
         }
@@ -401,9 +405,9 @@ public class PathologyOpsService {
             return;
         }
 
-        Map<String, String> readings;
+        Map<String, LisProtocolParser.Reading> readings;
         try {
-            readings = objectMapper.readValue(msg.getParsedResultsJson(), new TypeReference<>() {});
+            readings = readStoredReadings(msg.getParsedResultsJson());
         } catch (Exception ex) {
             msg.setStatus("FAILED");
             msg.setStatusNote("Corrupt parsed readings JSON: " + ex.getMessage());
@@ -419,9 +423,16 @@ public class PathologyOpsService {
         // the same machine code — e.g. a standalone Glucose test and a GTT panel whose timepoints
         // are also coded/named "Glucose" on this analyzer — can no longer both receive the single
         // reading meant for only one of them. First match wins, in sample-item order.
-        Map<String, String> available = new LinkedHashMap<>(readings);
+        // Code -> raw value, which is all the matcher needs; the instrument's metadata is looked
+        // up from `readings` once a code has been claimed.
+        Map<String, String> available = new LinkedHashMap<>();
+        readings.forEach((code, r) -> available.put(code, r.value()));
 
         Set<String> matchedMachineKeys = new LinkedHashSet<>();
+        /** Readings deliberately not stored, each with why — surfaced on the message, never silent. */
+        List<String> rejected = new ArrayList<>();
+        int correctedValues = 0;
+        int preliminaryValues = 0;
         int totalMatchedValues = 0;
         int updatedTests = 0;
         int lockedMatchedTests = 0;
@@ -439,13 +450,35 @@ public class PathologyOpsService {
                 MatchedReading match = findReadingForParameter(tp, available, paramRules);
                 if (match == null) continue;
                 available.remove(match.machineCode());
+                LisProtocolParser.Reading reading = readings.get(match.machineCode());
+
+                // The instrument is telling us it has no result. Storing anything here would
+                // invent a measurement it explicitly declined to make.
+                if (reading != null && reading.isUnobtainable()) {
+                    rejected.add(match.machineCode() + " (instrument reported no result)");
+                    continue;
+                }
 
                 if (!tr.getStatus().isValueEditable()) {
                     hadMatchInLocked = true;
                     continue;
                 }
 
+                // A unit the parameter is not configured in means the number means something
+                // different from what the slot expects. An explicit conversion rule for this code
+                // is the lab saying they have already handled it, so only unmapped codes are
+                // checked.
+                if (reading != null && match.rule() == null && unitConflicts(reading.units(), tp.getUnit())) {
+                    rejected.add(match.machineCode() + " (sent " + reading.units()
+                            + ", parameter is " + tp.getUnit() + ")");
+                    continue;
+                }
+
                 String transformed = match.rule() != null ? match.rule().transform(match.rawValue()) : match.rawValue().trim();
+                String statusNote = instrumentStatusNote(reading);
+                if (reading != null && reading.isCorrected()) correctedValues++;
+                if (reading != null && reading.isPreliminary()) preliminaryValues++;
+
                 if (rv.getDataType() == ParameterDataType.NUMERIC) {
                     BigDecimal num = parseSafeDecimal(transformed);
                     if (num != null) {
@@ -453,12 +486,12 @@ public class PathologyOpsService {
                         String comment = qualifier == null ? null
                                 : "Analyzer reported " + qualifier + " " + num
                                         + " — detection-limit result, not an exact measurement";
-                        inputs.add(new ValueInput(tp.getId(), num, null, comment));
+                        inputs.add(new ValueInput(tp.getId(), num, null, joinNotes(comment, statusNote)));
                         matchedMachineKeys.add(match.machineCode());
                     }
                 } else {
                     if (StringUtils.hasText(transformed)) {
-                        inputs.add(new ValueInput(tp.getId(), null, transformed, null));
+                        inputs.add(new ValueInput(tp.getId(), null, transformed, statusNote));
                         matchedMachineKeys.add(match.machineCode());
                     }
                 }
@@ -499,14 +532,122 @@ public class PathologyOpsService {
 
         msg.setAppliedAt(Instant.now());
         msg.setAppliedBy(actorLabel);
-        if (unmatched.isEmpty()) {
-            msg.setStatus("APPLIED");
-            msg.setStatusNote("Applied " + totalMatchedValues + " reading(s) across " + updatedTests
-                    + " test(s) for " + patientName);
-        } else {
-            msg.setStatus("PARTIAL");
-            msg.setStatusNote("Applied " + totalMatchedValues + " reading(s); unmapped: " + String.join(", ", unmatched));
+
+        StringBuilder note = new StringBuilder("Applied " + totalMatchedValues + " reading(s) across "
+                + updatedTests + " test(s) for " + patientName);
+        if (correctedValues > 0) {
+            note.append(" · ").append(correctedValues).append(" CORRECTED by the analyzer — review before verifying");
         }
+        if (preliminaryValues > 0) {
+            note.append(" · ").append(preliminaryValues).append(" preliminary, final values expected");
+        }
+        if (!rejected.isEmpty()) {
+            note.append(" · not stored: ").append(String.join(", ", rejected));
+        }
+        if (!unmatched.isEmpty()) {
+            note.append(" · unmapped: ").append(String.join(", ", unmatched));
+        }
+        // Anything held back is a partial application, even when every mapped code landed —
+        // "APPLIED" must not be shown for a message the lab still has something to resolve on.
+        msg.setStatus(unmatched.isEmpty() && rejected.isEmpty() ? "APPLIED" : "PARTIAL");
+        msg.setStatusNote(note.toString());
+    }
+
+    /**
+     * Reads stored readings in either shape.
+     *
+     * <p>Messages saved before instrument metadata was captured hold {@code {"WBC":"5.8"}}; newer
+     * ones hold {@code {"WBC":{"value":"5.8","units":...}}}. Reprocessing an old message must keep
+     * working, so a bare string is read as a value with nothing else said about it.
+     */
+    private Map<String, LisProtocolParser.Reading> readStoredReadings(String json) throws Exception {
+        Map<String, LisProtocolParser.Reading> out = new LinkedHashMap<>();
+        JsonNode root = objectMapper.readTree(json);
+        root.fields().forEachRemaining(entry -> {
+            JsonNode node = entry.getValue();
+            if (node.isObject()) {
+                out.put(entry.getKey(), new LisProtocolParser.Reading(
+                        text(node, "value"), text(node, "units"), text(node, "status"),
+                        text(node, "abnormalFlag"), text(node, "referenceRange")));
+            } else {
+                out.put(entry.getKey(), LisProtocolParser.Reading.of(node.asText()));
+            }
+        });
+        return out;
+    }
+
+    /**
+     * What to record on the value when the instrument qualified it. A corrected or preliminary
+     * result that reads identically to a plain final one is the thing worth preventing: whoever
+     * verifies this result needs to see that the instrument revised it, or that it is not final.
+     */
+    private static String instrumentStatusNote(LisProtocolParser.Reading reading) {
+        if (reading == null || reading.status() == null) {
+            return null;
+        }
+        if (reading.isCorrected()) {
+            return "Analyzer sent this as a CORRECTED result, replacing a value it reported earlier — "
+                    + "confirm against the previous value before verifying";
+        }
+        if (reading.isPreliminary()) {
+            return "Analyzer sent this as a PRELIMINARY result — a final value is expected to follow";
+        }
+        return null;
+    }
+
+    private static String joinNotes(String first, String second) {
+        if (first == null) return second;
+        if (second == null) return first;
+        return first + " · " + second;
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode v = node.get(field);
+        return v == null || v.isNull() ? null : v.asText();
+    }
+
+    /**
+     * Whether an instrument's unit for a reading contradicts the unit the parameter is configured
+     * in — the case where a number would otherwise be stored under a unit it was not measured in.
+     *
+     * <p>Compared loosely on purpose: instruments write the same unit many ways
+     * ({@code 10*3/uL}, {@code 10^3/µL}, {@code x10E3/uL}), and treating those as conflicts would
+     * block working integrations. Only a genuine difference counts.
+     */
+    static boolean unitConflicts(String instrumentUnit, String configuredUnit) {
+        String expected = normalizeUnit(configuredUnit);
+        // Nothing to compare against: the instrument said nothing, or the parameter has no unit
+        // (a ratio, an index, a titre), so there is no contradiction to detect.
+        if (expected.isEmpty() || instrumentUnit == null || instrumentUnit.isBlank()) {
+            return false;
+        }
+        if (normalizeUnit(instrumentUnit).equals(expected)) {
+            return false;
+        }
+        // HL7 may send the unit as a coded element — "mg/dL^milligram per deciliter^UCUM" — so a
+        // match on any component counts. The whole field is checked first because units like
+        // 10^9/L legitimately contain the component separator.
+        for (String part : instrumentUnit.split("\\^")) {
+            if (!part.isBlank() && normalizeUnit(part).equals(expected)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String normalizeUnit(String unit) {
+        if (unit == null) {
+            return "";
+        }
+        String s = unit.toLowerCase(Locale.ROOT)
+                .replace("µ", "u")
+                .replace("μ", "u")
+                .replace("^", "")
+                .replace("*", "")
+                .replace("e", "")
+                .replace(" ", "")
+                .replace(".", "");
+        return s.replaceAll("[^a-z0-9/%]", "");
     }
 
     private record MatchedReading(String machineCode, String rawValue, ParameterRule rule) {}
