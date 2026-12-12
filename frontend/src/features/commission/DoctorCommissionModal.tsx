@@ -12,6 +12,7 @@ import { LoadingState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
+import { printThenClear } from '@/lib/print';
 import { ApiError } from '@/types/api';
 import { getLocale, LOCALE_TAG, useT } from '@/i18n';
 import { accountingApi } from '@/features/accounting/api';
@@ -138,13 +139,16 @@ export function DoctorCommissionModal({
   const triggerPrintStatement = () => {
     setVoucherToPrint(null);
     setPrintMode('statement');
-    setTimeout(() => window.print(), 120);
+    printThenClear(() => setPrintMode('none'), 120);
   };
 
   const triggerPrintVoucher = (p: CommissionPayoutRow) => {
     setVoucherToPrint(p);
     setPrintMode('voucher');
-    setTimeout(() => window.print(), 120);
+    printThenClear(() => {
+      setPrintMode('none');
+      setVoucherToPrint(null);
+    }, 120);
   };
 
   const recordPayout = async () => {

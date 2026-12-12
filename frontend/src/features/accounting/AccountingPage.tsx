@@ -38,6 +38,7 @@ import { PERMISSIONS } from '@/features/auth/permissions';
 import { formatMoney } from '@/lib/money';
 import { exportCsv } from '@/lib/exportData';
 import { ApiError } from '@/types/api';
+import { printThenClear } from '@/lib/print';
 import { accountingApi } from './api';
 import { JournalVoucherModal } from './JournalVoucherModal';
 import { JournalDetailModal } from './JournalDetailModal';
@@ -420,7 +421,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
 
   const triggerStatementPrint = (payload: StatementPrintPayload) => {
     setPrintPayload(payload);
-    setTimeout(() => window.print(), 180);
+    printThenClear(() => setPrintPayload(null));
   };
 
   const handleExportCurrentCsv = () => {

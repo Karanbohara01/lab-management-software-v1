@@ -20,6 +20,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { formatMoney } from '@/lib/money';
+import { printThenClear } from '@/lib/print';
 import { getLocale, LOCALE_TAG, useT } from '@/i18n';
 import { commissionApi } from './api';
 import {
@@ -240,7 +241,7 @@ export function CommissionPage() {
   const printPayoutVoucher = (p: CommissionPayoutRow) => {
     setPrintDoctorStatement(false);
     setVoucherToPrint(p);
-    setTimeout(() => window.print(), 120);
+    printThenClear(() => setVoucherToPrint(null), 120);
   };
 
   // ---- DOCTOR SELF-SERVICE PORTAL VIEW ----
@@ -260,7 +261,7 @@ export function CommissionPage() {
                 onClick={() => {
                   setVoucherToPrint(null);
                   setPrintDoctorStatement(true);
-                  setTimeout(() => window.print(), 120);
+                  printThenClear(() => setPrintDoctorStatement(false), 120);
                 }}
               >
                 <Printer className="h-4 w-4" aria-hidden />

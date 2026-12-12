@@ -38,6 +38,7 @@ import { Modal, ModalCancelButton } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
+import { printThenClear } from '@/lib/print';
 import { ApiError } from '@/types/api';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useFormDirty } from '@/hooks/useFormDirty';
@@ -104,7 +105,8 @@ interface PendingAction {
   message: string;
   confirmLabel: string;
   tone?: 'danger';
-  run: () => Promise<void>;
+  /** Resolves false when the action failed, so the dialog can stay open and say so. */
+  run: () => Promise<string | null>;
 }
 
 export function B2bExchangePanel({
@@ -125,14 +127,26 @@ export function B2bExchangePanel({
    * nothing at all — no toast, no message, just an unhandled rejection in the console — while the
    * UI carried on as though the write had gone through. Some of them rotate credentials.
    */
-  const runAction = async (fn: () => Promise<unknown>, success: string, failure: string) => {
+  /**
+   * Runs a mutation, reports the outcome, and hands back why it failed.
+   *
+   * The reason comes back rather than only going to a toast because a caller inside a
+   * ConfirmDialog needs to put it on the dialog itself — a toast behind an open modal is easy
+   * to miss, and missing it is how a failure reads as a success.
+   */
+  const runAction = async (
+    fn: () => Promise<unknown>,
+    success: string,
+    failure: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
     try {
       await fn();
       toast.success(success);
-      return true;
+      return { ok: true };
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : failure);
-      return false;
+      const error = err instanceof ApiError ? err.message : failure;
+      toast.error(error);
+      return { ok: false, error };
     }
   };
 
@@ -650,12 +664,13 @@ export function B2bExchangePanel({
                             message: `${p.name} gets a token URL that shows their patients' samples and reports to anyone holding the link. Set a portal PIN under Rates / PIN if you have not already.`,
                             confirmLabel: 'Enable portal',
                             run: async () => {
-                              const ok = await runAction(
+                              const res = await runAction(
                                 () => pathologyOpsApi.setPartnerPortalEnabled(p.id, true),
                                 'Partner portal enabled',
                                 'Unable to enable the partner portal',
                               );
-                              if (ok) await onRefresh();
+                              if (res.ok) await onRefresh();
+                              return res.ok ? null : res.error;
                             },
                           })
                         }
@@ -682,12 +697,13 @@ export function B2bExchangePanel({
                             confirmLabel: 'Rotate link',
                             tone: 'danger',
                             run: async () => {
-                              const ok = await runAction(
+                              const res = await runAction(
                                 () => pathologyOpsApi.rotatePartnerPortalToken(p.id),
                                 'Rotated portal link (previous URL invalidated)',
                                 'Unable to rotate the portal link',
                               );
-                              if (ok) await onRefresh();
+                              if (res.ok) await onRefresh();
+                              return res.ok ? null : res.error;
                             },
                           })
                         }
@@ -1169,16 +1185,17 @@ export function B2bExchangePanel({
                                   confirmLabel: 'Remove rate',
                                   tone: 'danger',
                                   run: async () => {
-                                    const ok = await runAction(
+                                    const res = await runAction(
                                       () => pathologyOpsApi.deletePartnerRate(configPartner.id, r.labTestId),
                                       'Removed custom rate override',
                                       'Unable to remove the contract rate',
                                     );
-                                    if (ok) {
+                                    if (res.ok) {
                                       setPartnerRates((prev) =>
                                         prev.filter((x) => x.labTestId !== r.labTestId),
                                       );
                                     }
+                                    return res.ok ? null : res.error;
                                   },
                                 })
                               }
@@ -1212,11 +1229,7 @@ export function B2bExchangePanel({
               onClick={() => {
                 if (!statement) return;
                 setPrintStatement(statement);
-                // Unmounted again once the dialog closes. It used to stay mounted for the life of
-                // the panel, so a later Ctrl+P — for a tube label, a manifest, anything — printed
-                // this client's statement instead, or as well.
-                window.addEventListener('afterprint', () => setPrintStatement(null), { once: true });
-                setTimeout(() => window.print(), 180);
+                printThenClear(() => setPrintStatement(null));
               }}
             >
               <Printer className="h-4 w-4" /> Print Monthly Consolidated Statement
@@ -1415,7 +1428,7 @@ export function B2bExchangePanel({
                   toast.error('Barcode, patient name, test name, and partner are required');
                   return;
                 }
-                const ok = await runAction(
+                const res = await runAction(
                   () =>
                     pathologyOpsApi.createOutsourceOrder({
                       direction: tDirection,
@@ -1438,7 +1451,7 @@ export function B2bExchangePanel({
                 );
                 // Only close on success — closing on failure would discard the whole form and
                 // leave the operator with nothing to correct.
-                if (!ok) return;
+                if (!res.ok) return;
                 setShowTransferModal(false);
                 await onRefresh();
               }}
@@ -1702,7 +1715,14 @@ export function B2bExchangePanel({
         open={pendingAction !== null}
         onClose={() => setPendingAction(null)}
         onConfirm={async () => {
-          await pendingAction?.run();
+          // Rethrown as a rejection because that is ConfirmDialog's contract for "it did not
+          // work": it then keeps itself open and shows the message. Without this the dialog
+          // closed on failure exactly as it does on success — so a portal-token rotation that
+          // the server refused looked, to the operator, like it had happened.
+          const error = await pendingAction?.run();
+          // Rethrown because that is ConfirmDialog's contract for "it did not work": it keeps
+          // itself open and shows this text, instead of closing as though the action succeeded.
+          if (error) throw new Error(error);
         }}
         title={pendingAction?.title ?? ''}
         message={pendingAction?.message ?? ''}
