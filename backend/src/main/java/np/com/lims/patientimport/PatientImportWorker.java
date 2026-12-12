@@ -96,12 +96,30 @@ public class PatientImportWorker {
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /**
+     * Identifies this worker INSTANCE, not this process.
+     *
+     * <p>It used to be {@code hostname:pid}, which every worker bean in a JVM shared. The claim
+     * check treats a job already claimed by "this worker" as claimable — so that a worker can carry
+     * its own job from the analysis pass into the import pass — and with a shared identity that
+     * made the lease useless between two workers in one process: each read the other's claim as its
+     * own and took a job that was actively being processed. Both then wrote progress and both
+     * created patients, and the row table has neither a version column nor a row-level claim to
+     * stop them.
+     *
+     * <p>The random suffix makes the identity genuinely this instance's. Recovery after a restart
+     * does not depend on it: a job whose worker died is picked up when its lease goes stale, which
+     * is the mechanism actually designed for that.
+     */
     private static String workerName() {
+        String host;
         try {
-            return java.net.InetAddress.getLocalHost().getHostName() + ":" + ProcessHandle.current().pid();
+            host = java.net.InetAddress.getLocalHost().getHostName();
         } catch (Exception e) {
-            return "worker:" + ProcessHandle.current().pid();
+            host = "worker";
         }
+        return host + ":" + ProcessHandle.current().pid() + ":"
+                + java.util.UUID.randomUUID().toString().substring(0, 8);
     }
 
     /**
@@ -134,6 +152,7 @@ public class PatientImportWorker {
             failJob(job.getId(), "The import stopped unexpectedly. Nothing further was imported.");
         } finally {
             TenantContext.clear();
+            inFlight.remove(job.getId());
         }
     }
 
@@ -142,6 +161,18 @@ public class PatientImportWorker {
      * the entity's version column makes the claim atomic: if two servers look at the same moment,
      * one writes and the other's optimistic-lock failure sends it away empty-handed.
      */
+    /**
+     * Jobs this instance is working on right now.
+     *
+     * <p>The database lease cannot settle this one. A job claimed by this worker is by design
+     * claimable by this worker again — that is how the analysis pass hands over to the import pass
+     * — so a second concurrent {@code pump()} on the SAME instance re-claims a job already in
+     * progress and runs it twice over. That happens whenever the scheduled tick overlaps a direct
+     * call, which is exactly what the integration tests do, and it is what left jobs counting their
+     * rows twice and racing each other to {@code failJob}.
+     */
+    private final java.util.Set<Long> inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private PatientImportJob claimNext() {
         List<PatientImportJob> candidates = transaction.execute(status -> jobRepository.findClaimable(
                 List.of(ImportJobStatus.ANALYSING, ImportJobStatus.IMPORTING),
@@ -152,9 +183,15 @@ public class PatientImportWorker {
             return null;
         }
         for (PatientImportJob candidate : candidates) {
+            if (inFlight.contains(candidate.getId())) {
+                continue;
+            }
             PatientImportJob claimed = tryClaim(candidate.getId());
             if (claimed != null) {
-                return claimed;
+                // Claimed in the database AND marked here; released in pump's finally.
+                if (inFlight.add(claimed.getId())) {
+                    return claimed;
+                }
             }
         }
         return null;
@@ -295,11 +332,24 @@ public class PatientImportWorker {
         }));
     }
 
+    /**
+     * Keeps the lease fresh. A missed beat is harmless and must never surface to the user.
+     *
+     * <p>This runs as a callback from inside the engine's read loop, within the try that turns any
+     * exception into "The file could not be read all the way through. It may be incomplete or
+     * corrupt." So a lost write here — two writers touching the row — told an administrator their
+     * file was damaged, and failed a job over a clock update. The lease simply ages instead; if
+     * this worker really has stopped, the staleness check reclaims the job.
+     */
     private void heartbeat(Long jobId) {
-        transaction.executeWithoutResult(status -> jobRepository.findById(jobId).ifPresent(job -> {
-            job.heartbeat();
-            jobRepository.save(job);
-        }));
+        try {
+            transaction.executeWithoutResult(status -> jobRepository.findById(jobId).ifPresent(job -> {
+                job.heartbeat();
+                jobRepository.save(job);
+            }));
+        } catch (RuntimeException e) {
+            log.debug("Heartbeat for patient import job {} did not land", jobId, e);
+        }
     }
 
     private boolean isCancelled(Long jobId) {
@@ -328,7 +378,26 @@ public class PatientImportWorker {
         }));
     }
 
+    /**
+     * Records the failure. Never throws.
+     *
+     * <p>{@code pump} calls this from both of its catch blocks, and it used to be able to fail in
+     * turn: another writer touching the same row makes this an optimistic-lock failure, which
+     * escaped {@code pump} entirely. The job then kept its RUNNING status and a fresh-looking
+     * claim while nothing was working on it, {@code job.fail(message)} and the audit record rolled
+     * back together, and the only trace was a stack trace in the scheduler. A job that cannot be
+     * marked failed must at least be left for the lease to reclaim, not thrown over.
+     */
     private void failJob(Long jobId, String message) {
+        try {
+            doFailJob(jobId, message);
+        } catch (RuntimeException e) {
+            log.error("Could not mark patient import job {} as failed; its lease will expire and "
+                    + "another pass will pick it up", jobId, e);
+        }
+    }
+
+    private void doFailJob(Long jobId, String message) {
         transaction.executeWithoutResult(status -> jobRepository.findById(jobId).ifPresent(job -> {
             if (job.getStatus() == ImportJobStatus.ANALYSING) {
                 // The check never finished, so what it staged is partial and nothing will read it:
