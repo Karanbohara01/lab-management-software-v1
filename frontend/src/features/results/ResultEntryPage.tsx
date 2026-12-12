@@ -21,6 +21,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
+import { clearDraft, pruneExpiredDrafts, readDraft, writeDraft } from './draftStorage';
 import { Textarea } from '@/components/ui/Textarea';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
@@ -70,7 +71,9 @@ export function ResultEntryPage() {
 
   const { data: result, loading, error, refetch } = useQuery(() => resultsApi.get(Number(id)), [id]);
   const siblingsQ = useQuery(
-    () => (result?.orderId ? resultsApi.list({ orderId: result.orderId, size: 50 }) : Promise.resolve(null)),
+    // Generous enough that no real order is truncated; `siblingsComplete` below is what makes the
+    // derived "all approved" answer correct rather than merely probable.
+    () => (result?.orderId ? resultsApi.list({ orderId: result.orderId, size: 200 }) : Promise.resolve(null)),
     [result?.orderId],
   );
   const [reportGenOpen, setReportGenOpen] = useState(false);
@@ -146,6 +149,69 @@ export function ResultEntryPage() {
   const isDirty = editable && baseline.current !== null && draftSnapshot !== baseline.current;
   const { allowNextNavigation, dialog: unsavedDialog } = useUnsavedChanges(isDirty);
 
+  // Keep a copy in this browser while there is unsaved work. The blocker and the tab-close prompt
+  // only help a user who is present to answer them; this is what survives the machine going down.
+  const [recoverable, setRecoverable] = useState<{ snapshot: string; savedAt: number } | null>(null);
+
+  useEffect(() => {
+    pruneExpiredDrafts();
+  }, []);
+
+  useEffect(() => {
+    if (!result || !editable || !isDirty) return;
+    const id = window.setTimeout(() => writeDraft(result.id, draftSnapshot), 800);
+    return () => window.clearTimeout(id);
+  }, [result, editable, isDirty, draftSnapshot]);
+
+  // Offered, never applied silently: the stored copy may be stale, and another technician may have
+  // entered values since. Quietly overwriting a clinical form with whatever a browser remembered
+  // is worse than losing it.
+  useEffect(() => {
+    if (!result || !editable || baseline.current === null) return;
+    const stored = readDraft(result.id);
+    if (!stored || stored.snapshot === baseline.current) {
+      setRecoverable(null);
+      return;
+    }
+    setRecoverable({ snapshot: stored.snapshot, savedAt: stored.savedAt });
+  }, [result, editable]);
+
+  const applyRecovered = () => {
+    if (!recoverable) return;
+    try {
+      const parsed = JSON.parse(recoverable.snapshot) as {
+        draft?: Record<number, string>;
+        notes?: Record<number, string>;
+        comment?: string;
+        stripImageDataUri?: string | null;
+        lotNumber?: string;
+        incubationDate?: string;
+      };
+      if (parsed.draft) setDraft(parsed.draft);
+      if (parsed.notes) {
+        setNotes(parsed.notes);
+        setRevealedNotes(
+          Object.fromEntries(
+            Object.entries(parsed.notes).map(([id, note]) => [id, !!note?.trim()]),
+          ),
+        );
+      }
+      if (parsed.comment !== undefined) setComment(parsed.comment);
+      if (parsed.stripImageDataUri !== undefined) setStripImageDataUri(parsed.stripImageDataUri);
+      if (parsed.lotNumber !== undefined) setLotNumber(parsed.lotNumber);
+      if (parsed.incubationDate !== undefined) setIncubationDate(parsed.incubationDate);
+      toast.success(t('Recovered your unsaved entry — check it before saving'));
+    } catch {
+      toast.error(t('That recovered draft could not be read. Nothing was changed.'));
+    }
+    setRecoverable(null);
+  };
+
+  const discardRecovered = () => {
+    if (result) clearDraft(result.id);
+    setRecoverable(null);
+  };
+
   const valuesTableRef = useRef<HTMLTableElement>(null);
   const noteInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -197,6 +263,10 @@ export function ResultEntryPage() {
       } else {
         toast.success(t('Results saved'));
       }
+
+      // The server now holds it, so the local safety copy has nothing left to protect.
+      clearDraft(result.id);
+      setRecoverable(null);
 
       siblingsQ.refetch();
       if (options?.nextId) {
@@ -278,6 +348,67 @@ export function ResultEntryPage() {
    * - +/- or P/N: quick shortcuts for Positive/Negative & Reactive/Non-reactive choices.
    * - Ctrl+Enter / Cmd+Enter: saves all results immediately without using the mouse.
    */
+  /** Every value input in the grid, in the order the eye reads them. */
+  const valueInputs = () =>
+    Array.from(valuesTableRef.current?.querySelectorAll<HTMLElement>('[data-value-input]') ?? []);
+
+  const focusValueInput = (el: HTMLElement | undefined) => {
+    if (!el) return false;
+    el.focus();
+    if (el instanceof HTMLInputElement) el.select();
+    return true;
+  };
+
+  /**
+   * Enter inside a per-parameter note jumps to the next value, the same as Enter inside a value.
+   *
+   * <p>Notes sit in DOM order between one value and the next but were outside the Enter chain, so
+   * Tab walked value → note → value while Enter skipped notes — two users taught different habits
+   * would disagree about where the cursor goes. Enter advancing to the next value either way is
+   * the resolution that keeps notes reachable by Tab without making a forty-row panel stop at
+   * every optional field.
+   */
+  const handleNoteKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, parameterId: number) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      void save();
+      return;
+    }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const inputs = valueInputs();
+    const ownIndex = inputs.findIndex(
+      (el) => Number(el.getAttribute('data-parameter-id')) === parameterId,
+    );
+    if (!focusValueInput(inputs[ownIndex + 1])) e.currentTarget.blur();
+  };
+
+  /**
+   * Puts the cursor in the first blank value as soon as an editable result loads.
+   *
+   * <p>Arriving from the queue used to mean clicking, or tabbing past the whole page header, before
+   * a single character could be typed — on every result, all day. Lands on the first BLANK value
+   * rather than the first value, so reopening a part-entered panel resumes where the work stopped.
+   */
+  const autoFocusedFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (!result || !editable) return;
+    if (autoFocusedFor.current === result.id) return;
+    autoFocusedFor.current = result.id;
+    // After paint, so the grid exists to be queried.
+    const frame = requestAnimationFrame(() => {
+      const inputs = valueInputs();
+      const firstBlank = inputs.find((el) => {
+        const id = Number(el.getAttribute('data-parameter-id'));
+        return (draft[id] ?? '').trim() === '';
+      });
+      focusValueInput(firstBlank ?? inputs[0]);
+    });
+    return () => cancelAnimationFrame(frame);
+    // Keyed on the loaded result, not on draft — refocusing as the user types would be a nightmare.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result?.id, editable]);
+
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLSelectElement | HTMLInputElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -452,7 +583,19 @@ export function ResultEntryPage() {
   const nextPendingSibling = siblings.find((s) => s.id !== result.id && s.status === 'PENDING') ?? null;
   const nextVerifySibling = siblings.find((s) => s.id !== result.id && s.status === 'ENTERED') ?? null;
   const nextApproveSibling = siblings.find((s) => s.id !== result.id && s.status === 'VERIFIED') ?? null;
+  /**
+   * Whether the fetched page actually covers every test on the order.
+   *
+   * <p>The switcher asks for one page, and the "all tests approved — generate the report" banner
+   * below was derived from whatever came back. On an order with more tests than fit, the banner
+   * could appear while tests nobody had seen were still unapproved. The page size is generous
+   * now, but a cap that is merely unlikely to be hit is not the same as a correct answer.
+   */
+  const siblingsComplete =
+    siblingsQ.data != null && siblings.length >= siblingsQ.data.totalElements;
+
   const allOrderApproved =
+    siblingsComplete &&
     siblings.length > 0 &&
     siblings.every((s) => (s.id === result.id ? result.status === 'APPROVED' : s.status === 'APPROVED'));
 
@@ -586,6 +729,29 @@ export function ResultEntryPage() {
             {t('Generate & Release Report')}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Button>
+        </div>
+      )}
+
+      {recoverable && (
+        <div className="mb-4">
+          <Alert tone="warning" title={t('Unsaved entry recovered from this browser')}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                {t(
+                  'Work from {when} was found on this machine and has not been saved to the server. Check it against the sample before saving.',
+                  { when: new Date(recoverable.savedAt).toLocaleString(LOCALE_TAG[getLocale()]) },
+                )}
+              </span>
+              <span className="flex shrink-0 gap-2">
+                <Button size="sm" onClick={applyRecovered}>
+                  {t('Restore it')}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={discardRecovered}>
+                  {t('Discard')}
+                </Button>
+              </span>
+            </div>
+          </Alert>
         </div>
       )}
 
@@ -889,6 +1055,8 @@ export function ResultEntryPage() {
                                 placeholder={t('note (optional)')}
                                 value={notes[v.parameterId] ?? ''}
                                 onChange={(e) => setNotes((p) => ({ ...p, [v.parameterId]: e.target.value }))}
+                                onKeyDown={(e) => handleNoteKeyDown(e, v.parameterId)}
+                                aria-label={t('Note for {name}', { name: v.parameterName })}
                                 className="mt-1 block h-7 w-52 rounded border border-input bg-surface px-2 text-xs"
                               />
                             ) : (

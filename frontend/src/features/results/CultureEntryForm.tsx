@@ -144,6 +144,29 @@ export function CultureEntryForm({
   const patchIsolate = (idx: number, patch: Partial<EditIsolate>) =>
     setIsolates((prev) => prev.map((iso, i) => (i === idx ? { ...iso, ...patch } : iso)));
 
+  /**
+   * Enter and the arrows walk the zone/MIC grid, as they do in the main parameter grid.
+   *
+   * <p>Culture entry had no keyboard navigation at all: a plate with a dozen antibiotics across
+   * several isolates was entirely mouse-driven, while the ordinary results grid beside it has had
+   * a spreadsheet layer all along.
+   */
+  const editorRef = useRef<HTMLDivElement>(null);
+
+  const handleSuscKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const inputs = Array.from(
+      editorRef.current?.querySelectorAll<HTMLInputElement>('[data-susc-input]') ?? [],
+    );
+    const index = inputs.indexOf(e.currentTarget);
+    if (index < 0) return;
+    const target = inputs[e.key === 'ArrowUp' ? index - 1 : index + 1];
+    if (!target) return;
+    e.preventDefault();
+    target.focus();
+    target.select();
+  };
+
   const patchSusc = (iso: number, s: number, patch: Partial<EditSusc>) =>
     setIsolates((prev) =>
       prev.map((it, i) =>
@@ -256,6 +279,7 @@ export function CultureEntryForm({
     <Card>
       <CardHeader title={t('Culture & sensitivity')} />
       <CardBody className="space-y-4">
+        <div ref={editorRef} className="space-y-4">
         <div>
           <p className="mb-1.5 text-sm font-medium text-foreground">{t('Growth outcome')}</p>
           <div className="flex flex-wrap gap-2">
@@ -379,6 +403,9 @@ export function CultureEntryForm({
                           </td>
                           <td className="py-1 pr-2">
                             <input
+                              data-susc-input
+                              aria-label={t('Zone in mm for {drug}', { drug: s.antibioticName || `#${si + 1}` })}
+                              onKeyDown={handleSuscKeyDown}
                               className="h-8 w-20 rounded border border-input bg-surface px-2"
                               value={s.zone}
                               onChange={(e) => patchSusc(idx, si, { zone: e.target.value })}
@@ -386,6 +413,9 @@ export function CultureEntryForm({
                           </td>
                           <td className="py-1 pr-2">
                             <input
+                              data-susc-input
+                              aria-label={t('MIC for {drug}', { drug: s.antibioticName || `#${si + 1}` })}
+                              onKeyDown={handleSuscKeyDown}
                               className="h-8 w-24 rounded border border-input bg-surface px-2"
                               value={s.mic}
                               onChange={(e) => patchSusc(idx, si, { mic: e.target.value })}
@@ -446,6 +476,7 @@ export function CultureEntryForm({
         <Button onClick={save} loading={saving}>
           {t('Save culture result')}
         </Button>
+        </div>
       </CardBody>
       {unsavedDialog}
     </Card>

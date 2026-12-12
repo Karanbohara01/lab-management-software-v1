@@ -31,3 +31,21 @@ export const GENERAL_SHORTCUTS: ShortcutEntry[] = [
   { keys: ['?'], description: 'Show this shortcuts list' },
   { keys: ['Esc'], description: 'Close a dialog, dropdown, or menu' },
 ];
+
+/**
+ * The spreadsheet keys inside result entry, which are the ones a technician uses most and could
+ * previously only discover from a hint bar on the page itself — and that bar never mentioned the
+ * qualitative shortcuts at all. These are handled by the page, not the global listener (which
+ * stands down while you are typing), so they are listed rather than registered here.
+ */
+export const RESULT_ENTRY_SHORTCUTS: ShortcutEntry[] = [
+  { keys: ['↵'], description: 'Save the value and move to the next parameter' },
+  { keys: ['↓'], description: 'Move to the next parameter' },
+  { keys: ['↑'], description: 'Move to the previous parameter' },
+  { keys: ['Esc'], description: 'Revert this parameter to its saved value' },
+  { keys: ['+'], description: 'Set Positive / Reactive on a qualitative parameter' },
+  { keys: ['−'], description: 'Set Negative / Non-reactive on a qualitative parameter' },
+  { keys: ['P'], description: 'Set Positive / Reactive (same as +)' },
+  { keys: ['N'], description: 'Set Negative / Non-reactive (same as −)' },
+  { keys: ['Mod', '↵'], description: 'Save the whole result' },
+];
