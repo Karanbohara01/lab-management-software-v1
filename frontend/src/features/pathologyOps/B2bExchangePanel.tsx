@@ -189,6 +189,31 @@ export function B2bExchangePanel({
   const [showTransferModal, setShowTransferModal] = useState(false);
   /** One dialog, driven by whichever guarded action is pending — see `confirmAction` below. */
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+
+  /**
+   * Opens the Add Partner form on a clean sheet.
+   *
+   * <p>It used to be a bare `setShowPartnerModal(true)`, and the save handler cleared only five of
+   * the ten fields — so reopening it showed the previous client's phone number, city, discount and
+   * credit limit still filled in, ready to be saved onto a different hospital. The transfer modal
+   * has always reset on open; this one never did.
+   *
+   * <p>Fields are set BEFORE the modal opens, which is what lets useFormDirty baseline against the
+   * blank form rather than the previous one.
+   */
+  const openPartnerModal = () => {
+    setPType('CLIENT_HOSPITAL');
+    setPCode('');
+    setPName('');
+    setPContact('');
+    setPPhone('');
+    setPCity('Kathmandu');
+    setPDiscount('15');
+    setPCredit('100000');
+    setPPin('');
+    setPEnforceCredit(false);
+    setShowPartnerModal(true);
+  };
   const [tDirection, setTDirection] = useState<'OUTBOUND' | 'INBOUND'>('OUTBOUND');
   const [tSelectedSampleId, setTSelectedSampleId] = useState('');
   const [tSelectedPatientId, setTSelectedPatientId] = useState('');
@@ -208,13 +233,21 @@ export function B2bExchangePanel({
   const [tNotes, setTNotes] = useState('');
 
   // So a stray click on the backdrop stops silently throwing away a half-filled form.
+  // Every field, not a sample of them. The narrower snapshot reported a form clean when the
+  // operator had filled in only the contact, the city or the portal PIN — and the backdrop then
+  // discarded it without asking.
   const partnerFormDirty = useFormDirty(
     showPartnerModal,
-    JSON.stringify([pType, pCode, pName, pPhone, pDiscount, pCredit]),
+    JSON.stringify([pType, pCode, pName, pContact, pPhone, pCity, pDiscount, pCredit, pPin, pEnforceCredit]),
   );
+  // Likewise: four of eighteen meant choosing a partner, overriding both prices and entering
+  // courier and tracking still read as an untouched form.
   const transferFormDirty = useFormDirty(
     showTransferModal,
-    JSON.stringify([tBarcode, tPatient, tTest, tNotes]),
+    JSON.stringify([
+      tDirection, tBarcode, tPatient, tAgeSex, tPhone, tTest, tSpecimen, tPriority,
+      tPartnerId, tCost, tPrice, tCourier, tTracking, tNotes,
+    ]),
   );
 
   // Attach / Link Report Modal
@@ -301,6 +334,10 @@ export function B2bExchangePanel({
   };
 
   const openConfigModal = async (p: LabB2bPartner) => {
+    // Only button placement kept these two from being open at once: both `open` props are
+    // independent Boolean checks, so nothing in the state stopped two different partners being
+    // live simultaneously — one in the rates dialog and another in the ledger behind it.
+    setLedgerPartner(null);
     setConfigPartner(p);
     setCfgDiscount(String(p.discountPercent ?? 0));
     setCfgCredit(String(p.creditLimit ?? 0));
@@ -382,6 +419,7 @@ export function B2bExchangePanel({
   };
 
   const openLedgerModal = (p: LabB2bPartner) => {
+    setConfigPartner(null);
     setLedgerPartner(p);
     setPayAmount('');
     setPayType('PAYMENT');
@@ -518,7 +556,7 @@ export function B2bExchangePanel({
           title="B2B Partners & Client Portals"
           description="Manage portals, custom contract rates, PIN security, and credit ledgers"
           action={
-            <Button size="sm" variant="secondary" onClick={() => setShowPartnerModal(true)}>
+            <Button size="sm" variant="secondary" onClick={openPartnerModal}>
               <Building2 className="h-3.5 w-3.5" /> Add Partner
             </Button>
           }
@@ -1174,6 +1212,10 @@ export function B2bExchangePanel({
               onClick={() => {
                 if (!statement) return;
                 setPrintStatement(statement);
+                // Unmounted again once the dialog closes. It used to stay mounted for the life of
+                // the panel, so a later Ctrl+P — for a tube label, a manifest, anything — printed
+                // this client's statement instead, or as well.
+                window.addEventListener('afterprint', () => setPrintStatement(null), { once: true });
                 setTimeout(() => window.print(), 180);
               }}
             >
