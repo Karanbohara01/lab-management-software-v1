@@ -1,0 +1,668 @@
+package np.com.lims.report.pdf;
+
+import np.com.lims.report.dto.ReportDtos.CriticalNotice;
+import np.com.lims.report.dto.ReportDtos.Detail;
+import np.com.lims.report.dto.ReportDtos.LabHeader;
+import np.com.lims.report.dto.ReportDtos.ParameterLine;
+import np.com.lims.report.dto.ReportDtos.SignatoryLine;
+import np.com.lims.report.dto.ReportDtos.TestBlock;
+import np.com.lims.result.entity.ResultFlag;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Builds the printable report as XHTML for {@link ReportPdfService} to lay out.
+ *
+ * <p>Deliberately a pure function of the DTO: no Spring, no I/O, no renderer. The markup is what
+ * is worth asserting on in a test — that a critical value is marked critical, that an unperformed
+ * parameter is not counted as a finding — and none of that needs a PDF to be produced first.
+ *
+ * <p>This mirrors the on-screen report in {@code frontend/src/features/reports/ReportDocument.tsx}.
+ * The duplication is real and deliberate: Flying Saucer lays out CSS 2.1, and the screen component
+ * is built on Tailwind's flex/grid and custom properties, so one source cannot serve both. The two
+ * must be changed together — the flag arrows, the blank status cell for in-range results, and the
+ * {@link #SUMMARY_MIN_PARAMETERS} threshold below are the parts most likely to drift.
+ */
+public final class ReportPdfHtml {
+
+    /**
+     * Below this many parameters the table is still one glance, and a summary would do nothing but
+     * repeat a row a few centimetres further down. Mirrors {@code SUMMARY_MIN_PARAMETERS} in
+     * ReportDocument.tsx.
+     */
+    static final int SUMMARY_MIN_PARAMETERS = 10;
+
+    /**
+     * Direction markers are drawn as images, not typed: the standard PDF fonts have no {@code ↑}
+     * or {@code ↓} and drop them silently. See {@link ReportCodeImages#arrowDataUri}.
+     */
+    private static final String ARROW_UP = "up";
+    private static final String ARROW_DOWN = "down";
+
+    private static String arrowImg(String direction, boolean critical) {
+        if (direction == null) return "";
+        String uri = ReportCodeImages.arrowDataUri(ARROW_UP.equals(direction), critical);
+        return uri == null ? "" : "<img src=\"" + uri + "\" class=\"arrow\" alt=\"\" />";
+    }
+
+    private ReportPdfHtml() {
+    }
+
+    /** Everything the markup needs that is not on the report itself. */
+    public record Context(ZoneId zone, String verifyUrl, String qrDataUri, String barcodeDataUri) {
+    }
+
+    public static String build(Detail report, Context ctx) {
+        StringBuilder h = new StringBuilder(16_384);
+        h.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        h.append("<html xmlns=\"http://www.w3.org/1999/xhtml\"><head>");
+        h.append("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />");
+        h.append("<title>").append(esc(report.reportNumber())).append("</title>");
+        h.append("<style>").append(css()).append("</style>");
+        h.append("</head><body>");
+
+        runningFooter(h, report);
+        letterhead(h, report);
+        banners(h, report);
+        patientStrip(h, report, ctx);
+        criticalBlock(h, report, ctx);
+        outOfRangeSummary(h, report);
+        for (TestBlock test : report.tests()) {
+            testSection(h, report, test, ctx);
+        }
+        endOfReport(h);
+        footer(h, report, ctx);
+
+        h.append("</body></html>");
+        return h.toString();
+    }
+
+    // ---------------------------------------------------------------- sections
+
+    /**
+     * Flying Saucer repeats a {@code position: fixed} box on every page, which is how the page
+     * number rides along without any pagination logic of our own. The patient identification line
+     * is repeated per page separately, inside each result table's {@code thead}.
+     */
+    private static void runningFooter(StringBuilder h, Detail report) {
+        h.append("<div class=\"running\">")
+                .append(esc(report.reportNumber()))
+                .append(" &#183; ").append(esc(report.patientName()))
+                .append(" &#183; MRN ").append(esc(report.patientMrn()))
+                .append("<span class=\"pageno\"></span></div>");
+    }
+
+    private static void letterhead(StringBuilder h, Detail report) {
+        LabHeader lab = report.laboratory();
+        if (lab.printLetterhead()) {
+            h.append("<div class=\"brandbar\"></div>");
+        }
+        h.append("<table class=\"lh\"><tr><td class=\"lh-left\">");
+        if (lab.printLetterhead()) {
+            h.append("<div class=\"lab-name\">").append(esc(upper(lab.name()))).append("</div>");
+            String address = joinNonBlank(" &#183; ", lab.addressLine(), lab.city());
+            if (!address.isEmpty()) h.append("<div class=\"lab-line\">").append(address).append("</div>");
+            String contact = joinNonBlank(" &#183; ",
+                    prefix("Tel: ", lab.phone()), lab.email(), prefix("PAN: ", lab.panNumber()));
+            if (!contact.isEmpty()) h.append("<div class=\"lab-line\">").append(contact).append("</div>");
+            if (notBlank(lab.accreditationNumber())) {
+                h.append("<div class=\"lab-line\">Accreditation No: ")
+                        .append(esc(lab.accreditationNumber())).append("</div>");
+            }
+        } else {
+            // Pre-printed stationery: the paper already carries the lab's identity, so printing it
+            // again would overprint the letterhead.
+            h.append("<div class=\"lab-space\"></div>");
+        }
+        h.append("</td><td class=\"lh-right\">");
+        h.append("<div class=\"doctitle\">")
+                .append("PRELIMINARY".equals(report.reportType()) ? "PRELIMINARY REPORT" : "LABORATORY REPORT")
+                .append("</div>");
+        h.append("<div class=\"docnum\">").append(esc(report.reportNumber())).append("</div>");
+        if (report.reportVersion() > 1) {
+            h.append("<div class=\"amended\">Amended &#183; v").append(report.reportVersion()).append("</div>");
+        }
+        h.append("</td></tr></table>");
+    }
+
+    private static void banners(StringBuilder h, Detail report) {
+        if ("PRELIMINARY".equals(report.reportType())) {
+            h.append("<div class=\"banner banner-red\">PRELIMINARY &#8212; NOT ALL REQUESTED TESTS ARE "
+                    + "REPORTED YET. A FINAL REPORT WILL FOLLOW.</div>");
+        }
+        boolean anyUnperformed = report.tests().stream()
+                .flatMap(t -> t.parameters().stream())
+                .anyMatch(p -> p.value() == null);
+        if (anyUnperformed) {
+            h.append("<div class=\"banner banner-amber\">Some parameters in this report were not "
+                    + "performed &#8212; they are marked &#8220;Not performed&#8221; below.</div>");
+        }
+    }
+
+    private static void patientStrip(StringBuilder h, Detail report, Context ctx) {
+        h.append("<table class=\"pt\"><tr><td class=\"pt-fields\">");
+        h.append("<table class=\"pt-grid\">");
+        row(h, "Patient", report.patientName(), "Referred by", orDash(report.referringDoctorName()));
+        row(h, "MRN", report.patientMrn(), "Order no.", orDash(report.orderNumber()));
+        row(h, "Age / Sex", ageSex(report), "Report date", dt(report.generatedAt(), ctx.zone()));
+        h.append("</table></td>");
+        h.append("<td class=\"pt-code\">");
+        if (ctx.barcodeDataUri() != null) {
+            h.append("<img src=\"").append(ctx.barcodeDataUri()).append("\" class=\"barcode\" alt=\"\" />");
+        }
+        h.append("<div class=\"codetext\">").append(esc(report.reportNumber())).append("</div>");
+        h.append("</td></tr></table>");
+    }
+
+    private static void criticalBlock(StringBuilder h, Detail report, Context ctx) {
+        if (!report.hasCritical()) return;
+        h.append("<div class=\"crit\">");
+        // No warning triangle here, unlike the screen report: it is not in the standard PDF fonts
+        // and would vanish. The red rule and bold red wording carry it.
+        h.append("<div class=\"crit-head\">Critical value present &#8212; verbal notification "
+                + "protocol applies.</div>");
+        List<CriticalNotice> notices = report.criticalNotices();
+        if (notices == null || notices.isEmpty()) {
+            // Saying nothing here would read as "no call was needed"; the absence of a record is
+            // itself the thing the lab needs to see.
+            h.append("<div class=\"crit-none\">No callback has been logged for this report.</div>");
+        } else {
+            for (CriticalNotice n : notices) {
+                h.append("<div class=\"crit-line\">");
+                if (notBlank(n.testName())) {
+                    h.append("<span class=\"b\">").append(esc(n.testName())).append(": </span>");
+                }
+                if (n.waived()) {
+                    h.append("Callback waived");
+                    if (notBlank(n.waivedReason())) h.append(" &#8212; ").append(esc(n.waivedReason()));
+                    if (notBlank(n.loggedBy())) h.append(" (by ").append(esc(n.loggedBy())).append(")");
+                } else {
+                    h.append("Notified ").append(esc(orDash(n.notifiedName())));
+                    if (notBlank(n.notifiedRole())) h.append(" (").append(esc(n.notifiedRole())).append(")");
+                    if (notBlank(n.contactMethod())) h.append(" by ").append(esc(n.contactMethod().toLowerCase()));
+                    if (n.notifiedAt() != null) h.append(" on ").append(dt(n.notifiedAt(), ctx.zone()));
+                    if (n.readBackConfirmed()) h.append(" &#183; read-back confirmed");
+                    if (notBlank(n.loggedBy())) h.append(" &#183; logged by ").append(esc(n.loggedBy()));
+                }
+                h.append("</div>");
+            }
+        }
+        h.append("</div>");
+    }
+
+    private static void outOfRangeSummary(StringBuilder h, Detail report) {
+        List<Finding> findings = collectAbnormal(report);
+        int total = report.tests().stream().mapToInt(t -> t.parameters().size()).sum();
+        if (findings.isEmpty() || total < SUMMARY_MIN_PARAMETERS) return;
+
+        boolean qualify = report.tests().size() > 1;
+        h.append("<div class=\"summary\">");
+        h.append("<div class=\"summary-head\">Out-of-range findings (")
+                .append(findings.size()).append(" of ").append(total).append(")</div>");
+        h.append("<table class=\"summary-grid\">");
+        for (Map.Entry<String, List<Finding>> group : groupAbnormal(findings).entrySet()) {
+            h.append("<tr>");
+            if (qualify) {
+                h.append("<td class=\"summary-panel\">").append(esc(group.getKey())).append("</td>");
+            }
+            h.append("<td class=\"summary-items\">");
+            boolean first = true;
+            for (Finding f : group.getValue()) {
+                if (!first) h.append("&#160;&#160; ");
+                first = false;
+                h.append("<span class=\"").append(f.critical() ? "f-crit" : "f-abn").append("\">");
+                h.append(esc(f.name())).append(' ');
+                h.append("<span class=\"mono\">").append(esc(f.value()));
+                if (notBlank(f.unit())) h.append(' ').append(esc(f.unit()));
+                h.append("</span>");
+                h.append(arrowImg(f.arrow(), f.critical()));
+                h.append("</span>");
+            }
+            h.append("</td></tr>");
+        }
+        h.append("</table>");
+        h.append("<div class=\"summary-note\">Orientation only &#8212; reference intervals, methods "
+                + "and comments are in the tables below.</div>");
+        h.append("</div>");
+    }
+
+    private static void testSection(StringBuilder h, Detail report, TestBlock test, Context ctx) {
+        h.append("<div class=\"test\">");
+        h.append("<table class=\"test-head\"><tr>");
+        h.append("<td class=\"test-name\">").append(esc(upper(test.testName()))).append("</td>");
+        h.append("<td class=\"test-dept\">").append(esc(upper(test.departmentName()))).append("</td>");
+        h.append("</tr></table>");
+
+        String meta = joinNonBlank("  &#183;  ",
+                prefix("Method: ", test.method()),
+                prefix("Specimen: ", test.specimen() == null ? null : test.specimen().replace('_', ' ')),
+                prefix("Accession: ", test.accessionNumber()),
+                prefix("Lot: ", test.lotNumber()));
+        String times = joinNonBlank("  &#183;  ",
+                test.collectedAt() == null ? null : "Collected: " + dt(test.collectedAt(), ctx.zone()),
+                test.receivedAt() == null ? null : "Received: " + dt(test.receivedAt(), ctx.zone()));
+        if (!meta.isEmpty() || !times.isEmpty()) {
+            h.append("<div class=\"test-meta\">").append(meta);
+            if (!meta.isEmpty() && !times.isEmpty()) h.append("<br />");
+            h.append(times).append("</div>");
+        }
+
+        resultTable(h, report, test);
+
+        if (notBlank(test.clinicalInterpretation())) {
+            h.append("<div class=\"interp\"><div class=\"interp-head\">Clinical Interpretation</div>");
+            for (String line : test.clinicalInterpretation().split("\\r?\\n")) {
+                if (line.isBlank()) continue;
+                h.append("<div class=\"interp-line\">").append(esc(line.trim())).append("</div>");
+            }
+            h.append("</div>");
+        }
+        if (notBlank(test.comment())) {
+            h.append("<div class=\"test-comment\">Comment: ").append(esc(test.comment())).append("</div>");
+        }
+        h.append("<div class=\"test-sign\">Verified by ").append(esc(orDash(test.verifiedBy())))
+                .append(" &#183; Approved by ").append(esc(orDash(test.approvedBy())));
+        if (test.approvedAt() != null) h.append(" &#183; ").append(dt(test.approvedAt(), ctx.zone()));
+        h.append("</div>");
+        h.append("</div>");
+    }
+
+    private static void resultTable(StringBuilder h, Detail report, TestBlock test) {
+        h.append("<table class=\"res\">");
+        h.append("<thead>");
+        // Rides on thead's repeat-per-page so page 2 onwards still identifies whose results these
+        // are — the same mechanism the screen report uses.
+        h.append("<tr><td colspan=\"5\" class=\"res-ident\">")
+                .append(esc(report.patientName())).append(" &#183; MRN ").append(esc(report.patientMrn()))
+                .append(" &#183; ").append(esc(report.reportNumber())).append("</td></tr>");
+        h.append("<tr class=\"res-head\">")
+                .append("<th class=\"c-name\">INVESTIGATION</th>")
+                .append("<th class=\"c-val\">RESULT</th>")
+                .append("<th class=\"c-unit\">UNIT</th>")
+                .append("<th class=\"c-ref\">BIOLOGICAL REF. INTERVAL</th>")
+                .append("<th class=\"c-flag\">STATUS</th>")
+                .append("</tr>");
+        h.append("</thead><tbody>");
+
+        String previousHeading = null;
+        for (ParameterLine p : test.parameters()) {
+            if (notBlank(p.groupHeading()) && !p.groupHeading().equals(previousHeading)) {
+                h.append("<tr><td colspan=\"5\" class=\"res-group\">")
+                        .append(esc(upper(p.groupHeading()))).append("</td></tr>");
+            }
+            previousHeading = p.groupHeading();
+
+            boolean performed = p.value() != null;
+            ResultFlag flag = p.flag() == null ? ResultFlag.NONE : p.flag();
+            boolean critical = performed && flag.isCritical();
+            boolean abnormal = performed && flag.isAbnormal();
+            String rowClass = critical ? "r-crit" : abnormal ? "r-abn" : "";
+
+            h.append("<tr class=\"").append(rowClass).append("\">");
+            h.append("<td class=\"c-name").append(notBlank(p.groupHeading()) ? " indent" : "").append("\">")
+                    .append(esc(p.name())).append("</td>");
+
+            h.append("<td class=\"c-val ").append(critical ? "v-crit" : abnormal ? "v-abn" : "v-norm").append("\">");
+            if (performed) {
+                h.append(esc(p.value()));
+                h.append(arrowImg(arrowFor(flag), critical));
+            } else {
+                h.append("<span class=\"na\">Not performed</span>");
+            }
+            h.append("</td>");
+
+            h.append("<td class=\"c-unit\">").append(esc(nullToEmpty(p.unit()))).append("</td>");
+            h.append("<td class=\"c-ref\">")
+                    .append(performed ? esc(p.referenceText() == null ? "—" : p.referenceText()) : "")
+                    .append("</td>");
+
+            // Deliberately blank for an in-range result: labelling every normal row "Normal" spends
+            // the reader's attention on the rows that need none.
+            h.append("<td class=\"c-flag\">");
+            if (!performed) {
+                h.append("<span class=\"na\">—</span>");
+            } else if (abnormal) {
+                h.append("<span class=\"badge ").append(critical ? "badge-crit" : "badge-abn").append("\">")
+                        .append(labelFor(flag)).append("</span>");
+            }
+            h.append("</td></tr>");
+
+            if (notBlank(p.comment())) {
+                h.append("<tr><td colspan=\"5\" class=\"res-comment\">")
+                        .append(esc(p.name())).append(": ").append(esc(p.comment())).append("</td></tr>");
+            }
+        }
+        h.append("</tbody></table>");
+    }
+
+    private static void endOfReport(StringBuilder h) {
+        h.append("<div class=\"eor\">*** End of Report ***</div>");
+    }
+
+    private static void footer(StringBuilder h, Detail report, Context ctx) {
+        h.append("<div class=\"foot\">");
+        List<SignatoryLine> signatories = report.signatories();
+        if (signatories != null && !signatories.isEmpty()) {
+            h.append("<table class=\"sigs\"><tr>");
+            for (SignatoryLine s : signatories) {
+                h.append("<td class=\"sig\">");
+                h.append("<div class=\"sig-rule\">");
+                if (notBlank(s.signatureDataUri())) {
+                    h.append("<img src=\"").append(s.signatureDataUri()).append("\" class=\"sig-img\" alt=\"\" />");
+                }
+                h.append("</div>");
+                if (notBlank(s.signatoryName())) {
+                    h.append("<div class=\"sig-name\">").append(esc(s.signatoryName())).append("</div>");
+                }
+                if (notBlank(s.qualification())) {
+                    h.append("<div class=\"sig-qual\">").append(esc(s.qualification())).append("</div>");
+                }
+                if (notBlank(s.councilRegNo())) {
+                    h.append("<div class=\"sig-reg\">").append(esc(s.councilRegNo())).append("</div>");
+                }
+                h.append("<div class=\"sig-title\">").append(esc(s.title())).append("</div>");
+                h.append("</td>");
+            }
+            h.append("</tr></table>");
+        }
+
+        if (notBlank(report.signedBy())) {
+            h.append("<div class=\"signed\">Electronically signed by <span class=\"b\">")
+                    .append(esc(report.signedBy())).append("</span>");
+            if (notBlank(report.signerCredentials())) h.append(", ").append(esc(report.signerCredentials()));
+            if (report.signedAt() != null) h.append(" on ").append(dt(report.signedAt(), ctx.zone()));
+            h.append(".</div>");
+        }
+
+        if (notBlank(ctx.verifyUrl())) {
+            h.append("<table class=\"verify\"><tr><td class=\"verify-qr\">");
+            if (ctx.qrDataUri() != null) {
+                h.append("<img src=\"").append(ctx.qrDataUri()).append("\" class=\"qr\" alt=\"\" />");
+            }
+            h.append("</td><td class=\"verify-text\">");
+            h.append("<div class=\"b\">Verify Report Authenticity</div>");
+            h.append("<div>Scan the QR code or visit <span class=\"mono\">")
+                    .append(esc(ctx.verifyUrl())).append("</span></div>");
+            if (notBlank(report.contentHash())) {
+                h.append("<div class=\"hash\">SHA-256: ")
+                        .append(esc(report.contentHash().substring(0, Math.min(16, report.contentHash().length()))))
+                        .append("&#8230;</div>");
+            }
+            h.append("</td></tr></table>");
+        }
+
+        if (notBlank(report.laboratory().reportFooter())) {
+            h.append("<div class=\"labfoot\">").append(esc(report.laboratory().reportFooter())).append("</div>");
+        }
+        h.append("<div class=\"labfoot\">Report ").append(esc(report.reportNumber()))
+                .append(" &#183; ").append(titleCase(report.reportType()))
+                .append(" &#183; Status: ").append(titleCase(report.status().name()))
+                .append("</div>");
+        h.append("</div>");
+    }
+
+    // ---------------------------------------------------------------- findings
+
+    record Finding(String testName, String name, String value, String unit, String arrow, boolean critical) {
+    }
+
+    /** Mirrors {@code collectAbnormal} in ReportDocument.tsx, including skipping unperformed rows. */
+    static List<Finding> collectAbnormal(Detail report) {
+        List<Finding> found = new ArrayList<>();
+        for (TestBlock test : report.tests()) {
+            for (ParameterLine p : test.parameters()) {
+                // A parameter that was never run is not a finding — its own banner already says so.
+                if (p.value() == null) continue;
+                ResultFlag flag = p.flag() == null ? ResultFlag.NONE : p.flag();
+                if (!flag.isAbnormal()) continue;
+                found.add(new Finding(test.testName(), p.name(), p.value(), p.unit(),
+                        arrowFor(flag), flag.isCritical()));
+            }
+        }
+        return found;
+    }
+
+    /**
+     * One row per panel, criticals first at both levels. Insertion-ordered so everything else keeps
+     * report order; mirrors {@code groupAbnormal} in ReportDocument.tsx.
+     */
+    static Map<String, List<Finding>> groupAbnormal(List<Finding> findings) {
+        Map<String, List<Finding>> byTest = new LinkedHashMap<>();
+        for (Finding f : findings) {
+            byTest.computeIfAbsent(f.testName(), k -> new ArrayList<>()).add(f);
+        }
+        byTest.values().forEach(list ->
+                list.sort(Comparator.comparing(Finding::critical).reversed()));
+        Map<String, List<Finding>> ordered = new LinkedHashMap<>();
+        byTest.entrySet().stream()
+                .filter(e -> e.getValue().stream().anyMatch(Finding::critical))
+                .forEach(e -> ordered.put(e.getKey(), e.getValue()));
+        byTest.forEach(ordered::putIfAbsent);
+        return ordered;
+    }
+
+    private static String arrowFor(ResultFlag flag) {
+        return switch (flag) {
+            case LOW, CRITICAL_LOW -> ARROW_DOWN;
+            case HIGH, CRITICAL_HIGH -> ARROW_UP;
+            // Out of range with no direction to point in — a qualitative result.
+            default -> null;
+        };
+    }
+
+    private static String labelFor(ResultFlag flag) {
+        return switch (flag) {
+            case LOW -> "Low";
+            case HIGH -> "High";
+            case CRITICAL_LOW -> "Critical Low";
+            case CRITICAL_HIGH -> "Critical High";
+            case ABNORMAL -> "Abnormal";
+            default -> "";
+        };
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static void row(StringBuilder h, String l1, String v1, String l2, String v2) {
+        h.append("<tr><td class=\"lbl\">").append(esc(l1)).append("</td><td class=\"val\">")
+                .append(esc(v1)).append("</td><td class=\"lbl\">").append(esc(l2))
+                .append("</td><td class=\"val\">").append(esc(v2)).append("</td></tr>");
+    }
+
+    private static String ageSex(Detail report) {
+        String age = report.patientAgeYears() == null ? "—"
+                : report.patientAgeYears() == 0 ? "Infant (<1 yr)" : report.patientAgeYears() + " yrs";
+        return age + " / " + titleCase(report.patientGender());
+    }
+
+    static String dt(Instant instant, ZoneId zone) {
+        if (instant == null) return "—";
+        // The laboratory's local time, never the reader's: these are facts about when something
+        // happened at the bench.
+        return DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a").format(instant.atZone(zone));
+    }
+
+    /** Turns a wire constant into something a patient can read: FEMALE -> Female. */
+    static String titleCase(String raw) {
+        if (raw == null || raw.isBlank()) return "—";
+        String lower = raw.trim().toLowerCase().replace('_', ' ');
+        return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
+    }
+
+    private static String upper(String s) {
+        return s == null ? "" : s.toUpperCase();
+    }
+
+    private static String orDash(String s) {
+        return notBlank(s) ? s : "—";
+    }
+
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
+    }
+
+    private static String prefix(String label, String value) {
+        return notBlank(value) ? label + esc(value) : null;
+    }
+
+    /** Joins the non-blank parts; parts are already escaped or are literal markup entities. */
+    private static String joinNonBlank(String sep, String... parts) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p == null || p.isBlank()) continue;
+            if (sb.length() > 0) sb.append(sep);
+            sb.append(p.startsWith("Tel: ") || p.contains("&") ? p : esc(p));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * XML-escapes text for the XHTML the renderer parses. Flying Saucer parses strictly, so an
+     * unescaped ampersand in a lab's name or a patient's comment is not a cosmetic problem — it
+     * fails the whole document.
+     */
+    static String esc(String s) {
+        if (s == null) return "";
+        StringBuilder out = new StringBuilder(s.length() + 16);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '&' -> out.append("&amp;");
+                case '<' -> out.append("&lt;");
+                case '>' -> out.append("&gt;");
+                case '"' -> out.append("&quot;");
+                case '\'' -> out.append("&#39;");
+                default -> out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String css() {
+        return """
+                @page { size: A4; margin: 14mm 12mm 16mm 12mm; }
+                body { font-family: "ReportSans", Helvetica, sans-serif; font-size: 8.5pt; color: #000; }
+                .mono { font-family: "ReportMono", Courier, monospace; }
+                .b { font-weight: bold; }
+                .running { position: fixed; bottom: 0; left: 0; right: 0;
+                           font-size: 6.5pt; color: #666; border-top: 0.5pt solid #ccc; padding-top: 1.5mm; }
+                .pageno:after { content: "Page " counter(page) " of " counter(pages); float: right; }
+                .arrow { width: 1.6mm; height: 2.1mm; margin-left: 0.5mm; }
+                .brandbar { background-color: #1e3a8a; height: 2mm; margin-bottom: 3mm; }
+                .lh { width: 100%; border-bottom: 1pt solid #1e3a8a; padding-bottom: 2mm; margin-bottom: 2mm; }
+                .lh-left { vertical-align: top; }
+                .lh-right { vertical-align: top; text-align: right; width: 42%; }
+                .lab-name { font-size: 13pt; font-weight: bold; color: #1e3a8a; }
+                .lab-line { font-size: 7.5pt; color: #333; }
+                .lab-space { height: 16mm; }
+                .doctitle { background-color: #1e3a8a; color: #fff; font-weight: bold; font-size: 9pt;
+                            padding: 1.5mm 3mm; }
+                .docnum { font-size: 7.5pt; color: #444; padding-top: 1mm; }
+                .amended { font-size: 7.5pt; font-weight: bold; color: #b91c1c; }
+                .banner { border: 0.75pt solid #999; padding: 1.5mm; margin-bottom: 2mm;
+                          text-align: center; font-size: 7.5pt; }
+                .banner-red { border-color: #b91c1c; background-color: #fef2f2; color: #b91c1c;
+                              font-weight: bold; }
+                .banner-amber { border-color: #b45309; background-color: #fffbeb; color: #92400e; }
+                .pt { width: 100%; border: 0.5pt solid #bbb; background-color: #fafafa;
+                      margin-bottom: 2mm; }
+                .pt-fields { vertical-align: middle; padding: 2mm; }
+                .pt-grid { width: 100%; }
+                .pt-grid .lbl { font-weight: bold; width: 17%; font-size: 7.5pt; padding: 0.6mm 0; }
+                .pt-grid .val { width: 33%; font-size: 7.5pt; padding: 0.6mm 0; }
+                .pt-code { width: 34mm; text-align: center; vertical-align: middle;
+                           border-left: 0.5pt solid #ccc; padding: 2mm 1mm; }
+                .barcode { width: 32mm; height: 9mm; }
+                .codetext { font-family: "ReportMono", Courier, monospace; font-size: 6pt; color: #444; }
+                .crit { border: 0.75pt solid #b91c1c; background-color: #fef2f2; padding: 1.5mm;
+                        margin-bottom: 2mm; page-break-inside: avoid; }
+                .crit-head { font-weight: bold; color: #b91c1c; font-size: 8pt; }
+                .crit-line { color: #7f1d1d; font-size: 7pt; padding-top: 0.5mm; }
+                .crit-none { color: #7f1d1d; font-size: 7pt; font-style: italic; padding-top: 0.5mm; }
+                .summary { border: 0.5pt solid #bbb; background-color: #fafafa; padding: 2mm;
+                           margin-bottom: 2mm; page-break-inside: avoid; }
+                .summary-head { font-weight: bold; font-size: 7pt; color: #555;
+                                text-transform: uppercase; padding-bottom: 1mm; }
+                .summary-grid { width: 100%; }
+                .summary-panel { width: 28mm; font-size: 6.5pt; color: #555; font-weight: bold;
+                                 text-transform: uppercase; vertical-align: top; padding: 0.5mm 2mm 0.5mm 0; }
+                .summary-items { font-size: 7.5pt; vertical-align: top; padding: 0.5mm 0; }
+                .f-crit { color: #b91c1c; font-weight: bold; }
+                .f-abn { color: #92400e; }
+                .summary-note { font-size: 6pt; font-style: italic; color: #777; padding-top: 1mm; }
+                .test { page-break-inside: auto; }
+                .test-head { width: 100%; background-color: #eff6ff; border-left: 3pt solid #1e3a8a;
+                             margin-top: 3mm; page-break-after: avoid; }
+                .test-name { font-weight: bold; font-size: 9pt; color: #1e3a8a; padding: 1.5mm 2mm; }
+                .test-dept { text-align: right; font-size: 6.5pt; color: #555; padding: 1.5mm 2mm; }
+                .test-meta { font-size: 6.5pt; color: #555; padding: 1mm 1mm 0 1mm;
+                             page-break-after: avoid; }
+                .res { width: 100%; margin-top: 1.5mm; border-collapse: collapse;
+                       -fs-table-paginate: paginate; }
+                .res-ident { font-size: 6pt; color: #999; text-transform: uppercase; padding-bottom: 1mm;
+                             border: none; }
+                .res-head th { background-color: #eff6ff; color: #1e3a8a; font-size: 7pt;
+                               text-transform: uppercase; text-align: left; padding: 1.5mm 1mm;
+                               border-top: 1pt solid #1e3a8a; border-bottom: 1pt solid #1e3a8a; }
+                .res td { padding: 1.2mm 1mm; border-bottom: 0.25pt solid #ddd; }
+                .c-name { width: 36%; }
+                .c-val { width: 16%; text-align: center; font-family: "ReportMono", Courier, monospace; }
+                .c-unit { width: 13%; color: #555; }
+                .c-ref { width: 22%; font-family: "ReportMono", Courier, monospace; font-size: 7.5pt;
+                         color: #444; }
+                .c-flag { width: 13%; text-align: right; }
+                th.c-val { text-align: center; }
+                th.c-flag { text-align: right; }
+                .indent { padding-left: 4mm; }
+                .res-group td, .res-group { background-color: #f1f1f1; font-weight: bold; font-size: 7pt;
+                                            color: #444; text-transform: uppercase; }
+                .r-abn { background-color: #fffbeb; }
+                .r-crit { background-color: #fef2f2; }
+                .v-norm { font-weight: bold; }
+                .v-abn { font-weight: bold; color: #92400e; }
+                .v-crit { font-weight: bold; color: #b91c1c; }
+                .na { font-style: italic; color: #888; }
+                .badge { font-size: 6.5pt; font-weight: bold; padding: 0.4mm 1.2mm; }
+                .badge-abn { border: 0.5pt solid #d97706; background-color: #fffbeb; color: #92400e; }
+                .badge-crit { border: 0.5pt solid #dc2626; background-color: #fee2e2; color: #991b1b; }
+                .res-comment { font-size: 6.5pt; font-style: italic; color: #555; padding-left: 4mm; }
+                .interp { border: 0.5pt solid #bbb; margin-top: 2mm; page-break-inside: avoid; }
+                .interp-head { background-color: #f1f1f1; font-weight: bold; font-size: 7pt;
+                               color: #1e3a8a; text-transform: uppercase; padding: 1mm 2mm; }
+                .interp-line { font-size: 7pt; padding: 0.5mm 2mm; }
+                .test-comment { font-size: 7.5pt; font-style: italic; padding-top: 1mm; }
+                .test-sign { font-size: 7pt; color: #555; padding-top: 1mm; }
+                .eor { text-align: center; font-size: 7pt; color: #888; letter-spacing: 2pt;
+                       padding: 4mm 0 2mm 0; text-transform: uppercase; }
+                .foot { page-break-inside: avoid; }
+                .sigs { width: 100%; margin-bottom: 3mm; }
+                .sig { text-align: center; vertical-align: bottom; padding: 0 3mm; }
+                .sig-rule { border-bottom: 0.5pt solid #555; height: 11mm; width: 48mm;
+                            margin-left: auto; margin-right: auto; }
+                .sig-img { max-height: 10mm; }
+                .sig-name { font-weight: bold; font-size: 7.5pt; padding-top: 0.8mm; }
+                .sig-qual { font-size: 6.5pt; color: #444; }
+                .sig-reg { font-family: "ReportMono", Courier, monospace; font-size: 6pt; color: #555; }
+                .sig-title { font-size: 6.5pt; color: #555; }
+                .signed { font-size: 7.5pt; padding-bottom: 1.5mm; }
+                .verify { border: 0.5pt solid #ccc; background-color: #fafafa; width: 100%;
+                          margin-bottom: 1.5mm; }
+                .verify-qr { width: 20mm; padding: 1.5mm; vertical-align: middle; }
+                .qr { width: 17mm; height: 17mm; }
+                .verify-text { font-size: 7pt; vertical-align: middle; padding: 1.5mm 1.5mm 1.5mm 0; }
+                .hash { font-family: "ReportMono", Courier, monospace; font-size: 6pt; color: #777; }
+                .labfoot { font-size: 7pt; color: #555; }
+                """;
+    }
+}

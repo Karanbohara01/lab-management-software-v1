@@ -1,0 +1,337 @@
+package np.com.lims.report.pdf;
+
+import np.com.lims.common.time.AppClock;
+import np.com.lims.report.dto.ReportDtos.CriticalNotice;
+import np.com.lims.report.dto.ReportDtos.Detail;
+import np.com.lims.report.dto.ReportDtos.LabHeader;
+import np.com.lims.report.dto.ReportDtos.ParameterLine;
+import np.com.lims.report.dto.ReportDtos.SignatoryLine;
+import np.com.lims.report.dto.ReportDtos.TestBlock;
+import np.com.lims.report.entity.ReportStatus;
+import np.com.lims.result.entity.ResultFlag;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Covers the printable report end to end without a Spring context: the markup is asserted directly,
+ * and the renderer is driven once to prove the document Flying Saucer is handed actually lays out.
+ */
+class ReportPdfTest {
+
+    private static final ZoneId KATHMANDU = ZoneId.of("Asia/Kathmandu");
+    /** 18:15 UTC is already the next day in Kathmandu (+05:45) — the timezone test leans on this. */
+    private static final Instant EVENING_UTC = Instant.parse("2026-12-11T18:15:00Z");
+
+    private static ReportPdfHtml.Context ctx() {
+        return new ReportPdfHtml.Context(KATHMANDU, "https://lab.example.np/verify/tok", null, null);
+    }
+
+    // ------------------------------------------------------------ critical record
+
+    @Test
+    void printsWhoWasNotifiedAndThatTheValueWasReadBack() {
+        String html = ReportPdfHtml.build(reportWith(builder -> {
+            builder.hasCritical = true;
+            builder.criticalNotices = List.of(new CriticalNotice("Serum Potassium", "Dr. A. Thapa",
+                    "Treating physician", "PHONE", true, EVENING_UTC, "labtech", false, null));
+        }), ctx());
+
+        assertThat(html).contains("Serum Potassium")
+                .contains("Dr. A. Thapa")
+                .contains("Treating physician")
+                .contains("read-back confirmed");
+    }
+
+    @Test
+    void saysPlainlyWhenNoCallbackWasLogged() {
+        // A blank space reads as "no call was needed"; the absence of a record is the thing the
+        // lab most needs to see on a report carrying a critical value.
+        String html = ReportPdfHtml.build(reportWith(b -> {
+            b.hasCritical = true;
+            b.criticalNotices = List.of();
+        }), ctx());
+
+        assertThat(html).contains("No callback has been logged for this report.");
+    }
+
+    @Test
+    void saysNothingAboutCallbacksWhenNothingWasCritical() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.hasCritical = false), ctx());
+
+        assertThat(html).doesNotContain("Critical value present")
+                .doesNotContain("No callback has been logged");
+    }
+
+    // ------------------------------------------------------------ result table
+
+    @Test
+    void marksAnAbnormalValueWithItsDirection() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Haemoglobin", ResultFlag.LOW, "8.2"),
+                        param("Platelets", ResultFlag.HIGH, "540")))), ctx());
+
+        String down = ReportCodeImages.arrowDataUri(false, false);
+        String up = ReportCodeImages.arrowDataUri(true, false);
+        assertThat(down).isNotEqualTo(up); // guards the fixture: the two must be distinguishable
+        assertThat(html).contains("8.2<img src=\"" + down).contains("540<img src=\"" + up);
+    }
+
+    @Test
+    void drawsACriticalArrowDifferentlyFromAMerelyAbnormalOne() {
+        assertThat(ReportCodeImages.arrowDataUri(false, true))
+                .isNotEqualTo(ReportCodeImages.arrowDataUri(false, false));
+    }
+
+    @Test
+    void usesNoCharacterTheStandardPdfFontsCannotPrint() {
+        // The regression this exists for: ↑ ↓ ⚠ were typed into the markup, asserted on happily,
+        // and then dropped in silence by the renderer because Helvetica has no such glyph — a
+        // finished-looking report with its abnormal markers missing. Template text must stay
+        // inside WinAnsi unless a Unicode face is embedded. (Report *content* may be anything;
+        // these fixtures are Latin so what is under test here is the template.)
+        String html = ReportPdfHtml.build(reportWith(b -> {
+            b.hasCritical = true;
+            b.criticalNotices = List.of(new CriticalNotice("Potassium", "Dr. A. Thapa", "Physician",
+                    "PHONE", true, EVENING_UTC, "labtech", false, null));
+            b.tests = List.of(longPanel("Complete Blood Count",
+                    param("Haemoglobin", ResultFlag.CRITICAL_LOW, "6.1"),
+                    param("Platelets", ResultFlag.HIGH, "540")));
+        }), ctx());
+
+        for (int i = 0; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (c <= 0x00FF || WIN_ANSI_EXTRAS.indexOf(c) >= 0) continue;
+            throw new AssertionError(String.format(
+                    "Template character U+%04X ('%c') is outside WinAnsi and will vanish from the PDF",
+                    (int) c, c));
+        }
+    }
+
+    /** The characters WinAnsi adds above Latin-1 — curly quotes, dashes, bullet, ellipsis, euro. */
+    private static final String WIN_ANSI_EXTRAS =
+            "€‚ƒ„…†‡ˆ‰Š‹ŒŽ"
+                    + "‘’“”•–—˜™š›œžŸ";
+
+    @Test
+    void leavesTheStatusCellBlankForAnInRangeResult() {
+        // Labelling every normal row "Normal" spends the reader's attention on the rows that need none.
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.1")))), ctx());
+
+        assertThat(html).doesNotContain(">Normal<").contains("Haemoglobin");
+    }
+
+    @Test
+    void stillNamesTheFlagOnARowThatIsOutOfRange() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Haemoglobin", ResultFlag.CRITICAL_LOW, "4.1")))), ctx());
+
+        assertThat(html).contains("Critical Low");
+    }
+
+    @Test
+    void marksAnUnperformedParameterRatherThanShowingItAsNormal() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Reticulocytes", ResultFlag.NONE, null)))), ctx());
+
+        assertThat(html).contains("Not performed");
+    }
+
+    // ------------------------------------------------------------ out-of-range summary
+
+    @Test
+    void summarisesOutOfRangeFindingsCriticalFirst() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                longPanel("Complete Blood Count",
+                        param("Platelets", ResultFlag.HIGH, "540"),
+                        param("Potassium", ResultFlag.CRITICAL_HIGH, "7.1")))), ctx());
+
+        assertThat(html).contains("Out-of-range findings (2 of 12)");
+        assertThat(html.indexOf("Potassium")).isLessThan(html.indexOf("Platelets"));
+    }
+
+    @Test
+    void namesEachPanelOnceRatherThanOncePerFinding() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                longPanel("Complete Blood Count",
+                        param("Haemoglobin", ResultFlag.LOW, "8.2"),
+                        param("Platelets", ResultFlag.HIGH, "540")),
+                panel("Liver Function Test", param("ALT", ResultFlag.HIGH, "212")))), ctx());
+
+        String summary = html.substring(html.indexOf("Out-of-range findings"), html.indexOf("class=\"test\""));
+        assertThat(summary.split("COMPLETE BLOOD COUNT|Complete Blood Count")).hasSize(2);
+    }
+
+    @Test
+    void putsThePanelHoldingACriticalAheadOfTheOthers() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("Liver Function Test", param("ALT", ResultFlag.HIGH, "212")),
+                longPanel("Complete Blood Count", param("Potassium", ResultFlag.CRITICAL_HIGH, "7.1")))), ctx());
+
+        String summary = html.substring(html.indexOf("Out-of-range findings"), html.indexOf("class=\"test\""));
+        assertThat(summary.indexOf("Complete Blood Count")).isLessThan(summary.indexOf("Liver Function Test"));
+    }
+
+    @Test
+    void staysOffAShortPanelWhereTheTableIsAlreadyOneGlance() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Haemoglobin", ResultFlag.LOW, "8.2")))), ctx());
+
+        assertThat(html).doesNotContain("Out-of-range findings");
+    }
+
+    @Test
+    void doesNotCountAnUnperformedParameterAsAFinding() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                longPanel("Complete Blood Count",
+                        param("Platelets", ResultFlag.HIGH, "540"),
+                        param("Reticulocytes", ResultFlag.LOW, null)))), ctx());
+
+        assertThat(html).contains("Out-of-range findings (1 of 12)");
+    }
+
+    // ------------------------------------------------------------ wording and safety
+
+    @Test
+    void neverPrintsTheRawWireConstants() {
+        String html = ReportPdfHtml.build(reportWith(b -> {
+            b.patientGender = "FEMALE";
+            b.status = ReportStatus.RELEASED;
+            b.reportType = "FINAL";
+        }), ctx());
+
+        assertThat(html).doesNotContain("FEMALE").doesNotContain("RELEASED")
+                .contains("Female").contains("Released").contains("Final");
+    }
+
+    @Test
+    void printsTimesInTheLaboratoryTimezoneNotUtc() {
+        // 18:15 UTC is already 12 Dec in Kathmandu. A report must show the date the sample was
+        // handled at the bench, whoever opens it and wherever they are.
+        String html = ReportPdfHtml.build(reportWith(b -> b.generatedAt = EVENING_UTC), ctx());
+
+        assertThat(html).contains("12 Dec 2026").doesNotContain("11 Dec 2026");
+    }
+
+    @Test
+    void escapesTextThatWouldOtherwiseBreakTheDocument() {
+        // Flying Saucer parses strictly: a bare ampersand in a lab's name is not a cosmetic
+        // problem, it fails the whole render.
+        String html = ReportPdfHtml.build(reportWith(b -> b.labName = "Shah & Sons <Diagnostics>"), ctx());
+
+        assertThat(html).contains("SHAH &amp; SONS &lt;DIAGNOSTICS&gt;").doesNotContain("Sons <Diag");
+    }
+
+    // ------------------------------------------------------------ the renderer itself
+
+    @Test
+    void rendersARealPdfThatOpens() throws Exception {
+        Detail report = reportWith(b -> {
+            b.hasCritical = true;
+            b.criticalNotices = List.of(new CriticalNotice("Haemoglobin", "Dr. A. Thapa",
+                    "Treating physician", "PHONE", true, EVENING_UTC, "labtech", false, null));
+            b.tests = List.of(
+                    longPanel("Complete Blood Count",
+                            param("Haemoglobin", ResultFlag.CRITICAL_LOW, "6.1"),
+                            param("Total Leucocyte Count", ResultFlag.HIGH, "14.6")),
+                    panel("Liver Function Test",
+                            param("Total Bilirubin", ResultFlag.HIGH, "2.4"),
+                            param("ALT (SGPT)", ResultFlag.HIGH, "212"),
+                            param("Albumin", ResultFlag.LOW, "3.1"),
+                            param("Total Protein", ResultFlag.NORMAL, "6.9")));
+        });
+
+        ReportPdfService service = new ReportPdfService(
+                new AppClock(Clock.fixed(EVENING_UTC, KATHMANDU)),
+                "https://lab.example.np", "", "");
+        byte[] pdf = service.render(report);
+
+        assertThat(new String(pdf, 0, 5, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
+        assertThat(pdf.length).isGreaterThan(8_000); // a blank page is ~1KB; this must hold content
+        assertThat(service.fileName(report)).isEqualTo("RPT-2083-000412.pdf");
+
+        // Left on disk so the layout can actually be looked at rather than only asserted about.
+        Path out = Path.of("target", "report-sample.pdf");
+        Files.createDirectories(out.getParent());
+        Files.write(out, pdf);
+    }
+
+    @Test
+    void namesTheFileAfterTheReportWithoutLettingItEscapeTheDirectory() {
+        ReportPdfService service = new ReportPdfService(
+                new AppClock(Clock.fixed(EVENING_UTC, KATHMANDU)), "https://lab.example.np", "", "");
+
+        assertThat(service.fileName(reportWith(b -> b.reportNumber = "../../etc/passwd")))
+                .isEqualTo(".._.._etc_passwd.pdf");
+    }
+
+    // ------------------------------------------------------------ fixtures
+
+    /** Mutable holder so each test states only the field it cares about. */
+    private static final class B {
+        String reportNumber = "RPT-2083-000412";
+        String patientGender = "FEMALE";
+        String labName = "Himal Diagnostic Centre";
+        ReportStatus status = ReportStatus.RELEASED;
+        String reportType = "FINAL";
+        boolean hasCritical = false;
+        Instant generatedAt = EVENING_UTC;
+        List<CriticalNotice> criticalNotices = List.of();
+        List<TestBlock> tests = List.of(panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.1")));
+    }
+
+    private static Detail reportWith(java.util.function.Consumer<B> customise) {
+        B b = new B();
+        customise.accept(b);
+        return new Detail(
+                1L, b.reportNumber, 5L, "ORD000412",
+                7L, "Sarita Tamang", "P000007", b.patientGender, 34,
+                "9801234567",
+                "Dr. R. Sharma",
+                b.status, b.reportType, 1, b.hasCritical,
+                "tok", "a3f91c7e55b2d08e441f", "Dr. R. Pandey", "MD Pathology, NMC 14882", b.generatedAt,
+                b.generatedAt, "labtech",
+                b.generatedAt, "labtech",
+                null, null, null, null,
+                new LabHeader(b.labName, "Lazimpat Road", "Kathmandu", "01-4411223",
+                        "lab@himal.com.np", "301234567", "NPHL-ACC-2219",
+                        "Results relate only to the sample received.", null, true),
+                List.of(new SignatoryLine("Consultant Pathologist", "Dr. R. Pandey", "MD Pathology",
+                        "NMC 14882", null)),
+                b.criticalNotices,
+                b.tests);
+    }
+
+    private static ParameterLine param(String name, ResultFlag flag, String value) {
+        return new ParameterLine(name, "g/dL", value, flag, "11.0 – 15.0", null, null);
+    }
+
+    private static TestBlock panel(String name, ParameterLine... parameters) {
+        return new TestBlock(name.replaceAll("\\s", "").toUpperCase(), name, "Haematology",
+                "Automated impedance", null, null, null, null, null, null,
+                "WHOLE_BLOOD_EDTA", "ACC-2083-0441", EVENING_UTC, EVENING_UTC, null,
+                "S. Gurung", "Dr. R. Pandey", EVENING_UTC, List.of(parameters));
+    }
+
+    /** A panel padded to twelve parameters, enough to trip the out-of-range summary's minimum. */
+    private static TestBlock longPanel(String name, ParameterLine... abnormal) {
+        List<ParameterLine> all = new ArrayList<>(List.of(abnormal));
+        for (int i = all.size(); i < 12; i++) {
+            all.add(param("Filler " + (i + 1), ResultFlag.NORMAL, "1.0"));
+        }
+        return new TestBlock(name.replaceAll("\\s", "").toUpperCase(), name, "Haematology",
+                "Automated impedance", null, null, null, null, null, null,
+                "WHOLE_BLOOD_EDTA", "ACC-2083-0441", EVENING_UTC, EVENING_UTC, null,
+                "S. Gurung", "Dr. R. Pandey", EVENING_UTC, all);
+    }
+}

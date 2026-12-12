@@ -58,6 +58,8 @@ public class ReportService {
     private final PatientMessagingService messagingService;
     private final SmsAutomationTriggerService smsAutomationTriggerService;
     private final ApplicationEventPublisher eventPublisher;
+    private final np.com.lims.report.pdf.ReportPdfService reportPdfService;
+    private final ReportEmailSender reportEmailSender;
 
     public ReportService(ReportRepository reportRepository,
                          LabOrderRepository orderRepository,
@@ -70,7 +72,9 @@ public class ReportService {
                          AuditService auditService,
                          PatientMessagingService messagingService,
                          SmsAutomationTriggerService smsAutomationTriggerService,
-                         ApplicationEventPublisher eventPublisher) {
+                         ApplicationEventPublisher eventPublisher,
+                         np.com.lims.report.pdf.ReportPdfService reportPdfService,
+                         ReportEmailSender reportEmailSender) {
         this.reportRepository = reportRepository;
         this.orderRepository = orderRepository;
         this.resultRepository = resultRepository;
@@ -83,6 +87,8 @@ public class ReportService {
         this.auditService = auditService;
         this.smsAutomationTriggerService = smsAutomationTriggerService;
         this.eventPublisher = eventPublisher;
+        this.reportPdfService = reportPdfService;
+        this.reportEmailSender = reportEmailSender;
     }
 
     /** Every {@link Detail} needs the same two cross-cutting reads — the letterhead and the
@@ -359,10 +365,54 @@ public class ReportService {
             return toDetail(report);
         }
 
+        if (ReportEmailSender.isEmailChannel(normalizedMethod)) {
+            if (!StringUtils.hasText(finalRecipient)) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                        "Enter the email address to send this report to.");
+            }
+            var result = reportEmailSender.send(toDetail(report), finalRecipient,
+                    laboratoryProfileService.require().getName());
+            if (!result.isSent()) {
+                // Recording a delivery here is how this used to lie: the report would read
+                // "Delivered (EMAIL)" with nothing sent. Fail loudly instead.
+                auditService.record(MODULE, "DELIVER_FAILED", "Report", id,
+                        "Failed to deliver report " + report.getReportNumber() + " via email to "
+                                + finalRecipient + " — " + result.errorMessage(), null, null);
+                throw new ApiException(ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE, result.errorMessage());
+            }
+            report.markDelivered(CurrentUser.username(), normalizedMethod, finalRecipient);
+            auditService.record(MODULE, "DELIVER", "Report", id,
+                    "Emailed report " + report.getReportNumber() + " to " + finalRecipient, null, null);
+            return toDetail(report);
+        }
+
+        // What is left genuinely is a record of something done outside the system — handed over a
+        // counter, sent by courier, opened in the portal.
         report.markDelivered(CurrentUser.username(), normalizedMethod, finalRecipient);
         auditService.record(MODULE, "DELIVER", "Report", id,
                 "Delivered report " + report.getReportNumber() + " via " + normalizedMethod, null, null);
         return toDetail(report);
+    }
+
+    /** The released report as a PDF file, for download, email and the portals. */
+    @Transactional(readOnly = true)
+    public byte[] pdf(Long id) {
+        return reportPdfService.render(get(id));
+    }
+
+    /**
+     * The same document by public verification token. Carries exactly what the public HTML view
+     * carries — notably no critical-callback record, since that is a third party's details and
+     * this link is reachable by anyone holding it.
+     */
+    @Transactional(readOnly = true)
+    public byte[] pdfByVerificationToken(String token) {
+        return reportPdfService.render(getDocumentByVerificationToken(token));
+    }
+
+    /** The file name to offer the browser or mail client. */
+    public String pdfFileName(Detail report) {
+        return reportPdfService.fileName(report);
     }
 
     private Report load(Long id) {

@@ -36,4 +36,29 @@ export const reportsApi = {
 
   deliver: (id: number, method: string, recipient?: string) =>
     httpClient.post<ReportDetail>(`/reports/${id}/deliver`, { method, recipient }).then((r) => r.data),
+
+  /**
+   * The report as a real PDF, rendered on the server.
+   *
+   * <p>Until this existed the only way to get a file was the browser's print dialog, which gave a
+   * page-sized screenshot of the web page rather than the laboratory's own document.
+   */
+  downloadPdf: (id: number, reportNumber: string) =>
+    downloadBlob(`/reports/${id}/pdf`, `${reportNumber}.pdf`),
+
+  /** The same document by public verification token — no login, for patients and referring clinics. */
+  downloadPdfByToken: (token: string, reportNumber: string) =>
+    downloadBlob(`/reports/verify/${token}/document.pdf`, `${reportNumber}.pdf`),
 };
+
+async function downloadBlob(url: string, fileName: string): Promise<void> {
+  const res = await httpClient.get<Blob>(url, { responseType: 'blob' });
+  const objectUrl = URL.createObjectURL(res.data);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(objectUrl);
+}

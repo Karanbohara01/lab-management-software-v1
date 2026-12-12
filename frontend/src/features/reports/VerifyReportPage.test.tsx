@@ -8,6 +8,7 @@ vi.mock('./api', () => ({
   reportsApi: {
     verify: vi.fn(),
     getDocumentByToken: vi.fn(),
+    downloadPdfByToken: vi.fn(),
   },
 }));
 
@@ -231,14 +232,55 @@ describe('VerifyReportPage', () => {
     renderPage('valid-token-123');
 
     await waitFor(() => {
-      expect(screen.getByText('Print / Save PDF')).toBeInTheDocument();
+      expect(screen.getByText('Print')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText('Print / Save PDF'));
+    fireEvent.click(screen.getByText('Print'));
     await waitFor(() => {
       expect(printSpy).toHaveBeenCalled();
     });
 
     printSpy.mockRestore();
+  });
+
+  it('downloads the laboratory PDF for the scanned token', async () => {
+    // Whoever scanned the QR — the patient, or a clinic that received this report — nearly always
+    // wants the file, not a print of this page. Before the server could render one, there was no
+    // file to offer.
+    vi.mocked(reportsApi.verify).mockResolvedValue({
+      found: true,
+      valid: true,
+      reportNumber: 'RPT-2083-000412',
+      reportVersion: 1,
+      reportType: 'FINAL',
+      status: 'RELEASED',
+      patientMrn: 'P000007',
+      patientGender: 'FEMALE',
+      patientAgeYears: 34,
+      orderNumber: 'ORD000412',
+      testNames: ['CBC'],
+      panNumber: null,
+      accreditationNumber: null,
+      contentHash: 'abc',
+      signedBy: 'Dr. R. Pandey',
+      signerCredentials: null,
+      signedAt: null,
+      releasedAt: null,
+    });
+    vi.mocked(reportsApi.downloadPdfByToken).mockResolvedValue(undefined);
+
+    renderPage('valid-token-123');
+
+    await waitFor(() => {
+      expect(screen.getByText('Download PDF')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('Download PDF'));
+
+    await waitFor(() => {
+      expect(reportsApi.downloadPdfByToken).toHaveBeenCalledWith(
+        'valid-token-123',
+        'RPT-2083-000412',
+      );
+    });
   });
 });

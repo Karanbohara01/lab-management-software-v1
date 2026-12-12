@@ -41,6 +41,7 @@ import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { pathologyOpsApi } from '@/features/pathologyOps/api';
+import { reportsApi } from '@/features/reports/api';
 import {
   B2bCourierManifestPrintDocument,
   B2bStatementPrintDocument,
@@ -1473,6 +1474,15 @@ export function PartnerPortalPage() {
                   <ExternalLink className="h-4 w-4" /> Open Verified Online Report
                 </a>
               )}
+              {/* Work this laboratory performed: the signed report exists here as a real PDF, so
+                  offer the file. Previously a client could only be handed a link to a web page and
+                  had to print it themselves — no use to a clinic that files or forwards results. */}
+              {verifiedReportToken(viewReport.reportUrl) && (
+                <VerifiedReportPdfButton
+                  token={verifiedReportToken(viewReport.reportUrl)!}
+                  fileName={viewReport.outsourceNumber ?? 'report'}
+                />
+              )}
               {viewReport.reportFileDataUri && (
                 <a
                   href={viewReport.reportFileDataUri}
@@ -1551,6 +1561,52 @@ function KpiTile({
         {value}
       </div>
       <div className="text-[11px] text-muted">{sub}</div>
+    </div>
+  );
+}
+
+/**
+ * The verification token out of a `/verify/<token>` link, or null when the transfer carries no
+ * report this laboratory produced (outbound work, where the file comes from the reference lab).
+ */
+function verifiedReportToken(reportUrl: string | null | undefined): string | null {
+  if (!reportUrl) return null;
+  const [, token] = reportUrl.split('/verify/');
+  return token && token.trim() !== '' ? token.trim() : null;
+}
+
+/** Downloads this laboratory's own signed PDF for a released report, by public token. */
+function VerifiedReportPdfButton({ token, fileName }: { token: string; fileName: string }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await reportsApi.downloadPdfByToken(token, fileName);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <button
+        type="button"
+        onClick={() => void download()}
+        disabled={busy}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-muted disabled:opacity-60"
+      >
+        <Download className="h-4 w-4" /> {busy ? 'Preparing PDF…' : 'Download Report PDF'}
+      </button>
+      {failed && (
+        <span className="text-[11px] text-destructive">
+          The PDF could not be produced. Open the verified online report instead.
+        </span>
+      )}
     </div>
   );
 }

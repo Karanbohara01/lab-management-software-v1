@@ -13,6 +13,11 @@ import np.com.lims.report.entity.ReportStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -94,6 +99,38 @@ public class ReportController {
     @GetMapping("/verify/{token}/document")
     public Detail getDocumentByToken(@PathVariable String token) {
         return service.getDocumentByVerificationToken(token);
+    }
+
+    /**
+     * The report as a PDF file. Inline rather than an attachment so a click opens the browser's
+     * viewer — the operator is usually checking it before sending, not filing it.
+     */
+    @GetMapping("/{id}/pdf")
+    @PreAuthorize("hasAuthority('PERM_REPORT_READ')")
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
+        return pdfResponse(service.pdf(id), service.pdfFileName(service.get(id)));
+    }
+
+    /**
+     * The same PDF by public verification token — what a patient's SMS link and a referring
+     * clinic's portal link resolve to. Public for the reason given on {@link #verify}: the
+     * 128-bit token is the credential. Unlike the staff route above it carries no critical-callback
+     * record, because whoever the lab phoned is a third party's details.
+     */
+    @GetMapping("/verify/{token}/document.pdf")
+    public ResponseEntity<byte[]> pdfByToken(@PathVariable String token) {
+        Detail report = service.getDocumentByVerificationToken(token);
+        return pdfResponse(service.pdfByVerificationToken(token), service.pdfFileName(report));
+    }
+
+    private static ResponseEntity<byte[]> pdfResponse(byte[] pdf, String fileName) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(fileName).build().toString())
+                // A released report is immutable; an amended one is a new report number.
+                .cacheControl(CacheControl.noCache())
+                .body(pdf);
     }
 
     @PostMapping("/{id}/deliver")

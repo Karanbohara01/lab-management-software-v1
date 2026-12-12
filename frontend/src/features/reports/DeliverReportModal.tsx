@@ -22,6 +22,13 @@ const METHODS = [
 
 const GATEWAY_MESSAGING_METHODS = new Set(['SMS', 'WHATSAPP']);
 
+/**
+ * Methods the server actually transmits on. Email used to sit outside this set with the
+ * record-only methods, so choosing it stamped the report "Delivered (EMAIL)" and sent nothing —
+ * the UI reporting a delivery that never happened. It now sends the report as an attached PDF.
+ */
+const EMAIL_METHOD = 'EMAIL';
+
 export interface DeliverReportModalProps {
   open: boolean;
   onClose: () => void;
@@ -100,6 +107,7 @@ export function DeliverReportModal({
   const activeMessage = customMessage || defaultMessage;
   const isDirectWhatsApp = method === 'WHATSAPP_DIRECT';
   const isGatewayMessaging = GATEWAY_MESSAGING_METHODS.has(method);
+  const isEmail = method === EMAIL_METHOD;
 
   const copyMessage = async () => {
     try {
@@ -155,6 +163,28 @@ export function DeliverReportModal({
     }
   };
 
+  const handleEmailSend = async () => {
+    const to = recipient.trim();
+    // A bare "looks like an address" check — the server and the mail transport are the real
+    // authorities, and this only saves an obviously-wasted round trip.
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      setError(t('Enter the email address to send this report to.'));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await reportsApi.deliver(reportId, EMAIL_METHOD, to);
+      toast.success(t('Report emailed to {recipient}', { recipient: to }));
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('Unable to send the report by email'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleGatewaySend = async () => {
     setBusy(true);
     setError(null);
@@ -197,6 +227,10 @@ export function DeliverReportModal({
                 {t('Open in WhatsApp')}
               </Button>
             </>
+          ) : isEmail ? (
+            <Button onClick={() => void handleEmailSend()} loading={busy}>
+              {t('Send by email')}
+            </Button>
           ) : isGatewayMessaging ? (
             <Button onClick={handleGatewaySend} loading={busy}>
               {t('Send via {method}', { method: method === 'SMS' ? t('SMS') : t('WhatsApp') })}
@@ -228,12 +262,16 @@ export function DeliverReportModal({
               ? t('WhatsApp phone number')
               : isGatewayMessaging
                 ? t('Phone number')
-                : t('Recipient (optional)')
+                : isEmail
+                  ? t('Email address')
+                  : t('Recipient (optional)')
           }
           placeholder={
             isDirectWhatsApp || isGatewayMessaging
               ? t('e.g. 98XXXXXXXX')
-              : t('e.g. email address, courier ref')
+              : isEmail
+                ? t('e.g. doctor@clinic.com.np')
+                : t('e.g. courier reference, who collected it')
           }
           value={recipient}
           onChange={(e) => setRecipient(e.target.value)}
@@ -276,6 +314,14 @@ export function DeliverReportModal({
               </span>
             </div>
           </div>
+        )}
+
+        {isEmail && (
+          <p className="text-xs text-muted">
+            {t(
+              'Sends the signed report as an attached PDF, with a link to verify it. Requires SMTP to be configured on the server — if it is not, nothing is sent and no delivery is recorded.',
+            )}
+          </p>
         )}
 
         {isGatewayMessaging && (

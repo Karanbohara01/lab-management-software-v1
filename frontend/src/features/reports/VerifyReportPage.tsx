@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   FileText,
   Printer,
+  Download,
   Copy,
   Check,
   Building2,
@@ -35,6 +36,20 @@ export function VerifyReportPage() {
   const [pendingPrint, setPendingPrint] = useState(false);
   const [fullReport, setFullReport] = useState<ReportDetail | null>(null);
   const [documentError, setDocumentError] = useState<string | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    if (!token) return;
+    setDownloadingPdf(true);
+    setDocumentError(null);
+    try {
+      await reportsApi.downloadPdfByToken(token, data?.reportNumber ?? 'report');
+    } catch {
+      setDocumentError(t('The PDF could not be produced. Use Print to save this page instead.'));
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const { data, loading, error } = useQuery(
     () => (token ? reportsApi.verify(token) : Promise.resolve(null as unknown as VerificationResult)),
@@ -356,9 +371,16 @@ export function VerifyReportPage() {
                   )}
                 </Button>
 
-                <Button onClick={() => void handlePrint()} loading={printing}>
+                <Button variant="secondary" onClick={() => void handlePrint()} loading={printing}>
                   <Printer className="h-4 w-4" />
-                  <span>{t('Print / Save PDF')}</span>
+                  <span>{t('Print')}</span>
+                </Button>
+
+                {/* Whoever scanned the QR — the patient, or a clinic that received this report —
+                    almost always wants the file itself, not a print of this page. */}
+                <Button onClick={() => void handleDownloadPdf()} loading={downloadingPdf}>
+                  <Download className="h-4 w-4" />
+                  <span>{t('Download PDF')}</span>
                 </Button>
               </div>
             </div>

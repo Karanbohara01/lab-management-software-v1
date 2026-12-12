@@ -28,7 +28,8 @@ public class UnconfiguredEmailGateway {
             }
 
             @Override
-            public Result send(String toEmail, String subject, String textBody) {
+            public Result send(String toEmail, String subject, String textBody,
+                               java.util.List<Attachment> attachments) {
                 return Result.transportError("EMAIL_NOT_CONFIGURED",
                         "Email delivery is not configured. No message was sent.");
             }

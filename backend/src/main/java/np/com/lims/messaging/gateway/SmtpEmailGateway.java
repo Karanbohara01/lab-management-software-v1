@@ -8,12 +8,14 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.util.StringUtils;
 
 import java.io.UnsupportedEncodingException;
+import java.util.List;
 
 /**
  * Real gateway using plain SMTP via Spring's {@link JavaMailSender} (auto-configured by
@@ -50,7 +52,7 @@ public class SmtpEmailGateway {
         }
 
         @Override
-        public Result send(String toEmail, String subject, String textBody) {
+        public Result send(String toEmail, String subject, String textBody, List<Attachment> attachments) {
             JavaMailSender sender = mailSenderProvider.getIfAvailable();
             if (!isConfigured() || sender == null) {
                 return Result.transportError("EMAIL_NOT_CONFIGURED",
@@ -58,13 +60,23 @@ public class SmtpEmailGateway {
                                 + "(lims.mail.enabled and spring.mail.host must both be set). No message was sent.");
             }
 
+            boolean multipart = attachments != null && !attachments.isEmpty();
             try {
                 MimeMessage message = sender.createMimeMessage();
-                MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+                // Multipart only when there is something to carry: a multipart/mixed message with a
+                // single text part is still perfectly valid, but some older mail clients show it as
+                // an empty body with an attachment, and the password-reset mail has no file.
+                MimeMessageHelper helper = new MimeMessageHelper(message, multipart, "UTF-8");
                 helper.setFrom(properties.fromAddress(), properties.fromName());
                 helper.setTo(toEmail);
                 helper.setSubject(subject);
                 helper.setText(textBody, false);
+                if (multipart) {
+                    for (Attachment a : attachments) {
+                        helper.addAttachment(a.fileName(),
+                                new ByteArrayResource(a.content()), a.contentType());
+                    }
+                }
                 sender.send(message);
                 return Result.sent();
             } catch (MessagingException | UnsupportedEncodingException | MailException ex) {
