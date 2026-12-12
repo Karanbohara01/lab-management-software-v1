@@ -314,27 +314,63 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         {...(!isPreview ? { id: 'report-print' } : {})}
         className="mx-auto max-w-3xl bg-white text-[13px] text-black"
       >
-        {/* A fixed brand-colored masthead bar, not the app's theme-variable `primary` token — see
-            InvoicePrintDocument's identical comment for why: a printed document must look the same
-            regardless of the viewer's light/dark mode. This only renders once, on page 1 (it isn't
-            in a @page margin box), which matches how a real letterhead masthead works — the
-            per-test patient-identification row further down is what actually repeats per page. */}
-        {lab.printLetterhead && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
-        <div className="p-6">
-        {/* The clinic identity is the one the report payload carries — the laboratory as it was
-            when this report was generated — so a public verify/portal view with no signed-in
-            clinic prints the same masthead the issuing desk did. */}
-        <PrintLetterhead
-          branding={brandingFromLab(lab)}
-          preprinted={!lab.printLetterhead}
-          documentTitle={report.reportType === 'PRELIMINARY' ? t('PRELIMINARY REPORT') : t('LABORATORY REPORT')}
-          documentSubtitle={report.reportNumber}
-        />
-        {report.reportVersion > 1 && (
-          <p className="mt-1 text-right text-xs font-semibold text-red-600">
-            {t('Amended · v{version}', { version: report.reportVersion })}
-          </p>
-        )}
+        {/* The whole document sits in one frame table so the letterhead and the standing footer
+            repeat on every printed page. The letterhead used to print once, on page 1, leaving a
+            two-page report's second sheet with no laboratory identity at all — and pages get
+            separated, so a sheet of results that names no lab is not a document anyone can act on.
+
+            thead/tfoot repetition is the mechanism, not position:fixed. A fixed running header was
+            tried here before and landed at inconsistent vertical positions per page in real PDF
+            output; the per-test patient row already proved thead repeats reliably. Being real rows
+            they also occupy flow space, so results can never run underneath them. */}
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <td className="p-0">
+                {/* A fixed brand-colored masthead bar, not the app's theme-variable `primary`
+                    token — see InvoicePrintDocument's identical comment for why: a printed
+                    document must look the same regardless of the viewer's light/dark mode. */}
+                {lab.printLetterhead && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
+                <div className="px-6 pt-5">
+                  {/* The clinic identity is the one the report payload carries — the laboratory as
+                      it was when this report was generated — so a public verify/portal view with
+                      no signed-in clinic prints the same masthead the issuing desk did. */}
+                  <PrintLetterhead
+                    branding={brandingFromLab(lab)}
+                    preprinted={!lab.printLetterhead}
+                    documentTitle={
+                      report.reportType === 'PRELIMINARY'
+                        ? t('PRELIMINARY REPORT')
+                        : t('LABORATORY REPORT')
+                    }
+                    documentSubtitle={report.reportNumber}
+                  />
+                  {report.reportVersion > 1 && (
+                    <p className="mt-1 text-right text-xs font-semibold text-red-600">
+                      {t('Amended · v{version}', { version: report.reportVersion })}
+                    </p>
+                  )}
+                </div>
+              </td>
+            </tr>
+          </thead>
+          <tfoot>
+            <tr>
+              <td className="p-0">
+                <div className="mx-6 mt-2 border-t border-gray-300 pb-3 pt-1.5 text-[9px] leading-snug text-gray-500">
+                  {lab.reportFooter && <div>{lab.reportFooter}</div>}
+                  <div>
+                    {report.reportNumber} · {t(REPORT_TYPE_LABEL[report.reportType])} ·{' '}
+                    {report.patientName} · {t('MRN')} {report.patientMrn}
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tfoot>
+          <tbody>
+            <tr>
+              <td className="p-0">
+        <div className="px-6 pb-2 pt-3">
 
       {report.reportType === 'PRELIMINARY' && (
         <p className="mt-2 border border-red-600 bg-red-50 px-2 py-1 text-center text-[11px] font-bold uppercase text-red-700">
@@ -752,9 +788,9 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
             </p>
           </div>
         )}
-        {lab.reportFooter && <p>{lab.reportFooter}</p>}
+        {/* The lab's standing footnote and the report number now ride in the repeating page
+            footer, so what belongs here is only what is true of the document as a whole. */}
         <p className="mt-1">
-          {t('Report')} {report.reportNumber} · {t(REPORT_TYPE_LABEL[report.reportType])} ·{' '}
           {t('Status')}: {t(REPORT_STATUS_LABEL[report.status])}
           {report.status === 'DELIVERED' && report.deliveryMethod
             ? ` (${report.deliveryMethod}${report.deliveryRecipient ? ` → ${report.deliveryRecipient}` : ''})`
@@ -762,6 +798,10 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         </p>
       </footer>
       </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </>
   );

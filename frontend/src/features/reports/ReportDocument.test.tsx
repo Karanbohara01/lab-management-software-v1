@@ -97,6 +97,38 @@ function longPanel(abnormal: ReportParameterLine[]): ReportTestBlock {
   return panel('Complete Blood Count', [...abnormal, ...fillers]);
 }
 
+describe('ReportDocument page frame', () => {
+  it('puts the letterhead in a thead and the standing footer in a tfoot, so both repeat per page', () => {
+    // The letterhead used to print once, at the top of page 1, leaving a two-page report's second
+    // sheet with no laboratory identity at all. Pages get separated — filed, faxed, handed over
+    // one at a time — and a sheet of results naming no lab is not a document anyone can act on.
+    //
+    // thead/tfoot repetition is the mechanism. A position:fixed running header was tried here
+    // before and landed at inconsistent vertical positions per page in real print output, so
+    // asserting the letterhead merely renders somewhere would not catch a regression to that.
+    const { container } = render(
+      <ReportDocument report={reportWith({ hasCritical: false })} isPreview />,
+    );
+
+    const thead = container.querySelector('thead');
+    expect(thead?.textContent).toContain('Himal Diagnostic Centre');
+    expect(thead?.textContent).toContain('RPT-2083-000012');
+
+    const tfoot = container.querySelector('tfoot');
+    expect(tfoot?.textContent).toContain('RPT-2083-000012');
+    expect(tfoot?.textContent).toContain('P000007');
+  });
+
+  it('prints the laboratory name once, leaving the repeat to the print engine', () => {
+    const { container } = render(
+      <ReportDocument report={reportWith({ hasCritical: false })} isPreview />,
+    );
+
+    const occurrences = (container.textContent ?? '').split('Himal Diagnostic Centre').length - 1;
+    expect(occurrences).toBe(1);
+  });
+});
+
 describe('ReportDocument enum wording', () => {
   it('never prints the raw wire constants', () => {
     const { container } = render(

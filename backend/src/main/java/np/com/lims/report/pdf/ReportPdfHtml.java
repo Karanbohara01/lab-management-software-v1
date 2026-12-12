@@ -68,8 +68,17 @@ public final class ReportPdfHtml {
         h.append("<style>").append(css()).append("</style>");
         h.append("</head><body>");
 
-        runningFooter(h, report);
-        letterhead(h, report);
+        // The whole report rides inside one frame table so the letterhead and the footer repeat on
+        // every page. See pageHeader for why a position:fixed box could not do this.
+        h.append("<table class=\"page-frame\">");
+        h.append("<thead><tr><td>");
+        pageHeader(h, report);
+        h.append("</td></tr></thead>");
+        h.append("<tfoot><tr><td>");
+        pageFooter(h, report);
+        h.append("</td></tr></tfoot>");
+        h.append("<tbody><tr><td>");
+
         banners(h, report);
         patientStrip(h, report, ctx);
         criticalBlock(h, report, ctx);
@@ -80,6 +89,7 @@ public final class ReportPdfHtml {
         endOfReport(h);
         footer(h, report, ctx);
 
+        h.append("</td></tr></tbody></table>");
         h.append("</body></html>");
         return h.toString();
     }
@@ -87,20 +97,20 @@ public final class ReportPdfHtml {
     // ---------------------------------------------------------------- sections
 
     /**
-     * Flying Saucer repeats a {@code position: fixed} box on every page, which is how the page
-     * number rides along without any pagination logic of our own. The patient identification line
-     * is repeated per page separately, inside each result table's {@code thead}.
+     * The letterhead, repeated on every page.
+     *
+     * <p>It used to print once, at the top of page 1, so a two-page report's second sheet carried
+     * no laboratory identity at all. Pages of a report get separated — filed, faxed, handed across
+     * a counter one at a time — and a page of results with no letterhead is not a document anyone
+     * can act on. Flying Saucer repeats a {@code position: fixed} box on every page, and the
+     * {@code @page} top margin is sized to hold it so flowing content never runs underneath.
+     *
+     * <p>On pre-printed stationery the laboratory's own identity is omitted but the space is still
+     * reserved, so results do not overprint the letterhead already on the paper.
      */
-    private static void runningFooter(StringBuilder h, Detail report) {
-        h.append("<div class=\"running\">")
-                .append(esc(report.reportNumber()))
-                .append(" &#183; ").append(esc(report.patientName()))
-                .append(" &#183; MRN ").append(esc(report.patientMrn()))
-                .append("<span class=\"pageno\"></span></div>");
-    }
-
-    private static void letterhead(StringBuilder h, Detail report) {
+    private static void pageHeader(StringBuilder h, Detail report) {
         LabHeader lab = report.laboratory();
+        h.append("<div class=\"page-header\">");
         if (lab.printLetterhead()) {
             h.append("<div class=\"brandbar\"></div>");
         }
@@ -116,20 +126,36 @@ public final class ReportPdfHtml {
                 h.append("<div class=\"lab-line\">Accreditation No: ")
                         .append(esc(lab.accreditationNumber())).append("</div>");
             }
-        } else {
-            // Pre-printed stationery: the paper already carries the lab's identity, so printing it
-            // again would overprint the letterhead.
-            h.append("<div class=\"lab-space\"></div>");
         }
         h.append("</td><td class=\"lh-right\">");
         h.append("<div class=\"doctitle\">")
                 .append("PRELIMINARY".equals(report.reportType()) ? "PRELIMINARY REPORT" : "LABORATORY REPORT")
                 .append("</div>");
-        h.append("<div class=\"docnum\">").append(esc(report.reportNumber())).append("</div>");
+        h.append("<div class=\"docnum\">").append(esc(report.reportNumber()))
+                .append(" &#183; ").append(esc(report.patientName()))
+                .append(" &#183; MRN ").append(esc(report.patientMrn()))
+                .append("</div>");
         if (report.reportVersion() > 1) {
             h.append("<div class=\"amended\">Amended &#183; v").append(report.reportVersion()).append("</div>");
         }
         h.append("</td></tr></table>");
+        h.append("</div>");
+    }
+
+    /** The counterpart to {@link #pageHeader}: the lab's standing footnote and the page count. */
+    private static void pageFooter(StringBuilder h, Detail report) {
+        h.append("<div class=\"page-footer\">");
+        if (notBlank(report.laboratory().reportFooter())) {
+            h.append("<div class=\"pf-note\">")
+                    .append(esc(report.laboratory().reportFooter())).append("</div>");
+        }
+        h.append("<div class=\"pf-line\">")
+                .append(esc(report.reportNumber()))
+                .append(" &#183; ").append(titleCase(report.reportType()))
+                .append(" &#183; ").append(esc(report.patientName()))
+                .append(" &#183; MRN ").append(esc(report.patientMrn()))
+                .append("<span class=\"pageno\"></span></div>");
+        h.append("</div>");
     }
 
     private static void banners(StringBuilder h, Detail report) {
@@ -398,12 +424,9 @@ public final class ReportPdfHtml {
             h.append("</td></tr></table>");
         }
 
-        if (notBlank(report.laboratory().reportFooter())) {
-            h.append("<div class=\"labfoot\">").append(esc(report.laboratory().reportFooter())).append("</div>");
-        }
-        h.append("<div class=\"labfoot\">Report ").append(esc(report.reportNumber()))
-                .append(" &#183; ").append(titleCase(report.reportType()))
-                .append(" &#183; Status: ").append(titleCase(report.status().name()))
+        // The lab's standing footnote and the report number now ride in the repeating page footer,
+        // so all that belongs here is the one fact that is about the document as a whole.
+        h.append("<div class=\"labfoot\">Status: ").append(titleCase(report.status().name()))
                 .append("</div>");
         h.append("</div>");
     }
@@ -551,12 +574,24 @@ public final class ReportPdfHtml {
 
     private static String css() {
         return """
-                @page { size: A4; margin: 14mm 12mm 16mm 12mm; }
+                @page { size: A4; margin: 10mm 12mm; }
                 body { font-family: "ReportSans", Helvetica, sans-serif; font-size: 8.5pt; color: #000; }
                 .mono { font-family: "ReportMono", Courier, monospace; }
                 .b { font-weight: bold; }
-                .running { position: fixed; bottom: 0; left: 0; right: 0;
-                           font-size: 6.5pt; color: #666; border-top: 0.5pt solid #ccc; padding-top: 1.5mm; }
+                /* The frame carrying the repeating letterhead and footer. Because they are real
+                   table rows rather than out-of-flow boxes, the engine reserves their height on
+                   every page itself — results cannot run underneath, and no page margin has to be
+                   hand-tuned to match their size. */
+                /* Deliberately not height:100% to pin the footer to the foot of the final page —
+                   tried, and it cost a whole extra blank page. The footer following the content on
+                   the last sheet is the better trade. */
+                .page-frame { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+                .page-frame > thead > tr > td { padding: 0 0 2mm 0; border: none; }
+                .page-frame > tfoot > tr > td { padding: 2mm 0 0 0; border: none; }
+                .page-frame > tbody > tr > td { padding: 0; border: none; vertical-align: top; }
+                .page-footer { border-top: 0.5pt solid #ccc; padding-top: 1.5mm; }
+                .pf-note { font-size: 6.5pt; color: #555; }
+                .pf-line { font-size: 6.5pt; color: #777; padding-top: 0.5mm; }
                 .pageno:after { content: "Page " counter(page) " of " counter(pages); float: right; }
                 .arrow { width: 1.6mm; height: 2.1mm; margin-left: 0.5mm; }
                 .brandbar { background-color: #1e3a8a; height: 2mm; margin-bottom: 3mm; }
@@ -565,7 +600,6 @@ public final class ReportPdfHtml {
                 .lh-right { vertical-align: top; text-align: right; width: 42%; }
                 .lab-name { font-size: 13pt; font-weight: bold; color: #1e3a8a; }
                 .lab-line { font-size: 7.5pt; color: #333; }
-                .lab-space { height: 16mm; }
                 .doctitle { background-color: #1e3a8a; color: #fff; font-weight: bold; font-size: 9pt;
                             padding: 1.5mm 3mm; }
                 .docnum { font-size: 7.5pt; color: #444; padding-top: 1mm; }

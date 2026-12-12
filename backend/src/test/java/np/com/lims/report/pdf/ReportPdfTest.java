@@ -200,6 +200,55 @@ class ReportPdfTest {
         assertThat(html).contains("Out-of-range findings (1 of 12)");
     }
 
+    // ------------------------------------------------------------ every page stands alone
+
+    /** The frame table's own header — the first one in the document; result tables have their own. */
+    private static String frameHead(String html) {
+        int from = html.indexOf("<thead>");
+        return html.substring(from, html.indexOf("</thead>", from));
+    }
+
+    private static String frameFoot(String html) {
+        int from = html.indexOf("<tfoot>");
+        return html.substring(from, html.indexOf("</tfoot>", from));
+    }
+
+    @Test
+    void carriesTheLetterheadIntoEveryPageViaTheFrameHeader() {
+        // The letterhead used to print once, so page 2 of a report carried no laboratory identity
+        // at all. Pages get separated — filed, faxed, handed over one at a time — and a sheet of
+        // results with no letterhead is not a document anyone can act on.
+        //
+        // thead/tfoot repetition is what makes it repeat. A position:fixed box was tried first and
+        // Flying Saucer clipped it outside the page content box, printing nothing from page 2 on,
+        // so asserting it merely exists somewhere in the markup would not have caught that.
+        String html = ReportPdfHtml.build(reportWith(b -> {}), ctx());
+
+        assertThat(html).contains("class=\"page-frame\"");
+        assertThat(frameHead(html)).contains("HIMAL DIAGNOSTIC CENTRE").contains("LABORATORY REPORT");
+        assertThat(frameFoot(html)).contains("RPT-2083-000412").contains("class=\"pageno\"");
+    }
+
+    @Test
+    void printsTheLetterheadOnlyOnceInTheMarkup() {
+        // It is the engine that repeats the frame header; emitting it in the body as well would
+        // print the letterhead twice on page one.
+        String html = ReportPdfHtml.build(reportWith(b -> {}), ctx());
+
+        assertThat(html.split("HIMAL DIAGNOSTIC CENTRE")).hasSize(2);
+    }
+
+    @Test
+    void omitsTheLabIdentityOnPreprintedStationeryButKeepsTheRepeatingFrame() {
+        // The paper already carries the lab's identity; printing it again overprints the letterhead.
+        // The frame header still repeats so the document title and number reach every page.
+        String html = ReportPdfHtml.build(reportWith(b -> b.printLetterhead = false), ctx());
+
+        // The element, not the stylesheet: the .brandbar rule is always present.
+        assertThat(html).doesNotContain("HIMAL DIAGNOSTIC CENTRE").doesNotContain("class=\"brandbar\"");
+        assertThat(frameHead(html)).contains("LABORATORY REPORT").contains("RPT-2083-000412");
+    }
+
     // ------------------------------------------------------------ wording and safety
 
     @Test
@@ -240,15 +289,19 @@ class ReportPdfTest {
             b.hasCritical = true;
             b.criticalNotices = List.of(new CriticalNotice("Haemoglobin", "Dr. A. Thapa",
                     "Treating physician", "PHONE", true, EVENING_UTC, "labtech", false, null));
+            // Deliberately long enough to run over several pages: the repeating letterhead and
+            // footer can only be judged where content actually reaches a page boundary.
             b.tests = List.of(
-                    longPanel("Complete Blood Count",
+                    densePanel("Complete Blood Count", 26,
                             param("Haemoglobin", ResultFlag.CRITICAL_LOW, "6.1"),
                             param("Total Leucocyte Count", ResultFlag.HIGH, "14.6")),
-                    panel("Liver Function Test",
+                    densePanel("Liver Function Test", 18,
                             param("Total Bilirubin", ResultFlag.HIGH, "2.4"),
                             param("ALT (SGPT)", ResultFlag.HIGH, "212"),
-                            param("Albumin", ResultFlag.LOW, "3.1"),
-                            param("Total Protein", ResultFlag.NORMAL, "6.9")));
+                            param("Albumin", ResultFlag.LOW, "3.1")),
+                    densePanel("Renal Function Test", 16,
+                            param("Serum Creatinine", ResultFlag.HIGH, "2.8"),
+                            param("Blood Urea", ResultFlag.HIGH, "68")));
         });
 
         ReportPdfService service = new ReportPdfService(
@@ -282,6 +335,7 @@ class ReportPdfTest {
         String reportNumber = "RPT-2083-000412";
         String patientGender = "FEMALE";
         String labName = "Himal Diagnostic Centre";
+        boolean printLetterhead = true;
         ReportStatus status = ReportStatus.RELEASED;
         String reportType = "FINAL";
         boolean hasCritical = false;
@@ -305,7 +359,7 @@ class ReportPdfTest {
                 null, null, null, null,
                 new LabHeader(b.labName, "Lazimpat Road", "Kathmandu", "01-4411223",
                         "lab@himal.com.np", "301234567", "NPHL-ACC-2219",
-                        "Results relate only to the sample received.", null, true),
+                        "Results relate only to the sample received.", null, b.printLetterhead),
                 List.of(new SignatoryLine("Consultant Pathologist", "Dr. R. Pandey", "MD Pathology",
                         "NMC 14882", null)),
                 b.criticalNotices,
@@ -321,6 +375,18 @@ class ReportPdfTest {
                 "Automated impedance", null, null, null, null, null, null,
                 "WHOLE_BLOOD_EDTA", "ACC-2083-0441", EVENING_UTC, EVENING_UTC, null,
                 "S. Gurung", "Dr. R. Pandey", EVENING_UTC, List.of(parameters));
+    }
+
+    /** A panel padded to {@code size} parameters, for filling pages past a break. */
+    private static TestBlock densePanel(String name, int size, ParameterLine... abnormal) {
+        List<ParameterLine> all = new ArrayList<>(List.of(abnormal));
+        for (int i = all.size(); i < size; i++) {
+            all.add(param("Analyte " + (i + 1), ResultFlag.NORMAL, "1.0"));
+        }
+        return new TestBlock(name.replaceAll("\\s", "").toUpperCase(), name, "Haematology",
+                "Automated impedance", null, null, null, null, null, null,
+                "WHOLE_BLOOD_EDTA", "ACC-2083-0441", EVENING_UTC, EVENING_UTC, null,
+                "S. Gurung", "Dr. R. Pandey", EVENING_UTC, all);
     }
 
     /** A panel padded to twelve parameters, enough to trip the out-of-range summary's minimum. */
