@@ -40,6 +40,13 @@ import { SAMPLE_STATUS_LABEL, SAMPLE_STATUS_TONE, type SampleListItem, type Samp
 import { useT, tOpts } from '@/i18n';
 
 const PAGE_SIZE = 20;
+/** Per-list, not global: a bench clearing a backlog wants bigger pages than a short list does. */
+const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+
+/** Guards the URL against a hand-edited size — an unbounded value would ask the server for everything. */
+function coercePageSize(size: number): number {
+  return (PAGE_SIZE_OPTIONS as readonly number[]).includes(size) ? size : PAGE_SIZE;
+}
 const TABS: { value: '' | SampleStatus; label: string }[] = [
   { value: '', label: 'All' },
   { value: 'AWAITING_COLLECTION', label: 'Awaiting collection' },
@@ -48,7 +55,7 @@ const TABS: { value: '' | SampleStatus; label: string }[] = [
   { value: 'REJECTED', label: 'Rejected' },
 ];
 /** Lives in the URL, so returning from a sample lands on the same tab, filters, search and page. */
-const PARAMS = { status: '', departmentId: '', branchId: '', q: '', page: 1 };
+const PARAMS = { status: '', departmentId: '', branchId: '', q: '', page: 1, size: PAGE_SIZE };
 
 export function SamplesPage() {
   const t = useT();
@@ -89,10 +96,10 @@ export function SamplesPage() {
         branchId: params.branchId ? Number(params.branchId) : undefined,
         query: params.q || undefined,
         page: params.page - 1,
-        size: PAGE_SIZE,
+        size: coercePageSize(params.size),
       }),
-    [params.status, params.departmentId, params.branchId, params.q, params.page],
-    { cacheKey: `samples:${params.status}:${params.departmentId}:${params.branchId}:${params.q}:${params.page}` },
+    [params.status, params.departmentId, params.branchId, params.q, params.page, params.size],
+    { cacheKey: `samples:${params.status}:${params.departmentId}:${params.branchId}:${params.q}:${params.page}:${params.size}` },
   );
 
   const onScan = async (e: FormEvent) => {
@@ -476,12 +483,17 @@ export function SamplesPage() {
               rowHref={(s) => `/app/samples/${s.id}`}
               onRowClick={(s) => navigate(`/app/samples/${s.id}`)}
             />
-            {data && data.totalPages > 1 && (
+            {/* Not gated on totalPages: the size selector lives in this bar, so hiding it once
+                everything fits on one page would strand anyone who picked 100. */}
+            {data && (
               <Pagination
                 page={data.page}
                 totalPages={data.totalPages}
                 totalElements={data.totalElements}
                 onPageChange={(p) => set({ page: p + 1 })}
+                              pageSize={coercePageSize(params.size)}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                onPageSizeChange={(size) => set({ size })}
               />
             )}
           </>

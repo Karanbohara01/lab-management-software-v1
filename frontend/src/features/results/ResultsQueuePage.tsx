@@ -39,6 +39,13 @@ import { resultsApi } from './api';
 import { RESULT_STATUS_LABEL, RESULT_STATUS_TONE, type ResultListItem, type ResultStatus } from './types';
 
 const PAGE_SIZE = 20;
+/** Per-list, not global: a bench clearing a backlog wants bigger pages than a short list does. */
+const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+
+/** Guards the URL against a hand-edited size — an unbounded value would ask the server for everything. */
+function coercePageSize(size: number): number {
+  return (PAGE_SIZE_OPTIONS as readonly number[]).includes(size) ? size : PAGE_SIZE;
+}
 const TABS: { value: '' | ResultStatus; label: string }[] = [
   { value: '', label: 'All' },
   { value: 'PENDING', label: 'Pending entry' },
@@ -51,6 +58,7 @@ const TABS: { value: '' | ResultStatus; label: string }[] = [
  * The flag keys match what the dashboard's shortcuts already link with.
  */
 const PARAMS = {
+  size: PAGE_SIZE,
   sort: '',
   status: '',
   departmentId: '',
@@ -98,10 +106,11 @@ export function ResultsQueuePage() {
         criticalPendingOnly: params.criticalPendingOnly || undefined,
         query: params.q || undefined,
         page: params.page - 1,
-        size: PAGE_SIZE,
+        size: coercePageSize(params.size),
         sort: params.sort || undefined,
       }),
     [
+      params.size,
       params.sort,
       params.status,
       params.departmentId,
@@ -112,7 +121,7 @@ export function ResultsQueuePage() {
       params.page,
     ],
     {
-      cacheKey: `results:${params.sort}:${params.status}:${params.departmentId}:${params.critical}:${params.overdueOnly}:${params.criticalPendingOnly}:${params.q}:${params.page}`,
+      cacheKey: `results:${params.size}:${params.sort}:${params.status}:${params.departmentId}:${params.critical}:${params.overdueOnly}:${params.criticalPendingOnly}:${params.q}:${params.page}`,
     },
   );
 
@@ -490,12 +499,17 @@ export function ResultsQueuePage() {
               sort={params.sort}
               onSortChange={(sort) => set({ sort })}
             />
-            {data && data.totalPages > 1 && (
+            {/* Not gated on totalPages: the size selector lives in this bar, so hiding it once
+                everything fits on one page would strand anyone who picked 100. */}
+            {data && (
               <Pagination
                 page={data.page}
                 totalPages={data.totalPages}
                 totalElements={data.totalElements}
                 onPageChange={(p) => set({ page: p + 1 })}
+                              pageSize={coercePageSize(params.size)}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                onPageSizeChange={(size) => set({ size })}
               />
             )}
           </>

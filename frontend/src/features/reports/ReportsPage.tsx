@@ -36,7 +36,14 @@ import { REPORT_STATUS_TONE, type ReportListItem, type ReportStatus } from './ty
 import { useT, tOpts } from '@/i18n';
 
 const PAGE_SIZE = 20;
-const PARAMS = { status: '', q: '', page: 1, sort: '' };
+/** Per-list, not global: a bench clearing a backlog wants bigger pages than a short list does. */
+const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+
+/** Guards the URL against a hand-edited size — an unbounded value would ask the server for everything. */
+function coercePageSize(size: number): number {
+  return (PAGE_SIZE_OPTIONS as readonly number[]).includes(size) ? size : PAGE_SIZE;
+}
+const PARAMS = { status: '', q: '', page: 1, sort: '', size: PAGE_SIZE };
 
 export function ReportsPage() {
   const t = useT();
@@ -58,11 +65,11 @@ export function ReportsPage() {
         status: (params.status as ReportStatus) || undefined,
         query: params.q || undefined,
         page: params.page - 1,
-        size: PAGE_SIZE,
+        size: coercePageSize(params.size),
         sort: params.sort || undefined,
       }),
-    [params.status, params.q, params.page, params.sort],
-    { cacheKey: `reports:${params.status}:${params.q}:${params.page}:${params.sort}` },
+    [params.status, params.q, params.page, params.sort, params.size],
+    { cacheKey: `reports:${params.status}:${params.q}:${params.page}:${params.sort}:${params.size}` },
   );
 
   const refreshAll = () => {
@@ -270,6 +277,9 @@ export function ReportsPage() {
                 totalPages={data.totalPages}
                 totalElements={data.totalElements}
                 onPageChange={(p) => set({ page: p + 1 })}
+                              pageSize={coercePageSize(params.size)}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                onPageSizeChange={(size) => set({ size })}
               />
             </>
           )
