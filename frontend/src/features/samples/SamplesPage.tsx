@@ -302,9 +302,16 @@ export function SamplesPage() {
               <Zap className="h-3.5 w-3.5 text-primary" aria-hidden />
               <span>{t('Express Barcode Station')}</span>
             </div>
-            <div className="inline-flex rounded-lg border border-border bg-surface-muted/40 p-0.5 text-xs">
+            {/* What a scan will DO is the whole point of this control, and it was signalled by
+                colour alone — a mis-set mode silently collects or receives the wrong tube. */}
+            <div
+              role="group"
+              aria-label={t('What a scan should do')}
+              className="inline-flex rounded-lg border border-border bg-surface-muted/40 p-0.5 text-xs"
+            >
               <button
                 type="button"
+                aria-pressed={scanMode === 'LOOKUP'}
                 onClick={() => {
                   setScanMode('LOOKUP');
                   scanInputRef.current?.focus();
@@ -319,6 +326,7 @@ export function SamplesPage() {
               {canCollect && (
                 <button
                   type="button"
+                  aria-pressed={scanMode === 'COLLECT'}
                   onClick={() => {
                     setScanMode('COLLECT');
                     scanInputRef.current?.focus();
@@ -336,6 +344,7 @@ export function SamplesPage() {
               {canReceive && (
                 <button
                   type="button"
+                  aria-pressed={scanMode === 'RECEIVE'}
                   onClick={() => {
                     setScanMode('RECEIVE');
                     scanInputRef.current?.focus();

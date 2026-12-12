@@ -562,6 +562,11 @@ export function PathologyFilterPill({
   return (
     <motion.button
       type="button"
+      // Which filter is on was conveyed by colour alone, so it reached nobody using a screen
+      // reader. These sets are mutually exclusive, and aria-pressed is right for that — the ARIA
+      // practices' own example of mutually-exclusive pressed buttons is a text-alignment toolbar —
+      // without taking on the roving-tabindex keyboard model that radio semantics would oblige.
+      aria-pressed={active}
       whileTap={isTestEnv() ? undefined : { scale: 0.96 }}
       transition={SPRING_SNAPPY}
       onClick={onClick}

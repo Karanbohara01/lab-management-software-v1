@@ -39,7 +39,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (tone: ToastTone, message: string) => {
       const id = ++seq;
       setToasts((current) => [...current, { id, tone, message }]);
-      setTimeout(() => dismiss(id), 5000);
+      // Failures get longer on screen than confirmations. Five seconds is fine for "Saved"; for
+      // "Could not save" it is the difference between the user acting on it and never seeing it.
+      setTimeout(() => dismiss(id), tone === 'error' ? 10000 : 5000);
     },
     [dismiss],
   );
@@ -61,7 +63,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         return (
           <div
             key={toast.id}
-            role="status"
+            // Errors interrupt; confirmations wait their turn. Every tone used to be role="status"
+            // (polite), so a failure could be queued behind chatter and never reach the user.
+            role={toast.tone === 'error' ? 'alert' : 'status'}
+            aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
             className={cn(
               'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-md border bg-surface p-3 text-sm shadow-popover animate-fade-in',
               TONE_CLASS[toast.tone],

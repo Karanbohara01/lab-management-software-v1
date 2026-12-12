@@ -198,6 +198,21 @@
   .mock-scroll {
     scroll-behavior: auto;
   }
+  /* Everything CSS drives — Tailwind's animate-* utilities, the skeleton pulse, hover and colour
+     transitions. Framer animates transforms frame by frame in JS and is untouched by this, so it
+     is switched off separately by <MotionConfig reducedMotion="user"> in main.tsx; the two
+     together are what actually honours the setting.
+
+     Near-zero rather than `none` so animations still FIRE and their end state and completion
+     events still land — a transitionend listener that never runs is its own bug. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {

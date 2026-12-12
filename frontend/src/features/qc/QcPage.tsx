@@ -319,12 +319,12 @@ export function QcPage() {
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs uppercase text-muted">
                     <tr>
-                      <th className="py-1">{t('When')}</th>
-                      <th className="py-1">{t('Parameter')}</th>
-                      <th className="py-1">{t('Value')}</th>
-                      <th className="py-1">{t('z')}</th>
-                      <th className="py-1">{t('Status')}</th>
-                      <th className="py-1" />
+                      <th scope="col" className="py-1">{t('When')}</th>
+                      <th scope="col" className="py-1">{t('Parameter')}</th>
+                      <th scope="col" className="py-1">{t('Value')}</th>
+                      <th scope="col" className="py-1">{t('z')}</th>
+                      <th scope="col" className="py-1">{t('Status')}</th>
+                      <th scope="col" className="py-1" />
                     </tr>
                   </thead>
                   <tbody>

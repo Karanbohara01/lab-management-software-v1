@@ -189,9 +189,9 @@ export function QcMaterialModal({
             <table className="w-full text-sm">
               <thead className="text-left text-xs uppercase text-muted">
                 <tr>
-                  <th className="py-1">{t('Parameter')}</th>
-                  <th className="py-1">{t('Mean')}</th>
-                  <th className="py-1">{t('SD')}</th>
+                  <th scope="col" className="py-1">{t('Parameter')}</th>
+                  <th scope="col" className="py-1">{t('Mean')}</th>
+                  <th scope="col" className="py-1">{t('SD')}</th>
                 </tr>
               </thead>
               <tbody>

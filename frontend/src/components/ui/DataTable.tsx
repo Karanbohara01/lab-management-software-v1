@@ -113,7 +113,7 @@ export function DataTable<T>({
           <thead>
             <tr className="border-b border-border bg-surface-muted/55 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
               {columns.map((col) => (
-                <th
+                <th scope="col"
                   key={col.key}
                   className={cn(
                     'px-4 py-3',

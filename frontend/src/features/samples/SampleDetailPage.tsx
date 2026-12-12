@@ -245,8 +245,8 @@ export function SampleDetailPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-label uppercase text-muted">
-                    <th className="px-5 py-2">{t('Test')}</th>
-                    <th className="px-5 py-2">{t('Department')}</th>
+                    <th scope="col" className="px-5 py-2">{t('Test')}</th>
+                    <th scope="col" className="px-5 py-2">{t('Department')}</th>
                   </tr>
                 </thead>
                 <tbody>

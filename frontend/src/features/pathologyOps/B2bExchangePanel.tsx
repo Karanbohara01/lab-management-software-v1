@@ -723,12 +723,12 @@ export function B2bExchangePanel({
           <table className="w-full text-xs">
             <thead className="bg-surface-muted/50 uppercase text-muted">
               <tr>
-                <th className="px-3 py-2 text-left">Direction &amp; Ref #</th>
-                <th className="px-3 py-2 text-left">Patient &amp; Investigations</th>
-                <th className="px-3 py-2 text-left">Partner / Audit</th>
-                <th className="px-3 py-2 text-right">B2B / Retail</th>
-                <th className="px-3 py-2 text-center">Status</th>
-                <th className="px-3 py-2 text-right">Actions</th>
+                <th scope="col" className="px-3 py-2 text-left">Direction &amp; Ref #</th>
+                <th scope="col" className="px-3 py-2 text-left">Patient &amp; Investigations</th>
+                <th scope="col" className="px-3 py-2 text-left">Partner / Audit</th>
+                <th scope="col" className="px-3 py-2 text-right">B2B / Retail</th>
+                <th scope="col" className="px-3 py-2 text-center">Status</th>
+                <th scope="col" className="px-3 py-2 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -1092,11 +1092,11 @@ export function B2bExchangePanel({
                 <table className="w-full text-xs">
                   <thead className="bg-surface-muted/60 uppercase text-muted sticky top-0">
                     <tr>
-                      <th className="px-3 py-2 text-left">Test</th>
-                      <th className="whitespace-nowrap px-3 py-2 text-right">Retail</th>
-                      <th className="whitespace-nowrap px-3 py-2 text-right">Std Disc Rate</th>
-                      <th className="whitespace-nowrap px-3 py-2 text-right">Contract Override</th>
-                      <th className="w-12 px-3 py-2 text-right"></th>
+                      <th scope="col" className="px-3 py-2 text-left">Test</th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Retail</th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Std Disc Rate</th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Contract Override</th>
+                      <th scope="col" className="w-12 px-3 py-2 text-right"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -1305,13 +1305,13 @@ export function B2bExchangePanel({
               <table className="w-full text-xs">
                 <thead className="bg-surface-muted/60 uppercase text-muted sticky top-0">
                   <tr>
-                    <th className="px-3 py-2 text-left">Date</th>
-                    <th className="px-3 py-2 text-left">Type</th>
-                    <th className="px-3 py-2 text-left">Ref #</th>
-                    <th className="px-3 py-2 text-left">Particulars</th>
-                    <th className="px-3 py-2 text-right">Charge (Dr)</th>
-                    <th className="px-3 py-2 text-right">Paid (Cr)</th>
-                    <th className="px-3 py-2 text-right">Balance</th>
+                    <th scope="col" className="px-3 py-2 text-left">Date</th>
+                    <th scope="col" className="px-3 py-2 text-left">Type</th>
+                    <th scope="col" className="px-3 py-2 text-left">Ref #</th>
+                    <th scope="col" className="px-3 py-2 text-left">Particulars</th>
+                    <th scope="col" className="px-3 py-2 text-right">Charge (Dr)</th>
+                    <th scope="col" className="px-3 py-2 text-right">Paid (Cr)</th>
+                    <th scope="col" className="px-3 py-2 text-right">Balance</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">

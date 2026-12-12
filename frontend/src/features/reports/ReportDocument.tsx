@@ -588,11 +588,11 @@ export function ReportDocument({
                     </td>
                   </tr>
                   <tr className="border-y-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left text-[11px] uppercase tracking-wide">
-                    <th className="py-1.5 pl-2 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
-                    <th className="py-1.5 text-center text-[hsl(var(--brand-900))]">{t('Result')}</th>
-                    <th className="py-1.5 text-left text-[hsl(var(--brand-900))]">{t('Unit')}</th>
-                    <th className="py-1.5 text-left text-[hsl(var(--brand-900))]">{t('Biological Ref. Interval')}</th>
-                    <th className="py-1.5 pr-2 text-right text-[hsl(var(--brand-900))]">{t('Status')}</th>
+                    <th scope="col" className="py-1.5 pl-2 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
+                    <th scope="col" className="py-1.5 text-center text-[hsl(var(--brand-900))]">{t('Result')}</th>
+                    <th scope="col" className="py-1.5 text-left text-[hsl(var(--brand-900))]">{t('Unit')}</th>
+                    <th scope="col" className="py-1.5 text-left text-[hsl(var(--brand-900))]">{t('Biological Ref. Interval')}</th>
+                    <th scope="col" className="py-1.5 pr-2 text-right text-[hsl(var(--brand-900))]">{t('Status')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -672,9 +672,9 @@ export function ReportDocument({
                 <table className="w-full border-collapse text-[10.5px]">
                   <thead>
                     <tr className="border-b border-gray-300 bg-gray-50 text-left text-gray-700">
-                      <th className="px-2 py-0.5">{t('Signal / Cut-Off Range')}</th>
-                      <th className="px-2 py-0.5 text-center">{t('Qualitative Grade')}</th>
-                      <th className="px-2 py-0.5">{t('Interpretation')}</th>
+                      <th scope="col" className="px-2 py-0.5">{t('Signal / Cut-Off Range')}</th>
+                      <th scope="col" className="px-2 py-0.5 text-center">{t('Qualitative Grade')}</th>
+                      <th scope="col" className="px-2 py-0.5">{t('Interpretation')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -703,10 +703,10 @@ export function ReportDocument({
                   <table className="w-full border-collapse text-[10px]">
                     <thead>
                       <tr className="border-b border-gray-300 bg-gray-50 text-left text-gray-700">
-                        <th className="w-44 px-2 py-1">
+                        <th scope="col" className="w-44 px-2 py-1">
                           {isSemiQuant ? t('Antigen / Marker') : t('Category / Parameter')}
                         </th>
-                        <th className="px-2 py-1">
+                        <th scope="col" className="px-2 py-1">
                           {isSemiQuant ? t('Associated Clinical Condition / Notes') : t('Clinical Significance')}
                         </th>
                       </tr>
@@ -849,10 +849,10 @@ function SemiQuantResultTable({
           </td>
         </tr>
         <tr className="border-b-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left text-[11px]">
-          <th className="py-1.5 pl-1.5 text-[hsl(var(--brand-900))]">{t('Antigen / Marker')}</th>
-          <th className="w-24 py-1.5 text-right pr-2 text-[hsl(var(--brand-900))]">{t('Quant. Result')}</th>
-          <th className="w-16 py-1.5 text-center text-[hsl(var(--brand-900))]">{t('Grade')}</th>
-          <th className="w-52 py-1.5 px-2 text-[hsl(var(--brand-900))]">
+          <th scope="col" className="py-1.5 pl-1.5 text-[hsl(var(--brand-900))]">{t('Antigen / Marker')}</th>
+          <th scope="col" className="w-24 py-1.5 text-right pr-2 text-[hsl(var(--brand-900))]">{t('Quant. Result')}</th>
+          <th scope="col" className="w-16 py-1.5 text-center text-[hsl(var(--brand-900))]">{t('Grade')}</th>
+          <th scope="col" className="w-52 py-1.5 px-2 text-[hsl(var(--brand-900))]">
             <div className="grid grid-cols-5 text-center font-mono text-[10px]">
               {scaleLabels.map((lbl, idx) => (
                 <span key={`${lbl}-${idx}`}>{lbl}</span>

@@ -358,11 +358,11 @@ export function CultureEntryForm({
                   <table className="w-full min-w-[36rem] text-sm">
                     <thead className="text-left text-xs uppercase text-muted">
                       <tr>
-                        <th className="py-1 pr-2">{t('Antibiotic')}</th>
-                        <th className="py-1 pr-2">S / I / R</th>
-                        <th className="py-1 pr-2">{t('Zone (mm)')}</th>
-                        <th className="py-1 pr-2">MIC</th>
-                        <th className="py-1" />
+                        <th scope="col" className="py-1 pr-2">{t('Antibiotic')}</th>
+                        <th scope="col" className="py-1 pr-2">S / I / R</th>
+                        <th scope="col" className="py-1 pr-2">{t('Zone (mm)')}</th>
+                        <th scope="col" className="py-1 pr-2">MIC</th>
+                        <th scope="col" className="py-1" />
                       </tr>
                     </thead>
                     <tbody>

@@ -923,10 +923,10 @@ export function ResultEntryPage() {
               <table ref={valuesTableRef} className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-label uppercase text-muted">
-                    <th className="px-5 py-2.5">{t('Parameter')}</th>
-                    <th className="px-5 py-2.5">{t('Result')}</th>
-                    <th className="px-5 py-2.5">{t('Reference')}</th>
-                    <th className="px-5 py-2.5">{t('Flag')}</th>
+                    <th scope="col" className="px-5 py-2.5">{t('Parameter')}</th>
+                    <th scope="col" className="px-5 py-2.5">{t('Result')}</th>
+                    <th scope="col" className="px-5 py-2.5">{t('Reference')}</th>
+                    <th scope="col" className="px-5 py-2.5">{t('Flag')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1000,6 +1000,14 @@ export function ResultEntryPage() {
                                 data-value-input
                                 data-parameter-id={v.parameterId}
                                 data-has-choices="true"
+                                // The analyte name lives in a sibling cell, so a screen reader
+                                // read every row of the grid as "edit text, blank". The unit goes
+                                // in too — "Haemoglobin in g/dL" is what the bench would say.
+                                aria-label={
+                                  v.unit
+                                    ? t('{name} in {unit}', { name: v.parameterName, unit: v.unit })
+                                    : v.parameterName
+                                }
                                 value={draft[v.parameterId] ?? ''}
                                 onChange={(e) => setDraft((p) => ({ ...p, [v.parameterId]: e.target.value }))}
                                 onKeyDown={handleInputKeyDown}
@@ -1020,6 +1028,14 @@ export function ResultEntryPage() {
                               <input
                                 data-value-input
                                 data-parameter-id={v.parameterId}
+                                // The analyte name lives in a sibling cell, so a screen reader
+                                // read every row of the grid as "edit text, blank". The unit goes
+                                // in too — "Haemoglobin in g/dL" is what the bench would say.
+                                aria-label={
+                                  v.unit
+                                    ? t('{name} in {unit}', { name: v.parameterName, unit: v.unit })
+                                    : v.parameterName
+                                }
                                 type={v.dataType === 'NUMERIC' ? 'number' : 'text'}
                                 step="any"
                                 inputMode={v.dataType === 'NUMERIC' ? 'decimal' : undefined}
@@ -1031,7 +1047,6 @@ export function ResultEntryPage() {
                                   isCritical && 'border-critical bg-critical/5 text-critical font-bold',
                                   isWarning && !isCritical && 'border-warning bg-warning/5 text-warning font-semibold',
                                 )}
-                                aria-label={v.parameterName}
                               />
                             )
                           ) : isCalculated ? (
@@ -1112,6 +1127,9 @@ export function ResultEntryPage() {
               {editable && templates.length > 0 && (
                 <select
                   value=""
+                  // Its only visible text is the placeholder option, which a screen reader reads
+                  // as the current value rather than as a name for the control.
+                  aria-label={t('Insert a standard comment')}
                   onChange={(e) => {
                     const tpl = templates.find((x) => String(x.id) === e.target.value);
                     if (tpl) setComment((c) => (c ? `${c}\n${tpl.body}` : tpl.body));
