@@ -12,6 +12,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useListParams } from '@/hooks/useListParams';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
 import {
   FlatApproveStampIcon,
@@ -39,6 +40,9 @@ const STATE_TONE: Record<QcControlState, 'success' | 'warning' | 'danger' | 'neu
   NOT_CONFIGURED: 'neutral',
 };
 
+/** Lives in the URL so a selected QC material and its chart can be linked to. */
+const QC_PARAMS = { material: 0 };
+
 export function QcPage() {
   const t = useT();
   const toast = useToast();
@@ -47,7 +51,11 @@ export function QcPage() {
   const canRun = hasPermission(PERMISSIONS.RESULT_ENTER);
 
   const materials = useQuery(() => qcApi.materials(), []);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  // In the URL so a Levey-Jennings view can be linked to — "the QC for this material" is exactly
+  // the thing a supervisor pastes to a colleague. 0 means "none chosen yet", which falls back to
+  // the first material below.
+  const { params, set } = useListParams(QC_PARAMS);
+  const selectedId = params.material || null;
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<QcMaterial | null>(null);
 
@@ -212,7 +220,7 @@ export function QcPage() {
             {(materials.data ?? []).map((m) => (
               <button
                 key={m.id}
-                onClick={() => setSelectedId(m.id)}
+                onClick={() => set({ material: m.id })}
                 className={`block w-full rounded-md px-2 py-1.5 text-left text-sm ${
                   selected?.id === m.id ? 'bg-primary/10 text-primary' : 'hover:bg-surface-muted'
                 }`}

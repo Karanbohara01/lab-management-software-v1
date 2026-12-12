@@ -39,6 +39,9 @@ import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
+import { useListParams, useSearchInput } from '@/hooks/useListParams';
+import { useFormDirty } from '@/hooks/useFormDirty';
+import { TableRowsSkeleton } from '@/components/ui/PageState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { PatientListItem } from '@/features/patients/types';
 import type { SampleListItem } from '@/features/samples/types';
@@ -92,6 +95,9 @@ export interface B2bExchangePanelProps {
   onRefresh: () => Promise<void>;
 }
 
+/** Lives in the URL so the exchange filter and search survive opening a transfer and coming back. */
+const B2B_PARAMS = { dir: 'ALL', q: '' };
+
 /** A guarded action waiting on the operator's confirmation. */
 interface PendingAction {
   title: string;
@@ -130,8 +136,11 @@ export function B2bExchangePanel({
     }
   };
 
-  const [dirFilter, setDirFilter] = useState<'ALL' | 'INBOUND' | 'OUTBOUND'>('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
+  // In the URL, like every other list in the app: filtering the exchange table and opening a
+  // transfer used to lose the filter on the way back, and a filtered view could not be shared.
+  const { params, set } = useListParams(B2B_PARAMS);
+  const dirFilter = params.dir as 'ALL' | 'INBOUND' | 'OUTBOUND';
+  const [searchQuery, setSearchQuery] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [accessioningId, setAccessioningId] = useState<number | null>(null);
 
   // Add Partner Modal
@@ -197,6 +206,16 @@ export function B2bExchangePanel({
   const [tCourier, setTCourier] = useState('');
   const [tTracking, setTTracking] = useState('');
   const [tNotes, setTNotes] = useState('');
+
+  // So a stray click on the backdrop stops silently throwing away a half-filled form.
+  const partnerFormDirty = useFormDirty(
+    showPartnerModal,
+    JSON.stringify([pType, pCode, pName, pPhone, pDiscount, pCredit]),
+  );
+  const transferFormDirty = useFormDirty(
+    showTransferModal,
+    JSON.stringify([tBarcode, tPatient, tTest, tNotes]),
+  );
 
   // Attach / Link Report Modal
   const [reportTarget, setReportTarget] = useState<LabOutsourceOrder | null>(null);
@@ -679,7 +698,8 @@ export function B2bExchangePanel({
               <button
                 key={f.key}
                 type="button"
-                onClick={() => setDirFilter(f.key)}
+                onClick={() => set({ dir: f.key })}
+                aria-pressed={dirFilter === f.key}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                   dirFilter === f.key
                     ? 'bg-primary text-primary-foreground'
@@ -868,6 +888,7 @@ export function B2bExchangePanel({
       {/* Modal 1: Add B2B Partner */}
       <Modal
         open={showPartnerModal}
+        confirmClose={partnerFormDirty}
         onClose={() => setShowPartnerModal(false)}
         title="Add B2B Client Hospital / Collection Center / Reference Lab"
         footer={
@@ -1080,9 +1101,7 @@ export function B2bExchangePanel({
                   </thead>
                   <tbody className="divide-y divide-border">
                     {loadingRates ? (
-                      <tr>
-                        <td colSpan={5} className="px-3 py-4 text-center text-muted">Loading contract rates…</td>
-                      </tr>
+                      <TableRowsSkeleton columns={5} rows={3} />
                     ) : partnerRates.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="px-3 py-4 text-center text-muted">
@@ -1297,9 +1316,7 @@ export function B2bExchangePanel({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {loadingLedger ? (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-6 text-center text-muted">Loading B2B statement…</td>
-                    </tr>
+                    <TableRowsSkeleton columns={7} rows={5} />
                   ) : !statement || statement.entries.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-6 text-center text-muted">
@@ -1343,6 +1360,7 @@ export function B2bExchangePanel({
       {/* Modal 4: Create Bidirectional Sample Transfer */}
       <Modal
         open={showTransferModal}
+        confirmClose={transferFormDirty}
         onClose={() => setShowTransferModal(false)}
         title={tDirection === 'INBOUND' ? 'Log Incoming Sample from Client Clinic / Hospital' : 'Send-Out Sample to Reference Lab'}
         size="lg"

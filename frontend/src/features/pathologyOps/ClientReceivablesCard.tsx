@@ -132,7 +132,11 @@ export function ClientReceivablesCard({ onSettled }: { onSettled?: () => Promise
         </div>
 
         {loading && rows.length === 0 ? (
-          <div className="py-6 text-center text-xs text-muted">{t('Loading receivables…')}</div>
+          <div className="space-y-2 py-2" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-9 animate-pulse rounded bg-surface-muted" />
+            ))}
+          </div>
         ) : rows.length === 0 ? (
           <div className="py-6 text-center text-xs text-muted">
             {t('Every client is settled up — nothing outstanding.')}

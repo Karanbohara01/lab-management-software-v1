@@ -27,6 +27,8 @@ import { ApiError } from '@/types/api';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { SampleListItem } from '@/features/samples/types';
 import type { ParameterMaster } from '@/features/catalog/parameterMaster/types';
+import { useListParams } from '@/hooks/useListParams';
+import { useFormDirty } from '@/hooks/useFormDirty';
 import { pathologyOpsApi } from './api';
 import type { LabAnalyzer, LabAnalyzerMessage, WorklistResponse } from './types';
 
@@ -115,6 +117,9 @@ function extractPort(connectionInfo: string | null | undefined, fallback: number
   return m?.[1] ? Number(m[1]) : fallback;
 }
 
+/** Lives in the URL so the message-log filter survives opening a sample and coming back. */
+const LIS_PARAMS = { msgStatus: 'ALL' };
+
 export interface LisAnalyzerPanelProps {
   analyzers: LabAnalyzer[];
   messages: LabAnalyzerMessage[];
@@ -147,6 +152,12 @@ export function LisAnalyzerPanel({
   const [mappingRows, setMappingRows] = useState<MappingRow[]>([]);
   const [savingAnalyzer, setSavingAnalyzer] = useState(false);
 
+  // So a stray click on the backdrop stops silently throwing away a half-written configuration.
+  const analyzerFormDirty = useFormDirty(
+    showAnalyzerModal,
+    JSON.stringify([anCode, anName, anMfg, anProto, anConn, anQcPrefix, mappingRows]),
+  );
+
   // Test Ingest Modal (supports JSON, raw HL7 v2.x, raw ASTM E1394)
   const [showIngestModal, setShowIngestModal] = useState(false);
   const [ingAnalyzerId, setIngAnalyzerId] = useState('');
@@ -166,7 +177,10 @@ export function LisAnalyzerPanel({
   // Inspect Message Modal
   const [inspectMsg, setInspectMsg] = useState<LabAnalyzerMessage | null>(null);
   const [applyingId, setApplyingId] = useState<number | null>(null);
-  const [msgStatusFilter, setMsgStatusFilter] = useState('ALL');
+  // In the URL, like every other list in the app: filtering the message log and opening a sample
+  // used to lose the filter on the way back, and a filtered view could not be sent to a colleague.
+  const { params, set } = useListParams(LIS_PARAMS);
+  const msgStatusFilter = params.msgStatus;
 
   /**
    * Rotating the key stops the running bridge authenticating until it is re-provisioned with the
@@ -545,7 +559,7 @@ export function LisAnalyzerPanel({
                 <div className="w-36">
                   <Select
                     value={msgStatusFilter}
-                    onChange={(e) => setMsgStatusFilter(e.target.value)}
+                    onChange={(e) => set({ msgStatus: e.target.value })}
                     options={[
                       { value: 'ALL', label: 'All Statuses' },
                       { value: 'RECEIVED', label: 'Pending Review' },
@@ -648,6 +662,7 @@ export function LisAnalyzerPanel({
       {/* Modal 1: Add / Configure Analyzer & Parameter Mapping */}
       <Modal
         open={showAnalyzerModal}
+        confirmClose={analyzerFormDirty}
         onClose={() => setShowAnalyzerModal(false)}
         title={editingAnalyzer ? `Configure Analyzer — ${editingAnalyzer.code}` : 'Register Lab Analyzer'}
         description="Configure instrument protocol, network endpoint, auto-apply rules, and catalog parameter code mappings."

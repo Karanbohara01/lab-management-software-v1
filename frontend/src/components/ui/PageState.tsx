@@ -82,6 +82,33 @@ export function TableSkeleton({ columns = 4, rows = 6 }: { columns?: number; row
   );
 }
 
+/**
+ * The same placeholder, as bare `<tr>`s for a hand-rolled table's `<tbody>`.
+ *
+ * <p>{@link TableSkeleton} renders its own `<table>`, so it cannot go inside one. Panels that were
+ * printing a sentence — "Loading contract rates…" — in a `colSpan` cell use this instead, which
+ * keeps the column widths steady while the data arrives.
+ */
+export function TableRowsSkeleton({ columns = 4, rows = 4 }: { columns?: number; rows?: number }) {
+  const widths = [88, 64, 76, 52, 68, 80, 60, 72];
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, r) => (
+        <tr key={r} className="animate-pulse border-b border-border last:border-0" aria-hidden="true">
+          {Array.from({ length: columns }).map((__, c) => (
+            <td key={c} className="px-3 py-2.5">
+              <div
+                className="h-3.5 rounded bg-surface-muted"
+                style={{ width: `${widths[(r + c) % widths.length]}%` }}
+              />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export function EmptyState({
   title,
   message,

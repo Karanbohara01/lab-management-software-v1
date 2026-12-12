@@ -28,6 +28,7 @@ import type { ReportSignatory } from '@/features/settings/api';
 import type { PatientListItem } from '@/features/patients/types';
 import type { Doctor } from '@/features/doctors/types';
 import type { SampleListItem } from '@/features/samples/types';
+import { useFormDirty } from '@/hooks/useFormDirty';
 import { pathologyOpsApi } from './api';
 import type {
   HistopathImage,
@@ -349,6 +350,12 @@ export function SpecialtyPathologyPanel({
   const [ihcRows, setIhcRows] = useState<IhcMarkerRow[]>([]);
   const [molRows, setMolRows] = useState<MolecularTargetRow[]>([]);
 
+  // So a stray click on the backdrop stops silently throwing away a half-written case.
+  const caseFormDirty = useFormDirty(
+    showModal,
+    JSON.stringify([acc, patient, specimen, microscopy, impression, clinicalComment, ihcRows, molRows]),
+  );
+
   const openNewModal = () => {
     setEditingId(null);
     setEditingFinalized(false);
@@ -644,6 +651,7 @@ export function SpecialtyPathologyPanel({
       {/* CREATE / EDIT MODAL */}
       <Modal
         open={showModal}
+        confirmClose={caseFormDirty}
         onClose={() => setShowModal(false)}
         title={
           editingId

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Cpu,
   Dna,
@@ -48,6 +48,7 @@ import type { ReportListItem } from '@/features/reports/types';
 import { LisAnalyzerPanel } from './LisAnalyzerPanel';
 import { B2bExchangePanel } from './B2bExchangePanel';
 import { SpecialtyPathologyPanel } from './SpecialtyPathologyPanel';
+import { useFormDirty } from '@/hooks/useFormDirty';
 import { pathologyOpsApi } from './api';
 import type {
   HistopathImage,
@@ -64,10 +65,12 @@ type TabKey = 'analyzers' | 'home-collection' | 'outsource' | 'whatsapp' | 'hist
 
 export function PathologySuitePage() {
   const location = useLocation();
-  const navigate = useNavigate();
+
   const toast = useToast();
 
-  const derivedTab: TabKey = useMemo(() => {
+  // The tab IS the route — seven paths render this page — so it is read from the location rather
+  // than mirrored into state. The copy that used to sit here could only ever lag or agree.
+  const tab: TabKey = useMemo(() => {
     const p = location.pathname;
     if (p.includes('home-collection')) return 'home-collection';
     if (p.includes('outsource')) return 'outsource';
@@ -77,15 +80,6 @@ export function PathologySuitePage() {
     if (p.includes('histopathology')) return 'histopathology';
     return 'analyzers';
   }, [location.pathname]);
-
-  const [tab, setTab] = useState<TabKey>(derivedTab);
-  useEffect(() => setTab(derivedTab), [derivedTab]);
-
-  const switchTab = (next: TabKey) => {
-    setTab(next);
-    const target = `/app/pathology/${next}`;
-    if (location.pathname !== target) navigate(target);
-  };
 
   // Data
   const [analyzers, setAnalyzers] = useState<LabAnalyzer[]>([]);
@@ -156,6 +150,16 @@ export function PathologySuitePage() {
   const [hpCouncilNo, setHpCouncilNo] = useState('');
   const [hpImages, setHpImages] = useState<HistopathImage[]>([]);
   const [printHisto, setPrintHisto] = useState<LabHistopathReport | null>(null);
+
+  // So a stray click on the backdrop stops silently throwing away a half-written form.
+  const homeFormDirty = useFormDirty(
+    showHomeModal,
+    JSON.stringify([hcPatient, hcPhone, hcAddress, hcDate, hcSlot, hcTests, hcPhleb, hcFee]),
+  );
+  const histoFormDirty = useFormDirty(
+    showHistoModal,
+    JSON.stringify([hpAcc, hpPatient, hpSpecimen, hpGross, hpMicro, hpImpression, hpComment, hpImages]),
+  );
   const [signatories, setSignatories] = useState<ReportSignatory[]>([]);
   const { branding } = usePrintBranding();
   const isPreprinted = branding ? !branding.printReportLetterhead : false;
@@ -537,10 +541,14 @@ export function PathologySuitePage() {
           const Icon = item.icon;
           const active = tab === item.key;
           return (
-            <button
+            // Links, not buttons: each of these IS a route, so middle-click, Ctrl-click and
+            // "open in new tab" should all work — a lab comparing the analyzer bridge against the
+            // B2B desk wants them side by side. aria-current carries the selected state that was
+            // previously conveyed by colour alone.
+            <Link
               key={item.key}
-              type="button"
-              onClick={() => switchTab(item.key)}
+              to={`/app/pathology/${item.key}`}
+              aria-current={active ? 'page' : undefined}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                 active
                   ? 'bg-primary text-primary-foreground shadow-sm'
@@ -549,7 +557,7 @@ export function PathologySuitePage() {
             >
               <Icon className="h-4 w-4" />
               {item.label}
-            </button>
+            </Link>
           );
         })}
       </div>
@@ -843,6 +851,7 @@ export function PathologySuitePage() {
       {/* MODALS */}
       <Modal
         open={showHomeModal}
+        confirmClose={homeFormDirty}
         onClose={() => setShowHomeModal(false)}
         title="Book Home Sample Collection"
         footer={
@@ -933,6 +942,7 @@ export function PathologySuitePage() {
 
       <Modal
         open={showHistoModal}
+        confirmClose={histoFormDirty}
         onClose={() => setShowHistoModal(false)}
         title={editingHistoId ? 'Edit Histopathology / Cytology Report' : 'New Histopathology / Cytology Report'}
         size="lg"
