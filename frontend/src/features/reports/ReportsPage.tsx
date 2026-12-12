@@ -53,6 +53,12 @@ export function ReportsPage() {
   const canDeliver = hasPermission(PERMISSIONS.REPORT_DELIVER);
 
   const { params, set } = useListParams(PARAMS);
+  const isFiltered = Boolean(params.status || params.q);
+  const clearFilters = () => {
+    // See ResultsQueuePage: the search box only follows the URL on back/forward.
+    setSearch('');
+    set({ status: '', q: '' });
+  };
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [signingRow, setSigningRow] = useState<ReportListItem | null>(null);
   const [deliverRow, setDeliverRow] = useState<ReportListItem | null>(null);
@@ -255,8 +261,19 @@ export function ReportsPage() {
           <ErrorState message={error} onRetry={refetch} />
         ) : data && data.content.length === 0 ? (
           <EmptyState
-            title={t('No reports')}
-            message={t('Generate a report from a lab order once its results are approved.')}
+            title={isFiltered ? t('No reports match these filters') : t('No reports')}
+            message={
+              isFiltered
+                ? t('No report matches the filters you have set. Clear them to see every report.')
+                : t('Generate a report from a lab order once its results are approved.')
+            }
+            action={
+              isFiltered ? (
+                <Button variant="secondary" size="sm" onClick={clearFilters}>
+                  {t('Clear filters')}
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           data && (

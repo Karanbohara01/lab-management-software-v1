@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/Select';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
 import { ErrorState, EmptyState } from '@/components/ui/PageState';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -68,6 +69,14 @@ export function SamplesPage() {
   const tabs = tOpts(TABS);
 
   const { params, set } = useListParams(PARAMS);
+  // Filter samples to REJECTED and finding none used to say "Samples are generated automatically
+  // when a lab order is confirmed", which answers a question nobody asked.
+  const isFiltered = Boolean(params.status || params.departmentId || params.branchId || params.q);
+  const clearFilters = () => {
+    // See ResultsQueuePage: the search box only follows the URL on back/forward.
+    setSearch('');
+    set({ status: '', departmentId: '', branchId: '', q: '' });
+  };
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [scan, setScan] = useState('');
   const [scanMode, setScanMode] = useState<'LOOKUP' | 'COLLECT' | 'RECEIVE'>('LOOKUP');
@@ -190,7 +199,97 @@ export function SamplesPage() {
     }
   };
 
+  // Bulk receive only. Collect is deliberately NOT offered here: its payload carries the
+  // collection site — which vein — which is a fact about one patient, and one shared value
+  // applied across tubes from different patients would be a fabricated clinical detail.
+  // Receiving carries no such payload; it records that tubes arrived at the bench.
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const rows = data?.content ?? [];
+  const receivableRows = rows.filter((r) => r.status === 'COLLECTED');
+  const selectedReceivable = receivableRows.filter((r) => selectedIds.has(r.id));
+  const showSelection = canReceive && receivableRows.length > 0;
+
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
+  const [confirmReceive, setConfirmReceive] = useState(false);
+
+  const runBatchReceive = async () => {
+    const targets = selectedReceivable;
+    if (targets.length === 0) return;
+    setBatchBusy(true);
+    setBatchProgress({ done: 0, total: targets.length });
+    let ok = 0;
+    let failed = 0;
+    let firstErr: string | null = null;
+    for (const [index, row] of targets.entries()) {
+      try {
+        // No body: receiving records that the tube arrived. Specimen condition is per-specimen
+        // and belongs on the single-sample form, not applied wholesale.
+        await samplesApi.receive(row.id);
+        ok++;
+      } catch (err) {
+        failed++;
+        if (!firstErr && err instanceof ApiError) firstErr = err.message;
+      }
+      // Every tube is attempted — an early break would leave the rest silently unprocessed,
+      // which is what the per-order batch modal does and is wrong for a worklist.
+      setBatchProgress({ done: index + 1, total: targets.length });
+    }
+    setBatchBusy(false);
+    setBatchProgress(null);
+    setSelectedIds(new Set());
+    if (ok > 0) toast.success(t('Received {count} sample(s)', { count: ok }));
+    if (failed > 0) {
+      toast.error(
+        firstErr
+          ? t('{count} could not be received: {msg}', { count: failed, msg: firstErr })
+          : t('{count} sample(s) need individual attention', { count: failed }),
+      );
+    }
+    refetch();
+    summary.refetch();
+  };
+
+  const toggleRow = (id: number) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+
   const columns: Column<SampleListItem>[] = [
+    ...(showSelection
+      ? [
+          {
+            key: 'select',
+            header: (
+              <input
+                type="checkbox"
+                aria-label={t('Select all collected samples')}
+                checked={receivableRows.length > 0 && receivableRows.every((r) => selectedIds.has(r.id))}
+                onChange={(e) =>
+                  setSelectedIds(e.target.checked ? new Set(receivableRows.map((r) => r.id)) : new Set())
+                }
+                className="h-4 w-4 cursor-pointer accent-primary"
+              />
+            ),
+            className: 'w-10',
+            cell: (s2: SampleListItem) =>
+              s2.status === 'COLLECTED' ? (
+                <input
+                  type="checkbox"
+                  aria-label={t('Select {acc}', { acc: s2.accessionNumber })}
+                  checked={selectedIds.has(s2.id)}
+                  onChange={() => toggleRow(s2.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="h-4 w-4 cursor-pointer accent-primary"
+                />
+              ) : null,
+          } as Column<SampleListItem>,
+        ]
+      : []),
     {
       key: 'acc',
       header: t('Accession'),
@@ -469,6 +568,32 @@ export function SamplesPage() {
           <ErrorState message={error} onRetry={refetch} />
         ) : (
           <>
+            {selectedReceivable.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/25 bg-primary/5 px-4 py-2.5 text-xs">
+                <span className="font-semibold text-foreground">
+                  {t('{count} collected sample(s) selected', { count: selectedReceivable.length })}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {batchProgress && (
+                    <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                      {t('{done} of {total}…', batchProgress)}
+                    </span>
+                  )}
+                  <Button size="sm" loading={batchBusy} onClick={() => setConfirmReceive(true)}>
+                    <FlatLabReceiveIcon className="h-3.5 w-3.5" />
+                    {t('Receive Selected ({n})', { n: selectedReceivable.length })}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={batchBusy}
+                    onClick={() => setSelectedIds(new Set())}
+                  >
+                    {t('Clear')}
+                  </Button>
+                </div>
+              </div>
+            )}
             <DataTable
               columns={columns}
               rows={data?.content ?? []}
@@ -476,11 +601,23 @@ export function SamplesPage() {
               loading={loading && !data}
               emptyState={
                 <EmptyState
-                  title={t('No samples')}
-                  message={t('Samples are generated automatically when a lab order is confirmed.')}
+                  title={isFiltered ? t('No samples match these filters') : t('No samples')}
+                  message={
+                    isFiltered
+                      ? t('No sample matches the filters you have set. Clear them to see every sample.')
+                      : t('Samples are generated automatically when a lab order is confirmed.')
+                  }
+                  action={
+                    isFiltered ? (
+                      <Button variant="secondary" size="sm" onClick={clearFilters}>
+                        {t('Clear filters')}
+                      </Button>
+                    ) : undefined
+                  }
                 />
               }
               rowHref={(s) => `/app/samples/${s.id}`}
+              linkColumnKey="acc"
               onRowClick={(s) => navigate(`/app/samples/${s.id}`)}
             />
             {/* Not gated on totalPages: the size selector lives in this bar, so hiding it once
@@ -499,6 +636,20 @@ export function SamplesPage() {
           </>
         )}
       </Card>
+
+      {/* Receiving starts the clock on a specimen's stability and opens it for result entry, so
+          it asks first and says how many. */}
+      <ConfirmDialog
+        open={confirmReceive}
+        onClose={() => setConfirmReceive(false)}
+        onConfirm={runBatchReceive}
+        title={t('Receive {n} sample(s) into the lab?', { n: selectedReceivable.length })}
+        message={t(
+          'This records every selected tube as arrived: {accessions}. Anything needing a specimen condition noted should be received one at a time instead.',
+          { accessions: selectedReceivable.slice(0, 8).map((r) => r.accessionNumber).join(', ') + (selectedReceivable.length > 8 ? ', …' : '') },
+        )}
+        confirmLabel={t('Receive all')}
+      />
     </PathologyPageMotion>
   );
 }

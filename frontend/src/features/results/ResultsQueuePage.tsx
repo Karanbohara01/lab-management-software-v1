@@ -77,6 +77,18 @@ export function ResultsQueuePage() {
   const canVerify = hasPermission(PERMISSIONS.RESULT_VERIFY);
   const canApprove = hasPermission(PERMISSIONS.RESULT_APPROVE);
   const { params, set } = useListParams(PARAMS);
+  // "No results" and "your filter matched nothing" are different things to be told. Sort and page
+  // are not filters — neither of them can empty a list.
+  const isFiltered = Boolean(
+    params.status || params.departmentId || params.critical || params.overdueOnly ||
+      params.criticalPendingOnly || params.q,
+  );
+  const clearFilters = () => {
+    // The search box keeps its own state and only follows the URL on back/forward, so clearing
+    // has to reach it directly — otherwise the list resets while the old term stays on screen.
+    setSearch('');
+    set({ status: '', departmentId: '', critical: false, overdueOnly: false, criticalPendingOnly: false, q: '' });
+  };
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
@@ -487,8 +499,19 @@ export function ResultsQueuePage() {
               loading={loading && !data}
               emptyState={
                 <EmptyState
-                  title={t('Nothing in this queue')}
-                  message={t('Results appear here once a sample is received into the lab.')}
+                  title={isFiltered ? t('Nothing matches these filters') : t('Nothing in this queue')}
+                  message={
+                    isFiltered
+                      ? t('No result matches the filters you have set. Clear them to see the whole queue.')
+                      : t('Results appear here once a sample is received into the lab.')
+                  }
+                  action={
+                    isFiltered ? (
+                      <Button variant="secondary" size="sm" onClick={clearFilters}>
+                        {t('Clear filters')}
+                      </Button>
+                    ) : undefined
+                  }
                 />
               }
               rowHref={(r) => `/app/results/${r.id}`}
