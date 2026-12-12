@@ -56,6 +56,10 @@ public class MasterLabTest extends BaseEntity {
     @Column(name = "clinical_interpretation", columnDefinition = "TEXT")
     private String clinicalInterpretation;
 
+    /** How the test reads on a report — see {@code LabTest.reportLayout}. Carried through import. */
+    @Column(name = "report_layout", nullable = false, length = 24)
+    private String reportLayout = "STANDARD";
+
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
 
@@ -98,6 +102,15 @@ public class MasterLabTest extends BaseEntity {
 
     public void setClinicalInterpretation(String clinicalInterpretation) {
         this.clinicalInterpretation = clinicalInterpretation;
+    }
+
+    public String getReportLayout() {
+        return reportLayout;
+    }
+
+    public void setReportLayout(String reportLayout) {
+        this.reportLayout = (reportLayout == null || reportLayout.isBlank())
+                ? "STANDARD" : reportLayout.trim().toUpperCase();
     }
 
     public MasterTestParameter addParameter(String code, String name, String unit,

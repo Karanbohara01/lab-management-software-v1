@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import np.com.lims.catalog.entity.ParameterDataType;
 import np.com.lims.catalog.entity.RangeGender;
 import np.com.lims.catalog.entity.SpecimenType;
@@ -48,12 +49,12 @@ public final class MasterCatalogDtos {
 
     public record Detail(Long id, String code, String name, String departmentName, String category,
                          SpecimenType specimenType, BigDecimal suggestedPrice, Integer turnaroundHours,
-                         String clinicalInterpretation,
+                         String clinicalInterpretation, String reportLayout,
                          int displayOrder, boolean active, List<ParameterDto> parameters) {
         public static Detail from(MasterLabTest t) {
             return new Detail(t.getId(), t.getCode(), t.getName(), t.getDepartmentName(), t.getCategory(),
                     t.getSpecimenType(), t.getSuggestedPrice(), t.getTurnaroundHours(),
-                    t.getClinicalInterpretation(), t.getDisplayOrder(), t.isActive(),
+                    t.getClinicalInterpretation(), t.getReportLayout(), t.getDisplayOrder(), t.isActive(),
                     t.getParameters().stream().map(ParameterDto::from).toList());
         }
     }
@@ -69,13 +70,14 @@ public final class MasterCatalogDtos {
 
     public record UpsertRequest(@NotBlank String code, @NotBlank String name, @NotBlank String departmentName,
                                 String category, @NotNull SpecimenType specimenType, BigDecimal suggestedPrice,
-                                Integer turnaroundHours, String clinicalInterpretation, int displayOrder, boolean active,
+                                Integer turnaroundHours, String clinicalInterpretation,
+                                @Size(max = 24) String reportLayout, int displayOrder, boolean active,
                                 @Valid List<ParameterRequest> parameters) {
         public UpsertRequest(String code, String name, String departmentName, String category,
                              SpecimenType specimenType, BigDecimal suggestedPrice, Integer turnaroundHours,
                              int displayOrder, boolean active, List<ParameterRequest> parameters) {
             this(code, name, departmentName, category, specimenType, suggestedPrice, turnaroundHours,
-                    null, displayOrder, active, parameters);
+                    null, null, displayOrder, active, parameters);
         }
     }
 

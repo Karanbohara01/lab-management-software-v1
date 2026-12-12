@@ -29,7 +29,7 @@ public class ReportParameter {
     @Column(length = 32)
     private String unit;
 
-    @Column(name = "value_display", length = 500)
+    @Column(name = "value_display", columnDefinition = "TEXT")
     private String valueDisplay;
 
     @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)

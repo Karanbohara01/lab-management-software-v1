@@ -409,7 +409,7 @@ export function ResultEntryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result?.id, editable]);
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLSelectElement | HTMLInputElement>) => {
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       save();
@@ -457,6 +457,9 @@ export function ResultEntryPage() {
     if (!table) return;
 
     if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      if (e.currentTarget instanceof HTMLTextAreaElement) {
+        return;
+      }
       // For select elements, let ordinary ArrowDown browse choices unless combined with Alt/Ctrl
       if (e.currentTarget instanceof HTMLSelectElement && e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey) {
         return;
@@ -1024,6 +1027,18 @@ export function ResultEntryPage() {
                                   </option>
                                 ))}
                               </select>
+                            ) : v.dataType === 'LONG_TEXT' ? (
+                              <textarea
+                                data-value-input
+                                data-parameter-id={v.parameterId}
+                                aria-label={v.parameterName}
+                                rows={4}
+                                value={draft[v.parameterId] ?? ''}
+                                onChange={(e) => setDraft((p) => ({ ...p, [v.parameterId]: e.target.value }))}
+                                onKeyDown={handleInputKeyDown}
+                                placeholder={t('Describe the findings. Line breaks are kept exactly as typed.')}
+                                className="min-h-[5.5rem] w-full min-w-[22rem] rounded-md border border-input bg-surface px-2.5 py-2 text-sm leading-relaxed focus:border-primary focus:ring-1 focus:ring-primary"
+                              />
                             ) : (
                               <input
                                 data-value-input
@@ -1054,9 +1069,17 @@ export function ResultEntryPage() {
                               {displayValue || <span className="italic text-muted font-normal">{t('Computing…')}</span>}
                             </span>
                           ) : displayValue ? (
-                            <span className="font-medium text-foreground font-mono tabular-nums">
-                              {displayValue}
-                            </span>
+                            v.dataType === 'LONG_TEXT' ? (
+                              // Already saved: show the paragraph as written, not as a monospace
+                              // run-on. tabular-nums is for columns of figures, not prose.
+                              <p className="max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                                {displayValue}
+                              </p>
+                            ) : (
+                              <span className="font-medium text-foreground font-mono tabular-nums">
+                                {displayValue}
+                              </span>
+                            )
                           ) : (
                             <span className="italic text-warning">{t('Not resulted')}</span>
                           )}

@@ -93,21 +93,34 @@ export function AmendResultModal({
       <div className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="space-y-3">
-          {result.values.map((v) => (
-            <div key={v.parameterId} className="grid grid-cols-[1fr,auto] items-center gap-3">
-              <label className="text-sm text-foreground">
-                {v.parameterName}
-                {v.unit ? <span className="text-muted"> ({v.unit})</span> : null}
-              </label>
-              <Input
-                className="w-40"
-                type={v.dataType === 'NUMERIC' ? 'number' : 'text'}
-                step="any"
-                value={values[v.parameterId] ?? ''}
-                onChange={(e) => setValues((prev) => ({ ...prev, [v.parameterId]: e.target.value }))}
-              />
-            </div>
-          ))}
+          {result.values.map((v) =>
+            // A narrative section stacks instead of sitting in the label/value grid — amending a
+            // smear description in a 10rem box is how the newlines get lost.
+            v.dataType === 'LONG_TEXT' ? (
+              <div key={v.parameterId} className="space-y-1">
+                <label className="text-sm text-foreground">{v.parameterName}</label>
+                <Textarea
+                  rows={4}
+                  value={values[v.parameterId] ?? ''}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [v.parameterId]: e.target.value }))}
+                />
+              </div>
+            ) : (
+              <div key={v.parameterId} className="grid grid-cols-[1fr,auto] items-center gap-3">
+                <label className="text-sm text-foreground">
+                  {v.parameterName}
+                  {v.unit ? <span className="text-muted"> ({v.unit})</span> : null}
+                </label>
+                <Input
+                  className="w-40"
+                  type={v.dataType === 'NUMERIC' ? 'number' : 'text'}
+                  step="any"
+                  value={values[v.parameterId] ?? ''}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [v.parameterId]: e.target.value }))}
+                />
+              </div>
+            ),
+          )}
         </div>
         <Textarea
           label={t('Reason for amendment')}

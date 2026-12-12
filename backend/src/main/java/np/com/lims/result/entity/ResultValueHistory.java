@@ -28,10 +28,10 @@ public class ResultValueHistory {
     @Column(name = "parameter_name", nullable = false, length = 160)
     private String parameterName;
 
-    @Column(name = "old_value", length = 500)
+    @Column(name = "old_value", columnDefinition = "TEXT")
     private String oldValue;
 
-    @Column(name = "new_value", length = 500)
+    @Column(name = "new_value", columnDefinition = "TEXT")
     private String newValue;
 
     @Column(length = 500)

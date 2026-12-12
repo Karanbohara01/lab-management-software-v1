@@ -43,6 +43,11 @@ public class ReferenceRangeResolver {
 
     public Interpretation interpret(TestParameter parameter, Gender gender, Integer ageYears, Integer ageDays,
                                     ParameterDataType dataType, BigDecimal numericValue, String textValue) {
+        // Prose is not a measurement. Guarding here rather than beside textFlag covers the
+        // reference-hint path too, which calls in with null values just to label the entry screen.
+        if (dataType == ParameterDataType.LONG_TEXT) {
+            return Interpretation.NONE;
+        }
         LocalDate today = LocalDate.now();
         Optional<ReferenceRange> match = parameter.getReferenceRanges().stream()
                 .filter(r -> !r.isAppliesToPregnant())

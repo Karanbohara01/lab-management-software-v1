@@ -448,6 +448,106 @@ class ReportPdfTest {
                 b.tests);
     }
 
+    // ------------------------------------------------------------ narrative layout
+
+    /** The newline a pathologist types inside a section, kept out of string literals above. */
+    private static final String LF = String.valueOf((char) 10);
+
+    /** A descriptive test: prose sections, no units, no reference intervals. */
+    private static TestBlock smear(ParameterLine... sections) {
+        return new TestBlock("PBS", "Peripheral Blood Smear", "Haematology",
+                "Leishman stain", "NARRATIVE", null, null, null, null, null,
+                "BLOOD_EDTA", "ACC-2083-0441", EVENING_UTC, EVENING_UTC, null,
+                "S. Gurung", "Dr. R. Pandey", EVENING_UTC, List.of(sections));
+    }
+
+    private static ParameterLine section(String name, String prose) {
+        return new ParameterLine(name, null, prose, ResultFlag.NONE, null, null, null);
+    }
+
+    @Test
+    void printsADescriptiveTestAsProseRatherThanAnAnalyteTable() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                smear(section("RBC", "Predominantly normocytic normochromic red cells seen.")))), ctx());
+
+        assertThat(html).contains("class=\"narr\"").contains("narr-label");
+        // The columns the format is defined by NOT having. Asserting on the emitted cell classes
+        // rather than the words, which also appear in the stylesheet.
+        assertThat(html).doesNotContain("<th class=\"c-unit\">")
+                .doesNotContain("<th class=\"c-ref\">")
+                .doesNotContain("<th class=\"c-flag\">");
+    }
+
+    @Test
+    void keepsTheLineBreaksInsideANarrativeSection() {
+        String wbc = "TLC: 11,000/uL" + LF + "DLC: Neutrophils (34%), Lymphocytes (63%).";
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                smear(section("WBC", wbc)))), ctx());
+
+        // Both halves survive the escaper, and the style that makes the newline visible is present.
+        assertThat(html).contains("TLC: 11,000/uL").contains("DLC: Neutrophils (34%)");
+        assertThat(html).contains("white-space: pre-wrap");
+    }
+
+    @Test
+    void setsTheImpressionApartFromTheOtherSections() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                smear(section("RBC", "Normocytic normochromic."),
+                        section("Impression", "Normocytic Normochromic Anaemia.")))), ctx());
+
+        assertThat(html).contains("narr-impression");
+        assertThat(ReportPdfHtml.isImpression("Impression")).isTrue();
+        assertThat(ReportPdfHtml.isImpression("RBC")).isFalse();
+    }
+
+    @Test
+    void leavesOutASectionNobodyFilledIn() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                smear(section("RBC", "Normocytic normochromic."),
+                        section("Atypical Cells", null)))), ctx());
+
+        assertThat(html).contains("RBC").doesNotContain("ATYPICAL CELLS");
+        // and never the analyte table's stand-in for a missing value
+        assertThat(html).doesNotContain("Not performed");
+    }
+
+    @Test
+    void neverRepeatsNarrativeProseInTheOutOfRangeBanner() {
+        // A legacy row can still carry ABNORMAL from before the layout existed — the summary must
+        // skip narrative tests wholesale rather than trust the flag.
+        List<ParameterLine> sections = new ArrayList<>();
+        sections.add(new ParameterLine("RBC", null, "Marked anisopoikilocytosis seen.",
+                ResultFlag.ABNORMAL, null, null, null));
+        TestBlock smear = new TestBlock("PBS", "Peripheral Blood Smear", "Haematology", null,
+                "NARRATIVE", null, null, null, null, null, "BLOOD_EDTA", "ACC-2083-0441",
+                EVENING_UTC, EVENING_UTC, null, "S. Gurung", "Dr. R. Pandey", EVENING_UTC, sections);
+
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                smear, densePanel("CBC", 12, param("Haemoglobin", ResultFlag.LOW, "8.2")))), ctx());
+
+        assertThat(html).contains("Out-of-range findings");
+        assertThat(ReportPdfHtml.collectAbnormal(reportWith(b -> b.tests = List.of(smear))))
+                .isEmpty();
+    }
+
+    @Test
+    void laysOutANarrativeReportAsARealPdf() throws java.io.IOException {
+        ReportPdfService service = new ReportPdfService(
+                new AppClock(Clock.fixed(EVENING_UTC, KATHMANDU)), "https://lab.example.np", "", "");
+        byte[] pdf = service.render(reportWith(b -> b.tests = List.of(
+                smear(section("RBC", "Predominantly normocytic normochromic red cells seen. Mild "
+                                + "anisopoikilocytosis seen. No nRBCs seen."),
+                        section("WBC", "TLC: 11,000/uL" + LF + "DLC: Neutrophils (34%), Lymphocytes (63%)."),
+                        section("Impression", "Normocytic Normochromic Anaemia.")))),
+                ReportPdfHtml.PageLayout.CONTINUOUS);
+
+        assertThat(pdf).isNotEmpty();
+        assertThat(new String(pdf, 0, 5, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
+        // Kept on disk so the layout can be eyeballed — assertions on markup cannot see a
+        // paragraph squeezed into a column or a heading colliding with its text.
+        Files.write(Path.of("target", "report-sample-narrative.pdf"), pdf);
+    }
+
     private static ParameterLine param(String name, ResultFlag flag, String value) {
         return new ParameterLine(name, "g/dL", value, flag, "11.0 – 15.0", null, null);
     }

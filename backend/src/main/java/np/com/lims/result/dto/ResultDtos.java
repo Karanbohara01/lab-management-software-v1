@@ -36,7 +36,7 @@ public final class ResultDtos {
     public record ValueInput(
             @NotNull Long parameterId,
             BigDecimal valueNumeric,
-            @Size(max = 500) String valueText,
+            @Size(max = 20000) String valueText,
             @Size(max = 300) String comment
     ) {
     }

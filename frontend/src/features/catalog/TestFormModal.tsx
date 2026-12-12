@@ -51,7 +51,7 @@ const paramSchema = z.object({
   code: z.string().max(32).optional(),
   name: z.string().min(1, 'Parameter name required').max(160),
   unit: z.string().max(32).optional(),
-  dataType: z.enum(['NUMERIC', 'TEXT', 'CATEGORICAL', 'POSITIVE_NEGATIVE', 'REACTIVE_NONREACTIVE']),
+  dataType: z.enum(['NUMERIC', 'TEXT', 'LONG_TEXT', 'CATEGORICAL', 'POSITIVE_NEGATIVE', 'REACTIVE_NONREACTIVE']),
   groupHeading: z.string().max(120).optional(),
   method: z.string().max(120).optional(),
   decimalPlaces: intish,
@@ -76,7 +76,7 @@ const schema = z.object({
   name: z.string().min(1, 'Name is required').max(160),
   type: z.enum(['ANALYTE', 'PROFILE']),
   resultMode: z.enum(['PARAMETRIC', 'CULTURE']),
-  reportLayout: z.enum(['STANDARD', 'SEMI_QUANT_PROFILE']),
+  reportLayout: z.enum(['STANDARD', 'SEMI_QUANT_PROFILE', 'NARRATIVE']),
   cutoffLegendJson: z.string().max(8000).optional(),
   clinicalInterpretation: z.string().max(12000).optional(),
   departmentId: z.string().min(1, 'Select a department'),
@@ -209,6 +209,7 @@ function ParameterRow({
   const dataType = param?.dataType ?? 'NUMERIC';
   const isNumeric = dataType === 'NUMERIC';
   const isCategorical = dataType === 'CATEGORICAL';
+  const isLongText = dataType === 'LONG_TEXT';
   const isCalc = !!param?.calculationFormula?.trim();
   const bandActive =
     (!!param?.gender && param.gender !== 'ALL') ||
@@ -321,12 +322,18 @@ function ParameterRow({
             />
           )}
 
-          {!isNumeric && !isCategorical && (
+          {!isNumeric && !isCategorical && !isLongText && (
             <Input
               label={t('Normal / expected result')}
               placeholder="e.g. Negative, Nil, Clear"
               {...register(field('normalText'))}
             />
+          )}
+
+          {isLongText && (
+            <p className="rounded-md bg-primary/5 px-3 py-2 text-xs text-muted">
+              {t('Narrative section — typed as a paragraph on the result screen and printed as written, under its own heading. No reference range, no abnormal flag, no delta check.')}
+            </p>
           )}
 
           <details className="group rounded-md border border-border px-3 py-2">
@@ -414,9 +421,12 @@ function buildPayload(v: ParsedValues, memberIds: number[]): TestUpsertPayload {
         ? []
         : v.parameters.map((p, index) => {
             const isNumeric = p.dataType === 'NUMERIC';
+            // A narrative section is never range-compared. Converting a text parameter leaves its
+            // old normalText behind in form state, and persisting that would flag every paragraph.
+            const isLong = p.dataType === 'LONG_TEXT';
             const hasRange =
               (isNumeric && (p.low != null || p.high != null || p.criticalLow != null || p.criticalHigh != null)) ||
-              (!isNumeric && !!p.normalText);
+              (!isNumeric && !isLong && !!p.normalText);
             return {
               code: p.code || undefined,
               name: p.name.trim(),
@@ -666,14 +676,22 @@ export function TestFormModal({
             />
           )}
           {type === 'ANALYTE' && !isCulture && (
-            <Select
-              label={t('Report layout')}
-              options={[
-                { value: 'STANDARD', label: t('Standard clinical table') },
-                { value: 'SEMI_QUANT_PROFILE', label: t('Semi-Quantitative / Line-Blot profile (intensity bar + legend)') },
-              ]}
-              {...register('reportLayout')}
-            />
+            <div>
+              <Select
+                label={t('Report layout')}
+                options={[
+                  { value: 'STANDARD', label: t('Standard clinical table') },
+                  { value: 'SEMI_QUANT_PROFILE', label: t('Semi-Quantitative / Line-Blot profile (intensity bar + legend)') },
+                  { value: 'NARRATIVE', label: t('Narrative / descriptive (section heading + paragraph)') },
+                ]}
+                {...register('reportLayout')}
+              />
+              {reportLayout === 'NARRATIVE' && (
+                <p className="mt-1 text-xs text-muted">
+                  {t('For smears, marrow and other descriptive work: each parameter prints as a heading with its text beneath, and no result, unit, reference or status columns.')}
+                </p>
+              )}
+            </div>
           )}
           <Select label={t('Department')} options={deptOptions} placeholder={t('Select…')} error={errors.departmentId?.message} {...register('departmentId')} />
           <Input

@@ -1,4 +1,4 @@
-import type { ParameterDataType, RangeGender, SpecimenType } from '../types';
+import type { ParameterDataType, RangeGender, ReportLayout, SpecimenType } from '../types';
 
 export interface MasterRange {
   appliesToGender: RangeGender;
@@ -43,6 +43,8 @@ export interface MasterTestDetail {
   suggestedPrice: number;
   turnaroundHours: number | null;
   displayOrder: number;
+  /** How the test reads on a report. Carried into each clinic's copy on import. */
+  reportLayout: ReportLayout;
   active: boolean;
   parameters: MasterParameter[];
 }
@@ -56,6 +58,7 @@ export interface MasterTestUpsertPayload {
   suggestedPrice: number;
   turnaroundHours?: number;
   displayOrder: number;
+  reportLayout: ReportLayout;
   active: boolean;
   parameters: MasterParameter[];
 }

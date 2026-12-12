@@ -213,11 +213,15 @@ interface AbnormalFinding {
  * Below this many parameters the table is still one glance, and a summary would do nothing but
  * repeat a row a few centimetres further down.
  */
+/** {@link ReportTestBlock.reportLayout} value for a descriptive test printed as prose. */
+const NARRATIVE_LAYOUT = 'NARRATIVE';
+
 const SUMMARY_MIN_PARAMETERS = 10;
 
 function collectAbnormal(report: ReportDetail): AbnormalFinding[] {
   const found: AbnormalFinding[] = [];
   for (const test of report.tests) {
+    if (test.reportLayout === NARRATIVE_LAYOUT) continue;
     for (const p of test.parameters) {
       // A parameter that was never run is not a finding — it is already called out by its own banner.
       if (p.value == null) continue;
@@ -392,7 +396,12 @@ export function ReportDocument({
           {t('Preliminary — not all requested tests are reported yet. A final report will follow.')}
         </p>
       )}
-      {report.tests.some((test) => test.parameters.some((p) => p.value == null)) && (
+      {/* Narrative tests are excluded: an unfilled section is simply left out of a prose report,
+          so the banner would promise a "Not performed" marking that appears nowhere below it. */}
+      {report.tests.some(
+        (test) =>
+          test.reportLayout !== NARRATIVE_LAYOUT && test.parameters.some((p) => p.value == null),
+      ) && (
         <p className="mt-2 border border-amber-600 bg-amber-50 px-2 py-1 text-center text-[11px] font-semibold text-amber-800">
           {t('Some parameters in this report were not performed — they are marked “Not performed” below.')}
         </p>
@@ -511,6 +520,7 @@ export function ReportDocument({
 
       {report.tests.map((test, testIndex) => {
         const isSemiQuant = test.reportLayout === 'SEMI_QUANT_PROFILE';
+        const isNarrative = test.reportLayout === NARRATIVE_LAYOUT;
         const cutoffs = isSemiQuant ? parseCutoffs(test.cutoffLegendJson) : (test.cutoffLegendJson ? parseCutoffs(test.cutoffLegendJson) : null);
         const interpretation = parseInterpretationTable(test.clinicalInterpretation);
         // Never before the first test — that would open the report with a blank sheet. The
@@ -570,7 +580,9 @@ export function ReportDocument({
               </div>
             )}
 
-            {isSemiQuant ? (
+            {isNarrative ? (
+              <NarrativeResultBody report={report} test={test} />
+            ) : isSemiQuant ? (
               <SemiQuantResultTable report={report} test={test} cutoffs={cutoffs ?? DEFAULT_LINE_BLOT_CUTOFFS} />
             ) : (
               <table className="mt-1.5 w-full table-fixed border-collapse text-xs">
@@ -825,6 +837,70 @@ export function ReportDocument({
         </table>
       </div>
     </>
+  );
+}
+
+/** The conclusion a referring doctor reads first, so it prints bold. Mirrors ReportPdfHtml. */
+function isImpression(name: string): boolean {
+  const n = name.trim().toUpperCase();
+  return (
+    n === 'IMPRESSION' ||
+    n === 'CONCLUSION' ||
+    n.startsWith('IMPRESSION ') ||
+    n.startsWith('FINAL IMPRESSION') ||
+    n.startsWith('DIAGNOSIS')
+  );
+}
+
+/**
+ * A descriptive test — a blood smear, a marrow report — rendered as prose.
+ *
+ * <p>Section heading on the left, the pathologist's paragraph on the right, and none of the
+ * result/unit/reference/status columns, which say nothing about a narrative. Kept structurally
+ * identical to {@code narrativeBody} in ReportPdfHtml.java so the screen and the PDF agree.
+ */
+function NarrativeResultBody({ report, test }: { report: ReportDetail; test: ReportTestBlock }) {
+  // An unfilled section is left out rather than printed as "Not performed": on a narrative report
+  // a silent gap reads better than a row asserting a negative nobody checked.
+  const sections = test.parameters.filter((p) => p.value != null && p.value.trim() !== '');
+
+  return (
+    <table className="mt-1.5 w-full border-collapse text-xs">
+      <thead>
+        <tr>
+          <td colSpan={2} className="pb-1 text-[9px] uppercase tracking-wide text-gray-400">
+            {report.patientName} · MRN {report.patientMrn} · {report.reportNumber}
+          </td>
+        </tr>
+      </thead>
+      <tbody>
+        {sections.map((p) => (
+          <Fragment key={p.name}>
+            <tr className="break-inside-avoid border-b border-gray-200">
+              <th
+                scope="row"
+                className="w-[26%] py-2 pr-3 align-top text-left text-[10.5px] font-bold uppercase tracking-wide text-gray-700"
+              >
+                {p.name}:
+              </th>
+              <td
+                className={`whitespace-pre-wrap py-2 align-top text-[11.5px] leading-relaxed text-gray-900${
+                  isImpression(p.name) ? ' font-bold' : ''
+                }`}
+              >
+                {p.value}
+              </td>
+            </tr>
+            {p.comment ? (
+              <tr className="break-inside-avoid">
+                <td />
+                <td className="pb-1.5 text-[10px] italic text-gray-600">{p.comment}</td>
+              </tr>
+            ) : null}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

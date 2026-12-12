@@ -43,6 +43,9 @@ public final class ReportPdfHtml {
      * Direction markers are drawn as images, not typed: the standard PDF fonts have no {@code ↑}
      * or {@code ↓} and drop them silently. See {@link ReportCodeImages#arrowDataUri}.
      */
+    /** {@code LabTest.reportLayout} value for a descriptive test printed as prose. */
+    static final String NARRATIVE_LAYOUT = "NARRATIVE";
+
     private static final String ARROW_UP = "up";
     private static final String ARROW_DOWN = "down";
 
@@ -187,7 +190,10 @@ public final class ReportPdfHtml {
             h.append("<div class=\"banner banner-red\">PRELIMINARY &#8212; NOT ALL REQUESTED TESTS ARE "
                     + "REPORTED YET. A FINAL REPORT WILL FOLLOW.</div>");
         }
+        // Narrative tests are excluded: an unfilled section is simply left out of a prose report,
+        // so the banner would promise a "Not performed" marking that appears nowhere below it.
         boolean anyUnperformed = report.tests().stream()
+                .filter(t -> !NARRATIVE_LAYOUT.equalsIgnoreCase(t.reportLayout()))
                 .flatMap(t -> t.parameters().stream())
                 .anyMatch(p -> p.value() == null);
         if (anyUnperformed) {
@@ -305,7 +311,11 @@ public final class ReportPdfHtml {
             h.append(times).append("</div>");
         }
 
-        resultTable(h, report, test);
+        if (NARRATIVE_LAYOUT.equalsIgnoreCase(test.reportLayout())) {
+            narrativeBody(h, report, test);
+        } else {
+            resultTable(h, report, test);
+        }
 
         if (notBlank(test.clinicalInterpretation())) {
             h.append("<div class=\"interp\"><div class=\"interp-head\">Clinical Interpretation</div>");
@@ -323,6 +333,48 @@ public final class ReportPdfHtml {
         if (test.approvedAt() != null) h.append(" &#183; ").append(dt(test.approvedAt(), ctx.zone()));
         h.append("</div>");
         h.append("</div>");
+    }
+
+    /**
+     * A descriptive test — a blood smear, a marrow report — printed as prose.
+     *
+     * <p>Section heading on the left, the pathologist's paragraph on the right, and none of the
+     * result/unit/reference/status columns, which say nothing about a narrative. Built as a table
+     * rather than the screen version's CSS grid because Flying Saucer implements CSS 2.1 only.
+     * Newlines survive via {@code white-space: pre-wrap}, which Flying Saucer does support.
+     */
+    private static void narrativeBody(StringBuilder h, Detail report, TestBlock test) {
+        h.append("<table class=\"narr\">");
+        h.append("<thead>");
+        // Same per-page identification the analyte table gets from its own repeating thead.
+        h.append("<tr><td colspan=\"2\" class=\"res-ident\">")
+                .append(esc(report.patientName())).append(" &#183; MRN ").append(esc(report.patientMrn()))
+                .append(" &#183; ").append(esc(report.reportNumber())).append("</td></tr>");
+        h.append("</thead><tbody>");
+
+        for (ParameterLine p : test.parameters()) {
+            // An unfilled section is left out entirely rather than printed as "Not performed":
+            // on a narrative report a silent gap reads better than a row asserting a negative.
+            if (!notBlank(p.value())) continue;
+            boolean impression = isImpression(p.name());
+            h.append("<tr>");
+            h.append("<td class=\"narr-label\">").append(esc(upper(p.name()))).append(":</td>");
+            h.append("<td class=\"narr-text").append(impression ? " narr-impression" : "").append("\">")
+                    .append(esc(p.value())).append("</td>");
+            h.append("</tr>");
+            if (notBlank(p.comment())) {
+                h.append("<tr><td></td><td class=\"res-comment\">").append(esc(p.comment())).append("</td></tr>");
+            }
+        }
+        h.append("</tbody></table>");
+    }
+
+    /** The conclusion a referring doctor reads first, so it prints bold. */
+    static boolean isImpression(String name) {
+        if (name == null) return false;
+        String n = name.trim().toUpperCase();
+        return n.equals("IMPRESSION") || n.equals("CONCLUSION") || n.startsWith("IMPRESSION ")
+                || n.startsWith("FINAL IMPRESSION") || n.startsWith("DIAGNOSIS");
     }
 
     private static void resultTable(StringBuilder h, Detail report, TestBlock test) {
@@ -465,6 +517,9 @@ public final class ReportPdfHtml {
     static List<Finding> collectAbnormal(Detail report) {
         List<Finding> found = new ArrayList<>();
         for (TestBlock test : report.tests()) {
+            // Prose is never "out of range" — it has no range. Narrative tests are skipped whole so
+            // a legacy row still carrying a stale ABNORMAL flag cannot reprint a paragraph here.
+            if (NARRATIVE_LAYOUT.equalsIgnoreCase(test.reportLayout())) continue;
             for (ParameterLine p : test.parameters()) {
                 // A parameter that was never run is not a finding — its own banner already says so.
                 if (p.value() == null) continue;
@@ -697,6 +752,13 @@ public final class ReportPdfHtml {
                 .badge-abn { border: 0.5pt solid #d97706; background-color: #fffbeb; color: #92400e; }
                 .badge-crit { border: 0.5pt solid #dc2626; background-color: #fee2e2; color: #991b1b; }
                 .res-comment { font-size: 6.5pt; font-style: italic; color: #555; padding-left: 4mm; }
+                .narr { width: 100%; border-collapse: collapse; margin-top: 1mm; }
+                .narr-label { width: 32mm; vertical-align: top; padding: 1.6mm 3mm 1.6mm 0;
+                              font-size: 7pt; font-weight: bold; color: #333;
+                              letter-spacing: 0.4pt; border-bottom: 0.2pt solid #eee; }
+                .narr-text { vertical-align: top; padding: 1.6mm 0; font-size: 8pt; line-height: 1.45;
+                             color: #111; white-space: pre-wrap; border-bottom: 0.2pt solid #eee; }
+                .narr-impression { font-weight: bold; }
                 .interp { border: 0.5pt solid #bbb; margin-top: 2mm; page-break-inside: avoid; }
                 .interp-head { background-color: #f1f1f1; font-weight: bold; font-size: 7pt;
                                color: #1e3a8a; text-transform: uppercase; padding: 1mm 2mm; }

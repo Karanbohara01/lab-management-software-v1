@@ -450,3 +450,99 @@ describe('ReportDocument times', () => {
     expect(reportDate).toContain(kathmanduDay);
   });
 });
+
+describe('ReportDocument narrative layout', () => {
+  const NL = String.fromCharCode(10);
+
+  function section(name: string, value: string | null): ReportParameterLine {
+    return { name, unit: null, value, flag: 'NONE', referenceText: null, comment: null, groupHeading: null };
+  }
+
+  function smear(sections: ReportParameterLine[]): ReportTestBlock {
+    return { ...panel('Peripheral Blood Smear', sections), reportLayout: 'NARRATIVE' };
+  }
+
+  it('prints prose under its heading instead of an analyte table', () => {
+    render(
+      <ReportDocument
+        report={reportWith({
+          tests: [smear([section('RBC', 'Predominantly normocytic normochromic red cells seen.')])],
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Predominantly normocytic normochromic red cells seen.')).toBeInTheDocument();
+    // The columns this format is defined by not having.
+    expect(screen.queryByText('Biological Ref. Interval')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unit')).not.toBeInTheDocument();
+    expect(screen.queryByText('Status')).not.toBeInTheDocument();
+  });
+
+  it('keeps the line breaks a pathologist typed', () => {
+    const wbc = `TLC: 11,000/uL${NL}DLC: Neutrophils (34%), Lymphocytes (63%).`;
+    render(<ReportDocument report={reportWith({ tests: [smear([section('WBC', wbc)])] })} />);
+
+    // Without whitespace-pre-wrap the browser folds the newline into a space and the two lines run
+    // together, which is how the WBC block used to print. The identity normalizer matters: the
+    // default one collapses the newline before comparing, so it would pass either way.
+    const cell = screen.getByText(wbc, { normalizer: (s) => s });
+    expect(cell).toHaveClass('whitespace-pre-wrap');
+    expect(cell.textContent).toContain(NL);
+  });
+
+  it('sets the impression apart from the other sections', () => {
+    render(
+      <ReportDocument
+        report={reportWith({
+          tests: [
+            smear([
+              section('RBC', 'Normocytic normochromic.'),
+              section('Impression', 'Normocytic Normochromic Anaemia.'),
+            ]),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Normocytic Normochromic Anaemia.')).toHaveClass('font-bold');
+    expect(screen.getByText('Normocytic normochromic.')).not.toHaveClass('font-bold');
+  });
+
+  it('leaves out a section nobody filled in, and does not promise one below', () => {
+    render(
+      <ReportDocument
+        report={reportWith({
+          tests: [smear([section('RBC', 'Normocytic normochromic.'), section('Atypical Cells', null)])],
+        })}
+      />,
+    );
+
+    expect(screen.queryByText('Atypical Cells')).not.toBeInTheDocument();
+    expect(screen.queryByText(/were not performed/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Not performed')).not.toBeInTheDocument();
+  });
+
+  it('never repeats narrative prose in the out-of-range summary', () => {
+    // A row can still carry ABNORMAL from before the layout existed, so the summary skips
+    // narrative tests wholesale rather than trusting the flag.
+    const stale: ReportParameterLine = {
+      name: 'RBC',
+      unit: null,
+      value: 'Marked anisopoikilocytosis seen.',
+      flag: 'ABNORMAL',
+      referenceText: null,
+      comment: null,
+      groupHeading: null,
+    };
+    render(
+      <ReportDocument
+        report={reportWith({ tests: [smear([stale]), longPanel([param('Platelets', 'HIGH', '540')])] })}
+      />,
+    );
+
+    const summary = screen.getByText(/Out-of-range findings/).closest('section');
+    expect(summary).not.toBeNull();
+    expect(summary!.textContent).toContain('Platelets');
+    expect(summary!.textContent).not.toContain('anisopoikilocytosis');
+  });
+});

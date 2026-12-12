@@ -42,7 +42,7 @@ public class ResultValue extends BaseEntity {
     @Column(name = "value_numeric", precision = 16, scale = 4)
     private BigDecimal valueNumeric;
 
-    @Column(name = "value_text", length = 500)
+    @Column(name = "value_text", columnDefinition = "TEXT")
     private String valueText;
 
     @Enumerated(EnumType.STRING)

@@ -17,6 +17,8 @@ export type SpecimenType =
 export type ParameterDataType =
   | 'NUMERIC'
   | 'TEXT'
+  /** A narrative paragraph: typed in a textarea, never flagged, printed as written. */
+  | 'LONG_TEXT'
   | 'CATEGORICAL'
   | 'POSITIVE_NEGATIVE'
   | 'REACTIVE_NONREACTIVE';
@@ -25,7 +27,7 @@ export type RangeGender = 'ALL' | 'MALE' | 'FEMALE';
 export type AgeUnit = 'YEARS' | 'MONTHS' | 'DAYS';
 export type TestType = 'ANALYTE' | 'PROFILE';
 export type ResultMode = 'PARAMETRIC' | 'CULTURE';
-export type ReportLayout = 'STANDARD' | 'SEMI_QUANT_PROFILE';
+export type ReportLayout = 'STANDARD' | 'SEMI_QUANT_PROFILE' | 'NARRATIVE';
 
 export interface ReferenceRange {
   appliesToGender: RangeGender;
@@ -205,6 +207,7 @@ export const SPECIMEN_LABELS: Record<SpecimenType, string> = {
 export const DATA_TYPE_LABELS: Record<ParameterDataType, string> = {
   NUMERIC: 'Numeric',
   TEXT: 'Free text',
+  LONG_TEXT: 'Long text / narrative paragraph',
   CATEGORICAL: 'Categorical',
   POSITIVE_NEGATIVE: 'Positive / Negative',
   REACTIVE_NONREACTIVE: 'Reactive / Non-reactive',

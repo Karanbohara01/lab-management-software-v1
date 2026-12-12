@@ -31,7 +31,7 @@ const paramSchema = z.object({
   code: z.string().max(32).optional(),
   name: z.string().min(1, 'Required').max(160),
   unit: z.string().max(32).optional(),
-  dataType: z.enum(['NUMERIC', 'TEXT', 'CATEGORICAL', 'POSITIVE_NEGATIVE', 'REACTIVE_NONREACTIVE']),
+  dataType: z.enum(['NUMERIC', 'TEXT', 'LONG_TEXT', 'CATEGORICAL', 'POSITIVE_NEGATIVE', 'REACTIVE_NONREACTIVE']),
   decimalPlaces: intish,
   groupHeading: z.string().max(120).optional(),
   low: numish,
@@ -50,6 +50,7 @@ const schema = z.object({
   suggestedPrice: z.coerce.number().min(0),
   turnaroundHours: intish,
   displayOrder: z.coerce.number().int().default(0),
+  reportLayout: z.enum(['STANDARD', 'SEMI_QUANT_PROFILE', 'NARRATIVE']),
   active: z.boolean(),
   parameters: z.array(paramSchema),
 });
@@ -136,6 +137,7 @@ export function MasterTestFormModal({
       specimenType: 'BLOOD_SERUM',
       suggestedPrice: 0,
       displayOrder: 0,
+      reportLayout: 'STANDARD',
       active: true,
       parameters: [],
     },
@@ -156,6 +158,7 @@ export function MasterTestFormModal({
         suggestedPrice: test.suggestedPrice,
         turnaroundHours: test.turnaroundHours ?? null,
         displayOrder: test.displayOrder,
+        reportLayout: test.reportLayout ?? 'STANDARD',
         active: test.active,
         parameters: test.parameters.map((p) => ({
           code: p.code ?? '',
@@ -180,6 +183,7 @@ export function MasterTestFormModal({
         suggestedPrice: 0,
         turnaroundHours: null,
         displayOrder: 0,
+        reportLayout: 'STANDARD',
         active: true,
         parameters: [],
       });
@@ -214,6 +218,7 @@ export function MasterTestFormModal({
       suggestedPrice: values.suggestedPrice,
       turnaroundHours: values.turnaroundHours ?? undefined,
       displayOrder: values.displayOrder,
+      reportLayout: values.reportLayout,
       active: values.active,
       parameters: values.parameters.map((p, i) => ({
         code: p.code || null,
@@ -324,6 +329,15 @@ export function MasterTestFormModal({
             type="number"
             hint={t('Where this test sorts when clinics browse the catalogue')}
             {...register('displayOrder')}
+          />
+          <Select
+            label={t('Report layout')}
+            options={[
+              { value: 'STANDARD', label: t('Standard clinical table') },
+              { value: 'SEMI_QUANT_PROFILE', label: t('Semi-Quantitative / Line-Blot profile') },
+              { value: 'NARRATIVE', label: t('Narrative / descriptive (section heading + paragraph)') },
+            ]}
+            {...register('reportLayout')}
           />
         </div>
         <Checkbox label={t('Active (visible to clinics for import)')} {...register('active')} />
