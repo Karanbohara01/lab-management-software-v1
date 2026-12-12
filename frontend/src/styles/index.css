@@ -214,10 +214,14 @@
   .print\:block {
     display: block !important;
   }
-  /* When a standalone PrintPortal is mounted directly on <body>, hide #root
-     completely so background screen pages, sidebars, or modal containers never
-     clip multi-page documents or add trailing blank pages. */
-  body:has(> .print-portal) > #root {
+  /* When a standalone PrintPortal is mounted directly on <body>, take everything else out of the
+     layout — not just #root. `body * { visibility: hidden }` below only stops other things being
+     DRAWN; a Modal portals its own `fixed inset-0` wrapper onto <body>, and an invisible box still
+     sizes the page. Printing from a preview dialog therefore laid the page out against the modal's
+     width rather than the paper, and the browser scaled the whole document down to fit — the
+     histopathology report came out as a ~60% column of small type in the middle of an A4 sheet.
+     Hiding every non-portal child makes the printed page depend on the document alone. */
+  body:has(> .print-portal) > :not(.print-portal) {
     display: none !important;
   }
   body > .print-portal,
@@ -319,6 +323,10 @@
     position: static !important;
     margin: 0 auto !important;
     width: 100%;
+    /* These documents carry an on-screen reading width (max-w-3xl and friends) so a preview looks
+       like a page rather than a stretched band. On paper the sheet IS the width, and leaving the
+       cap in place centred the document in a narrow column with wide blank margins. */
+    max-width: none !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
