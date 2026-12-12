@@ -899,12 +899,15 @@ export function B2bExchangePanel({
         </div>
       </Modal>
 
-      {/* Modal 2: Partner Settings, PIN Security & Custom Per-Test Contract Rates */}
+      {/* Modal 2: Partner Settings, PIN Security & Custom Per-Test Contract Rates.
+          Sized "xl" rather than the default: it carries two sections, a test picker and a
+          five-column rate table, and at "lg" the numeric columns crowded each other. Matches the
+          ledger modal below, the other table-bearing dialog in this panel. */}
       <Modal
         open={Boolean(configPartner)}
         onClose={() => setConfigPartner(null)}
         title={configPartner ? `Enterprise Contract Rates & Portal Security — ${configPartner.name}` : 'Partner Settings'}
-        size="lg"
+        size="xl"
         footer={<Button variant="ghost" onClick={() => setConfigPartner(null)}>Done</Button>}
       >
         {configPartner && (
@@ -1010,15 +1013,17 @@ export function B2bExchangePanel({
                 </div>
               </div>
 
-              <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
+              {/* A lab negotiates rates for dozens of tests; at the old height four rows showed
+                  before scrolling, so the list read as a scrap rather than the contract it is. */}
+              <div className="max-h-[22rem] overflow-x-auto overflow-y-auto rounded-lg border border-border">
                 <table className="w-full text-xs">
                   <thead className="bg-surface-muted/60 uppercase text-muted sticky top-0">
                     <tr>
                       <th className="px-3 py-2 text-left">Test</th>
-                      <th className="px-3 py-2 text-right">Retail</th>
-                      <th className="px-3 py-2 text-right">Std Disc Rate</th>
-                      <th className="px-3 py-2 text-right">Contract Override</th>
-                      <th className="px-3 py-2 text-right w-12"></th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Retail</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Std Disc Rate</th>
+                      <th className="whitespace-nowrap px-3 py-2 text-right">Contract Override</th>
+                      <th className="w-12 px-3 py-2 text-right"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
