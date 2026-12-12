@@ -56,7 +56,28 @@ public final class ReportPdfHtml {
     }
 
     /** Everything the markup needs that is not on the report itself. */
-    public record Context(ZoneId zone, String verifyUrl, String qrDataUri, String barcodeDataUri) {
+    public record Context(ZoneId zone, String verifyUrl, String qrDataUri, String barcodeDataUri,
+                          PageLayout layout) {
+
+        /** Back-compatible: the default layout, for callers that do not care. */
+        public Context(ZoneId zone, String verifyUrl, String qrDataUri, String barcodeDataUri) {
+            this(zone, verifyUrl, qrDataUri, barcodeDataUri, PageLayout.CONTINUOUS);
+        }
+    }
+
+    /**
+     * How a multi-test report is broken across sheets.
+     *
+     * <p>Labs differ, and both are legitimate: a clinic reporting a whole panel wants it compact,
+     * while a lab that distributes results by department — or hands a referring doctor only the
+     * test they asked for — needs each test to start its own sheet so a page can be separated
+     * without cutting a test in half.
+     */
+    public enum PageLayout {
+        /** Tests flow one after another, filling each sheet. */
+        CONTINUOUS,
+        /** Every test starts on a fresh sheet. */
+        TEST_PER_PAGE
     }
 
     public static String build(Detail report, Context ctx) {
@@ -83,8 +104,11 @@ public final class ReportPdfHtml {
         patientStrip(h, report, ctx);
         criticalBlock(h, report, ctx);
         outOfRangeSummary(h, report);
-        for (TestBlock test : report.tests()) {
-            testSection(h, report, test, ctx);
+        List<TestBlock> tests = report.tests();
+        for (int i = 0; i < tests.size(); i++) {
+            // Never on the first: that would open the report with a blank sheet.
+            boolean startsNewPage = ctx.layout() == PageLayout.TEST_PER_PAGE && i > 0;
+            testSection(h, report, tests.get(i), ctx, startsNewPage);
         }
         endOfReport(h);
         footer(h, report, ctx);
@@ -259,8 +283,9 @@ public final class ReportPdfHtml {
         h.append("</div>");
     }
 
-    private static void testSection(StringBuilder h, Detail report, TestBlock test, Context ctx) {
-        h.append("<div class=\"test\">");
+    private static void testSection(StringBuilder h, Detail report, TestBlock test, Context ctx,
+                                    boolean startsNewPage) {
+        h.append("<div class=\"test").append(startsNewPage ? " test-newpage" : "").append("\">");
         h.append("<table class=\"test-head\"><tr>");
         h.append("<td class=\"test-name\">").append(esc(upper(test.testName()))).append("</td>");
         h.append("<td class=\"test-dept\">").append(esc(upper(test.departmentName()))).append("</td>");
@@ -636,6 +661,7 @@ public final class ReportPdfHtml {
                 .f-abn { color: #92400e; }
                 .summary-note { font-size: 6pt; font-style: italic; color: #777; padding-top: 1mm; }
                 .test { page-break-inside: auto; }
+                .test-newpage { page-break-before: always; }
                 .test-head { width: 100%; background-color: #eff6ff; border-left: 3pt solid #1e3a8a;
                              margin-top: 3mm; page-break-after: avoid; }
                 .test-name { font-weight: bold; font-size: 9pt; color: #1e3a8a; padding: 1.5mm 2mm; }

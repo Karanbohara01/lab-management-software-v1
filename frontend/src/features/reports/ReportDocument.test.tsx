@@ -129,6 +129,53 @@ describe('ReportDocument page frame', () => {
   });
 });
 
+describe('ReportDocument page layout', () => {
+  const threeTests = [
+    panel('CBC', [param('Haemoglobin', 'NORMAL')]),
+    panel('Liver Function Test', [param('ALT', 'NORMAL')]),
+    panel('Renal Function Test', [param('Urea', 'NORMAL')]),
+  ];
+
+  function pageBreaks(container: HTMLElement): number {
+    return container.querySelectorAll('.break-before-page').length;
+  }
+
+  it('runs tests on the same sheet by default', () => {
+    const { container } = render(
+      <ReportDocument report={reportWith({ hasCritical: false, tests: threeTests })} isPreview />,
+    );
+
+    expect(pageBreaks(container)).toBe(0);
+  });
+
+  it('starts each test on its own sheet when asked', () => {
+    // For labs that distribute results by department, or hand a referring doctor only the test
+    // they asked for: a sheet has to be separable without cutting a test in half.
+    const { container } = render(
+      <ReportDocument
+        report={reportWith({ hasCritical: false, tests: threeTests })}
+        pageLayout="TEST_PER_PAGE"
+        isPreview
+      />,
+    );
+
+    // Two breaks for three tests — never before the first, which would open with a blank sheet.
+    expect(pageBreaks(container)).toBe(2);
+  });
+
+  it('never breaks before the only test', () => {
+    const { container } = render(
+      <ReportDocument
+        report={reportWith({ hasCritical: false, tests: [threeTests[0]!] })}
+        pageLayout="TEST_PER_PAGE"
+        isPreview
+      />,
+    );
+
+    expect(pageBreaks(container)).toBe(0);
+  });
+});
+
 describe('ReportDocument enum wording', () => {
   it('never prints the raw wire constants', () => {
     const { container } = render(

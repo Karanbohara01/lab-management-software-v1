@@ -13,7 +13,8 @@ import { LinkFrom, useBackTarget } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { reportsApi } from './api';
-import { REPORT_STATUS_TONE } from './types';
+import { REPORT_PAGE_LAYOUTS, REPORT_STATUS_TONE } from './types';
+import type { ReportPageLayout } from './types';
 import { ReportDocument } from './ReportDocument';
 import { DeliverReportModal } from './DeliverReportModal';
 import { ReportGenerationModal } from './ReportGenerationModal';
@@ -21,6 +22,18 @@ import { SignAndReleaseModal } from './SignAndReleaseModal';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
 import { PathologyJourneyBar, PathologyPageMotion } from '@/features/pathology/PathologyUi';
 import { useT } from '@/i18n';
+
+const PAGE_LAYOUT_KEY = 'labos.report.pageLayout';
+
+/** Storage can throw outright in a private window or with site data blocked, so never assume. */
+function readStoredPageLayout(): ReportPageLayout {
+  try {
+    const stored = window.localStorage.getItem(PAGE_LAYOUT_KEY);
+    return stored === 'TEST_PER_PAGE' ? 'TEST_PER_PAGE' : 'CONTINUOUS';
+  } catch {
+    return 'CONTINUOUS';
+  }
+}
 
 export function ReportViewPage() {
   const t = useT();
@@ -35,6 +48,9 @@ export function ReportViewPage() {
   const [regenerateConfirmPreliminary, setRegenerateConfirmPreliminary] = useState<boolean | null>(null);
 
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  // Remembered per browser: a lab that reports by department wants one test per page every time,
+  // and re-picking it on every print would be its own annoyance.
+  const [pageLayout, setPageLayout] = useState<ReportPageLayout>(readStoredPageLayout);
 
   const { data: report, loading, error, refetch } = useQuery(() => reportsApi.get(Number(id)), [id]);
   // This page draws its own print-aware header rather than PageHeader, so it publishes its title itself.
@@ -50,11 +66,20 @@ export function ReportViewPage() {
   const downloadPdf = async () => {
     setDownloadingPdf(true);
     try {
-      await reportsApi.downloadPdf(report.id, report.reportNumber);
+      await reportsApi.downloadPdf(report.id, report.reportNumber, pageLayout);
     } catch {
       toast.error(t('Could not produce the PDF. Print this page instead while it is looked into.'));
     } finally {
       setDownloadingPdf(false);
+    }
+  };
+
+  const changePageLayout = (next: ReportPageLayout) => {
+    setPageLayout(next);
+    try {
+      window.localStorage.setItem(PAGE_LAYOUT_KEY, next);
+    } catch {
+      // A per-browser convenience; losing it is not worth failing the page over.
     }
   };
 
@@ -79,6 +104,23 @@ export function ReportViewPage() {
             {t('Order {number}', { number: report.orderNumber })}
           </LinkFrom>
           <div className="flex-1" />
+          {/* Only worth asking when there is more than one test to split. */}
+          {report.tests.length > 1 && (
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              {t('Pages')}
+              <select
+                className="rounded-md border border-input bg-surface px-2 py-1.5 text-xs text-foreground"
+                value={pageLayout}
+                onChange={(e) => changePageLayout(e.target.value as ReportPageLayout)}
+              >
+                {REPORT_PAGE_LAYOUTS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <Button variant="secondary" onClick={() => window.print()}>
             <Printer className="h-4 w-4" aria-hidden />
             {t('Print')}
@@ -153,7 +195,7 @@ export function ReportViewPage() {
       </div>
 
       <div className="rounded-lg border border-border shadow-card">
-        <ReportDocument report={report} />
+        <ReportDocument report={report} pageLayout={pageLayout} />
       </div>
 
       <DeliverReportModal

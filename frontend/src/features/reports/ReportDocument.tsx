@@ -6,6 +6,7 @@ import type { Branding } from '@/features/settings/api';
 import { useT } from '@/i18n';
 import type { LabHeader, ReportDetail, ReportParameterLine, ReportTestBlock } from './types';
 import { REPORT_STATUS_LABEL, REPORT_TYPE_LABEL } from './types';
+import type { ReportPageLayout } from './types';
 import { genderLabel } from '@/features/patients/constants';
 import { adToBs } from '@/lib/nepaliDate';
 
@@ -284,7 +285,21 @@ function dt(iso: string | null): string {
     : '—';
 }
 
-export function ReportDocument({ report, isPreview = false }: { report: ReportDetail; isPreview?: boolean }) {
+export function ReportDocument({
+  report,
+  isPreview = false,
+  pageLayout = 'CONTINUOUS',
+}: {
+  report: ReportDetail;
+  isPreview?: boolean;
+  /**
+   * How a multi-test report is broken across sheets. Labs differ and both are legitimate: a clinic
+   * reporting a whole panel wants it compact, while a lab that distributes results by department —
+   * or hands a referring doctor only the test they asked for — needs each test to start its own
+   * sheet, so a page can be separated without cutting a test in half.
+   */
+  pageLayout?: ReportPageLayout;
+}) {
   const t = useT();
   const lab = report.laboratory;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -494,13 +509,19 @@ export function ReportDocument({ report, isPreview = false }: { report: ReportDe
         </section>
       )}
 
-      {report.tests.map((test) => {
+      {report.tests.map((test, testIndex) => {
         const isSemiQuant = test.reportLayout === 'SEMI_QUANT_PROFILE';
         const cutoffs = isSemiQuant ? parseCutoffs(test.cutoffLegendJson) : (test.cutoffLegendJson ? parseCutoffs(test.cutoffLegendJson) : null);
         const interpretation = parseInterpretationTable(test.clinicalInterpretation);
+        // Never before the first test — that would open the report with a blank sheet. The
+        // property only means anything in paged media, so it is inert on screen.
+        const startsNewPage = pageLayout === 'TEST_PER_PAGE' && testIndex > 0;
 
         return (
-          <section key={test.testCode} className="mt-3.5">
+          <section
+            key={test.testCode}
+            className={`mt-3.5${startsNewPage ? ' break-before-page' : ''}`}
+          >
             <div className="flex items-center justify-between border-l-4 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))]/70 px-2.5 py-1.5 break-after-avoid">
               <h2 className="text-[13px] font-bold uppercase tracking-wide text-[hsl(var(--brand-900))]">{test.testName}</h2>
               <span className="rounded bg-white/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-600 border border-gray-200">

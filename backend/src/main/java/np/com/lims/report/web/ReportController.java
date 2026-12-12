@@ -10,6 +10,7 @@ import np.com.lims.report.dto.ReportDtos.ListItem;
 import np.com.lims.report.dto.ReportDtos.SignReleaseRequest;
 import np.com.lims.report.dto.ReportDtos.VerificationResult;
 import np.com.lims.report.entity.ReportStatus;
+import np.com.lims.report.pdf.ReportPdfHtml.PageLayout;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -104,11 +105,15 @@ public class ReportController {
     /**
      * The report as a PDF file. Inline rather than an attachment so a click opens the browser's
      * viewer — the operator is usually checking it before sending, not filing it.
+     *
+     * <p>{@code layout=TEST_PER_PAGE} starts every test on its own sheet, for labs that distribute
+     * results by department or hand a referring doctor only the test they asked for.
      */
     @GetMapping("/{id}/pdf")
     @PreAuthorize("hasAuthority('PERM_REPORT_READ')")
-    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
-        return pdfResponse(service.pdf(id), service.pdfFileName(service.get(id)));
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id,
+                                      @RequestParam(defaultValue = "CONTINUOUS") PageLayout layout) {
+        return pdfResponse(service.pdf(id, layout), service.pdfFileName(service.get(id)));
     }
 
     /**
@@ -118,9 +123,10 @@ public class ReportController {
      * record, because whoever the lab phoned is a third party's details.
      */
     @GetMapping("/verify/{token}/document.pdf")
-    public ResponseEntity<byte[]> pdfByToken(@PathVariable String token) {
+    public ResponseEntity<byte[]> pdfByToken(@PathVariable String token,
+                                             @RequestParam(defaultValue = "CONTINUOUS") PageLayout layout) {
         Detail report = service.getDocumentByVerificationToken(token);
-        return pdfResponse(service.pdfByVerificationToken(token), service.pdfFileName(report));
+        return pdfResponse(service.pdfByVerificationToken(token, layout), service.pdfFileName(report));
     }
 
     private static ResponseEntity<byte[]> pdfResponse(byte[] pdf, String fileName) {

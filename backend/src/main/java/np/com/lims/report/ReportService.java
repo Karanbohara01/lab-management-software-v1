@@ -396,8 +396,8 @@ public class ReportService {
 
     /** The released report as a PDF file, for download, email and the portals. */
     @Transactional(readOnly = true)
-    public byte[] pdf(Long id) {
-        return reportPdfService.render(get(id));
+    public byte[] pdf(Long id, np.com.lims.report.pdf.ReportPdfHtml.PageLayout layout) {
+        return reportPdfService.render(get(id), layout);
     }
 
     /**
@@ -406,8 +406,9 @@ public class ReportService {
      * this link is reachable by anyone holding it.
      */
     @Transactional(readOnly = true)
-    public byte[] pdfByVerificationToken(String token) {
-        return reportPdfService.render(getDocumentByVerificationToken(token));
+    public byte[] pdfByVerificationToken(String token,
+                                         np.com.lims.report.pdf.ReportPdfHtml.PageLayout layout) {
+        return reportPdfService.render(getDocumentByVerificationToken(token), layout);
     }
 
     /** The file name to offer the browser or mail client. */

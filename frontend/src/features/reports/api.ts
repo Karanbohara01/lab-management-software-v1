@@ -1,6 +1,12 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
-import type { ReportDetail, ReportListItem, ReportStatus, VerificationResult } from './types';
+import type {
+  ReportDetail,
+  ReportListItem,
+  ReportPageLayout,
+  ReportStatus,
+  VerificationResult,
+} from './types';
 
 export interface ReportQuery {
   status?: ReportStatus;
@@ -43,12 +49,15 @@ export const reportsApi = {
    * <p>Until this existed the only way to get a file was the browser's print dialog, which gave a
    * page-sized screenshot of the web page rather than the laboratory's own document.
    */
-  downloadPdf: (id: number, reportNumber: string) =>
-    downloadBlob(`/reports/${id}/pdf`, `${reportNumber}.pdf`),
+  downloadPdf: (id: number, reportNumber: string, layout: ReportPageLayout = 'CONTINUOUS') =>
+    downloadBlob(`/reports/${id}/pdf?layout=${layout}`, `${reportNumber}.pdf`),
 
   /** The same document by public verification token — no login, for patients and referring clinics. */
-  downloadPdfByToken: (token: string, reportNumber: string) =>
-    downloadBlob(`/reports/verify/${token}/document.pdf`, `${reportNumber}.pdf`),
+  downloadPdfByToken: (
+    token: string,
+    reportNumber: string,
+    layout: ReportPageLayout = 'CONTINUOUS',
+  ) => downloadBlob(`/reports/verify/${token}/document.pdf?layout=${layout}`, `${reportNumber}.pdf`),
 };
 
 async function downloadBlob(url: string, fileName: string): Promise<void> {

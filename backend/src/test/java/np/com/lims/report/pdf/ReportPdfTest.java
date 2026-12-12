@@ -249,6 +249,88 @@ class ReportPdfTest {
         assertThat(frameHead(html)).contains("LABORATORY REPORT").contains("RPT-2083-000412");
     }
 
+    // ------------------------------------------------------------ page layout
+
+    private static ReportPdfHtml.Context ctx(ReportPdfHtml.PageLayout layout) {
+        return new ReportPdfHtml.Context(KATHMANDU, "https://lab.example.np/verify/tok", null, null, layout);
+    }
+
+    /** Occurrences of the break class as an ELEMENT class, not as its always-present CSS rule. */
+    private static int breaks(String html) {
+        return html.split("class=\"test test-newpage\"").length - 1;
+    }
+
+    @Test
+    void runsTestsTogetherByDefault() {
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.1")),
+                panel("Liver Function Test", param("ALT", ResultFlag.NORMAL, "22")))), ctx());
+
+        assertThat(breaks(html)).isZero();
+    }
+
+    @Test
+    void startsEachTestOnItsOwnSheetWhenAsked() {
+        // For labs that distribute results by department, or hand a referring doctor only the test
+        // they asked for: a sheet has to be separable without cutting a test in half.
+        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.1")),
+                panel("Liver Function Test", param("ALT", ResultFlag.NORMAL, "22")),
+                panel("Renal Function Test", param("Urea", ResultFlag.NORMAL, "30")))),
+                ctx(ReportPdfHtml.PageLayout.TEST_PER_PAGE));
+
+        // Two breaks for three tests — never before the first, which would open with a blank sheet.
+        assertThat(breaks(html)).isEqualTo(2);
+    }
+
+    @Test
+    void neverBreaksBeforeTheOnlyTest() {
+        String html = ReportPdfHtml.build(
+                reportWith(b -> b.tests = List.of(panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.1")))),
+                ctx(ReportPdfHtml.PageLayout.TEST_PER_PAGE));
+
+        assertThat(breaks(html)).isZero();
+    }
+
+    @Test
+    void actuallyPaginatesPerTest() throws Exception {
+        // The structural assertions above only prove the class is emitted. The report body sits
+        // inside the frame table that carries the repeating letterhead, and a page-break-before
+        // within a paginated table cell is exactly the kind of thing a layout engine ignores — so
+        // this renders both ways and compares the real page count.
+        Detail report = reportWith(b -> b.tests = List.of(
+                panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.1")),
+                panel("Liver Function Test", param("ALT", ResultFlag.NORMAL, "22")),
+                panel("Renal Function Test", param("Urea", ResultFlag.NORMAL, "30"))));
+        ReportPdfService service = new ReportPdfService(
+                new AppClock(Clock.fixed(EVENING_UTC, KATHMANDU)), "https://lab.example.np", "", "");
+
+        int continuous = pageCount(service.render(report, ReportPdfHtml.PageLayout.CONTINUOUS));
+        int perTest = pageCount(service.render(report, ReportPdfHtml.PageLayout.TEST_PER_PAGE));
+
+        assertThat(continuous).isEqualTo(1);
+        assertThat(perTest).isEqualTo(3);
+
+        Files.write(Path.of("target", "report-sample-pertest.pdf"),
+                service.render(report, ReportPdfHtml.PageLayout.TEST_PER_PAGE));
+    }
+
+    /**
+     * Reads the page count out of the produced file.
+     *
+     * <p>Scraping {@code /Type /Page} out of the bytes was tried and always returned zero: the
+     * page objects live in compressed object streams. OpenPDF is already on the classpath and can
+     * simply parse what it wrote.
+     */
+    private static int pageCount(byte[] pdf) throws Exception {
+        com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader(pdf);
+        try {
+            return reader.getNumberOfPages();
+        } finally {
+            reader.close();
+        }
+    }
+
     // ------------------------------------------------------------ wording and safety
 
     @Test

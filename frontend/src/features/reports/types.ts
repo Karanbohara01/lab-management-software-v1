@@ -151,6 +151,14 @@ export const REPORT_TYPE_LABEL: Record<ReportDetail['reportType'], string> = {
   FINAL: 'Final',
 };
 
+/** How a multi-test report is broken across printed sheets. Mirrors the server's PageLayout. */
+export type ReportPageLayout = 'CONTINUOUS' | 'TEST_PER_PAGE';
+
+export const REPORT_PAGE_LAYOUTS: { value: ReportPageLayout; label: string }[] = [
+  { value: 'CONTINUOUS', label: 'Tests run on' },
+  { value: 'TEST_PER_PAGE', label: 'One test per page' },
+];
+
 export interface VerificationResult {
   found?: boolean;
   valid?: boolean;

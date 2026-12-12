@@ -60,6 +60,10 @@ public class ReportPdfService {
     }
 
     public byte[] render(Detail report) {
+        return render(report, ReportPdfHtml.PageLayout.CONTINUOUS);
+    }
+
+    public byte[] render(Detail report, ReportPdfHtml.PageLayout layout) {
         String verifyUrl = report.verificationToken() == null || publicBaseUrl.isEmpty()
                 ? null
                 : publicBaseUrl + "/verify/" + report.verificationToken();
@@ -68,7 +72,8 @@ public class ReportPdfService {
                 clock.zone(),
                 verifyUrl,
                 verifyUrl == null ? null : ReportCodeImages.qrDataUri(verifyUrl, 240),
-                ReportCodeImages.code128DataUri(report.reportNumber(), 480, 120));
+                ReportCodeImages.code128DataUri(report.reportNumber(), 480, 120),
+                layout);
 
         String html = ReportPdfHtml.build(report, ctx);
         try {
