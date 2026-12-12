@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { SearchInput } from '@/components/ui/SearchInput';
@@ -70,6 +71,10 @@ export function ResultsQueuePage() {
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
+  const [batchConfirm, setBatchConfirm] = useState<
+    { kind: 'verify' | 'approve'; targets: ResultListItem[] } | null
+  >(null);
 
   // Clear selection whenever queue filters or page change
   useEffect(() => {
@@ -139,10 +144,11 @@ export function ResultsQueuePage() {
   const runBatchAction = async (kind: 'verify' | 'approve', targets: ResultListItem[]) => {
     if (targets.length === 0) return;
     setBatchBusy(true);
+    setBatchProgress({ done: 0, total: targets.length });
     let ok = 0;
     let failed = 0;
     let firstErr: string | null = null;
-    for (const row of targets) {
+    for (const [index, row] of targets.entries()) {
       try {
         if (kind === 'verify') {
           await resultsApi.verify(row.id);
@@ -154,8 +160,12 @@ export function ResultsQueuePage() {
         failed++;
         if (!firstErr && err instanceof ApiError) firstErr = err.message;
       }
+      // Sequential by necessity — each sign-off is an audited write — so say where it has got to
+      // rather than freezing the bar for the length of the run.
+      setBatchProgress({ done: index + 1, total: targets.length });
     }
     setBatchBusy(false);
+    setBatchProgress(null);
     setSelectedIds(new Set());
     if (ok > 0) {
       toast.success(
@@ -419,12 +429,17 @@ export function ResultsQueuePage() {
               {t('{count} result(s) selected for batch sign-off', { count: selectedRows.length })}
             </span>
             <div className="flex flex-wrap items-center gap-2">
+              {batchProgress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {t('{done} of {total}…', batchProgress)}
+                </span>
+              )}
               {selectedEntered.length > 0 && canVerify && (
                 <Button
                   size="sm"
                   variant="secondary"
                   loading={batchBusy}
-                  onClick={() => runBatchAction('verify', selectedEntered)}
+                  onClick={() => setBatchConfirm({ kind: 'verify', targets: selectedEntered })}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                   {t('Verify Selected ({n})', { n: selectedEntered.length })}
@@ -434,7 +449,7 @@ export function ResultsQueuePage() {
                 <Button
                   size="sm"
                   loading={batchBusy}
-                  onClick={() => runBatchAction('approve', selectedVerified)}
+                  onClick={() => setBatchConfirm({ kind: 'approve', targets: selectedVerified })}
                 >
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
                   {t('Approve Selected ({n})', { n: selectedVerified.length })}
@@ -476,6 +491,32 @@ export function ResultsQueuePage() {
           </>
         )}
       </Card>
+
+      {/* Batch sign-off is a clinical release of someone else's results, and undoing it needs a
+          formal amendment — so it asks first, and says exactly how many and whose. */}
+      <ConfirmDialog
+        open={batchConfirm !== null}
+        onClose={() => setBatchConfirm(null)}
+        onConfirm={async () => {
+          if (batchConfirm) await runBatchAction(batchConfirm.kind, batchConfirm.targets);
+        }}
+        title={
+          batchConfirm?.kind === 'approve'
+            ? t('Approve {n} result(s)?', { n: batchConfirm?.targets.length ?? 0 })
+            : t('Verify {n} result(s)?', { n: batchConfirm?.targets.length ?? 0 })
+        }
+        message={t(
+          'This signs off every selected result in one go: {names}. Any that need a documented override are skipped and stay in the queue for individual review.',
+          {
+            names: (batchConfirm?.targets ?? [])
+              .slice(0, 8)
+              .map((r) => `${r.patientName} · ${r.testName}`)
+              .join('; ') + ((batchConfirm?.targets.length ?? 0) > 8 ? '; …' : ''),
+          },
+        )}
+        confirmLabel={batchConfirm?.kind === 'approve' ? t('Approve all') : t('Verify all')}
+        tone="danger"
+      />
     </PathologyPageMotion>
   );
 }

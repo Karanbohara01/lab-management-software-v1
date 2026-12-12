@@ -11,6 +11,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
 import {
   FlatApproveStampIcon,
@@ -60,6 +61,9 @@ export function QcPage() {
   const [analyzer, setAnalyzer] = useState('');
   const [shift, setShift] = useState('');
   const [busy, setBusy] = useState(false);
+  const [acceptTarget, setAcceptTarget] = useState<
+    { id: number; parameterName: string; rules: string | null } | null
+  >(null);
   const [lj, setLj] = useState<LeveyJennings | null>(null);
   // Groups levels recorded together as one analytical run, so a genuine Westgard R-4s check
   // (two different control levels exceeding a combined 4 SD range in the SAME run) is possible —
@@ -115,13 +119,24 @@ export function QcPage() {
     }
   };
 
-  const accept = async (id: number) => {
+  /**
+   * Accepting a run overrules Westgard — the control failed and the bench is choosing to report
+   * against it anyway. Every other override in the module (approving an incomplete result,
+   * amending a finalised report) is confirmed and carries a documented reason; this one used to
+   * fire straight off a text link with nothing recorded, even though the endpoint has always taken
+   * a comment.
+   */
+  const acceptRun = async (reason?: string) => {
+    if (acceptTarget == null) return;
     try {
-      await qcApi.acceptRun(id);
-      toast.success(t('Run accepted'));
+      await qcApi.acceptRun(acceptTarget.id, reason);
+      toast.success(t('Run accepted — the override is on the record'));
       setBusy((b) => !b);
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : t('Failed'));
+      // Thrown back so ConfirmDialog stays open rather than closing as though it had gone through.
+      const message = e instanceof ApiError ? e.message : t('Failed');
+      toast.error(message);
+      throw e;
     }
   };
 
@@ -322,7 +337,10 @@ export function QcPage() {
                         </td>
                         <td className="py-1">
                           {r.status === 'REJECTED' && !r.accepted && hasPermission(PERMISSIONS.RESULT_VERIFY) && (
-                            <button className="text-xs text-primary hover:underline" onClick={() => accept(r.id)}>
+                            <button
+                              className="text-xs text-primary hover:underline"
+                              onClick={() => setAcceptTarget({ id: r.id, parameterName: r.parameterName, rules: r.violatedRules })}
+                            >
                               {t('Accept')}
                             </button>
                           )}
@@ -342,6 +360,23 @@ export function QcPage() {
         onClose={() => setModalOpen(false)}
         material={editing}
         onSaved={materials.refetch}
+      />
+
+      <ConfirmDialog
+        open={acceptTarget !== null}
+        onClose={() => setAcceptTarget(null)}
+        onConfirm={acceptRun}
+        title={t('Accept a failed control?')}
+        message={t(
+          'The control for {parameter} failed {rules}. Accepting it releases patient results against a control the lab has already judged out of limits. The reason is recorded in the audit trail.',
+          {
+            parameter: acceptTarget?.parameterName ?? '',
+            rules: acceptTarget?.rules ? `(${acceptTarget.rules})` : '',
+          },
+        )}
+        confirmLabel={t('Accept the run')}
+        reason="required"
+        tone="danger"
       />
     </PathologyPageMotion>
   );

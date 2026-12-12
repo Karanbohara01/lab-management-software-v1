@@ -39,6 +39,7 @@ import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { PatientListItem } from '@/features/patients/types';
 import type { SampleListItem } from '@/features/samples/types';
 import type { TestListItem } from '@/features/catalog/types';
@@ -91,6 +92,15 @@ export interface B2bExchangePanelProps {
   onRefresh: () => Promise<void>;
 }
 
+/** A guarded action waiting on the operator's confirmation. */
+interface PendingAction {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone?: 'danger';
+  run: () => Promise<void>;
+}
+
 export function B2bExchangePanel({
   partners,
   orders,
@@ -101,6 +111,24 @@ export function B2bExchangePanel({
   onRefresh,
 }: B2bExchangePanelProps) {
   const toast = useToast();
+
+  /**
+   * Runs a server action and reports BOTH outcomes.
+   *
+   * <p>Several handlers here used to be a bare `await` with no `try/catch`: on failure the user saw
+   * nothing at all — no toast, no message, just an unhandled rejection in the console — while the
+   * UI carried on as though the write had gone through. Some of them rotate credentials.
+   */
+  const runAction = async (fn: () => Promise<unknown>, success: string, failure: string) => {
+    try {
+      await fn();
+      toast.success(success);
+      return true;
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : failure);
+      return false;
+    }
+  };
 
   const [dirFilter, setDirFilter] = useState<'ALL' | 'INBOUND' | 'OUTBOUND'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -150,6 +178,8 @@ export function B2bExchangePanel({
 
   // Create Sample Transfer Modal (OUTBOUND or INBOUND)
   const [showTransferModal, setShowTransferModal] = useState(false);
+  /** One dialog, driven by whichever guarded action is pending — see `confirmAction` below. */
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [tDirection, setTDirection] = useState<'OUTBOUND' | 'INBOUND'>('OUTBOUND');
   const [tSelectedSampleId, setTSelectedSampleId] = useState('');
   const [tSelectedPatientId, setTSelectedPatientId] = useState('');
@@ -557,11 +587,21 @@ export function B2bExchangePanel({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={async () => {
-                          await pathologyOpsApi.setPartnerPortalEnabled(p.id, true);
-                          toast.success('Partner portal enabled');
-                          await onRefresh();
-                        }}
+                        onClick={() =>
+                          setPendingAction({
+                            title: 'Open a public portal for this client?',
+                            message: `${p.name} gets a token URL that shows their patients' samples and reports to anyone holding the link. Set a portal PIN under Rates / PIN if you have not already.`,
+                            confirmLabel: 'Enable portal',
+                            run: async () => {
+                              const ok = await runAction(
+                                () => pathologyOpsApi.setPartnerPortalEnabled(p.id, true),
+                                'Partner portal enabled',
+                                'Unable to enable the partner portal',
+                              );
+                              if (ok) await onRefresh();
+                            },
+                          })
+                        }
                       >
                         Enable Portal
                       </Button>
@@ -576,12 +616,24 @@ export function B2bExchangePanel({
                     {p.portalToken && p.portalEnabled && (
                       <button
                         type="button"
+                        aria-label={`Rotate portal link for ${p.name}`}
                         title="Rotate portal link token"
-                        onClick={async () => {
-                          await pathologyOpsApi.rotatePartnerPortalToken(p.id);
-                          toast.success('Rotated portal link (previous URL invalidated)');
-                          await onRefresh();
-                        }}
+                        onClick={() =>
+                          setPendingAction({
+                            title: 'Rotate the portal link?',
+                            message: `Every link already given to ${p.name} stops working immediately. You will need to send them the new URL.`,
+                            confirmLabel: 'Rotate link',
+                            tone: 'danger',
+                            run: async () => {
+                              const ok = await runAction(
+                                () => pathologyOpsApi.rotatePartnerPortalToken(p.id),
+                                'Rotated portal link (previous URL invalidated)',
+                                'Unable to rotate the portal link',
+                              );
+                              if (ok) await onRefresh();
+                            },
+                          })
+                        }
                         className="ml-auto rounded p-1 text-muted hover:text-foreground"
                       >
                         <KeyRound className="h-3.5 w-3.5" />
@@ -1051,12 +1103,28 @@ export function B2bExchangePanel({
                           <td className="px-3 py-2 text-right">
                             <button
                               type="button"
+                              aria-label={`Remove the contract rate for ${r.testName}`}
                               title="Remove override"
-                              onClick={async () => {
-                                await pathologyOpsApi.deletePartnerRate(configPartner.id, r.labTestId);
-                                setPartnerRates((prev) => prev.filter((x) => x.labTestId !== r.labTestId));
-                                toast.success('Removed custom rate override');
-                              }}
+                              onClick={() =>
+                                setPendingAction({
+                                  title: 'Remove this contract rate?',
+                                  message: `${r.testName} goes back to the standard ${configPartner.discountPercent}% discount for ${configPartner.name}.`,
+                                  confirmLabel: 'Remove rate',
+                                  tone: 'danger',
+                                  run: async () => {
+                                    const ok = await runAction(
+                                      () => pathologyOpsApi.deletePartnerRate(configPartner.id, r.labTestId),
+                                      'Removed custom rate override',
+                                      'Unable to remove the contract rate',
+                                    );
+                                    if (ok) {
+                                      setPartnerRates((prev) =>
+                                        prev.filter((x) => x.labTestId !== r.labTestId),
+                                      );
+                                    }
+                                  },
+                                })
+                              }
                               className="rounded p-1 text-muted hover:text-danger"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -1287,23 +1355,30 @@ export function B2bExchangePanel({
                   toast.error('Barcode, patient name, test name, and partner are required');
                   return;
                 }
-                await pathologyOpsApi.createOutsourceOrder({
-                  direction: tDirection,
-                  sampleBarcode: tBarcode,
-                  patientName: tPatient,
-                  patientAgeSex: tAgeSex || undefined,
-                  patientPhone: tPhone || undefined,
-                  testName: tTest,
-                  specimenType: tSpecimen,
-                  priority: tPriority,
-                  referenceLabId: Number(tPartnerId),
-                  sendOutCost: Number(tCost) || 0,
-                  patientPrice: Number(tPrice) || 0,
-                  courierName: tCourier || undefined,
-                  courierTracking: tTracking || undefined,
-                  notes: tNotes || undefined,
-                });
-                toast.success(tDirection === 'INBOUND' ? 'Incoming B2B sample logged' : 'Send-out sample created');
+                const ok = await runAction(
+                  () =>
+                    pathologyOpsApi.createOutsourceOrder({
+                      direction: tDirection,
+                      sampleBarcode: tBarcode,
+                      patientName: tPatient,
+                      patientAgeSex: tAgeSex || undefined,
+                      patientPhone: tPhone || undefined,
+                      testName: tTest,
+                      specimenType: tSpecimen,
+                      priority: tPriority,
+                      referenceLabId: Number(tPartnerId),
+                      sendOutCost: Number(tCost) || 0,
+                      patientPrice: Number(tPrice) || 0,
+                      courierName: tCourier || undefined,
+                      courierTracking: tTracking || undefined,
+                      notes: tNotes || undefined,
+                    }),
+                  tDirection === 'INBOUND' ? 'Incoming B2B sample logged' : 'Send-out sample created',
+                  'Unable to create the sample transfer',
+                );
+                // Only close on success — closing on failure would discard the whole form and
+                // leave the operator with nothing to correct.
+                if (!ok) return;
                 setShowTransferModal(false);
                 await onRefresh();
               }}
@@ -1559,6 +1634,21 @@ export function B2bExchangePanel({
           <B2bStatementPrintDocument statement={printStatement} />
         </PrintPortal>
       )}
+
+      {/* One dialog for every guarded action on this panel — rotating a client's portal link,
+          opening a public portal, dropping a negotiated rate. Each is a server write that is
+          awkward or impossible to undo, and each used to fire on a single click. */}
+      <ConfirmDialog
+        open={pendingAction !== null}
+        onClose={() => setPendingAction(null)}
+        onConfirm={async () => {
+          await pendingAction?.run();
+        }}
+        title={pendingAction?.title ?? ''}
+        message={pendingAction?.message ?? ''}
+        confirmLabel={pendingAction?.confirmLabel ?? 'Confirm'}
+        tone={pendingAction?.tone}
+      />
     </div>
   );
 }

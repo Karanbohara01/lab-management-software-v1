@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { SidebarContent } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Breadcrumbs } from './Breadcrumbs';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PageTitleProvider } from './PageTitleContext';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
@@ -39,7 +40,15 @@ export function AppShell() {
     },
     [navigate, toast, t],
   );
-  useBarcodeScanner(handleGlobalBarcode);
+  // Wrapped rather than passed directly: the hook wants a sync callback, and a stable identity so
+  // its listener isn't torn down and re-added on every render.
+  const onGlobalBarcode = useCallback(
+    (code: string) => {
+      void handleGlobalBarcode(code);
+    },
+    [handleGlobalBarcode],
+  );
+  useBarcodeScanner(onGlobalBarcode);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === '1';
@@ -127,18 +136,24 @@ export function AppShell() {
           <Topbar onOpenMenu={() => setDrawerOpen(true)} onOpenShortcuts={openShortcutsHelp} />
           <main id="main-content" className="flex-1 px-4 py-6 lg:px-8">
             <Breadcrumbs />
-            {skipMotion ? (
-              <Outlet />
-            ) : (
-              <motion.div
-                key={location.pathname}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={SPRING_SMOOTH}
-              >
+            {/* Inside main, so a page that throws during render takes only the page with it — the
+                sidebar and topbar stay up and the user can navigate somewhere that works, instead
+                of the whole app going white. Keyed on the path so moving to another page clears
+                the error rather than keeping it on screen forever. */}
+            <ErrorBoundary key={location.pathname} area="page">
+              {skipMotion ? (
                 <Outlet />
-              </motion.div>
-            )}
+              ) : (
+                <motion.div
+                  key={location.pathname}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={SPRING_SMOOTH}
+                >
+                  <Outlet />
+                </motion.div>
+              )}
+            </ErrorBoundary>
           </main>
         </div>
 

@@ -87,6 +87,7 @@ export function ResultEntryPage() {
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [fillNegativesOpen, setFillNegativesOpen] = useState(false);
   const [amendOpen, setAmendOpen] = useState(false);
   const [callbackOpen, setCallbackOpen] = useState(false);
   const [prescriptionModalOpen, setPrescriptionModalOpen] = useState(false);
@@ -231,35 +232,42 @@ export function ResultEntryPage() {
     });
   }, [result, draft]);
 
-  const fillNormals = () => {
-    if (!result) return;
+  /**
+   * Blank qualitative parameters that have a negative/non-reactive option to default to.
+   *
+   * <p>Numeric parameters are deliberately excluded. This used to write the arithmetic midpoint of
+   * the reference range into every blank numeric field — a fabricated measurement, indistinguishable
+   * from a real one in the payload, and in-range by construction with no delta breach, which is
+   * precisely the profile that trips server-side auto-verification. One click plus Save took an
+   * analyte nobody had run all the way to "verified normal" on a patient's chart. A reference range
+   * has no "normal value" to fill in; only a measurement does.
+   *
+   * <p>A categorical default is a different thing: "Negative" is a real result a panel can carry,
+   * and ticking only the positives on a twenty-line serology screen is how the work is actually done.
+   */
+  const fillableNegatives = useMemo(() => {
+    if (!result) return [];
+    return result.values.filter((v) => {
+      if (v.calculated || v.dataType === 'NUMERIC') return false;
+      if ((draft[v.parameterId] ?? '').trim() !== '') return false;
+      const choices = v.allowedValues.length ? v.allowedValues : CHOICE_OPTIONS[v.dataType];
+      return Boolean(choices?.some((c) => /negative|non-reactive/i.test(c)));
+    });
+  }, [result, draft]);
+
+  const fillNegatives = () => {
     setDraft((prev) => {
       const next = { ...prev };
-      for (const v of result.values) {
-        if (v.calculated) continue;
-        const current = (next[v.parameterId] ?? '').trim();
-        if (current === '') {
-          if (v.dataType === 'NUMERIC') {
-            if (v.lowValue != null && v.highValue != null) {
-              const mid = (v.lowValue + v.highValue) / 2;
-              next[v.parameterId] = v.decimalPlaces != null ? mid.toFixed(v.decimalPlaces) : String(mid);
-            } else if (v.lowValue != null) {
-              next[v.parameterId] = String(v.lowValue);
-            } else if (v.highValue != null) {
-              next[v.parameterId] = String(v.highValue);
-            }
-          } else {
-            const choices = v.allowedValues.length ? v.allowedValues : CHOICE_OPTIONS[v.dataType];
-            if (choices && choices.length > 0) {
-              const normalChoice = choices.find((c) => /negative|non-reactive/i.test(c)) || choices[0];
-              if (normalChoice) next[v.parameterId] = normalChoice;
-            }
-          }
-        }
+      for (const v of fillableNegatives) {
+        const choices = v.allowedValues.length ? v.allowedValues : CHOICE_OPTIONS[v.dataType];
+        const negative = choices?.find((c) => /negative|non-reactive/i.test(c));
+        if (negative) next[v.parameterId] = negative;
       }
       return next;
     });
-    toast.success(t('Normal reference values populated for blank parameters'));
+    toast.success(
+      t('{count} parameter(s) set to negative', { count: fillableNegatives.length }),
+    );
   };
 
   /**
@@ -730,13 +738,15 @@ export function ResultEntryPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={fillNormals}
-                    className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-surface-muted transition-colors"
-                  >
-                    {t('Fill normal defaults')}
-                  </button>
+                  {fillableNegatives.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setFillNegativesOpen(true)}
+                      className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-surface-muted transition-colors"
+                    >
+                      {t('Set {count} blank to negative', { count: fillableNegatives.length })}
+                    </button>
+                  )}
                   <span className="text-[11px] font-medium text-primary">
                     {t('Live calculation & flags active')}
                   </span>
@@ -1184,6 +1194,20 @@ export function ResultEntryPage() {
         </div>
       </div>
 
+      <ConfirmDialog
+        open={fillNegativesOpen}
+        onClose={() => setFillNegativesOpen(false)}
+        onConfirm={() => fillNegatives()}
+        title={t('Record these as negative?')}
+        message={t(
+          'This records an actual result for {count} parameter(s): {names}. Only do it for tests that were performed and read as negative.',
+          {
+            count: fillableNegatives.length,
+            names: fillableNegatives.map((v) => v.parameterName).join(', '),
+          },
+        )}
+        confirmLabel={t('Record as negative')}
+      />
       <ConfirmDialog
         open={rejectOpen}
         onClose={() => setRejectOpen(false)}

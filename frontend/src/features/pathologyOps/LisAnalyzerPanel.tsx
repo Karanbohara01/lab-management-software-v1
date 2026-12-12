@@ -24,6 +24,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Modal, ModalSection, ModalToggleCard } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { SampleListItem } from '@/features/samples/types';
 import type { ParameterMaster } from '@/features/catalog/parameterMaster/types';
 import { pathologyOpsApi } from './api';
@@ -133,6 +134,7 @@ export function LisAnalyzerPanel({
 
   // Add / Configure Analyzer Modal
   const [showAnalyzerModal, setShowAnalyzerModal] = useState(false);
+  const [rotateKeyOpen, setRotateKeyOpen] = useState(false);
   const [editingAnalyzer, setEditingAnalyzer] = useState<LabAnalyzer | null>(null);
   const [anCode, setAnCode] = useState('');
   const [anName, setAnName] = useState('');
@@ -165,6 +167,25 @@ export function LisAnalyzerPanel({
   const [inspectMsg, setInspectMsg] = useState<LabAnalyzerMessage | null>(null);
   const [applyingId, setApplyingId] = useState<number | null>(null);
   const [msgStatusFilter, setMsgStatusFilter] = useState('ALL');
+
+  /**
+   * Rotating the key stops the running bridge authenticating until it is re-provisioned with the
+   * new one — results stop arriving from the instrument in the meantime. It used to fire on a
+   * single click, and a failure was invisible: no `try/catch`, so the operator saw nothing at all.
+   */
+  const rotateAnalyzerKey = async () => {
+    if (!editingAnalyzer) return;
+    try {
+      const rotated = await pathologyOpsApi.rotateAnalyzerKey(editingAnalyzer.id);
+      setEditingAnalyzer(rotated);
+      toast.success('Rotated X-Analyzer-Key — download the updated Bridge Config now');
+      await onRefresh();
+    } catch (err) {
+      // Rethrown so ConfirmDialog stays open instead of closing as though it had worked.
+      toast.error(err instanceof ApiError ? err.message : 'Unable to rotate the analyzer key');
+      throw err;
+    }
+  };
 
   const sampleComboboxOptions = useMemo(
     () =>
@@ -647,12 +668,7 @@ export function LisAnalyzerPanel({
                   variant="secondary"
                   size="sm"
                   className="w-full sm:w-auto"
-                  onClick={async () => {
-                    const rotated = await pathologyOpsApi.rotateAnalyzerKey(editingAnalyzer.id);
-                    setEditingAnalyzer(rotated);
-                    toast.success('Rotated X-Analyzer-Key — download updated Bridge Config');
-                    await onRefresh();
-                  }}
+                  onClick={() => setRotateKeyOpen(true)}
                 >
                   <KeyRound className="h-3.5 w-3.5" /> Rotate API Key
                 </Button>
@@ -1109,6 +1125,16 @@ export function LisAnalyzerPanel({
           </div>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={rotateKeyOpen}
+        onClose={() => setRotateKeyOpen(false)}
+        onConfirm={rotateAnalyzerKey}
+        title="Rotate this analyzer's API key?"
+        message={`The bridge for ${editingAnalyzer?.name ?? 'this analyzer'} stops authenticating the moment the key changes, and no results arrive until you download the new Bridge Config and restart it.`}
+        confirmLabel="Rotate key"
+        tone="danger"
+      />
     </div>
   );
 }

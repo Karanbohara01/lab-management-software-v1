@@ -9,6 +9,14 @@ export interface BarcodeScannerOptions {
   enabled?: boolean;
 }
 
+/** Matches the guard the global shortcut layer uses, so both stand down in the same places. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
+
 /**
  * Global listener for hardware barcode scanners (USB/Bluetooth HID devices).
  *
@@ -26,6 +34,20 @@ export function useBarcodeScanner(
     if (!enabled) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      // When focus is in a field, the keys belong to that field — which is what this listener was
+      // always for ("when the user hasn't clicked an input", above), it just never checked.
+      //
+      // Two live bugs came from the omission. A scan taken with the cursor in a result value field
+      // typed the barcode digits into that analyte and then navigated away: the character keys
+      // were never suppressed, only the terminating Enter. And that same swallowed Enter killed
+      // the Samples page's own scan station, whose Collect/Receive modes are a form submit — so a
+      // real hardware scan always fell through to global lookup, and those modes only ever fired
+      // when a human typed slowly enough to fail burst detection.
+      if (isTypingTarget(e.target)) {
+        bufferRef.current = [];
+        return;
+      }
+
       // Ignore functional modifier keys (Ctrl, Alt, Meta, Shift, Tab, etc.)
       if (e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta' || e.key === 'Shift') {
         return;
