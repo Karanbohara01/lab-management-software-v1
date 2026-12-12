@@ -99,12 +99,23 @@ public class ReportService {
                 criticalValueCallbackRepository.findByOrderId(report.getOrder().getId()));
     }
 
+    /**
+     * What the reports list may be ordered by. Entity paths, because they are spliced into the
+     * repository's JPQL — anything outside this set is a bad request, not a server error.
+     */
+    private static final java.util.Set<String> SORTABLE = java.util.Set.of(
+            "reportNumber", "generatedAt", "releasedAt", "status", "reportType",
+            "patient.fullName", "patient.mrn");
+
     @Transactional(readOnly = true)
     public Page<ListItem> search(ReportStatus status, Long patientId, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
         // A DOCTOR-role login only ever sees reports for orders they personally referred.
         Long doctorId = CurrentUser.doctorId();
-        return reportRepository.search(status, patientId, doctorId, normalized, pageable).map(ListItem::from);
+        return reportRepository
+                .search(status, patientId, doctorId, normalized,
+                        np.com.lims.common.api.SortGuard.apply(pageable, SORTABLE))
+                .map(ListItem::from);
     }
 
     @Transactional(readOnly = true)

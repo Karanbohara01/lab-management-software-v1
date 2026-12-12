@@ -13,6 +13,21 @@ export interface Column<T> {
   hideOnMobile?: boolean;
   /** Automatically right-aligns and formats numerical data with tabular numbers. */
   numeric?: boolean;
+  /**
+   * Entity property this column sorts by, e.g. `patient.fullName`. Omit and the column is not
+   * sortable. Sorting is server-side — these lists are paginated, so ordering the twenty rows
+   * currently on screen would look right and be wrong.
+   */
+  sortKey?: string;
+}
+
+/** `property,direction` — the shape Spring's Pageable parses, which the list endpoints take. */
+export type SortValue = string;
+
+function parseSort(sort: SortValue | undefined): { key: string; desc: boolean } | null {
+  if (!sort) return null;
+  const [key, dir] = sort.split(',');
+  return key ? { key, desc: dir === 'desc' } : null;
 }
 
 interface DataTableProps<T> {
@@ -33,6 +48,18 @@ interface DataTableProps<T> {
   loadingRows?: number;
   /** Fallback content rendered when not loading and rows are empty. */
   emptyState?: ReactNode;
+  /**
+   * Which column carries the row link. Defaults to the first.
+   *
+   * <p>Needed because the first column is not always the one to wrap: with bulk selection on, it
+   * is the checkbox — and putting the link there nested an `<input type="checkbox">` inside an
+   * `<a>`, which is invalid and makes the checkbox unusable from the keyboard.
+   */
+  linkColumnKey?: string;
+  /** Current sort as `property,direction`; drives `aria-sort` and the header affordance. */
+  sort?: SortValue;
+  /** Called with the next sort value when a sortable header is activated. */
+  onSortChange?: (sort: SortValue) => void;
 }
 
 /** A click that the browser will handle itself (new tab/window) rather than the row handler. */
@@ -63,8 +90,14 @@ export function DataTable<T>({
   loading = false,
   loadingRows = 5,
   emptyState,
+  linkColumnKey,
+  sort,
+  onSortChange,
 }: DataTableProps<T>) {
   const interactive = !loading && (!!onRowClick || !!rowHref);
+  const activeSort = parseSort(sort);
+  const sortable = !!onSortChange;
+  const linkKey = linkColumnKey ?? columns[0]?.key;
 
   const rowProps = (row: T) => {
     if (!interactive) return {};
@@ -87,9 +120,9 @@ export function DataTable<T>({
     };
   };
 
-  /** The first column carries the link, so every row has one keyboard-reachable way in. */
-  const renderCell = (row: T, col: Column<T>, index: number) => {
-    const href = index === 0 ? rowHref?.(row) : undefined;
+  /** One column carries the link, so every row has a keyboard-reachable way in. */
+  const renderCell = (row: T, col: Column<T>) => {
+    const href = col.key === linkKey ? rowHref?.(row) : undefined;
     if (!href) return col.cell(row);
     return (
       <Link
@@ -101,7 +134,10 @@ export function DataTable<T>({
     );
   };
 
-  if (!loading && rows.length === 0 && emptyState) {
+  // A sortable table keeps its header when there is nothing to show. Returning only the empty
+  // state took the column headers away with it — and with them the only control for changing the
+  // sort that produced the empty result, leaving Back or the URL as the way out.
+  if (!loading && rows.length === 0 && emptyState && !sortable) {
     return <div className="p-4">{emptyState}</div>;
   }
 
@@ -112,19 +148,49 @@ export function DataTable<T>({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-surface-muted/55 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
-              {columns.map((col) => (
-                <th scope="col"
-                  key={col.key}
-                  className={cn(
-                    'px-4 py-3',
-                    col.numeric && 'text-right',
-                    col.hideOnMobile && 'hidden lg:table-cell',
-                    col.className,
-                  )}
-                >
-                  {col.header}
-                </th>
-              ))}
+              {columns.map((col) => {
+                const canSort = sortable && !!col.sortKey;
+                const isActive = canSort && activeSort?.key === col.sortKey;
+                const activeDesc = isActive && !!activeSort?.desc;
+                return (
+                  <th
+                    scope="col"
+                    key={col.key}
+                    aria-sort={
+                      isActive ? (activeDesc ? 'descending' : 'ascending') : canSort ? 'none' : undefined
+                    }
+                    className={cn(
+                      'px-4 py-3',
+                      col.numeric && 'text-right',
+                      col.hideOnMobile && 'hidden lg:table-cell',
+                      col.className,
+                    )}
+                  >
+                    {canSort ? (
+                      <button
+                        type="button"
+                        // Ascending first on a fresh column, then flip. Never cycles back to
+                        // "unsorted" — a list with no order is not a state anyone asks for.
+                        onClick={() =>
+                          onSortChange?.(`${col.sortKey},${isActive && !activeDesc ? 'desc' : 'asc'}`)
+                        }
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-sm uppercase tracking-wider hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          col.numeric && 'flex-row-reverse',
+                          isActive && 'text-foreground',
+                        )}
+                      >
+                        {col.header}
+                        <span aria-hidden className={cn('text-[9px]', !isActive && 'opacity-40')}>
+                          {activeDesc ? '▼' : '▲'}
+                        </span>
+                      </button>
+                    ) : (
+                      col.header
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -148,6 +214,12 @@ export function DataTable<T>({
                   ))}
                 </tr>
               ))
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="px-4 py-6">
+                  {emptyState}
+                </td>
+              </tr>
             ) : (
               rows.map((row) => (
                 <tr
@@ -158,7 +230,7 @@ export function DataTable<T>({
                     interactive ? 'cursor-pointer hover:bg-primary/[0.04]' : 'hover:bg-surface-muted/35',
                   )}
                 >
-                  {columns.map((col, i) => (
+                  {columns.map((col) => (
                     <td
                       key={col.key}
                       className={cn(
@@ -168,7 +240,7 @@ export function DataTable<T>({
                         col.className,
                       )}
                     >
-                      {renderCell(row, col, i)}
+                      {renderCell(row, col)}
                     </td>
                   ))}
                 </tr>
@@ -201,7 +273,7 @@ export function DataTable<T>({
                 mobileCard(row)
               ) : (
                 <dl className="space-y-1">
-                  {columns.map((col, i) => (
+                  {columns.map((col) => (
                     <div key={col.key} className="flex justify-between gap-3 text-sm">
                       <dt className="text-muted">{col.header}</dt>
                       <dd
@@ -210,7 +282,7 @@ export function DataTable<T>({
                           col.numeric && 'tabular-nums',
                         )}
                       >
-                        {renderCell(row, col, i)}
+                        {renderCell(row, col)}
                       </dd>
                     </div>
                   ))}

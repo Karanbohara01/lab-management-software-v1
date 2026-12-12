@@ -36,7 +36,7 @@ import { REPORT_STATUS_TONE, type ReportListItem, type ReportStatus } from './ty
 import { useT, tOpts } from '@/i18n';
 
 const PAGE_SIZE = 20;
-const PARAMS = { status: '', q: '', page: 1 };
+const PARAMS = { status: '', q: '', page: 1, sort: '' };
 
 export function ReportsPage() {
   const t = useT();
@@ -59,9 +59,10 @@ export function ReportsPage() {
         query: params.q || undefined,
         page: params.page - 1,
         size: PAGE_SIZE,
+        sort: params.sort || undefined,
       }),
-    [params.status, params.q, params.page],
-    { cacheKey: `reports:${params.status}:${params.q}:${params.page}` },
+    [params.status, params.q, params.page, params.sort],
+    { cacheKey: `reports:${params.status}:${params.q}:${params.page}:${params.sort}` },
   );
 
   const refreshAll = () => {
@@ -70,10 +71,11 @@ export function ReportsPage() {
   };
 
   const columns: Column<ReportListItem>[] = [
-    { key: 'no', header: t('Report'), cell: (r) => <span className="font-mono text-xs font-semibold text-primary">{r.reportNumber}</span> },
+    { key: 'no', header: t('Report'), sortKey: 'reportNumber', cell: (r) => <span className="font-mono text-xs font-semibold text-primary">{r.reportNumber}</span> },
     {
       key: 'patient',
       header: t('Patient'),
+      sortKey: 'patient.fullName',
       cell: (r) => (
         <span className="flex items-center gap-2">
           {r.hasCritical && <FlatCriticalAlertIcon className="h-4 w-4 shrink-0" />}
@@ -84,10 +86,11 @@ export function ReportsPage() {
     },
     { key: 'order', header: t('Order'), cell: (r) => r.orderNumber, hideOnMobile: true },
     { key: 'tests', header: t('Tests'), cell: (r) => r.testCount, hideOnMobile: true },
-    { key: 'date', header: t('Generated'), cell: (r) => formatDate(r.generatedAt), hideOnMobile: true },
+    { key: 'date', header: t('Generated'), sortKey: 'generatedAt', cell: (r) => formatDate(r.generatedAt), hideOnMobile: true },
     {
       key: 'status',
       header: t('Status & Flow'),
+      sortKey: 'status',
       cell: (r) => (
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-1.5">
@@ -257,6 +260,10 @@ export function ReportsPage() {
                 rowKey={(r) => r.id}
                 rowHref={(r) => `/app/reports/${r.id}`}
                 onRowClick={(r) => navigate(`/app/reports/${r.id}`)}
+                sort={params.sort}
+                // Sorting is a server query, so it resets to page 1 — staying on page 7 of a
+                // differently-ordered list would show arbitrary rows.
+                onSortChange={(sort) => set({ sort })}
               />
               <Pagination
                 page={data.page}

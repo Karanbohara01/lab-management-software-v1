@@ -33,6 +33,8 @@ export interface ResultQuery {
   query?: string;
   page?: number;
   size?: number;
+  /** `property,direction`; see ReportQuery.sort. */
+  sort?: string;
 }
 
 export const resultsApi = {

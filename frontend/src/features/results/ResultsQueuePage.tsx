@@ -51,6 +51,7 @@ const TABS: { value: '' | ResultStatus; label: string }[] = [
  * The flag keys match what the dashboard's shortcuts already link with.
  */
 const PARAMS = {
+  sort: '',
   status: '',
   departmentId: '',
   critical: false,
@@ -98,8 +99,10 @@ export function ResultsQueuePage() {
         query: params.q || undefined,
         page: params.page - 1,
         size: PAGE_SIZE,
+        sort: params.sort || undefined,
       }),
     [
+      params.sort,
       params.status,
       params.departmentId,
       params.critical,
@@ -109,7 +112,7 @@ export function ResultsQueuePage() {
       params.page,
     ],
     {
-      cacheKey: `results:${params.status}:${params.departmentId}:${params.critical}:${params.overdueOnly}:${params.criticalPendingOnly}:${params.q}:${params.page}`,
+      cacheKey: `results:${params.sort}:${params.status}:${params.departmentId}:${params.critical}:${params.overdueOnly}:${params.criticalPendingOnly}:${params.q}:${params.page}`,
     },
   );
 
@@ -223,6 +226,7 @@ export function ResultsQueuePage() {
     {
       key: 'test',
       header: t('Test'),
+      sortKey: 'testName',
       cell: (r) => (
         <span className="flex items-center gap-2">
           {r.hasCritical && <FlatCriticalAlertIcon className="h-4 w-4 shrink-0" />}
@@ -247,12 +251,13 @@ export function ResultsQueuePage() {
         </span>
       ),
     },
-    { key: 'acc', header: t('Accession'), cell: (r) => <span className="font-mono text-xs">{r.accessionNumber}</span>, hideOnMobile: true },
-    { key: 'dept', header: t('Department'), cell: (r) => r.departmentName, hideOnMobile: true },
-    { key: 'date', header: t('Received'), cell: (r) => formatDate(r.createdAt), hideOnMobile: true },
+    { key: 'acc', header: t('Accession'), sortKey: 'sample.accessionNumber', cell: (r) => <span className="font-mono text-xs">{r.accessionNumber}</span>, hideOnMobile: true },
+    { key: 'dept', header: t('Department'), sortKey: 'departmentName', cell: (r) => r.departmentName, hideOnMobile: true },
+    { key: 'date', header: t('Received'), sortKey: 'createdAt', cell: (r) => formatDate(r.createdAt), hideOnMobile: true },
     {
       key: 'status',
       header: t('Status & Flow'),
+      sortKey: 'status',
       cell: (r) => (
         <div className="flex flex-col gap-1">
           <span className="flex flex-wrap items-center gap-1.5">
@@ -479,6 +484,11 @@ export function ResultsQueuePage() {
               }
               rowHref={(r) => `/app/results/${r.id}`}
               onRowClick={(r) => navigate(`/app/results/${r.id}`)}
+              // The row link belongs on the test name, not on column 0 — with bulk selection on,
+              // column 0 is the checkbox, and wrapping it put an <input> inside an <a>.
+              linkColumnKey="test"
+              sort={params.sort}
+              onSortChange={(sort) => set({ sort })}
             />
             {data && data.totalPages > 1 && (
               <Pagination

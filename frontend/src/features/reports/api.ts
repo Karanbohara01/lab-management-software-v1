@@ -14,6 +14,12 @@ export interface ReportQuery {
   query?: string;
   page?: number;
   size?: number;
+  /**
+   * `property,direction`, as Spring's Pageable parses it. A single string rather than the array
+   * Spring also accepts: one value needs no custom axios serializer, and the stable tiebreak that
+   * would have been the second element is added on the server (see SortGuard).
+   */
+  sort?: string;
 }
 
 export const reportsApi = {

@@ -109,13 +109,22 @@ public class TestResultService {
                 "Opened result worklist for sample " + sample.getAccessionNumber(), null, null);
     }
 
+    /**
+     * What the results queue may be ordered by. Entity paths, because they are spliced into the
+     * repository's JPQL — anything outside this set is a bad request, not a server error.
+     */
+    private static final java.util.Set<String> SORTABLE = java.util.Set.of(
+            "testName", "testCode", "departmentName", "status", "priority", "createdAt",
+            "patient.fullName", "patient.mrn", "sample.accessionNumber");
+
     @Transactional(readOnly = true)
     public Page<ListItem> search(ResultStatus status, Long departmentId, Long sampleId, Long orderId,
                                  Long patientId, boolean criticalOnly, boolean overdueOnly, boolean criticalPendingOnly,
                                  String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
         return resultRepository.search(status, departmentId, sampleId, orderId, patientId, criticalOnly, overdueOnly,
-                criticalPendingOnly, normalized, pageable).map(ListItem::from);
+                criticalPendingOnly, normalized,
+                np.com.lims.common.api.SortGuard.apply(pageable, SORTABLE)).map(ListItem::from);
     }
 
     @Transactional(readOnly = true)
