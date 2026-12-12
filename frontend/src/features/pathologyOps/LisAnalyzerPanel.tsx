@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
-import { Modal, ModalSection, ModalToggleCard } from '@/components/ui/Modal';
+import { Modal, ModalSection, ModalToggleCard, useModalRequestClose } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -31,6 +31,23 @@ import { useListParams } from '@/hooks/useListParams';
 import { useFormDirty } from '@/hooks/useFormDirty';
 import { pathologyOpsApi } from './api';
 import type { LabAnalyzer, LabAnalyzerMessage, WorklistResponse } from './types';
+
+/**
+ * Cancel has to ask too when the form is dirty.
+ *
+ * <p>`confirmClose` guards the backdrop, Escape and the X — but not a modal's own Cancel, which is
+ * the button an operator actually reaches for. Modal documents this and exposes `requestClose`;
+ * this keeps the footer's layout classes while routing through it. Separate component because the
+ * hook needs to run inside Modal's provider, and the footer is built outside it.
+ */
+function AnalyzerCancelButton() {
+  const requestClose = useModalRequestClose();
+  return (
+    <Button variant="secondary" className="w-full sm:w-auto" onClick={requestClose}>
+      Cancel
+    </Button>
+  );
+}
 
 interface MappingRow {
   machineCode: string;
@@ -690,9 +707,7 @@ export function LisAnalyzerPanel({
               )}
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-              <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setShowAnalyzerModal(false)}>
-                Cancel
-              </Button>
+              <AnalyzerCancelButton />
               <Button className="w-full sm:w-auto" loading={savingAnalyzer} onClick={saveAnalyzer}>
                 {editingAnalyzer ? 'Save Configuration' : 'Register Analyzer'}
               </Button>

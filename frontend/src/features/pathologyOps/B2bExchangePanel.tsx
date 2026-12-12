@@ -34,7 +34,7 @@ import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
 import { Checkbox } from '@/components/ui/Checkbox';
-import { Modal } from '@/components/ui/Modal';
+import { Modal, ModalCancelButton } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { useToast } from '@/components/ui/toast';
 import { formatMoney } from '@/lib/money';
@@ -931,7 +931,7 @@ export function B2bExchangePanel({
         title="Add B2B Client Hospital / Collection Center / Reference Lab"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setShowPartnerModal(false)}>Cancel</Button>
+            <ModalCancelButton />
             <Button
               onClick={async () => {
                 if (!pCode.trim() || !pName.trim()) {
@@ -1408,7 +1408,7 @@ export function B2bExchangePanel({
         size="lg"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setShowTransferModal(false)}>Cancel</Button>
+            <ModalCancelButton />
             <Button
               onClick={async () => {
                 if (!tBarcode.trim() || !tPatient.trim() || !tTest.trim() || !tPartnerId) {

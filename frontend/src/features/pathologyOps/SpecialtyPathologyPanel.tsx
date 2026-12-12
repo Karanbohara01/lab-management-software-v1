@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Combobox, type ComboboxOption } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
-import { Modal } from '@/components/ui/Modal';
+import { Modal, ModalCancelButton } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
@@ -661,7 +661,7 @@ export function SpecialtyPathologyPanel({
         size="xl"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setShowModal(false)}>Cancel</Button>
+            <ModalCancelButton />
             <Button
               onClick={async () => {
                 if (editingId && editingFinalized) {

@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Textarea } from '@/components/ui/Textarea';
-import { Modal } from '@/components/ui/Modal';
+import { Modal, ModalCancelButton } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
@@ -856,7 +856,7 @@ export function PathologySuitePage() {
         title="Book Home Sample Collection"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setShowHomeModal(false)}>Cancel</Button>
+            <ModalCancelButton />
             <Button
               onClick={async () => {
                 try {
@@ -948,7 +948,7 @@ export function PathologySuitePage() {
         size="lg"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setShowHistoModal(false)}>Cancel</Button>
+            <ModalCancelButton />
             <Button
               onClick={async () => {
                 if (editingHistoId && histoFinalized) {

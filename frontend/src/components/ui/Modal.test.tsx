@@ -97,3 +97,31 @@ describe('Modal', () => {
     expect(document.activeElement).toBe(secondInput);
   });
 });
+
+describe('Modal cancel buttons', () => {
+  afterEach(cleanup);
+
+  it('asks when the modal’s own Cancel is pressed, not just the backdrop', () => {
+    // The gap this covers: confirmClose guards Escape, the backdrop and the X, but a call site's
+    // own Cancel is a plain button that closes outright unless it is routed through requestClose.
+    // Six pathology modals shipped with confirmClose and a bare Cancel — so the one button an
+    // operator actually reaches for still discarded a half-filled form in silence.
+    const onClose = vi.fn();
+    open({ confirmClose: true, onClose });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(askStrip()).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('lets Cancel close outright when there is nothing to lose', () => {
+    const onClose = vi.fn();
+    open({ onClose });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(askStrip()).toBeNull();
+  });
+});
