@@ -31,6 +31,10 @@ export function RefundsPage() {
 
   const { params, set } = useListParams(PARAMS);
   const [reject, setReject] = useState<RefundEntry | null>(null);
+  // Approving pays money out and cannot be undone, so it asks first — it used to be the single
+  // unguarded click on this page while Reject, the recoverable action, was the one behind a
+  // dialog. The note goes on the record: the API has always accepted one, nothing ever sent it.
+  const [approve, setApprove] = useState<RefundEntry | null>(null);
 
   const { data, loading, error, refetch } = useQuery(
     () =>
@@ -118,10 +122,7 @@ export function RefundsPage() {
                           >
                             {t('Reject')}
                           </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => decide(() => refundsApi.approve(r.id), t('Refund approved'))}
-                          >
+                          <Button size="sm" onClick={() => setApprove(r)}>
                             {t('Approve')}
                           </Button>
                         </>
@@ -140,6 +141,26 @@ export function RefundsPage() {
           )
         )}
       </Card>
+
+      <ConfirmDialog
+        open={!!approve}
+        onClose={() => setApprove(null)}
+        onConfirm={async (note) => {
+          if (approve) await decide(() => refundsApi.approve(approve.id, note || undefined), t('Refund approved'));
+        }}
+        title={t('Approve this refund?')}
+        message={
+          approve
+            ? t('{amount} will be refunded to {patient} against {invoice}. An approved refund cannot be undone.', {
+                amount: formatMoney(approve.amount),
+                patient: approve.patientName,
+                invoice: approve.invoiceNumber ?? '—',
+              })
+            : ''
+        }
+        confirmLabel={t('Approve refund')}
+        reason="optional"
+      />
 
       <ConfirmDialog
         open={!!reject}
