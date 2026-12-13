@@ -15,6 +15,7 @@ import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { LinkFrom, useBackTarget } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
+import { netPaid } from './invoiceMoney';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { patientsApi } from '@/features/patients/api';
 import { ApiError } from '@/types/api';
@@ -109,6 +110,8 @@ export function InvoiceDetailPage() {
   const canCancel = hasPermission(PERMISSIONS.INVOICE_CANCEL);
   const canPay = hasPermission(PERMISSIONS.PAYMENT_WRITE);
   const canRefund = hasPermission(PERMISSIONS.REFUND_REQUEST);
+
+  const settled = netPaid(inv);
 
   const issue = async () => {
     setBusy(true);
@@ -220,13 +223,13 @@ export function InvoiceDetailPage() {
                   </Button>
                 </>
               )}
-              {canRefund && inv.amountPaid - inv.amountRefunded > 0 && (
+              {canRefund && settled > 0 && (
                 <Button variant="secondary" onClick={() => setRefundOpen(true)}>
                   <RotateCcw className="h-4 w-4" aria-hidden />
                   {t('Refund')}
                 </Button>
               )}
-              {canCancel && inv.status !== 'CANCELLED' && inv.amountPaid === 0 && (
+              {canCancel && inv.status !== 'CANCELLED' && settled <= 0 && (
                 <Button variant="danger" onClick={() => setCancelOpen(true)}>
                   <Ban className="h-4 w-4" aria-hidden />
                   {t('Cancel')}

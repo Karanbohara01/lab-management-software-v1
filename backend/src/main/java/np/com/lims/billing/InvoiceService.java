@@ -253,8 +253,14 @@ public class InvoiceService {
         if (accountingBridgeService != null) accountingBridgeService.onInvoiceCancelled(invoice);
         // Take it back off the client's account too, or they keep being billed for a cancelled
         // invoice: the statement, their balance and the credit limit would all still count it.
+        //
+        // Net of refunds, not the raw total: an approved refund has already credited the client
+        // for its own amount, so reversing the full total here would credit that slice a second
+        // time. A fully refunded invoice therefore reverses nothing further — reverseInvoiceCharge
+        // ignores a non-positive amount.
         if (clientLedgerService != null) {
-            clientLedgerService.reverseInvoiceCharge(invoice, invoice.getTotalAmount(), "Invoice cancelled: " + reason.trim());
+            BigDecimal uncredited = invoice.getTotalAmount().subtract(invoice.getAmountRefunded());
+            clientLedgerService.reverseInvoiceCharge(invoice, uncredited, "Invoice cancelled: " + reason.trim());
         }
         auditService.record(MODULE, "CANCEL", "Invoice", id,
                 "Cancelled invoice " + invoice.getInvoiceNumber() + " – " + reason, null, detail(invoice));

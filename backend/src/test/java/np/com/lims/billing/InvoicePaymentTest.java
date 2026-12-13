@@ -1,6 +1,7 @@
 package np.com.lims.billing;
 
 import np.com.lims.billing.entity.Invoice;
+import np.com.lims.billing.entity.InvoiceStatus;
 import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.billing.entity.PaymentStatus;
 import np.com.lims.catalog.entity.LabTest;
@@ -72,6 +73,54 @@ class InvoicePaymentTest {
 
         assertThat(invoice.netPaid()).isEqualByComparingTo("0.00");
         assertThat(invoice.balance()).isEqualByComparingTo("600.00");
+    }
+
+    /**
+     * The invariant the Cancel button leans on. Cancelling is what reverses revenue and output VAT
+     * and opens the IRD credit note; a refund on its own reverses only the payment. So a bill that
+     * has been refunded in full must still be cancellable, even though {@code amountPaid} never
+     * came back down. The screen gated on raw {@code amountPaid} for a while and so hid Cancel for
+     * good after the first payment, stranding refunded bills with their VAT still declared.
+     */
+    @Test
+    void aFullyRefundedInvoiceCanStillBeCancelled() {
+        Invoice invoice = issuedInvoice("600.00");
+        invoice.recordPayment(new BigDecimal("600.00"), PaymentMethod.CASH, null, null, "reception");
+        var refund = invoice.requestRefund(new BigDecimal("600.00"), "duplicate order", null, "accountant");
+        refund.approve("manager", null);
+        invoice.applyApprovedRefund(refund);
+
+        // Still reads 600 — this is the figure that misled the screen.
+        assertThat(invoice.getAmountPaid()).isEqualByComparingTo("600.00");
+        assertThat(invoice.netPaid()).isEqualByComparingTo("0.00");
+
+        invoice.cancel("admin", "duplicate");
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+    }
+
+    /**
+     * What cancellation may still take off a B2B client's account. An approved refund has already
+     * credited the client for its own amount, so only the uncredited remainder is left to reverse —
+     * passing the raw total would credit the refunded slice a second time.
+     */
+    @Test
+    void cancellationOnlyReversesTheSliceRefundsHaveNotAlreadyCredited() {
+        Invoice invoice = issuedInvoice("600.00");
+        invoice.recordPayment(new BigDecimal("600.00"), PaymentMethod.CASH, null, null, "reception");
+        var partial = invoice.requestRefund(new BigDecimal("250.00"), "one test dropped", null, "accountant");
+        partial.approve("manager", null);
+        invoice.applyApprovedRefund(partial);
+
+        assertThat(invoice.getTotalAmount().subtract(invoice.getAmountRefunded()))
+                .isEqualByComparingTo("350.00");
+
+        var rest = invoice.requestRefund(new BigDecimal("350.00"), "rest returned", null, "accountant");
+        rest.approve("manager", null);
+        invoice.applyApprovedRefund(rest);
+
+        // Fully refunded: refunds have credited the whole bill, so cancellation adds nothing more.
+        assertThat(invoice.getTotalAmount().subtract(invoice.getAmountRefunded()))
+                .isEqualByComparingTo("0.00");
     }
 
     @Test

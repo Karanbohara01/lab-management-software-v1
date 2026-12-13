@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { PrintLetterhead } from '@/components/print';
 import type { Branding } from '@/features/settings/api';
 import { formatMoney } from '@/lib/money';
+import { netPaid } from './invoiceMoney';
 import { amountInWordsNpr } from '@/lib/numberToWords';
 import { brandingFromInvoice } from './InvoicePrintDocument';
 import { PAYMENT_METHOD_LABEL, type InvoiceDetail } from './types';
@@ -103,7 +104,8 @@ export function CompactReceiptPrintDocument({
 
   const qrSrc = qrDataUriProp ?? generatedQr;
   const barcodeValue = invoice.orderNumber || invoice.invoiceNumber || invoice.patientMrn;
-  const netPaid = Math.max(0, invoice.amountPaid - invoice.amountRefunded);
+  // Clamped only for display — a receipt never shows a negative figure.
+  const paidNow = Math.max(0, netPaid(invoice));
   const ageSex = [
     invoice.patientAgeYears != null ? `${invoice.patientAgeYears} Yrs` : null,
     invoice.patientGender || null,
@@ -122,7 +124,16 @@ export function CompactReceiptPrintDocument({
   const collectionTotal = collectionItems.reduce((sum, it) => sum + it.lineTotal, 0);
 
   return (
-    <div className="relative mx-auto max-w-[195mm] border border-gray-300 bg-white text-[11.5px] leading-snug text-black print:border-gray-400">
+    <div className="relative mx-auto max-w-[190mm] border border-gray-300 bg-white text-[11.5px] leading-snug text-black print:border-gray-400">
+      {/* A receipt has one correct orientation, so it names it rather than inheriting one. The
+          global print rule in index.css sets a margin but never a size, so Chrome fell back to
+          whatever Layout the operator last picked in the print dialog — choose Landscape once
+          for a register or a wide report and every receipt after it came out landscape, with
+          the body stranded across a 297mm sheet. Naming the size pins the margin too, so the
+          body above is sized to exactly the 190mm that then prints.
+          Component-scoped, as PatientStatementPrint and SampleLabelPage already do. */}
+      <style>{'@media print { @page { size: A4 portrait; margin: 10mm; } }'}</style>
+
       {/* Subtle brand accent bar */}
       <div className="h-1.5 bg-[hsl(var(--brand-600))]" aria-hidden />
 
@@ -220,7 +231,7 @@ export function CompactReceiptPrintDocument({
               <div className="space-y-1 text-[10.5px]">
                 <p className="text-gray-800 leading-snug">
                   Received with thanks from <strong className="text-black">{invoice.patientName}</strong> a sum of{' '}
-                  <strong className="text-black">{amountInWordsNpr(netPaid > 0 ? netPaid : invoice.totalAmount)}</strong>{' '}
+                  <strong className="text-black">{amountInWordsNpr(paidNow > 0 ? paidNow : invoice.totalAmount)}</strong>{' '}
                   against Bill No. <strong className="font-mono">{invoice.invoiceNumber ?? '—'}</strong>. We wish you
                   good health.
                 </p>
@@ -251,7 +262,7 @@ export function CompactReceiptPrintDocument({
               <div className="my-1 border-t border-gray-300 pt-1">
                 <TotalRow label="Total Amount" value={formatMoney(invoice.totalAmount)} bold />
               </div>
-              <TotalRow label="Paid Amount" value={formatMoney(netPaid)} />
+              <TotalRow label="Paid Amount" value={formatMoney(paidNow)} />
               <TotalRow
                 label="Due Amount"
                 value={formatMoney(invoice.balance)}
