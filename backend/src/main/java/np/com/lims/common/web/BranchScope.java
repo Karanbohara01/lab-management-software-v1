@@ -35,7 +35,13 @@ public final class BranchScope {
      */
     public static Long effective(Long requestedBranchId) {
         Long restricted = CurrentUser.branchId();
-        return restricted != null ? restricted : requestedBranchId;
+        if (restricted != null) {
+            return restricted;
+        }
+        // An unrestricted user may still be working AT a branch. An explicit filter wins, because
+        // head office legitimately runs one branch's report while sitting at another; absent one,
+        // the branch they are working at scopes their worklists.
+        return requestedBranchId != null ? requestedBranchId : ActiveBranch.selected();
     }
 
     /** True when a record belonging to {@code branchIdOfRecord} may be seen by the current user. */

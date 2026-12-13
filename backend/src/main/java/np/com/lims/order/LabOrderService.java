@@ -309,10 +309,14 @@ public class LabOrderService {
             return TenantGuard.owned(branchRepository.findById(requestedBranchId), Branch::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Branch", requestedBranchId));
         }
-        if (CurrentUser.branchId() != null) {
-            return TenantGuard.owned(branchRepository.findById(CurrentUser.branchId()), Branch::getOrganizationId)
-                    .orElseThrow(() -> ApiException.notFound("Branch", CurrentUser.branchId()));
+        Long working = np.com.lims.common.web.ActiveBranch.current();
+        if (working != null) {
+            return TenantGuard.owned(branchRepository.findById(working), Branch::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("Branch", working));
         }
+        // Last resort, and only right for a single-branch lab: a multi-branch head-office user who
+        // has selected nothing would otherwise have every record silently stamped with whichever
+        // branch happens to have the lowest id.
         return branchRepository.findFirstByActiveTrueOrderByIdAsc()
                 .orElseThrow(() -> new ApiException(ErrorCode.INTERNAL_ERROR, "No active branch is configured"));
     }

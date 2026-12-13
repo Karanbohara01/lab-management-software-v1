@@ -8,6 +8,7 @@ import { logout } from '@/features/auth/authSlice';
 import { Button } from '@/components/ui/Button';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
+import { BranchSwitcher } from '@/features/branches/BranchSwitcher';
 import { useTheme, type ThemePreference } from '@/hooks/useTheme';
 import { useT, useLocale, LOCALES } from '@/i18n';
 import { CommandSearch } from './CommandSearch';
@@ -210,6 +211,8 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
 
         <ThemeToggle />
       </div>
+
+      <BranchSwitcher />
 
       <NotificationBell />
 

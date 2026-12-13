@@ -83,6 +83,7 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http,
                                            JwtAuthenticationFilter jwtFilter,
                                            RateLimitFilter rateLimitFilter,
+                                           np.com.lims.common.web.ActiveBranchFilter activeBranchFilter,
                                            RestAuthEntryPoints authEntryPoints,
                                            DaoAuthenticationProvider authenticationProvider,
                                            CorsConfigurationSource corsConfigurationSource) throws Exception {
@@ -117,7 +118,10 @@ public class SecurityConfig {
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 // Ahead of the JWT filter so a throttled request costs no token parsing or user
                 // load. See RateLimitFilter for the rules.
-                .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class);
+                .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class)
+                // After authentication: whether a selected branch is honoured depends on whether
+                // the authenticated user is confined to a home branch.
+                .addFilterAfter(activeBranchFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }
@@ -129,7 +133,8 @@ public class SecurityConfig {
         // Patterns so dev ports (5173/5174/...) work without reconfiguration; lock this down per-env in prod.
         config.setAllowedOriginPatterns(List.of(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Analyzer-Key", "X-Partner-Pin"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Analyzer-Key", "X-Partner-Pin",
+                np.com.lims.common.web.ActiveBranch.HEADER));
         // Retry-After lets the SPA tell a rate-limited user how long to wait (RateLimitFilter).
         config.setExposedHeaders(List.of("Location", "Retry-After"));
         config.setAllowCredentials(true);

@@ -1817,7 +1817,7 @@ public class PathologyOpsService {
         LabHistopathReport r = new LabHistopathReport();
         // Stamp the branch at creation. A scoped listing is worthless if new cases arrive with no
         // branch, since a null branch stays visible to everyone by policy.
-        r.setBranchId(np.com.lims.common.web.CurrentUser.branchId());
+        r.setBranchId(np.com.lims.common.web.ActiveBranch.current());
         r.setCaseNumber("%s-%05d".formatted(prefix, seq));
         r.setReportCategory(category);
         applyHistopathFields(r, req);

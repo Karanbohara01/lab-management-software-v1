@@ -5,6 +5,7 @@ import axios, {
 } from 'axios';
 import { ApiError, type ApiErrorBody } from '@/types/api';
 import { tokenStorage } from '@/features/auth/tokenStorage';
+import { ACTIVE_BRANCH_HEADER, getActiveBranchId } from '@/features/branches/activeBranch';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
 
@@ -21,6 +22,10 @@ export const httpClient: AxiosInstance = axios.create({
 httpClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = tokenStorage.getAccess();
   if (token) config.headers.set('Authorization', `Bearer ${token}`);
+  // Which branch the user is working at. Ignored by the server for anyone pinned to a home
+  // branch, so this can never widen what a restricted user sees.
+  const branchId = getActiveBranchId();
+  if (branchId != null) config.headers.set(ACTIVE_BRANCH_HEADER, String(branchId));
   return config;
 });
 

@@ -175,9 +175,11 @@ public class QcService {
         var evaluation = westgard.evaluate(z.doubleValue(), history, sameRunOtherLevelZ);
         String rules = evaluation.rules().isEmpty() ? null : String.join(",", evaluation.rules());
 
-        QcRun run = runRepository.save(QcRun.record(material, target.getParameter(), req.value(),
+        QcRun built = QcRun.record(material, target.getParameter(), req.value(),
                 target.getTargetMean(), sd, z, evaluation.status(), rules, trim(req.analyzer()), trim(req.shift()),
-                np.com.lims.common.web.CurrentUser.username(), trim(req.comment()), groupId));
+                np.com.lims.common.web.CurrentUser.username(), trim(req.comment()), groupId);
+        built.setBranchId(np.com.lims.common.web.ActiveBranch.current());
+        QcRun run = runRepository.save(built);
 
         auditService.record(MODULE, "RUN", "QcRun", run.getId(),
                 "QC " + material.getName() + " / " + target.getParameter().getName() + " = " + req.value()
@@ -228,7 +230,10 @@ public class QcService {
         if (!configured) {
             return new ControlStatus(ControlState.NOT_CONFIGURED, List.of());
         }
-        List<QcRun> latest = runRepository.findLatestPerSeriesForTest(testId);
+        // The lockout follows the bench that failed, not the whole organization: another branch's
+        // control says nothing about this instrument.
+        List<QcRun> latest = runRepository.findLatestPerSeriesForTest(
+                testId, np.com.lims.common.web.ActiveBranch.current());
         if (latest.isEmpty()) {
             return new ControlStatus(ControlState.NOT_ESTABLISHED, List.of("No QC has been run for this test yet."));
         }
