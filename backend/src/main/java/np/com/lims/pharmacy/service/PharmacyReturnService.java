@@ -37,6 +37,7 @@ public class PharmacyReturnService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+    private final np.com.lims.ipd.service.IpdService ipdService;
 
     public PharmacyReturnService(
             PharmacySaleRepository saleRepository,
@@ -47,7 +48,8 @@ public class PharmacyReturnService {
             PharmacyItemRepository itemRepository,
             SequenceService sequenceService,
             AuditService auditService,
-            AppClock appClock
+            AppClock appClock,
+            np.com.lims.ipd.service.IpdService ipdService
     ) {
         this.saleRepository = saleRepository;
         this.saleReturnRepository = saleReturnRepository;
@@ -58,6 +60,7 @@ public class PharmacyReturnService {
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.appClock = appClock;
+        this.ipdService = ipdService;
     }
 
     private static BigDecimal zeroIfNull(BigDecimal value) {
@@ -245,6 +248,19 @@ public class PharmacyReturnService {
             sale.setReturnStatus("PARTIAL_RETURN");
         }
         saleRepository.save(sale);
+
+        // A sale billed to an IPD folio was never paid in cash — the charge sits on the patient's
+        // bill. Returning the medicine therefore has to come off that bill, or the patient is
+        // handed a refund and still billed for what they gave back. Done before the return is
+        // saved so a closed folio refuses the whole thing rather than restocking and printing a
+        // credit note nobody can honour.
+        if ("BILLED_TO_IPD".equalsIgnoreCase(sale.getStatus()) && sale.getIpdAdmissionId() != null) {
+            ipdService.creditCrossDepartmentCharge(sale.getIpdAdmissionId(), "MEDICATION",
+                    "Pharmacy return " + saleReturn.getCreditNoteNumber() + " against " + sale.getInvoiceNumber(),
+                    netRefund);
+            // Says plainly on the credit note that the money came off the folio, not out of the till.
+            saleReturn.setRefundMethod("IPD_FOLIO");
+        }
 
         PharmacySaleReturn saved = saleReturnRepository.save(saleReturn);
 

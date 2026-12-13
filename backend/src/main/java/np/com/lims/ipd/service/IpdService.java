@@ -573,6 +573,33 @@ public class IpdService {
      * set for the current organization, and before this was explicit the entity fallback stamped
      * every job-posted bed charge with organization 1 (repaired by migration V118).
      */
+    /**
+     * Credits an IPD folio when another module reverses something it had charged there — a
+     * pharmacy return being the case this exists for.
+     *
+     * <p>Posts a negative line rather than voiding the original charge, because a return is
+     * usually partial and the folio should show both what was charged and what came back off it.
+     * {@code addChargeInternal} adds the line total to the running charges, so a negative total
+     * reduces the bill and the billing status recalculates as it would for any other movement.
+     *
+     * <p>Refuses once the patient is discharged. Skipping quietly would leave the module that
+     * called this believing the charge was reversed when the folio still carries it — which on a
+     * pharmacy return means the patient is handed a refund and billed for the medicine as well.
+     */
+    public void creditCrossDepartmentCharge(Long admissionId, String chargeType, String description,
+                                            BigDecimal amount) {
+        if (admissionId == null || amount == null || amount.signum() <= 0) {
+            return;
+        }
+        IpdAdmission admission = findAdmission(admissionId);
+        if (!STATUS_ADMITTED.equals(admission.getStatus())) {
+            throw ApiException.invalidTransition("Cannot credit IPD admission "
+                    + admission.getAdmissionNumber() + " because the patient has been discharged."
+                    + " Settle this refund against the discharge bill instead.");
+        }
+        addChargeInternal(admission, chargeType, description, BigDecimal.ONE, amount.negate());
+    }
+
     private IpdCharge addChargeInternal(IpdAdmission a, String type, String description, BigDecimal qty, BigDecimal unit) {
         IpdCharge c = new IpdCharge();
         c.setOrganizationId(a.getOrganizationId());
