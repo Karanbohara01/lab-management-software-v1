@@ -178,6 +178,38 @@ export interface TestBom {
   notes: string | null;
 }
 
+export interface BomImportRowError {
+  rowNumber: number;
+  testCode: string | null;
+  itemCode: string | null;
+  message: string;
+}
+
+export interface BomImportResult {
+  dryRun: boolean;
+  rowsRead: number;
+  created: string[];
+  updated: string[];
+  unchanged: string[];
+  errors: BomImportRowError[];
+}
+
+/** A recipe line a verified result could not fully take off the shelf. */
+export interface ConsumptionShortfall {
+  id: number;
+  accessionNumber: string | null;
+  testCode: string | null;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  requested: number;
+  issued: number;
+  shortfall: number;
+  status: 'PARTIAL' | 'UNAVAILABLE';
+  departmentName: string | null;
+  consumedAt: string;
+}
+
 export interface CostPerTestRow {
   labTestId: number;
   testCode: string;

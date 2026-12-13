@@ -1,4 +1,22 @@
 import { httpClient } from '@/api/client';
+
+const UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** Hands the browser a file the server generated, without leaving the page. */
+async function download(url: string, fallbackName: string): Promise<void> {
+  const response = await httpClient.get<Blob>(url, { responseType: 'blob' });
+  // Typed as unknown rather than taking axios's `any`, so the narrowing below is checked.
+  const header: unknown = response.headers['content-disposition'];
+  const matched = typeof header === 'string' ? /filename="?([^"]+)"?/.exec(header) : null;
+  const objectUrl = URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = matched?.[1] ?? fallbackName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+}
 import type { PageResponse } from '@/types/api';
 import type {
   BatchQcStatus,
@@ -21,6 +39,8 @@ import type {
   StorageCondition,
   Supplier,
   TestBom,
+  BomImportResult,
+  ConsumptionShortfall,
 } from './types';
 
 export const suppliersApi = {
@@ -87,6 +107,32 @@ export const inventoryApi = {
     notes?: string;
   }) => httpClient.post<TestBom>('/inventory/bom', payload).then((r) => r.data),
   deleteBom: (id: number) => httpClient.delete(`/inventory/bom/${id}`).then(() => undefined),
+
+  /** With includeUnmapped, a worksheet carrying a row for every test that has no recipe yet. */
+  exportBom: (includeUnmapped = false) =>
+    download(`/inventory/bom/export?includeUnmapped=${String(includeUnmapped)}`, 'reagent-bom.csv'),
+  downloadBomTemplate: () =>
+    download('/inventory/bom/import/template', 'reagent-bom-template.csv'),
+  importBom: (file: File, dryRun: boolean, onProgress?: (percent: number) => void) => {
+    const body = new FormData();
+    body.append('file', file);
+    return httpClient
+      .post<BomImportResult>(`/inventory/bom/import?dryRun=${String(dryRun)}`, body, {
+        headers: { 'Content-Type': undefined },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (event) => {
+          if (onProgress && event.total) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        },
+      })
+      .then((r) => r.data);
+  },
+
+  listShortfalls: (days = 7) =>
+    httpClient
+      .get<ConsumptionShortfall[]>('/inventory/consumption/shortfalls', { params: { days } })
+      .then((r) => r.data),
 
   listRequisitions: (status?: RequisitionStatus) =>
     httpClient.get<InventoryRequisition[]>('/inventory/requisitions', { params: { status } }).then((r) => r.data),

@@ -300,6 +300,13 @@ public final class InventoryDtos {
             boolean expiringSoon
     ) {}
 
+    /** A recipe line a verified result could not fully take off the shelf. */
+    public record ConsumptionShortfallRow(Long id, String accessionNumber, String testCode,
+                                          String itemCode, String itemName, String unit,
+                                          BigDecimal requested, BigDecimal issued, BigDecimal shortfall,
+                                          String status, String departmentName, Instant consumedAt) {
+    }
+
     public record BomImportRowError(int rowNumber, String testCode, String itemCode, String message) {
     }
 

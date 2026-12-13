@@ -6,12 +6,15 @@ import np.com.lims.common.tenant.TenantFilterSession;
 import np.com.lims.inventory.entity.ConsumptionStatus;
 import np.com.lims.inventory.entity.InventoryTestBom;
 import np.com.lims.inventory.entity.InventoryTestConsumption;
+import np.com.lims.inventory.dto.InventoryDtos.ConsumptionShortfallRow;
 import np.com.lims.result.TestResultVerifiedEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -105,6 +108,27 @@ public class ReagentConsumptionService {
             }
         }
         return new ConsumptionReport(consumedLines, shortfalls);
+    }
+
+    /**
+     * Lines that came up short recently, newest first.
+     *
+     * <p>The operational half of never blocking a verification: without somewhere to see these,
+     * "we let the result through" quietly becomes "we under-report what we used".
+     */
+    @Transactional(readOnly = true)
+    public List<ConsumptionShortfallRow> recentShortfalls(int days) {
+        TenantFilterSession.enable(entityManager);
+        Instant since = Instant.now().minus(Math.max(1, Math.min(days, 90)), ChronoUnit.DAYS);
+        return consumptionRepository
+                .findByStatusInAndConsumedAtAfterOrderByConsumedAtDesc(
+                        List.of(ConsumptionStatus.PARTIAL, ConsumptionStatus.UNAVAILABLE), since)
+                .stream()
+                .map(c -> new ConsumptionShortfallRow(c.getId(), c.getAccessionNumber(), c.getTestCode(),
+                        c.getItem().getCode(), c.getItem().getName(), c.getItem().getUnit(),
+                        c.getRequestedQty(), c.getIssuedQty(), c.getShortfallQty(),
+                        c.getStatus().name(), c.getDepartmentName(), c.getConsumedAt()))
+                .toList();
     }
 
     /**

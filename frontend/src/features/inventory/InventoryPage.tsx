@@ -4,6 +4,7 @@ import {
   Boxes,
   ClipboardCheck,
   Download,
+  FileSpreadsheet,
   FlaskConical,
   Plus,
   Send,
@@ -13,6 +14,7 @@ import {
   ThermometerSnowflake,
   Trash2,
 } from 'lucide-react';
+import { ImportBomCsvModal } from './ImportBomCsvModal';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -57,6 +59,7 @@ import {
   type RequisitionPriority,
   type StorageCondition,
   type TestBom,
+  type ConsumptionShortfall,
 } from './types';
 
 type InvTab = 'catalog' | 'lots' | 'bom' | 'requisitions' | 'coldchain' | 'audit';
@@ -118,6 +121,8 @@ export function InventoryPage() {
   const [bomNotes, setBomNotes] = useState('');
   const [catalogTests, setCatalogTests] = useState<{ id: number; code: string; name: string }[]>([]);
   const [allItems, setAllItems] = useState<InventoryItemListItem[]>([]);
+  const [bomImportOpen, setBomImportOpen] = useState(false);
+  const [shortfalls, setShortfalls] = useState<ConsumptionShortfall[]>([]);
 
   // Tab 4: Requisitions
   const [requisitions, setRequisitions] = useState<InventoryRequisition[]>([]);
@@ -157,16 +162,24 @@ export function InventoryPage() {
 
   const loadBomAndCpt = useCallback(async () => {
     try {
-      const [b, c, testsRes, itemsRes] = await Promise.all([
+      const [b, c, testsRes, itemsRes, shorts] = await Promise.all([
         inventoryApi.listBom(),
         inventoryApi.costPerTest(),
         testCatalogApi.list({ activeOnly: true, page: 0, size: 300 }),
         inventoryApi.list({ activeOnly: true, page: 0, size: 300 }),
+        inventoryApi.listShortfalls(7),
       ]);
       setBoms(b);
       setCptRows(c);
-      setCatalogTests(testsRes.content.map((x) => ({ id: x.id, code: x.code, name: x.name })));
+      // Profiles are left out: ordering one expands it into member tests, and it is those that
+      // get a result, so a recipe on the profile would never deduct. The server refuses them too.
+      setCatalogTests(
+        testsRes.content
+          .filter((x) => x.type !== 'PROFILE')
+          .map((x) => ({ id: x.id, code: x.code, name: x.name })),
+      );
       setAllItems(itemsRes.content);
+      setShortfalls(shorts);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to load BOM & CPT analytics');
     }
@@ -616,9 +629,14 @@ export function InventoryPage() {
               description="Auto-deducts usable FEFO stock & posts COGS GL when clinical results are verified"
               action={
                 canWrite && (
-                  <Button size="sm" onClick={() => setBomModalOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" /> Add Reagent Rule
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" onClick={() => setBomImportOpen(true)}>
+                      <FileSpreadsheet className="h-3.5 w-3.5" /> Import CSV
+                    </Button>
+                    <Button size="sm" onClick={() => setBomModalOpen(true)}>
+                      <Plus className="h-3.5 w-3.5" /> Add Reagent Rule
+                    </Button>
+                  </div>
                 )
               }
             />
@@ -637,7 +655,9 @@ export function InventoryPage() {
                   {boms.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-4 py-8 text-center text-muted">
-                        No reagent recipes mapped yet. Click &ldquo;Add Reagent Rule&rdquo; to automate stock deduction on test verify.
+                        No reagent recipes mapped yet. Add one rule at a time, or use Import CSV
+                        &mdash; its worksheet lists every test so a whole catalogue can be mapped in a
+                        spreadsheet.
                       </td>
                     </tr>
                   ) : (
@@ -716,6 +736,71 @@ export function InventoryPage() {
               </table>
             </CardBody>
           </Card>
+
+          {/* Spans both columns: this is the operational counterpart to never blocking a
+              verification. Letting the result through is right, but without somewhere to see what
+              could not be taken off the shelf it quietly becomes under-reported consumption. */}
+          <div className="lg:col-span-2">
+            <Card>
+              <CardHeader
+                title="Reagent Shortfalls (last 7 days)"
+                description="Verified tests whose recipe could not be fully taken from usable stock — the result was signed out regardless"
+              />
+              <CardBody className="p-0 overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-surface-muted/50 uppercase text-muted">
+                    <tr>
+                      <th className="px-4 py-2 text-left">When</th>
+                      <th className="px-3 py-2 text-left">Accession / Test</th>
+                      <th className="px-3 py-2 text-left">Reagent</th>
+                      <th className="px-3 py-2 text-right">Needed / Taken</th>
+                      <th className="px-3 py-2 text-right">Short by</th>
+                      <th className="px-3 py-2 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {shortfalls.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-6 text-center text-muted">
+                          No shortfalls in the last 7 days — every verified test took its full recipe
+                          from stock.
+                        </td>
+                      </tr>
+                    ) : (
+                      shortfalls.map((sf) => (
+                        <tr key={sf.id}>
+                          <td className="px-4 py-2 text-muted">
+                            {new Date(sf.consumedAt).toLocaleString()}
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="font-mono text-[10px] text-muted">
+                              {sf.accessionNumber ?? '—'}
+                            </div>
+                            <div className="font-semibold text-foreground">{sf.testCode ?? '—'}</div>
+                          </td>
+                          <td className="px-3 py-2">
+                            <div>{sf.itemName}</div>
+                            <div className="font-mono text-[10px] text-muted">{sf.itemCode}</div>
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums">
+                            {sf.requested} / {sf.issued} {sf.unit}
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold tabular-nums text-danger">
+                            {sf.shortfall} {sf.unit}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            <Badge tone={sf.status === 'UNAVAILABLE' ? 'danger' : 'warning'}>
+                              {sf.status === 'UNAVAILABLE' ? 'None taken' : 'Partial'}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </CardBody>
+            </Card>
+          </div>
         </div>
       )}
 
@@ -988,6 +1073,12 @@ export function InventoryPage() {
       </Modal>
 
       {/* Add BOM Rule Modal */}
+      <ImportBomCsvModal
+        open={bomImportOpen}
+        onClose={() => setBomImportOpen(false)}
+        onImported={() => void loadBomAndCpt()}
+      />
+
       <Modal
         open={bomModalOpen}
         onClose={() => setBomModalOpen(false)}

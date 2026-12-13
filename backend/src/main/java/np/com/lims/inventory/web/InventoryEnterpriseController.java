@@ -11,6 +11,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RequestPart;
 import np.com.lims.inventory.ReagentBomCsvWriter;
 import np.com.lims.inventory.ReagentBomImportService;
+import np.com.lims.inventory.ReagentConsumptionService;
+import np.com.lims.inventory.dto.InventoryDtos.ConsumptionShortfallRow;
 import np.com.lims.inventory.dto.InventoryDtos.BomImportResult;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -23,11 +25,14 @@ public class InventoryEnterpriseController {
 
     private final InventoryEnterpriseService service;
     private final ReagentBomImportService importService;
+    private final ReagentConsumptionService consumptionService;
 
     public InventoryEnterpriseController(InventoryEnterpriseService service,
-                                         ReagentBomImportService importService) {
+                                         ReagentBomImportService importService,
+                                         ReagentConsumptionService consumptionService) {
         this.service = service;
         this.importService = importService;
+        this.consumptionService = consumptionService;
     }
 
     @GetMapping("/lots")
@@ -77,6 +82,12 @@ public class InventoryEnterpriseController {
     public BomImportResult importBom(@RequestPart("file") MultipartFile file,
                                      @RequestParam(defaultValue = "true") boolean dryRun) {
         return importService.importCsv(file, dryRun);
+    }
+
+    @GetMapping("/consumption/shortfalls")
+    @PreAuthorize("hasAuthority('PERM_INVENTORY_READ')")
+    public List<ConsumptionShortfallRow> shortfalls(@RequestParam(defaultValue = "7") int days) {
+        return consumptionService.recentShortfalls(days);
     }
 
     @DeleteMapping("/bom/{id}")
