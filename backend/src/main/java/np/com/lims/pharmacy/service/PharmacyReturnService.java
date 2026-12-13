@@ -60,6 +60,29 @@ public class PharmacyReturnService {
         this.appClock = appClock;
     }
 
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static boolean isVatable(PharmacySaleItem saleItem) {
+        return Boolean.TRUE.equals(saleItem.getIsVatApplicable())
+                && saleItem.getVatPercentage() != null
+                && saleItem.getVatPercentage().compareTo(BigDecimal.ZERO) > 0;
+    }
+
+    /**
+     * {@code part / of} of {@code whole}, with the final part absorbing the rounding remainder.
+     *
+     * <p>Returning three units of a 100.00 line one at a time would otherwise refund 33.33 three
+     * times and strand a paisa; here the third unit settles the balance to exactly 100.00.
+     */
+    static BigDecimal shareOf(BigDecimal whole, int part, int of) {
+        if (of <= 0 || part <= 0) return BigDecimal.ZERO;
+        if (part >= of) return whole;
+        return whole.multiply(BigDecimal.valueOf(part))
+                .divide(BigDecimal.valueOf(of), 2, RoundingMode.HALF_UP);
+    }
+
     /**
      * Issues an IRD-compliant Credit Note (फिर्ता बिल) and restores returned medicines back to batch stock.
      */
@@ -123,15 +146,45 @@ public class PharmacyReturnService {
                 unitsToRestore = returnQty;
             }
 
-            // Calculate line refund amount
-            BigDecimal lineSubtotal = saleItem.getUnitPrice().multiply(BigDecimal.valueOf(returnQty));
-            BigDecimal lineVat = BigDecimal.ZERO;
-            if (Boolean.TRUE.equals(saleItem.getIsVatApplicable()) && saleItem.getVatPercentage() != null && saleItem.getVatPercentage().compareTo(BigDecimal.ZERO) > 0) {
-                lineVat = lineSubtotal.multiply(saleItem.getVatPercentage())
-                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            // Refund what the customer was actually charged for these units, not the sticker price.
+            //
+            // A bill-level discount is spread across the lines at sale time and only survives in
+            // totalPrice (PharmacyDispenseService allocates it there; the per-line discountAmount
+            // column is never written). Pricing the return off unitPrice therefore handed back the
+            // undiscounted MRP — on a 3,000 sale discounted to 2,700, returning everything refunded
+            // 3,000 and the lab ate the 300.
+            //
+            // Measured cumulatively against quantity already returned so that returning a line one
+            // unit at a time adds up to exactly what was charged, with no paisa left drifting.
+            int soldQty = saleItem.getQuantity() == null ? 0 : saleItem.getQuantity();
+            BigDecimal chargedIncVat = zeroIfNull(saleItem.getTotalPrice());
+            BigDecimal chargedVat = zeroIfNull(saleItem.getVatAmount());
+            BigDecimal chargedBase = chargedIncVat.subtract(chargedVat);
+
+            BigDecimal lineSubtotal;
+            BigDecimal lineVat;
+            if (soldQty <= 0 || chargedIncVat.signum() <= 0) {
+                // A sale written before totalPrice was populated: fall back to the sticker price so
+                // an old bill can still be returned, accepting that its discount is unrecoverable.
+                lineSubtotal = zeroIfNull(saleItem.getUnitPrice()).multiply(BigDecimal.valueOf(returnQty));
+                lineVat = isVatable(saleItem)
+                        ? lineSubtotal.multiply(saleItem.getVatPercentage())
+                                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO;
+            } else {
+                int returnedBeforeQty = saleItem.getReturnedQuantity() == null ? 0 : saleItem.getReturnedQuantity();
+                int returnedAfterQty = returnedBeforeQty + returnQty;
+                lineSubtotal = shareOf(chargedBase, returnedAfterQty, soldQty)
+                        .subtract(shareOf(chargedBase, returnedBeforeQty, soldQty));
+                lineVat = shareOf(chargedVat, returnedAfterQty, soldQty)
+                        .subtract(shareOf(chargedVat, returnedBeforeQty, soldQty));
+            }
+
+            if (isVatable(saleItem)) {
                 taxable = taxable.add(lineSubtotal);
                 vatTotal = vatTotal.add(lineVat);
             } else {
+                lineVat = BigDecimal.ZERO;
                 nonTaxable = nonTaxable.add(lineSubtotal);
             }
             subtotal = subtotal.add(lineSubtotal);
@@ -175,6 +228,15 @@ public class PharmacyReturnService {
         // Update parent sale's returned amount and status
         // Sales written before the returns feature existed carry a null returned amount.
         BigDecimal returnedBefore = sale.getReturnedAmount() != null ? sale.getReturnedAmount() : BigDecimal.ZERO;
+        // Defence in depth behind the per-line arithmetic: a credit note can never be worth more
+        // than the bill it reverses. Reachable only through the legacy sticker-price fallback
+        // above, where an old bill's discount cannot be recovered.
+        BigDecimal billTotal = zeroIfNull(sale.getNetTotal());
+        if (billTotal.signum() > 0 && returnedBefore.add(netRefund).compareTo(billTotal) > 0) {
+            throw ApiException.badRequest(String.format(
+                    "Refund of %s would take total returns past the bill value of %s (already returned: %s)",
+                    netRefund, billTotal, returnedBefore));
+        }
         String returnStatusBefore = sale.getReturnStatus();
         sale.setReturnedAmount(returnedBefore.add(netRefund));
         if (sale.getReturnedAmount().compareTo(sale.getNetTotal()) >= 0) {
