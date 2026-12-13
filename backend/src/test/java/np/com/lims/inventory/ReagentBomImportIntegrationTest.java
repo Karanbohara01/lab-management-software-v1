@@ -143,14 +143,19 @@ class ReagentBomImportIntegrationTest {
                 .satisfies(e -> assertThat(e.message()).contains("itemCode"));
     }
 
-    /** And a reagent with no quantity is the other half of the same mistake. */
+    /**
+     * A worksheet generated from the lab's own methods pre-fills the likely reagent as a
+     * suggestion, so a row carrying a test and a reagent but no quantity is a suggestion the lab
+     * declined. Erroring on those put 147 errors in front of a lab whose file was exactly as
+     * intended.
+     */
     @Test
-    void aRowWithAReagentButNoQuantityIsStillAnError() {
+    void aSuggestedReagentWithNoQuantityIsSkippedNotReported() {
         BomImportResult result = upload(HEADER + row(testCode, itemCode, ""), true);
 
-        assertThat(result.rowsSkipped()).isZero();
-        assertThat(result.errors()).singleElement()
-                .satisfies(e -> assertThat(e.message()).contains("quantityPerTest"));
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.created()).isEmpty();
+        assertThat(result.rowsSkipped()).isEqualTo(1);
     }
 
     @Test

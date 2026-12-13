@@ -96,16 +96,19 @@ public class ReagentBomImportService {
                 int rowNumber = reader.rowNumber();
                 String testCode = cell(row, col, "testCode");
                 String itemCode = cell(row, col, "itemCode");
-                // A worksheet row the lab left unfilled is a test they chose not to map, not a
-                // mistake. The worksheet this screen hands out already carries testCode and
-                // testName for every test, so requiring testCode to be absent too made the
-                // product's own file come back as one error per unmapped test — 117 of them for a
-                // lab mapping a handful. What marks a row as actually filled in is a reagent or a
-                // quantity; absent both, there is nothing to import and nothing to complain about.
-                boolean hasReagent = StringUtils.hasText(itemCode);
+                // The quantity is what makes a row real: without one there is no recipe to
+                // create, whatever else the row carries. The worksheet this screen hands out
+                // pre-fills testCode and testName for every test, and a worksheet built from a
+                // lab's own methods pre-fills the likely reagent too — so a row with a test and a
+                // reagent but no quantity is a suggestion the lab declined, not a mistake they
+                // made. Treating those as errors buried the real ones under one row per test.
+                //
+                // A quantity with no reagent IS still an error (below): that is someone who meant
+                // to map something and did not finish. And every skipped row is counted, so a
+                // forgotten quantity shows up as a lower created-count rather than silence.
                 boolean hasQuantity = StringUtils.hasText(cell(row, col, "quantityPerTest"));
-                if (!hasReagent && !hasQuantity) {
-                    if (StringUtils.hasText(testCode)) {
+                if (!hasQuantity) {
+                    if (StringUtils.hasText(testCode) || StringUtils.hasText(itemCode)) {
                         rowsSkipped++;
                     }
                     continue;
