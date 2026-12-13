@@ -106,6 +106,7 @@ export function CompactReceiptPrintDocument({
   const barcodeValue = invoice.orderNumber || invoice.invoiceNumber || invoice.patientMrn;
   // Clamped only for display — a receipt never shows a negative figure.
   const paidNow = Math.max(0, netPaid(invoice));
+  const refunded = invoice.amountRefunded;
   const ageSex = [
     invoice.patientAgeYears != null ? `${invoice.patientAgeYears} Yrs` : null,
     invoice.patientGender || null,
@@ -229,12 +230,32 @@ export function CompactReceiptPrintDocument({
                 </div>
               )}
               <div className="space-y-1 text-[10.5px]">
-                <p className="text-gray-800 leading-snug">
-                  Received with thanks from <strong className="text-black">{invoice.patientName}</strong> a sum of{' '}
-                  <strong className="text-black">{amountInWordsNpr(paidNow > 0 ? paidNow : invoice.totalAmount)}</strong>{' '}
-                  against Bill No. <strong className="font-mono">{invoice.invoiceNumber ?? '—'}</strong>. We wish you
-                  good health.
-                </p>
+                {/* The acknowledgement has to match what actually happened. It used to fall back
+                    to the invoice total whenever net paid was zero, so a fully refunded bill —
+                    and a bill never paid at all — reprinted as a signed "Received with thanks"
+                    for the full amount, directly above an Authorised Signatory line. */}
+                {paidNow > 0 ? (
+                  <p className="text-gray-800 leading-snug">
+                    Received with thanks from <strong className="text-black">{invoice.patientName}</strong> a sum of{' '}
+                    <strong className="text-black">{amountInWordsNpr(paidNow)}</strong>{' '}
+                    against Bill No. <strong className="font-mono">{invoice.invoiceNumber ?? '—'}</strong>. We wish you
+                    good health.
+                  </p>
+                ) : refunded > 0 ? (
+                  <p className="text-gray-800 leading-snug">
+                    Refunded in full to <strong className="text-black">{invoice.patientName}</strong>:{' '}
+                    <strong className="text-black">{amountInWordsNpr(refunded)}</strong> returned against Bill No.{' '}
+                    <strong className="font-mono">{invoice.invoiceNumber ?? '—'}</strong>. This bill is settled and no
+                    payment is held.
+                  </p>
+                ) : (
+                  <p className="text-gray-800 leading-snug">
+                    No payment has been received against Bill No.{' '}
+                    <strong className="font-mono">{invoice.invoiceNumber ?? '—'}</strong> for{' '}
+                    <strong className="text-black">{invoice.patientName}</strong>. Amount due:{' '}
+                    <strong className="text-black">{amountInWordsNpr(invoice.totalAmount)}</strong>.
+                  </p>
+                )}
                 {invoice.notes && (
                   <p className="text-[10px] italic text-gray-600">Note: {invoice.notes}</p>
                 )}
@@ -263,6 +284,7 @@ export function CompactReceiptPrintDocument({
                 <TotalRow label="Total Amount" value={formatMoney(invoice.totalAmount)} bold />
               </div>
               <TotalRow label="Paid Amount" value={formatMoney(paidNow)} />
+              {refunded > 0 && <TotalRow label="Refunded" value={formatMoney(refunded)} accent />}
               <TotalRow
                 label="Due Amount"
                 value={formatMoney(invoice.balance)}
