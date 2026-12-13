@@ -168,7 +168,7 @@ public class AccountingBridgeService {
                 return;
             }
             Optional<Account> ar = accountRepository.findByCode("1100");
-            PaymentMethod method = refund.getPayment() != null ? refund.getPayment().getMethod() : PaymentMethod.CASH;
+            PaymentMethod method = refundedVia(refund);
             Optional<Account> asset = accountRepository.findByCode(assetCodeForPaymentMethod(method));
             if (ar.isEmpty() || asset.isEmpty()) return;
 
@@ -874,6 +874,32 @@ public class AccountingBridgeService {
         } catch (Exception ex) {
             recordFailure("INVENTORY", "LAB_STOCK_WASTAGE", txnId, itemCode + ":" + batchNumber, totalCost, ex);
         }
+    }
+
+    /**
+     * Which asset account the money actually went back out through.
+     *
+     * <p>A refund naming a payment says so directly. One raised against the invoice as a whole —
+     * which is every refund the UI raises today, because the modal sends no paymentId — used to
+     * default to cash whatever the patient had paid with, so refunding a card, cheque or wallet
+     * payment credited Cash in Hand and no bank reconciliation could ever tie.
+     *
+     * <p>Where the invoice was settled by a single method, that is the method the money leaves by.
+     * A bill settled several ways cannot be attributed without the operator saying which, so it
+     * keeps the long-standing cash default rather than guessing.
+     */
+    private static PaymentMethod refundedVia(Refund refund) {
+        if (refund.getPayment() != null && refund.getPayment().getMethod() != null) {
+            return refund.getPayment().getMethod();
+        }
+        Invoice invoice = refund.getInvoice();
+        if (invoice == null) return PaymentMethod.CASH;
+        java.util.Set<PaymentMethod> used = invoice.getPayments().stream()
+                .filter(p -> !p.isReversed())
+                .map(np.com.lims.billing.entity.Payment::getMethod)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        return used.size() == 1 ? used.iterator().next() : PaymentMethod.CASH;
     }
 
     private void recordFailure(String module, String refType, Long refId, String refLabel, BigDecimal amount, Exception ex) {

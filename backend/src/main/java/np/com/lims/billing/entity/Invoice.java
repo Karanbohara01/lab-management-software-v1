@@ -309,8 +309,22 @@ public class Invoice extends BaseEntity {
                     + ". Another refund was most likely approved first.");
         }
         this.amountRefunded = refundedAfter;
-        if (refund.getPayment() != null) {
-            refund.getPayment().markReversed();
+
+        // Only a payment that has been refunded in full is reversed. Flipping the flag for any
+        // refund however small was how a 200 refund could take a whole 900 cheque out of a day's
+        // collections, and make the receipt call a settled cheque bill "Credit / Unpaid" — the
+        // flag means "this payment is undone", and a part-refunded payment is not.
+        Payment payment = refund.getPayment();
+        if (payment != null && payment.getAmount() != null) {
+            BigDecimal otherApproved = refunds.stream()
+                    .filter(r -> r != refund)
+                    .filter(r -> r.getStatus() == RefundStatus.APPROVED)
+                    .filter(r -> payment.equals(r.getPayment()))
+                    .map(Refund::getAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (otherApproved.add(refund.getAmount()).compareTo(payment.getAmount()) >= 0) {
+                payment.markReversed();
+            }
         }
     }
 

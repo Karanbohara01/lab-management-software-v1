@@ -55,6 +55,54 @@ class InvoiceRefundCapTest {
         return refund;
     }
 
+    /**
+     * The `reversed` flag means "this payment is undone". A part-refunded payment is not, and
+     * flipping it anyway is what let a 200 refund take a whole 900 cheque out of a day's takings
+     * and make the receipt call a settled cheque bill "Credit / Unpaid".
+     */
+    @Test
+    void leavesAPartlyRefundedPaymentStanding() {
+        Invoice invoice = paidInvoice("900.00");
+        Payment cheque = invoice.getPayments().get(0);
+
+        Refund part = invoice.requestRefund(new BigDecimal("200.00"), "one test dropped", cheque, "accountant");
+        part.approve("manager", null);
+        invoice.applyApprovedRefund(part);
+
+        assertThat(cheque.isReversed()).isFalse();
+        assertThat(invoice.netPaid()).isEqualByComparingTo("700.00");
+    }
+
+    @Test
+    void reversesThePaymentOnceTheRefundsAgainstItCoverIt() {
+        Invoice invoice = paidInvoice("900.00");
+        Payment cheque = invoice.getPayments().get(0);
+
+        Refund first = invoice.requestRefund(new BigDecimal("200.00"), "part one", cheque, "accountant");
+        first.approve("manager", null);
+        invoice.applyApprovedRefund(first);
+        assertThat(cheque.isReversed()).isFalse();
+
+        Refund second = invoice.requestRefund(new BigDecimal("700.00"), "the rest", cheque, "accountant");
+        second.approve("manager", null);
+        invoice.applyApprovedRefund(second);
+
+        assertThat(cheque.isReversed()).isTrue();
+        assertThat(invoice.netPaid()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void reversesThePaymentWhenOneRefundClearsItOutright() {
+        Invoice invoice = paidInvoice("900.00");
+        Payment cheque = invoice.getPayments().get(0);
+
+        Refund whole = invoice.requestRefund(new BigDecimal("900.00"), "cancelled", cheque, "accountant");
+        whole.approve("manager", null);
+        invoice.applyApprovedRefund(whole);
+
+        assertThat(cheque.isReversed()).isTrue();
+    }
+
     @Test
     void refusesAnApprovalThatWouldOutrunWhatTheInvoiceEverTook() {
         Invoice invoice = paidInvoice("600.00");
