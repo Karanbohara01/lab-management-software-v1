@@ -113,8 +113,7 @@ public class InvoiceService {
     public Page<ListItem> search(InvoiceStatus status, Long patientId, Long branchId, boolean unpaidOnly,
                                  String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        Long effectiveBranchId = np.com.lims.common.web.CurrentUser.branchId() != null
-                ? np.com.lims.common.web.CurrentUser.branchId() : branchId;
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
         return invoiceRepository.search(status, patientId, effectiveBranchId, unpaidOnly, normalized, pageable)
                 .map(ListItem::from);
     }
@@ -278,8 +277,7 @@ public class InvoiceService {
     @Transactional(readOnly = true)
     public List<ListItem> exportAll(InvoiceStatus status, Long branchId, boolean unpaidOnly, String query) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        Long effectiveBranchId = np.com.lims.common.web.CurrentUser.branchId() != null
-                ? np.com.lims.common.web.CurrentUser.branchId() : branchId;
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
         Pageable page = org.springframework.data.domain.PageRequest.of(0, EXPORT_LIMIT,
                 org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt"));
         return invoiceRepository.search(status, null, effectiveBranchId, unpaidOnly, normalized, page)
@@ -296,7 +294,8 @@ public class InvoiceService {
         java.time.YearMonth ym = java.time.YearMonth.of(year, month);
         java.time.Instant from = ym.atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
         java.time.Instant to = ym.plusMonths(1).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
-        List<Invoice> invoices = invoiceRepository.findAllIssuedBetween(from, to, branchId);
+        List<Invoice> invoices = invoiceRepository.findAllIssuedBetween(
+                from, to, np.com.lims.common.web.BranchScope.effective(branchId));
         java.util.Map<Long, IrdSubmission> submissionsByInvoiceId = irdSubmissionRepository
                 .findByInvoiceIdIn(invoices.stream().map(Invoice::getId).toList()).stream()
                 .collect(java.util.stream.Collectors.toMap(s -> s.getInvoice().getId(), s -> s));
@@ -311,7 +310,8 @@ public class InvoiceService {
         java.time.YearMonth ym = java.time.YearMonth.of(year, month);
         java.time.Instant from = ym.atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
         java.time.Instant to = ym.plusMonths(1).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
-        List<Invoice> invoices = invoiceRepository.findCancelledBetween(from, to, branchId);
+        List<Invoice> invoices = invoiceRepository.findCancelledBetween(
+                from, to, np.com.lims.common.web.BranchScope.effective(branchId));
         java.util.Map<Long, IrdSubmission> submissionsByInvoiceId = irdSubmissionRepository
                 .findByInvoiceIdIn(invoices.stream().map(Invoice::getId).toList()).stream()
                 .collect(java.util.stream.Collectors.toMap(s -> s.getInvoice().getId(), s -> s));
@@ -326,7 +326,9 @@ public class InvoiceService {
         java.time.YearMonth ym = java.time.YearMonth.of(year, month);
         java.time.Instant from = ym.atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
         java.time.Instant to = ym.plusMonths(1).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
-        return invoiceRepository.findIssuedBetween(from, to, branchId).stream().map(SalesBookRow::from).toList();
+        return invoiceRepository.findIssuedBetween(
+                        from, to, np.com.lims.common.web.BranchScope.effective(branchId))
+                .stream().map(SalesBookRow::from).toList();
     }
 
     @Transactional

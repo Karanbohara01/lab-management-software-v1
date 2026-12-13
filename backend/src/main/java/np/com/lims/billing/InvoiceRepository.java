@@ -110,7 +110,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             LEFT JOIN i.order o
             WHERE (:status IS NULL OR i.status = :status)
               AND (:patientId IS NULL OR i.patient.id = :patientId)
-              AND (:branchId IS NULL OR o.branch.id = :branchId)
+              AND (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
               AND (:unpaidOnly = FALSE OR (i.status = 'ISSUED' AND i.totalAmount > (i.amountPaid - i.amountRefunded)))
               AND (:search IS NULL
                    OR LOWER(COALESCE(i.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))
@@ -131,7 +131,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             LEFT JOIN i.order o
             WHERE i.status = 'ISSUED'
               AND i.issuedAt >= :from AND i.issuedAt < :to
-              AND (:branchId IS NULL OR o.branch.id = :branchId)
+              AND (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
             ORDER BY i.issuedAt ASC
             """)
     java.util.List<Invoice> findIssuedBetween(@Param("from") java.time.Instant from,
@@ -148,7 +148,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             SELECT i FROM Invoice i
             LEFT JOIN i.order o
             WHERE i.issuedAt >= :from AND i.issuedAt < :to
-              AND (:branchId IS NULL OR o.branch.id = :branchId)
+              AND (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
             ORDER BY i.issuedAt ASC
             """)
     java.util.List<Invoice> findAllIssuedBetween(@Param("from") java.time.Instant from,
@@ -161,7 +161,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             LEFT JOIN i.order o
             WHERE i.status = 'CANCELLED'
               AND i.cancelledAt >= :from AND i.cancelledAt < :to
-              AND (:branchId IS NULL OR o.branch.id = :branchId)
+              AND (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
             ORDER BY i.cancelledAt ASC
             """)
     java.util.List<Invoice> findCancelledBetween(@Param("from") java.time.Instant from,
