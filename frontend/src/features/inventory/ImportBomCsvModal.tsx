@@ -136,11 +136,13 @@ export function ImportBomCsvModal({
           <div className="space-y-3">
             {!applied && (
               <Alert tone="info">
-                {t('Preview only — {rows} rows read. Nothing has been saved yet.', {
-                  rows: result.rowsRead,
-                })}
-                {/* The worksheet lists every test, so most of it is usually left unfilled. Saying
-                    so turns a confusing near-empty preview into an expected one. */}
+                {/* "0 rows read" beside "147 skipped" reads as a contradiction. When nothing was
+                    filled in, the count of rows carrying a recipe is not the useful number. */}
+                {result.rowsRead > 0
+                  ? t('Preview only — {rows} rows read. Nothing has been saved yet.', {
+                      rows: result.rowsRead,
+                    })
+                  : t('Preview only — nothing has been saved yet.')}
                 {result.rowsSkipped > 0 &&
                   ' ' +
                     t('{skipped} tests were left unmapped and skipped.', {
@@ -206,7 +208,15 @@ export function ImportBomCsvModal({
             {applied && applied.errors.length === 0 && (
               <Alert tone="success">{t('All rows imported successfully.')}</Alert>
             )}
-            {!applied && changes === 0 && result.errors.length === 0 && (
+            {/* "Nothing to apply" has two very different causes, and saying the wrong one is
+                worse than saying nothing: a file where every recipe is already configured, versus
+                a worksheet nobody has filled in yet. */}
+            {!applied && changes === 0 && result.errors.length === 0 && result.rowsRead === 0 && (
+              <Alert tone="info">
+                {t('No quantities filled in yet. Enter quantityPerTest for the tests you want stock tracked on, then upload again.')}
+              </Alert>
+            )}
+            {!applied && changes === 0 && result.errors.length === 0 && result.rowsRead > 0 && (
               <Alert tone="info">{t('Every row already matches what is configured — nothing to apply.')}</Alert>
             )}
           </div>
