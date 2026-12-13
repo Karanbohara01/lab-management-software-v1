@@ -26,6 +26,13 @@ public class QcRun extends BaseEntity {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private Long organizationId;
 
+    /**
+     * The branch whose bench ran this QC. Nullable: rows predating V151 have none, and
+     * {@code BranchScope.allows} keeps those visible rather than hiding live work.
+     */
+    @Column(name = "branch_id")
+    private Long branchId;
+
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "qc_material_id", nullable = false)
     private QcMaterial material;
@@ -126,6 +133,8 @@ public class QcRun extends BaseEntity {
     }
 
     public Long getOrganizationId() { return organizationId; }
+    public Long getBranchId() { return branchId; }
+    public void setBranchId(Long branchId) { this.branchId = branchId; }
 
     public QcMaterial getMaterial() { return material; }
     public TestParameter getParameter() { return parameter; }

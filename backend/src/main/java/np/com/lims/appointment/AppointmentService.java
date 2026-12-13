@@ -226,6 +226,10 @@ public class AppointmentService {
      */
     private Branch resolveBranch(Long requestedBranchId) {
         if (requestedBranchId != null) {
+            // A branch-restricted user must not be able to plant a record in someone else's
+            // branch by naming it. The read path has refused this since ff5d779; creation never
+            // did, and a misfiled record is worse than one that was merely visible.
+            np.com.lims.common.web.BranchScope.assertVisible(requestedBranchId, "Branch", requestedBranchId);
             return TenantGuard.owned(branchRepository.findById(requestedBranchId), Branch::getOrganizationId)
                     .orElseThrow(() -> ApiException.notFound("Branch", requestedBranchId));
         }

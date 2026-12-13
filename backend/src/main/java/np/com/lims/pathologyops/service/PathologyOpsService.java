@@ -1791,9 +1791,12 @@ public class PathologyOpsService {
 
     @Transactional(readOnly = true)
     public List<HistopathResponse> listHistopathReports(String category) {
+        // Until V151 this listed every branch's cases to everyone, because the table had no branch
+        // at all. A restricted user now sees their own branch plus any case raised before V151.
+        Long branchId = np.com.lims.common.web.BranchScope.effective(null);
         List<LabHistopathReport> rows = StringUtils.hasText(category)
-                ? histopathReportRepository.findByReportCategoryOrderByCreatedAtDesc(normalizeReportCategory(category))
-                : histopathReportRepository.findAllByOrderByCreatedAtDesc();
+                ? histopathReportRepository.findForBranchAndCategory(normalizeReportCategory(category), branchId)
+                : histopathReportRepository.findForBranch(branchId);
         return rows.stream().map(HistopathResponse::from).toList();
     }
 
@@ -1812,6 +1815,9 @@ public class PathologyOpsService {
         };
         long seq = sequenceService.nextOrCreate(seqKey);
         LabHistopathReport r = new LabHistopathReport();
+        // Stamp the branch at creation. A scoped listing is worthless if new cases arrive with no
+        // branch, since a null branch stays visible to everyone by policy.
+        r.setBranchId(np.com.lims.common.web.CurrentUser.branchId());
         r.setCaseNumber("%s-%05d".formatted(prefix, seq));
         r.setReportCategory(category);
         applyHistopathFields(r, req);
@@ -1840,6 +1846,9 @@ public class PathologyOpsService {
     public HistopathResponse updateHistopathReport(Long id, HistopathRequest req) {
         LabHistopathReport r = TenantGuard.owned(histopathReportRepository.findById(id), LabHistopathReport::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("HistopathReport", id));
+        // A listing filter never covered reaching a case by id — the same gap that let a
+        // restricted user open another branch's order before ff5d779.
+        np.com.lims.common.web.BranchScope.assertVisible(r.getBranchId(), "HistopathReport", id);
         boolean wasFinalized = "FINALIZED".equals(r.getStatus());
         String amendReason = trimToNull(req.amendReason());
         // A FINALIZED diagnosis is a dispatched clinical document, not a draft — editing it without
@@ -1875,6 +1884,9 @@ public class PathologyOpsService {
     public HistopathResponse finalizeHistopathReport(Long id) {
         LabHistopathReport r = TenantGuard.owned(histopathReportRepository.findById(id), LabHistopathReport::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("HistopathReport", id));
+        // A listing filter never covered reaching a case by id — the same gap that let a
+        // restricted user open another branch's order before ff5d779.
+        np.com.lims.common.web.BranchScope.assertVisible(r.getBranchId(), "HistopathReport", id);
         r.setStatus("FINALIZED");
         r.setFinalizedAt(Instant.now());
         if (r.getDispatchDate() == null) {

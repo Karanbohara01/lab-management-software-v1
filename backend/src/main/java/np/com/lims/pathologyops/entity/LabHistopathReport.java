@@ -16,6 +16,13 @@ public class LabHistopathReport extends BaseEntity {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private Long organizationId;
 
+    /**
+     * The branch that owns this case. Nullable: rows predating V151 have none, and
+     * {@code BranchScope.allows} keeps those visible rather than hiding live work.
+     */
+    @Column(name = "branch_id")
+    private Long branchId;
+
     @Column(name = "case_number", nullable = false, length = 50)
     private String caseNumber;
 
@@ -109,6 +116,8 @@ public class LabHistopathReport extends BaseEntity {
     }
 
     public Long getOrganizationId() { return organizationId; }
+    public Long getBranchId() { return branchId; }
+    public void setBranchId(Long branchId) { this.branchId = branchId; }
     public String getCaseNumber() { return caseNumber; }
     public void setCaseNumber(String caseNumber) { this.caseNumber = caseNumber; }
     public String getReportCategory() { return reportCategory; }
