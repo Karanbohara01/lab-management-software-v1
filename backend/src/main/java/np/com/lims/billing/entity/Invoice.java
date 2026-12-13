@@ -290,9 +290,25 @@ public class Invoice extends BaseEntity {
         return refund;
     }
 
-    /** Applied by the refund service after approval — reduces the net paid amount. */
+    /**
+     * Applied by the refund service after approval — reduces the net paid amount.
+     *
+     * <p>Re-checks the cap that {@link #requestRefund} already applied, because that one is not
+     * enough on its own: {@code refunds} is an inverse collection, so adding a refund does not
+     * dirty this invoice and does not bump its {@code @Version}. Two requests raised at the same
+     * moment therefore both read zero pending, both pass, and both commit without an
+     * optimistic-lock conflict — and approving both would then take {@code amountRefunded} past
+     * what was ever paid. This check runs inside a transaction that <em>does</em> write an invoice
+     * field, so concurrent approvals serialise and the second one sees the first one's total.
+     */
     public void applyApprovedRefund(Refund refund) {
-        this.amountRefunded = this.amountRefunded.add(refund.getAmount());
+        BigDecimal refundedAfter = this.amountRefunded.add(refund.getAmount());
+        if (refundedAfter.compareTo(this.amountPaid) > 0) {
+            throw ApiException.conflict("Refunding " + refund.getAmount() + " would take total refunds to "
+                    + refundedAfter + " on " + invoiceNumber + ", which has only taken " + this.amountPaid
+                    + ". Another refund was most likely approved first.");
+        }
+        this.amountRefunded = refundedAfter;
         if (refund.getPayment() != null) {
             refund.getPayment().markReversed();
         }

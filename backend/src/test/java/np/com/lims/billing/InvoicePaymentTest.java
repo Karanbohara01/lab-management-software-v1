@@ -124,6 +124,22 @@ class InvoicePaymentTest {
     }
 
     @Test
+    void stillAllowsRefundsThatTogetherExactlyMatchWhatWasPaid() {
+        Invoice invoice = issuedInvoice("600.00");
+        invoice.recordPayment(new BigDecimal("600.00"), PaymentMethod.CASH, null, null, "reception");
+
+        var first = invoice.requestRefund(new BigDecimal("250.00"), "part one", null, "accountant");
+        var second = invoice.requestRefund(new BigDecimal("350.00"), "part two", null, "accountant");
+        first.approve("manager", null);
+        invoice.applyApprovedRefund(first);
+        second.approve("manager", null);
+        invoice.applyApprovedRefund(second);
+
+        assertThat(invoice.getAmountRefunded()).isEqualByComparingTo("600.00");
+        assertThat(invoice.netPaid()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
     void refundCannotExceedNetPaid() {
         Invoice invoice = issuedInvoice("600.00");
         invoice.recordPayment(new BigDecimal("300.00"), PaymentMethod.CASH, null, null, "reception");
