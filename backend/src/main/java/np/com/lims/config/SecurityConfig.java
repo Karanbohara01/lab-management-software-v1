@@ -50,6 +50,13 @@ public class SecurityConfig {
             "/public/signup",
             // The landing page's leadership profiles — read-only, and only named profiles.
             "/public/leadership",
+            // Histopathology / IHC / molecular QR on the printed case report — the person scanning
+            // it is a referring doctor or patient with no LabOS login. Safe on the same basis as
+            // the report link below: PublicPathologyCaseController looks up ONLY by an unguessable
+            // per-report token minted at finalisation (never by the sequential case number), masks
+            // the patient name, and returns nothing that is not already printed on the page the
+            // scanner is holding. A draft has no token and so is unreachable.
+            "/public/pathology-cases/**",
             // Patient-facing report verification link (SMS/WhatsApp) — no LabOS login exists for
             // the person opening it. See ReportController.verify's javadoc for why this is safe.
             "/reports/verify/**",
