@@ -14,6 +14,10 @@ import np.com.lims.commission.entity.CommissionEntry;
 import np.com.lims.commission.entity.CommissionEntryType;
 import np.com.lims.commission.entity.CommissionPayout;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,7 +45,27 @@ class AccountingBridgeCommissionTest {
         JournalEntryRepository jeRepo = mock(JournalEntryRepository.class);
         AccountingBridgeFailureRepository failRepo = mock(AccountingBridgeFailureRepository.class);
 
-        AccountingBridgeService bridge = new AccountingBridgeService(acctService, accRepo, jeRepo, failRepo);
+        // A real no-op manager rather than a mock: the bridge writes its failure rows through a
+        // TransactionTemplate, and a mocked manager would hand it a null TransactionStatus.
+        PlatformTransactionManager txManager = new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                return new SimpleTransactionStatus();
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                // nothing to commit — this test holds no database
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {
+                // nothing to roll back
+            }
+        };
+
+        AccountingBridgeService bridge =
+                new AccountingBridgeService(acctService, accRepo, jeRepo, failRepo, txManager);
 
         Account payable2200 = makeAccount(22L, "2200", "Doctor Commission Payable", AccountType.LIABILITY, NormalBalance.CREDIT);
         Account exp5040 = makeAccount(54L, "5040", "Doctor Commission Expense", AccountType.EXPENSE, NormalBalance.DEBIT);

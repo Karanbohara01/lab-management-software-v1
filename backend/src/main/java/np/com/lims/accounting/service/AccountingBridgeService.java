@@ -16,7 +16,10 @@ import np.com.lims.pharmacy.entity.PharmacyPurchase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -39,16 +42,28 @@ public class AccountingBridgeService {
     private final AccountRepository accountRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final AccountingBridgeFailureRepository failureRepository;
+    /**
+     * Runs the failure write on its own connection.
+     *
+     * <p>Without it the diagnostic row was saved into the very transaction the exception had
+     * already marked rollback-only, so it was discarded along with everything else: the table that
+     * exists to say why a posting failed could never record one. A fresh transaction also keeps the
+     * record when the caller goes on to roll back, which is exactly when it is worth having.
+     */
+    private final TransactionTemplate failureTx;
 
     public AccountingBridgeService(
             AccountingService accountingService,
             AccountRepository accountRepository,
             JournalEntryRepository journalEntryRepository,
-            AccountingBridgeFailureRepository failureRepository) {
+            AccountingBridgeFailureRepository failureRepository,
+            PlatformTransactionManager transactionManager) {
         this.accountingService = accountingService;
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.failureRepository = failureRepository;
+        this.failureTx = new TransactionTemplate(transactionManager);
+        this.failureTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional
@@ -865,15 +880,18 @@ public class AccountingBridgeService {
         String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
         log.warn("Auto-posting {} {} ({}) to accounting failed: {}", module, refType, refLabel, msg);
         try {
-            AccountingBridgeFailure f = new AccountingBridgeFailure();
-            f.setSourceModule(module);
-            f.setReferenceType(refType);
-            f.setReferenceId(refId);
-            f.setReferenceLabel(refLabel != null && refLabel.length() > 120 ? refLabel.substring(0, 120) : refLabel);
-            f.setAmount(amount);
-            f.setErrorMessage(msg.length() > 495 ? msg.substring(0, 495) : msg);
-            f.setResolved(false);
-            failureRepository.save(f);
+            failureTx.executeWithoutResult(status -> {
+                AccountingBridgeFailure f = new AccountingBridgeFailure();
+                f.setSourceModule(module);
+                f.setReferenceType(refType);
+                f.setReferenceId(refId);
+                f.setReferenceLabel(refLabel != null && refLabel.length() > 120
+                        ? refLabel.substring(0, 120) : refLabel);
+                f.setAmount(amount);
+                f.setErrorMessage(msg.length() > 495 ? msg.substring(0, 495) : msg);
+                f.setResolved(false);
+                failureRepository.save(f);
+            });
         } catch (Exception inner) {
             log.warn("Could not persist AccountingBridgeFailure record: {}", inner.getMessage());
         }
