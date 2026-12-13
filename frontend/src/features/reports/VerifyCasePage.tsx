@@ -1,6 +1,7 @@
 import { useParams, Link } from 'react-router-dom';
 import { ShieldCheck, AlertTriangle, Building2, User, Calendar, Microscope } from 'lucide-react';
 import { httpClient } from '@/api/client';
+import { councilRegistration, signatoryName } from '@/lib/signatory';
 import { useQuery } from '@/hooks/useQuery';
 import { Badge } from '@/components/ui/Badge';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
@@ -148,12 +149,12 @@ export function VerifyCasePage() {
               {data.pathologistName && (
                 <div className="border-t border-border pt-3 text-xs">
                   <span className="text-muted">Authorized Signatory: </span>
-                  <span className="font-semibold text-foreground">{data.pathologistName}</span>
+                  <span className="font-semibold text-foreground">{signatoryName(data.pathologistName)}</span>
                   {data.pathologistQualification && (
                     <span className="text-muted"> · {data.pathologistQualification}</span>
                   )}
                   {data.pathologistCouncilNo && (
-                    <span className="font-mono text-muted"> ({data.pathologistCouncilNo})</span>
+                    <span className="font-mono text-muted"> ({councilRegistration(data.pathologistCouncilNo)})</span>
                   )}
                 </div>
               )}

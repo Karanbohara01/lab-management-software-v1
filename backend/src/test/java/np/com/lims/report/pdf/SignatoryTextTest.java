@@ -1,0 +1,102 @@
+package np.com.lims.report.pdf;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * How a signatory reads on a printed report.
+ *
+ * <p>Drawn from one lab's three rows for the same pathologist — "Om Prakash Jha" / "23479" copied
+ * onto a case, "Dr.Om prakash jha" / "NMC-123" on another, and the correct "NMC-23479" in the
+ * signatory master. A report must read the same whichever row it was printed from.
+ *
+ * <p>Kept in step with {@code frontend/src/lib/signatory.test.ts}: labs print from both the
+ * browser view and this PDF, and a difference between them would show up as two versions of the
+ * same signed report.
+ */
+class SignatoryTextTest {
+
+    @Test
+    void aBareNameGainsTheTitleAClinicianExpects() {
+        assertThat(SignatoryText.name("Om Prakash Jha")).isEqualTo("Dr. Om Prakash Jha");
+    }
+
+    @Test
+    void aTitleIsNeverDoubled() {
+        assertThat(SignatoryText.name("Dr. Om Prakash Jha")).isEqualTo("Dr. Om Prakash Jha");
+        assertThat(SignatoryText.name("Prof. Ramesh Shah")).isEqualTo("Prof. Ramesh Shah");
+    }
+
+    @Test
+    void theMissingSpaceInDrOmIsRepaired() {
+        assertThat(SignatoryText.name("Dr.Om prakash jha")).isEqualTo("Dr. Om prakash jha");
+        assertThat(SignatoryText.name("DR Om Prakash Jha")).isEqualTo("Dr. Om Prakash Jha");
+    }
+
+    @Test
+    void anotherTitleIsLeftAsTyped() {
+        assertThat(SignatoryText.name("Assoc. Prof. Sita Rai")).isEqualTo("Assoc. Prof. Sita Rai");
+    }
+
+    /** A blank stays blank so {@code notBlank} still skips the line rather than printing "Dr.". */
+    @Test
+    void aBlankNamePrintsNothing() {
+        assertThat(SignatoryText.name(null)).isEmpty();
+        assertThat(SignatoryText.name("   ")).isEmpty();
+    }
+
+    @Test
+    void aBareNumberIsGivenItsRegister() {
+        assertThat(SignatoryText.councilRegistration("23479")).isEqualTo("NMC-23479");
+    }
+
+    @Test
+    void aRegistrationKeepsThePrefixItAlreadyHas() {
+        assertThat(SignatoryText.councilRegistration("NMC-23479")).isEqualTo("NMC-23479");
+        assertThat(SignatoryText.councilRegistration("NMC 23479")).isEqualTo("NMC 23479");
+        assertThat(SignatoryText.councilRegistration("NMC-123")).isEqualTo("NMC-123");
+    }
+
+    /** Other councils sign reports too — NHPC for health professionals, NPC for pharmacists. */
+    @Test
+    void anotherCouncilIsNotRelabelledNmc() {
+        assertThat(SignatoryText.councilRegistration("NHPC-4410")).isEqualTo("NHPC-4410");
+    }
+
+    @Test
+    void aBlankRegistrationPrintsNothing() {
+        assertThat(SignatoryText.councilRegistration(null)).isEmpty();
+        assertThat(SignatoryText.councilRegistration("  ")).isEmpty();
+    }
+
+    /** The reported bug: "Dr. Om Prakash Jha / NMC-23479 / DR". */
+    @Test
+    void aCourtesyTitleTheNameAlreadyCarriesIsDropped() {
+        assertThat(SignatoryText.role("Dr", "Consultant Pathologist"))
+                .isEqualTo("Consultant Pathologist");
+        assertThat(SignatoryText.role("Dr.", "Consultant Pathologist"))
+                .isEqualTo("Consultant Pathologist");
+    }
+
+    @Test
+    void arealDesignationIsKept() {
+        assertThat(SignatoryText.role("Consultant Histopathologist", "Consultant Pathologist"))
+                .isEqualTo("Consultant Histopathologist");
+    }
+
+    /** "Dr" alone is an honorific; "Prof. of Pathology" is a designation that starts with one. */
+    @Test
+    void aDesignationThatMerelyStartsWithATitleIsKept() {
+        assertThat(SignatoryText.role("Prof. of Pathology", "Consultant Pathologist"))
+                .isEqualTo("Prof. of Pathology");
+    }
+
+    @Test
+    void noRecordedTitleFallsBackToTheRole() {
+        assertThat(SignatoryText.role(null, "Consultant Pathologist"))
+                .isEqualTo("Consultant Pathologist");
+        assertThat(SignatoryText.role("  ", "Consultant Pathologist"))
+                .isEqualTo("Consultant Pathologist");
+    }
+}

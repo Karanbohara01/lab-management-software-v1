@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Modal, ModalCancelButton } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PrintPortal } from '@/components/ui/PrintPortal';
+import { councilRegistration, signatoryName, signatoryRole } from '@/lib/signatory';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { Code128Barcode, CompactQrCode } from '@/components/print/ReportCodes';
 import { useToast } from '@/components/ui/toast';
@@ -1534,7 +1535,8 @@ export function SpecialtyPathologyPanel({
                         )}
                       </div>
                       <div className="mt-1 font-bold text-gray-900">
-                        {printReport.pathologistName || matchedSig?.signatoryName || 'Consultant Pathologist'}
+                        {signatoryName(printReport.pathologistName || matchedSig?.signatoryName)
+                          ?? 'Consultant Pathologist'}
                       </div>
                       {(printReport.pathologistQualification || matchedSig?.qualification) && (
                         <div className="text-[11px] text-gray-700">
@@ -1543,11 +1545,12 @@ export function SpecialtyPathologyPanel({
                       )}
                       {(printReport.pathologistCouncilNo || matchedSig?.councilRegNo) && (
                         <div className="text-[10.5px] font-mono text-gray-600">
-                          {printReport.pathologistCouncilNo || matchedSig?.councilRegNo}
+                          {councilRegistration(printReport.pathologistCouncilNo || matchedSig?.councilRegNo)}
                         </div>
                       )}
                       <div className="text-[10.5px] uppercase tracking-wide text-gray-500">
-                        {matchedSig?.title || (isIhc ? 'Consultant Histopathologist' : 'Consultant Molecular Pathologist')}
+                        {signatoryRole(matchedSig?.title,
+                          isIhc ? 'Consultant Histopathologist' : 'Consultant Molecular Pathologist')}
                       </div>
                     </div>
                   </div>

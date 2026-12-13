@@ -9,6 +9,7 @@ import { REPORT_STATUS_LABEL, REPORT_TYPE_LABEL } from './types';
 import type { ReportPageLayout } from './types';
 import { genderLabel } from '@/features/patients/constants';
 import { adToBs } from '@/lib/nepaliDate';
+import { councilRegistration, signatoryName, signatoryRole } from '@/lib/signatory';
 
 interface CutoffBand {
   min?: number;
@@ -780,16 +781,21 @@ export function ReportDocument({
                   )}
                 </div>
                 {s.signatoryName && (
-                  <p className="mt-1 text-[11px] font-bold leading-tight text-gray-900">{s.signatoryName}</p>
+                  <p className="mt-1 text-[11px] font-bold leading-tight text-gray-900">
+                    {signatoryName(s.signatoryName)}
+                  </p>
                 )}
                 {s.qualification && (
                   <p className="text-[9.5px] leading-tight text-gray-700">{s.qualification}</p>
                 )}
                 {s.councilRegNo && (
-                  <p className="font-mono text-[9px] leading-tight text-gray-600">{s.councilRegNo}</p>
+                  <p className="font-mono text-[9px] leading-tight text-gray-600">
+                    {councilRegistration(s.councilRegNo)}
+                  </p>
                 )}
                 <p className={`text-[10px] leading-tight ${s.signatoryName ? 'text-gray-600' : 'mt-1 font-medium text-gray-800'}`}>
-                  {s.title}
+                  {/* An honorific here would only repeat the name printed above it. */}
+                  {s.signatoryName ? signatoryRole(s.title, 'Authorised Signatory') : s.title}
                 </p>
               </div>
             ))}

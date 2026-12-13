@@ -26,6 +26,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Modal, ModalCancelButton } from '@/components/ui/Modal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PrintPortal } from '@/components/ui/PrintPortal';
+import { councilRegistration, signatoryName, signatoryRole } from '@/lib/signatory';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { Code128Barcode, CompactQrCode } from '@/components/print/ReportCodes';
 import { useToast } from '@/components/ui/toast';
@@ -1318,7 +1319,8 @@ export function PathologySuitePage() {
                         )}
                       </div>
                       <div className="mt-1 font-bold text-gray-900">
-                        {printHisto.pathologistName || matchedSig?.signatoryName || 'Consultant Pathologist'}
+                        {signatoryName(printHisto.pathologistName || matchedSig?.signatoryName)
+                          ?? 'Consultant Pathologist'}
                       </div>
                       {(printHisto.pathologistQualification || matchedSig?.qualification) && (
                         <div className="text-[11px] text-gray-700">
@@ -1327,11 +1329,11 @@ export function PathologySuitePage() {
                       )}
                       {(printHisto.pathologistCouncilNo || matchedSig?.councilRegNo) && (
                         <div className="text-[10.5px] font-mono text-gray-600">
-                          {printHisto.pathologistCouncilNo || matchedSig?.councilRegNo}
+                          {councilRegistration(printHisto.pathologistCouncilNo || matchedSig?.councilRegNo)}
                         </div>
                       )}
                       <div className="text-[10.5px] uppercase tracking-wide text-gray-500">
-                        {matchedSig?.title || 'Consultant Pathologist'}
+                        {signatoryRole(matchedSig?.title, 'Consultant Pathologist')}
                       </div>
                     </div>
                   </div>

@@ -462,15 +462,19 @@ public final class ReportPdfHtml {
                 }
                 h.append("</div>");
                 if (notBlank(s.signatoryName())) {
-                    h.append("<div class=\"sig-name\">").append(esc(s.signatoryName())).append("</div>");
+                    h.append("<div class=\"sig-name\">").append(esc(SignatoryText.name(s.signatoryName()))).append("</div>");
                 }
                 if (notBlank(s.qualification())) {
                     h.append("<div class=\"sig-qual\">").append(esc(s.qualification())).append("</div>");
                 }
                 if (notBlank(s.councilRegNo())) {
-                    h.append("<div class=\"sig-reg\">").append(esc(s.councilRegNo())).append("</div>");
+                    h.append("<div class=\"sig-reg\">").append(esc(SignatoryText.councilRegistration(s.councilRegNo()))).append("</div>");
                 }
-                h.append("<div class=\"sig-title\">").append(esc(s.title())).append("</div>");
+                // An honorific here would only repeat the name printed above it.
+                String role = notBlank(s.signatoryName())
+                        ? SignatoryText.role(s.title(), "Authorised Signatory")
+                        : s.title();
+                h.append("<div class=\"sig-title\">").append(esc(role)).append("</div>");
                 h.append("</td>");
             }
             h.append("</tr></table>");
