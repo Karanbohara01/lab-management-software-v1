@@ -376,8 +376,17 @@ public class InvoiceService {
         return "%s-%s-%06d".formatted(lab.getInvoicePrefix(), fiscalYear, seq);
     }
 
+    /**
+     * Refuses a record outside a branch-restricted user's own branch, read or write.
+     *
+     * <p>Placed on the loader rather than on each read, so a restricted user cannot reach another
+     * branch's record by id at all — the branch filters on the listings never covered that, and
+     * every mutation below goes through here too.
+     */
     private Invoice load(Long id) {
-        return invoiceRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Invoice", id));
+        Invoice loaded = invoiceRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Invoice", id));
+        np.com.lims.common.web.BranchScope.assertVisible(loaded.getOrder() == null || loaded.getOrder().getBranch() == null ? null : loaded.getOrder().getBranch().getId(), "Invoice", id);
+        return loaded;
     }
 
     /**

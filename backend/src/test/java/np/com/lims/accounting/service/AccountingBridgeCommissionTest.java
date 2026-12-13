@@ -78,9 +78,10 @@ class AccountingBridgeCommissionTest {
         when(accRepo.findById(12L)).thenReturn(Optional.of(bank1020));
         when(acctService.ensureSystemAccount(eq("2110"), anyString(), any(), anyString(), any(), anyString())).thenReturn(tds2110);
 
-        JournalDetailResponse mockJe = mock(JournalDetailResponse.class);
-        when(mockJe.id()).thenReturn(777L);
-        when(acctService.createSystemJournal(any())).thenReturn(mockJe);
+        // A real record, not a mock: JournalDetailResponse is final, and only its id is read here.
+        JournalDetailResponse postedJe = new JournalDetailResponse(777L, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, java.util.List.of());
+        when(acctService.createSystemJournal(any())).thenReturn(postedJe);
 
         // 1. Payout with 15% TDS: DR 2200 = 10000, CR 2110 = 1500, CR 1020 = 8500
         CommissionPayout payout = CommissionPayout.recordWithTds(

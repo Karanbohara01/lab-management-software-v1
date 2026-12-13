@@ -210,8 +210,17 @@ public class SampleService {
         auditService.record(MODULE, action, "Sample", sample.getId(), summary, null, Detail.from(sample));
     }
 
+    /**
+     * Refuses a record outside a branch-restricted user's own branch, read or write.
+     *
+     * <p>Placed on the loader rather than on each read, so a restricted user cannot reach another
+     * branch's record by id at all — the branch filters on the listings never covered that, and
+     * every mutation below goes through here too.
+     */
     private Sample load(Long id) {
-        return sampleRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Sample", id));
+        Sample loaded = sampleRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Sample", id));
+        np.com.lims.common.web.BranchScope.assertVisible(loaded.getOrder() == null || loaded.getOrder().getBranch() == null ? null : loaded.getOrder().getBranch().getId(), "Sample", id);
+        return loaded;
     }
 
     private static String trimToNull(String value) {

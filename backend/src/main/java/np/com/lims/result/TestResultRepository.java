@@ -54,6 +54,7 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
               AND (:sampleId IS NULL OR r.sample.id = :sampleId)
               AND (:orderId IS NULL OR r.order.id = :orderId)
               AND (:patientId IS NULL OR r.patient.id = :patientId)
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
               AND (:critical = FALSE OR r.hasCritical = TRUE)
               AND (:overdueOnly = FALSE OR (r.dueAt IS NOT NULL AND r.dueAt < CURRENT_TIMESTAMP
                    AND r.status <> np.com.lims.result.entity.ResultStatus.APPROVED))
@@ -69,6 +70,7 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
                             @Param("sampleId") Long sampleId,
                             @Param("orderId") Long orderId,
                             @Param("patientId") Long patientId,
+                            @Param("branchId") Long branchId,
                             @Param("critical") boolean criticalOnly,
                             @Param("overdueOnly") boolean overdueOnly,
                             @Param("criticalPendingOnly") boolean criticalPendingOnly,

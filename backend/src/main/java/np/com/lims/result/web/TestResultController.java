@@ -45,12 +45,13 @@ public class TestResultController {
             @RequestParam(required = false) Long sampleId,
             @RequestParam(required = false) Long orderId,
             @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) Long branchId,
             @RequestParam(defaultValue = "false") boolean criticalOnly,
             @RequestParam(defaultValue = "false") boolean overdueOnly,
             @RequestParam(defaultValue = "false") boolean criticalPendingOnly,
             @RequestParam(required = false) String query,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return PageResponse.from(service.search(status, departmentId, sampleId, orderId, patientId,
+        return PageResponse.from(service.search(status, departmentId, sampleId, orderId, patientId, branchId,
                 criticalOnly, overdueOnly, criticalPendingOnly, query, pageable));
     }
 

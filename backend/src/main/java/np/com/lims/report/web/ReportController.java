@@ -43,9 +43,10 @@ public class ReportController {
     public PageResponse<ListItem> list(
             @RequestParam(required = false) ReportStatus status,
             @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) Long branchId,
             @RequestParam(required = false) String query,
             @PageableDefault(size = 20, sort = "generatedAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return PageResponse.from(service.search(status, patientId, query, pageable));
+        return PageResponse.from(service.search(status, patientId, branchId, query, pageable));
     }
 
     @GetMapping("/summary")

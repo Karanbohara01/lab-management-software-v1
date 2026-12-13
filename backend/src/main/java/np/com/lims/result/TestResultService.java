@@ -119,11 +119,14 @@ public class TestResultService {
 
     @Transactional(readOnly = true)
     public Page<ListItem> search(ResultStatus status, Long departmentId, Long sampleId, Long orderId,
-                                 Long patientId, boolean criticalOnly, boolean overdueOnly, boolean criticalPendingOnly,
-                                 String query, Pageable pageable) {
+                                 Long patientId, Long branchId, boolean criticalOnly, boolean overdueOnly,
+                                 boolean criticalPendingOnly, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        return resultRepository.search(status, departmentId, sampleId, orderId, patientId, criticalOnly, overdueOnly,
-                criticalPendingOnly, normalized,
+        // A branch-restricted user sees only their own branch's bench work, whatever branch the
+        // client asked for — the result queue listed every branch's results before this.
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
+        return resultRepository.search(status, departmentId, sampleId, orderId, patientId, effectiveBranchId,
+                criticalOnly, overdueOnly, criticalPendingOnly, normalized,
                 np.com.lims.common.api.SortGuard.apply(pageable, SORTABLE)).map(ListItem::from);
     }
 
@@ -714,8 +717,17 @@ public class TestResultService {
         auditService.record(MODULE, action, "TestResult", result.getId(), summary, null, Detail.from(result));
     }
 
+    /**
+     * Refuses a record outside a branch-restricted user's own branch, read or write.
+     *
+     * <p>Placed on the loader rather than on each read, so a restricted user cannot reach another
+     * branch's record by id at all — the branch filters on the listings never covered that, and
+     * every mutation below goes through here too.
+     */
     private TestResult load(Long id) {
-        return resultRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Result", id));
+        TestResult loaded = resultRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Result", id));
+        np.com.lims.common.web.BranchScope.assertVisible(loaded.getOrder() == null || loaded.getOrder().getBranch() == null ? null : loaded.getOrder().getBranch().getId(), "Result", id);
+        return loaded;
     }
 
     private static String trimToNull(String value) {

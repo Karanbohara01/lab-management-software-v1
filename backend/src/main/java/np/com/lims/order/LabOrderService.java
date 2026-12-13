@@ -313,8 +313,17 @@ public class LabOrderService {
                 .orElseThrow(() -> new ApiException(ErrorCode.INTERNAL_ERROR, "No active branch is configured"));
     }
 
+    /**
+     * Refuses a record outside a branch-restricted user's own branch, read or write.
+     *
+     * <p>Placed on the loader rather than on each read, so a restricted user cannot reach another
+     * branch's record by id at all — the branch filters on the listings never covered that, and
+     * every mutation below goes through here too.
+     */
     private LabOrder load(Long id) {
-        return orderRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Order", id));
+        LabOrder loaded = orderRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Order", id));
+        np.com.lims.common.web.BranchScope.assertVisible(loaded.getBranch() == null ? null : loaded.getBranch().getId(), "Order", id);
+        return loaded;
     }
 
     /**

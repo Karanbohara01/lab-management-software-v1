@@ -108,12 +108,14 @@ public class ReportService {
             "patient.fullName", "patient.mrn");
 
     @Transactional(readOnly = true)
-    public Page<ListItem> search(ReportStatus status, Long patientId, String query, Pageable pageable) {
+    public Page<ListItem> search(ReportStatus status, Long patientId, Long branchId, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
         // A DOCTOR-role login only ever sees reports for orders they personally referred.
         Long doctorId = CurrentUser.doctorId();
+        // ...and a branch-restricted user only their own branch's, whatever the client asked for.
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
         return reportRepository
-                .search(status, patientId, doctorId, normalized,
+                .search(status, patientId, doctorId, effectiveBranchId, normalized,
                         np.com.lims.common.api.SortGuard.apply(pageable, SORTABLE))
                 .map(ListItem::from);
     }
@@ -137,6 +139,11 @@ public class ReportService {
     public Detail get(Long id) {
         Report report = reportRepository.findDetailedById(id)
                 .orElseThrow(() -> ApiException.notFound("Report", id));
+        // Branch alongside the doctor scope below: the listing filter never stopped a restricted
+        // user opening another branch's report by id.
+        np.com.lims.common.web.BranchScope.assertVisible(
+                report.getOrder() == null || report.getOrder().getBranch() == null
+                        ? null : report.getOrder().getBranch().getId(), "Report", id);
         return toDetail(guardDoctorScope(report));
     }
 
