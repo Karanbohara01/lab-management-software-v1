@@ -212,17 +212,56 @@ public class InventoryItemService {
         LocalDate today = LocalDate.now();
         InventoryItem item = load(itemId);
         List<InventoryItem.BatchDraw> draws = item.issueFefo(request.quantity(), today);
+        writeIssue(item, draws, request.quantity(), request.reason().trim(), trimToNull(request.reference()),
+                null, null, deptOverride, today);
+        auditService.record(MODULE, "ISSUE", "InventoryItem", itemId,
+                "Issued " + request.quantity() + " " + item.getUnit() + " of " + item.getCode()
+                        + " – " + request.reason(), null, null);
+        return ItemDetail.from(item, today, alertDays());
+    }
+
+    /**
+     * Issues as much as the shelf can cover and reports the rest, for automatic consumption that
+     * must not fail a clinical action. Manual issue keeps {@link #issueStockWithDepartment}, which
+     * refuses rather than short-changing the person asking.
+     */
+    @Transactional
+    public IssueOutcome issuePartialWithReference(Long itemId, BigDecimal quantity, String reason,
+                                                  String referenceType, Long referenceId,
+                                                  String reference, String deptOverride) {
+        LocalDate today = LocalDate.now();
+        InventoryItem item = load(itemId);
+        InventoryItem.PartialDraw partial = item.issueFefoUpTo(quantity, today);
+        Written written = writeIssue(item, partial.draws(), partial.issued(), reason, reference,
+                referenceType, referenceId, deptOverride, today);
+        return new IssueOutcome(quantity, partial.issued(), partial.shortfall(),
+                written.cogs(), written.lastTransactionId());
+    }
+
+    /**
+     * Writes one ISSUE row per batch drawn and posts the cost of the lot.
+     *
+     * <p>{@code issuedQuantity} is what actually left the shelf, which is what the running balance
+     * has to be rebuilt from — {@code issueFefo} has already decremented the batches by the time
+     * this runs, so the pre-issue figure is recovered by adding it back.
+     */
+    private Written writeIssue(InventoryItem item, List<InventoryItem.BatchDraw> draws, BigDecimal issuedQuantity,
+                               String reason, String reference, String referenceType, Long referenceId,
+                               String deptOverride, LocalDate today) {
         String actor = CurrentUser.username();
-        BigDecimal running = item.usableQuantity(today).add(request.quantity());
+        BigDecimal running = item.usableQuantity(today).add(issuedQuantity);
         BigDecimal totalCogs = BigDecimal.ZERO;
         Long lastTxnId = null;
 
         for (InventoryItem.BatchDraw draw : draws) {
             running = running.subtract(draw.taken());
             StockTransaction txn = new StockTransaction(item, draw.batch(), StockTransactionType.ISSUE,
-                    draw.taken().negate(), running, request.reason().trim(), trimToNull(request.reference()), actor);
+                    draw.taken().negate(), running, reason, reference, actor);
             if (StringUtils.hasText(deptOverride)) {
                 txn.setDepartmentName(deptOverride.trim());
+            }
+            if (referenceType != null) {
+                txn.setReference(referenceType, referenceId);
             }
             StockTransaction savedTxn = txnRepository.save(txn);
             lastTxnId = savedTxn.getId();
@@ -233,13 +272,17 @@ public class InventoryItemService {
         if (accountingBridgeService != null && totalCogs.signum() > 0) {
             String deptCode = resolveDeptGlCode(deptOverride != null ? deptOverride : (item.getDepartment() != null ? item.getDepartment().getName() : null));
             accountingBridgeService.onLabStockConsumed(
-                    lastTxnId, item.getCode(), item.getName(), deptCode, totalCogs,
-                    request.reason().trim(), trimToNull(request.reference()));
+                    lastTxnId, item.getCode(), item.getName(), deptCode, totalCogs, reason, reference);
         }
-        auditService.record(MODULE, "ISSUE", "InventoryItem", itemId,
-                "Issued " + request.quantity() + " " + item.getUnit() + " of " + item.getCode()
-                        + " – " + request.reason(), null, null);
-        return ItemDetail.from(item, today, alertDays());
+        return new Written(totalCogs, lastTxnId);
+    }
+
+    private record Written(BigDecimal cogs, Long lastTransactionId) {
+    }
+
+    /** What a partial issue managed to do. */
+    public record IssueOutcome(BigDecimal requested, BigDecimal issued, BigDecimal shortfall,
+                               BigDecimal costAmount, Long lastTransactionId) {
     }
 
     @Transactional

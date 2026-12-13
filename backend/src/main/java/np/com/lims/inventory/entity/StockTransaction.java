@@ -55,6 +55,18 @@ public class StockTransaction {
     @Column(length = 120)
     private String reference;
 
+    /**
+     * What caused this movement, typed — {@code ("TEST_RESULT", resultId)} for a reagent consumed
+     * by verifying a result. The free-text {@code reference} above carries the accession for
+     * humans; that one covers every test on a specimen, so it can identify a movement's paperwork
+     * but never the single result behind it.
+     */
+    @Column(name = "reference_type", length = 32)
+    private String referenceType;
+
+    @Column(name = "reference_id")
+    private Long referenceId;
+
     @Column(name = "department_name", length = 100)
     private String departmentName;
 
@@ -83,6 +95,19 @@ public class StockTransaction {
             this.unitCost = batch.getUnitCost();
             this.totalCost = quantity.abs().multiply(batch.getUnitCost()).setScale(2, RoundingMode.HALF_UP);
         }
+    }
+
+    public void setReference(String referenceType, Long referenceId) {
+        this.referenceType = referenceType;
+        this.referenceId = referenceId;
+    }
+
+    public String getReferenceType() {
+        return referenceType;
+    }
+
+    public Long getReferenceId() {
+        return referenceId;
     }
 
     public void setDepartmentName(String departmentName) {

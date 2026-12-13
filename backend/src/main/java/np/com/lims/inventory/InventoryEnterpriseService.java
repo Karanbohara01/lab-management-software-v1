@@ -14,10 +14,6 @@ import np.com.lims.department.DepartmentRepository;
 import np.com.lims.department.entity.Department;
 import np.com.lims.inventory.dto.InventoryDtos.*;
 import np.com.lims.inventory.entity.*;
-import np.com.lims.result.TestResultVerifiedEvent;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -32,7 +28,6 @@ import java.util.*;
 @Service
 public class InventoryEnterpriseService {
 
-    private static final Logger log = LoggerFactory.getLogger(InventoryEnterpriseService.class);
     private static final String MODULE = "INVENTORY";
 
     private final InventoryItemRepository itemRepository;
@@ -79,37 +74,12 @@ public class InventoryEnterpriseService {
     }
 
     // --- 1. Automatic Test-to-Reagent Consumption on Clinical Result Verify ---
-
-    @EventListener
-    @Transactional
-    public void onTestResultVerified(TestResultVerifiedEvent event) {
-        if (event == null || event.testId() == null) return;
-        List<InventoryTestBom> boms = bomRepository.findByLabTestId(event.testId());
-        if (boms.isEmpty()) return;
-
-        for (InventoryTestBom bom : boms) {
-            if (!bom.isAutoDeductOnVerify() || bom.getQuantityPerTest() == null || bom.getQuantityPerTest().signum() <= 0) {
-                continue;
-            }
-            try {
-                String reason = "Auto-consumed on test verify: " + event.testCode() + " (" + event.testName() + ")";
-                String ref = event.accessionNumber() != null ? event.accessionNumber() : "RES-" + event.resultId();
-                itemService.issueStockWithDepartment(
-                        bom.getItem().getId(),
-                        new IssueStockRequest(bom.getQuantityPerTest(), reason, ref),
-                        event.departmentName());
-            } catch (Exception ex) {
-                // Never block clinical test verification if reagent stock is temporarily depleted; log audit warning!
-                log.warn("Auto-reagent deduction skipped for test {} (item {}): {}",
-                        event.testCode(), bom.getItem().getCode(), ex.getMessage());
-                auditService.record(MODULE, "AUTO_CONSUME_SHORTAGE", "InventoryItem", bom.getItem().getId(),
-                        "Insufficient usable stock for auto-deduction of " + bom.getItem().getCode()
-                                + " (" + bom.getQuantityPerTest() + " " + bom.getItem().getUnit()
-                                + ") on verified test " + event.testCode() + ": " + ex.getMessage(),
-                        null, null);
-            }
-        }
-    }
+    //
+    // Moved to ReagentConsumptionListener + ReagentConsumptionService. It used to live here as an
+    // @EventListener @Transactional, which joined the verifying transaction: any throw beneath it
+    // — out of stock, a missing GL account — marked that transaction rollback-only, and the
+    // verification was lost at commit even though the exception had been caught. It now runs
+    // AFTER_COMMIT in its own transaction, so the result is durable before any stock moves.
 
     // --- 2. ISO 15189 Lot QC, Open-Vial & Expiry Queue ---
 

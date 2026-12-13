@@ -180,6 +180,31 @@ public class InventoryItem extends BaseEntity {
                     : "";
             throw ApiException.conflict("Insufficient usable stock: " + usable + " " + unit + " available" + extra);
         }
+        return drawFefo(quantity, today);
+    }
+
+    /**
+     * Draws up to {@code requested} and reports what was left unmet, instead of refusing outright.
+     *
+     * <p>For automatic consumption only. A lab that has run out of a reagent must still be able to
+     * sign out the result that used the last of it, so the shelf figure follows the bench rather
+     * than the bench waiting on the shelf. The safety rules are untouched: this relaxes the
+     * <em>amount</em>, never the exclusions — expired, open-vial-expired, quarantined and rejected
+     * lots are as invisible here as they are to {@link #issueFefo}.
+     *
+     * <p>Manual issue and requisitions deliberately keep the all-or-nothing form: a clerk quietly
+     * handed three of the ten units they asked for is worse off than one who is told.
+     */
+    public PartialDraw issueFefoUpTo(BigDecimal requested, LocalDate today) {
+        if (requested == null || requested.signum() <= 0) {
+            throw ApiException.conflict("Issued quantity must be greater than zero");
+        }
+        BigDecimal takeable = usableQuantity(today).min(requested);
+        List<BatchDraw> draws = takeable.signum() > 0 ? drawFefo(takeable, today) : List.of();
+        return new PartialDraw(draws, takeable, requested.subtract(takeable));
+    }
+
+    private List<BatchDraw> drawFefo(BigDecimal quantity, LocalDate today) {
         List<BatchDraw> draws = new ArrayList<>();
         BigDecimal remaining = quantity;
         for (InventoryBatch batch : batches.stream().filter(b -> b.isUsable(today)).sorted(FEFO).toList()) {
@@ -191,6 +216,10 @@ public class InventoryItem extends BaseEntity {
             draws.add(new BatchDraw(batch, taken));
         }
         return draws;
+    }
+
+    /** The outcome of a partial draw: what came off the shelf, and what the shelf could not cover. */
+    public record PartialDraw(List<BatchDraw> draws, BigDecimal issued, BigDecimal shortfall) {
     }
 
     /** Usable (QC-RELEASED, non-expired) stock on hand as of today. */
