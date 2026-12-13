@@ -62,6 +62,7 @@ public class ReagentBomImportService {
         List<String> unchanged = new ArrayList<>();
         List<BomImportRowError> errors = new ArrayList<>();
         int rowsRead = 0;
+        int rowsSkipped = 0;
 
         // Two queries rather than two per row. Safe because both sets are small (a lab catalogue,
         // not a patient list) and the tenant filter is on — this runs inside a request.
@@ -95,9 +96,18 @@ public class ReagentBomImportService {
                 int rowNumber = reader.rowNumber();
                 String testCode = cell(row, col, "testCode");
                 String itemCode = cell(row, col, "itemCode");
-                // A worksheet row the lab left blank is simply a test they chose not to map.
-                if (!StringUtils.hasText(testCode) && !StringUtils.hasText(itemCode)
-                        && !StringUtils.hasText(cell(row, col, "quantityPerTest"))) {
+                // A worksheet row the lab left unfilled is a test they chose not to map, not a
+                // mistake. The worksheet this screen hands out already carries testCode and
+                // testName for every test, so requiring testCode to be absent too made the
+                // product's own file come back as one error per unmapped test — 117 of them for a
+                // lab mapping a handful. What marks a row as actually filled in is a reagent or a
+                // quantity; absent both, there is nothing to import and nothing to complain about.
+                boolean hasReagent = StringUtils.hasText(itemCode);
+                boolean hasQuantity = StringUtils.hasText(cell(row, col, "quantityPerTest"));
+                if (!hasReagent && !hasQuantity) {
+                    if (StringUtils.hasText(testCode)) {
+                        rowsSkipped++;
+                    }
                     continue;
                 }
                 rowsRead++;
@@ -117,7 +127,7 @@ public class ReagentBomImportService {
                     "Imported reagent recipes: " + created.size() + " created, " + updated.size()
                             + " updated, " + errors.size() + " skipped", null, null);
         }
-        return new BomImportResult(dryRun, rowsRead, created, updated, unchanged, errors);
+        return new BomImportResult(dryRun, rowsRead, rowsSkipped, created, updated, unchanged, errors);
     }
 
     private void processRow(Map<String, Integer> col, List<String> row, int rowNumber,

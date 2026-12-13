@@ -139,6 +139,13 @@ export function ImportBomCsvModal({
                 {t('Preview only — {rows} rows read. Nothing has been saved yet.', {
                   rows: result.rowsRead,
                 })}
+                {/* The worksheet lists every test, so most of it is usually left unfilled. Saying
+                    so turns a confusing near-empty preview into an expected one. */}
+                {result.rowsSkipped > 0 &&
+                  ' ' +
+                    t('{skipped} tests were left unmapped and skipped.', {
+                      skipped: result.rowsSkipped,
+                    })}
               </Alert>
             )}
             <div className="grid grid-cols-4 gap-3">

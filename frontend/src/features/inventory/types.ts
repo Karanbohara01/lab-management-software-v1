@@ -188,6 +188,8 @@ export interface BomImportRowError {
 export interface BomImportResult {
   dryRun: boolean;
   rowsRead: number;
+  /** Worksheet rows naming a test but no reagent — tests the lab chose not to map. */
+  rowsSkipped: number;
   created: string[];
   updated: string[];
   unchanged: string[];

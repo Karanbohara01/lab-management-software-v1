@@ -311,7 +311,12 @@ public final class InventoryDtos {
     }
 
     /** Dry-run and commit share this shape so the preview and the result read identically. */
-    public record BomImportResult(boolean dryRun, int rowsRead, List<String> created,
+    /**
+     * @param rowsSkipped worksheet rows carrying a test but no reagent — tests the lab chose not
+     *                    to map. Reported so the preview can say so plainly instead of staying
+     *                    silent about most of the file.
+     */
+    public record BomImportResult(boolean dryRun, int rowsRead, int rowsSkipped, List<String> created,
                                   List<String> updated, List<String> unchanged,
                                   List<BomImportRowError> errors) {
     }

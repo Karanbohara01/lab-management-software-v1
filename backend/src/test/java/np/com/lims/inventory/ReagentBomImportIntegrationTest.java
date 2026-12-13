@@ -94,6 +94,65 @@ class ReagentBomImportIntegrationTest {
 
     private static final String HEADER = "testCode,itemCode,quantityPerTest\n";
 
+    /**
+     * The worksheet this screen hands out lists every test with testCode and testName already
+     * filled in, so a lab mapping a handful of reagents uploads a file that is mostly unfilled
+     * rows. Those are tests they chose not to map, not mistakes — reporting one error per unmapped
+     * test produced a preview of 117 errors and 0 of everything else, which told the lab nothing
+     * and buried the rows that did need attention.
+     */
+    @Test
+    void anUnfilledWorksheetRowIsSkippedRatherThanReportedAsAnError() {
+        String body = HEADER
+                + row(testCode, "", "")
+                + row("ANOTHER", "", "");
+
+        BomImportResult result = upload(body, true);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.created()).isEmpty();
+        assertThat(result.rowsRead()).isZero();
+        assertThat(result.rowsSkipped()).isEqualTo(2);
+    }
+
+    /** The filled rows of a mostly-unfilled worksheet still import. */
+    @Test
+    void theFilledRowsOfAWorksheetStillImport() {
+        String body = HEADER
+                + row("SKIPME", "", "")
+                + row(testCode, itemCode, "0.0150")
+                + row("SKIPTOO", "", "");
+
+        BomImportResult result = upload(body, false);
+
+        assertThat(result.created()).hasSize(1);
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.rowsSkipped()).isEqualTo(2);
+    }
+
+    /**
+     * The skip must not swallow a genuine mistake. A row naming a quantity but no reagent is
+     * half-filled — the lab meant to map something and did not finish.
+     */
+    @Test
+    void aRowWithAQuantityButNoReagentIsStillAnError() {
+        BomImportResult result = upload(HEADER + row(testCode, "", "0.0150"), true);
+
+        assertThat(result.rowsSkipped()).isZero();
+        assertThat(result.errors()).singleElement()
+                .satisfies(e -> assertThat(e.message()).contains("itemCode"));
+    }
+
+    /** And a reagent with no quantity is the other half of the same mistake. */
+    @Test
+    void aRowWithAReagentButNoQuantityIsStillAnError() {
+        BomImportResult result = upload(HEADER + row(testCode, itemCode, ""), true);
+
+        assertThat(result.rowsSkipped()).isZero();
+        assertThat(result.errors()).singleElement()
+                .satisfies(e -> assertThat(e.message()).contains("quantityPerTest"));
+    }
+
     @Test
     void importsAValidRecipe() {
         BomImportResult result = upload(HEADER + row(testCode, itemCode, "0.0150"), false);
