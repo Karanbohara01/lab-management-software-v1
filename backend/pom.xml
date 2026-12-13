@@ -21,6 +21,20 @@
         <java.version>21</java.version>
         <jjwt.version>0.12.6</jjwt.version>
         <!--
+          Overridden above Spring Boot 3.4.1's managed versions (Mockito 5.14.2 / Byte Buddy
+          1.15.11) because Byte Buddy could not instrument classes on a JDK newer than it knew
+          about, and every test that mocks died with "Byte Buddy could not instrument all classes
+          within the mock's type hierarchy" — 24 of them, across five classes, none of which had
+          anything wrong with the code under test.
+
+          Production is unaffected either way: the Dockerfile builds and runs on temurin 21, which
+          matches java.version above. This only matters on a developer machine whose JAVA_HOME
+          points at a newer JDK than the project targets. Deliberately NOT solved by raising
+          java.version — a 21 JRE cannot run newer bytecode.
+        -->
+        <mockito.version>5.23.0</mockito.version>
+        <byte-buddy.version>1.18.11</byte-buddy.version>
+        <!--
           Where the test suite's own schema lives (see maven-surefire-plugin below). Created on
           first run; never the dev database, so the suite can neither read demo data nor write into
           it. CI overrides this with its throwaway service container.

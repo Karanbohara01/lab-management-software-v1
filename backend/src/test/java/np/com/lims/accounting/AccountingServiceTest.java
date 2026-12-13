@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -83,6 +84,13 @@ class AccountingServiceTest {
         revAcc.setSubType("OPERATING_REVENUE");
         revAcc.setNormalBalance(NormalBalance.CREDIT);
         revAcc.setActive(true);
+
+        // AccountingService reads every account through TenantGuard.owned(...), and organizationId
+        // is normally stamped by @PrePersist — which never runs for a fixture that is not
+        // persisted. Without this the guard sees null != 2 and the service reports the account as
+        // missing, which is exactly how these tests failed once they could run at all.
+        ReflectionTestUtils.setField(cashAcc, "organizationId", 2L);
+        ReflectionTestUtils.setField(revAcc, "organizationId", 2L);
     }
 
     @AfterEach
@@ -97,8 +105,8 @@ class AccountingServiceTest {
         when(accountRepository.count()).thenReturn(1L);
         when(fiscalYearRepository.findAllByOrderByStartDateDesc()).thenReturn(List.of(openFy));
         when(sequenceService.nextOrCreate(anyString())).thenReturn(1L);
-        when(accountRepository.findById(1L)).thenReturn(Optional.of(cashAcc));
-        when(accountRepository.findById(2L)).thenReturn(Optional.of(revAcc));
+        // No account stubs here on purpose: the balance check rejects the voucher before a single
+        // account is loaded, and stubbing them would be strict-mode noise.
 
         JournalCreateRequest req = new JournalCreateRequest(
                 VoucherType.JOURNAL,

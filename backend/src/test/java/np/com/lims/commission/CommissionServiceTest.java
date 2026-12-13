@@ -337,7 +337,10 @@ class CommissionServiceTest {
                 .hasMessageContaining("CREDIT");
 
         // 2. Over-payout MUST be blocked
-        when(doctorRepository.findById(10L)).thenReturn(Optional.of(doc));
+        // findWithLockById, not findById: recordPayout takes a pessimistic lock on the doctor row
+        // so two concurrent payouts cannot race past the outstanding-balance check. Stubbing the
+        // wrong lookup left the doctor unfound and this assertion saw "Doctor not found" instead.
+        when(doctorRepository.findWithLockById(10L)).thenReturn(Optional.of(doc));
         when(entryRepository.sumEarnedByDoctor(10L)).thenReturn(new BigDecimal("10000.00"));
         when(payoutRepository.sumPaidByDoctor(10L)).thenReturn(new BigDecimal("2000.00")); // outstanding = 8000
 
