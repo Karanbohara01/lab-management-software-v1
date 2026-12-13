@@ -18,6 +18,13 @@ const ALREADY_TITLED = /^\s*(dr|prof|assoc\.?\s*prof|asst\.?\s*prof|mr|mrs|ms)\b
 const ALREADY_PREFIXED = /^\s*[A-Za-z]{2,}\s*[-/]?\s*\d/;
 
 /**
+ * A registration has to contain a number to be one. One lab's molecular case carries the literal
+ * "test" in this field, and placeholders like "N/A" or "pending" are the same shape — prefixing
+ * those would have the report assert a council registration that does not exist.
+ */
+const HAS_A_NUMBER = /\d/;
+
+/**
  * The signatory's name with a title. Returns null for a blank name so a caller can skip the line
  * rather than print a bare "Dr.".
  */
@@ -39,7 +46,7 @@ export function signatoryName(name: string | null | undefined): string | null {
 export function councilRegistration(councilNo: string | null | undefined): string | null {
   const trimmed = councilNo?.trim();
   if (!trimmed) return null;
-  if (ALREADY_PREFIXED.test(trimmed)) return trimmed;
+  if (ALREADY_PREFIXED.test(trimmed) || !HAS_A_NUMBER.test(trimmed)) return trimmed;
   return `NMC-${trimmed}`;
 }
 

@@ -64,6 +64,17 @@ class SignatoryTextTest {
         assertThat(SignatoryText.councilRegistration("NHPC-4410")).isEqualTo("NHPC-4410");
     }
 
+    /**
+     * A field holding "test" or "N/A" is not a registration, and prefixing it would have the
+     * report assert one that does not exist. Seen in production on a finalised molecular case.
+     */
+    @Test
+    void aPlaceholderIsNotTurnedIntoARegistration() {
+        assertThat(SignatoryText.councilRegistration("test")).isEqualTo("test");
+        assertThat(SignatoryText.councilRegistration("N/A")).isEqualTo("N/A");
+        assertThat(SignatoryText.councilRegistration("pending")).isEqualTo("pending");
+    }
+
     @Test
     void aBlankRegistrationPrintsNothing() {
         assertThat(SignatoryText.councilRegistration(null)).isEmpty();

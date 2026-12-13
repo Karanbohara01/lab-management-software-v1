@@ -25,6 +25,13 @@ final class SignatoryText {
     private static final Pattern ALREADY_PREFIXED =
             Pattern.compile("^\\s*[A-Za-z]{2,}\\s*[-/]?\\s*\\d");
 
+    /**
+     * A registration has to contain a number to be one. One lab's molecular case carries the
+     * literal "test" in this field, and placeholders like "N/A" or "pending" are the same shape —
+     * prefixing those would have the report assert a council registration that does not exist.
+     */
+    private static final Pattern HAS_A_NUMBER = Pattern.compile("\\d");
+
     /** A title that is only a courtesy honorific, not a professional designation. */
     private static final Pattern BARE_HONORIFIC =
             Pattern.compile("^\\s*(dr|prof|mr|mrs|ms|miss)\\.?\\s*$", Pattern.CASE_INSENSITIVE);
@@ -56,7 +63,9 @@ final class SignatoryText {
      */
     static String councilRegistration(String raw) {
         String trimmed = raw == null ? "" : raw.trim();
-        if (trimmed.isEmpty() || ALREADY_PREFIXED.matcher(trimmed).find()) {
+        if (trimmed.isEmpty()
+                || ALREADY_PREFIXED.matcher(trimmed).find()
+                || !HAS_A_NUMBER.matcher(trimmed).find()) {
             return trimmed;
         }
         return "NMC-" + trimmed;

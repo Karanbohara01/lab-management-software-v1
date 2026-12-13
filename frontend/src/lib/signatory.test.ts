@@ -48,6 +48,16 @@ describe('councilRegistration', () => {
     expect(councilRegistration('NHPC-4410')).toBe('NHPC-4410');
   });
 
+  /**
+   * A field holding "test" or "N/A" is not a registration, and prefixing it would have the report
+   * assert one that does not exist. Seen in production on a finalised molecular case.
+   */
+  it('does not invent a registration out of a placeholder', () => {
+    expect(councilRegistration('test')).toBe('test');
+    expect(councilRegistration('N/A')).toBe('N/A');
+    expect(councilRegistration('pending')).toBe('pending');
+  });
+
   it('returns null for a blank registration', () => {
     expect(councilRegistration(null)).toBeNull();
     expect(councilRegistration('  ')).toBeNull();
