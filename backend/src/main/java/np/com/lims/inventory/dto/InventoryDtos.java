@@ -300,6 +300,15 @@ public final class InventoryDtos {
             boolean expiringSoon
     ) {}
 
+    public record BomImportRowError(int rowNumber, String testCode, String itemCode, String message) {
+    }
+
+    /** Dry-run and commit share this shape so the preview and the result read identically. */
+    public record BomImportResult(boolean dryRun, int rowsRead, List<String> created,
+                                  List<String> updated, List<String> unchanged,
+                                  List<BomImportRowError> errors) {
+    }
+
     public record TestBomUpsertRequest(
             @NotNull Long labTestId,
             @NotNull Long inventoryItemId,

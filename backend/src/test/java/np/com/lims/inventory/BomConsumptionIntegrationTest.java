@@ -51,6 +51,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 class BomConsumptionIntegrationTest {
 
+    /** nanoTime alone repeated across tests in one run, colliding on the unique item code. */
+    private static final java.util.concurrent.atomic.AtomicInteger SEQ =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         registry.add("lims.security.jwt.secret", () -> "integration-test-secret-integration-test-secret");
@@ -76,7 +80,7 @@ class BomConsumptionIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        suffix = String.valueOf(System.nanoTime() % 100000);
+        suffix = Long.toString(System.nanoTime(), 36) + SEQ.incrementAndGet();
         Long orgId = organizations.save(Organization.create("bom-" + System.nanoTime(), "BOM Test Lab")).getId();
         TenantContext.set(orgId);
         laboratoryProfiles.ensureProvisioned(orgId, "BOM Test Lab");

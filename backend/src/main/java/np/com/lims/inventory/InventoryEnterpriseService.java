@@ -135,10 +135,50 @@ public class InventoryEnterpriseService {
         return list.stream().map(this::toBomResponse).toList();
     }
 
+    /**
+     * Recipes as CSV. With {@code includeUnmapped}, every active analyte test that has no recipe is
+     * appended with a blank quantity — the worksheet a lab fills in to map a whole catalogue.
+     * Profiles are left out: a recipe on one would never deduct.
+     */
+    @Transactional(readOnly = true)
+    public String exportBomCsv(boolean includeUnmapped) {
+        List<InventoryTestBom> existing = bomRepository.findAllByOrderByLabTestNameAscItemNameAsc();
+        if (!includeUnmapped) {
+            return ReagentBomCsvWriter.export(existing);
+        }
+        java.util.Set<Long> mapped = new java.util.HashSet<>();
+        for (InventoryTestBom b : existing) {
+            mapped.add(b.getLabTest().getId());
+        }
+        List<LabTest> unmapped = labTestRepository.findAllByOrderByNameAsc().stream()
+                .filter(LabTest::isActive)
+                .filter(t -> t.getType() != np.com.lims.catalog.entity.TestType.PROFILE)
+                .filter(t -> !mapped.contains(t.getId()))
+                .toList();
+        return ReagentBomCsvWriter.worksheet(existing, unmapped);
+    }
+
+    /**
+     * A profile never has a result of its own, so a recipe attached to one would never deduct.
+     *
+     * <p>Ordering a profile expands it into its member tests ({@code LabTest.effectiveTests}), and
+     * it is those that get a TestResult and fire the verified event. A BOM row on the profile is
+     * silently inert — it even shows cost and margin in the cost-per-test report while moving no
+     * stock at all. Refusing it here is the only way an admin finds out.
+     */
+    private void assertNotAProfile(LabTest test) {
+        if (test.getType() == np.com.lims.catalog.entity.TestType.PROFILE && !test.effectiveTests().isEmpty()
+                && !test.effectiveTests().get(0).getId().equals(test.getId())) {
+            throw ApiException.conflict(test.getCode() + " is a profile — map the reagents to its member tests"
+                    + " instead. A profile has no result of its own, so a recipe here would never deduct anything.");
+        }
+    }
+
     @Transactional
     public TestBomResponse upsertBom(TestBomUpsertRequest req) {
         LabTest test = TenantGuard.owned(labTestRepository.findById(req.labTestId()), LabTest::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Lab test", req.labTestId()));
+        assertNotAProfile(test);
         InventoryItem item = itemService.load(req.inventoryItemId());
 
         InventoryTestBom bom = bomRepository.findByLabTestIdAndItemId(test.getId(), item.getId())

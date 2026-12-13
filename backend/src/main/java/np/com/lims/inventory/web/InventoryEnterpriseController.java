@@ -5,6 +5,13 @@ import np.com.lims.inventory.InventoryEnterpriseService;
 import np.com.lims.inventory.dto.InventoryDtos.*;
 import np.com.lims.inventory.entity.InventoryRequisition;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.RequestPart;
+import np.com.lims.inventory.ReagentBomCsvWriter;
+import np.com.lims.inventory.ReagentBomImportService;
+import np.com.lims.inventory.dto.InventoryDtos.BomImportResult;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,9 +22,12 @@ import java.util.List;
 public class InventoryEnterpriseController {
 
     private final InventoryEnterpriseService service;
+    private final ReagentBomImportService importService;
 
-    public InventoryEnterpriseController(InventoryEnterpriseService service) {
+    public InventoryEnterpriseController(InventoryEnterpriseService service,
+                                         ReagentBomImportService importService) {
         this.service = service;
+        this.importService = importService;
     }
 
     @GetMapping("/lots")
@@ -39,6 +49,34 @@ public class InventoryEnterpriseController {
     @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
     public TestBomResponse upsertBom(@Valid @RequestBody TestBomUpsertRequest request) {
         return service.upsertBom(request);
+    }
+
+    /**
+     * The current recipes, or — with {@code includeUnmapped} — a worksheet with a row for every
+     * analyte test that has none yet. The worksheet is how a lab with a large catalogue actually
+     * gets started: fill the quantities in Excel and upload it back.
+     */
+    @GetMapping("/bom/export")
+    @PreAuthorize("hasAuthority('PERM_INVENTORY_READ')")
+    public ResponseEntity<byte[]> exportBom(@RequestParam(defaultValue = "false") boolean includeUnmapped) {
+        return download("reagent-bom.csv", service.exportBomCsv(includeUnmapped));
+    }
+
+    @GetMapping("/bom/import/template")
+    @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
+    public ResponseEntity<byte[]> bomTemplate() {
+        return download("reagent-bom-template.csv", ReagentBomCsvWriter.template());
+    }
+
+    /**
+     * Previews by default. The commit path upserts on (test, item), so a slightly wrong file would
+     * overwrite every recipe with no undo — the caller previews, then applies.
+     */
+    @PostMapping(value = "/bom/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
+    public BomImportResult importBom(@RequestPart("file") MultipartFile file,
+                                     @RequestParam(defaultValue = "true") boolean dryRun) {
+        return importService.importCsv(file, dryRun);
     }
 
     @DeleteMapping("/bom/{id}")
@@ -114,5 +152,14 @@ public class InventoryEnterpriseController {
     @PreAuthorize("hasAuthority('PERM_INVENTORY_WRITE')")
     public CycleCountResponse recordCycleCount(@Valid @RequestBody CycleCountRequest request) {
         return service.recordCycleCount(request);
+    }
+
+    private static ResponseEntity<byte[]> download(String filename, String body) {
+        byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + filename + "\"")
+                .header(org.springframework.http.HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")
+                .body(bytes);
     }
 }
