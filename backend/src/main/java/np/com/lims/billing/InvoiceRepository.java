@@ -48,13 +48,62 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             """)
     java.math.BigDecimal outstandingForClient(@Param("partnerId") Long partnerId);
 
+    /*
+     * Collections, counted the way RevenueQueries documents as the house rule: payments summed in
+     * full, approved refunds subtracted on their own date, and no money taken from the `reversed`
+     * flag. A partial refund marks its WHOLE payment reversed and a refund raised without naming a
+     * payment marks nothing, so that flag can neither add nor subtract correctly — filtering on it
+     * dropped an entire 900 cheque from the day's figure because 200 of it came back, and did so
+     * retroactively, rewriting a figure that had already been read and closed.
+     */
+
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Invoice i JOIN i.payments p "
-            + "WHERE p.reversed = FALSE AND p.receivedAt >= :from")
-    java.math.BigDecimal revenueSince(@Param("from") java.time.Instant from);
+            + "WHERE p.receivedAt >= :from")
+    java.math.BigDecimal paymentsSince(@Param("from") java.time.Instant from);
+
+    @Query("SELECT COALESCE(SUM(r.amount), 0) FROM Invoice i JOIN i.refunds r "
+            + "WHERE r.status = 'APPROVED' AND r.decidedAt >= :from")
+    java.math.BigDecimal refundsSince(@Param("from") java.time.Instant from);
+
+    default java.math.BigDecimal revenueSince(java.time.Instant from) {
+        return paymentsSince(from).subtract(refundsSince(from));
+    }
 
     @Query("SELECT CAST(p.receivedAt AS date), SUM(p.amount) FROM Invoice i JOIN i.payments p "
-            + "WHERE p.reversed = FALSE AND p.receivedAt >= :from GROUP BY CAST(p.receivedAt AS date)")
-    java.util.List<Object[]> dailyRevenue(@Param("from") java.time.Instant from);
+            + "WHERE p.receivedAt >= :from GROUP BY CAST(p.receivedAt AS date)")
+    java.util.List<Object[]> dailyPaymentsSince(@Param("from") java.time.Instant from);
+
+    @Query("SELECT CAST(r.decidedAt AS date), SUM(r.amount) FROM Invoice i JOIN i.refunds r "
+            + "WHERE r.status = 'APPROVED' AND r.decidedAt >= :from GROUP BY CAST(r.decidedAt AS date)")
+    java.util.List<Object[]> dailyRefundsSince(@Param("from") java.time.Instant from);
+
+    /**
+     * Per-day collections, net of refunds decided that day. A day on which more was refunded than
+     * taken is reported negative rather than clamped — that is what the till actually did.
+     */
+    default java.util.List<Object[]> dailyRevenue(java.time.Instant from) {
+        return mergeDailyRevenue(dailyPaymentsSince(from), dailyRefundsSince(from));
+    }
+
+    /** Payments less refunds per day, keyed by the date each query already grouped by. */
+    static java.util.List<Object[]> mergeDailyRevenue(java.util.List<Object[]> payments,
+                                                      java.util.List<Object[]> refunds) {
+        java.util.Map<String, java.math.BigDecimal> byDay = new java.util.LinkedHashMap<>();
+        for (Object[] row : payments) {
+            byDay.merge(String.valueOf(row[0]), toAmount(row[1]), java.math.BigDecimal::add);
+        }
+        for (Object[] row : refunds) {
+            byDay.merge(String.valueOf(row[0]), toAmount(row[1]).negate(), java.math.BigDecimal::add);
+        }
+        java.util.List<Object[]> merged = new java.util.ArrayList<>(byDay.size());
+        byDay.forEach((day, amount) -> merged.add(new Object[] { day, amount }));
+        return merged;
+    }
+
+    static java.math.BigDecimal toAmount(Object value) {
+        if (value == null) return java.math.BigDecimal.ZERO;
+        return value instanceof java.math.BigDecimal bd ? bd : new java.math.BigDecimal(value.toString());
+    }
 
     @Query("""
             SELECT i FROM Invoice i
