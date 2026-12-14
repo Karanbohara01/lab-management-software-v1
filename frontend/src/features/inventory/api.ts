@@ -38,6 +38,7 @@ import type {
   StockTransaction,
   StorageCondition,
   Supplier,
+  SupplierStatement,
   TestBom,
   BomImportResult,
   ConsumptionShortfall,
@@ -51,6 +52,12 @@ export const suppliersApi = {
     httpClient.post<Supplier>('/suppliers', payload).then((r) => r.data),
   update: (id: number, payload: Partial<Supplier> & { name: string }) =>
     httpClient.put<Supplier>(`/suppliers/${id}`, payload).then((r) => r.data),
+  ledger: (id: number, params?: { from?: string; to?: string }) =>
+    httpClient.get<SupplierStatement>(`/suppliers/${id}/ledger`, { params }).then((r) => r.data),
+  pay: (id: number, payload: { amount: number; paidOn?: string; referenceNo?: string; description?: string }) =>
+    httpClient.post<SupplierStatement>(`/suppliers/${id}/payments`, payload).then((r) => r.data),
+  setOpeningBalance: (id: number, payload: { amount: number; asOf?: string; note?: string }) =>
+    httpClient.post<SupplierStatement>(`/suppliers/${id}/opening-balance`, payload).then((r) => r.data),
   setActive: (id: number, value: boolean) =>
     httpClient.patch(`/suppliers/${id}/active`, null, { params: { value } }).then(() => undefined),
 };

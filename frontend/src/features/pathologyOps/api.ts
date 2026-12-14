@@ -70,6 +70,10 @@ export const pathologyOpsApi = {
     portalPin?: string;
     enforceCreditLimit?: boolean;
     allowBlankLetterhead?: boolean;
+    /** What this client already owed when the lab moved onto this system. */
+    openingBalance?: number;
+    /** The date that balance was true, so it posts to the right period. */
+    openingBalanceAsOf?: string;
   }) => httpClient.post<LabB2bPartner>('/pathology-ops/partners', req).then((r) => r.data),
   rotatePartnerPortalToken: (id: number) =>
     httpClient.post<LabB2bPartner>(`/pathology-ops/partners/${id}/rotate-portal-token`).then((r) => r.data),

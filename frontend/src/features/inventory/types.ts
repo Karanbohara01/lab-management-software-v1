@@ -38,6 +38,35 @@ export interface Supplier {
   address: string | null;
   panNumber: string | null;
   active: boolean;
+  /** What this supplier was owed when the lab moved onto this system. */
+  openingBalance?: number;
+  /** What is owed right now, kept on the row so a list can show it without summing a ledger. */
+  currentBalance?: number;
+  creditDays?: number | null;
+}
+
+export interface SupplierLedgerRow {
+  id: number;
+  entryType: 'OPENING' | 'BILL' | 'PAYMENT' | 'DEBIT_NOTE' | 'ADJUSTMENT';
+  entryDate: string;
+  /** Positive increases what is owed, negative reduces it. */
+  amount: number;
+  runningBalance: number;
+  referenceNo: string | null;
+  description: string | null;
+  postedBy: string | null;
+}
+
+export interface SupplierStatement {
+  supplierId: number;
+  supplierName: string;
+  fromDate: string | null;
+  toDate: string | null;
+  openingBalance: number;
+  totalBilled: number;
+  totalPaid: number;
+  closingBalance: number;
+  entries: SupplierLedgerRow[];
 }
 
 export interface InventoryBatch {

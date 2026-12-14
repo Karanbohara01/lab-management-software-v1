@@ -24,6 +24,7 @@ import {
   type CommissionPayoutRow,
   type DoctorCommissionSummary,
   type PayoutPaymentMethod,
+  type AdjustmentType,
 } from './types';
 import { DoctorStatementPrintView, PayoutVoucherPrintView } from './CommissionPrintViews';
 
@@ -80,7 +81,10 @@ export function DoctorCommissionModal({
   const [note, setNote] = useState('');
 
   // Manual adjustment state
-  const [adjType, setAdjType] = useState<'MANUAL_BONUS' | 'MANUAL_DEDUCTION'>('MANUAL_BONUS');
+  const [adjType, setAdjType] = useState<AdjustmentType>('MANUAL_BONUS');
+  // Only meaningful for an opening balance: a liability from before go-live must not land in the
+  // current period just because that is when it was typed in.
+  const [adjEffectiveDate, setAdjEffectiveDate] = useState('');
   const [adjAmount, setAdjAmount] = useState('');
   const [adjRef, setAdjRef] = useState('');
   const [adjDesc, setAdjDesc] = useState('');
@@ -193,8 +197,15 @@ export function DoctorCommissionModal({
         amount: numericAdj,
         reference: adjRef || undefined,
         description: adjDesc.trim(),
+        effectiveDate: adjType === 'OPENING_BALANCE' && adjEffectiveDate ? adjEffectiveDate : undefined,
       });
-      toast.success(adjType === 'MANUAL_BONUS' ? t('Commission bonus added') : t('Commission deduction recorded'));
+      toast.success(
+        adjType === 'OPENING_BALANCE'
+          ? t('Opening balance recorded')
+          : adjType === 'MANUAL_BONUS'
+            ? t('Commission bonus added')
+            : t('Commission deduction recorded'),
+      );
       setActiveForm('none');
       setAdjAmount('');
       setAdjRef('');
@@ -462,9 +473,10 @@ export function DoctorCommissionModal({
                       options={[
                         { value: 'MANUAL_BONUS', label: t('Manual Bonus (+)') },
                         { value: 'MANUAL_DEDUCTION', label: t('Manual Deduction / Clawback (-)') },
+                        { value: 'OPENING_BALANCE', label: t('Opening Balance — owed before go-live') },
                       ]}
                       value={adjType}
-                      onChange={(e) => setAdjType(e.target.value as 'MANUAL_BONUS' | 'MANUAL_DEDUCTION')}
+                      onChange={(e) => setAdjType(e.target.value as AdjustmentType)}
                     />
                     <Input
                       label={t('Amount (NPR)')}
@@ -474,6 +486,15 @@ export function DoctorCommissionModal({
                       value={adjAmount}
                       onChange={(e) => setAdjAmount(e.target.value)}
                     />
+                    {adjType === 'OPENING_BALANCE' ? (
+                      <Input
+                        label={t('Owed as of')}
+                        type="date"
+                        value={adjEffectiveDate}
+                        onChange={(e) => setAdjEffectiveDate(e.target.value)}
+                        hint={t('The date this was already owed, so it posts to the right period.')}
+                      />
+                    ) : null}
                     <Input
                       label={t('Reference (optional)')}
                       value={adjRef}

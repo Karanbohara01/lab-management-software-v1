@@ -167,6 +167,11 @@ export function B2bExchangePanel({
   const [pCity, setPCity] = useState('Kathmandu');
   const [pDiscount, setPDiscount] = useState('15');
   const [pCredit, setPCredit] = useState('100000');
+  // A lab that has traded for years onboards clients who already owe them. This is the only
+  // moment it can be recorded: the ledger stamps a running balance per row, so a balance added
+  // later would leave every earlier row wrong.
+  const [pOpening, setPOpening] = useState('');
+  const [pOpeningAsOf, setPOpeningAsOf] = useState('');
   const [pPin, setPPin] = useState('');
   const [pEnforceCredit, setPEnforceCredit] = useState(false);
 
@@ -252,7 +257,7 @@ export function B2bExchangePanel({
   // discarded it without asking.
   const partnerFormDirty = useFormDirty(
     showPartnerModal,
-    JSON.stringify([pType, pCode, pName, pContact, pPhone, pCity, pDiscount, pCredit, pPin, pEnforceCredit]),
+    JSON.stringify([pType, pCode, pName, pContact, pPhone, pCity, pDiscount, pCredit, pPin, pEnforceCredit, pOpening, pOpeningAsOf]),
   );
   // Likewise: four of eighteen meant choosing a partner, overriding both prices and entering
   // courier and tracking still read as an untouched form.
@@ -966,6 +971,8 @@ export function B2bExchangePanel({
                     creditLimit: Number(pCredit) || 0,
                     portalPin: pPin.trim() || undefined,
                     enforceCreditLimit: pEnforceCredit,
+                    openingBalance: Number(pOpening) > 0 ? Number(pOpening) : undefined,
+                    openingBalanceAsOf: Number(pOpening) > 0 && pOpeningAsOf ? pOpeningAsOf : undefined,
                   });
                   toast.success('Partner registered with live Client Portal link');
                   setShowPartnerModal(false);
@@ -974,6 +981,8 @@ export function B2bExchangePanel({
                   setPContact('');
                   setPPin('');
                   setPEnforceCredit(false);
+                  setPOpening('');
+                  setPOpeningAsOf('');
                   await onRefresh();
                 } catch (err) {
                   toast.error(err instanceof ApiError ? err.message : 'Unable to register partner');
@@ -1011,6 +1020,23 @@ export function B2bExchangePanel({
           <div className="grid grid-cols-3 gap-3">
             <Input label="B2B Discount %" type="number" value={pDiscount} onChange={(e) => setPDiscount(e.target.value)} />
             <Input label="Credit Limit (NPR)" type="number" value={pCredit} onChange={(e) => setPCredit(e.target.value)} />
+            <Input
+              label="Already Owed (NPR)"
+              type="number"
+              step="0.01"
+              min="0"
+              value={pOpening}
+              onChange={(e) => setPOpening(e.target.value)}
+              placeholder="0.00"
+              hint="Outstanding from before this system. Posted to opening-balance equity, not as revenue."
+            />
+            <Input
+              label="Owed As Of"
+              type="date"
+              value={pOpeningAsOf}
+              onChange={(e) => setPOpeningAsOf(e.target.value)}
+              disabled={!(Number(pOpening) > 0)}
+            />
             <Input
               label="Portal Access PIN (Optional)"
               placeholder="e.g. 4829"

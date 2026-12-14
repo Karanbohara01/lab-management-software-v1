@@ -104,12 +104,19 @@ export interface PayoutPayload {
   note?: string;
 }
 
+export type AdjustmentType = 'MANUAL_BONUS' | 'MANUAL_DEDUCTION' | 'OPENING_BALANCE';
+
 export interface AdjustmentPayload {
   doctorId: number;
-  entryType: 'MANUAL_BONUS' | 'MANUAL_DEDUCTION';
+  entryType: AdjustmentType;
   amount: number;
   reference?: string;
   description: string;
+  /**
+   * When the amount was incurred. Only meaningful for an opening balance carried in from before
+   * go-live, which would otherwise land in the current period.
+   */
+  effectiveDate?: string;
 }
 
 export interface CommissionRuleRow {

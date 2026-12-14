@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, BookOpen } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -18,6 +18,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
+import { SupplierLedgerModal } from './SupplierLedgerModal';
 import { useT } from '@/i18n';
 import { suppliersApi } from './api';
 import type { Supplier } from './types';
@@ -30,6 +31,7 @@ export function SuppliersPage() {
   const t = useT();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.INVENTORY_WRITE);
+  const [ledgerFor, setLedgerFor] = useState<Supplier | null>(null);
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -46,7 +48,34 @@ export function SuppliersPage() {
     { key: 'name', header: t('Name'), cell: (s) => <span className="font-medium">{s.name}</span> },
     { key: 'contact', header: t('Contact'), cell: (s) => s.contactPerson ?? '—', hideOnMobile: true },
     { key: 'phone', header: t('Phone'), cell: (s) => s.phone ?? '—', hideOnMobile: true },
+    {
+      key: 'owed',
+      header: t('Owed'),
+      cell: (s) => (
+        <span className={`tabular-nums ${(s.currentBalance ?? 0) > 0 ? 'font-medium' : 'text-muted'}`}>
+          {`NPR ${(s.currentBalance ?? 0).toLocaleString('en-NP', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+        </span>
+      ),
+    },
     { key: 'status', header: t('Status'), cell: (s) => <Badge tone={s.active ? 'success' : 'neutral'}>{t(s.active ? 'Active' : 'Inactive')}</Badge> },
+    {
+      key: 'ledger',
+      header: '',
+      // Its own control rather than the row click, which already opens the edit form.
+      cell: (s) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            setLedgerFor(s);
+          }}
+        >
+          <BookOpen className="mr-1 h-3.5 w-3.5" aria-hidden />
+          {t('Ledger')}
+        </Button>
+      ),
+    },
   ];
 
   return (
@@ -99,6 +128,14 @@ export function SuppliersPage() {
       </Card>
 
       <SupplierFormModal open={open} onClose={() => setOpen(false)} supplier={editing} onSaved={refetch} />
+      {ledgerFor && (
+        <SupplierLedgerModal
+          supplier={ledgerFor}
+          canWrite={canWrite}
+          onClose={() => setLedgerFor(null)}
+          onChanged={() => refetch()}
+        />
+      )}
     </>
   );
 }
@@ -167,7 +204,7 @@ function SupplierFormModal({
           <Button onClick={submit} loading={busy}>
             {supplier ? t('Save') : t('Add supplier')}
           </Button>
-        </>
+</>
       }
     >
       <div className="space-y-4">
