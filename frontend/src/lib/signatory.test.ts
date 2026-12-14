@@ -26,6 +26,23 @@ describe('signatoryName', () => {
   });
 
   /** A blank name must not print a bare "Dr." — the caller skips the line instead. */
+  /**
+   * Not every signatory is a physician. One lab's second signatory is a lab technologist recorded
+   * as "Mr" with an NHPC number, and printing "Dr." over his name on a clinical report would state
+   * a medical qualification he does not hold.
+   */
+  it('respects a non-medical title instead of asserting Dr.', () => {
+    expect(signatoryName('Ramuji Psd Yadav', 'Mr')).toBe('Mr. Ramuji Psd Yadav');
+    expect(signatoryName('Sita Rai', 'Mrs.')).toBe('Mrs. Sita Rai');
+    expect(signatoryName('Anita Thapa', 'Ms')).toBe('Ms. Anita Thapa');
+  });
+
+  it('still titles a doctor, and a clinical role still means doctor', () => {
+    expect(signatoryName('Om Prakash Jha', 'Dr')).toBe('Dr. Om Prakash Jha');
+    expect(signatoryName('Om Prakash Jha', 'Consultant Pathologist')).toBe('Dr. Om Prakash Jha');
+    expect(signatoryName('Om Prakash Jha')).toBe('Dr. Om Prakash Jha');
+  });
+
   it('returns null for a blank name', () => {
     expect(signatoryName(null)).toBeNull();
     expect(signatoryName('   ')).toBeNull();
@@ -56,6 +73,15 @@ describe('councilRegistration', () => {
     expect(councilRegistration('test')).toBe('test');
     expect(councilRegistration('N/A')).toBe('N/A');
     expect(councilRegistration('pending')).toBe('pending');
+  });
+
+  /**
+   * NHPC numbers a lab technologist with a single-letter series. Requiring two letters to count as
+   * "already prefixed" printed A-2370 as "NMC-A-2370" — the wrong council and a mangled number.
+   */
+  it('leaves a single-letter register series alone', () => {
+    expect(councilRegistration('A-2370')).toBe('A-2370');
+    expect(councilRegistration('B 118')).toBe('B 118');
   });
 
   it('returns null for a blank registration', () => {

@@ -462,7 +462,7 @@ public final class ReportPdfHtml {
                 }
                 h.append("</div>");
                 if (notBlank(s.signatoryName())) {
-                    h.append("<div class=\"sig-name\">").append(esc(SignatoryText.name(s.signatoryName()))).append("</div>");
+                    h.append("<div class=\"sig-name\">").append(esc(SignatoryText.name(s.signatoryName(), s.title()))).append("</div>");
                 }
                 if (notBlank(s.qualification())) {
                     h.append("<div class=\"sig-qual\">").append(esc(s.qualification())).append("</div>");

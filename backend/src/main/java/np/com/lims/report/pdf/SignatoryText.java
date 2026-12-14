@@ -21,9 +21,12 @@ final class SignatoryText {
             Pattern.compile("^\\s*(dr|prof|assoc\\.?\\s*prof|asst\\.?\\s*prof|mr|mrs|ms)\\b\\.?",
                     Pattern.CASE_INSENSITIVE);
 
-    /** A registration that already carries a council prefix, e.g. "NMC-123" or "NMC 123". */
+    /**
+     * A registration that already carries a register prefix — "NMC-123", "NMC 123", and also
+     * single-letter series like "A-2370", which is how NHPC numbers a lab technologist.
+     */
     private static final Pattern ALREADY_PREFIXED =
-            Pattern.compile("^\\s*[A-Za-z]{2,}\\s*[-/]?\\s*\\d");
+            Pattern.compile("^\\s*[A-Za-z]+\\s*[-/]?\\s*\\d");
 
     /**
      * A registration has to contain a number to be one. One lab's molecular case carries the
@@ -43,8 +46,18 @@ final class SignatoryText {
     private SignatoryText() {
     }
 
-    /** The signatory's name with a title. */
-    static String name(String raw) {
+    /** A courtesy title that is explicitly NOT a medical one. */
+    private static final Pattern NON_MEDICAL_TITLE =
+            Pattern.compile("^\\s*(mr|mrs|ms|miss)\\.?\\s*$", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The signatory's name with a title.
+     *
+     * <p>The recorded title decides which one. Not every signatory is a physician — a lab
+     * technologist signs reports too, and prefixing "Dr." regardless would state a medical
+     * qualification the person does not hold, on a clinical document carrying their name.
+     */
+    static String name(String raw, String title) {
         String trimmed = raw == null ? "" : raw.trim();
         if (trimmed.isEmpty()) {
             return trimmed;
@@ -53,6 +66,10 @@ final class SignatoryText {
             return LEADING_DR.matcher(trimmed).lookingAt()
                     ? LEADING_DR.matcher(trimmed).replaceFirst("Dr. ")
                     : trimmed;
+        }
+        String recorded = title == null ? "" : title.trim();
+        if (!recorded.isEmpty() && NON_MEDICAL_TITLE.matcher(recorded).matches()) {
+            return recorded.replaceAll("\\.?\\s*$", "") + ". " + trimmed;
         }
         return "Dr. " + trimmed;
     }

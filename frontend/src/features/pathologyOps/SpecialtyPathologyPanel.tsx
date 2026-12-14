@@ -1535,7 +1535,7 @@ export function SpecialtyPathologyPanel({
                         )}
                       </div>
                       <div className="mt-1 font-bold text-gray-900">
-                        {signatoryName(printReport.pathologistName || matchedSig?.signatoryName)
+                        {signatoryName(printReport.pathologistName || matchedSig?.signatoryName, matchedSig?.title)
                           ?? 'Consultant Pathologist'}
                       </div>
                       {(printReport.pathologistQualification || matchedSig?.qualification) && (

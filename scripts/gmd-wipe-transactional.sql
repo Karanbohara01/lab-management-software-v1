@@ -1,5 +1,10 @@
 -- ---------------------------------------------------------------------------------------------
--- GM Diagnostic Lab (organization_id = 7) — wipe demo TRANSACTIONAL data, keep all configuration.
+-- GM Diagnostic Lab (organization_id = 7) — wipe TRANSACTIONAL data, keep all configuration.
+--
+-- Second pass, extended to cover inventory movements and the reagent recipes as well, after the
+-- general ledger was found to be unrecoverable by correcting entry: stock receipts had never been
+-- posted, so account 1200 stood at minus 33,845 against 2,380 of stock genuinely on the shelf.
+-- Clearing both sides together is cleaner than reconciling two wrong histories against each other.
 --
 -- Deletes patients, orders, samples, results, reports, pathology cases, bills, ledgers, messages
 -- and the audit trail. KEEPS the test catalogue, parameters, departments, chart of accounts, B2B
@@ -105,6 +110,23 @@ DELETE FROM audit_log     WHERE organization_id = @ORG;
 UPDATE patient SET merged_into_id = NULL WHERE organization_id = @ORG AND merged_into_id IS NOT NULL;
 DELETE FROM patient WHERE organization_id = @ORG;
 
+-- ----- inventory movements: lots, stock history and reagent recipes -------------------------------
+-- The item CATALOGUE stays. What goes is every movement against it, because the general ledger is
+-- being cleared in the same pass: stock history that no longer has matching journal entries would
+-- be worse than no history at all. inventory_batch and stock_transaction carry no organization_id,
+-- so both are scoped by joining to the item that owns them.
+DELETE c FROM inventory_test_consumption c
+  JOIN inventory_item i ON i.id = c.inventory_item_id WHERE i.organization_id = @ORG;
+DELETE cc FROM inventory_cycle_count cc
+  JOIN inventory_item i ON i.id = cc.inventory_item_id WHERE i.organization_id = @ORG;
+DELETE st FROM stock_transaction st
+  JOIN inventory_item i ON i.id = st.inventory_item_id WHERE i.organization_id = @ORG;
+DELETE b FROM inventory_batch b
+  JOIN inventory_item i ON i.id = b.inventory_item_id WHERE i.organization_id = @ORG;
+DELETE bom FROM inventory_test_bom bom
+  JOIN inventory_item i ON i.id = bom.inventory_item_id WHERE i.organization_id = @ORG;
+DELETE FROM inventory_requisition WHERE organization_id = @ORG;
+
 -- ----- reset the numbering so GM opens its books at 1 ---------------------------------------------
 DELETE FROM app_sequence WHERE name LIKE CONCAT(@ORG, ':%');
 
@@ -120,8 +142,12 @@ UNION ALL SELECT 'invoice',              CAST(COUNT(*) AS CHAR) FROM invoice    
 UNION ALL SELECT 'acc_journal_entry',    CAST(COUNT(*) AS CHAR) FROM acc_journal_entry    WHERE organization_id = @ORG
 UNION ALL SELECT 'audit_log',            CAST(COUNT(*) AS CHAR) FROM audit_log            WHERE organization_id = @ORG
 UNION ALL SELECT 'app_sequence 7:*',     CAST(COUNT(*) AS CHAR) FROM app_sequence         WHERE name LIKE CONCAT(@ORG, ':%')
+UNION ALL SELECT 'stock_transaction',    CAST(COUNT(*) AS CHAR) FROM stock_transaction st JOIN inventory_item i ON i.id = st.inventory_item_id WHERE i.organization_id = @ORG
+UNION ALL SELECT 'inventory_batch',      CAST(COUNT(*) AS CHAR) FROM inventory_batch b JOIN inventory_item i ON i.id = b.inventory_item_id WHERE i.organization_id = @ORG
+UNION ALL SELECT 'inventory_test_bom',   CAST(COUNT(*) AS CHAR) FROM inventory_test_bom WHERE organization_id = @ORG
 UNION ALL SELECT 'CONFIG — must be unchanged', ''
 UNION ALL SELECT 'lab_test (expect 124)',        CAST(COUNT(*) AS CHAR) FROM lab_test             WHERE organization_id = @ORG
+UNION ALL SELECT 'inventory_item (expect 109)',  CAST(COUNT(*) AS CHAR) FROM inventory_item       WHERE organization_id = @ORG
 UNION ALL SELECT 'parameter_master (expect 53)', CAST(COUNT(*) AS CHAR) FROM parameter_master     WHERE organization_id = @ORG
 UNION ALL SELECT 'acc_account (expect 33)',      CAST(COUNT(*) AS CHAR) FROM acc_account          WHERE organization_id = @ORG
 UNION ALL SELECT 'lab_b2b_partner (expect 5)',   CAST(COUNT(*) AS CHAR) FROM lab_b2b_partner      WHERE organization_id = @ORG

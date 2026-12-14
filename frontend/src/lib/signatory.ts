@@ -14,8 +14,12 @@
 /** Matches a name that already carries a title, including "Dr", "Dr.", "Prof" and "Assoc. Prof". */
 const ALREADY_TITLED = /^\s*(dr|prof|assoc\.?\s*prof|asst\.?\s*prof|mr|mrs|ms)\b\.?/i;
 
-/** Matches a registration that already carries a council prefix, e.g. "NMC-123" or "NMC 123". */
-const ALREADY_PREFIXED = /^\s*[A-Za-z]{2,}\s*[-/]?\s*\d/;
+/**
+ * Matches a registration that already carries a register prefix — "NMC-123", "NMC 123", and also
+ * single-letter series like "A-2370", which is how NHPC numbers a lab technologist. Requiring two
+ * letters printed that one as "NMC-A-2370".
+ */
+const ALREADY_PREFIXED = /^\s*[A-Za-z]+\s*[-/]?\s*\d/;
 
 /**
  * A registration has to contain a number to be one. One lab's molecular case carries the literal
@@ -24,17 +28,34 @@ const ALREADY_PREFIXED = /^\s*[A-Za-z]{2,}\s*[-/]?\s*\d/;
  */
 const HAS_A_NUMBER = /\d/;
 
+/** A courtesy title that is explicitly NOT a medical one. */
+const NON_MEDICAL_TITLE = /^\s*(mr|mrs|ms|miss)\.?\s*$/i;
+
 /**
  * The signatory's name with a title. Returns null for a blank name so a caller can skip the line
  * rather than print a bare "Dr.".
+ *
+ * <p>The recorded title decides which one. Not every signatory is a physician: a lab technologist
+ * signs reports too, and one lab's second signatory is recorded as "Mr" with an NHPC number.
+ * Prefixing "Dr." regardless would state a medical qualification the person does not hold, on a
+ * clinical document they put their name to — a different and worse kind of wrong than an
+ * unprefixed name.
  */
-export function signatoryName(name: string | null | undefined): string | null {
+export function signatoryName(
+  name: string | null | undefined,
+  title?: string | null,
+): string | null {
   const trimmed = name?.trim();
   if (!trimmed) return null;
   if (ALREADY_TITLED.test(trimmed)) {
     // "Dr.Om prakash jha" — a missing space after the dot is the common typo, and it reads badly
     // on a signed report.
     return trimmed.replace(/^(\s*dr)\.?\s*/i, 'Dr. ');
+  }
+  const recorded = title?.trim();
+  if (recorded && NON_MEDICAL_TITLE.test(recorded)) {
+    const honorific = recorded.replace(/\.?\s*$/, '');
+    return `${honorific}. ${trimmed}`;
   }
   return `Dr. ${trimmed}`;
 }

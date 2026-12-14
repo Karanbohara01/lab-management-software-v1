@@ -782,7 +782,7 @@ export function ReportDocument({
                 </div>
                 {s.signatoryName && (
                   <p className="mt-1 text-[11px] font-bold leading-tight text-gray-900">
-                    {signatoryName(s.signatoryName)}
+                    {signatoryName(s.signatoryName, s.title)}
                   </p>
                 )}
                 {s.qualification && (

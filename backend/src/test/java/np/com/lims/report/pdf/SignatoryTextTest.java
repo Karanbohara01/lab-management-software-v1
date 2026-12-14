@@ -19,31 +19,52 @@ class SignatoryTextTest {
 
     @Test
     void aBareNameGainsTheTitleAClinicianExpects() {
-        assertThat(SignatoryText.name("Om Prakash Jha")).isEqualTo("Dr. Om Prakash Jha");
+        assertThat(SignatoryText.name("Om Prakash Jha", null)).isEqualTo("Dr. Om Prakash Jha");
     }
 
     @Test
     void aTitleIsNeverDoubled() {
-        assertThat(SignatoryText.name("Dr. Om Prakash Jha")).isEqualTo("Dr. Om Prakash Jha");
-        assertThat(SignatoryText.name("Prof. Ramesh Shah")).isEqualTo("Prof. Ramesh Shah");
+        assertThat(SignatoryText.name("Dr. Om Prakash Jha", null)).isEqualTo("Dr. Om Prakash Jha");
+        assertThat(SignatoryText.name("Prof. Ramesh Shah", null)).isEqualTo("Prof. Ramesh Shah");
     }
 
     @Test
     void theMissingSpaceInDrOmIsRepaired() {
-        assertThat(SignatoryText.name("Dr.Om prakash jha")).isEqualTo("Dr. Om prakash jha");
-        assertThat(SignatoryText.name("DR Om Prakash Jha")).isEqualTo("Dr. Om Prakash Jha");
+        assertThat(SignatoryText.name("Dr.Om prakash jha", null)).isEqualTo("Dr. Om prakash jha");
+        assertThat(SignatoryText.name("DR Om Prakash Jha", null)).isEqualTo("Dr. Om Prakash Jha");
     }
 
     @Test
     void anotherTitleIsLeftAsTyped() {
-        assertThat(SignatoryText.name("Assoc. Prof. Sita Rai")).isEqualTo("Assoc. Prof. Sita Rai");
+        assertThat(SignatoryText.name("Assoc. Prof. Sita Rai", null)).isEqualTo("Assoc. Prof. Sita Rai");
     }
 
     /** A blank stays blank so {@code notBlank} still skips the line rather than printing "Dr.". */
     @Test
     void aBlankNamePrintsNothing() {
-        assertThat(SignatoryText.name(null)).isEmpty();
-        assertThat(SignatoryText.name("   ")).isEmpty();
+        assertThat(SignatoryText.name(null, null)).isEmpty();
+        assertThat(SignatoryText.name("   ", null)).isEmpty();
+    }
+
+    /** A lab technologist is not a physician, and the report must not say he is. */
+    @Test
+    void aNonMedicalTitleIsRespected() {
+        assertThat(SignatoryText.name("Ramuji Psd Yadav", "Mr")).isEqualTo("Mr. Ramuji Psd Yadav");
+        assertThat(SignatoryText.name("Sita Rai", "Mrs.")).isEqualTo("Mrs. Sita Rai");
+    }
+
+    @Test
+    void aDoctorAndAClinicalRoleBothStillTitleAsDoctor() {
+        assertThat(SignatoryText.name("Om Prakash Jha", "Dr")).isEqualTo("Dr. Om Prakash Jha");
+        assertThat(SignatoryText.name("Om Prakash Jha", "Consultant Pathologist"))
+                .isEqualTo("Dr. Om Prakash Jha");
+    }
+
+    /** NHPC numbers a technologist with a single-letter series; A-2370 is not an NMC number. */
+    @Test
+    void aSingleLetterRegisterSeriesIsLeftAlone() {
+        assertThat(SignatoryText.councilRegistration("A-2370")).isEqualTo("A-2370");
+        assertThat(SignatoryText.councilRegistration("B 118")).isEqualTo("B 118");
     }
 
     @Test

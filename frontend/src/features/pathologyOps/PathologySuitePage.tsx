@@ -1319,7 +1319,7 @@ export function PathologySuitePage() {
                         )}
                       </div>
                       <div className="mt-1 font-bold text-gray-900">
-                        {signatoryName(printHisto.pathologistName || matchedSig?.signatoryName)
+                        {signatoryName(printHisto.pathologistName || matchedSig?.signatoryName, matchedSig?.title)
                           ?? 'Consultant Pathologist'}
                       </div>
                       {(printHisto.pathologistQualification || matchedSig?.qualification) && (
