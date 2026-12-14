@@ -192,10 +192,19 @@ public class InventoryItemService {
                 request.expiryDate(), request.quantity(), request.unitCost(),
                 trimToNull(request.notes()), trimToNull(request.storageLocation()), trimToNull(request.manufacturerLot()));
         itemRepository.flush();
-        txnRepository.save(new StockTransaction(item, batch, StockTransactionType.RECEIPT, request.quantity(),
+        StockTransaction receipt = txnRepository.save(new StockTransaction(item, batch, StockTransactionType.RECEIPT, request.quantity(),
                 item.usableQuantity(today),
                 batch.getQcStatus() == BatchQcStatus.QUARANTINE ? "Stock received (Quarantined pending Lot QC)" : "Stock received",
                 trimToNull(request.reference()), CurrentUser.username()));
+
+        // Without this the asset account only ever went down: consumption and wastage both credit
+        // 1200, and nothing debited it. Quarantined stock still counts — it is owned and owed for
+        // even while it waits on lot QC; what QC gates is issuing it, not the liability.
+        if (accountingBridgeService != null && request.unitCost() != null) {
+            BigDecimal receiptValue = request.unitCost().multiply(request.quantity());
+            accountingBridgeService.onLabStockReceived(receipt.getId(), item.getCode(), item.getName(),
+                    supplier == null ? null : supplier.getName(), receiptValue, trimToNull(request.reference()));
+        }
         auditService.record(MODULE, "RECEIVE", "InventoryItem", itemId,
                 "Received " + request.quantity() + " " + item.getUnit() + " of " + item.getCode()
                         + " (batch " + request.batchNumber() + ", QC=" + batch.getQcStatus() + ")", null, null);

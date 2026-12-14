@@ -816,14 +816,73 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Stock received straight onto the shelf, without a purchase order.
+     *
+     * <p>Its absence put the books in an impossible state: {@code onLabStockConsumed} and the
+     * wastage write-off both CREDIT 1200 Pharmacy &amp; Lab Inventory, and nothing ever debited it,
+     * so the asset account only moved downwards. One lab reached minus 33,845 against 2,380 of
+     * stock genuinely on the shelf, and Accounts Payable had never been touched at all. The
+     * purchase-order route (see {@link #onLabPoReceived}) always posted correctly; the quick
+     * receive button that everyone actually uses did not.
+     *
+     * <p>Credited to payables rather than cash because receiving goods creates an obligation,
+     * whether or not it has been settled yet; a payment against the supplier clears it later.
+     * Crediting cash here would instead assert a payment that may never have happened.
+     *
+     * <p>A receipt with no cost carries no value to post, so it is skipped rather than booked at
+     * zero — unitCost is optional on the receive form, and a zero-value journal would be noise.
+     */
+    @Transactional
+    public void onLabStockReceived(Long txnId, String itemCode, String itemName, String supplierName,
+                                   BigDecimal totalCost, String reference) {
+        try {
+            if (totalCost == null || totalCost.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            // Scoped explicitly rather than through the ambient filter: see
+            // AccountRepository.findByOrganizationIdAndCode. A receipt can be posted from paths
+            // that are not request-scoped, and this must not depend on open-session-in-view.
+            Long org = np.com.lims.common.tenant.TenantContext.require();
+            Optional<Account> inv = accountRepository.findByOrganizationIdAndCode(org, "1200");
+            Optional<Account> ap = accountRepository.findByOrganizationIdAndCode(org, "2010");
+            if (inv.isEmpty() || ap.isEmpty()) return;
+
+            // Named so the gap is visible on the voucher rather than silently attributed.
+            String party = (supplierName != null && !supplierName.isBlank())
+                    ? supplierName : "supplier not recorded";
+            String refNote = (reference != null && !reference.isBlank()) ? " [" + reference + "]" : "";
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PURCHASE_AUTO,
+                    LocalDate.now(),
+                    "Stock received: " + itemCode + " — " + itemName + " (" + party + ")" + refNote,
+                    "LAB_STOCK_RECEIPT",
+                    txnId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(inv.get().getId(), totalCost, BigDecimal.ZERO,
+                                    "Inventory receipt: " + itemCode + refNote, "LAB"),
+                            new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, totalCost,
+                                    "Supplier payable: " + party + " (" + itemCode + ")", "LAB")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("INVENTORY", "LAB_STOCK_RECEIPT", txnId, itemCode, totalCost, ex);
+        }
+    }
+
     @Transactional
     public void onLabStockConsumed(Long txnId, String itemCode, String itemName, String departmentCode,
                                    BigDecimal totalCost, String reason, String reference) {
         try {
             if (totalCost == null || totalCost.signum() <= 0) return;
             accountingService.ensureInitialized();
-            Optional<Account> exp = accountRepository.findByCode("5020");
-            Optional<Account> inv = accountRepository.findByCode("1200");
+            // Scoped explicitly, matching onLabStockReceived. These fire from paths that are not
+            // request-scoped — automatic consumption runs on an AFTER_COMMIT listener — where the
+            // ambient tenant filter cannot be relied on to narrow findByCode to one row.
+            Long org = np.com.lims.common.tenant.TenantContext.require();
+            Optional<Account> exp = accountRepository.findByOrganizationIdAndCode(org, "5020");
+            Optional<Account> inv = accountRepository.findByOrganizationIdAndCode(org, "1200");
             if (exp.isEmpty() || inv.isEmpty()) return;
 
             String dept = (departmentCode != null && !departmentCode.isBlank()) ? departmentCode : "LAB";
@@ -853,8 +912,12 @@ public class AccountingBridgeService {
         try {
             if (totalCost == null || totalCost.signum() <= 0) return;
             accountingService.ensureInitialized();
-            Optional<Account> exp = accountRepository.findByCode("5020");
-            Optional<Account> inv = accountRepository.findByCode("1200");
+            // Scoped explicitly, matching onLabStockReceived. These fire from paths that are not
+            // request-scoped — automatic consumption runs on an AFTER_COMMIT listener — where the
+            // ambient tenant filter cannot be relied on to narrow findByCode to one row.
+            Long org = np.com.lims.common.tenant.TenantContext.require();
+            Optional<Account> exp = accountRepository.findByOrganizationIdAndCode(org, "5020");
+            Optional<Account> inv = accountRepository.findByOrganizationIdAndCode(org, "1200");
             if (exp.isEmpty() || inv.isEmpty()) return;
 
             accountingService.createSystemJournal(new JournalCreateRequest(
