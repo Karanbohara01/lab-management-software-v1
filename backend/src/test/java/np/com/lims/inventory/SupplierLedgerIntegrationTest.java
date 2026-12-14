@@ -48,6 +48,8 @@ class SupplierLedgerIntegrationTest {
     @Autowired SupplierService suppliers;
     @Autowired SupplierLedgerService ledger;
     @Autowired SupplierLedgerEntryRepository ledgerEntries;
+    @Autowired np.com.lims.accounting.repository.FiscalYearRepository fiscalYears;
+    @Autowired np.com.lims.accounting.repository.AccountRepository accounts;
     @Autowired InventoryItemService items;
     @Autowired np.com.lims.settings.LaboratoryProfileService laboratoryProfiles;
 
@@ -62,6 +64,15 @@ class SupplierLedgerIntegrationTest {
         TenantContext.set(orgId);
         laboratoryProfiles.ensureProvisioned(orgId, "Supplier Test Lab");
 
+        // ensureInitialized guards on an unfiltered count and seeds nothing for a fresh test org,
+        // so the two accounts an opening balance needs are created explicitly.
+        seedAccount("2010", "Accounts Payable (Suppliers)",
+                np.com.lims.accounting.entity.AccountType.LIABILITY,
+                np.com.lims.accounting.entity.NormalBalance.CREDIT, "PAYABLE");
+        seedAccount("3090", "Opening Balance Equity",
+                np.com.lims.accounting.entity.AccountType.EQUITY,
+                np.com.lims.accounting.entity.NormalBalance.CREDIT, "CAPITAL");
+
         supplierId = suppliers.create(new SupplierRequest(
                 "Sahil Surgical " + suffix, null, null, null, null, null)).id();
         itemId = items.create(new ItemCreateRequest("REA" + suffix, "Reagent", ItemCategory.REAGENT,
@@ -71,6 +82,21 @@ class SupplierLedgerIntegrationTest {
     @AfterEach
     void tearDown() {
         TenantContext.clear();
+    }
+
+    private void seedAccount(String code, String name,
+                             np.com.lims.accounting.entity.AccountType type,
+                             np.com.lims.accounting.entity.NormalBalance nb, String subType) {
+        var a = new np.com.lims.accounting.entity.Account();
+        a.setCode(code);
+        a.setName(name);
+        a.setAccountType(type);
+        a.setNormalBalance(nb);
+        a.setSubType(subType);
+        a.setSystem(true);
+        a.setActive(true);
+        a.setOpeningBalance(BigDecimal.ZERO);
+        accounts.save(a);
     }
 
     private void receive(String quantity, String unitCost) {
@@ -132,6 +158,35 @@ class SupplierLedgerIntegrationTest {
                 LocalDate.now(), null))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("before the first transaction");
+    }
+
+    /**
+     * The invariant that matters: a ledger row and its journal entry live or die together.
+     *
+     * <p>A date in a closed fiscal year is rejected by the accounting service. Before this, the
+     * rejection was recorded in a failure table and the ledger row was kept, so a supplier showed
+     * money owed with nothing behind it in the accounts and nothing on screen said so. Now the
+     * whole operation fails and the person entering it is told why.
+     */
+    @Test
+    void anOpeningBalanceInAClosedPeriodFailsInsteadOfHalfLanding() {
+        LocalDate closedStart = LocalDate.now().minusYears(2);
+        var closed = new np.com.lims.accounting.entity.FiscalYear();
+        closed.setCode("CLOSED" + suffix);
+        closed.setName("Closed year " + suffix);
+        closed.setStartDate(closedStart);
+        closed.setEndDate(closedStart.plusYears(1));
+        closed.setCurrent(false);
+        closed.setClosed(true);
+        fiscalYears.save(closed);
+
+        assertThatThrownBy(() -> ledger.recordOpeningBalance(supplierId, new BigDecimal("500.00"),
+                closedStart.plusDays(1), null))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("is closed for posting");
+
+        // Neither half survived: no ledger row to disagree with the general ledger.
+        assertThat(ledgerEntries.countBySupplierId(supplierId)).isZero();
     }
 
     /**

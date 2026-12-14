@@ -224,16 +224,71 @@ public class AccountingBridgeService {
      *     CR 5040 Doctor Commission Expense
      */
     /**
+     * A supplier's balance brought forward from before the lab moved onto this system.
+     *
+     * <p>Dr 3090 Opening Balance Equity / Cr 2010 Accounts Payable. The mirror of the client side:
+     * money owed under the previous books is not an expense of this year, so it must not touch a
+     * purchase or COGS account.
+     *
+     * <p>Throws rather than swallowing. Every other bridge method records its failure and lets the
+     * caller continue, which is right for an automatic posting — a clinical result should not fail
+     * because accounting is misconfigured. An opening balance is the opposite: a deliberate
+     * accounting act, where a ledger row whose journal entry was rejected leaves the subsidiary
+     * ledger and the general ledger disagreeing with nothing on screen to say so.
+     */
+    @Transactional
+    public Long onSupplierOpeningBalance(Long supplierId, String supplierName, BigDecimal amount, LocalDate asOf) {
+        if (supplierId == null || amount == null || amount.signum() <= 0) return null;
+        accountingService.ensureInitialized();
+        var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                "SUPPLIER_OPENING", supplierId, JournalStatus.POSTED);
+        if (existing.isPresent()) {
+            return existing.get().getId();
+        }
+        // Resolved by organization rather than through the ambient tenant filter: this is an
+        // explicit accounting act that must not depend on open-session-in-view being enabled.
+        Long org = np.com.lims.common.tenant.TenantContext.require();
+        Account payable = accountRepository.findByOrganizationIdAndCode(org, "2010")
+                .orElseThrow(() -> new np.com.lims.common.exception.ApiException(
+                        np.com.lims.common.exception.ErrorCode.VALIDATION_FAILED,
+                        "Accounts Payable (2010) is not set up, so this balance cannot be posted"));
+        Account equity = accountRepository.findByOrganizationIdAndCode(org, "3090")
+                .orElseThrow(() -> new np.com.lims.common.exception.ApiException(
+                        np.com.lims.common.exception.ErrorCode.VALIDATION_FAILED,
+                        "Opening Balance Equity (3090) is not set up, so this balance cannot be posted"));
+
+        var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                VoucherType.JOURNAL,
+                asOf != null ? asOf : LocalDate.now(),
+                "Supplier balance brought forward: " + supplierName,
+                "SUPPLIER_OPENING",
+                supplierId,
+                true,
+                List.of(
+                        new JournalLineRequest(equity.getId(), amount, BigDecimal.ZERO,
+                                "Opening balance equity: " + supplierName, "LAB"),
+                        new JournalLineRequest(payable.getId(), BigDecimal.ZERO, amount,
+                                "Payable brought forward: " + supplierName, "LAB")
+                )
+        ));
+        return created.id();
+    }
+
+    /**
      * A B2B client's balance brought forward from before the lab moved onto this system.
      *
      * <p>Dr 1100 Accounts Receivable / Cr 3090 Opening Balance Equity. Deliberately NOT revenue:
      * the money was earned under the previous books, and booking it as this year's income would
      * overstate both the P&amp;L and — because lab revenue is VAT-rated — the VAT return. Dated to
      * the balance's own as-of date so it lands in the period it belongs to.
+     *
+     * <p>Throws rather than swallowing, unlike the automatic postings around it. A date landing in
+     * a closed fiscal year is rejected by {@code createSystemJournal}, and recording that quietly
+     * left a client showing money owed with nothing behind it in the accounts — visible only in a
+     * failure table nobody reads. Failing the whole operation keeps the two ledgers honest.
      */
     @Transactional
     public Long onB2bOpeningBalance(Long partnerId, String partnerName, BigDecimal amount, LocalDate asOf) {
-        try {
             if (partnerId == null || amount == null || amount.signum() <= 0) return null;
             accountingService.ensureInitialized();
             var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
@@ -242,7 +297,11 @@ public class AccountingBridgeService {
                 return existing.get().getId();
             }
             Optional<Account> ar = accountRepository.findByCode("1100");
-            if (ar.isEmpty()) return null;
+            if (ar.isEmpty()) {
+                throw new np.com.lims.common.exception.ApiException(
+                        np.com.lims.common.exception.ErrorCode.VALIDATION_FAILED,
+                        "Accounts Receivable (1100) is not set up, so this balance cannot be posted");
+            }
             Account equity = accountingService.ensureSystemAccount("3090", "Opening Balance Equity",
                     AccountType.EQUITY, "CAPITAL", NormalBalance.CREDIT,
                     "Counterparty for balances carried in when the lab moved onto this system");
@@ -262,10 +321,6 @@ public class AccountingBridgeService {
                     )
             ));
             return created.id();
-        } catch (Exception ex) {
-            recordFailure("B2B", "B2B_OPENING", partnerId, partnerName, amount, ex);
-            return null;
-        }
     }
 
     @Transactional

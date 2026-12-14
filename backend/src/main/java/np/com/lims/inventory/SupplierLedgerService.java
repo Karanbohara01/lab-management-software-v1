@@ -35,13 +35,16 @@ public class SupplierLedgerService {
     private final SupplierLedgerEntryRepository entryRepository;
     private final SupplierRepository supplierRepository;
     private final AuditService auditService;
+    private final np.com.lims.accounting.service.AccountingBridgeService accountingBridgeService;
 
     public SupplierLedgerService(SupplierLedgerEntryRepository entryRepository,
                                  SupplierRepository supplierRepository,
-                                 AuditService auditService) {
+                                 AuditService auditService,
+                                 np.com.lims.accounting.service.AccountingBridgeService accountingBridgeService) {
         this.entryRepository = entryRepository;
         this.supplierRepository = supplierRepository;
         this.auditService = auditService;
+        this.accountingBridgeService = accountingBridgeService;
     }
 
     /**
@@ -108,6 +111,13 @@ public class SupplierLedgerService {
         supplier.setOpeningBalance(amount.setScale(2, RoundingMode.HALF_UP));
         SupplierLedgerEntry entry = post(supplier, SupplierLedgerEntry.OPENING, amount, asOf, null, null, null,
                 StringUtils.hasText(note) ? note : "Balance brought forward from previous records");
+
+        // Posted here rather than left to the caller, and allowed to throw: a ledger row whose
+        // journal entry was rejected — a date in a closed fiscal year, most likely — would leave
+        // this ledger and the general ledger disagreeing with nothing on screen to say so.
+        Long journalId = accountingBridgeService.onSupplierOpeningBalance(
+                supplier.getId(), supplier.getName(), entry.getAmount(), entry.getEntryDate());
+        entry.setJournalEntryId(journalId);
         auditService.record(MODULE, "SUPPLIER_OPENING_BALANCE", "Supplier", supplier.getId(),
                 "Opening balance of " + amount + " brought forward for " + supplier.getName(), null, null);
         return entry;
