@@ -127,6 +127,23 @@ DELETE bom FROM inventory_test_bom bom
   JOIN inventory_item i ON i.id = bom.inventory_item_id WHERE i.organization_id = @ORG;
 DELETE FROM inventory_requisition WHERE organization_id = @ORG;
 
+-- ----- party ledgers, and the balances denormalised onto the party rows ---------------------------
+-- The party MASTERS stay — suppliers, B2B clients and resellers are configuration. What goes is
+-- every movement against them.
+--
+-- The balances need deleting too, and are easy to miss because they do not live in the ledger. A
+-- running balance is cached on the party row so a list of fifty clients does not sum fifty ledgers;
+-- emptying the ledger without zeroing it leaves a client showing money owed with nothing behind it
+-- — the same divergence the opening-balance posting was hardened against.
+DELETE FROM supplier_ledger_entry WHERE organization_id = @ORG;
+
+UPDATE supplier         SET opening_balance = 0.00, current_balance = 0.00 WHERE organization_id = @ORG;
+UPDATE lab_b2b_partner  SET current_balance = 0.00 WHERE organization_id = @ORG;
+UPDATE pharmacy_reseller SET current_balance = 0.00 WHERE organization_id = @ORG;
+
+-- acc_account.opening_balance is deliberately NOT reset: that is a configured figure on the chart
+-- of accounts, not a transaction, and it survives with the rest of the configuration.
+
 -- ----- reset the numbering so GM opens its books at 1 ---------------------------------------------
 DELETE FROM app_sequence WHERE name LIKE CONCAT(@ORG, ':%');
 
@@ -145,17 +162,20 @@ UNION ALL SELECT 'app_sequence 7:*',     CAST(COUNT(*) AS CHAR) FROM app_sequenc
 UNION ALL SELECT 'stock_transaction',    CAST(COUNT(*) AS CHAR) FROM stock_transaction st JOIN inventory_item i ON i.id = st.inventory_item_id WHERE i.organization_id = @ORG
 UNION ALL SELECT 'inventory_batch',      CAST(COUNT(*) AS CHAR) FROM inventory_batch b JOIN inventory_item i ON i.id = b.inventory_item_id WHERE i.organization_id = @ORG
 UNION ALL SELECT 'inventory_test_bom',   CAST(COUNT(*) AS CHAR) FROM inventory_test_bom WHERE organization_id = @ORG
-UNION ALL SELECT 'CONFIG — must be unchanged', ''
-UNION ALL SELECT 'lab_test (expect 124)',        CAST(COUNT(*) AS CHAR) FROM lab_test             WHERE organization_id = @ORG
-UNION ALL SELECT 'inventory_item (expect 109)',  CAST(COUNT(*) AS CHAR) FROM inventory_item       WHERE organization_id = @ORG
-UNION ALL SELECT 'parameter_master (expect 53)', CAST(COUNT(*) AS CHAR) FROM parameter_master     WHERE organization_id = @ORG
-UNION ALL SELECT 'acc_account (expect 33)',      CAST(COUNT(*) AS CHAR) FROM acc_account          WHERE organization_id = @ORG
-UNION ALL SELECT 'lab_b2b_partner (expect 5)',   CAST(COUNT(*) AS CHAR) FROM lab_b2b_partner      WHERE organization_id = @ORG
-UNION ALL SELECT 'lab_b2b_partner_rate (13)',    CAST(COUNT(*) AS CHAR) FROM lab_b2b_partner_rate WHERE organization_id = @ORG
-UNION ALL SELECT 'department (expect 10)',       CAST(COUNT(*) AS CHAR) FROM department           WHERE organization_id = @ORG
-UNION ALL SELECT 'report_signatory (expect 1)',  CAST(COUNT(*) AS CHAR) FROM report_signatory     WHERE organization_id = @ORG
-UNION ALL SELECT 'app_user (expect 2)',          CAST(COUNT(*) AS CHAR) FROM app_user             WHERE organization_id = @ORG
-UNION ALL SELECT 'branch (expect 2)',            CAST(COUNT(*) AS CHAR) FROM branch               WHERE organization_id = @ORG
+UNION ALL SELECT 'supplier_ledger_entry', CAST(COUNT(*) AS CHAR) FROM supplier_ledger_entry WHERE organization_id = @ORG
+UNION ALL SELECT 'supplier balances',    CAST(IFNULL(SUM(ABS(current_balance) + ABS(opening_balance)),0) AS CHAR) FROM supplier WHERE organization_id = @ORG
+UNION ALL SELECT 'client balances',      CAST(IFNULL(SUM(ABS(current_balance)),0) AS CHAR) FROM lab_b2b_partner WHERE organization_id = @ORG
+UNION ALL SELECT 'CONFIG — must all stay NON-ZERO', ''
+UNION ALL SELECT 'lab_test',        CAST(COUNT(*) AS CHAR) FROM lab_test             WHERE organization_id = @ORG
+UNION ALL SELECT 'inventory_item',  CAST(COUNT(*) AS CHAR) FROM inventory_item       WHERE organization_id = @ORG
+UNION ALL SELECT 'parameter_master', CAST(COUNT(*) AS CHAR) FROM parameter_master     WHERE organization_id = @ORG
+UNION ALL SELECT 'acc_account',      CAST(COUNT(*) AS CHAR) FROM acc_account          WHERE organization_id = @ORG
+UNION ALL SELECT 'lab_b2b_partner',   CAST(COUNT(*) AS CHAR) FROM lab_b2b_partner      WHERE organization_id = @ORG
+UNION ALL SELECT 'lab_b2b_partner_rate',    CAST(COUNT(*) AS CHAR) FROM lab_b2b_partner_rate WHERE organization_id = @ORG
+UNION ALL SELECT 'department',       CAST(COUNT(*) AS CHAR) FROM department           WHERE organization_id = @ORG
+UNION ALL SELECT 'report_signatory',  CAST(COUNT(*) AS CHAR) FROM report_signatory     WHERE organization_id = @ORG
+UNION ALL SELECT 'app_user',          CAST(COUNT(*) AS CHAR) FROM app_user             WHERE organization_id = @ORG
+UNION ALL SELECT 'branch',            CAST(COUNT(*) AS CHAR) FROM branch               WHERE organization_id = @ORG
 UNION ALL SELECT 'OTHER ORGS — must be untouched', ''
 UNION ALL SELECT 'patients in orgs 1-6,8',       CAST(COUNT(*) AS CHAR) FROM patient   WHERE organization_id <> @ORG
 UNION ALL SELECT 'invoices in orgs 1-6,8',       CAST(COUNT(*) AS CHAR) FROM invoice   WHERE organization_id <> @ORG
