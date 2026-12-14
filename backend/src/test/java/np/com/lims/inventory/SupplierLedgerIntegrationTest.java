@@ -1,0 +1,162 @@
+package np.com.lims.inventory;
+
+import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.inventory.dto.InventoryDtos.ItemCreateRequest;
+import np.com.lims.inventory.dto.InventoryDtos.ReceiveStockRequest;
+import np.com.lims.inventory.dto.InventoryDtos.SupplierRequest;
+import np.com.lims.inventory.dto.InventoryDtos.SupplierStatementResponse;
+import np.com.lims.inventory.entity.ItemCategory;
+import np.com.lims.platform.OrganizationRepository;
+import np.com.lims.platform.entity.Organization;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * A running account per supplier.
+ *
+ * <p>A payable was already raised when stock arrived, but only against the org-wide control account
+ * 2010, so the books could say the lab owed money and not to whom. The client asked for exactly
+ * this: "party yaniki suppliers ko ledger" — and that receiving stock should land on it by itself.
+ *
+ * <p>Not {@code @Transactional}: these drive real services whose audit writes are REQUIRES_NEW.
+ * Each test builds its own organization, so the balances read back are this run's alone.
+ */
+@SpringBootTest
+class SupplierLedgerIntegrationTest {
+
+    private static final java.util.concurrent.atomic.AtomicInteger SEQ =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry registry) {
+        registry.add("lims.security.jwt.secret", () -> "integration-test-secret-integration-test-secret");
+    }
+
+    @Autowired OrganizationRepository organizations;
+    @Autowired SupplierService suppliers;
+    @Autowired SupplierLedgerService ledger;
+    @Autowired SupplierLedgerEntryRepository ledgerEntries;
+    @Autowired InventoryItemService items;
+    @Autowired np.com.lims.settings.LaboratoryProfileService laboratoryProfiles;
+
+    private Long supplierId;
+    private Long itemId;
+    private String suffix;
+
+    @BeforeEach
+    void setUp() {
+        suffix = Long.toString(System.nanoTime(), 36) + SEQ.incrementAndGet();
+        Long orgId = organizations.save(Organization.create("sup-" + System.nanoTime(), "Supplier Test Lab")).getId();
+        TenantContext.set(orgId);
+        laboratoryProfiles.ensureProvisioned(orgId, "Supplier Test Lab");
+
+        supplierId = suppliers.create(new SupplierRequest(
+                "Sahil Surgical " + suffix, null, null, null, null, null)).id();
+        itemId = items.create(new ItemCreateRequest("REA" + suffix, "Reagent", ItemCategory.REAGENT,
+                "mL", BigDecimal.ZERO, null, null, null, null, null, null, null, null, null, null, null)).id();
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+    }
+
+    private void receive(String quantity, String unitCost) {
+        items.receiveStock(itemId, new ReceiveStockRequest("LOT" + suffix + SEQ.incrementAndGet(),
+                supplierId, LocalDate.now(), LocalDate.now().plusYears(2),
+                new BigDecimal(quantity), new BigDecimal(unitCost), null, null, null, null));
+    }
+
+    /** The client's actual request: receiving stock should land on the supplier's account by itself. */
+    @Test
+    void receivingStockBillsTheSupplier() {
+        receive("120", "20.00");
+
+        SupplierStatementResponse statement = ledger.statement(supplierId, null, null);
+
+        assertThat(statement.closingBalance()).isEqualByComparingTo("2400.00");
+        assertThat(statement.totalBilled()).isEqualByComparingTo("2400.00");
+        assertThat(statement.entries()).singleElement()
+                .satisfies(e -> assertThat(e.entryType()).isEqualTo("BILL"));
+    }
+
+    @Test
+    void payingTheSupplierReducesWhatIsOwed() {
+        receive("120", "20.00");
+
+        ledger.recordPayment(supplierId, new BigDecimal("1000.00"), LocalDate.now(), "CHQ-001", null);
+
+        SupplierStatementResponse statement = ledger.statement(supplierId, null, null);
+        assertThat(statement.closingBalance()).isEqualByComparingTo("1400.00");
+        assertThat(statement.totalPaid()).isEqualByComparingTo("1000.00");
+    }
+
+    /**
+     * The migration case. A lab that has been trading for years onboards suppliers it already owes,
+     * and that balance is not a purchase made this year.
+     */
+    @Test
+    void anOpeningBalanceIsCarriedInAndAddsToWhatIsOwed() {
+        ledger.recordOpeningBalance(supplierId, new BigDecimal("50000.00"),
+                LocalDate.now().minusDays(1), "Owed at go-live");
+
+        receive("10", "100.00");
+
+        SupplierStatementResponse statement = ledger.statement(supplierId, null, null);
+        assertThat(statement.closingBalance()).isEqualByComparingTo("51000.00");
+        assertThat(statement.entries()).hasSize(2);
+        assertThat(statement.entries().get(0).entryType()).isEqualTo("OPENING");
+    }
+
+    /**
+     * The running balance is stamped on each row, so a balance inserted after the fact would leave
+     * every earlier row wrong. Refusing is better than silently corrupting the statement.
+     */
+    @Test
+    void anOpeningBalanceIsRefusedOnceTheAccountHasHistory() {
+        receive("10", "100.00");
+
+        assertThatThrownBy(() -> ledger.recordOpeningBalance(supplierId, new BigDecimal("500.00"),
+                LocalDate.now(), null))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("before the first transaction");
+    }
+
+    /**
+     * A retried receipt must not bill the supplier twice. The ledger is keyed on the stock
+     * transaction, and the unique key in V152 enforces the same rule at the database.
+     */
+    @Test
+    void theSameReceiptCannotBillTwice() {
+        receive("120", "20.00");
+        BigDecimal afterFirst = ledger.statement(supplierId, null, null).closingBalance();
+
+        // Replay the bill for the very stock transaction already on the ledger. The reference is
+        // the stock transaction id, not the ledger row's own id — replaying the wrong key would
+        // prove nothing.
+        Long stockTransactionId = ledgerEntries.findBySupplierIdOrderByEntryDateAscIdAsc(supplierId)
+                .stream()
+                .filter(e -> "LAB_STOCK_RECEIPT".equals(e.getReferenceType()))
+                .findFirst()
+                .map(e -> e.getReferenceId())
+                .orElseThrow();
+        var supplier = suppliers.require(supplierId);
+        ledger.recordBill(supplier, new BigDecimal("2400.00"), LocalDate.now(),
+                "LAB_STOCK_RECEIPT", stockTransactionId, null, "replay");
+
+        assertThat(ledger.statement(supplierId, null, null).closingBalance())
+                .isEqualByComparingTo(afterFirst);
+    }
+}

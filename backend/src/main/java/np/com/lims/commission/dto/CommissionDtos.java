@@ -147,12 +147,18 @@ public final class CommissionDtos {
         }
     }
 
+    /**
+     * @param effectiveDate when the amount was actually incurred. Optional, and only meaningful for
+     *                      an OPENING_BALANCE carried in from before go-live: stamping that with
+     *                      today's date would land a prior-year liability in this period.
+     */
     public record AdjustmentRequest(
             @NotNull Long doctorId,
             @NotNull CommissionEntryType entryType,
             @NotNull @DecimalMin(value = "0.01", message = "Amount must be greater than zero") BigDecimal amount,
             @Size(max = 120) String reference,
-            @NotBlank @Size(max = 400) String description
+            @NotBlank @Size(max = 400) String description,
+            java.time.LocalDate effectiveDate
     ) {
     }
 

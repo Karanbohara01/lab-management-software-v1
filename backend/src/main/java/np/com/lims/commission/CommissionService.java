@@ -590,16 +590,32 @@ public class CommissionService {
     @Transactional
     public EntryRow createManualAdjustment(AdjustmentRequest request) {
         if (request.entryType() != CommissionEntryType.MANUAL_BONUS
-                && request.entryType() != CommissionEntryType.MANUAL_DEDUCTION) {
-            throw ApiException.conflict("Manual adjustment type must be MANUAL_BONUS or MANUAL_DEDUCTION");
+                && request.entryType() != CommissionEntryType.MANUAL_DEDUCTION
+                && request.entryType() != CommissionEntryType.OPENING_BALANCE) {
+            throw ApiException.conflict(
+                    "Manual adjustment type must be MANUAL_BONUS, MANUAL_DEDUCTION or OPENING_BALANCE");
         }
         Doctor doctor = findDoctor(request.doctorId());
+        if (request.entryType() == CommissionEntryType.OPENING_BALANCE) {
+            // One per doctor, by definition: a balance brought forward is a single statement of
+            // what was owed on the day the lab started, not something you top up later.
+            boolean alreadyCarried = entryRepository.findByDoctorIdOrderByEarnedAtDesc(doctor.getId()).stream()
+                    .anyMatch(e -> e.getEntryType() == CommissionEntryType.OPENING_BALANCE);
+            if (alreadyCarried) {
+                throw ApiException.conflict(
+                        "An opening balance has already been recorded for " + doctor.getFullName()
+                                + ". Use a bonus or deduction to correct it, so the trail stays visible.");
+            }
+        }
+        java.time.Instant effectiveAt = request.effectiveDate() == null ? null
+                : request.effectiveDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
         CommissionEntry entry = CommissionEntry.manualAdjustment(
                 doctor.getId(),
                 request.entryType(),
                 request.amount(),
                 trimToNull(request.reference()),
-                request.description().trim());
+                request.description().trim(),
+                effectiveAt);
         CommissionEntry saved = entryRepository.save(entry);
         if (accountingBridgeService != null) {
             Long jeId = accountingBridgeService.onCommissionEarned(saved, doctor.getFullName());

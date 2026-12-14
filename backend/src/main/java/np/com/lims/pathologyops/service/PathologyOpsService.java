@@ -846,7 +846,19 @@ public class PathologyOpsService {
         }
         p.setEnforceCreditLimit(Boolean.TRUE.equals(req.enforceCreditLimit()));
         p.setAllowBlankLetterhead(req.allowBlankLetterhead() == null || req.allowBlankLetterhead());
-        return B2bPartnerResponse.from(b2bPartnerRepository.save(p));
+        LabB2bPartner saved = b2bPartnerRepository.save(p);
+
+        // A lab that has been trading for years onboards clients who already owe them money. This
+        // is the only moment it can be recorded, because the ledger's running balance is stamped
+        // per row: a balance added later would leave every earlier row wrong.
+        if (req.openingBalance() != null && req.openingBalance().signum() > 0) {
+            clientLedgerService.recordOpeningBalance(saved, req.openingBalance(),
+                    req.openingBalanceAsOf(), null);
+            auditService.record(MODULE, "PARTNER_OPENING_BALANCE", "LabB2bPartner", saved.getId(),
+                    "Opening balance of " + req.openingBalance() + " brought forward for "
+                            + saved.getName(), null, null);
+        }
+        return B2bPartnerResponse.from(saved);
     }
 
     @Transactional

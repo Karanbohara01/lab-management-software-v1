@@ -37,6 +37,7 @@ public class InventoryItemService {
     private final LaboratoryProfileService laboratoryProfileService;
     private final AuditService auditService;
     private final AccountingBridgeService accountingBridgeService;
+    private final SupplierLedgerService supplierLedgerService;
 
     /** Backward-compatible 7-arg constructor used by existing unit tests (DentalServiceTest, DermatologyServiceTest). */
     public InventoryItemService(InventoryItemRepository itemRepository,
@@ -47,7 +48,7 @@ public class InventoryItemService {
                                 LaboratoryProfileService laboratoryProfileService,
                                 AuditService auditService) {
         this(itemRepository, batchRepository, txnRepository, departmentRepository,
-                supplierService, laboratoryProfileService, auditService, null);
+                supplierService, laboratoryProfileService, auditService, null, null);
     }
 
     @Autowired
@@ -58,7 +59,8 @@ public class InventoryItemService {
                                 SupplierService supplierService,
                                 LaboratoryProfileService laboratoryProfileService,
                                 AuditService auditService,
-                                AccountingBridgeService accountingBridgeService) {
+                                AccountingBridgeService accountingBridgeService,
+                                SupplierLedgerService supplierLedgerService) {
         this.itemRepository = itemRepository;
         this.batchRepository = batchRepository;
         this.txnRepository = txnRepository;
@@ -67,6 +69,7 @@ public class InventoryItemService {
         this.laboratoryProfileService = laboratoryProfileService;
         this.auditService = auditService;
         this.accountingBridgeService = accountingBridgeService;
+        this.supplierLedgerService = supplierLedgerService;
     }
 
     int alertDays() {
@@ -204,6 +207,15 @@ public class InventoryItemService {
             BigDecimal receiptValue = request.unitCost().multiply(request.quantity());
             accountingBridgeService.onLabStockReceived(receipt.getId(), item.getCode(), item.getName(),
                     supplier == null ? null : supplier.getName(), receiptValue, trimToNull(request.reference()));
+
+            // The general ledger now knows the lab owes money; this is what makes it answerable
+            // per supplier. Keyed on the stock transaction so a retried receipt cannot bill twice.
+            if (supplier != null && supplierLedgerService != null) {
+                supplierLedgerService.recordBill(supplier, receiptValue,
+                        request.receivedDate() == null ? today : request.receivedDate(),
+                        "LAB_STOCK_RECEIPT", receipt.getId(), trimToNull(request.reference()),
+                        "Stock received: " + item.getCode() + " (batch " + request.batchNumber().trim() + ")");
+            }
         }
         auditService.record(MODULE, "RECEIVE", "InventoryItem", itemId,
                 "Received " + request.quantity() + " " + item.getUnit() + " of " + item.getCode()

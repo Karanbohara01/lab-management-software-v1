@@ -127,8 +127,20 @@ public class CommissionEntry extends BaseEntity {
 
     public static CommissionEntry manualAdjustment(Long doctorId, CommissionEntryType type, BigDecimal amountAbs,
                                                    String reference, String description) {
-        if (type != CommissionEntryType.MANUAL_BONUS && type != CommissionEntryType.MANUAL_DEDUCTION) {
-            throw new IllegalArgumentException("Manual adjustment must be MANUAL_BONUS or MANUAL_DEDUCTION");
+        return manualAdjustment(doctorId, type, amountAbs, reference, description, null);
+    }
+
+    /**
+     * @param effectiveAt when the amount was incurred. Null means now, which is right for a bonus
+     *                    or deduction decided today; an opening balance carried in from before
+     *                    go-live needs its own date or it lands in the wrong period.
+     */
+    public static CommissionEntry manualAdjustment(Long doctorId, CommissionEntryType type, BigDecimal amountAbs,
+                                                   String reference, String description, Instant effectiveAt) {
+        if (type != CommissionEntryType.MANUAL_BONUS && type != CommissionEntryType.MANUAL_DEDUCTION
+                && type != CommissionEntryType.OPENING_BALANCE) {
+            throw new IllegalArgumentException(
+                    "Manual adjustment must be MANUAL_BONUS, MANUAL_DEDUCTION or OPENING_BALANCE");
         }
         BigDecimal signed = type == CommissionEntryType.MANUAL_DEDUCTION
                 ? amountAbs.abs().negate().setScale(2, RoundingMode.HALF_UP)
@@ -141,7 +153,7 @@ public class CommissionEntry extends BaseEntity {
         e.commissionAmount = signed;
         e.reference = truncate(reference, 120);
         e.description = truncate(description, 400);
-        e.earnedAt = Instant.now();
+        e.earnedAt = effectiveAt != null ? effectiveAt : Instant.now();
         return e;
     }
 

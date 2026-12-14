@@ -597,4 +597,36 @@ public final class InventoryDtos {
             );
         }
     }
+
+    // ---- supplier ledger ---------------------------------------------------------------------
+
+    public record SupplierLedgerRow(
+            Long id, String entryType, java.time.LocalDate entryDate, BigDecimal amount,
+            BigDecimal runningBalance, String referenceNo, String description, String postedBy) {
+
+        public static SupplierLedgerRow from(np.com.lims.inventory.entity.SupplierLedgerEntry e) {
+            return new SupplierLedgerRow(e.getId(), e.getEntryType(), e.getEntryDate(), e.getAmount(),
+                    e.getRunningBalance(), e.getReferenceNo(), e.getDescription(), e.getPostedBy());
+        }
+    }
+
+    /**
+     * @param openingBalance what was owed before the first row in this window, so a dated
+     *                       statement adds up without the reader going back for earlier pages.
+     */
+    public record SupplierStatementResponse(
+            Long supplierId, String supplierName, java.time.LocalDate fromDate, java.time.LocalDate toDate,
+            BigDecimal openingBalance, BigDecimal totalBilled, BigDecimal totalPaid,
+            BigDecimal closingBalance, List<SupplierLedgerRow> entries) {}
+
+    public record SupplierPaymentRequest(
+            @NotNull @DecimalMin(value = "0.01", message = "A payment must be greater than zero") BigDecimal amount,
+            java.time.LocalDate paidOn,
+            @Size(max = 120) String referenceNo,
+            @Size(max = 500) String description) {}
+
+    public record SupplierOpeningBalanceRequest(
+            @NotNull @DecimalMin(value = "0.01", message = "An opening balance must be greater than zero") BigDecimal amount,
+            java.time.LocalDate asOf,
+            @Size(max = 500) String note) {}
 }

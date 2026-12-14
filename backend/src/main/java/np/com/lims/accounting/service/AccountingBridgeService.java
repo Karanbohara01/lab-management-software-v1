@@ -223,6 +223,51 @@ public class AccountingBridgeService {
      *     DR 2200 Doctor Commission Payable
      *     CR 5040 Doctor Commission Expense
      */
+    /**
+     * A B2B client's balance brought forward from before the lab moved onto this system.
+     *
+     * <p>Dr 1100 Accounts Receivable / Cr 3090 Opening Balance Equity. Deliberately NOT revenue:
+     * the money was earned under the previous books, and booking it as this year's income would
+     * overstate both the P&amp;L and — because lab revenue is VAT-rated — the VAT return. Dated to
+     * the balance's own as-of date so it lands in the period it belongs to.
+     */
+    @Transactional
+    public Long onB2bOpeningBalance(Long partnerId, String partnerName, BigDecimal amount, LocalDate asOf) {
+        try {
+            if (partnerId == null || amount == null || amount.signum() <= 0) return null;
+            accountingService.ensureInitialized();
+            var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "B2B_OPENING", partnerId, JournalStatus.POSTED);
+            if (existing.isPresent()) {
+                return existing.get().getId();
+            }
+            Optional<Account> ar = accountRepository.findByCode("1100");
+            if (ar.isEmpty()) return null;
+            Account equity = accountingService.ensureSystemAccount("3090", "Opening Balance Equity",
+                    AccountType.EQUITY, "CAPITAL", NormalBalance.CREDIT,
+                    "Counterparty for balances carried in when the lab moved onto this system");
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.JOURNAL,
+                    asOf != null ? asOf : LocalDate.now(),
+                    "Client balance brought forward: " + partnerName,
+                    "B2B_OPENING",
+                    partnerId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(ar.get().getId(), amount, BigDecimal.ZERO,
+                                    "Receivable brought forward: " + partnerName, "LAB"),
+                            new JournalLineRequest(equity.getId(), BigDecimal.ZERO, amount,
+                                    "Opening balance equity: " + partnerName, "LAB")
+                    )
+            ));
+            return created.id();
+        } catch (Exception ex) {
+            recordFailure("B2B", "B2B_OPENING", partnerId, partnerName, amount, ex);
+            return null;
+        }
+    }
+
     @Transactional
     public Long onCommissionEarned(CommissionEntry entry, String doctorName) {
         try {
@@ -238,7 +283,15 @@ public class AccountingBridgeService {
             if (existing.isPresent()) {
                 return existing.get().getId();
             }
-            Optional<Account> exp = accountRepository.findByCode("5040");
+            // A balance carried in from before go-live is not this year's expense. Charging it to
+            // 5040 would overstate the year's commission cost for a liability incurred under the
+            // lab's previous books; opening-balance equity is the counterparty for that.
+            boolean carriedIn = entry.getEntryType() == np.com.lims.commission.entity.CommissionEntryType.OPENING_BALANCE;
+            Optional<Account> exp = carriedIn
+                    ? Optional.of(accountingService.ensureSystemAccount("3090", "Opening Balance Equity",
+                            AccountType.EQUITY, "CAPITAL", NormalBalance.CREDIT,
+                            "Counterparty for balances carried in when the lab moved onto this system"))
+                    : accountRepository.findByCode("5040");
             Optional<Account> payable = accountRepository.findByCode("2200");
             if (exp.isEmpty() || payable.isEmpty()) return null;
 
@@ -247,7 +300,9 @@ public class AccountingBridgeService {
                     : (entry.getReference() != null ? entry.getReference() : entry.getEntryType().name());
             String narration = isReversal
                     ? "Doctor commission reversal (" + entry.getEntryType() + "): " + doctorName + " — " + docRef
-                    : "Doctor commission accrued (" + entry.getEntryType() + "): " + doctorName + " — " + docRef;
+                    : carriedIn
+                            ? "Doctor commission brought forward: " + doctorName + " — " + docRef
+                            : "Doctor commission accrued (" + entry.getEntryType() + "): " + doctorName + " — " + docRef;
 
             List<JournalLineRequest> lines = isReversal
                     ? List.of(
@@ -258,14 +313,18 @@ public class AccountingBridgeService {
                     )
                     : List.of(
                             new JournalLineRequest(exp.get().getId(), absAmount, BigDecimal.ZERO,
-                                    "Referral commission (" + doctorName + ") " + docRef, "LAB"),
+                                    carriedIn
+                                            ? "Commission owed before go-live (" + doctorName + ")"
+                                            : "Referral commission (" + doctorName + ") " + docRef, "LAB"),
                             new JournalLineRequest(payable.get().getId(), BigDecimal.ZERO, absAmount,
                                     "Payable to " + doctorName, "LAB")
                     );
 
             var created = accountingService.createSystemJournal(new JournalCreateRequest(
-                    isReversal ? VoucherType.JOURNAL : VoucherType.EXPENSE_AUTO,
-                    LocalDate.now(),
+                    isReversal || carriedIn ? VoucherType.JOURNAL : VoucherType.EXPENSE_AUTO,
+                    carriedIn && entry.getEarnedAt() != null
+                            ? LocalDate.ofInstant(entry.getEarnedAt(), java.time.ZoneOffset.UTC)
+                            : LocalDate.now(),
                     narration,
                     refType,
                     entry.getId(),

@@ -16,4 +16,7 @@ public interface LabB2bLedgerEntryRepository extends JpaRepository<LabB2bLedgerE
 
     /** Guards against charging a client twice for one invoice when issue is retried. */
     boolean existsByInvoiceIdAndEntryType(Long invoiceId, String entryType);
+
+    /** Whether this account has any history yet — an opening balance may only be its first row. */
+    long countByPartnerId(Long partnerId);
 }

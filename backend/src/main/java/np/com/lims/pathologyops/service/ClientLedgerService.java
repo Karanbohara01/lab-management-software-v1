@@ -42,6 +42,7 @@ public class ClientLedgerService {
     private static final String CHARGE = "CHARGE";
     private static final String PAYMENT = "PAYMENT";
     private static final String CREDIT_NOTE = "CREDIT_NOTE";
+    private static final String OPENING = "OPENING";
 
     private final LabB2bPartnerRepository partnerRepository;
     private final LabB2bLedgerEntryRepository ledgerEntryRepository;
@@ -443,5 +444,51 @@ public class ClientLedgerService {
 
     private static String truncate(String value) {
         return value.length() > 300 ? value.substring(0, 297) + "..." : value;
+    }
+
+    /**
+     * Records what a client already owed when the lab moved onto this system.
+     *
+     * <p>Labs do not start trading on the day they buy software. One client put it plainly: "yo ta
+     * new software ho hamro tar hami ta pahila dekhi nai chalai raheko sanstha ho" — the software is
+     * new, the business is not, so a partner account opens with money already outstanding.
+     *
+     * <p>Posted Dr 1100 Accounts Receivable / Cr 3090 Opening Balance Equity, NOT as revenue. The
+     * money was earned under the lab's previous books; booking it as this year's income would
+     * overstate the P&amp;L and, because lab revenue is VAT-rated, overstate the VAT return too. The
+     * only route the UI offered before this was a positive adjustment, which did exactly that.
+     *
+     * <p>Refused once the account has any history, so it can only ever be the first row. A balance
+     * brought forward is a statement about a single moment; letting it be added later would leave
+     * the running balance on every earlier row wrong.
+     */
+    @Transactional
+    public void recordOpeningBalance(LabB2bPartner client, BigDecimal amount, LocalDate asOf, String note) {
+        if (amount == null || amount.signum() <= 0) {
+            return;
+        }
+        if (ledgerEntryRepository.countByPartnerId(client.getId()) > 0) {
+            throw ApiException.conflict(
+                    "An opening balance can only be set before the first transaction on "
+                            + client.getName() + ". Record an adjustment instead, so the trail stays visible.");
+        }
+        BigDecimal opening = amount.setScale(2, java.math.RoundingMode.HALF_UP);
+        client.setCurrentBalance(opening);
+
+        LabB2bLedgerEntry entry = new LabB2bLedgerEntry();
+        entry.setPartner(client);
+        entry.setEntryType(OPENING);
+        entry.setEntryDate(asOf != null ? asOf : LocalDate.now());
+        entry.setAmount(opening);
+        entry.setRunningBalance(opening);
+        entry.setDescription(truncate(StringUtils.hasText(note)
+                ? note.trim() : "Balance brought forward from previous records"));
+        entry.setPostedBy(actor());
+        ledgerEntryRepository.save(entry);
+
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onB2bOpeningBalance(client.getId(), client.getName(), opening,
+                    entry.getEntryDate());
+        }
     }
 }

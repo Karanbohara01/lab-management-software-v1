@@ -131,7 +131,14 @@ public final class PathologyOpsDtos {
             Integer creditDays,
             String portalPin,
             Boolean enforceCreditLimit,
-            Boolean allowBlankLetterhead
+            Boolean allowBlankLetterhead,
+            /**
+             * What this client already owed when the lab moved onto this system. Only read when
+             * the account is created, and only before it has any history.
+             */
+            BigDecimal openingBalance,
+            /** The date that opening balance was true, so it lands in the right period. */
+            java.time.LocalDate openingBalanceAsOf
     ) {}
 
     public record B2bPartnerSettingsRequest(

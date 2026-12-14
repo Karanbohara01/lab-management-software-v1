@@ -383,12 +383,12 @@ class CommissionServiceTest {
         when(accountingBridgeService.onCommissionEarned(any(), eq("Dr. Ram Sharma"))).thenReturn(555L);
 
         var bonus = service.createManualAdjustment(new AdjustmentRequest(
-                10L, CommissionEntryType.MANUAL_BONUS, new BigDecimal("1500.00"), "Q1-TOP", "Quarterly volume bonus"));
+                10L, CommissionEntryType.MANUAL_BONUS, new BigDecimal("1500.00"), "Q1-TOP", "Quarterly volume bonus", null));
         assertThat(bonus.commissionAmount()).isEqualByComparingTo("1500.00");
         assertThat(bonus.journalEntryId()).isEqualTo(555L);
 
         var deduction = service.createManualAdjustment(new AdjustmentRequest(
-                10L, CommissionEntryType.MANUAL_DEDUCTION, new BigDecimal("400.00"), "ADJ-1", "Duplicate bill correction"));
+                10L, CommissionEntryType.MANUAL_DEDUCTION, new BigDecimal("400.00"), "ADJ-1", "Duplicate bill correction", null));
         assertThat(deduction.commissionAmount()).isEqualByComparingTo("-400.00");
     }
 

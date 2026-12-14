@@ -34,6 +34,22 @@ public class Supplier extends BaseEntity {
     @Column(name = "pan_number", length = 40)
     private String panNumber;
 
+    /** What this supplier was already owed when the lab moved onto this system. */
+    @Column(name = "opening_balance", nullable = false, precision = 14, scale = 2)
+    private java.math.BigDecimal openingBalance = java.math.BigDecimal.ZERO;
+
+    /**
+     * What is owed right now. Denormalised from {@code supplier_ledger_entry} so a list of
+     * suppliers can show balances without summing a ledger per row, exactly as
+     * {@code LabB2bPartner.currentBalance} does for the receivable side.
+     */
+    @Column(name = "current_balance", nullable = false, precision = 14, scale = 2)
+    private java.math.BigDecimal currentBalance = java.math.BigDecimal.ZERO;
+
+    /** Agreed days to pay; null means no term was recorded. */
+    @Column(name = "credit_days")
+    private Integer creditDays;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -98,4 +114,11 @@ public class Supplier extends BaseEntity {
     public boolean isActive() {
         return active;
     }
+
+    public java.math.BigDecimal getOpeningBalance() { return openingBalance; }
+    public void setOpeningBalance(java.math.BigDecimal openingBalance) { this.openingBalance = openingBalance; }
+    public java.math.BigDecimal getCurrentBalance() { return currentBalance; }
+    public void setCurrentBalance(java.math.BigDecimal currentBalance) { this.currentBalance = currentBalance; }
+    public Integer getCreditDays() { return creditDays; }
+    public void setCreditDays(Integer creditDays) { this.creditDays = creditDays; }
 }
