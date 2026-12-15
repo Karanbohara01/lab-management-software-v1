@@ -14,6 +14,7 @@ vi.mock('@/components/ui/toast', () => ({
 vi.mock('./api', () => ({
   reportsApi: {
     generate: vi.fn(),
+    release: vi.fn(),
   },
 }));
 
@@ -92,5 +93,63 @@ describe('ReportGenerationModal', () => {
     await waitFor(() => {
       expect(screen.getByText('Report Ready')).toBeInTheDocument();
     });
+  });
+
+  it('opens the signatory-selection modal instead of releasing directly', async () => {
+    const reportWithSignatories = {
+      ...mockReport,
+      signatories: [
+        {
+          id: 1,
+          title: 'Consultant Pathologist',
+          signatoryName: 'Dr. Om Prakash Jha',
+          qualification: 'MBBS, MD',
+          councilRegNo: 'NMC-23479',
+          signatureDataUri: 'data:image/png;base64,AAA',
+        },
+        {
+          id: 2,
+          title: 'Technologist',
+          signatoryName: 'Mr. Ramuji Psd Yadav',
+          qualification: 'BSc.MLT',
+          councilRegNo: 'A-2370',
+          signatureDataUri: 'data:image/png;base64,BBB',
+        },
+      ],
+    };
+    const releasedReport = { ...reportWithSignatories, status: 'RELEASED' };
+    vi.mocked(reportsApi.generate).mockResolvedValue(reportWithSignatories);
+    vi.mocked(reportsApi.release).mockResolvedValue(releasedReport);
+    const onSuccess = vi.fn();
+
+    renderWithRouter(
+      <ReportGenerationModal
+        open={true}
+        orderId={42}
+        orderNumber="ORD-42"
+        patientName="Ram Sharma"
+        onClose={vi.fn()}
+        onSuccess={onSuccess}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Report Ready')).toBeInTheDocument();
+    });
+
+    // Clicking Sign & Release must NOT release immediately — it opens the signatory picker first.
+    fireEvent.click(screen.getByRole('button', { name: /Sign & Release/i }));
+    expect(reportsApi.release).not.toHaveBeenCalled();
+
+    // Uncheck the second signatory so only Dr. Jha's signature is included.
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[1]!);
+
+    fireEvent.click(screen.getByRole('button', { name: /Sign & Release/i }));
+
+    await waitFor(() => {
+      expect(reportsApi.release).toHaveBeenCalledWith(101, expect.anything(), [1]);
+    });
+    expect(onSuccess).toHaveBeenCalledWith(releasedReport);
   });
 });

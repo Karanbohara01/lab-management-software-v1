@@ -62,6 +62,10 @@ export function SignAndReleaseModal({
   const selectableSignatories = (signatories ?? []).filter(
     (s): s is ReportSignatoryLine & { id: number } => typeof s.id === 'number',
   );
+  const signatoriesWithSignature = selectableSignatories.filter((s) => Boolean(s.signatureDataUri));
+  const allSignedSelected =
+    signatoriesWithSignature.length > 0 &&
+    signatoriesWithSignature.every((s) => selectedSignatoryIds.includes(s.id));
 
   const presetChips = (signatories ?? [])
     .map((s) => [s.qualification, s.councilRegNo].filter(Boolean).join(', '))
@@ -78,12 +82,12 @@ export function SignAndReleaseModal({
     // Diagnostic has two) opened with nothing checked, and releasing without noticing shipped a
     // report with no visible signature at all. Unchecking is now the deliberate, per-report
     // exclusion — not remembering to check is no longer the way to lose a signature.
-    const withSignature = selectableSignatories.filter((s) => Boolean(s.signatureDataUri));
-    setSelectedSignatoryIds(withSignature.map((s) => s.id));
+    setSelectedSignatoryIds(signatoriesWithSignature.map((s) => s.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, reportId]);
+  }, [open, reportId, signatories]);
 
   const toggleSignatory = (sig: ReportSignatoryLine & { id: number }) => {
+    if (!sig.signatureDataUri) return;
     setSelectedSignatoryIds((prev) => {
       const exists = prev.includes(sig.id);
       const next = exists ? prev.filter((id) => id !== sig.id) : [...prev, sig.id];
@@ -93,6 +97,14 @@ export function SignAndReleaseModal({
       }
       return next;
     });
+  };
+
+  const toggleAllSignatures = () => {
+    if (allSignedSelected) {
+      setSelectedSignatoryIds([]);
+    } else {
+      setSelectedSignatoryIds(signatoriesWithSignature.map((s) => s.id));
+    }
   };
 
   const submit = async () => {
@@ -158,30 +170,50 @@ export function SignAndReleaseModal({
 
         {selectableSignatories.length > 0 && (
           <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-foreground">
-              {t('Include signature on report (optional)')}
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-xs font-medium text-foreground">
+                {t('Include signature on report')}
+              </span>
+              {signatoriesWithSignature.length > 1 && (
+                <button
+                  type="button"
+                  onClick={toggleAllSignatures}
+                  className="text-[11px] font-medium text-primary hover:underline"
+                >
+                  {allSignedSelected ? t('Clear all') : t('Select all')}
+                </button>
+              )}
+            </div>
             <p className="text-[11px] text-muted">
-              {t('All signatory names remain printed; only selected doctors show their signature image.')}
+              {signatoriesWithSignature.length > 0
+                ? t('All signatory names remain printed; only checked doctors show their signature image ({selected} of {total} selected).', {
+                    selected: selectedSignatoryIds.length,
+                    total: signatoriesWithSignature.length,
+                  })
+                : t('All signatory names will be printed; no signature images are uploaded yet.')}
             </p>
             <div className="space-y-1.5">
               {selectableSignatories.map((sig) => {
-                const checked = selectedSignatoryIds.includes(sig.id);
+                const hasSignature = Boolean(sig.signatureDataUri);
+                const checked = hasSignature && selectedSignatoryIds.includes(sig.id);
                 return (
                   <label
                     key={sig.id}
-                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors ${
-                      checked
-                        ? 'border-primary bg-primary/5 text-foreground'
-                        : 'border-border bg-surface text-muted hover:bg-surface-muted'
+                    className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors ${
+                      !hasSignature
+                        ? 'cursor-not-allowed border-border/60 bg-surface-muted/40 text-muted opacity-70'
+                        : checked
+                          ? 'cursor-pointer border-primary bg-primary/5 text-foreground'
+                          : 'cursor-pointer border-border bg-surface text-muted hover:bg-surface-muted'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <input
                         type="checkbox"
                         checked={checked}
+                        disabled={!hasSignature}
                         onChange={() => toggleSignatory(sig)}
-                        className="h-3.5 w-3.5 rounded border-input text-primary focus:ring-primary"
+                        className="h-3.5 w-3.5 rounded border-input text-primary focus:ring-primary disabled:cursor-not-allowed"
                       />
                       <span className="truncate font-medium text-foreground">
                         {sig.signatoryName || sig.title}
@@ -190,7 +222,13 @@ export function SignAndReleaseModal({
                         <span className="truncate text-[11px] text-muted">· {sig.title}</span>
                       )}
                     </span>
-                    {!sig.signatureDataUri && (
+                    {hasSignature ? (
+                      <img
+                        src={sig.signatureDataUri!}
+                        alt=""
+                        className="h-6 max-w-[72px] shrink-0 rounded border border-border/50 bg-white px-1 object-contain"
+                      />
+                    ) : (
                       <span className="shrink-0 text-[10px] text-muted">{t('No signature')}</span>
                     )}
                   </label>

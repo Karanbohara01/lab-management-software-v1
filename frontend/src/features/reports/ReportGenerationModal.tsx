@@ -9,7 +9,7 @@ import { ApiError } from '@/types/api';
 import { isTestEnv, SPRING_SMOOTH } from '@/components/ui/motion';
 import { useT } from '@/i18n';
 import { reportsApi } from './api';
-import { getSavedSignerCredentials } from './SignAndReleaseModal';
+import { SignAndReleaseModal } from './SignAndReleaseModal';
 import type { ReportDetail } from './types';
 
 export interface ReportGenerationModalProps {
@@ -40,7 +40,7 @@ export function ReportGenerationModal({
   const [report, setReport] = useState<ReportDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<'generating' | 'completed' | 'error'>('generating');
-  const [releasing, setReleasing] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
 
   const hasTriggeredRef = useRef(false);
   const inFlightRef = useRef(false);
@@ -105,27 +105,6 @@ export function ReportGenerationModal({
     }
   };
 
-  const quickSignAndRelease = async () => {
-    if (!report) return;
-    setReleasing(true);
-    try {
-      const savedCreds = getSavedSignerCredentials();
-      const firstSig = report.signatories?.[0];
-      const fallbackCreds = firstSig
-        ? [firstSig.qualification, firstSig.councilRegNo].filter(Boolean).join(', ')
-        : '';
-      const creds = savedCreds || fallbackCreds || undefined;
-      const released = await reportsApi.release(report.id, creds);
-      setReport(released);
-      toast.success(t('Report {number} signed & released', { number: released.reportNumber }));
-      onSuccess?.(released);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : t('Unable to sign & release report'));
-    } finally {
-      setReleasing(false);
-    }
-  };
-
   useEffect(() => {
     if (open && !hasTriggeredRef.current) {
       hasTriggeredRef.current = true;
@@ -133,11 +112,30 @@ export function ReportGenerationModal({
     }
     if (!open) {
       hasTriggeredRef.current = false;
+      setSignOpen(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, orderId, preliminary]);
 
   if (!open) return null;
+
+  if (signOpen && report) {
+    return (
+      <SignAndReleaseModal
+        open={signOpen}
+        onClose={() => setSignOpen(false)}
+        reportId={report.id}
+        reportNumber={report.reportNumber}
+        patientName={report.patientName ?? patientName}
+        signatories={report.signatories}
+        onReleased={(released) => {
+          setReport(released);
+          setSignOpen(false);
+          onSuccess?.(released);
+        }}
+      />
+    );
+  }
 
   return (
     <div
@@ -255,9 +253,9 @@ export function ReportGenerationModal({
 
             <div className="space-y-2">
               {report.status === 'GENERATED' && (
-                <Button className="w-full" onClick={quickSignAndRelease} loading={releasing}>
+                <Button className="w-full" onClick={() => setSignOpen(true)}>
                   <ShieldCheck className="h-4 w-4" aria-hidden />
-                  <span>{t('Sign & Release Now')}</span>
+                  <span>{t('Sign & Release')}</span>
                 </Button>
               )}
 
