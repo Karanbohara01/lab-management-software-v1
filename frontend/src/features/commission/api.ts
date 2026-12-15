@@ -10,6 +10,8 @@ import type {
   DateRangeParams,
   DoctorCommissionSummary,
   DoctorPortalView,
+  DoctorTestRatePayload,
+  DoctorTestRateRow,
   PayoutPayload,
 } from './types';
 
@@ -64,6 +66,20 @@ export const commissionApi = {
   bulkUpdateCatalogRates: (items: CatalogRateUpdateItem[]) =>
     httpClient
       .put<CatalogTestCommissionRow[]>('/commissions/catalog-rates/bulk', { items })
+      .then((r) => r.data),
+
+  listDoctorTestRates: (doctorId: number) =>
+    httpClient.get<DoctorTestRateRow[]>(`/commissions/doctors/${doctorId}/test-rates`).then((r) => r.data),
+
+  upsertDoctorTestRate: (doctorId: number, payload: DoctorTestRatePayload) =>
+    httpClient.put<DoctorTestRateRow>(`/commissions/doctors/${doctorId}/test-rates`, payload).then((r) => r.data),
+
+  deleteDoctorTestRate: (doctorId: number, labTestId: number) =>
+    httpClient.delete(`/commissions/doctors/${doctorId}/test-rates/${labTestId}`).then((r) => r.data),
+
+  bulkUpdateDoctorTestRates: (doctorId: number, items: CatalogRateUpdateItem[]) =>
+    httpClient
+      .put<DoctorTestRateRow[]>(`/commissions/doctors/${doctorId}/test-rates/bulk`, { items })
       .then((r) => r.data),
 
   myPortal: (params?: DateRangeParams) =>

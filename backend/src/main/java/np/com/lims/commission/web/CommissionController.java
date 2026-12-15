@@ -9,6 +9,8 @@ import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRequest;
 import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRow;
 import np.com.lims.commission.dto.CommissionDtos.DoctorPortalView;
 import np.com.lims.commission.dto.CommissionDtos.DoctorSummary;
+import np.com.lims.commission.dto.CommissionDtos.DoctorTestRateRequest;
+import np.com.lims.commission.dto.CommissionDtos.DoctorTestRateRow;
 import np.com.lims.commission.dto.CommissionDtos.EntryRow;
 import np.com.lims.commission.dto.CommissionDtos.PayoutRequest;
 import np.com.lims.commission.dto.CommissionDtos.PayoutRow;
@@ -123,6 +125,33 @@ public class CommissionController {
     @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
     public List<CatalogTestCommissionRow> bulkUpdateCatalogRates(@Valid @RequestBody BulkCatalogRatesRequest request) {
         return service.bulkUpdateCatalogRates(request);
+    }
+
+    @GetMapping("/doctors/{doctorId}/test-rates")
+    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_READ', 'PERM_DOCTOR_WRITE')")
+    public List<DoctorTestRateRow> doctorTestRates(@PathVariable Long doctorId) {
+        return service.listDoctorTestRates(doctorId);
+    }
+
+    @PutMapping("/doctors/{doctorId}/test-rates")
+    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_MANAGE', 'PERM_DOCTOR_WRITE')")
+    public DoctorTestRateRow upsertDoctorTestRate(@PathVariable Long doctorId,
+                                                  @Valid @RequestBody DoctorTestRateRequest request) {
+        return service.upsertDoctorTestRate(doctorId, request);
+    }
+
+    @DeleteMapping("/doctors/{doctorId}/test-rates/{labTestId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_MANAGE', 'PERM_DOCTOR_WRITE')")
+    public void deleteDoctorTestRate(@PathVariable Long doctorId, @PathVariable Long labTestId) {
+        service.deleteDoctorTestRate(doctorId, labTestId);
+    }
+
+    @PutMapping("/doctors/{doctorId}/test-rates/bulk")
+    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_MANAGE', 'PERM_DOCTOR_WRITE')")
+    public List<DoctorTestRateRow> bulkUpdateDoctorTestRates(@PathVariable Long doctorId,
+                                                             @Valid @RequestBody BulkCatalogRatesRequest request) {
+        return service.bulkUpdateDoctorTestRates(doctorId, request);
     }
 
     @GetMapping("/my-portal")

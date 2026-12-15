@@ -392,6 +392,44 @@ class CommissionServiceTest {
         assertThat(deduction.commissionAmount()).isEqualByComparingTo("-400.00");
     }
 
+    @Test
+    void upsertDoctorTestRate_createsAndUpdatesInPlaceWithoutDuplicates() throws Exception {
+        Doctor doc = makeDoctor(10L, "Dr. Sita KC", new BigDecimal("12.00"), new BigDecimal("15.00"), true);
+        Department hema = makeDept(2L, "HEM", "Hematology");
+        LabTest aptt = makeTest(201L, "APTT", "APTT", hema, new BigDecimal("800.00"), false);
+        setField(aptt, "organizationId", 1L);
+
+        when(doctorRepository.findById(10L)).thenReturn(Optional.of(doc));
+        when(labTestRepository.findById(201L)).thenReturn(Optional.of(aptt));
+        when(ruleRepository.findFirstByDoctorIdAndLabTestId(10L, 201L)).thenReturn(Optional.empty());
+        when(ruleRepository.save(any(CommissionRule.class))).thenAnswer(inv -> {
+            CommissionRule r = inv.getArgument(0);
+            setField(r, "id", 77L);
+            return r;
+        });
+
+        var created = service.upsertDoctorTestRate(10L, new np.com.lims.commission.dto.CommissionDtos.DoctorTestRateRequest(
+                201L, CommissionCalcType.PERCENTAGE, new BigDecimal("20.00"), null));
+
+        assertThat(created.ruleId()).isEqualTo(77L);
+        assertThat(created.testCode()).isEqualTo("APTT");
+        assertThat(created.estimatedIncentive()).isEqualByComparingTo("160.00");
+
+        // Second upsert for the same doctor + test updates existing rule rather than duplicating
+        CommissionRule existing = CommissionRule.create(10L, null, 201L, CommissionCalcType.PERCENTAGE,
+                new BigDecimal("20.00"), true, null);
+        setField(existing, "id", 77L);
+        when(ruleRepository.findFirstByDoctorIdAndLabTestId(10L, 201L)).thenReturn(Optional.of(existing));
+
+        var updated = service.upsertDoctorTestRate(10L, new np.com.lims.commission.dto.CommissionDtos.DoctorTestRateRequest(
+                201L, CommissionCalcType.FIXED_AMOUNT, new BigDecimal("125.00"), "Custom fixed"));
+
+        assertThat(updated.ruleId()).isEqualTo(77L);
+        assertThat(updated.calcType()).isEqualTo(CommissionCalcType.FIXED_AMOUNT);
+        assertThat(updated.estimatedIncentive()).isEqualByComparingTo("125.00");
+        verify(ruleRepository, times(1)).save(any(CommissionRule.class));
+    }
+
     // ---- Test builders ----
 
     private static Doctor makeDoctor(Long id, String name, BigDecimal commRate, BigDecimal tdsRate, boolean excludeRef) throws Exception {

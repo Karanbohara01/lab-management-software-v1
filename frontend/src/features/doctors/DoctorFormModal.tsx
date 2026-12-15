@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2, Stethoscope } from 'lucide-react';
+import { Building2, Pencil, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import { Modal, ModalCancelButton, ModalSection } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { Combobox } from '@/components/ui/Combobox';
+import { Badge } from '@/components/ui/Badge';
 import { pathologyOpsApi } from '@/features/pathologyOps/api';
 import type { LabB2bPartner } from '@/features/pathologyOps/types';
+import { testCatalogApi } from '@/features/catalog/api';
+import type { TestListItem } from '@/features/catalog/types';
+import { commissionApi } from '@/features/commission/api';
+import type { CommissionCalcType, DoctorTestRateRow } from '@/features/commission/types';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { ApiError } from '@/types/api';
+import { formatMoney } from '@/lib/money';
 import { useToast } from '@/components/ui/toast';
 import { doctorsApi } from './api';
 import type { Doctor, DoctorUpsertPayload, ReferrerType } from './types';
@@ -92,13 +99,157 @@ export function DoctorFormModal({
   // Institutional clients available to bill through. Non-fatal if unavailable: the field simply
   // offers "None", leaving this referrer's orders on catalogue pricing.
   const [clients, setClients] = useState<LabB2bPartner[]>([]);
+  const [catalogTests, setCatalogTests] = useState<TestListItem[]>([]);
+  const [doctorRates, setDoctorRates] = useState<DoctorTestRateRow[]>([]);
+  const [loadingRates, setLoadingRates] = useState(false);
+  const [rateTestId, setRateTestId] = useState('');
+  const [rateCalcType, setRateCalcType] = useState<CommissionCalcType>('PERCENTAGE');
+  const [rateValue, setRateValue] = useState('');
+  const [savingRate, setSavingRate] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     pathologyOpsApi
       .listPartners()
       .then((list) => setClients(list.filter((c) => c.active)))
       .catch(() => setClients([]));
+    testCatalogApi
+      .list({ activeOnly: true, page: 0, size: 500 })
+      .then((page) => setCatalogTests(page.content))
+      .catch(() => setCatalogTests([]));
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setRateTestId('');
+    setRateCalcType('PERCENTAGE');
+    setRateValue('');
+    if (!doctor) {
+      setDoctorRates([]);
+      setLoadingRates(false);
+      return;
+    }
+    setLoadingRates(true);
+    commissionApi
+      .listDoctorTestRates(doctor.id)
+      .then((rows) => setDoctorRates(rows))
+      .catch(() => setDoctorRates([]))
+      .finally(() => setLoadingRates(false));
+  }, [open, doctor]);
+
+  const testOptions = useMemo(
+    () =>
+      catalogTests.map((tst) => {
+        const catComm =
+          tst.commissionRate != null
+            ? tst.commissionCalcType === 'FIXED_AMOUNT'
+              ? ` · Catalog: NPR ${tst.commissionRate}`
+              : ` · Catalog: ${tst.commissionRate}%`
+            : '';
+        return {
+          value: String(tst.id),
+          label: `${tst.name} (${tst.code})`,
+          description: `${tst.departmentName} · ${formatMoney(tst.price)}${catComm}`,
+          badge: tst.code,
+        };
+      }),
+    [catalogTests],
+  );
+
+  const selectedCatalogTest = useMemo(
+    () => catalogTests.find((tst) => String(tst.id) === rateTestId) ?? null,
+    [catalogTests, rateTestId],
+  );
+
+  const ratePreview = useMemo(() => {
+    if (!selectedCatalogTest || rateValue.trim() === '') return null;
+    const val = Number(rateValue);
+    if (!Number.isFinite(val) || val < 0) return null;
+    const est =
+      rateCalcType === 'FIXED_AMOUNT'
+        ? Math.round(val * 100) / 100
+        : Math.round(selectedCatalogTest.price * Math.min(100, val)) / 100;
+    return { price: selectedCatalogTest.price, est };
+  }, [selectedCatalogTest, rateCalcType, rateValue]);
+
+  const handleSaveDoctorTestRate = async () => {
+    if (!rateTestId || rateValue.trim() === '') {
+      toast.error(t('Select a test and enter the commission rate or amount'));
+      return;
+    }
+    const num = Number(rateValue);
+    if (!Number.isFinite(num) || num < 0) {
+      toast.error(t('Commission value must be 0 or greater'));
+      return;
+    }
+    if (rateCalcType === 'PERCENTAGE' && num > 100) {
+      toast.error(t('Percentage commission cannot exceed 100%'));
+      return;
+    }
+    const testIdNum = Number(rateTestId);
+    if (!doctor) {
+      const tst = catalogTests.find((x) => x.id === testIdNum);
+      if (!tst) return;
+      const est =
+        rateCalcType === 'FIXED_AMOUNT'
+          ? Math.round(num * 100) / 100
+          : Math.round(tst.price * num) / 100;
+      const row: DoctorTestRateRow = {
+        ruleId: -testIdNum,
+        labTestId: tst.id,
+        testCode: tst.code,
+        testName: tst.name,
+        departmentName: tst.departmentName,
+        price: tst.price,
+        referral: tst.referral,
+        catalogCalcType: tst.commissionCalcType ?? null,
+        catalogRate: tst.commissionRate ?? null,
+        calcType: rateCalcType,
+        rateValue: num,
+        estimatedIncentive: est,
+        notes: null,
+      };
+      setDoctorRates((prev) =>
+        [...prev.filter((r) => r.labTestId !== tst.id), row].sort((a, b) =>
+          (a.testName ?? '').localeCompare(b.testName ?? ''),
+        ),
+      );
+      setRateTestId('');
+      setRateValue('');
+      return;
+    }
+    setSavingRate(true);
+    try {
+      await commissionApi.upsertDoctorTestRate(doctor.id, {
+        labTestId: testIdNum,
+        calcType: rateCalcType,
+        rateValue: num,
+      });
+      const updated = await commissionApi.listDoctorTestRates(doctor.id);
+      setDoctorRates(updated);
+      setRateTestId('');
+      setRateValue('');
+      toast.success(t('Catalog-wise commission rate saved'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Unable to save test commission rate'));
+    } finally {
+      setSavingRate(false);
+    }
+  };
+
+  const handleDeleteDoctorTestRate = async (labTestId: number) => {
+    if (!doctor) {
+      setDoctorRates((prev) => prev.filter((r) => r.labTestId !== labTestId));
+      return;
+    }
+    try {
+      await commissionApi.deleteDoctorTestRate(doctor.id, labTestId);
+      setDoctorRates((prev) => prev.filter((r) => r.labTestId !== labTestId));
+      toast.success(t('Removed test commission override'));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Unable to remove test commission rate'));
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -174,6 +325,18 @@ export function DoctorFormModal({
         toast.success(isClient ? t('Referring client updated') : t('Doctor updated'));
       } else {
         saved = await doctorsApi.create(payload);
+        if (doctorRates.length > 0) {
+          await commissionApi
+            .bulkUpdateDoctorTestRates(
+              saved.id,
+              doctorRates.map((r) => ({
+                labTestId: r.labTestId,
+                commissionCalcType: r.calcType,
+                commissionRate: r.rateValue,
+              })),
+            )
+            .catch(() => toast.error(t('Doctor saved, but some test commission rates could not be saved')));
+        }
         toast.success(isClient ? t('Referring client added') : t('Doctor added'));
       }
       onSaved(saved);
@@ -202,9 +365,9 @@ export function DoctorFormModal({
             : t('Add referring doctor')
       }
       description={t(
-        'Manage physician or referring client (clinic/hospital/center) profile, commission rate, IRD TDS withholding, and bank payout details.',
+        'Manage physician or referring client (clinic/hospital/center) profile, catalog-wise commission rates, IRD TDS withholding, and bank payout details.',
       )}
-      size="lg"
+      size="xl"
       confirmClose={isDirty && !isSubmitting}
       footer={
         <>
@@ -357,6 +520,173 @@ export function DoctorFormModal({
               </span>
             </span>
           </label>
+        </ModalSection>
+
+        <ModalSection title={t('Catalog-Wise (Per-Test) Commission Rates')}>
+          <p className="text-xs text-muted">
+            {t(
+              'Set specific % or fixed NPR incentives per test for this referrer. Precedence: Doctor + Test override → Test Catalog default → Fallback % above. Enter 0 to exclude a specific test.',
+            )}
+          </p>
+
+          <div className="space-y-2 rounded-lg border border-border bg-surface p-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
+              <div className="sm:col-span-5">
+                <Combobox
+                  label={t('Select Test from Catalog')}
+                  value={rateTestId}
+                  onChange={(val) => {
+                    setRateTestId(val);
+                    const existing = doctorRates.find((r) => String(r.labTestId) === val);
+                    if (existing) {
+                      setRateCalcType(existing.calcType);
+                      setRateValue(String(existing.rateValue));
+                      return;
+                    }
+                    const tst = catalogTests.find((x) => String(x.id) === val);
+                    if (tst && tst.commissionRate != null) {
+                      setRateCalcType(tst.commissionCalcType ?? 'PERCENTAGE');
+                      setRateValue(String(tst.commissionRate));
+                    } else {
+                      setRateCalcType('PERCENTAGE');
+                      setRateValue(watch('commissionRate') || '');
+                    }
+                  }}
+                  placeholder={t('Search test code or name…')}
+                  options={testOptions}
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <Select
+                  label={t('Incentive Type')}
+                  value={rateCalcType}
+                  onChange={(e) => setRateCalcType(e.target.value as CommissionCalcType)}
+                  options={[
+                    { value: 'PERCENTAGE', label: t('Percentage (%)') },
+                    { value: 'FIXED_AMOUNT', label: t('Fixed (NPR / test)') },
+                  ]}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Input
+                  label={rateCalcType === 'FIXED_AMOUNT' ? t('Amount (NPR)') : t('Rate (%)')}
+                  type="number"
+                  step="any"
+                  min={0}
+                  max={rateCalcType === 'PERCENTAGE' ? 100 : undefined}
+                  placeholder={rateCalcType === 'FIXED_AMOUNT' ? '100' : '15'}
+                  value={rateValue}
+                  onChange={(e) => setRateValue(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  loading={savingRate}
+                  onClick={handleSaveDoctorTestRate}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                  {t('Set Rate')}
+                </Button>
+              </div>
+            </div>
+
+            {ratePreview && selectedCatalogTest && (
+              <div className="text-[11px] text-muted pt-0.5">
+                <strong className="font-mono text-foreground">{selectedCatalogTest.code}</strong>{' '}
+                ({formatMoney(ratePreview.price)}) →{' '}
+                {ratePreview.est === 0 ? (
+                  <strong className="text-danger">{t('Excluded (NPR 0.00)')}</strong>
+                ) : (
+                  <strong className="font-mono text-emerald-700">
+                    {formatMoney(ratePreview.est)} / test
+                  </strong>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="max-h-56 overflow-x-auto overflow-y-auto rounded-lg border border-border">
+            <table className="w-full text-xs">
+              <thead className="sticky top-0 bg-surface-muted/60 uppercase text-muted">
+                <tr>
+                  <th className="px-3 py-2 text-left">{t('Test')}</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">{t('Price')}</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">{t('Catalog Default')}</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">{t('Doctor Rate')}</th>
+                  <th className="px-3 py-2 text-right whitespace-nowrap">{t('Incentive / Test')}</th>
+                  <th className="w-16 px-3 py-2 text-right" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {loadingRates ? (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-4 text-center text-muted">
+                      {t('Loading test commission rates…')}
+                    </td>
+                  </tr>
+                ) : doctorRates.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-4 text-center text-muted">
+                      {t('No test-specific overrides yet. Tests use Test Catalog defaults or the fallback % above.')}
+                    </td>
+                  </tr>
+                ) : (
+                  doctorRates.map((r) => (
+                    <tr key={r.labTestId}>
+                      <td className="px-3 py-2">
+                        <span className="font-mono font-semibold text-primary">{r.testCode}</span> — {r.testName}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-muted">{formatMoney(r.price)}</td>
+                      <td className="px-3 py-2 text-right font-mono text-muted">
+                        {r.catalogRate != null
+                          ? r.catalogCalcType === 'FIXED_AMOUNT'
+                            ? formatMoney(r.catalogRate)
+                            : `${r.catalogRate}%`
+                          : '—'}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono font-semibold text-foreground">
+                        {r.rateValue === 0 ? (
+                          <Badge tone="danger">{t('0% Excl.')}</Badge>
+                        ) : r.calcType === 'FIXED_AMOUNT' ? (
+                          formatMoney(r.rateValue)
+                        ) : (
+                          `${r.rateValue}%`
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono font-bold text-emerald-700">
+                        {formatMoney(r.estimatedIncentive)}
+                      </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          title={t('Edit test rate')}
+                          onClick={() => {
+                            setRateTestId(String(r.labTestId));
+                            setRateCalcType(r.calcType);
+                            setRateValue(String(r.rateValue));
+                          }}
+                          className="rounded p-1 text-muted hover:text-primary"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          title={t('Remove override')}
+                          onClick={() => void handleDeleteDoctorTestRate(r.labTestId)}
+                          className="rounded p-1 text-muted hover:text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </ModalSection>
       </form>
     </Modal>

@@ -18,6 +18,8 @@ import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRequest;
 import np.com.lims.commission.dto.CommissionDtos.CommissionRuleRow;
 import np.com.lims.commission.dto.CommissionDtos.DoctorPortalView;
 import np.com.lims.commission.dto.CommissionDtos.DoctorSummary;
+import np.com.lims.commission.dto.CommissionDtos.DoctorTestRateRequest;
+import np.com.lims.commission.dto.CommissionDtos.DoctorTestRateRow;
 import np.com.lims.commission.dto.CommissionDtos.EntryRow;
 import np.com.lims.commission.dto.CommissionDtos.PayoutRequest;
 import np.com.lims.commission.dto.CommissionDtos.PayoutRow;
@@ -652,6 +654,18 @@ public class CommissionService {
     @Transactional
     public CommissionRuleRow createRule(CommissionRuleRequest req) {
         validateRuleRequest(req);
+        if (req.doctorId() != null && req.labTestId() != null) {
+            Optional<CommissionRule> existing = ruleRepository.findFirstByDoctorIdAndLabTestId(req.doctorId(), req.labTestId());
+            if (existing.isPresent()) {
+                CommissionRule rule = existing.get();
+                rule.update(req.doctorId(), null, req.labTestId(), req.calcType(), req.rateValue(),
+                        req.appliesToReferralTests(), req.active() != null ? req.active() : true, trimToNull(req.notes()));
+                auditService.record(MODULE, "RULE_UPDATE", "CommissionRule", rule.getId(),
+                        "Updated doctor test commission rule (" + rule.getCalcType() + " " + rule.getRateValue() + ")",
+                        null, null);
+                return resolveRuleRow(rule);
+            }
+        }
         CommissionRule rule = CommissionRule.create(
                 req.doctorId(),
                 req.labTestId() != null ? null : req.departmentId(),
@@ -732,6 +746,106 @@ public class CommissionService {
         auditService.record(MODULE, "CATALOG_RATES_BULK_UPDATE", "LabTest", null,
                 "Updated test-catalog referral commission rates on " + updatedCount + " test(s)", null, null);
         return listCatalogRates();
+    }
+
+    // ---- Per-Doctor Catalog-Wise Commission Rates ---------------------------
+
+    @Transactional(readOnly = true)
+    public List<DoctorTestRateRow> listDoctorTestRates(Long doctorId) {
+        findDoctor(doctorId);
+        List<CommissionRule> rules = ruleRepository.findByDoctorIdAndLabTestIdIsNotNullOrderByIdAsc(doctorId).stream()
+                .filter(CommissionRule::isActive)
+                .toList();
+        if (rules.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> testIds = rules.stream().map(CommissionRule::getLabTestId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, LabTest> tests = labTestRepository.findAllById(testIds).stream()
+                .collect(Collectors.toMap(LabTest::getId, t -> t));
+        return rules.stream()
+                .filter(r -> tests.containsKey(r.getLabTestId()))
+                .map(r -> DoctorTestRateRow.from(r, tests.get(r.getLabTestId())))
+                .sorted(Comparator.comparing(r -> r.testName() != null ? r.testName() : ""))
+                .toList();
+    }
+
+    @Transactional
+    public DoctorTestRateRow upsertDoctorTestRate(Long doctorId, DoctorTestRateRequest req) {
+        Doctor doctor = findDoctor(doctorId);
+        LabTest test = TenantGuard.owned(labTestRepository.findById(req.labTestId()), LabTest::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("LabTest", req.labTestId()));
+        CommissionCalcType calcType = req.calcType() != null ? req.calcType() : CommissionCalcType.PERCENTAGE;
+        if (calcType == CommissionCalcType.PERCENTAGE && req.rateValue().compareTo(HUNDRED) > 0) {
+            throw ApiException.conflict("Percentage commission rate for " + test.getCode() + " cannot exceed 100%");
+        }
+
+        CommissionRule rule = ruleRepository.findFirstByDoctorIdAndLabTestId(doctorId, test.getId())
+                .map(existing -> {
+                    existing.update(doctorId, null, test.getId(), calcType, req.rateValue(),
+                            true, true, trimToNull(req.notes()));
+                    return existing;
+                })
+                .orElseGet(() -> ruleRepository.save(CommissionRule.create(
+                        doctorId, null, test.getId(), calcType, req.rateValue(), true, trimToNull(req.notes()))));
+
+        auditService.record(MODULE, "DOCTOR_TEST_RATE_UPSERT", "CommissionRule", rule.getId(),
+                "Set " + doctor.getFullName() + " commission for " + test.getCode() + " to "
+                        + (calcType == CommissionCalcType.FIXED_AMOUNT ? "NPR " + req.rateValue() : req.rateValue() + "%"),
+                null, null);
+        return DoctorTestRateRow.from(rule, test);
+    }
+
+    @Transactional
+    public void deleteDoctorTestRate(Long doctorId, Long labTestId) {
+        Doctor doctor = findDoctor(doctorId);
+        List<CommissionRule> matching = ruleRepository.findByDoctorIdAndLabTestIdIsNotNullOrderByIdAsc(doctorId).stream()
+                .filter(r -> Objects.equals(r.getLabTestId(), labTestId))
+                .toList();
+        if (!matching.isEmpty()) {
+            ruleRepository.deleteAll(matching);
+            auditService.record(MODULE, "DOCTOR_TEST_RATE_DELETE", "CommissionRule", matching.get(0).getId(),
+                    "Removed custom test #" + labTestId + " commission rate for " + doctor.getFullName(),
+                    null, null);
+        }
+    }
+
+    @Transactional
+    public List<DoctorTestRateRow> bulkUpdateDoctorTestRates(Long doctorId, BulkCatalogRatesRequest request) {
+        Doctor doctor = findDoctor(doctorId);
+        int updated = 0;
+        int removed = 0;
+        for (CatalogRateUpdateItem item : request.items()) {
+            LabTest test = TenantGuard.owned(labTestRepository.findById(item.labTestId()), LabTest::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("LabTest", item.labTestId()));
+            if (item.commissionRate() == null) {
+                List<CommissionRule> matching = ruleRepository.findByDoctorIdAndLabTestIdIsNotNullOrderByIdAsc(doctorId)
+                        .stream()
+                        .filter(r -> Objects.equals(r.getLabTestId(), test.getId()))
+                        .toList();
+                if (!matching.isEmpty()) {
+                    ruleRepository.deleteAll(matching);
+                    removed++;
+                }
+            } else {
+                CommissionCalcType type = item.commissionCalcType() != null
+                        ? item.commissionCalcType()
+                        : CommissionCalcType.PERCENTAGE;
+                if (type == CommissionCalcType.PERCENTAGE && item.commissionRate().compareTo(HUNDRED) > 0) {
+                    throw ApiException.conflict("Percentage commission for " + test.getCode() + " cannot exceed 100%");
+                }
+                CommissionRule existing = ruleRepository.findFirstByDoctorIdAndLabTestId(doctorId, test.getId()).orElse(null);
+                if (existing != null) {
+                    existing.update(doctorId, null, test.getId(), type, item.commissionRate(), true, true, existing.getNotes());
+                } else {
+                    ruleRepository.save(CommissionRule.create(doctorId, null, test.getId(), type, item.commissionRate(), true, null));
+                }
+                updated++;
+            }
+        }
+        auditService.record(MODULE, "DOCTOR_TEST_RATES_BULK_UPDATE", "Doctor", doctorId,
+                "Updated " + updated + " and cleared " + removed + " catalog-wise commission rate(s) for " + doctor.getFullName(),
+                null, null);
+        return listDoctorTestRates(doctorId);
     }
 
     // ---- Internal Tiered Calculation Engine ---------------------------------

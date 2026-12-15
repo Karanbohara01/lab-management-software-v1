@@ -239,4 +239,49 @@ public final class CommissionDtos {
             @NotEmpty @Valid List<CatalogRateUpdateItem> items
     ) {
     }
+
+    public record DoctorTestRateRequest(
+            @NotNull Long labTestId,
+            @NotNull CommissionCalcType calcType,
+            @NotNull @DecimalMin("0.0") BigDecimal rateValue,
+            @Size(max = 300) String notes
+    ) {
+    }
+
+    public record DoctorTestRateRow(
+            Long ruleId,
+            Long labTestId,
+            String testCode,
+            String testName,
+            String departmentName,
+            BigDecimal price,
+            boolean referral,
+            CommissionCalcType catalogCalcType,
+            BigDecimal catalogRate,
+            CommissionCalcType calcType,
+            BigDecimal rateValue,
+            BigDecimal estimatedIncentive,
+            String notes
+    ) {
+        public static DoctorTestRateRow from(CommissionRule r, LabTest t) {
+            BigDecimal price = t != null && t.getPrice() != null ? t.getPrice() : BigDecimal.ZERO;
+            BigDecimal est = r.getCalcType() == CommissionCalcType.FIXED_AMOUNT
+                    ? r.getRateValue().setScale(2, java.math.RoundingMode.HALF_UP)
+                    : price.multiply(r.getRateValue()).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+            return new DoctorTestRateRow(
+                    r.getId(),
+                    r.getLabTestId(),
+                    t != null ? t.getCode() : null,
+                    t != null ? t.getName() : null,
+                    t != null && t.getDepartment() != null ? t.getDepartment().getName() : null,
+                    price,
+                    t != null && t.isReferral(),
+                    t != null ? t.getCommissionCalcType() : null,
+                    t != null ? t.getCommissionRate() : null,
+                    r.getCalcType(),
+                    r.getRateValue(),
+                    est,
+                    r.getNotes());
+        }
+    }
 }

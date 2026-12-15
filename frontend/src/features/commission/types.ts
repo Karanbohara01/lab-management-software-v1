@@ -175,3 +175,26 @@ export interface CatalogRateUpdateItem {
   commissionCalcType: CommissionCalcType | null;
   commissionRate: number | null;
 }
+
+export interface DoctorTestRateRow {
+  ruleId: number;
+  labTestId: number;
+  testCode: string | null;
+  testName: string | null;
+  departmentName: string | null;
+  price: number;
+  referral: boolean;
+  catalogCalcType: CommissionCalcType | null;
+  catalogRate: number | null;
+  calcType: CommissionCalcType;
+  rateValue: number;
+  estimatedIncentive: number;
+  notes: string | null;
+}
+
+export interface DoctorTestRatePayload {
+  labTestId: number;
+  calcType: CommissionCalcType;
+  rateValue: number;
+  notes?: string;
+}

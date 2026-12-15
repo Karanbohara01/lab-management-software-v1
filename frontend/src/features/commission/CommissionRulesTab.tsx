@@ -44,6 +44,7 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
   );
 
   // ---- Test Catalog Bulk Rate Sheet state ----
+  const [sheetDoctorId, setSheetDoctorId] = useState('');
   const [sheetSearch, setSheetSearch] = useState('');
   const [sheetDept, setSheetDept] = useState('');
   const [drafts, setDrafts] = useState<Record<number, DraftRate>>({});
@@ -51,17 +52,41 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
   const [bulkRate, setBulkRate] = useState('10');
   const [savingSheet, setSavingSheet] = useState(false);
 
+  const doctorRatesQ = useQuery(
+    () => (sheetDoctorId ? commissionApi.listDoctorTestRates(Number(sheetDoctorId)) : Promise.resolve([])),
+    [sheetDoctorId],
+  );
+
+  const doctorRateMap = useMemo(
+    () => new Map((doctorRatesQ.data ?? []).map((r) => [r.labTestId, r])),
+    [doctorRatesQ.data],
+  );
+
+  const selectedSheetDoctor = useMemo(
+    () => (doctorsQ.data?.content ?? []).find((d) => String(d.id) === sheetDoctorId) ?? null,
+    [doctorsQ.data, sheetDoctorId],
+  );
+
   useEffect(() => {
     if (!catalogQ.data) return;
+    if (sheetDoctorId && doctorRatesQ.loading) return;
     const init: Record<number, DraftRate> = {};
     for (const row of catalogQ.data) {
-      init[row.labTestId] = {
-        calcType: row.commissionCalcType ?? 'PERCENTAGE',
-        rate: row.commissionRate != null ? String(row.commissionRate) : '',
-      };
+      if (sheetDoctorId) {
+        const override = doctorRateMap.get(row.labTestId);
+        init[row.labTestId] = {
+          calcType: override?.calcType ?? row.commissionCalcType ?? 'PERCENTAGE',
+          rate: override != null ? String(override.rateValue) : '',
+        };
+      } else {
+        init[row.labTestId] = {
+          calcType: row.commissionCalcType ?? 'PERCENTAGE',
+          rate: row.commissionRate != null ? String(row.commissionRate) : '',
+        };
+      }
     }
     setDrafts(init);
-  }, [catalogQ.data]);
+  }, [catalogQ.data, sheetDoctorId, doctorRateMap, doctorRatesQ.loading]);
 
   const filteredCatalog = useMemo(() => {
     const rows = catalogQ.data ?? [];
@@ -82,14 +107,23 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
     return rows.filter((r) => {
       const d = drafts[r.labTestId];
       if (!d) return false;
-      const origRate = r.commissionRate != null ? String(r.commissionRate) : '';
-      const origType = r.commissionCalcType ?? 'PERCENTAGE';
+      const override = sheetDoctorId ? doctorRateMap.get(r.labTestId) : undefined;
+      const origRate = sheetDoctorId
+        ? override != null
+          ? String(override.rateValue)
+          : ''
+        : r.commissionRate != null
+          ? String(r.commissionRate)
+          : '';
+      const origType = sheetDoctorId
+        ? (override?.calcType ?? r.commissionCalcType ?? 'PERCENTAGE')
+        : (r.commissionCalcType ?? 'PERCENTAGE');
       const curRate = d.rate.trim();
       if (curRate === '' && origRate === '') return false;
       if (curRate !== origRate) return true;
       return curRate !== '' && d.calcType !== origType;
     });
-  }, [catalogQ.data, drafts]);
+  }, [catalogQ.data, drafts, sheetDoctorId, doctorRateMap]);
 
   const updateDraft = (labTestId: number, patch: Partial<DraftRate>) => {
     setDrafts((prev) => ({
@@ -124,10 +158,18 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
     if (!catalogQ.data) return;
     const init: Record<number, DraftRate> = {};
     for (const row of catalogQ.data) {
-      init[row.labTestId] = {
-        calcType: row.commissionCalcType ?? 'PERCENTAGE',
-        rate: row.commissionRate != null ? String(row.commissionRate) : '',
-      };
+      if (sheetDoctorId) {
+        const override = doctorRateMap.get(row.labTestId);
+        init[row.labTestId] = {
+          calcType: override?.calcType ?? row.commissionCalcType ?? 'PERCENTAGE',
+          rate: override != null ? String(override.rateValue) : '',
+        };
+      } else {
+        init[row.labTestId] = {
+          calcType: row.commissionCalcType ?? 'PERCENTAGE',
+          rate: row.commissionRate != null ? String(row.commissionRate) : '',
+        };
+      }
     }
     setDrafts(init);
   };
@@ -157,9 +199,21 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
 
     setSavingSheet(true);
     try {
-      await commissionApi.bulkUpdateCatalogRates(payload);
-      toast.success(t('Saved test-catalog commission rates for {count} test(s)', { count: payload.length }));
-      catalogQ.refetch();
+      if (sheetDoctorId) {
+        await commissionApi.bulkUpdateDoctorTestRates(Number(sheetDoctorId), payload);
+        toast.success(
+          t('Saved catalog-wise commission rates for {doctor} ({count} test(s))', {
+            doctor: selectedSheetDoctor?.fullName ?? 'doctor',
+            count: payload.length,
+          }),
+        );
+        doctorRatesQ.refetch();
+        rulesQ.refetch();
+      } else {
+        await commissionApi.bulkUpdateCatalogRates(payload);
+        toast.success(t('Saved test-catalog commission rates for {count} test(s)', { count: payload.length }));
+        catalogQ.refetch();
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Unable to save test commission rates'));
     } finally {
@@ -374,13 +428,27 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5 flex-1">
                 <div className="w-full sm:w-64">
+                  <Select
+                    size="sm"
+                    value={sheetDoctorId}
+                    onChange={(e) => setSheetDoctorId(e.target.value)}
+                    options={[
+                      { value: '', label: t('All Doctors (Catalog Default)') },
+                      ...(doctorsQ.data?.content ?? []).map((d) => ({
+                        value: String(d.id),
+                        label: `${d.fullName}${d.commissionRate != null ? ` (Default ${d.commissionRate}%)` : ''}`,
+                      })),
+                    ]}
+                  />
+                </div>
+                <div className="w-full sm:w-56">
                   <SearchInput
                     value={sheetSearch}
                     onChange={(e) => setSheetSearch(e.target.value)}
                     placeholder={t('Search CBC, Lipid, LFT, department…')}
                   />
                 </div>
-                <div className="w-full sm:w-52">
+                <div className="w-full sm:w-48">
                   <Select
                     size="sm"
                     value={sheetDept}
@@ -524,7 +592,20 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
                         </td>
                         <td className="px-4 py-2 text-right tabular-nums">
                           {preview.comm == null ? (
-                            <span className="text-xs text-muted">{t('Dept / Doctor default')}</span>
+                            <span className="text-xs text-muted">
+                              {sheetDoctorId
+                                ? row.commissionRate != null
+                                  ? t('Catalog: {val}', {
+                                      val:
+                                        row.commissionCalcType === 'FIXED_AMOUNT'
+                                          ? formatMoney(row.commissionRate)
+                                          : `${row.commissionRate}%`,
+                                    })
+                                  : selectedSheetDoctor?.commissionRate != null
+                                    ? t('Doctor default: {rate}%', { rate: selectedSheetDoctor.commissionRate })
+                                    : t('No default')
+                                : t('Dept / Doctor default')}
+                            </span>
                           ) : preview.comm === 0 ? (
                             <Badge tone="danger">NPR 0 (Excl.)</Badge>
                           ) : (
