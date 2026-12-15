@@ -149,19 +149,27 @@ export function InvoicePrintDocument({ invoice, branding: brandingProp }: Invoic
     totals.push({ label: t('VAT ({rate}%)', { rate: invoice.taxRate }), value: formatMoney(invoice.taxAmount) });
   }
   totals.push({ label: t('Total'), value: formatMoney(invoice.totalAmount), emphasis: true });
+  const isB2bDiscountedBill = invoice.billToClientId != null && (invoice.b2bDiscountAmount ?? 0) > 0;
   if (!isCancelled) {
-    totals.push({ label: t('Amount Paid'), value: formatMoney(invoice.amountPaid) });
-    if (invoice.amountRefunded > 0) {
-      totals.push({ label: t('Refunded'), value: `− ${formatMoney(invoice.amountRefunded)}` });
+    if (isB2bDiscountedBill) {
+      totals.push({
+        label: t('Billed To'),
+        value: invoice.billToClientName ?? t('Partner Clinic'),
+      });
+    } else {
+      totals.push({ label: t('Amount Paid'), value: formatMoney(invoice.amountPaid) });
+      if (invoice.amountRefunded > 0) {
+        totals.push({ label: t('Refunded'), value: `− ${formatMoney(invoice.amountRefunded)}` });
+      }
+      totals.push({
+        label: t('Balance Due'),
+        value: (
+          <span className={invoice.balance > 0 ? 'font-bold text-amber-800' : 'font-bold text-gray-700'}>
+            {formatMoney(invoice.balance)}
+          </span>
+        ),
+      });
     }
-    totals.push({
-      label: t('Balance Due'),
-      value: (
-        <span className={invoice.balance > 0 ? 'font-bold text-amber-800' : 'font-bold text-gray-700'}>
-          {formatMoney(invoice.balance)}
-        </span>
-      ),
-    });
   }
 
   return (

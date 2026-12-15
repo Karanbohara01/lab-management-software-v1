@@ -170,7 +170,7 @@ public class InvoiceService {
         // out of a gap-free IRD sequence.
         if (invoice.isClientBilled() && clientRateService != null && clientLedgerService != null) {
             clientRateService.findBillableClient(invoice.getBillToPartnerId())
-                    .ifPresent(client -> clientLedgerService.assertWithinCreditLimit(client, invoice.getTotalAmount()));
+                    .ifPresent(client -> clientLedgerService.assertWithinCreditLimit(client, invoice.payableAmount()));
         }
         String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(appClock.instant());
         String number = nextInvoiceNumber(fiscalYear);
@@ -258,7 +258,7 @@ public class InvoiceService {
         // time. A fully refunded invoice therefore reverses nothing further — reverseInvoiceCharge
         // ignores a non-positive amount.
         if (clientLedgerService != null) {
-            BigDecimal uncredited = invoice.getTotalAmount().subtract(invoice.getAmountRefunded());
+            BigDecimal uncredited = invoice.payableAmount().subtract(invoice.getAmountRefunded());
             clientLedgerService.reverseInvoiceCharge(invoice, uncredited, "Invoice cancelled: " + reason.trim());
         }
         auditService.record(MODULE, "CANCEL", "Invoice", id,

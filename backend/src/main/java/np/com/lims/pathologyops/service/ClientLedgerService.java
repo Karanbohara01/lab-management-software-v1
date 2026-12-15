@@ -148,7 +148,7 @@ public class ClientLedgerService {
         if (invoice == null || !invoice.isClientBilled() || invoice.getId() == null) {
             return;
         }
-        BigDecimal amount = zeroIfNull(invoice.getTotalAmount());
+        BigDecimal amount = zeroIfNull(invoice.payableAmount());
         if (amount.signum() <= 0) {
             return;
         }
@@ -168,16 +168,10 @@ public class ClientLedgerService {
         entry.setAmount(amount);
         entry.setRunningBalance(newBalance);
         entry.setInvoiceId(invoice.getId());
-        BigDecimal grossContract = invoice.getItems().stream()
-                .map(i -> zeroIfNull(i.getUnitPrice()).multiply(BigDecimal.valueOf(Math.max(1, i.getQuantity()))))
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-        BigDecimal totalLineDiscount = invoice.getItems().stream()
-                .map(i -> zeroIfNull(i.getLineDiscount()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-        String discountNote = totalLineDiscount.signum() > 0
-                ? " (Contract NPR " + grossContract + " − Disc NPR " + totalLineDiscount + ")"
+        BigDecimal b2bDiscount = zeroIfNull(invoice.getB2bDiscountAmount()).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal billedContract = zeroIfNull(invoice.getTotalAmount()).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        String discountNote = b2bDiscount.signum() > 0
+                ? " (Billed NPR " + billedContract + " − B2B Disc NPR " + b2bDiscount + ")"
                 : "";
 
         entry.setReferenceNo(invoice.getInvoiceNumber());
@@ -370,7 +364,7 @@ public class ClientLedgerService {
                 default -> b4 = b4.add(due);
             }
             invoices.add(new OutstandingInvoice(invoice.getId(), invoice.getInvoiceNumber(),
-                    issuedOn(invoice), dueDate, invoice.getTotalAmount(), due,
+                    issuedOn(invoice), dueDate, invoice.payableAmount(), due,
                     (int) Math.max(0, overdueDays)));
         }
 

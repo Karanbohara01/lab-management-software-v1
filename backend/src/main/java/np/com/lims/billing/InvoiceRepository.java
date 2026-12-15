@@ -24,7 +24,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     /** Patient portal: everything except drafts (a patient has no business seeing an unissued draft). */
     java.util.List<Invoice> findByPatientIdAndStatusNotOrderByCreatedAtDesc(Long patientId, InvoiceStatus status);
 
-    @Query("SELECT COALESCE(SUM(i.totalAmount - i.amountPaid + i.amountRefunded), 0) FROM Invoice i WHERE i.status = 'ISSUED'")
+    @Query("SELECT COALESCE(SUM((i.totalAmount - i.b2bDiscountAmount) - i.amountPaid + i.amountRefunded), 0) FROM Invoice i WHERE i.status = 'ISSUED'")
     java.math.BigDecimal totalOutstanding();
 
     /**
@@ -36,14 +36,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             SELECT i FROM Invoice i
             WHERE i.billToPartnerId = :partnerId
               AND i.status = 'ISSUED'
-              AND (i.totalAmount - i.amountPaid + i.amountRefunded) > 0
+              AND ((i.totalAmount - i.b2bDiscountAmount) - i.amountPaid + i.amountRefunded) > 0
             ORDER BY i.issuedAt ASC, i.id ASC
             """)
     java.util.List<Invoice> findOutstandingForClient(@Param("partnerId") Long partnerId);
 
     /** What a client currently owes across issued invoices, for the credit-limit check. */
     @Query("""
-            SELECT COALESCE(SUM(i.totalAmount - i.amountPaid + i.amountRefunded), 0) FROM Invoice i
+            SELECT COALESCE(SUM((i.totalAmount - i.b2bDiscountAmount) - i.amountPaid + i.amountRefunded), 0) FROM Invoice i
             WHERE i.billToPartnerId = :partnerId AND i.status = 'ISSUED'
             """)
     java.math.BigDecimal outstandingForClient(@Param("partnerId") Long partnerId);
@@ -111,7 +111,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             WHERE (:status IS NULL OR i.status = :status)
               AND (:patientId IS NULL OR i.patient.id = :patientId)
               AND (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
-              AND (:unpaidOnly = FALSE OR (i.status = 'ISSUED' AND i.totalAmount > (i.amountPaid - i.amountRefunded)))
+              AND (:unpaidOnly = FALSE OR (i.status = 'ISSUED' AND (i.totalAmount - i.b2bDiscountAmount) > (i.amountPaid - i.amountRefunded)))
               AND (:search IS NULL
                    OR LOWER(COALESCE(i.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))
                    OR LOWER(COALESCE(i.sourceReference, '')) LIKE LOWER(CONCAT('%', :search, '%'))

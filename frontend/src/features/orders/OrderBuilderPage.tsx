@@ -268,24 +268,16 @@ export function OrderBuilderPage() {
         setPrescriptionDocumentId(order.prescription?.id ?? null);
         setClinicalNotes(order.clinicalNotes ?? '');
         setPriority(order.priority ?? 'ROUTINE');
-        const clientList = order.billToClientId
-          ? await pathologyOpsApi.getClientPriceList(order.billToClientId).catch(() => [])
-          : [];
-        const clientMap = new Map(clientList.map((i) => [i.id, i]));
         setRows(
-          order.items.map((it) => {
-            const b2bDisc = (clientMap.get(it.testId)?.discountAmount ?? 0) * it.quantity;
-            const manualDisc = Math.max(0, Math.round((it.lineDiscount - b2bDisc) * 100) / 100);
-            return {
-              testId: it.testId,
-              testCode: it.testCode,
-              testName: it.testName,
-              departmentName: it.departmentName,
-              unitPrice: it.catalogPrice ?? it.unitPrice,
-              quantity: it.quantity,
-              lineDiscount: manualDisc,
-            };
-          }),
+          order.items.map((it) => ({
+            testId: it.testId,
+            testCode: it.testCode,
+            testName: it.testName,
+            departmentName: it.departmentName,
+            unitPrice: it.catalogPrice ?? it.unitPrice,
+            quantity: it.quantity,
+            lineDiscount: it.lineDiscount,
+          })),
         );
         setDiscountType(order.pricing.discountType);
         setDiscountValue(String(order.pricing.discountValue));
@@ -424,9 +416,9 @@ export function OrderBuilderPage() {
     };
   }, [billToClientId]);
 
-  /** Net rate this client pays for a test, falling back to the catalogue price for self-pay. */
+  /** Billed contract rate for a test, falling back to catalogue price for self-pay. */
   const offerPriceFor = (testId: number, catalogPrice: number) =>
-    clientPrices.get(testId)?.partnerPrice ?? catalogPrice;
+    clientPrices.get(testId)?.contractPrice ?? catalogPrice;
 
   /**
    * Prices as the server resolved them, keyed by test. The rows themselves only ever hold the
@@ -436,7 +428,7 @@ export function OrderBuilderPage() {
   const resolvedRates = useMemo(() => {
     const map = new Map<
       number,
-      { unitPrice: number; catalogPrice: number; lineDiscount: number; lineTotal: number }
+      { unitPrice: number; catalogPrice: number; lineDiscount: number; lineTotal: number; b2bDiscount: number }
     >();
     for (const line of pricing.lines ?? []) {
       map.set(line.testId, {
@@ -444,6 +436,7 @@ export function OrderBuilderPage() {
         catalogPrice: line.catalogPrice,
         lineDiscount: line.lineDiscount ?? 0,
         lineTotal: line.lineTotal ?? line.unitPrice,
+        b2bDiscount: line.b2bDiscount ?? 0,
       });
     }
     return map;
@@ -457,19 +450,19 @@ export function OrderBuilderPage() {
     clientPrices.get(row.testId)?.contractPrice ??
     row.unitPrice;
 
-  /** Per-line automatic B2B discount (excluding extra manual discount typed by the operator). */
+  /** Per-line B2B wholesale discount (applied on the client ledger, not deducted from the bill). */
   const b2bLineDiscountFor = (row: Row) => {
     if (!billToClientId) return 0;
     const resolved = resolvedRates.get(row.testId);
-    if (resolved) return Math.max(0, resolved.lineDiscount - row.lineDiscount);
+    if (resolved) return resolved.b2bDiscount;
     return (clientPrices.get(row.testId)?.discountAmount ?? 0) * row.quantity;
   };
 
-  /** Net line total (matches server preview & invoice/ledger debit). */
+  /** Billed line total (contractPrice * qty - manualDiscount). */
   const lineTotalFor = (row: Row) => {
     const resolved = resolvedRates.get(row.testId);
     if (resolved) return resolved.lineTotal;
-    return Math.max(0, rateFor(row) * row.quantity - b2bLineDiscountFor(row) - row.lineDiscount);
+    return Math.max(0, rateFor(row) * row.quantity - row.lineDiscount);
   };
 
   const clientSavings = useMemo(
@@ -477,8 +470,8 @@ export function OrderBuilderPage() {
       rows.reduce((sum, row) => {
         const resolved = resolvedRates.get(row.testId);
         if (!resolved) return sum;
-        const netBeforeManual = resolved.lineTotal + row.lineDiscount;
-        return sum + Math.max(0, resolved.catalogPrice * row.quantity - netBeforeManual);
+        const netLedgerForLine = resolved.unitPrice * row.quantity - resolved.b2bDiscount;
+        return sum + Math.max(0, resolved.catalogPrice * row.quantity - netLedgerForLine);
       }, 0),
     [rows, resolvedRates],
   );
@@ -988,7 +981,7 @@ export function OrderBuilderPage() {
                                   </span>
                                   {b2bDisc > 0 && (
                                     <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                                      B2B −{formatMoney(b2bDisc)}
+                                      Ledger −{formatMoney(b2bDisc)}
                                     </span>
                                   )}
                                   {rate < row.unitPrice && b2bDisc === 0 && (

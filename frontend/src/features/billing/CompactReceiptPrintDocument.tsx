@@ -147,6 +147,9 @@ export function CompactReceiptPrintDocument({
   const contractGrandTotal = Math.round((contractSubtotal + contractTax) * 100) / 100;
   const displayBillAmount = lineDiscountTotal > 0 ? contractSubtotal : invoice.subtotal;
   const displayTotalDiscount = Math.round((lineDiscountTotal + invoice.discountAmount) * 100) / 100;
+  const b2bLedgerDiscount = invoice.billToClientId != null ? (invoice.b2bDiscountAmount ?? 0) : 0;
+  const b2bLedgerNet =
+    invoice.netLedgerAmount ?? Math.max(0, Math.round((invoice.totalAmount - b2bLedgerDiscount) * 100) / 100);
 
   return (
     <div className="relative mx-auto max-w-[190mm] border border-gray-300 bg-white text-[11.5px] leading-snug text-black print:border-gray-400">
@@ -341,6 +344,12 @@ export function CompactReceiptPrintDocument({
                 <div className="my-1 border-t border-gray-300 pt-1">
                   <TotalRow label="Total Amount" value={formatMoney(invoice.totalAmount)} bold />
                 </div>
+                {b2bLedgerDiscount > 0 && (
+                  <>
+                    <TotalRow label="B2B Discount" value={`−${formatMoney(b2bLedgerDiscount)}`} />
+                    <TotalRow label="Client Ledger Net" value={formatMoney(b2bLedgerNet)} bold />
+                  </>
+                )}
                 <TotalRow label="Paid Amount" value={formatMoney(paidNow)} />
                 {refunded > 0 && <TotalRow label="Refunded" value={formatMoney(refunded)} accent />}
                 <TotalRow

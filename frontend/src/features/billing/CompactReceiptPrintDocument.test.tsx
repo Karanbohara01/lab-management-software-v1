@@ -122,9 +122,11 @@ describe('CompactReceiptPrintDocument acknowledgement', () => {
         invoice={invoice({
           billToClientId: 42,
           billToClientName: 'Better Health Clinic',
-          subtotal: 500,
+          subtotal: 600,
           discountAmount: 0,
-          totalAmount: 500,
+          totalAmount: 600,
+          b2bDiscountAmount: 100,
+          netLedgerAmount: 500,
           amountPaid: 0,
           balance: 500,
           paymentStatus: 'UNPAID',
@@ -135,8 +137,8 @@ describe('CompactReceiptPrintDocument acknowledgement', () => {
               testName: 'Complete Blood Count',
               unitPrice: 600,
               quantity: 1,
-              lineDiscount: 100,
-              lineTotal: 500,
+              lineDiscount: 0,
+              lineTotal: 600,
             },
           ],
         })}
@@ -147,20 +149,22 @@ describe('CompactReceiptPrintDocument acknowledgement', () => {
     expect(screen.getByText(/Billed through/)).toBeInTheDocument();
     expect(screen.getByText(/Six Hundred/i)).toBeInTheDocument();
     expect(screen.queryByText(/500\.00/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Discount/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/B2B Discount/)).not.toBeInTheDocument();
   });
 
-  it('shows gross contract amount, B2B discount, and net total on internal copy', () => {
+  it('shows billed contract total and B2B client ledger net on internal copy', () => {
     render(
       <CompactReceiptPrintDocument
         invoice={invoice({
           billToClientId: 42,
           billToClientName: 'Namita Polyclinic Pvt. Ltd.',
-          subtotal: 630,
+          subtotal: 700,
           discountAmount: 0,
-          totalAmount: 630,
+          totalAmount: 700,
+          b2bDiscountAmount: 140,
+          netLedgerAmount: 560,
           amountPaid: 0,
-          balance: 630,
+          balance: 560,
           paymentStatus: 'UNPAID',
           items: [
             {
@@ -169,8 +173,8 @@ describe('CompactReceiptPrintDocument acknowledgement', () => {
               testName: 'APTT',
               unitPrice: 700,
               quantity: 1,
-              lineDiscount: 70,
-              lineTotal: 630,
+              lineDiscount: 0,
+              lineTotal: 700,
             },
           ],
         })}
@@ -179,7 +183,7 @@ describe('CompactReceiptPrintDocument acknowledgement', () => {
       />,
     );
     expect(screen.getAllByText(/700\.00/).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/70\.00/).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText(/630\.00/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/140\.00/)).toBeInTheDocument();
+    expect(screen.getAllByText(/560\.00/).length).toBeGreaterThanOrEqual(2);
   });
 });

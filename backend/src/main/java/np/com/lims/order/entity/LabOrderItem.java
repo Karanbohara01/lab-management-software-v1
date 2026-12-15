@@ -56,6 +56,13 @@ public class LabOrderItem extends BaseEntity {
     @Column(name = "line_discount", nullable = false, precision = 12, scale = 2)
     private BigDecimal lineDiscount = BigDecimal.ZERO;
 
+    /**
+     * Wholesale B2B discount for this line (not deducted from {@link #lineTotal} / billed amount;
+     * applied when debiting the B2B client's ledger).
+     */
+    @Column(name = "b2b_discount_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal b2bDiscountAmount = BigDecimal.ZERO;
+
     @Column(name = "line_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal lineTotal = BigDecimal.ZERO;
 
@@ -72,6 +79,11 @@ public class LabOrderItem extends BaseEntity {
 
     /** {@code contractPrice} null falls back to the catalogue price, i.e. self-pay. */
     LabOrderItem(LabOrder order, LabTest test, int quantity, BigDecimal lineDiscount, BigDecimal contractPrice) {
+        this(order, test, quantity, lineDiscount, contractPrice, BigDecimal.ZERO);
+    }
+
+    LabOrderItem(LabOrder order, LabTest test, int quantity, BigDecimal lineDiscount, BigDecimal contractPrice,
+                 BigDecimal b2bDiscountAmount) {
         this.order = order;
         this.test = test;
         this.testCode = test.getCode();
@@ -81,6 +93,9 @@ public class LabOrderItem extends BaseEntity {
         this.unitPrice = contractPrice == null ? test.getPrice() : contractPrice.max(BigDecimal.ZERO);
         this.quantity = Math.max(1, quantity);
         this.lineDiscount = lineDiscount == null ? BigDecimal.ZERO : lineDiscount.max(BigDecimal.ZERO);
+        this.b2bDiscountAmount = b2bDiscountAmount == null
+                ? BigDecimal.ZERO
+                : b2bDiscountAmount.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         recalculate();
     }
 
@@ -120,6 +135,10 @@ public class LabOrderItem extends BaseEntity {
 
     public BigDecimal getLineDiscount() {
         return lineDiscount;
+    }
+
+    public BigDecimal getB2bDiscountAmount() {
+        return b2bDiscountAmount;
     }
 
     public BigDecimal getLineTotal() {

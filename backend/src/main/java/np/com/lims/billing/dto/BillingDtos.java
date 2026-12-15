@@ -198,6 +198,7 @@ public final class BillingDtos {
             InvoiceStatus status, PaymentStatus paymentStatus,
             BigDecimal subtotal, DiscountType discountType, BigDecimal discountValue, BigDecimal discountAmount,
             BigDecimal taxableAmount, BigDecimal taxRate, BigDecimal taxAmount, BigDecimal totalAmount,
+            BigDecimal b2bDiscountAmount, BigDecimal netLedgerAmount,
             BigDecimal amountPaid, BigDecimal amountRefunded, BigDecimal balance,
             String notes, String buyerPan, String cancelReason, Instant cancelledAt, String cancelledBy,
             /** Set when an institutional client owes this invoice rather than the patient. */
@@ -248,6 +249,7 @@ public final class BillingDtos {
                     i.getStatus(), i.paymentStatus(),
                     i.getSubtotal(), i.getDiscountType(), i.getDiscountValue(), i.getDiscountAmount(),
                     i.getTaxableAmount(), i.getTaxRate(), i.getTaxAmount(), i.getTotalAmount(),
+                    i.getB2bDiscountAmount(), i.payableAmount(),
                     i.getAmountPaid(), i.getAmountRefunded(), i.balance(),
                     i.getNotes(), i.getBuyerPan(), i.getCancelReason(), i.getCancelledAt(), i.getCancelledBy(),
                     i.getBillToPartnerId(), i.getBillToClientName(), i.getDueDate(),

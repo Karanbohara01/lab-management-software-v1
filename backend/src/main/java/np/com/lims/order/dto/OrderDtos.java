@@ -114,15 +114,16 @@ public final class OrderDtos {
             BigDecimal unitPrice,
             BigDecimal catalogPrice,
             BigDecimal lineDiscount,
-            BigDecimal lineTotal
+            BigDecimal lineTotal,
+            BigDecimal b2bDiscount
     ) {
         public PricingLine(Long testId, BigDecimal unitPrice, BigDecimal catalogPrice) {
-            this(testId, unitPrice, catalogPrice, BigDecimal.ZERO, unitPrice);
+            this(testId, unitPrice, catalogPrice, BigDecimal.ZERO, unitPrice, BigDecimal.ZERO);
         }
 
         public static PricingLine from(LabOrderItem i) {
             return new PricingLine(i.getTest().getId(), i.getUnitPrice(), i.getCatalogPrice(),
-                    i.getLineDiscount(), i.getLineTotal());
+                    i.getLineDiscount(), i.getLineTotal(), i.getB2bDiscountAmount());
         }
     }
 
@@ -135,21 +136,33 @@ public final class OrderDtos {
             BigDecimal taxRate,
             BigDecimal taxAmount,
             BigDecimal totalAmount,
+            BigDecimal b2bDiscountAmount,
+            BigDecimal netLedgerAmount,
             List<PricingLine> lines
     ) {
         public static Pricing from(LabOrder o) {
+            BigDecimal b2bDisc = o.totalB2bDiscount();
+            BigDecimal netLedger = o.getTotalAmount().subtract(b2bDisc.min(o.getTotalAmount()));
             return new Pricing(o.getSubtotal(), o.getDiscountType(), o.getDiscountValue(), o.getDiscountAmount(),
                     o.getTaxableAmount(), o.getTaxRate(), o.getTaxAmount(), o.getTotalAmount(),
+                    b2bDisc, netLedger,
                     o.getItems().stream().map(PricingLine::from).toList());
         }
 
         public static Pricing from(OrderPricingCalculator.Result r) {
-            return from(r, List.of());
+            return from(r, List.of(), BigDecimal.ZERO);
         }
 
         public static Pricing from(OrderPricingCalculator.Result r, List<PricingLine> lines) {
+            return from(r, lines, BigDecimal.ZERO);
+        }
+
+        public static Pricing from(OrderPricingCalculator.Result r, List<PricingLine> lines, BigDecimal b2bDiscountAmount) {
+            BigDecimal b2b = b2bDiscountAmount == null ? BigDecimal.ZERO : b2bDiscountAmount.max(BigDecimal.ZERO);
+            BigDecimal netLedger = r.totalAmount().subtract(b2b.min(r.totalAmount()));
             return new Pricing(r.subtotal(), r.discountType(), r.discountValue(), r.discountAmount(),
-                    r.taxableAmount(), r.taxRate(), r.taxAmount(), r.totalAmount(), lines);
+                    r.taxableAmount(), r.taxRate(), r.taxAmount(), r.totalAmount(),
+                    b2b, netLedger, lines);
         }
     }
 
@@ -164,13 +177,14 @@ public final class OrderDtos {
             BigDecimal catalogPrice,
             int quantity,
             BigDecimal lineDiscount,
+            BigDecimal b2bDiscount,
             BigDecimal lineTotal,
             OrderItemStatus status
     ) {
         static ItemResponse from(LabOrderItem i) {
             return new ItemResponse(i.getId(), i.getTest().getId(), i.getTestCode(), i.getTestName(),
                     i.getDepartmentName(), i.getUnitPrice(), i.getCatalogPrice(), i.getQuantity(), i.getLineDiscount(),
-                    i.getLineTotal(), i.getStatus());
+                    i.getB2bDiscountAmount(), i.getLineTotal(), i.getStatus());
         }
     }
 

@@ -43,25 +43,27 @@ describe('PricingSummary', () => {
     expect(getByText(/Saved/)).toBeInTheDocument();
   });
 
-  it('shows contract/gross and B2B line discount breakdown when lines carry discounts', () => {
+  it('shows billed contract total alongside B2B client ledger charge when B2B discount applies', () => {
     const { getByText } = render(
       <PricingSummary
         pricing={{
-          subtotal: 630,
+          subtotal: 700,
           discountType: 'NONE',
           discountValue: 0,
           discountAmount: 0,
-          taxableAmount: 630,
+          taxableAmount: 700,
           taxRate: 0,
           taxAmount: 0,
-          totalAmount: 630,
-          lines: [{ testId: 1, unitPrice: 700, catalogPrice: 800, lineDiscount: 70, lineTotal: 630 }],
+          totalAmount: 700,
+          b2bDiscountAmount: 140,
+          netLedgerAmount: 560,
+          lines: [{ testId: 1, unitPrice: 700, catalogPrice: 800, lineDiscount: 0, lineTotal: 700, b2bDiscount: 140 }],
         }}
       />
     );
 
-    expect(getByText('Contract / Gross')).toBeInTheDocument();
-    expect(getByText('B2B / Line discount')).toBeInTheDocument();
-    expect(getByText(/Saved/)).toBeInTheDocument();
+    expect(getByText('Total payable')).toBeInTheDocument();
+    expect(getByText('B2B client discount')).toBeInTheDocument();
+    expect(getByText('Client ledger charge')).toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ export interface OrderPricingLine {
   catalogPrice: number;
   lineDiscount?: number;
   lineTotal?: number;
+  b2bDiscount?: number;
 }
 
 export interface OrderPricing {
@@ -20,6 +21,8 @@ export interface OrderPricing {
   taxRate: number;
   taxAmount: number;
   totalAmount: number;
+  b2bDiscountAmount?: number;
+  netLedgerAmount?: number;
   lines?: OrderPricingLine[];
 }
 
@@ -34,6 +37,7 @@ export interface OrderItem {
   catalogPrice?: number;
   quantity: number;
   lineDiscount: number;
+  b2bDiscount?: number;
   lineTotal: number;
   status: OrderItemStatus;
 }

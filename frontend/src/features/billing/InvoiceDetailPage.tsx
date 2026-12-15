@@ -322,37 +322,44 @@ export function InvoiceDetailPage() {
           </div>
           <CardBody>
             {(() => {
-              const lineDiscountTotal =
-                Math.round(inv.items.reduce((sum, i) => sum + i.lineDiscount, 0) * 100) / 100;
-              const grossTotal =
-                Math.round(inv.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0) * 100) / 100;
+              const b2bDisc = inv.b2bDiscountAmount ?? 0;
+              const hasB2bLedgerSplit = inv.billToClientId != null && b2bDisc > 0;
+              const ledgerCharge =
+                inv.netLedgerAmount ?? Math.max(0, Math.round((inv.totalAmount - b2bDisc) * 100) / 100);
               return (
                 <div className="ml-auto max-w-xs space-y-1 text-sm">
-                  {lineDiscountTotal > 0 && (
-                    <>
-                      <Row
-                        label={inv.billToClientId != null ? t('Contract / Gross') : t('Gross amount')}
-                        value={formatMoney(grossTotal)}
-                      />
-                      <Row
-                        label={inv.billToClientId != null ? t('B2B / Line discount') : t('Line discount')}
-                        value={`− ${formatMoney(lineDiscountTotal)}`}
-                      />
-                    </>
-                  )}
                   <Row label={t('Subtotal')} value={formatMoney(inv.subtotal)} />
                   {inv.discountAmount > 0 && <Row label={t('Discount')} value={`− ${formatMoney(inv.discountAmount)}`} />}
                   {inv.taxRate > 0 && <Row label={t('Tax ({rate}%)', { rate: inv.taxRate })} value={formatMoney(inv.taxAmount)} />}
                   <div className="border-t border-border pt-1">
                     <Row
-                      label={inv.billToClientId != null && lineDiscountTotal > 0 ? t('Net Total (Ledger)') : t('Total')}
+                      label={hasB2bLedgerSplit ? t('Total (Billed)') : t('Total')}
                       value={formatMoney(inv.totalAmount)}
                       strong
                     />
                   </div>
-                  <Row label={t('Paid')} value={formatMoney(inv.amountPaid)} />
-                  {inv.amountRefunded > 0 && <Row label={t('Refunded')} value={`− ${formatMoney(inv.amountRefunded)}`} />}
-                  <Row label={t('Balance')} value={formatMoney(inv.balance)} strong />
+                  {hasB2bLedgerSplit ? (
+                    <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/70 p-2.5 space-y-1 text-xs dark:border-emerald-800/50 dark:bg-emerald-950/30">
+                      <div className="font-semibold text-emerald-900 dark:text-emerald-200">
+                        {t('B2B Client Ledger')}
+                      </div>
+                      <Row label={t('B2B client discount')} value={`− ${formatMoney(b2bDisc)}`} />
+                      <Row label={t('Client ledger charge')} value={formatMoney(ledgerCharge)} strong />
+                      <Row label={t('Paid')} value={formatMoney(inv.amountPaid)} />
+                      {inv.amountRefunded > 0 && (
+                        <Row label={t('Refunded')} value={`− ${formatMoney(inv.amountRefunded)}`} />
+                      )}
+                      <div className="border-t border-emerald-200/70 pt-1 dark:border-emerald-800/50">
+                        <Row label={t('Client balance due')} value={formatMoney(inv.balance)} strong />
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <Row label={t('Paid')} value={formatMoney(inv.amountPaid)} />
+                      {inv.amountRefunded > 0 && <Row label={t('Refunded')} value={`− ${formatMoney(inv.amountRefunded)}`} />}
+                      <Row label={t('Balance')} value={formatMoney(inv.balance)} strong />
+                    </>
+                  )}
                 </div>
               );
             })()}

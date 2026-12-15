@@ -208,21 +208,42 @@ class ClientContractPricingTest {
     }
 
     @Test
-    void orderLineCarriesContractPriceAsUnitPriceAndB2bDiscountAsLineDiscount() {
+    void orderAndInvoiceBillAtContractPriceWhileClientLedgerAndSettlementUseNetAfterB2bDiscount() {
         LabOrder order = selfPayOrder();
-        LabTest cbc = test("CBC", "Complete Blood Count", "500.00");
+        order.assignBillToClient(42L, "Namita Polyclinic Pvt. Ltd.");
+        LabTest aptt = test("APTT", "Activated Partial Thromboplastin Time", "800.00");
         ClientRateService.ResolvedRate r = ClientRateService.resolve(
-                cbc.getPrice(),
-                new BigDecimal("600.00"),
-                DiscountType.AMOUNT,
-                new BigDecimal("100.00"),
-                null, null, new BigDecimal("12.00"));
+                aptt.getPrice(),
+                new BigDecimal("700.00"),
+                DiscountType.PERCENT,
+                new BigDecimal("20.00"),
+                null, null, BigDecimal.ZERO);
 
-        LabOrderItem line = order.addItem(cbc, 2, r.discountAmount().multiply(BigDecimal.valueOf(2)), r.contractPrice());
+        LabOrderItem line = order.addItem(aptt, 1, BigDecimal.ZERO, r.contractPrice(), r.discountAmount());
+        assertThat(line.getUnitPrice()).isEqualByComparingTo("700.00");
+        assertThat(line.getLineDiscount()).isEqualByComparingTo("0.00");
+        assertThat(line.getLineTotal()).isEqualByComparingTo("700.00");
+        assertThat(line.getB2bDiscountAmount()).isEqualByComparingTo("140.00");
+        assertThat(order.totalB2bDiscount()).isEqualByComparingTo("140.00");
 
-        assertThat(line.getUnitPrice()).isEqualByComparingTo("600.00");
-        assertThat(line.getLineDiscount()).isEqualByComparingTo("200.00");
-        assertThat(line.getLineTotal()).isEqualByComparingTo("1000.00");
+        np.com.lims.billing.entity.Invoice inv = np.com.lims.billing.entity.Invoice.openFor(order, "2083/84");
+        inv.applyPricing(DiscountType.NONE, BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("700.00"), BigDecimal.ZERO, new BigDecimal("700.00"), BigDecimal.ZERO,
+                new BigDecimal("700.00"));
+        inv.issue("admin", "GMD-2083/84-000022", "2083/84");
+
+        // Billed invoice total stays at full contract price (700); ledger & balance use net (560)
+        assertThat(inv.getTotalAmount()).isEqualByComparingTo("700.00");
+        assertThat(inv.getB2bDiscountAmount()).isEqualByComparingTo("140.00");
+        assertThat(inv.payableAmount()).isEqualByComparingTo("560.00");
+        assertThat(inv.balance()).isEqualByComparingTo("560.00");
+        assertThat(inv.paymentStatus()).isEqualTo(np.com.lims.billing.entity.PaymentStatus.UNPAID);
+
+        // Settling the net 560 marks the invoice PAID cleanly with 0 remaining balance
+        inv.recordPayment(new BigDecimal("560.00"), np.com.lims.billing.entity.PaymentMethod.BANK_TRANSFER,
+                "IPS-1", "B2B settlement", "admin");
+        assertThat(inv.balance()).isEqualByComparingTo("0.00");
+        assertThat(inv.paymentStatus()).isEqualTo(np.com.lims.billing.entity.PaymentStatus.PAID);
     }
 
     // ----- fixtures ----------------------------------------------------

@@ -187,10 +187,27 @@ public class LabOrder extends BaseEntity {
 
     /** {@code contractPrice} null charges the catalogue price (self-pay). */
     public LabOrderItem addItem(LabTest test, int quantity, BigDecimal lineDiscount, BigDecimal contractPrice) {
+        return addItem(test, quantity, lineDiscount, contractPrice, BigDecimal.ZERO);
+    }
+
+    /**
+     * Adds an ordered test priced at {@code contractPrice} (billed amount) while tracking
+     * {@code b2bDiscountAmount} separately for the B2B client ledger.
+     */
+    public LabOrderItem addItem(LabTest test, int quantity, BigDecimal lineDiscount, BigDecimal contractPrice,
+                                BigDecimal b2bDiscountAmount) {
         assertEditable();
-        LabOrderItem item = new LabOrderItem(this, test, quantity, lineDiscount, contractPrice);
+        LabOrderItem item = new LabOrderItem(this, test, quantity, lineDiscount, contractPrice, b2bDiscountAmount);
         items.add(item);
         return item;
+    }
+
+    /** Sum of per-line B2B wholesale discounts on this order (applied on the client ledger, not the bill). */
+    public BigDecimal totalB2bDiscount() {
+        return items.stream()
+                .map(i -> i.getB2bDiscountAmount() == null ? BigDecimal.ZERO : i.getB2bDiscountAmount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     /**

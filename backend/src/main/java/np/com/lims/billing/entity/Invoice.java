@@ -71,6 +71,15 @@ public class Invoice extends BaseEntity {
     @Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal discountAmount = BigDecimal.ZERO;
 
+    /**
+     * Total B2B wholesale discount for a client-billed invoice. Kept separate from
+     * {@link #totalAmount} so the bill/invoice shows the full contract price (what the client
+     * collects from their patient), while the client ledger, credit limit, settlement, and GL AR
+     * use {@link #payableAmount()} ({@code totalAmount - b2bDiscountAmount}).
+     */
+    @Column(name = "b2b_discount_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal b2bDiscountAmount = BigDecimal.ZERO;
+
     @Column(name = "taxable_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal taxableAmount = BigDecimal.ZERO;
 
@@ -168,6 +177,7 @@ public class Invoice extends BaseEntity {
         invoice.patient = order.getPatient();
         invoice.billToPartnerId = order.getBillToPartnerId();
         invoice.billToClientName = order.getBillToClientName();
+        invoice.b2bDiscountAmount = order.totalB2bDiscount();
         invoice.fiscalYear = fiscalYear;
         invoice.status = InvoiceStatus.DRAFT;
         order.getItems().forEach(item -> invoice.items.add(new InvoiceItem(invoice,
@@ -266,7 +276,7 @@ public class Invoice extends BaseEntity {
         if (amount == null || amount.signum() <= 0) {
             throw ApiException.conflict("Payment amount must be greater than zero");
         }
-        if (netPaid().add(amount).compareTo(totalAmount) > 0) {
+        if (netPaid().add(amount).compareTo(payableAmount()) > 0) {
             throw ApiException.conflict("Payment exceeds the outstanding balance of " + balance());
         }
         Payment payment = new Payment(this, amount, method, reference, note, actor);
@@ -357,12 +367,26 @@ public class Invoice extends BaseEntity {
         return amountPaid.subtract(amountRefunded);
     }
 
+    /**
+     * What is actually receivable on this invoice: for self-pay bills this is {@link #totalAmount};
+     * for B2B client-billed invoices it is {@code totalAmount - b2bDiscountAmount}, because the
+     * bill prints the contract price while the client's ledger is charged the net rate after B2B
+     * discount.
+     */
+    public BigDecimal payableAmount() {
+        if (!isClientBilled() || b2bDiscountAmount == null || b2bDiscountAmount.signum() <= 0) {
+            return totalAmount;
+        }
+        return totalAmount.subtract(b2bDiscountAmount.min(totalAmount))
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     public BigDecimal balance() {
-        return totalAmount.subtract(netPaid());
+        return payableAmount().subtract(netPaid());
     }
 
     public PaymentStatus paymentStatus() {
-        return PaymentStatus.of(totalAmount, netPaid());
+        return PaymentStatus.of(payableAmount(), netPaid());
     }
 
     private void assertDraft() {
@@ -426,6 +450,10 @@ public class Invoice extends BaseEntity {
 
     public BigDecimal getDiscountAmount() {
         return discountAmount;
+    }
+
+    public BigDecimal getB2bDiscountAmount() {
+        return b2bDiscountAmount;
     }
 
     public BigDecimal getTaxableAmount() {

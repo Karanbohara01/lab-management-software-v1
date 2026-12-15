@@ -82,9 +82,10 @@ public class AccountingBridgeService {
             Optional<Account> rev = accountRepository.findByCode(revenueCodeForModule(invoice.getSourceModule()));
             if (ar.isEmpty() || rev.isEmpty()) return;
 
-            BigDecimal total = invoice.getTotalAmount();
+            BigDecimal total = invoice.payableAmount();
+            if (total == null || total.signum() <= 0) return;
             BigDecimal tax = invoice.getTaxAmount() != null ? invoice.getTaxAmount() : BigDecimal.ZERO;
-            BigDecimal netRev = total.subtract(tax);
+            BigDecimal netRev = total.subtract(tax).max(BigDecimal.ZERO);
             String dept = invoice.getSourceModule() != null ? invoice.getSourceModule() : "LAB";
 
             List<JournalLineRequest> lines = new ArrayList<>();

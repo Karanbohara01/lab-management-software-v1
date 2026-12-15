@@ -133,7 +133,8 @@ public class LabOrderService {
         return Pricing.from(
                 pricingCalculator.calculate(scratch.getItems(),
                         request.discountType(), request.discountValue(), request.taxRate()),
-                scratch.getItems().stream().map(PricingLine::from).toList());
+                scratch.getItems().stream().map(PricingLine::from).toList(),
+                scratch.totalB2bDiscount());
     }
 
     @Transactional
@@ -262,7 +263,10 @@ public class LabOrderService {
             java.math.BigDecimal manualDiscount = req.lineDiscount() == null
                     ? java.math.BigDecimal.ZERO
                     : req.lineDiscount().max(java.math.BigDecimal.ZERO);
-            order.addItem(tests.get(testId), qty, b2bLineDiscount.add(manualDiscount), rate.contractPrice());
+            // Bill the order/invoice at the contract price (only manual front-desk discounts reduce
+            // the bill); keep the B2B wholesale discount separate so the client's ledger is debited
+            // the net amount after B2B discount.
+            order.addItem(tests.get(testId), qty, manualDiscount, rate.contractPrice(), b2bLineDiscount);
         }
     }
 

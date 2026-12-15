@@ -89,6 +89,8 @@ export interface InvoiceDetail {
   taxRate: number;
   taxAmount: number;
   totalAmount: number;
+  b2bDiscountAmount?: number;
+  netLedgerAmount?: number;
   amountPaid: number;
   amountRefunded: number;
   balance: number;
