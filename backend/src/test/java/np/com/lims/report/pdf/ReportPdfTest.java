@@ -11,6 +11,11 @@ import np.com.lims.report.entity.ReportStatus;
 import np.com.lims.result.entity.ResultFlag;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +23,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -265,6 +271,38 @@ class ReportPdfTest {
 
         assertThat(html).contains("<td class=\"sig\" style=\"width:25.0%\">");
         assertThat(html.split("class=\"sig\"").length - 1).isEqualTo(4);
+    }
+
+    @Test
+    void flattensPartialAlphaSignatureOntoWhiteInsteadOfWashingItOutGrey() throws Exception {
+        // A soft, anti-aliased stroke edge is an ordinary PNG alpha value, not an edge case — and
+        // it is exactly what OpenPDF's legacy image path renders as a faint grey smudge instead of
+        // ink (see ReportPdfHtml.opaqueOnWhite's javadoc). Half alpha black-on-transparent is the
+        // minimal case that reproduces it: composited onto white it must land near rgb(128,128,128).
+        BufferedImage source = new BufferedImage(2, 1, BufferedImage.TYPE_INT_ARGB);
+        source.setRGB(0, 0, new Color(0, 0, 0, 255).getRGB());
+        source.setRGB(1, 0, new Color(0, 0, 0, 128).getRGB());
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        ImageIO.write(source, "png", raw);
+        String dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(raw.toByteArray());
+
+        String flattenedUri = ReportPdfHtml.opaqueOnWhite(dataUri);
+
+        BufferedImage flattened = ImageIO.read(new ByteArrayInputStream(
+                Base64.getDecoder().decode(flattenedUri.substring(flattenedUri.indexOf(',') + 1))));
+        assertThat(flattened.getColorModel().hasAlpha()).isFalse();
+        assertThat(flattened.getRGB(0, 0) & 0xFF).isEqualTo(0); // fully opaque ink stays black
+        int halfAlphaGray = flattened.getRGB(1, 0) & 0xFF; // R=G=B for a black-on-white blend
+        assertThat(halfAlphaGray).isBetween(110, 145); // ~128 expected; a little slack for rounding
+    }
+
+    @Test
+    void leavesAnUndecodableImageAloneRatherThanBreakingTheReport() {
+        // An SVG upload (or anything else ImageIO has no reader for) must not crash the render —
+        // the same silent "no image printed" outcome as before this flattening existed.
+        String svgDataUri = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
+
+        assertThat(ReportPdfHtml.opaqueOnWhite(svgDataUri)).isEqualTo(svgDataUri);
     }
 
     // ------------------------------------------------------------ page layout

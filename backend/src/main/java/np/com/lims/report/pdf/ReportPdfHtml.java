@@ -463,7 +463,8 @@ public final class ReportPdfHtml {
                 h.append("<td class=\"sig\" style=\"width:").append(colWidthPct).append("%\">");
                 h.append("<div class=\"sig-rule\">");
                 if (notBlank(s.signatureDataUri())) {
-                    h.append("<img src=\"").append(s.signatureDataUri()).append("\" class=\"sig-img\" alt=\"\" />");
+                    h.append("<img src=\"").append(opaqueOnWhite(s.signatureDataUri()))
+                            .append("\" class=\"sig-img\" alt=\"\" />");
                 }
                 h.append("</div>");
                 if (notBlank(s.signatoryName())) {
@@ -515,6 +516,49 @@ public final class ReportPdfHtml {
         h.append("<div class=\"labfoot\">Status: ").append(titleCase(report.status().name()))
                 .append("</div>");
         h.append("</div>");
+    }
+
+    /**
+     * Re-encodes a signature image flattened onto a white background, discarding its alpha channel.
+     *
+     * <p>Flying Saucer hands embedded images to OpenPDF's legacy AWT-based PNG path
+     * ({@code Image.getInstance(byte[])} -> a {@code PixelGrabber}-era alpha-to-mask conversion that
+     * predates proper PNG alpha support). A signature scan with soft, anti-aliased edges — ordinary
+     * for anything not drawn with a hard pixel-art brush — comes out washed-out grey instead of
+     * dark ink, while a neighbouring signatory's hard 0/255-alpha image renders fine; same code
+     * path, different result, because the bug is in how *partial* alpha gets interpreted. Doing the
+     * alpha compositing ourselves with {@link Graphics2D}, which implements real Porter-Duff
+     * source-over, sidesteps that path entirely: the image OpenPDF receives has no alpha channel
+     * left for it to misread.
+     *
+     * <p>Falls back to the original data URI — the previous (buggy-for-soft-alpha, but at least not
+     * crashing) behaviour — for anything this can't decode, such as an SVG upload; ImageIO has no
+     * SVG reader, and a missing signature image was already how that failed before this existed.
+     */
+    static String opaqueOnWhite(String dataUri) {
+        int comma = dataUri.indexOf(',');
+        if (!dataUri.startsWith("data:") || comma < 0) {
+            return dataUri;
+        }
+        try {
+            byte[] decoded = java.util.Base64.getDecoder().decode(dataUri.substring(comma + 1));
+            java.awt.image.BufferedImage source = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(decoded));
+            if (source == null) {
+                return dataUri;
+            }
+            java.awt.image.BufferedImage flattened = new java.awt.image.BufferedImage(
+                    source.getWidth(), source.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = flattened.createGraphics();
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, source.getWidth(), source.getHeight());
+            g.drawImage(source, 0, 0, null);
+            g.dispose();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(flattened, "png", out);
+            return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+        } catch (Exception e) {
+            return dataUri;
+        }
     }
 
     // ---------------------------------------------------------------- findings
