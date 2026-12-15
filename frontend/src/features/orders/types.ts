@@ -7,6 +7,8 @@ export interface OrderPricingLine {
   testId: number;
   unitPrice: number;
   catalogPrice: number;
+  lineDiscount?: number;
+  lineTotal?: number;
 }
 
 export interface OrderPricing {

@@ -90,10 +90,19 @@ export function TestCatalogPage() {
     { key: 'params', header: t('Params'), cell: (row) => row.parameterCount, hideOnMobile: true },
     {
       key: 'price',
-      header: t('Price / Comm.'),
+      header: t('Price / B2B / Comm.'),
       cell: (row) => (
         <div className="text-right">
           <div className="font-medium">{npr.format(row.price)}</div>
+          {row.b2bDiscountType && (
+            <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+              {row.b2bDiscountType === 'NONE'
+                ? t('B2B: 0% net')
+                : row.b2bDiscountType === 'AMOUNT'
+                  ? `B2B: −NPR ${row.b2bDiscountValue ?? 0}`
+                  : `B2B: −${row.b2bDiscountValue ?? 0}%`}
+            </div>
+          )}
           {row.commissionRate != null && (
             <div className="text-[11px] text-muted">
               {row.commissionRate === 0

@@ -252,11 +252,17 @@ public class LabOrderService {
         List<Long> testIds = List.copyOf(byTest.keySet());
         Map<Long, LabTest> tests = new LinkedHashMap<>();
         labTestService.requireActiveTests(testIds).forEach(t -> tests.put(t.getId(), t));
-        Map<Long, java.math.BigDecimal> contractPrices = clientRateService.priceTests(client, tests.values());
+        Map<Long, ClientRateService.ResolvedRate> resolvedRates = clientRateService.resolveRates(client, tests.values());
 
         for (Long testId : testIds) {
             ItemRequest req = byTest.get(testId);
-            order.addItem(tests.get(testId), req.quantity(), req.lineDiscount(), contractPrices.get(testId));
+            ClientRateService.ResolvedRate rate = resolvedRates.get(testId);
+            int qty = Math.max(1, req.quantity());
+            java.math.BigDecimal b2bLineDiscount = rate.discountAmount().multiply(java.math.BigDecimal.valueOf(qty));
+            java.math.BigDecimal manualDiscount = req.lineDiscount() == null
+                    ? java.math.BigDecimal.ZERO
+                    : req.lineDiscount().max(java.math.BigDecimal.ZERO);
+            order.addItem(tests.get(testId), qty, b2bLineDiscount.add(manualDiscount), rate.contractPrice());
         }
     }
 

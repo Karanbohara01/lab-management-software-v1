@@ -112,10 +112,17 @@ public final class OrderDtos {
     public record PricingLine(
             Long testId,
             BigDecimal unitPrice,
-            BigDecimal catalogPrice
+            BigDecimal catalogPrice,
+            BigDecimal lineDiscount,
+            BigDecimal lineTotal
     ) {
+        public PricingLine(Long testId, BigDecimal unitPrice, BigDecimal catalogPrice) {
+            this(testId, unitPrice, catalogPrice, BigDecimal.ZERO, unitPrice);
+        }
+
         public static PricingLine from(LabOrderItem i) {
-            return new PricingLine(i.getTest().getId(), i.getUnitPrice(), i.getCatalogPrice());
+            return new PricingLine(i.getTest().getId(), i.getUnitPrice(), i.getCatalogPrice(),
+                    i.getLineDiscount(), i.getLineTotal());
         }
     }
 

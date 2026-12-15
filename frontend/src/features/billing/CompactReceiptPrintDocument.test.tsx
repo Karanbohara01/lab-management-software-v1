@@ -115,4 +115,38 @@ describe('CompactReceiptPrintDocument acknowledgement', () => {
     expect(screen.getByText(/Received with thanks/)).toBeInTheDocument();
     expect(screen.getByText('Refunded')).toBeInTheDocument();
   });
+
+  it('shows contract price and hides B2B discount on patient copy for client-billed invoices', () => {
+    render(
+      <CompactReceiptPrintDocument
+        invoice={invoice({
+          billToClientId: 42,
+          billToClientName: 'Better Health Clinic',
+          subtotal: 500,
+          discountAmount: 0,
+          totalAmount: 500,
+          amountPaid: 0,
+          balance: 500,
+          paymentStatus: 'UNPAID',
+          items: [
+            {
+              id: 10,
+              testCode: 'CBC',
+              testName: 'Complete Blood Count',
+              unitPrice: 600,
+              quantity: 1,
+              lineDiscount: 100,
+              lineTotal: 500,
+            },
+          ],
+        })}
+        branding={null}
+        patientCopy
+      />,
+    );
+    expect(screen.getByText(/Billed through/)).toBeInTheDocument();
+    expect(screen.getByText(/Six Hundred/i)).toBeInTheDocument();
+    expect(screen.queryByText(/500\.00/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Discount/)).not.toBeInTheDocument();
+  });
 });

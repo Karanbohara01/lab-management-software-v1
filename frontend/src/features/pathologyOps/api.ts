@@ -100,8 +100,15 @@ export const pathologyOpsApi = {
   ) => httpClient.patch<LabB2bPartner>(`/pathology-ops/partners/${id}/settings`, req).then((r) => r.data),
   listPartnerRates: (id: number) =>
     httpClient.get<PartnerRateItem[]>(`/pathology-ops/partners/${id}/rates`).then((r) => r.data),
-  upsertPartnerRate: (id: number, req: { labTestId: number; customPrice: number }) =>
-    httpClient.put<PartnerRateItem>(`/pathology-ops/partners/${id}/rates`, req).then((r) => r.data),
+  upsertPartnerRate: (
+    id: number,
+    req: {
+      labTestId: number;
+      customPrice: number;
+      discountType?: 'NONE' | 'PERCENT' | 'AMOUNT' | null;
+      discountValue?: number | null;
+    },
+  ) => httpClient.put<PartnerRateItem>(`/pathology-ops/partners/${id}/rates`, req).then((r) => r.data),
   deletePartnerRate: (id: number, testId: number) =>
     httpClient.delete(`/pathology-ops/partners/${id}/rates/${testId}`).then((r) => r.data),
   getPartnerStatement: (id: number, from?: string, to?: string) =>

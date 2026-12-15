@@ -919,7 +919,6 @@ public class PathologyOpsService {
     public List<PartnerRateResponse> listPartnerRates(Long partnerId) {
         LabB2bPartner partner = TenantGuard.owned(b2bPartnerRepository.findById(partnerId), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
-        BigDecimal multiplier = discountMultiplier(partner);
         List<LabB2bPartnerRate> rates = partnerRateRepository.findByPartnerIdOrderByIdAsc(partnerId);
         if (rates.isEmpty()) return List.of();
         Map<Long, LabTest> testsById = new HashMap<>();
@@ -927,7 +926,7 @@ public class PathologyOpsService {
             testsById.put(t.getId(), t);
         }
         return rates.stream()
-                .map(r -> toPartnerRateResponse(r, testsById.get(r.getLabTestId()), multiplier))
+                .map(r -> toPartnerRateResponse(r, testsById.get(r.getLabTestId()), partner))
                 .toList();
     }
 
@@ -937,6 +936,22 @@ public class PathologyOpsService {
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
         if (req.customPrice().signum() < 0) {
             throw ApiException.conflict("Custom contract price cannot be negative");
+        }
+        np.com.lims.order.entity.DiscountType discType = req.discountType();
+        BigDecimal discVal = req.discountValue();
+        if (discType == np.com.lims.order.entity.DiscountType.NONE) {
+            discVal = BigDecimal.ZERO;
+        } else if (discType != null) {
+            if (discVal == null || discVal.signum() < 0) {
+                throw ApiException.conflict("Discount value cannot be negative");
+            }
+            if (discType == np.com.lims.order.entity.DiscountType.PERCENT
+                    && discVal.compareTo(BigDecimal.valueOf(100)) > 0) {
+                throw ApiException.conflict("Percentage discount cannot exceed 100%");
+            }
+            discVal = discVal.setScale(2, RoundingMode.HALF_UP);
+        } else {
+            discVal = null;
         }
         LabTest test = TenantGuard.owned(labTestRepository.findById(req.labTestId()), LabTest::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("LabTest", req.labTestId()));
@@ -949,11 +964,17 @@ public class PathologyOpsService {
                     return nr;
                 });
         rate.setCustomPrice(req.customPrice().setScale(2, RoundingMode.HALF_UP));
+        rate.setDiscountType(discType);
+        rate.setDiscountValue(discVal);
         LabB2bPartnerRate saved = partnerRateRepository.save(rate);
+        ClientRateService.ResolvedRate resolved = ClientRateService.resolve(test, saved, partner.getDiscountPercent());
         auditService.record(MODULE, "PARTNER_RATE_UPSERT", "LabB2bPartner", partnerId,
-                "Set custom B2B rate for " + partner.getCode() + " / " + test.getCode() + " = NPR " + saved.getCustomPrice(),
+                "Set custom B2B rate for " + partner.getCode() + " / " + test.getCode()
+                        + ": contract NPR " + resolved.contractPrice()
+                        + ", discount NPR " + resolved.discountAmount()
+                        + ", net ledger NPR " + resolved.netPrice(),
                 null, null);
-        return toPartnerRateResponse(saved, test, discountMultiplier(partner));
+        return toPartnerRateResponse(saved, test, partner);
     }
 
     @Transactional
@@ -963,18 +984,25 @@ public class PathologyOpsService {
         partnerRateRepository.deleteByPartnerIdAndLabTestId(partnerId, labTestId);
     }
 
-    private PartnerRateResponse toPartnerRateResponse(LabB2bPartnerRate r, LabTest test, BigDecimal multiplier) {
-        BigDecimal retail = test != null && test.getPrice() != null ? test.getPrice() : BigDecimal.ZERO;
-        BigDecimal defaultPartner = retail.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+    private PartnerRateResponse toPartnerRateResponse(LabB2bPartnerRate r, LabTest test, LabB2bPartner partner) {
+        ClientRateService.ResolvedRate defaultResolved = ClientRateService.resolve(test, null, partner.getDiscountPercent());
+        ClientRateService.ResolvedRate resolved = ClientRateService.resolve(test, r, partner.getDiscountPercent());
         return new PartnerRateResponse(
                 r.getId(),
                 r.getLabTestId(),
                 test != null ? test.getCode() : "TEST-" + r.getLabTestId(),
                 test != null ? test.getName() : "Removed Test #" + r.getLabTestId(),
                 test != null && test.getDepartment() != null ? test.getDepartment().getName() : "General",
-                retail,
-                defaultPartner,
-                r.getCustomPrice()
+                resolved.catalogPrice(),
+                defaultResolved.netPrice(),
+                resolved.contractPrice(),
+                r.getDiscountType(),
+                r.getDiscountValue(),
+                resolved.discountAmount(),
+                resolved.netPrice(),
+                resolved.discountSource(),
+                test != null ? test.getB2bDiscountType() : null,
+                test != null ? test.getB2bDiscountValue() : null
         );
     }
 
@@ -1465,22 +1493,24 @@ public class PathologyOpsService {
             LaboratoryProfile lab = laboratoryProfileService.findByOrganizationId(partner.getOrganizationId()).orElse(null);
             PartnerPortalHostLab hostLab = toHostLab(lab);
 
-            Map<Long, BigDecimal> customRates = loadCustomRatesMap(partner.getId());
-            BigDecimal multiplier = discountMultiplier(partner);
+            Map<Long, LabB2bPartnerRate> customRates = loadCustomRateEntitiesMap(partner.getId());
 
             List<PartnerCatalogItem> catalog = labTestRepository.findAllByOrderByNameAsc().stream()
                     .filter(LabTest::isActive)
                     .map(t -> {
-                        BigDecimal retail = t.getPrice() != null ? t.getPrice() : BigDecimal.ZERO;
-                        BigDecimal override = customRates.get(t.getId());
-                        BigDecimal net = override != null
-                                ? override.setScale(2, RoundingMode.HALF_UP)
-                                : retail.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+                        ClientRateService.ResolvedRate resolved = ClientRateService.resolve(
+                                t, customRates.get(t.getId()), partner.getDiscountPercent());
                         return new PartnerCatalogItem(
                                 t.getId(), t.getCode(), t.getName(),
                                 t.getDepartment() != null ? t.getDepartment().getName() : "General",
                                 t.getSpecimenType() != null ? t.getSpecimenType().name() : "BLOOD_SERUM",
-                                retail, net, override != null, t.getTurnaroundHours());
+                                resolved.catalogPrice(),
+                                resolved.contractPrice(),
+                                resolved.discountAmount(),
+                                resolved.netPrice(),
+                                resolved.customRate(),
+                                resolved.discountSource(),
+                                t.getTurnaroundHours());
                     })
                     .toList();
 
@@ -1521,10 +1551,9 @@ public class PathologyOpsService {
                 throw ApiException.conflict("Please select at least one test or enter a test name");
             }
 
-            Map<Long, BigDecimal> customRates = loadCustomRatesMap(partner.getId());
-            BigDecimal multiplier = discountMultiplier(partner);
+            Map<Long, LabB2bPartnerRate> customRates = loadCustomRateEntitiesMap(partner.getId());
 
-            BigDecimal totalRetail = BigDecimal.ZERO;
+            BigDecimal totalContract = BigDecimal.ZERO;
             BigDecimal totalPartnerNet = BigDecimal.ZERO;
             String specimen = trimToNull(req.specimenType());
             List<String> resolvedNames = new ArrayList<>();
@@ -1542,13 +1571,10 @@ public class PathologyOpsService {
                     if (test == null) continue;
                     validIds.add(test.getId());
                     resolvedNames.add(test.getName());
-                    BigDecimal retail = test.getPrice() != null ? test.getPrice() : BigDecimal.ZERO;
-                    BigDecimal override = customRates.get(test.getId());
-                    BigDecimal net = override != null
-                            ? override.setScale(2, RoundingMode.HALF_UP)
-                            : retail.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
-                    totalRetail = totalRetail.add(retail);
-                    totalPartnerNet = totalPartnerNet.add(net);
+                    ClientRateService.ResolvedRate resolved = ClientRateService.resolve(
+                            test, customRates.get(test.getId()), partner.getDiscountPercent());
+                    totalContract = totalContract.add(resolved.contractPrice());
+                    totalPartnerNet = totalPartnerNet.add(resolved.netPrice());
                     if (specimen == null && test.getSpecimenType() != null) {
                         specimen = test.getSpecimenType().name();
                     }
@@ -1596,7 +1622,7 @@ public class PathologyOpsService {
             o.setSpecimenType(specimen != null ? specimen : "BLOOD_SERUM");
             o.setPriority(StringUtils.hasText(req.priority()) ? req.priority().trim().toUpperCase() : "ROUTINE");
             o.setReferenceLab(partner);
-            o.setPatientPrice(totalRetail.setScale(2, RoundingMode.HALF_UP));
+            o.setPatientPrice(totalContract.setScale(2, RoundingMode.HALF_UP));
             o.setSendOutCost(totalPartnerNet.setScale(2, RoundingMode.HALF_UP));
             o.setCourierName(trimToNull(req.courierName()));
             o.setCourierTracking(trimToNull(req.courierTracking()));
@@ -1691,17 +1717,12 @@ public class PathologyOpsService {
         }
     }
 
-    private Map<Long, BigDecimal> loadCustomRatesMap(Long partnerId) {
-        Map<Long, BigDecimal> map = new HashMap<>();
+    private Map<Long, LabB2bPartnerRate> loadCustomRateEntitiesMap(Long partnerId) {
+        Map<Long, LabB2bPartnerRate> map = new HashMap<>();
         for (LabB2bPartnerRate r : partnerRateRepository.findByPartnerIdOrderByIdAsc(partnerId)) {
-            map.put(r.getLabTestId(), r.getCustomPrice());
+            map.put(r.getLabTestId(), r);
         }
         return map;
-    }
-
-    private static BigDecimal discountMultiplier(LabB2bPartner partner) {
-        BigDecimal discPct = partner.getDiscountPercent() != null ? partner.getDiscountPercent() : BigDecimal.ZERO;
-        return BigDecimal.ONE.subtract(discPct.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP));
     }
 
     private static PartnerPortalHostLab toHostLab(LaboratoryProfile lab) {

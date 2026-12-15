@@ -23,7 +23,7 @@ import { doctorsApi } from '@/features/doctors/api';
 import type { Doctor, ReferrerType } from '@/features/doctors/types';
 import { DoctorFormModal } from '@/features/doctors/DoctorFormModal';
 import { pathologyOpsApi } from '@/features/pathologyOps/api';
-import type { LabB2bPartner } from '@/features/pathologyOps/types';
+import type { LabB2bPartner, PartnerCatalogItem } from '@/features/pathologyOps/types';
 import { testCatalogApi } from '@/features/catalog/api';
 import { TestPicker } from '@/features/catalog/TestPicker';
 import { branchesApi, type Branch } from '@/features/branches/api';
@@ -268,16 +268,24 @@ export function OrderBuilderPage() {
         setPrescriptionDocumentId(order.prescription?.id ?? null);
         setClinicalNotes(order.clinicalNotes ?? '');
         setPriority(order.priority ?? 'ROUTINE');
+        const clientList = order.billToClientId
+          ? await pathologyOpsApi.getClientPriceList(order.billToClientId).catch(() => [])
+          : [];
+        const clientMap = new Map(clientList.map((i) => [i.id, i]));
         setRows(
-          order.items.map((it) => ({
-            testId: it.testId,
-            testCode: it.testCode,
-            testName: it.testName,
-            departmentName: it.departmentName,
-            unitPrice: it.unitPrice,
-            quantity: it.quantity,
-            lineDiscount: it.lineDiscount,
-          })),
+          order.items.map((it) => {
+            const b2bDisc = (clientMap.get(it.testId)?.discountAmount ?? 0) * it.quantity;
+            const manualDisc = Math.max(0, Math.round((it.lineDiscount - b2bDisc) * 100) / 100);
+            return {
+              testId: it.testId,
+              testCode: it.testCode,
+              testName: it.testName,
+              departmentName: it.departmentName,
+              unitPrice: it.catalogPrice ?? it.unitPrice,
+              quantity: it.quantity,
+              lineDiscount: manualDisc,
+            };
+          }),
         );
         setDiscountType(order.pricing.discountType);
         setDiscountValue(String(order.pricing.discountValue));
@@ -395,7 +403,7 @@ export function OrderBuilderPage() {
    * you click NPR 400 and the line says NPR 780 — and the only way to learn the real price is to
    * add the test first, which is what made the form feel like it had to be filled in order.
    */
-  const [clientPrices, setClientPrices] = useState<Map<number, number>>(new Map());
+  const [clientPrices, setClientPrices] = useState<Map<number, PartnerCatalogItem>>(new Map());
   useEffect(() => {
     if (!billToClientId) {
       setClientPrices(new Map());
@@ -405,7 +413,7 @@ export function OrderBuilderPage() {
     pathologyOpsApi
       .getClientPriceList(Number(billToClientId))
       .then((list) => {
-        if (!cancelled) setClientPrices(new Map(list.map((i) => [i.id, i.partnerPrice])));
+        if (!cancelled) setClientPrices(new Map(list.map((i) => [i.id, i])));
       })
       .catch(() => {
         // Non-fatal: the server still prices the order correctly, the picker just shows catalogue.
@@ -416,9 +424,9 @@ export function OrderBuilderPage() {
     };
   }, [billToClientId]);
 
-  /** What this client pays for a test, falling back to the catalogue price for self-pay. */
+  /** Net rate this client pays for a test, falling back to the catalogue price for self-pay. */
   const offerPriceFor = (testId: number, catalogPrice: number) =>
-    clientPrices.get(testId) ?? catalogPrice;
+    clientPrices.get(testId)?.partnerPrice ?? catalogPrice;
 
   /**
    * Prices as the server resolved them, keyed by test. The rows themselves only ever hold the
@@ -426,26 +434,51 @@ export function OrderBuilderPage() {
    * chosen — the rate-card formula stays server-side and is never reimplemented here.
    */
   const resolvedRates = useMemo(() => {
-    const map = new Map<number, { unitPrice: number; catalogPrice: number }>();
+    const map = new Map<
+      number,
+      { unitPrice: number; catalogPrice: number; lineDiscount: number; lineTotal: number }
+    >();
     for (const line of pricing.lines ?? []) {
-      map.set(line.testId, { unitPrice: line.unitPrice, catalogPrice: line.catalogPrice });
+      map.set(line.testId, {
+        unitPrice: line.unitPrice,
+        catalogPrice: line.catalogPrice,
+        lineDiscount: line.lineDiscount ?? 0,
+        lineTotal: line.lineTotal ?? line.unitPrice,
+      });
     }
     return map;
   }, [pricing.lines]);
 
   /**
-   * The charged rate for a row. The server's preview wins once it lands; until then the client's
-   * price list already knows the answer, so the row never flashes the catalogue price first.
+   * The billed unit rate (contract price for B2B clients, catalogue price for self-pay).
    */
   const rateFor = (row: Row) =>
-    resolvedRates.get(row.testId)?.unitPrice ?? offerPriceFor(row.testId, row.unitPrice);
+    resolvedRates.get(row.testId)?.unitPrice ??
+    clientPrices.get(row.testId)?.contractPrice ??
+    row.unitPrice;
+
+  /** Per-line automatic B2B discount (excluding extra manual discount typed by the operator). */
+  const b2bLineDiscountFor = (row: Row) => {
+    if (!billToClientId) return 0;
+    const resolved = resolvedRates.get(row.testId);
+    if (resolved) return Math.max(0, resolved.lineDiscount - row.lineDiscount);
+    return (clientPrices.get(row.testId)?.discountAmount ?? 0) * row.quantity;
+  };
+
+  /** Net line total (matches server preview & invoice/ledger debit). */
+  const lineTotalFor = (row: Row) => {
+    const resolved = resolvedRates.get(row.testId);
+    if (resolved) return resolved.lineTotal;
+    return Math.max(0, rateFor(row) * row.quantity - b2bLineDiscountFor(row) - row.lineDiscount);
+  };
 
   const clientSavings = useMemo(
     () =>
       rows.reduce((sum, row) => {
         const resolved = resolvedRates.get(row.testId);
         if (!resolved) return sum;
-        return sum + Math.max(0, resolved.catalogPrice - resolved.unitPrice) * row.quantity;
+        const netBeforeManual = resolved.lineTotal + row.lineDiscount;
+        return sum + Math.max(0, resolved.catalogPrice * row.quantity - netBeforeManual);
       }, 0),
     [rows, resolvedRates],
   );
@@ -946,13 +979,19 @@ export function OrderBuilderPage() {
                           <td className="px-2 py-2 text-right">
                             {(() => {
                               const rate = rateFor(row);
-                              const discounted = rate < row.unitPrice;
+                              const b2bDisc = b2bLineDiscountFor(row);
+                              const discounted = rate < row.unitPrice || b2bDisc > 0;
                               return (
                                 <span className="inline-flex flex-col items-end leading-tight">
                                   <span className={discounted ? 'font-medium text-primary' : undefined}>
                                     {formatMoney(rate)}
                                   </span>
-                                  {discounted && (
+                                  {b2bDisc > 0 && (
+                                    <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                      B2B −{formatMoney(b2bDisc)}
+                                    </span>
+                                  )}
+                                  {rate < row.unitPrice && b2bDisc === 0 && (
                                     <span className="text-xs text-muted line-through">
                                       {formatMoney(row.unitPrice)}
                                     </span>
@@ -995,7 +1034,7 @@ export function OrderBuilderPage() {
                             />
                           </td>
                           <td className="px-2 py-2 text-right font-medium">
-                            {formatMoney(Math.max(0, rateFor(row) * row.quantity - row.lineDiscount))}
+                            {formatMoney(lineTotalFor(row))}
                           </td>
                           <td className="py-2 pl-2 text-right">
                             <button

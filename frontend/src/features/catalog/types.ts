@@ -28,6 +28,7 @@ export type AgeUnit = 'YEARS' | 'MONTHS' | 'DAYS';
 export type TestType = 'ANALYTE' | 'PROFILE';
 export type ResultMode = 'PARAMETRIC' | 'CULTURE';
 export type ReportLayout = 'STANDARD' | 'SEMI_QUANT_PROFILE' | 'NARRATIVE';
+export type B2bDiscountType = 'NONE' | 'PERCENT' | 'AMOUNT';
 
 export interface ReferenceRange {
   appliesToGender: RangeGender;
@@ -98,6 +99,8 @@ export interface TestListItem {
   price: number;
   commissionCalcType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
   commissionRate?: number | null;
+  b2bDiscountType?: B2bDiscountType | null;
+  b2bDiscountValue?: number | null;
   turnaroundHours: number | null;
   referral: boolean;
   hasInterpretation?: boolean;
@@ -125,6 +128,8 @@ export interface TestDetail {
   price: number;
   commissionCalcType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
   commissionRate?: number | null;
+  b2bDiscountType?: B2bDiscountType | null;
+  b2bDiscountValue?: number | null;
   turnaroundHours: number | null;
   specimenHandling: SpecimenHandling;
   autoVerifyEnabled: boolean;
@@ -165,6 +170,8 @@ export interface TestUpsertPayload {
   price: string;
   commissionCalcType?: 'PERCENTAGE' | 'FIXED_AMOUNT' | null;
   commissionRate?: number | null;
+  b2bDiscountType?: B2bDiscountType | null;
+  b2bDiscountValue?: number | null;
   turnaroundHours?: number | null;
   specimenHandling: SpecimenHandling;
   autoVerifyEnabled: boolean;

@@ -18,6 +18,11 @@ export interface CompactReceiptPrintDocumentProps {
   qrDataUri?: string | null;
   /** Where the specimen was collected (e.g., In-Lab, Home Collection, B2B Center). */
   sampleCollectedAt?: string;
+  /**
+   * For B2B client-billed invoices, prints the patient-facing contract rate (unitPrice * qty)
+   * without exposing the wholesale B2B discount or net client-ledger balance to the patient.
+   */
+  patientCopy?: boolean;
 }
 
 function formatReceiptDateTime(iso: string | null, bs: string | null): string {
@@ -79,6 +84,7 @@ export function CompactReceiptPrintDocument({
   portalUrl,
   qrDataUri: qrDataUriProp,
   sampleCollectedAt = 'In-Lab',
+  patientCopy = false,
 }: CompactReceiptPrintDocumentProps) {
   const [generatedQr, setGeneratedQr] = useState<string | null>(null);
   const branding = brandingProp !== undefined ? brandingProp : (brandingFromInvoice(invoice) ?? undefined);
@@ -116,13 +122,25 @@ export function CompactReceiptPrintDocument({
 
   const isCancelled = invoice.status === 'CANCELLED';
   const isReprint = invoice.printCount > 1;
+  const isB2bPatientCopy = patientCopy && invoice.billToClientId != null;
+
+  const lineAmount = (it: InvoiceDetail['items'][number]) =>
+    isB2bPatientCopy ? Math.round(it.unitPrice * it.quantity * 100) / 100 : it.lineTotal;
 
   // Separate any explicit sample collection / home visit fee line item for clear presentation
   const collectionItems = invoice.items.filter((it) =>
     /sample\s*collection|home\s*(collection|visit)|phlebotomy/i.test(it.testName),
   );
   const testItems = invoice.items.filter((it) => !collectionItems.includes(it));
-  const collectionTotal = collectionItems.reduce((sum, it) => sum + it.lineTotal, 0);
+  const collectionTotal = collectionItems.reduce((sum, it) => sum + lineAmount(it), 0);
+
+  const contractSubtotal =
+    invoice.items.length > 0
+      ? Math.round(invoice.items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0) * 100) / 100
+      : invoice.subtotal;
+  const contractTax =
+    invoice.taxRate > 0 ? Math.round(contractSubtotal * invoice.taxRate) / 100 : 0;
+  const contractGrandTotal = Math.round((contractSubtotal + contractTax) * 100) / 100;
 
   return (
     <div className="relative mx-auto max-w-[190mm] border border-gray-300 bg-white text-[11.5px] leading-snug text-black print:border-gray-400">
@@ -179,7 +197,15 @@ export function CompactReceiptPrintDocument({
                 value={formatReceiptDateTime(invoice.issuedAt ?? invoice.transactionDate, invoice.issuedAtBs ?? invoice.transactionDateBs)}
               />
               <MetaRow label="Sample Collected" value={sampleCollectedAt} />
-              <MetaRow label="Payment Mode" value={paymentModeLabel(invoice)} bold />
+              <MetaRow
+                label="Payment Mode"
+                value={
+                  isB2bPatientCopy
+                    ? `Billed via ${invoice.billToClientName ?? 'Client'}`
+                    : paymentModeLabel(invoice)
+                }
+                bold
+              />
             </div>
           </div>
         </section>
@@ -204,7 +230,7 @@ export function CompactReceiptPrintDocument({
                     {item.testCode && <span className="ml-1.5 font-mono text-[10px] text-gray-500">[{item.testCode}]</span>}
                   </td>
                   <td className="px-2 py-1 text-center">{item.quantity}</td>
-                  <td className="px-2 py-1 text-right font-mono">{formatMoney(item.lineTotal)}</td>
+                  <td className="px-2 py-1 text-right font-mono">{formatMoney(lineAmount(item))}</td>
                 </tr>
               ))}
               {testItems.length > 0 && collectionItems.length > 0 && (
@@ -234,7 +260,14 @@ export function CompactReceiptPrintDocument({
                     to the invoice total whenever net paid was zero, so a fully refunded bill —
                     and a bill never paid at all — reprinted as a signed "Received with thanks"
                     for the full amount, directly above an Authorised Signatory line. */}
-                {paidNow > 0 ? (
+                {isB2bPatientCopy ? (
+                  <p className="text-gray-800 leading-snug">
+                    Billed through <strong className="text-black">{invoice.billToClientName ?? 'Partner Clinic'}</strong>{' '}
+                    against Bill No. <strong className="font-mono">{invoice.invoiceNumber ?? '—'}</strong> for{' '}
+                    <strong className="text-black">{invoice.patientName}</strong>. Bill amount:{' '}
+                    <strong className="text-black">{amountInWordsNpr(contractGrandTotal)}</strong>. We wish you good health.
+                  </p>
+                ) : paidNow > 0 ? (
                   <p className="text-gray-800 leading-snug">
                     Received with thanks from <strong className="text-black">{invoice.patientName}</strong> a sum of{' '}
                     <strong className="text-black">{amountInWordsNpr(paidNow)}</strong>{' '}
@@ -274,24 +307,39 @@ export function CompactReceiptPrintDocument({
 
           {/* Right: Financial Summary & Authorized Signatory */}
           <div className="flex flex-col justify-between rounded border border-gray-300 p-2.5">
-            <div className="space-y-0.5 text-[11px]">
-              <TotalRow label="Bill Amount" value={formatMoney(invoice.subtotal)} />
-              <TotalRow label="Discount" value={formatMoney(invoice.discountAmount)} />
-              {invoice.taxAmount > 0 && (
-                <TotalRow label={`VAT (${invoice.taxRate}%)`} value={formatMoney(invoice.taxAmount)} />
-              )}
-              <div className="my-1 border-t border-gray-300 pt-1">
-                <TotalRow label="Total Amount" value={formatMoney(invoice.totalAmount)} bold />
+            {isB2bPatientCopy ? (
+              <div className="space-y-0.5 text-[11px]">
+                <TotalRow label="Bill Amount" value={formatMoney(contractSubtotal)} />
+                {contractTax > 0 && (
+                  <TotalRow label={`VAT (${invoice.taxRate}%)`} value={formatMoney(contractTax)} />
+                )}
+                <div className="my-1 border-t border-gray-300 pt-1">
+                  <TotalRow label="Total Amount" value={formatMoney(contractGrandTotal)} bold />
+                </div>
+                <div className="pt-1 text-[10px] text-gray-600">
+                  Client Account: <strong className="text-gray-900">{invoice.billToClientName ?? 'Partner'}</strong>
+                </div>
               </div>
-              <TotalRow label="Paid Amount" value={formatMoney(paidNow)} />
-              {refunded > 0 && <TotalRow label="Refunded" value={formatMoney(refunded)} accent />}
-              <TotalRow
-                label="Due Amount"
-                value={formatMoney(invoice.balance)}
-                bold={invoice.balance > 0}
-                accent={invoice.balance > 0}
-              />
-            </div>
+            ) : (
+              <div className="space-y-0.5 text-[11px]">
+                <TotalRow label="Bill Amount" value={formatMoney(invoice.subtotal)} />
+                <TotalRow label="Discount" value={formatMoney(invoice.discountAmount)} />
+                {invoice.taxAmount > 0 && (
+                  <TotalRow label={`VAT (${invoice.taxRate}%)`} value={formatMoney(invoice.taxAmount)} />
+                )}
+                <div className="my-1 border-t border-gray-300 pt-1">
+                  <TotalRow label="Total Amount" value={formatMoney(invoice.totalAmount)} bold />
+                </div>
+                <TotalRow label="Paid Amount" value={formatMoney(paidNow)} />
+                {refunded > 0 && <TotalRow label="Refunded" value={formatMoney(refunded)} accent />}
+                <TotalRow
+                  label="Due Amount"
+                  value={formatMoney(invoice.balance)}
+                  bold={invoice.balance > 0}
+                  accent={invoice.balance > 0}
+                />
+              </div>
+            )}
 
             <div className="pt-5 text-right text-[10px]">
               <div className="ml-auto w-36 border-t border-gray-500 pt-1 text-center">

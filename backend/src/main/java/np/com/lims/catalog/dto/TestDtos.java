@@ -18,6 +18,7 @@ import np.com.lims.catalog.entity.SpecimenType;
 import np.com.lims.catalog.entity.TestParameter;
 import np.com.lims.catalog.entity.TestType;
 import np.com.lims.commission.entity.CommissionCalcType;
+import np.com.lims.order.entity.DiscountType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -100,8 +101,22 @@ public final class TestDtos {
             @Size(max = 8000) String cutoffLegendJson,
             @Size(max = 12000) String clinicalInterpretation,
             CommissionCalcType commissionCalcType,
-            @DecimalMin("0.0") BigDecimal commissionRate
+            @DecimalMin("0.0") BigDecimal commissionRate,
+            DiscountType b2bDiscountType,
+            @DecimalMin("0.0") BigDecimal b2bDiscountValue
     ) {
+        public CreateRequest(String code, String name, TestType type, ResultMode resultMode, Long departmentId,
+                             String category, SpecimenType specimenType, String specimenRequirements, String method,
+                             String loincCode, BigDecimal price, Integer turnaroundHours,
+                             SpecimenHandling specimenHandling, boolean autoVerifyEnabled,
+                             List<ParameterRequest> parameters, List<Long> memberTestIds,
+                             String reportLayout, String cutoffLegendJson, String clinicalInterpretation,
+                             CommissionCalcType commissionCalcType, BigDecimal commissionRate) {
+            this(code, name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
+                    loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
+                    reportLayout, cutoffLegendJson, clinicalInterpretation, commissionCalcType, commissionRate, null, null);
+        }
+
         public CreateRequest(String code, String name, TestType type, ResultMode resultMode, Long departmentId,
                              String category, SpecimenType specimenType, String specimenRequirements, String method,
                              String loincCode, BigDecimal price, Integer turnaroundHours,
@@ -110,7 +125,7 @@ public final class TestDtos {
                              String reportLayout, String cutoffLegendJson, String clinicalInterpretation) {
             this(code, name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
                     loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
-                    reportLayout, cutoffLegendJson, clinicalInterpretation, null, null);
+                    reportLayout, cutoffLegendJson, clinicalInterpretation, null, null, null, null);
         }
 
         public CreateRequest(String code, String name, TestType type, ResultMode resultMode, Long departmentId,
@@ -120,7 +135,7 @@ public final class TestDtos {
                              List<ParameterRequest> parameters, List<Long> memberTestIds) {
             this(code, name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
                     loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
-                    "STANDARD", null, null, null, null);
+                    "STANDARD", null, null, null, null, null, null);
         }
     }
 
@@ -175,8 +190,22 @@ public final class TestDtos {
             @Size(max = 8000) String cutoffLegendJson,
             @Size(max = 12000) String clinicalInterpretation,
             CommissionCalcType commissionCalcType,
-            @DecimalMin("0.0") BigDecimal commissionRate
+            @DecimalMin("0.0") BigDecimal commissionRate,
+            DiscountType b2bDiscountType,
+            @DecimalMin("0.0") BigDecimal b2bDiscountValue
     ) {
+        public UpdateRequest(String name, TestType type, ResultMode resultMode, Long departmentId,
+                             String category, SpecimenType specimenType, String specimenRequirements, String method,
+                             String loincCode, BigDecimal price, Integer turnaroundHours,
+                             SpecimenHandling specimenHandling, boolean autoVerifyEnabled,
+                             List<ParameterRequest> parameters, List<Long> memberTestIds,
+                             String reportLayout, String cutoffLegendJson, String clinicalInterpretation,
+                             CommissionCalcType commissionCalcType, BigDecimal commissionRate) {
+            this(name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
+                    loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
+                    reportLayout, cutoffLegendJson, clinicalInterpretation, commissionCalcType, commissionRate, null, null);
+        }
+
         public UpdateRequest(String name, TestType type, ResultMode resultMode, Long departmentId,
                              String category, SpecimenType specimenType, String specimenRequirements, String method,
                              String loincCode, BigDecimal price, Integer turnaroundHours,
@@ -185,7 +214,7 @@ public final class TestDtos {
                              String reportLayout, String cutoffLegendJson, String clinicalInterpretation) {
             this(name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
                     loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
-                    reportLayout, cutoffLegendJson, clinicalInterpretation, null, null);
+                    reportLayout, cutoffLegendJson, clinicalInterpretation, null, null, null, null);
         }
 
         public UpdateRequest(String name, TestType type, ResultMode resultMode, Long departmentId,
@@ -195,7 +224,7 @@ public final class TestDtos {
                              List<ParameterRequest> parameters, List<Long> memberTestIds) {
             this(name, type, resultMode, departmentId, category, specimenType, specimenRequirements, method,
                     loincCode, price, turnaroundHours, specimenHandling, autoVerifyEnabled, parameters, memberTestIds,
-                    "STANDARD", null, null, null, null);
+                    "STANDARD", null, null, null, null, null, null);
         }
     }
 
@@ -269,6 +298,8 @@ public final class TestDtos {
             BigDecimal price,
             CommissionCalcType commissionCalcType,
             BigDecimal commissionRate,
+            DiscountType b2bDiscountType,
+            BigDecimal b2bDiscountValue,
             Integer turnaroundHours,
             boolean referral,
             boolean hasInterpretation,
@@ -281,6 +312,7 @@ public final class TestDtos {
             return new ListItem(t.getId(), t.getCode(), t.getName(), t.getType(), t.getResultMode(),
                     t.getDepartment().getId(), t.getDepartment().getName(), t.getCategory(),
                     t.getSpecimenType(), t.getPrice(), t.getCommissionCalcType(), t.getCommissionRate(),
+                    t.getB2bDiscountType(), t.getB2bDiscountValue(),
                     t.getTurnaroundHours(), t.isReferral(), hasInterp,
                     t.getParameters().size(), t.getProfileMembers().size(), t.isActive());
         }
@@ -305,6 +337,8 @@ public final class TestDtos {
             BigDecimal price,
             CommissionCalcType commissionCalcType,
             BigDecimal commissionRate,
+            DiscountType b2bDiscountType,
+            BigDecimal b2bDiscountValue,
             Integer turnaroundHours,
             SpecimenHandling specimenHandling,
             boolean autoVerifyEnabled,
@@ -321,6 +355,7 @@ public final class TestDtos {
                     t.getDepartment().getId(), t.getDepartment().getName(), t.getCategory(),
                     t.getSpecimenType(), t.getSpecimenRequirements(), t.getMethod(), t.getLoincCode(), t.getPrice(),
                     t.getCommissionCalcType(), t.getCommissionRate(),
+                    t.getB2bDiscountType(), t.getB2bDiscountValue(),
                     t.getTurnaroundHours(), handling, t.isAutoVerifyEnabled(), t.isActive(),
                     t.getParameters().stream().map(ParameterResponse::from).toList(),
                     t.getProfileMembers().stream().map(m -> MemberTest.from(m.getMember())).toList());

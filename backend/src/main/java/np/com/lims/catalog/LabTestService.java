@@ -13,6 +13,7 @@ import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.catalog.entity.TestParameter;
 import np.com.lims.catalog.entity.TestType;
 import np.com.lims.commission.entity.CommissionCalcType;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
@@ -70,6 +71,7 @@ public class LabTestService {
                 trimToNull(request.method()), request.price(), request.turnaroundHours(),
                 trimToNull(request.loincCode()));
         applyCommission(test, request.commissionCalcType(), request.commissionRate());
+        applyB2bDiscount(test, request.b2bDiscountType(), request.b2bDiscountValue());
         applyHandling(test, request.specimenHandling());
         test.setResultMode(request.resultMode());
         test.updateReportPresentation(request.reportLayout(), trimToNull(request.cutoffLegendJson()),
@@ -93,6 +95,7 @@ public class LabTestService {
                 trimToNull(request.method()), request.price(), request.turnaroundHours(),
                 trimToNull(request.loincCode()));
         applyCommission(test, request.commissionCalcType(), request.commissionRate());
+        applyB2bDiscount(test, request.b2bDiscountType(), request.b2bDiscountValue());
         applyHandling(test, request.specimenHandling());
         test.setResultMode(request.resultMode());
         test.updateReportPresentation(request.reportLayout(), trimToNull(request.cutoffLegendJson()),
@@ -151,6 +154,29 @@ public class LabTestService {
         } else {
             test.updateCommission(null, null);
         }
+    }
+
+    private void applyB2bDiscount(LabTest test, DiscountType type, java.math.BigDecimal value) {
+        if (type == null && value == null) {
+            test.updateB2bDiscount(null, null);
+            return;
+        }
+        if (type == DiscountType.NONE) {
+            test.updateB2bDiscount(DiscountType.NONE, java.math.BigDecimal.ZERO);
+            return;
+        }
+        if (value == null) {
+            test.updateB2bDiscount(null, null);
+            return;
+        }
+        if (value.signum() < 0) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "B2B discount cannot be negative");
+        }
+        DiscountType effective = type != null ? type : DiscountType.PERCENT;
+        if (effective == DiscountType.PERCENT && value.compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Percentage B2B discount cannot exceed 100%");
+        }
+        test.updateB2bDiscount(effective, value.setScale(2, java.math.RoundingMode.HALF_UP));
     }
 
     private void applyHandling(LabTest test, SpecimenHandling h) {

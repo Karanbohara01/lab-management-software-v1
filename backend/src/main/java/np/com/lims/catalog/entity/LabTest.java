@@ -13,6 +13,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import np.com.lims.commission.entity.CommissionCalcType;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.department.entity.Department;
@@ -110,6 +111,15 @@ public class LabTest extends BaseEntity {
     /** Optional test-level default referral commission value (% or fixed NPR per test). Null = defer to dept/doctor rules. */
     @Column(name = "commission_rate", precision = 12, scale = 2)
     private BigDecimal commissionRate;
+
+    /** Optional test-level default B2B discount type (PERCENT, AMOUNT, or NONE). Null = defer to client default discount. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "b2b_discount_type", length = 16)
+    private DiscountType b2bDiscountType;
+
+    /** Optional test-level default B2B discount value (% or fixed NPR off the contract price). */
+    @Column(name = "b2b_discount_value", precision = 12, scale = 2)
+    private BigDecimal b2bDiscountValue;
 
     @Column(name = "turnaround_hours")
     private Integer turnaroundHours;
@@ -340,6 +350,30 @@ public class LabTest extends BaseEntity {
 
     public BigDecimal getCommissionRate() {
         return commissionRate;
+    }
+
+    public void updateB2bDiscount(DiscountType type, BigDecimal value) {
+        if (type == null) {
+            this.b2bDiscountType = null;
+            this.b2bDiscountValue = null;
+        } else if (type == DiscountType.NONE) {
+            this.b2bDiscountType = DiscountType.NONE;
+            this.b2bDiscountValue = BigDecimal.ZERO;
+        } else if (value == null) {
+            this.b2bDiscountType = null;
+            this.b2bDiscountValue = null;
+        } else {
+            this.b2bDiscountType = type;
+            this.b2bDiscountValue = value;
+        }
+    }
+
+    public DiscountType getB2bDiscountType() {
+        return b2bDiscountType;
+    }
+
+    public BigDecimal getB2bDiscountValue() {
+        return b2bDiscountValue;
     }
 
     public BigDecimal getPrice() {

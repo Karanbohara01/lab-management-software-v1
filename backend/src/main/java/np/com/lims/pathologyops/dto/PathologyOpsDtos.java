@@ -2,6 +2,7 @@ package np.com.lims.pathologyops.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.pathologyops.entity.*;
 
 import java.math.BigDecimal;
@@ -178,12 +179,21 @@ public final class PathologyOpsDtos {
 
     public record PartnerRateRequest(
             @NotNull Long labTestId,
-            @NotNull BigDecimal customPrice
-    ) {}
+            @NotNull BigDecimal customPrice,
+            DiscountType discountType,
+            BigDecimal discountValue
+    ) {
+        public PartnerRateRequest(Long labTestId, BigDecimal customPrice) {
+            this(labTestId, customPrice, null, null);
+        }
+    }
 
     public record PartnerRateResponse(
             Long id, Long labTestId, String testCode, String testName, String departmentName,
-            BigDecimal retailPrice, BigDecimal defaultPartnerPrice, BigDecimal customPrice
+            BigDecimal retailPrice, BigDecimal defaultPartnerPrice, BigDecimal customPrice,
+            DiscountType discountType, BigDecimal discountValue, BigDecimal discountAmount,
+            BigDecimal netPrice, String discountSource,
+            DiscountType catalogB2bDiscountType, BigDecimal catalogB2bDiscountValue
     ) {}
 
     public record B2bLedgerEntryResponse(
@@ -314,7 +324,8 @@ public final class PathologyOpsDtos {
 
     public record PartnerCatalogItem(
             Long id, String code, String name, String departmentName, String specimenType,
-            BigDecimal retailPrice, BigDecimal partnerPrice, boolean customRate, Integer turnaroundHours
+            BigDecimal retailPrice, BigDecimal contractPrice, BigDecimal discountAmount,
+            BigDecimal partnerPrice, boolean customRate, String discountSource, Integer turnaroundHours
     ) {}
 
     public record PartnerPortalSummary(

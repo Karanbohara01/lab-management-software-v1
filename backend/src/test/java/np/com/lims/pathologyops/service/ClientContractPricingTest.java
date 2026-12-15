@@ -135,6 +135,96 @@ class ClientContractPricingTest {
         assertThat(order.getBillToClientName()).isNull();
     }
 
+    // ----- per-test contract price + B2B discount ----------------------
+
+    @Test
+    void contractPriceIsBilledWhilePerTestFixedDiscountSetsNetLedgerCharge() {
+        // Retail 500, client contract price 600 (collected from patient), fixed B2B discount 100 -> ledger charge 500.
+        ClientRateService.ResolvedRate r = ClientRateService.resolve(
+                new BigDecimal("500.00"),
+                new BigDecimal("600.00"),
+                DiscountType.AMOUNT,
+                new BigDecimal("100.00"),
+                DiscountType.PERCENT,
+                new BigDecimal("10.00"),
+                new BigDecimal("12.00"));
+
+        assertThat(r.catalogPrice()).isEqualByComparingTo("500.00");
+        assertThat(r.contractPrice()).isEqualByComparingTo("600.00");
+        assertThat(r.discountAmount()).isEqualByComparingTo("100.00");
+        assertThat(r.netPrice()).isEqualByComparingTo("500.00");
+        assertThat(r.discountSource()).isEqualTo(ClientRateService.SOURCE_CLIENT_TEST);
+    }
+
+    @Test
+    void contractPriceWithPerTestPercentDiscountComputesNetLedgerCharge() {
+        ClientRateService.ResolvedRate r = ClientRateService.resolve(
+                new BigDecimal("500.00"),
+                new BigDecimal("600.00"),
+                DiscountType.PERCENT,
+                new BigDecimal("15.00"),
+                null,
+                null,
+                new BigDecimal("12.00"));
+
+        assertThat(r.contractPrice()).isEqualByComparingTo("600.00");
+        assertThat(r.discountAmount()).isEqualByComparingTo("90.00");
+        assertThat(r.netPrice()).isEqualByComparingTo("510.00");
+        assertThat(r.discountSource()).isEqualTo(ClientRateService.SOURCE_CLIENT_TEST);
+    }
+
+    @Test
+    void catalogTestDefaultB2bDiscountAppliesWhenClientHasNoPerTestDiscount() {
+        ClientRateService.ResolvedRate r = ClientRateService.resolve(
+                new BigDecimal("800.00"),
+                null,
+                null,
+                null,
+                DiscountType.AMOUNT,
+                new BigDecimal("150.00"),
+                new BigDecimal("12.00"));
+
+        assertThat(r.contractPrice()).isEqualByComparingTo("800.00");
+        assertThat(r.discountAmount()).isEqualByComparingTo("150.00");
+        assertThat(r.netPrice()).isEqualByComparingTo("650.00");
+        assertThat(r.discountSource()).isEqualTo(ClientRateService.SOURCE_CATALOG_TEST);
+    }
+
+    @Test
+    void explicitNoneOnClientRateOverridesCatalogAndClientDefaultDiscounts() {
+        ClientRateService.ResolvedRate r = ClientRateService.resolve(
+                new BigDecimal("800.00"),
+                new BigDecimal("704.00"),
+                DiscountType.NONE,
+                BigDecimal.ZERO,
+                DiscountType.PERCENT,
+                new BigDecimal("20.00"),
+                new BigDecimal("12.00"));
+
+        assertThat(r.contractPrice()).isEqualByComparingTo("704.00");
+        assertThat(r.discountAmount()).isEqualByComparingTo("0.00");
+        assertThat(r.netPrice()).isEqualByComparingTo("704.00");
+        assertThat(r.discountSource()).isEqualTo(ClientRateService.SOURCE_NONE);
+    }
+
+    @Test
+    void orderLineCarriesContractPriceAsUnitPriceAndB2bDiscountAsLineDiscount() {
+        LabOrder order = selfPayOrder();
+        LabTest cbc = test("CBC", "Complete Blood Count", "500.00");
+        ClientRateService.ResolvedRate r = ClientRateService.resolve(
+                cbc.getPrice(),
+                new BigDecimal("600.00"),
+                DiscountType.AMOUNT,
+                new BigDecimal("100.00"),
+                null, null, new BigDecimal("12.00"));
+
+        LabOrderItem line = order.addItem(cbc, 2, r.discountAmount().multiply(BigDecimal.valueOf(2)), r.contractPrice());
+
+        assertThat(line.getUnitPrice()).isEqualByComparingTo("600.00");
+        assertThat(line.getLineDiscount()).isEqualByComparingTo("200.00");
+        assertThat(line.getLineTotal()).isEqualByComparingTo("1000.00");
+    }
+
     // ----- fixtures ----------------------------------------------------
 
     private static LabOrder selfPayOrder() {

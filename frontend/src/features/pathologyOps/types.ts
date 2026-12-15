@@ -78,6 +78,8 @@ export interface LabB2bPartner {
   allowBlankLetterhead: boolean;
 }
 
+export type B2bDiscountType = 'NONE' | 'PERCENT' | 'AMOUNT';
+
 export interface PartnerRateItem {
   id: number;
   labTestId: number;
@@ -86,7 +88,18 @@ export interface PartnerRateItem {
   departmentName: string;
   retailPrice: number;
   defaultPartnerPrice: number;
+  /** Contract / patient-facing billed price for this client. */
   customPrice: number;
+  /** Per-test B2B discount override for this client; null inherits catalog default -> client flat %. */
+  discountType?: B2bDiscountType | null;
+  discountValue?: number | null;
+  /** Resolved discount amount deducted from customPrice per test. */
+  discountAmount?: number;
+  /** Net ledger charge to this client (customPrice - discountAmount). */
+  netPrice?: number;
+  discountSource?: 'CLIENT_TEST' | 'CATALOG_TEST' | 'CLIENT_DEFAULT' | 'NONE' | string;
+  catalogB2bDiscountType?: B2bDiscountType | null;
+  catalogB2bDiscountValue?: number | null;
 }
 
 export interface B2bLedgerEntry {
@@ -180,8 +193,14 @@ export interface PartnerCatalogItem {
   departmentName: string;
   specimenType: string;
   retailPrice: number;
+  /** Patient-facing contract price billed for this client (defaults to retailPrice). */
+  contractPrice?: number;
+  /** Per-test B2B discount deducted from contractPrice. */
+  discountAmount?: number;
+  /** Net ledger amount charged to the client (contractPrice - discountAmount). */
   partnerPrice: number;
   customRate: boolean;
+  discountSource?: 'CLIENT_TEST' | 'CATALOG_TEST' | 'CLIENT_DEFAULT' | 'NONE' | string;
   turnaroundHours: number | null;
 }
 

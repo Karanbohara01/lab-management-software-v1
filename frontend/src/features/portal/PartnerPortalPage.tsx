@@ -274,19 +274,27 @@ export function PartnerPortalPage() {
 
   const catalogOptions = useMemo(
     () =>
-      (data?.catalog ?? []).map((t) => ({
-        value: String(t.id),
-        label: `${t.name} (${t.code})`,
-        description: `${t.departmentName} · ${formatMoney(t.partnerPrice)}${t.customRate ? ' [Contract Rate]' : ` (Retail ${formatMoney(t.retailPrice)})`}`,
-        badge: t.code,
-      })),
+      (data?.catalog ?? []).map((t) => {
+        const contract = t.contractPrice ?? t.retailPrice;
+        const disc = t.discountAmount ?? Math.max(0, contract - t.partnerPrice);
+        return {
+          value: String(t.id),
+          label: `${t.name} (${t.code})`,
+          description:
+            disc > 0
+              ? `${t.departmentName} · Net ${formatMoney(t.partnerPrice)} (Contract ${formatMoney(contract)}, −${formatMoney(disc)})`
+              : `${t.departmentName} · ${formatMoney(t.partnerPrice)}${t.customRate ? ' [Contract Rate]' : ''}`,
+          badge: t.code,
+        };
+      }),
     [data?.catalog],
   );
 
   const selectedTotals = useMemo(() => {
     const retail = selectedTests.reduce((sum, t) => sum + Number(t.retailPrice || 0), 0);
+    const contract = selectedTests.reduce((sum, t) => sum + Number(t.contractPrice ?? t.retailPrice ?? 0), 0);
     const net = selectedTests.reduce((sum, t) => sum + Number(t.partnerPrice || 0), 0);
-    return { retail, net };
+    return { retail, contract, net };
   }, [selectedTests]);
 
   const filterList = useCallback(
@@ -1059,40 +1067,51 @@ export function PartnerPortalPage() {
                     <th className="px-3 py-2 text-left">Investigation</th>
                     <th className="px-3 py-2 text-left">Department &amp; Specimen</th>
                     <th className="px-3 py-2 text-center">TAT</th>
-                    <th className="px-3 py-2 text-right">Retail (NPR)</th>
-                    <th className="px-3 py-2 text-right">Your B2B Rate</th>
+                    <th className="px-3 py-2 text-right">Contract (Patient)</th>
+                    <th className="px-3 py-2 text-right">B2B Discount</th>
+                    <th className="px-3 py-2 text-right">Your Net Rate</th>
                     <th className="px-3 py-2 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filteredCatalog.map((c) => (
-                    <tr key={c.id}>
-                      <td className="px-3 py-2 font-mono font-semibold text-primary">{c.code}</td>
-                      <td className="px-3 py-2 font-medium text-foreground">{c.name}</td>
-                      <td className="px-3 py-2 text-muted">
-                        {c.departmentName} · {c.specimenType.replace(/_/g, ' ')}
-                      </td>
-                      <td className="px-3 py-2 text-center text-muted">
-                        {c.turnaroundHours ? `${c.turnaroundHours}h` : '—'}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono text-muted line-through">
-                        {formatMoney(c.retailPrice)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono font-bold text-foreground">
-                        <div>{formatMoney(c.partnerPrice)}</div>
-                        {c.customRate && (
-                          <span className="inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-800">
-                            Contract Rate
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <Button size="sm" variant="secondary" onClick={() => openSendModal(c)}>
-                          <Send className="h-3.5 w-3.5" /> Refer Test
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredCatalog.map((c) => {
+                    const contract = c.contractPrice ?? c.retailPrice;
+                    const disc = c.discountAmount ?? Math.max(0, contract - c.partnerPrice);
+                    return (
+                      <tr key={c.id}>
+                        <td className="px-3 py-2 font-mono font-semibold text-primary">{c.code}</td>
+                        <td className="px-3 py-2 font-medium text-foreground">{c.name}</td>
+                        <td className="px-3 py-2 text-muted">
+                          {c.departmentName} · {c.specimenType.replace(/_/g, ' ')}
+                        </td>
+                        <td className="px-3 py-2 text-center text-muted">
+                          {c.turnaroundHours ? `${c.turnaroundHours}h` : '—'}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono text-foreground">
+                          <div>{formatMoney(contract)}</div>
+                          {c.customRate && contract !== c.retailPrice && (
+                            <div className="text-[10px] text-muted line-through">{formatMoney(c.retailPrice)}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono text-amber-700">
+                          {disc > 0 ? `−${formatMoney(disc)}` : '—'}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-bold text-emerald-700">
+                          <div>{formatMoney(c.partnerPrice)}</div>
+                          {c.customRate && (
+                            <span className="inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-800">
+                              Contract Rate
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <Button size="sm" variant="secondary" onClick={() => openSendModal(c)}>
+                            <Send className="h-3.5 w-3.5" /> Refer Test
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </CardBody>
@@ -1258,8 +1277,10 @@ export function PartnerPortalPage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between text-xs border-t border-border pt-2">
                   <span className="text-muted">
-                    {selectedTests.length} test(s) selected · Retail Total:{' '}
-                    <span className="line-through">{formatMoney(selectedTotals.retail)}</span>
+                    {selectedTests.length} test(s) selected · Contract Total:{' '}
+                    <span className="font-mono font-medium text-foreground">
+                      {formatMoney(selectedTotals.contract)}
+                    </span>
                   </span>
                   <span className="font-bold text-primary text-sm">
                     Total B2B Net Fee: {formatMoney(selectedTotals.net)}

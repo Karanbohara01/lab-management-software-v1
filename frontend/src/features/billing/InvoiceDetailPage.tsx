@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Modal } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { Select } from '@/components/ui/Select';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
@@ -62,6 +63,7 @@ export function InvoiceDetailPage() {
   const [printDoc, setPrintDoc] = useState<import('./types').InvoiceDetail | null>(null);
   const [compactPreviewOpen, setCompactPreviewOpen] = useState(false);
   const [sampleCollectedAt, setSampleCollectedAt] = useState('In-Lab');
+  const [patientCopy, setPatientCopy] = useState(true);
   const [portalUrl, setPortalUrl] = useState<string | null>(null);
   const [portalQrDataUri, setPortalQrDataUri] = useState<string | null>(null);
   const [verifyingGateway, setVerifyingGateway] = useState(false);
@@ -264,6 +266,7 @@ export function InvoiceDetailPage() {
               portalUrl={portalUrl}
               qrDataUri={portalQrDataUri}
               sampleCollectedAt={sampleCollectedAt}
+              patientCopy={inv.billToClientId != null && patientCopy}
             />
           </div>
         </PrintPortal>
@@ -408,18 +411,29 @@ export function InvoiceDetailPage() {
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 p-3">
-            <div className="w-60">
-              <Select
-                label={t('Sample Collected At')}
-                value={sampleCollectedAt}
-                onChange={(e) => setSampleCollectedAt(e.target.value)}
-                options={[
-                  { value: 'In-Lab', label: 'In-Lab (Counter / Phlebotomy)' },
-                  { value: 'Home Collection', label: 'Home Collection' },
-                  { value: 'B2B Collection Center', label: 'B2B / Partner Center' },
-                  { value: 'Ward / Bedside', label: 'Ward / Bedside' },
-                ]}
-              />
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="w-60">
+                <Select
+                  label={t('Sample Collected At')}
+                  value={sampleCollectedAt}
+                  onChange={(e) => setSampleCollectedAt(e.target.value)}
+                  options={[
+                    { value: 'In-Lab', label: 'In-Lab (Counter / Phlebotomy)' },
+                    { value: 'Home Collection', label: 'Home Collection' },
+                    { value: 'B2B Collection Center', label: 'B2B / Partner Center' },
+                    { value: 'Ward / Bedside', label: 'Ward / Bedside' },
+                  ]}
+                />
+              </div>
+              {inv.billToClientId != null && (
+                <div className="pb-1.5">
+                  <Checkbox
+                    label={t('Patient Copy (Contract Rate — hide B2B discount)')}
+                    checked={patientCopy}
+                    onChange={(e) => setPatientCopy(e.target.checked)}
+                  />
+                </div>
+              )}
             </div>
             <p className="text-xs text-muted">
               {t('QR code links directly to this patient’s online report portal with bilingual English + Nepali instructions.')}
@@ -431,6 +445,7 @@ export function InvoiceDetailPage() {
               portalUrl={portalUrl}
               qrDataUri={portalQrDataUri}
               sampleCollectedAt={sampleCollectedAt}
+              patientCopy={inv.billToClientId != null && patientCopy}
             />
           </div>
         </div>

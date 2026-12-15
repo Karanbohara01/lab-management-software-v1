@@ -4,6 +4,7 @@ import np.com.lims.catalog.LabTestRepository;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.pathologyops.dto.PathologyOpsDtos;
 import np.com.lims.pathologyops.entity.LabB2bPartner;
 import np.com.lims.pathologyops.entity.LabB2bPartnerRate;
@@ -23,23 +24,44 @@ import java.util.Optional;
 /**
  * Prices tests against an institutional client's negotiated rate card.
  *
- * <p>Extracted so the order pipeline and the partner portal answer "what does this client pay for
- * this test" through one implementation. The portal had this logic inline since V130 while a normal
- * lab order ignored it entirely and always charged the catalogue price — which meant a client's
- * negotiated rate reached their credit ledger but never the order or invoice.
+ * <p>Each B2B test has two distinct figures:
+ * <ul>
+ *   <li><b>Contract price</b> ({@code custom_price} on the client's rate card, or the catalogue
+ *       price if unset) — the rate billed/collected from the patient.</li>
+ *   <li><b>Per-test B2B discount</b> — determines the <b>net ledger price</b> our lab actually
+ *       charges the institutional client on their ledger and receivable account.</li>
+ * </ul>
  *
- * <p>Resolution order, most specific first:
+ * <p>Discount resolution order, most specific first:
  * <ol>
- *   <li>a per-test {@code custom_price} on the client's rate card;</li>
- *   <li>the client's flat {@code discount_percent} off the catalogue price;</li>
- *   <li>the catalogue price.</li>
+ *   <li>per-client, per-test discount on {@code lab_b2b_partner_rate} (including explicit {@code NONE});</li>
+ *   <li>test-catalog default B2B discount on {@code lab_test};</li>
+ *   <li>the client's flat {@code discount_percent};</li>
+ *   <li>zero discount.</li>
  * </ol>
  */
 @Service
 public class ClientRateService {
 
+    public static final String SOURCE_CLIENT_TEST = "CLIENT_TEST";
+    public static final String SOURCE_CATALOG_TEST = "CATALOG_TEST";
+    public static final String SOURCE_CLIENT_DEFAULT = "CLIENT_DEFAULT";
+    public static final String SOURCE_NONE = "NONE";
+
     private static final int MONEY_SCALE = 2;
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    /** Full B2B pricing breakdown for one test and one client. */
+    public record ResolvedRate(
+            BigDecimal catalogPrice,
+            BigDecimal contractPrice,
+            BigDecimal discountAmount,
+            BigDecimal netPrice,
+            boolean customRate,
+            DiscountType appliedDiscountType,
+            BigDecimal appliedDiscountValue,
+            String discountSource
+    ) {}
 
     private final LabB2bPartnerRepository partnerRepository;
     private final LabB2bPartnerRateRepository rateRepository;
@@ -75,22 +97,35 @@ public class ClientRateService {
     }
 
     /**
-     * What {@code client} pays per test, keyed by test id. A null client yields catalogue prices,
-     * so callers never have to branch on self-pay.
+     * Full breakdown (contract price, B2B discount, net ledger price) per test, keyed by test id.
+     * A null client yields self-pay catalogue prices with zero B2B discount.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, ResolvedRate> resolveRates(LabB2bPartner client, Collection<LabTest> tests) {
+        Map<Long, ResolvedRate> resolved = new HashMap<>();
+        if (client == null) {
+            for (LabTest test : tests) {
+                BigDecimal cat = scale(catalogPrice(test));
+                resolved.put(test.getId(), new ResolvedRate(
+                        cat, cat, scale(BigDecimal.ZERO), cat, false, DiscountType.NONE, scale(BigDecimal.ZERO), SOURCE_NONE));
+            }
+            return resolved;
+        }
+        Map<Long, LabB2bPartnerRate> rateCard = rateCardFor(client.getId());
+        for (LabTest test : tests) {
+            resolved.put(test.getId(), resolve(test, rateCard.get(test.getId()), client.getDiscountPercent()));
+        }
+        return resolved;
+    }
+
+    /**
+     * Net ledger price {@code client} pays per test, keyed by test id. A null client yields
+     * catalogue prices, so callers never have to branch on self-pay.
      */
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> priceTests(LabB2bPartner client, Collection<LabTest> tests) {
         Map<Long, BigDecimal> prices = new HashMap<>();
-        if (client == null) {
-            for (LabTest test : tests) {
-                prices.put(test.getId(), scale(catalogPrice(test)));
-            }
-            return prices;
-        }
-        Map<Long, BigDecimal> rateCard = rateCardFor(client.getId());
-        for (LabTest test : tests) {
-            prices.put(test.getId(), priceFor(test, rateCard, client.getDiscountPercent()));
-        }
+        resolveRates(client, tests).forEach((id, r) -> prices.put(id, r.netPrice()));
         return prices;
     }
 
@@ -100,58 +135,128 @@ public class ClientRateService {
         if (client == null) {
             return scale(catalogPrice(test));
         }
-        return priceFor(test, rateCardFor(client.getId()), client.getDiscountPercent());
+        return resolve(test, rateCardFor(client.getId()).get(test.getId()), client.getDiscountPercent()).netPrice();
     }
 
     /**
      * The whole active catalogue priced for one client: what the order builder shows in the test
-     * picker, so the price staff click is the price the client is charged.
-     *
-     * <p>Without it the picker can only show catalogue prices while the lines below charge contract
-     * rates — the same test at two prices on one screen, and no way to see the real one without
-     * adding the test first.
+     * picker, so the price staff click is the price the client is billed & charged.
      */
     @Transactional(readOnly = true)
     public List<PathologyOpsDtos.PartnerCatalogItem> priceCatalogueFor(Long clientId) {
         LabB2bPartner client = requireBillableClient(clientId);
-        Map<Long, BigDecimal> rateCard = rateCardFor(client.getId());
+        Map<Long, LabB2bPartnerRate> rateCard = rateCardFor(client.getId());
         return labTestRepository.findAllByOrderByNameAsc().stream()
                 .filter(LabTest::isActive)
-                .map(test -> new PathologyOpsDtos.PartnerCatalogItem(
-                        test.getId(), test.getCode(), test.getName(),
-                        test.getDepartment() != null ? test.getDepartment().getName() : "General",
-                        test.getSpecimenType() != null ? test.getSpecimenType().name() : "BLOOD_SERUM",
-                        scale(catalogPrice(test)),
-                        priceFor(test, rateCard, client.getDiscountPercent()),
-                        rateCard.containsKey(test.getId()),
-                        test.getTurnaroundHours()))
+                .map(test -> {
+                    ResolvedRate r = resolve(test, rateCard.get(test.getId()), client.getDiscountPercent());
+                    return new PathologyOpsDtos.PartnerCatalogItem(
+                            test.getId(), test.getCode(), test.getName(),
+                            test.getDepartment() != null ? test.getDepartment().getName() : "General",
+                            test.getSpecimenType() != null ? test.getSpecimenType().name() : "BLOOD_SERUM",
+                            r.catalogPrice(),
+                            r.contractPrice(),
+                            r.discountAmount(),
+                            r.netPrice(),
+                            r.customRate(),
+                            r.discountSource(),
+                            test.getTurnaroundHours());
+                })
                 .toList();
     }
 
-    private BigDecimal priceFor(LabTest test, Map<Long, BigDecimal> rateCard, BigDecimal discountPercent) {
-        return effectivePrice(catalogPrice(test), rateCard.get(test.getId()), discountPercent);
+    /** Entity-backed helper shared by {@link ClientRateService} and {@link PathologyOpsService}. */
+    public static ResolvedRate resolve(LabTest test, LabB2bPartnerRate rate, BigDecimal clientDefaultDiscountPercent) {
+        return resolve(
+                test != null ? test.getPrice() : BigDecimal.ZERO,
+                rate != null ? rate.getCustomPrice() : null,
+                rate != null ? rate.getDiscountType() : null,
+                rate != null ? rate.getDiscountValue() : null,
+                test != null ? test.getB2bDiscountType() : null,
+                test != null ? test.getB2bDiscountValue() : null,
+                clientDefaultDiscountPercent);
     }
 
     /**
-     * The rate-card formula itself, free of entities so it can be exercised directly: a per-test
-     * override wins outright, otherwise the client's flat discount comes off the catalogue price.
-     *
-     * @param rateCardOverride the client's agreed price for this test, or null if they have none
+     * Pure, entity-free B2B pricing formula so unit tests can exercise every precedence branch directly.
+     */
+    public static ResolvedRate resolve(BigDecimal catalogPrice,
+                                       BigDecimal contractOverride,
+                                       DiscountType clientTestDiscountType,
+                                       BigDecimal clientTestDiscountValue,
+                                       DiscountType catalogDiscountType,
+                                       BigDecimal catalogDiscountValue,
+                                       BigDecimal clientDefaultDiscountPercent) {
+        BigDecimal catalog = scale(nullToZero(catalogPrice));
+        boolean hasOverride = contractOverride != null;
+        BigDecimal contract = hasOverride ? scale(contractOverride) : catalog;
+
+        DiscountType appliedType = DiscountType.NONE;
+        BigDecimal appliedValue = scale(BigDecimal.ZERO);
+        String source = SOURCE_NONE;
+
+        if (clientTestDiscountType != null) {
+            if (clientTestDiscountType == DiscountType.NONE) {
+                appliedType = DiscountType.NONE;
+                appliedValue = scale(BigDecimal.ZERO);
+                source = SOURCE_NONE;
+            } else {
+                appliedType = clientTestDiscountType;
+                appliedValue = scale(nullToZero(clientTestDiscountValue));
+                source = SOURCE_CLIENT_TEST;
+            }
+        } else if (catalogDiscountType != null) {
+            if (catalogDiscountType == DiscountType.NONE) {
+                appliedType = DiscountType.NONE;
+                appliedValue = scale(BigDecimal.ZERO);
+                source = SOURCE_NONE;
+            } else {
+                appliedType = catalogDiscountType;
+                appliedValue = scale(nullToZero(catalogDiscountValue));
+                source = SOURCE_CATALOG_TEST;
+            }
+        } else if (clientDefaultDiscountPercent != null && clientDefaultDiscountPercent.signum() > 0) {
+            appliedType = DiscountType.PERCENT;
+            appliedValue = scale(clientDefaultDiscountPercent);
+            source = SOURCE_CLIENT_DEFAULT;
+        }
+
+        BigDecimal discountAmount = computeDiscount(contract, appliedType, appliedValue);
+        BigDecimal netPrice = scale(contract.subtract(discountAmount));
+        return new ResolvedRate(catalog, contract, discountAmount, netPrice, hasOverride,
+                appliedType, appliedValue, source);
+    }
+
+    /**
+     * Back-compatible 3-arg formula: an explicit per-test contract override with no separate
+     * discount acts as an exact fixed price (matching legacy behavior); otherwise the client's flat
+     * discount comes off the catalogue price.
      */
     static BigDecimal effectivePrice(BigDecimal catalogPrice, BigDecimal rateCardOverride,
                                      BigDecimal discountPercent) {
-        if (rateCardOverride != null) {
-            return scale(rateCardOverride);
-        }
-        BigDecimal percent = discountPercent == null ? BigDecimal.ZERO : discountPercent;
-        BigDecimal multiplier = BigDecimal.ONE.subtract(percent.divide(HUNDRED, 6, RoundingMode.HALF_UP));
-        return scale(nullToZero(catalogPrice).multiply(multiplier));
+        DiscountType overrideDiscountType = rateCardOverride != null ? DiscountType.NONE : null;
+        return resolve(catalogPrice, rateCardOverride, overrideDiscountType, BigDecimal.ZERO,
+                null, null, discountPercent).netPrice();
     }
 
-    private Map<Long, BigDecimal> rateCardFor(Long clientId) {
-        Map<Long, BigDecimal> map = new HashMap<>();
+    private static BigDecimal computeDiscount(BigDecimal base, DiscountType type, BigDecimal value) {
+        if (base.signum() <= 0 || type == null || type == DiscountType.NONE || value == null || value.signum() <= 0) {
+            return scale(BigDecimal.ZERO);
+        }
+        return switch (type) {
+            case NONE -> scale(BigDecimal.ZERO);
+            case PERCENT -> {
+                BigDecimal cappedPct = value.min(HUNDRED);
+                yield scale(base.multiply(cappedPct).divide(HUNDRED, 6, RoundingMode.HALF_UP));
+            }
+            case AMOUNT -> scale(value.min(base));
+        };
+    }
+
+    private Map<Long, LabB2bPartnerRate> rateCardFor(Long clientId) {
+        Map<Long, LabB2bPartnerRate> map = new HashMap<>();
         for (LabB2bPartnerRate rate : rateRepository.findByPartnerIdOrderByIdAsc(clientId)) {
-            map.put(rate.getLabTestId(), rate.getCustomPrice());
+            map.put(rate.getLabTestId(), rate);
         }
         return map;
     }

@@ -88,6 +88,8 @@ const schema = z.object({
   price: z.coerce.number().min(0, 'Price cannot be negative'),
   commissionCalcType: z.enum(['PERCENTAGE', 'FIXED_AMOUNT']),
   commissionRate: numish.refine((v) => v == null || v >= 0, 'Commission cannot be negative'),
+  b2bDiscountMode: z.enum(['INHERIT', 'NONE', 'PERCENT', 'AMOUNT']),
+  b2bDiscountValue: numish.refine((v) => v == null || v >= 0, 'B2B discount cannot be negative'),
   turnaroundHours: z.union([z.coerce.number().int().min(0), z.literal('')]).optional(),
   containerType: z.string().max(60).optional(),
   minVolumeMl: numish,
@@ -144,6 +146,8 @@ const EMPTY: FormValues = {
   price: 0,
   commissionCalcType: 'PERCENTAGE',
   commissionRate: '',
+  b2bDiscountMode: 'INHERIT',
+  b2bDiscountValue: '',
   turnaroundHours: '',
   containerType: '',
   minVolumeMl: '',
@@ -404,6 +408,13 @@ function buildPayload(v: ParsedValues, memberIds: number[]): TestUpsertPayload {
     price: v.price.toFixed(2),
     commissionCalcType: v.commissionRate != null ? v.commissionCalcType : null,
     commissionRate: v.commissionRate,
+    b2bDiscountType: v.b2bDiscountMode === 'INHERIT' ? null : v.b2bDiscountMode,
+    b2bDiscountValue:
+      v.b2bDiscountMode === 'INHERIT'
+        ? null
+        : v.b2bDiscountMode === 'NONE'
+          ? 0
+          : (v.b2bDiscountValue ?? 0),
     turnaroundHours: v.turnaroundHours === '' || v.turnaroundHours == null ? null : Number(v.turnaroundHours),
     specimenHandling: {
       containerType: v.containerType || null,
@@ -522,6 +533,11 @@ export function TestFormModal({
         price: test.price,
         commissionCalcType: test.commissionCalcType ?? 'PERCENTAGE',
         commissionRate: test.commissionRate ?? '',
+        b2bDiscountMode: test.b2bDiscountType ?? 'INHERIT',
+        b2bDiscountValue:
+          test.b2bDiscountType && test.b2bDiscountType !== 'NONE' && test.b2bDiscountValue != null
+            ? test.b2bDiscountValue
+            : '',
         turnaroundHours: test.turnaroundHours ?? '',
         containerType: test.specimenHandling.containerType ?? '',
         minVolumeMl: test.specimenHandling.minVolumeMl ?? '',
@@ -603,6 +619,7 @@ export function TestFormModal({
   const isCulture = resultMode === 'CULTURE';
   const fasting = watch('fastingRequired');
   const referral = watch('referral');
+  const b2bDiscountMode = watch('b2bDiscountMode');
 
   const memberOptions = useMemo(
     () =>
@@ -733,6 +750,40 @@ export function TestFormModal({
             hint={t('Test-catalog commission rate. Overrides department & doctor defaults; leave blank to defer.')}
             error={errors.commissionRate?.message}
             {...register('commissionRate')}
+          />
+          <Select
+            label={t('Default B2B discount')}
+            options={[
+              { value: 'INHERIT', label: t("Use client's default discount %") },
+              { value: 'PERCENT', label: t('Percentage (%) off contract rate') },
+              { value: 'AMOUNT', label: t('Fixed amount (NPR) off contract rate') },
+              { value: 'NONE', label: t('No B2B discount (0% — net equals contract)') },
+            ]}
+            {...register('b2bDiscountMode')}
+          />
+          <Input
+            label={
+              b2bDiscountMode === 'AMOUNT'
+                ? t('Default B2B discount (NPR)')
+                : t('Default B2B discount (%)')
+            }
+            type="number"
+            step="any"
+            min={0}
+            max={b2bDiscountMode === 'PERCENT' ? 100 : undefined}
+            disabled={b2bDiscountMode === 'INHERIT' || b2bDiscountMode === 'NONE'}
+            placeholder={
+              b2bDiscountMode === 'AMOUNT'
+                ? t('e.g. 100')
+                : b2bDiscountMode === 'PERCENT'
+                  ? t('e.g. 15')
+                  : t('Not applicable')
+            }
+            hint={t(
+              'Deducted from billed contract price when debiting B2B client ledgers. Can still be overridden per client.',
+            )}
+            error={errors.b2bDiscountValue?.message}
+            {...register('b2bDiscountValue')}
           />
         </div>
 

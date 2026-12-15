@@ -3,6 +3,7 @@ package np.com.lims.pathologyops.entity;
 import jakarta.persistence.*;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.order.entity.DiscountType;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
@@ -22,8 +23,23 @@ public class LabB2bPartnerRate extends BaseEntity {
     @Column(name = "lab_test_id", nullable = false)
     private Long labTestId;
 
+    /** Contract (patient-facing / billed) price for this client and test. */
     @Column(name = "custom_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal customPrice;
+
+    /**
+     * Per-test B2B discount off {@link #customPrice}:
+     * null = inherit test catalog B2B discount or client default discount %,
+     * NONE = explicit 0% (net ledger rate equals customPrice),
+     * PERCENT = percentage off customPrice,
+     * AMOUNT = fixed NPR off customPrice.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "discount_type", length = 16)
+    private DiscountType discountType;
+
+    @Column(name = "discount_value", precision = 12, scale = 2)
+    private BigDecimal discountValue;
 
     @PrePersist
     void assignTenant() {
@@ -37,4 +53,8 @@ public class LabB2bPartnerRate extends BaseEntity {
     public void setLabTestId(Long labTestId) { this.labTestId = labTestId; }
     public BigDecimal getCustomPrice() { return customPrice; }
     public void setCustomPrice(BigDecimal customPrice) { this.customPrice = customPrice; }
+    public DiscountType getDiscountType() { return discountType; }
+    public void setDiscountType(DiscountType discountType) { this.discountType = discountType; }
+    public BigDecimal getDiscountValue() { return discountValue; }
+    public void setDiscountValue(BigDecimal discountValue) { this.discountValue = discountValue; }
 }

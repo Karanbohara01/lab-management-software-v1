@@ -12,6 +12,7 @@ import {
   FlaskConical,
   KeyRound,
   Lock,
+  Pencil,
   Plus,
   Printer,
   Receipt,
@@ -188,6 +189,8 @@ export function B2bExchangePanel({
   const [loadingRates, setLoadingRates] = useState(false);
   const [rateTestId, setRateTestId] = useState('');
   const [ratePrice, setRatePrice] = useState('');
+  const [rateDiscountMode, setRateDiscountMode] = useState<'INHERIT' | 'NONE' | 'PERCENT' | 'AMOUNT'>('INHERIT');
+  const [rateDiscountValue, setRateDiscountValue] = useState('');
   const [savingRate, setSavingRate] = useState(false);
 
   // Partner Ledger, Payment Settlement & Monthly Statement Modal
@@ -366,6 +369,8 @@ export function B2bExchangePanel({
     setCfgClearPin(false);
     setRateTestId('');
     setRatePrice('');
+    setRateDiscountMode('INHERIT');
+    setRateDiscountValue('');
     setLoadingRates(true);
     try {
       const rates = await pathologyOpsApi.listPartnerRates(p.id);
@@ -393,6 +398,8 @@ export function B2bExchangePanel({
       setCfgNewPin('');
       setCfgClearPin(false);
       toast.success(`Updated B2B settings for ${updated.name}`);
+      const refreshedRates = await pathologyOpsApi.listPartnerRates(configPartner.id).catch(() => null);
+      if (refreshedRates) setPartnerRates(refreshedRates);
       await onRefresh();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Unable to save partner settings');
@@ -403,26 +410,88 @@ export function B2bExchangePanel({
 
   const handleSaveContractRate = async () => {
     if (!configPartner || !rateTestId || ratePrice === '') {
-      toast.error('Select a test and enter custom B2B price');
+      toast.error('Select a test and enter the billed contract price');
       return;
+    }
+    const parsedPrice = Number(ratePrice);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Contract price cannot be negative');
+      return;
+    }
+    if (rateDiscountMode === 'PERCENT' || rateDiscountMode === 'AMOUNT') {
+      const parsedDisc = Number(rateDiscountValue);
+      if (!Number.isFinite(parsedDisc) || parsedDisc < 0) {
+        toast.error('Enter a valid non-negative B2B discount');
+        return;
+      }
+      if (rateDiscountMode === 'PERCENT' && parsedDisc > 100) {
+        toast.error('Discount percentage must be between 0 and 100');
+        return;
+      }
     }
     setSavingRate(true);
     try {
       await pathologyOpsApi.upsertPartnerRate(configPartner.id, {
         labTestId: Number(rateTestId),
-        customPrice: Number(ratePrice),
+        customPrice: parsedPrice,
+        discountType: rateDiscountMode === 'INHERIT' ? null : rateDiscountMode,
+        discountValue:
+          rateDiscountMode === 'INHERIT'
+            ? null
+            : rateDiscountMode === 'NONE'
+              ? 0
+              : Number(rateDiscountValue) || 0,
       });
       const rates = await pathologyOpsApi.listPartnerRates(configPartner.id);
       setPartnerRates(rates);
       setRateTestId('');
       setRatePrice('');
-      toast.success('Custom contract rate saved (live immediately on Partner Portal)');
+      setRateDiscountMode('INHERIT');
+      setRateDiscountValue('');
+      toast.success('Custom contract rate & B2B discount saved');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Unable to save contract rate');
     } finally {
       setSavingRate(false);
     }
   };
+
+  const ratePreview = useMemo(() => {
+    if (!configPartner || !rateTestId || ratePrice === '') return null;
+    const contract = Math.max(0, Number(ratePrice) || 0);
+    const tst = catalogTests.find((t) => String(t.id) === rateTestId);
+    let discountAmount = 0;
+    let sourceLabel = '';
+    if (rateDiscountMode === 'NONE') {
+      discountAmount = 0;
+      sourceLabel = 'No B2B discount (0%)';
+    } else if (rateDiscountMode === 'PERCENT') {
+      const pct = Math.min(100, Math.max(0, Number(rateDiscountValue) || 0));
+      discountAmount = Math.round(contract * pct) / 100;
+      sourceLabel = `${pct}% off contract`;
+    } else if (rateDiscountMode === 'AMOUNT') {
+      discountAmount = Math.min(contract, Math.max(0, Number(rateDiscountValue) || 0));
+      sourceLabel = `Fixed NPR ${discountAmount.toFixed(2)} off`;
+    } else if (tst?.b2bDiscountType) {
+      if (tst.b2bDiscountType === 'NONE') {
+        discountAmount = 0;
+        sourceLabel = 'Catalog default: 0%';
+      } else if (tst.b2bDiscountType === 'PERCENT') {
+        const pct = Math.min(100, Math.max(0, tst.b2bDiscountValue ?? 0));
+        discountAmount = Math.round(contract * pct) / 100;
+        sourceLabel = `Catalog default: ${pct}%`;
+      } else {
+        discountAmount = Math.min(contract, Math.max(0, tst.b2bDiscountValue ?? 0));
+        sourceLabel = `Catalog default: NPR ${discountAmount.toFixed(2)}`;
+      }
+    } else {
+      const pct = Math.min(100, Math.max(0, configPartner.discountPercent ?? 0));
+      discountAmount = Math.round(contract * pct) / 100;
+      sourceLabel = `Client default: ${pct}%`;
+    }
+    const net = Math.max(0, Math.round((contract - discountAmount) * 100) / 100);
+    return { contract, discountAmount, net, sourceLabel };
+  }, [configPartner, rateTestId, ratePrice, rateDiscountMode, rateDiscountValue, catalogTests]);
 
   const loadLedger = async (p: LabB2bPartner, from?: string, to?: string) => {
     setLoadingLedger(true);
@@ -1125,43 +1194,106 @@ export function B2bExchangePanel({
               </div>
             </div>
 
-            {/* Section B: Custom Per-Test Contract Rate Overrides */}
+            {/* Section B: Custom Per-Test Contract Rates & B2B Discounts */}
             <div className="space-y-3">
               <div>
-                <div className="text-xs font-bold uppercase text-foreground">Custom Per-Test Contract Rate Overrides</div>
+                <div className="text-xs font-bold uppercase text-foreground">
+                  Per-Test Contract Prices &amp; B2B Discounts
+                </div>
                 <p className="text-[11px] text-muted">
-                  Override the default {configPartner.discountPercent}% discount with fixed B2B contract prices for specific tests (e.g. CBC = NPR 250, Lipid Profile = NPR 600).
+                  Set the billed contract price (what the client bills their patient) and an optional per-test B2B discount. The client&apos;s ledger is charged the net rate after discount (fallback: test catalog default → client&apos;s {configPartner.discountPercent}% default).
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end rounded-lg border border-border p-3 bg-surface">
-                <div className="sm:col-span-7">
-                  <Combobox
-                    label="Select Test from Catalog"
-                    value={rateTestId}
-                    onChange={(val) => {
-                      setRateTestId(val);
-                      const tst = catalogTests.find((t) => String(t.id) === val);
-                      if (tst) {
-                        const suggested = Math.round(tst.price * (1 - (configPartner.discountPercent || 0) / 100));
-                        setRatePrice(String(suggested));
-                      }
-                    }}
-                    placeholder="Search test code or name…"
-                    options={testOptions}
-                  />
+              <div className="space-y-2 rounded-lg border border-border p-3 bg-surface">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
+                  <div className="sm:col-span-5">
+                    <Combobox
+                      label="Select Test from Catalog"
+                      value={rateTestId}
+                      onChange={(val) => {
+                        setRateTestId(val);
+                        const existing = partnerRates.find((r) => String(r.labTestId) === val);
+                        if (existing) {
+                          setRatePrice(String(existing.customPrice));
+                          setRateDiscountMode(existing.discountType ?? 'INHERIT');
+                          setRateDiscountValue(
+                            existing.discountType && existing.discountType !== 'NONE' && existing.discountValue != null
+                              ? String(existing.discountValue)
+                              : '',
+                          );
+                          return;
+                        }
+                        const tst = catalogTests.find((t) => String(t.id) === val);
+                        if (tst) {
+                          setRatePrice(String(tst.price));
+                          setRateDiscountMode('INHERIT');
+                          setRateDiscountValue('');
+                        }
+                      }}
+                      placeholder="Search test code or name…"
+                      options={testOptions}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Contract (NPR)"
+                      type="number"
+                      step="any"
+                      min={0}
+                      value={ratePrice}
+                      onChange={(e) => setRatePrice(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Select
+                      label="B2B Discount"
+                      value={rateDiscountMode}
+                      onChange={(e) => {
+                        const next = e.target.value as 'INHERIT' | 'NONE' | 'PERCENT' | 'AMOUNT';
+                        setRateDiscountMode(next);
+                        if (next === 'INHERIT' || next === 'NONE') setRateDiscountValue('');
+                      }}
+                      options={[
+                        { value: 'INHERIT', label: 'Inherit default' },
+                        { value: 'AMOUNT', label: 'Fixed (NPR)' },
+                        { value: 'PERCENT', label: 'Percent (%)' },
+                        { value: 'NONE', label: 'No discount (0%)' },
+                      ]}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Input
+                      label={rateDiscountMode === 'AMOUNT' ? 'Disc (NPR)' : 'Disc (%)'}
+                      type="number"
+                      step="any"
+                      min={0}
+                      max={rateDiscountMode === 'PERCENT' ? 100 : undefined}
+                      disabled={rateDiscountMode === 'INHERIT' || rateDiscountMode === 'NONE'}
+                      placeholder={rateDiscountMode === 'AMOUNT' ? '100' : rateDiscountMode === 'PERCENT' ? '15' : 'Auto'}
+                      value={rateDiscountValue}
+                      onChange={(e) => setRateDiscountValue(e.target.value)}
+                    />
+                  </div>
                 </div>
-                <div className="sm:col-span-3">
-                  <Input
-                    label="Contract Price (NPR)"
-                    type="number"
-                    value={ratePrice}
-                    onChange={(e) => setRatePrice(e.target.value)}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <Button size="sm" className="w-full" loading={savingRate} onClick={handleSaveContractRate}>
-                    <Plus className="h-3.5 w-3.5" /> Set Rate
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="text-[11px] text-muted">
+                    {ratePreview ? (
+                      <span>
+                        Contract <strong className="font-mono text-foreground">{formatMoney(ratePreview.contract)}</strong>
+                        {' − '}
+                        B2B Disc <strong className="font-mono text-amber-700">{formatMoney(ratePreview.discountAmount)}</strong>{' '}
+                        <span className="text-[10px]">({ratePreview.sourceLabel})</span>
+                        {' = '}
+                        Net Ledger <strong className="font-mono text-emerald-700">{formatMoney(ratePreview.net)}</strong>
+                      </span>
+                    ) : (
+                      <span>Pick a test to preview billed contract price vs. net ledger charge.</span>
+                    )}
+                  </div>
+                  <Button size="sm" loading={savingRate} onClick={handleSaveContractRate}>
+                    <Plus className="h-3.5 w-3.5" /> Save Rate
                   </Button>
                 </div>
               </div>
@@ -1174,64 +1306,107 @@ export function B2bExchangePanel({
                     <tr>
                       <th scope="col" className="px-3 py-2 text-left">Test</th>
                       <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Retail</th>
-                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Std Disc Rate</th>
-                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Contract Override</th>
-                      <th scope="col" className="w-12 px-3 py-2 text-right"></th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Contract (Billed)</th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">B2B Discount</th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-2 text-right">Net Ledger Rate</th>
+                      <th scope="col" className="w-16 px-3 py-2 text-right"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {loadingRates ? (
-                      <TableRowsSkeleton columns={5} rows={3} />
+                      <TableRowsSkeleton columns={6} rows={3} />
                     ) : partnerRates.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-3 py-4 text-center text-muted">
-                          No custom overrides set. All tests currently use {configPartner.discountPercent}% flat discount.
+                        <td colSpan={6} className="px-3 py-4 text-center text-muted">
+                          No custom overrides set. Tests use their catalog B2B discount or this client&apos;s {configPartner.discountPercent}% flat discount.
                         </td>
                       </tr>
                     ) : (
-                      partnerRates.map((r) => (
-                        <tr key={r.id}>
-                          <td className="px-3 py-2">
-                            <span className="font-mono font-semibold text-primary">{r.testCode}</span> — {r.testName}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono text-muted">{formatMoney(r.retailPrice)}</td>
-                          <td className="px-3 py-2 text-right font-mono text-muted">{formatMoney(r.defaultPartnerPrice)}</td>
-                          <td className="px-3 py-2 text-right font-mono font-bold text-emerald-700">
-                            {formatMoney(r.customPrice)}
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <button
-                              type="button"
-                              aria-label={`Remove the contract rate for ${r.testName}`}
-                              title="Remove override"
-                              onClick={() =>
-                                setPendingAction({
-                                  title: 'Remove this contract rate?',
-                                  message: `${r.testName} goes back to the standard ${configPartner.discountPercent}% discount for ${configPartner.name}.`,
-                                  confirmLabel: 'Remove rate',
-                                  tone: 'danger',
-                                  run: async () => {
-                                    const res = await runAction(
-                                      () => pathologyOpsApi.deletePartnerRate(configPartner.id, r.labTestId),
-                                      'Removed custom rate override',
-                                      'Unable to remove the contract rate',
-                                    );
-                                    if (res.ok) {
-                                      setPartnerRates((prev) =>
-                                        prev.filter((x) => x.labTestId !== r.labTestId),
+                      partnerRates.map((r) => {
+                        const net = r.netPrice ?? r.customPrice;
+                        const discAmt = r.discountAmount ?? Math.max(0, r.customPrice - net);
+                        const sourceBadge =
+                          r.discountSource === 'CLIENT_TEST'
+                            ? r.discountType === 'PERCENT'
+                              ? `${r.discountValue ?? 0}% custom`
+                              : r.discountType === 'AMOUNT'
+                                ? 'Fixed custom'
+                                : '0% fixed'
+                            : r.discountSource === 'CATALOG_TEST'
+                              ? 'Catalog default'
+                              : r.discountSource === 'CLIENT_DEFAULT'
+                                ? `Client ${configPartner.discountPercent}%`
+                                : 'No discount';
+                        return (
+                          <tr key={r.id}>
+                            <td className="px-3 py-2">
+                              <span className="font-mono font-semibold text-primary">{r.testCode}</span> — {r.testName}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-muted">{formatMoney(r.retailPrice)}</td>
+                            <td className="px-3 py-2 text-right font-mono font-medium text-foreground">
+                              {formatMoney(r.customPrice)}
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              <div className="font-mono text-amber-700">
+                                {discAmt > 0 ? `−${formatMoney(discAmt)}` : 'NPR 0.00'}
+                              </div>
+                              <div className="text-[10px] text-muted">{sourceBadge}</div>
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-bold text-emerald-700">
+                              {formatMoney(net)}
+                            </td>
+                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                aria-label={`Edit the contract rate for ${r.testName}`}
+                                title="Edit rate & discount"
+                                onClick={() => {
+                                  setRateTestId(String(r.labTestId));
+                                  setRatePrice(String(r.customPrice));
+                                  setRateDiscountMode(r.discountType ?? 'INHERIT');
+                                  setRateDiscountValue(
+                                    r.discountType && r.discountType !== 'NONE' && r.discountValue != null
+                                      ? String(r.discountValue)
+                                      : '',
+                                  );
+                                }}
+                                className="rounded p-1 text-muted hover:text-primary"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Remove the contract rate for ${r.testName}`}
+                                title="Remove override"
+                                onClick={() =>
+                                  setPendingAction({
+                                    title: 'Remove this contract rate?',
+                                    message: `${r.testName} goes back to the catalog / standard ${configPartner.discountPercent}% discount for ${configPartner.name}.`,
+                                    confirmLabel: 'Remove rate',
+                                    tone: 'danger',
+                                    run: async () => {
+                                      const res = await runAction(
+                                        () => pathologyOpsApi.deletePartnerRate(configPartner.id, r.labTestId),
+                                        'Removed custom rate override',
+                                        'Unable to remove the contract rate',
                                       );
-                                    }
-                                    return res.ok ? null : res.error;
-                                  },
-                                })
-                              }
-                              className="rounded p-1 text-muted hover:text-danger"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))
+                                      if (res.ok) {
+                                        setPartnerRates((prev) =>
+                                          prev.filter((x) => x.labTestId !== r.labTestId),
+                                        );
+                                      }
+                                      return res.ok ? null : res.error;
+                                    },
+                                  })
+                                }
+                                className="rounded p-1 text-muted hover:text-danger"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
