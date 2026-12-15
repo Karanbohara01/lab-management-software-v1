@@ -32,8 +32,10 @@ import {
 import { reportsApi } from './api';
 import { SignAndReleaseModal } from './SignAndReleaseModal';
 import { DeliverReportModal } from './DeliverReportModal';
-import { REPORT_STATUS_TONE, type ReportListItem, type ReportStatus } from './types';
+import { REPORT_STATUS_TONE, type ReportDetail, type ReportListItem, type ReportStatus } from './types';
 import { useT, tOpts } from '@/i18n';
+import { useToast } from '@/components/ui/toast';
+import { ApiError } from '@/types/api';
 
 const PAGE_SIZE = 20;
 /** Per-list, not global: a bench clearing a backlog wants bigger pages than a short list does. */
@@ -60,8 +62,31 @@ export function ReportsPage() {
     set({ status: '', q: '' });
   };
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
+  const toast = useToast();
   const [signingRow, setSigningRow] = useState<ReportListItem | null>(null);
+  // The list row has no signatories (ReportListItem is deliberately lightweight) — the modal needs
+  // the full report detail to show the signature checkboxes, so it's fetched when a row is opened.
+  const [signingDetail, setSigningDetail] = useState<ReportDetail | null>(null);
+  const [signingLoadingId, setSigningLoadingId] = useState<number | null>(null);
   const [deliverRow, setDeliverRow] = useState<ReportListItem | null>(null);
+
+  const openSignModal = async (row: ReportListItem) => {
+    setSigningLoadingId(row.id);
+    try {
+      const detail = await reportsApi.get(row.id);
+      setSigningDetail(detail);
+      setSigningRow(row);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Unable to load report details'));
+    } finally {
+      setSigningLoadingId(null);
+    }
+  };
+
+  const closeSignModal = () => {
+    setSigningRow(null);
+    setSigningDetail(null);
+  };
 
   const summary = useQuery(() => reportsApi.summary(), []);
 
@@ -124,7 +149,7 @@ export function ReportsPage() {
           onClick={(e) => e.stopPropagation()}
         >
           {r.status === 'GENERATED' && canGenerate && (
-            <Button size="sm" onClick={() => setSigningRow(r)}>
+            <Button size="sm" onClick={() => openSignModal(r)} loading={signingLoadingId === r.id}>
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
               {t('Sign & Release')}
             </Button>
@@ -303,14 +328,18 @@ export function ReportsPage() {
         )}
       </Card>
 
-      {signingRow && (
+      {signingRow && signingDetail && (
         <SignAndReleaseModal
           open={!!signingRow}
-          onClose={() => setSigningRow(null)}
+          onClose={closeSignModal}
           reportId={signingRow.id}
           reportNumber={signingRow.reportNumber}
           patientName={signingRow.patientName}
-          onReleased={refreshAll}
+          signatories={signingDetail.signatories}
+          onReleased={() => {
+            refreshAll();
+            closeSignModal();
+          }}
         />
       )}
 
