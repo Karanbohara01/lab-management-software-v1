@@ -305,6 +305,62 @@ class ReportPdfTest {
         assertThat(ReportPdfHtml.opaqueOnWhite(svgDataUri)).isEqualTo(svgDataUri);
     }
 
+    @Test
+    void scalesLargeSignatureScansExplicitlySoFlyingSaucerDoesNotClipThemOrCoverTheRule() throws Exception {
+        // Flying Saucer ignores max-width/max-height on <img>, rendering a 320x176 scan at 240x132pt
+        // inside a 31pt clip box — chopping off the signature ink and painting over the rule below it.
+        BufferedImage scan = new BufferedImage(320, 176, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = scan.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 320, 176);
+        g.setColor(Color.BLACK);
+        // Ink sits in the middle, surrounded by generous blank white scanner margin (just like a real scan).
+        g.fillRect(30, 60, 260, 60);
+        g.dispose();
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        ImageIO.write(scan, "png", raw);
+        String scanUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(raw.toByteArray());
+
+        List<SignatoryLine> four = List.of(
+                new SignatoryLine(1L, "Consultant Pathologist", "Dr. Om Prakash Jha", "MBBS, MD (Pathology)", "NMC-23479", scanUri),
+                new SignatoryLine(2L, "Technologist", "Mr. Ramuji Psd Yadav", "BSc.MLT (Technologist)", "A-2370", scanUri),
+                new SignatoryLine(3L, "Med. Biochemist", "Mr. Rohit Sah", "MSc.Med.Biochemistry", "NMC-121", null),
+                new SignatoryLine(4L, "Med. Microbiologist", "Mr. Bhudev Singh Rajput", "MSc.Med.MicroBiologist", "S-203", null));
+
+        Detail report = reportWith(b -> b.signatories = four);
+        String html = ReportPdfHtml.build(report, ctx());
+
+        // Explicit mm dimensions must be emitted (never relying on max-width/max-height alone).
+        assertThat(html).containsPattern("class=\"sig-img\" style=\"width:\\d+\\.\\d{2}mm;height:\\d+\\.\\d{2}mm;margin-top:\\d+\\.\\d{2}mm;\"");
+
+        // Render a real PDF and inspect the actual PDF CTM for both signature images: neither may
+        // exceed the slot height (9.5mm ~= 26.9pt) or column width (40.5mm ~= 114.8pt).
+        ReportPdfService service = new ReportPdfService(
+                new AppClock(Clock.fixed(EVENING_UTC, KATHMANDU)), "https://lab.example.np", "", "");
+        byte[] pdf = service.render(report);
+        com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader(pdf);
+        try {
+            String stream = new String(reader.getPageContent(1), StandardCharsets.ISO_8859_1);
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("q\\s+([0-9.]+)\\s+0\\s+0\\s+([0-9.]+)\\s+[0-9.]+\\s+[0-9.]+\\s+cm\\s+/img\\d+\\s+Do\\s+Q")
+                    .matcher(stream);
+            int sigDraws = 0;
+            while (m.find()) {
+                double wPt = Double.parseDouble(m.group(1));
+                double hPt = Double.parseDouble(m.group(2));
+                // Ignore barcode (90.7x25.5pt) and QR (48.2x48.2pt); signatures sit well below 28pt tall
+                // and were previously 240x132pt.
+                assertThat(wPt).isLessThan(120.0);
+                if (hPt < 28.0 && wPt > 40.0 && wPt < 116.0 && Math.abs(wPt - 90.71) > 1.0) {
+                    sigDraws++;
+                }
+            }
+            assertThat(sigDraws).isGreaterThanOrEqualTo(2);
+        } finally {
+            reader.close();
+        }
+    }
+
     // ------------------------------------------------------------ page layout
 
     private static ReportPdfHtml.Context ctx(ReportPdfHtml.PageLayout layout) {

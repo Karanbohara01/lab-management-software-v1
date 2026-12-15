@@ -458,13 +458,26 @@ public final class ReportPdfHtml {
             // edge instead of each column shrinking to fit, clipping names and smearing signatures
             // across neighbouring columns.
             double colWidthPct = 100.0 / signatories.size();
+            // A4 (210mm) minus 24mm page margins = 186mm content width, minus 6mm cell padding per column.
+            double maxSigWidthMm = Math.max(12.0, Math.min(44.0, (186.0 / signatories.size()) - 6.0));
+            double maxSigHeightMm = 9.5;
+            double sigSlotContentMm = 10.2; // leaves >= 0.8mm air above the 0.5pt rule inside the 11mm slot
             h.append("<table class=\"sigs\"><tr>");
             for (SignatoryLine s : signatories) {
                 h.append("<td class=\"sig\" style=\"width:").append(colWidthPct).append("%\">");
                 h.append("<div class=\"sig-rule\">");
                 if (notBlank(s.signatureDataUri())) {
-                    h.append("<img src=\"").append(opaqueOnWhite(s.signatureDataUri()))
-                            .append("\" class=\"sig-img\" alt=\"\" />");
+                    PreparedSignature prepared = prepareSignature(s.signatureDataUri(), maxSigWidthMm, maxSigHeightMm);
+                    h.append("<img src=\"").append(prepared.dataUri()).append("\" class=\"sig-img\"");
+                    if (prepared.widthMm() != null && prepared.heightMm() != null) {
+                        double topMm = Math.max(0.0, sigSlotContentMm - prepared.heightMm());
+                        h.append(String.format(java.util.Locale.ROOT,
+                                " style=\"width:%.2fmm;height:%.2fmm;margin-top:%.2fmm;\"",
+                                prepared.widthMm(), prepared.heightMm(), topMm));
+                    } else {
+                        h.append(" style=\"height:9.50mm;\"");
+                    }
+                    h.append(" alt=\"\" />");
                 }
                 h.append("</div>");
                 if (notBlank(s.signatoryName())) {
@@ -535,6 +548,45 @@ public final class ReportPdfHtml {
      * crashing) behaviour — for anything this can't decode, such as an SVG upload; ImageIO has no
      * SVG reader, and a missing signature image was already how that failed before this existed.
      */
+    /**
+     * Signature image prepared for Flying Saucer: flattened onto white, trimmed of excess blank
+     * scanner margin, and given explicit display dimensions in millimetres.
+     *
+     * <p>Flying Saucer (CSS 2.1) ignores {@code max-width} and {@code max-height} on {@code <img>}
+     * elements and renders them at their intrinsic 96-DPI pixel size instead. Inside a fixed-height
+     * {@code overflow: hidden} slot, a normal 320x176 scan rendered at 85x47mm: the ink fell below
+     * the 11mm clip box (leaving blank white space) and the oversized opaque image painted straight
+     * over the horizontal rule. Computing explicit {@code width} and {@code height} in {@code mm}
+     * scales every signature cleanly into its column above the line.
+     */
+    record PreparedSignature(String dataUri, Double widthMm, Double heightMm) {
+    }
+
+    static PreparedSignature prepareSignature(String dataUri, double maxWidthMm, double maxHeightMm) {
+        int comma = dataUri.indexOf(',');
+        if (!dataUri.startsWith("data:") || comma < 0) {
+            return new PreparedSignature(dataUri, null, null);
+        }
+        try {
+            byte[] decoded = java.util.Base64.getDecoder().decode(dataUri.substring(comma + 1));
+            java.awt.image.BufferedImage source = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(decoded));
+            if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+                return new PreparedSignature(dataUri, null, null);
+            }
+            java.awt.image.BufferedImage flattened = flattenToWhite(source);
+            java.awt.image.BufferedImage trimmed = trimWhiteMargin(flattened);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(trimmed, "png", out);
+            String flattenedUri = "data:image/png;base64,"
+                    + java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+
+            double scale = Math.min(maxWidthMm / trimmed.getWidth(), maxHeightMm / trimmed.getHeight());
+            return new PreparedSignature(flattenedUri, trimmed.getWidth() * scale, trimmed.getHeight() * scale);
+        } catch (Exception e) {
+            return new PreparedSignature(dataUri, null, null);
+        }
+    }
+
     static String opaqueOnWhite(String dataUri) {
         int comma = dataUri.indexOf(',');
         if (!dataUri.startsWith("data:") || comma < 0) {
@@ -546,19 +598,54 @@ public final class ReportPdfHtml {
             if (source == null) {
                 return dataUri;
             }
-            java.awt.image.BufferedImage flattened = new java.awt.image.BufferedImage(
-                    source.getWidth(), source.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
-            java.awt.Graphics2D g = flattened.createGraphics();
-            g.setColor(java.awt.Color.WHITE);
-            g.fillRect(0, 0, source.getWidth(), source.getHeight());
-            g.drawImage(source, 0, 0, null);
-            g.dispose();
+            java.awt.image.BufferedImage flattened = flattenToWhite(source);
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             javax.imageio.ImageIO.write(flattened, "png", out);
             return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray());
         } catch (Exception e) {
             return dataUri;
         }
+    }
+
+    private static java.awt.image.BufferedImage flattenToWhite(java.awt.image.BufferedImage source) {
+        java.awt.image.BufferedImage flattened = new java.awt.image.BufferedImage(
+                source.getWidth(), source.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = flattened.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, source.getWidth(), source.getHeight());
+        g.drawImage(source, 0, 0, null);
+        g.dispose();
+        return flattened;
+    }
+
+    /** Crops empty scanner/canvas whitespace around signature ink while keeping a small breathing pad. */
+    private static java.awt.image.BufferedImage trimWhiteMargin(java.awt.image.BufferedImage img) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int rgb = img.getRGB(x, y);
+                int r = (rgb >> 16) & 0xFF;
+                int g = (rgb >> 8) & 0xFF;
+                int b = rgb & 0xFF;
+                if (r < 235 || g < 235 || b < 235) {
+                    if (x < minX) minX = x;
+                    if (y < minY) minY = y;
+                    if (x > maxX) maxX = x;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) {
+            return img;
+        }
+        int pad = 3;
+        int x0 = Math.max(0, minX - pad);
+        int y0 = Math.max(0, minY - pad);
+        int x1 = Math.min(w - 1, maxX + pad);
+        int y1 = Math.min(h - 1, maxY + pad);
+        return img.getSubimage(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     }
 
     // ---------------------------------------------------------------- findings
@@ -830,7 +917,7 @@ public final class ReportPdfHtml {
                 .sig { text-align: center; vertical-align: bottom; padding: 0 3mm; overflow: hidden; }
                 .sig-rule { border-bottom: 0.5pt solid #555; height: 11mm; max-width: 48mm; width: 100%;
                             margin-left: auto; margin-right: auto; overflow: hidden; }
-                .sig-img { max-height: 10mm; max-width: 100%; }
+                .sig-img { display: block; margin-left: auto; margin-right: auto; }
                 .sig-name { font-weight: bold; font-size: 7.5pt; padding-top: 0.8mm; }
                 .sig-qual { font-size: 6.5pt; color: #444; }
                 .sig-reg { font-family: "ReportMono", Courier, monospace; font-size: 6pt; color: #555; }
