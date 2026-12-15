@@ -442,7 +442,7 @@ class ReportPdfTest {
                 new LabHeader(b.labName, "Lazimpat Road", "Kathmandu", "01-4411223",
                         "lab@himal.com.np", "301234567", "NPHL-ACC-2219",
                         "Results relate only to the sample received.", null, b.printLetterhead),
-                List.of(new SignatoryLine("Consultant Pathologist", "Dr. R. Pandey", "MD Pathology",
+                List.of(new SignatoryLine(1L, "Consultant Pathologist", "Dr. R. Pandey", "MD Pathology",
                         "NMC 14882", null)),
                 b.criticalNotices,
                 b.tests);

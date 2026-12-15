@@ -72,8 +72,14 @@ export function SignAndReleaseModal({
     setError(null);
     const saved = getSavedSignerCredentials();
     setCredentials(saved || presetChips[0] || '');
+    // Pre-check everyone with a signature on file, matching how every report looked before this
+    // screen could narrow it: the previous default of auto-checking only when exactly one
+    // signatory had an image meant a lab with two or more configured signatories (our own GM
+    // Diagnostic has two) opened with nothing checked, and releasing without noticing shipped a
+    // report with no visible signature at all. Unchecking is now the deliberate, per-report
+    // exclusion — not remembering to check is no longer the way to lose a signature.
     const withSignature = selectableSignatories.filter((s) => Boolean(s.signatureDataUri));
-    setSelectedSignatoryIds(withSignature.length === 1 && withSignature[0] ? [withSignature[0].id] : []);
+    setSelectedSignatoryIds(withSignature.map((s) => s.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, reportId]);
 

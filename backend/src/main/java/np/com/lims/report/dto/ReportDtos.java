@@ -218,13 +218,13 @@ public final class ReportDtos {
                     r.getDeliveredAt(), r.getDeliveredBy(), r.getDeliveryMethod(), r.getDeliveryRecipient(),
                     LabHeader.from(lab),
                     signatories.stream()
-                            .map(s -> SignatoryLine.from(s, selectedIds != null && selectedIds.contains(s.getId())))
+                            .map(s -> SignatoryLine.from(s, includeSignatureImage(selectedIds, s.getId())))
                             .toList(),
                     callbacks.stream().map(CriticalNotice::from).toList(),
                     r.getTests().stream().map(TestBlock::from).toList());
         }
 
-        private static java.util.Set<Long> parseSelectedSignatoryIds(String raw) {
+        static java.util.Set<Long> parseSelectedSignatoryIds(String raw) {
             if (raw == null) {
                 return null;
             }
@@ -239,6 +239,20 @@ public final class ReportDtos {
                 }
             }
             return ids;
+        }
+
+        /**
+         * Whether this signatory's signature IMAGE should print — their name, title and council
+         * number are unaffected and always print regardless of this.
+         *
+         * <p>{@code selectedIds} is null for every report released before this column existed, and
+         * for any report where nobody has ever curated a selection since: that must keep showing
+         * everyone's image exactly as every report always did before this feature, so null means
+         * "include everyone." An empty, non-null set is different — a user explicitly released
+         * with every box unchecked — and that deliberate choice means nobody's image shows.
+         */
+        static boolean includeSignatureImage(java.util.Set<Long> selectedIds, Long signatoryId) {
+            return selectedIds == null || selectedIds.contains(signatoryId);
         }
     }
 }
