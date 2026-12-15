@@ -218,7 +218,7 @@ public final class ReportDtos {
                     r.getDeliveredAt(), r.getDeliveredBy(), r.getDeliveryMethod(), r.getDeliveryRecipient(),
                     LabHeader.from(lab),
                     signatories.stream()
-                            .map(s -> SignatoryLine.from(s, selectedIds == null || selectedIds.contains(s.getId())))
+                            .map(s -> SignatoryLine.from(s, selectedIds != null && selectedIds.contains(s.getId())))
                             .toList(),
                     callbacks.stream().map(CriticalNotice::from).toList(),
                     r.getTests().stream().map(TestBlock::from).toList());
