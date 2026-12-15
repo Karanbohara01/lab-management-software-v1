@@ -249,6 +249,24 @@ class ReportPdfTest {
         assertThat(frameHead(html)).contains("LABORATORY REPORT").contains("RPT-2083-000412");
     }
 
+    @Test
+    void givesEachSignatoryColumnAShareOfThePageNoMatterHowManyThereAre() {
+        // The .sig-rule box used to be a flat 48mm regardless of signatory count: fine for the one
+        // or two this was ever tested with, but 4 real signatories (216mm) ran past the 186mm A4
+        // content width, clipping the last column and letting its signature bleed into the next.
+        // table-layout:fixed only respects a column's width if a cell in that row states it.
+        List<SignatoryLine> four = List.of(
+                new SignatoryLine(1L, "Consultant Pathologist", "Dr. Om Prakash Jha", "MBBS, MD Pathology", "NMC-23479", null),
+                new SignatoryLine(2L, "Lab Technician", "Ramuji Psd Yadav", "BSc. MLT", "A-2370", null),
+                new SignatoryLine(3L, "Med. Biochemist", "Rohit Sah", "MSc. Med. Biochemistry", "NMC-121", null),
+                new SignatoryLine(4L, "Med. Microbiologist", "Bhudev Singh", "MSc. Med. Microbiology", "S-203", null));
+
+        String html = ReportPdfHtml.build(reportWith(b -> b.signatories = four), ctx());
+
+        assertThat(html).contains("<td class=\"sig\" style=\"width:25.0%\">");
+        assertThat(html.split("class=\"sig\"").length - 1).isEqualTo(4);
+    }
+
     // ------------------------------------------------------------ page layout
 
     private static ReportPdfHtml.Context ctx(ReportPdfHtml.PageLayout layout) {
@@ -424,6 +442,8 @@ class ReportPdfTest {
         Instant generatedAt = EVENING_UTC;
         List<CriticalNotice> criticalNotices = List.of();
         List<TestBlock> tests = List.of(panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.1")));
+        List<SignatoryLine> signatories = List.of(new SignatoryLine(1L, "Consultant Pathologist",
+                "Dr. R. Pandey", "MD Pathology", "NMC 14882", null));
     }
 
     private static Detail reportWith(java.util.function.Consumer<B> customise) {
@@ -442,8 +462,7 @@ class ReportPdfTest {
                 new LabHeader(b.labName, "Lazimpat Road", "Kathmandu", "01-4411223",
                         "lab@himal.com.np", "301234567", "NPHL-ACC-2219",
                         "Results relate only to the sample received.", null, b.printLetterhead),
-                List.of(new SignatoryLine(1L, "Consultant Pathologist", "Dr. R. Pandey", "MD Pathology",
-                        "NMC 14882", null)),
+                b.signatories,
                 b.criticalNotices,
                 b.tests);
     }

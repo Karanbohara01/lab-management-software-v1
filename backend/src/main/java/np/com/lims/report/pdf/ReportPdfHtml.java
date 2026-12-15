@@ -453,9 +453,14 @@ public final class ReportPdfHtml {
         h.append("<div class=\"foot\">");
         List<SignatoryLine> signatories = report.signatories();
         if (signatories != null && !signatories.isEmpty()) {
+            // table-layout:fixed only honours a column's width if it's set on a cell in the first
+            // (here, only) row — without it, a lab with 4+ signatories pushed the row past the page
+            // edge instead of each column shrinking to fit, clipping names and smearing signatures
+            // across neighbouring columns.
+            double colWidthPct = 100.0 / signatories.size();
             h.append("<table class=\"sigs\"><tr>");
             for (SignatoryLine s : signatories) {
-                h.append("<td class=\"sig\">");
+                h.append("<td class=\"sig\" style=\"width:").append(colWidthPct).append("%\">");
                 h.append("<div class=\"sig-rule\">");
                 if (notBlank(s.signatureDataUri())) {
                     h.append("<img src=\"").append(s.signatureDataUri()).append("\" class=\"sig-img\" alt=\"\" />");
@@ -679,9 +684,14 @@ public final class ReportPdfHtml {
                 .pageno:after { content: "Page " counter(page) " of " counter(pages); float: right; }
                 .arrow { width: 1.6mm; height: 2.1mm; margin-left: 0.5mm; }
                 .brandbar { background-color: #1e3a8a; height: 2mm; margin-bottom: 3mm; }
-                .lh { width: 100%; border-bottom: 1pt solid #1e3a8a; padding-bottom: 2mm; margin-bottom: 2mm; }
-                .lh-left { vertical-align: top; }
-                .lh-right { vertical-align: top; text-align: right; width: 42%; }
+                /* table-layout:fixed plus an explicit width on both cells, not just .lh-right: with
+                   auto layout a long lab name/address was free to demand more than its implicit
+                   share, pushing .lh-right (the report title and number) past the page's right edge
+                   instead of wrapping. */
+                .lh { width: 100%; border-bottom: 1pt solid #1e3a8a; padding-bottom: 2mm; margin-bottom: 2mm;
+                      table-layout: fixed; }
+                .lh-left { vertical-align: top; width: 58%; overflow: hidden; }
+                .lh-right { vertical-align: top; text-align: right; width: 42%; overflow: hidden; }
                 .lab-name { font-size: 13pt; font-weight: bold; color: #1e3a8a; }
                 .lab-line { font-size: 7.5pt; color: #333; }
                 .doctitle { background-color: #1e3a8a; color: #fff; font-weight: bold; font-size: 9pt;
@@ -772,11 +782,11 @@ public final class ReportPdfHtml {
                 .eor { text-align: center; font-size: 7pt; color: #888; letter-spacing: 2pt;
                        padding: 4mm 0 2mm 0; text-transform: uppercase; }
                 .foot { page-break-inside: avoid; }
-                .sigs { width: 100%; margin-bottom: 3mm; }
-                .sig { text-align: center; vertical-align: bottom; padding: 0 3mm; }
-                .sig-rule { border-bottom: 0.5pt solid #555; height: 11mm; width: 48mm;
-                            margin-left: auto; margin-right: auto; }
-                .sig-img { max-height: 10mm; }
+                .sigs { width: 100%; margin-bottom: 3mm; table-layout: fixed; }
+                .sig { text-align: center; vertical-align: bottom; padding: 0 3mm; overflow: hidden; }
+                .sig-rule { border-bottom: 0.5pt solid #555; height: 11mm; max-width: 48mm; width: 100%;
+                            margin-left: auto; margin-right: auto; overflow: hidden; }
+                .sig-img { max-height: 10mm; max-width: 100%; }
                 .sig-name { font-weight: bold; font-size: 7.5pt; padding-top: 0.8mm; }
                 .sig-qual { font-size: 6.5pt; color: #444; }
                 .sig-reg { font-family: "ReportMono", Courier, monospace; font-size: 6pt; color: #555; }
