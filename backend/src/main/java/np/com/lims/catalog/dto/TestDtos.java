@@ -357,8 +357,14 @@ public final class TestDtos {
                     t.getCommissionCalcType(), t.getCommissionRate(),
                     t.getB2bDiscountType(), t.getB2bDiscountValue(),
                     t.getTurnaroundHours(), handling, t.isAutoVerifyEnabled(), t.isActive(),
-                    t.getParameters().stream().map(ParameterResponse::from).toList(),
-                    t.getProfileMembers().stream().map(m -> MemberTest.from(m.getMember())).toList());
+                    t.getParameters().stream()
+                            .sorted(java.util.Comparator.comparingInt(TestParameter::getDisplayOrder)
+                                    .thenComparing(TestParameter::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                            .map(ParameterResponse::from).toList(),
+                    t.getProfileMembers().stream()
+                            .sorted(java.util.Comparator.comparingInt(np.com.lims.catalog.entity.TestProfileMember::getDisplayOrder)
+                                    .thenComparing(np.com.lims.catalog.entity.TestProfileMember::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                            .map(m -> MemberTest.from(m.getMember())).toList());
         }
     }
 }

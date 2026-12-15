@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useForm,
   useFieldArray,
@@ -8,7 +8,7 @@ import {
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, GripVertical, Plus, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Modal, ModalCancelButton } from '@/components/ui/Modal';
 import { useIsDirty } from '@/hooks/useUnsavedChanges';
@@ -171,19 +171,39 @@ const GENDER_OPTIONS = [
 /** One collapsible parameter editor row. Collapsed shows a summary; expanded groups fields by purpose. */
 function ParameterRow({
   index,
+  total,
   register,
   errors,
   param,
   setValue,
   onRemove,
+  onMoveUp,
+  onMoveDown,
+  isDragging,
+  dropPosition,
+  isRecentlyMoved,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
   presetsByName,
 }: {
   index: number;
+  total: number;
   register: UseFormRegister<FormValues>;
   errors: FieldErrors<FormValues>;
   param: FormValues['parameters'][number] | undefined;
   setValue: UseFormSetValue<FormValues>;
   onRemove: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  isDragging: boolean;
+  dropPosition: 'above' | 'below' | null;
+  isRecentlyMoved: boolean;
+  onDragStart: () => void;
+  onDragOver: (e: React.DragEvent) => void;
+  onDrop: (e: React.DragEvent) => void;
+  onDragEnd: () => void;
   presetsByName: Map<string, ParameterMaster>;
 }) {
   const t = useT();
@@ -223,6 +243,8 @@ function ParameterRow({
   const err = errors.parameters?.[index];
   const field = (k: keyof FormValues['parameters'][number]) => `parameters.${index}.${k}` as const;
 
+  const groupHeading = param?.groupHeading?.trim();
+
   const summary = [
     t(DATA_TYPE_LABELS[dataType]),
     param?.unit || null,
@@ -233,9 +255,51 @@ function ParameterRow({
     .filter(Boolean)
     .join('  ·  ');
 
+  const handleHeaderKeyDown = (e: React.KeyboardEvent) => {
+    if (e.altKey && e.key === 'ArrowUp' && index > 0) {
+      e.preventDefault();
+      onMoveUp();
+    } else if (e.altKey && e.key === 'ArrowDown' && index < total - 1) {
+      e.preventDefault();
+      onMoveDown();
+    }
+  };
+
   return (
-    <li className="rounded-lg border border-border bg-surface">
-      <div className="flex items-center gap-2 px-3 py-2">
+    <li
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      className={cn(
+        'rounded-lg border border-border bg-surface transition-all duration-200',
+        isDragging && 'opacity-50 ring-1 ring-primary/40',
+        isRecentlyMoved && 'ring-2 ring-primary/50 bg-primary/5',
+        dropPosition === 'above' && 'border-t-2 border-t-primary',
+        dropPosition === 'below' && 'border-b-2 border-b-primary',
+      )}
+    >
+      <div
+        draggable={total > 1}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(index));
+          onDragStart();
+        }}
+        onDragEnd={onDragEnd}
+        onKeyDown={handleHeaderKeyDown}
+        className="flex items-center gap-1.5 px-2.5 py-2"
+      >
+        {total > 1 && (
+          <span
+            className="cursor-grab rounded p-0.5 text-muted hover:bg-surface-muted hover:text-foreground active:cursor-grabbing"
+            title={t('Drag to reorder')}
+            aria-hidden
+          >
+            <GripVertical className="h-4 w-4" />
+          </span>
+        )}
+        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-surface-muted px-1 font-mono text-[11px] font-semibold text-muted tabular-nums">
+          {index + 1}
+        </span>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
@@ -249,13 +313,43 @@ function ParameterRow({
           <span className="shrink-0 text-sm font-medium text-foreground">
             {name || t('Parameter {n}', { n: index + 1 })}
           </span>
+          {groupHeading && (
+            <Badge tone="neutral" variant="subtle">
+              {groupHeading}
+            </Badge>
+          )}
           {isCalc && <Badge tone="info">{t('calculated')}</Badge>}
           {!open && summary && <span className="truncate text-xs text-muted">{summary}</span>}
         </button>
+        {total > 1 && (
+          <div className="inline-flex shrink-0 items-center rounded-md border border-border/80 bg-surface-muted/40">
+            <button
+              type="button"
+              onClick={onMoveUp}
+              disabled={index === 0}
+              title={t('Move parameter up (Alt+Up)')}
+              aria-label={t('Move parameter {n} up', { n: index + 1 })}
+              className="rounded-l-md p-1 text-muted transition-colors hover:bg-surface-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+            >
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+            </button>
+            <span className="h-3.5 w-px bg-border/80" aria-hidden />
+            <button
+              type="button"
+              onClick={onMoveDown}
+              disabled={index === total - 1}
+              title={t('Move parameter down (Alt+Down)')}
+              aria-label={t('Move parameter {n} down', { n: index + 1 })}
+              className="rounded-r-md p-1 text-muted transition-colors hover:bg-surface-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+            >
+              <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
+        )}
         <button
           type="button"
           onClick={onRemove}
-          className="rounded p-1 text-muted hover:text-danger"
+          className="rounded p-1 text-muted hover:bg-danger/10 hover:text-danger"
           aria-label={t('Remove parameter {n}', { n: index + 1 })}
         >
           <Trash2 className="h-4 w-4" aria-hidden />
@@ -510,7 +604,36 @@ export function TestFormModal({
     formState: { errors, isSubmitting, isDirty },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: EMPTY });
 
-  const { fields, append, remove } = useFieldArray({ control, name: 'parameters' });
+  const { fields, append, remove, move } = useFieldArray({ control, name: 'parameters' });
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [recentlyMovedId, setRecentlyMovedId] = useState<string | null>(null);
+  const moveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (moveTimerRef.current != null) window.clearTimeout(moveTimerRef.current);
+    };
+  }, []);
+
+  const reorderParameter = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= fields.length || to >= fields.length) return;
+    const movedId = fields[from]?.id ?? null;
+    move(from, to);
+    setRecentlyMovedId(movedId);
+    if (moveTimerRef.current != null) window.clearTimeout(moveTimerRef.current);
+    moveTimerRef.current = window.setTimeout(() => setRecentlyMovedId(null), 650);
+  };
+
+  const moveMember = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= memberIds.length || to >= memberIds.length) return;
+    setMemberIds((ids) => {
+      const next = [...ids];
+      const [item] = next.splice(from, 1);
+      if (item !== undefined) next.splice(to, 0, item);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -632,7 +755,14 @@ export function TestFormModal({
         ),
     [allTests.data, memberSearch, test?.id],
   );
-  const selectedMembers = (allTests.data?.content ?? []).filter((tst) => memberIds.includes(tst.id));
+  const selectedMembers = useMemo(() => {
+    const byId = new Map<number, { id: number; code: string; name: string }>();
+    for (const m of test?.members ?? []) byId.set(m.id, m);
+    for (const tst of allTests.data?.content ?? []) byId.set(tst.id, tst);
+    return memberIds
+      .map((id) => byId.get(id))
+      .filter((m): m is { id: number; code: string; name: string } => m != null);
+  }, [allTests.data, memberIds, test?.members]);
 
   return (
     <Modal
@@ -864,9 +994,32 @@ export function TestFormModal({
           <div>
             <h3 className="mb-2 text-label uppercase text-muted">{t('Member tests')}</h3>
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {selectedMembers.map((m) => (
+              {selectedMembers.map((m, idx) => (
                 <Badge key={m.id} tone="info">
+                  <span className="font-mono text-[10px] opacity-70">{idx + 1}.</span>
                   {m.code}
+                  {selectedMembers.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveMember(idx, idx - 1)}
+                        aria-label={t('Move {code} earlier', { code: m.code })}
+                        className="disabled:opacity-30"
+                      >
+                        <ChevronLeft className="h-3 w-3" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === selectedMembers.length - 1}
+                        onClick={() => moveMember(idx, idx + 1)}
+                        aria-label={t('Move {code} later', { code: m.code })}
+                        className="disabled:opacity-30"
+                      >
+                        <ChevronRight className="h-3 w-3" aria-hidden />
+                      </button>
+                    </>
+                  )}
                   <button type="button" onClick={() => setMemberIds((ids) => ids.filter((i) => i !== m.id))} aria-label={t('Remove {code}', { code: m.code })}>
                     <X className="h-3 w-3" aria-hidden />
                   </button>
@@ -915,12 +1068,11 @@ export function TestFormModal({
                 <p className="text-xs text-muted">
                   {fields.length === 0
                     ? t('A test can report a single value or several parameters.')
-                    : t(
-                        fields.length === 1
-                          ? '{count} parameter — click a row to expand.'
-                          : '{count} parameters — click a row to expand.',
-                        { count: fields.length },
-                      )}
+                    : fields.length === 1
+                      ? t('{count} parameter — click a row to expand.', { count: fields.length })
+                      : t('{count} parameters — click to expand, drag or use arrows to reorder.', {
+                          count: fields.length,
+                        })}
                 </p>
               </div>
               <Button type="button" variant="secondary" size="sm" onClick={() => append(emptyParam)}>
@@ -943,11 +1095,45 @@ export function TestFormModal({
                   <ParameterRow
                     key={field.id}
                     index={index}
+                    total={fields.length}
                     register={register}
                     errors={errors}
                     param={params?.[index]}
                     setValue={setValue}
                     onRemove={() => remove(index)}
+                    onMoveUp={() => reorderParameter(index, index - 1)}
+                    onMoveDown={() => reorderParameter(index, index + 1)}
+                    isDragging={dragIndex === index}
+                    dropPosition={
+                      dragIndex != null && dragOverIndex === index && dragIndex !== index
+                        ? dragIndex > index
+                          ? 'above'
+                          : 'below'
+                        : null
+                    }
+                    isRecentlyMoved={recentlyMovedId === field.id}
+                    onDragStart={() => {
+                      setDragIndex(index);
+                      setDragOverIndex(index);
+                    }}
+                    onDragOver={(e) => {
+                      if (dragIndex == null) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverIndex !== index) setDragOverIndex(index);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragIndex != null && dragIndex !== index) {
+                        reorderParameter(dragIndex, index);
+                      }
+                      setDragIndex(null);
+                      setDragOverIndex(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setDragOverIndex(null);
+                    }}
                     presetsByName={presetsByName}
                   />
                 ))}

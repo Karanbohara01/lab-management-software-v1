@@ -55,7 +55,10 @@ public final class MasterCatalogDtos {
             return new Detail(t.getId(), t.getCode(), t.getName(), t.getDepartmentName(), t.getCategory(),
                     t.getSpecimenType(), t.getSuggestedPrice(), t.getTurnaroundHours(),
                     t.getClinicalInterpretation(), t.getReportLayout(), t.getDisplayOrder(), t.isActive(),
-                    t.getParameters().stream().map(ParameterDto::from).toList());
+                    t.getParameters().stream()
+                            .sorted(java.util.Comparator.comparingInt(MasterTestParameter::getDisplayOrder)
+                                    .thenComparing(MasterTestParameter::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                            .map(ParameterDto::from).toList());
         }
     }
 

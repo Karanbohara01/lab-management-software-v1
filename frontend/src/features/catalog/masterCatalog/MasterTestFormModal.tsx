@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ListPlus, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, ListPlus, Plus, Trash2 } from 'lucide-react';
+import { cn } from '@/lib/cn';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -142,8 +143,27 @@ export function MasterTestFormModal({
       parameters: [],
     },
   });
-  const { fields, append, remove } = useFieldArray({ control, name: 'parameters' });
+  const { fields, append, remove, move } = useFieldArray({ control, name: 'parameters' });
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [recentlyMovedId, setRecentlyMovedId] = useState<string | null>(null);
+  const moveTimerRef = useRef<number | null>(null);
   const addedNames = new Set(fields.map((f) => f.name.trim().toLowerCase()));
+
+  useEffect(() => {
+    return () => {
+      if (moveTimerRef.current != null) window.clearTimeout(moveTimerRef.current);
+    };
+  }, []);
+
+  const reorderParameter = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= fields.length || to >= fields.length) return;
+    const movedId = fields[from]?.id ?? null;
+    move(from, to);
+    setRecentlyMovedId(movedId);
+    if (moveTimerRef.current != null) window.clearTimeout(moveTimerRef.current);
+    moveTimerRef.current = window.setTimeout(() => setRecentlyMovedId(null), 650);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -390,8 +410,99 @@ export function MasterTestFormModal({
           ) : (
             <div className="space-y-2">
               {fields.map((field, i) => (
-                <div key={field.id} className="rounded-md border border-border p-2.5">
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+                <div
+                  key={field.id}
+                  onDragOver={(e) => {
+                    if (dragIndex == null) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverIndex !== i) setDragOverIndex(i);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragIndex != null && dragIndex !== i) {
+                      reorderParameter(dragIndex, i);
+                    }
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  className={cn(
+                    'rounded-md border border-border p-2.5 transition-all duration-200',
+                    dragIndex === i && 'opacity-50 ring-1 ring-primary/40',
+                    recentlyMovedId === field.id && 'ring-2 ring-primary/50 bg-primary/5',
+                    dragIndex != null && dragOverIndex === i && dragIndex > i && 'border-t-2 border-t-primary',
+                    dragIndex != null && dragOverIndex === i && dragIndex < i && 'border-b-2 border-b-primary',
+                  )}
+                >
+                  <div
+                    draggable={fields.length > 1}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(i));
+                      setDragIndex(i);
+                      setDragOverIndex(i);
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setDragOverIndex(null);
+                    }}
+                    className="mb-2 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {fields.length > 1 && (
+                        <span
+                          className="cursor-grab rounded p-0.5 text-muted hover:bg-surface-muted hover:text-foreground active:cursor-grabbing"
+                          title={t('Drag to reorder')}
+                          aria-hidden
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </span>
+                      )}
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded bg-surface-muted px-1 font-mono text-[11px] font-semibold text-muted tabular-nums">
+                        {i + 1}
+                      </span>
+                      <span className="text-xs font-medium text-muted">
+                        {t('Parameter {n}', { n: i + 1 })}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {fields.length > 1 && (
+                        <div className="inline-flex items-center rounded-md border border-border/80 bg-surface-muted/40">
+                          <button
+                            type="button"
+                            onClick={() => reorderParameter(i, i - 1)}
+                            disabled={i === 0}
+                            title={t('Move parameter up')}
+                            aria-label={t('Move parameter {n} up', { n: i + 1 })}
+                            className="rounded-l-md p-1 text-muted transition-colors hover:bg-surface-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                          <span className="h-3.5 w-px bg-border/80" aria-hidden />
+                          <button
+                            type="button"
+                            onClick={() => reorderParameter(i, i + 1)}
+                            disabled={i === fields.length - 1}
+                            title={t('Move parameter down')}
+                            aria-label={t('Move parameter {n} down', { n: i + 1 })}
+                            className="rounded-r-md p-1 text-muted transition-colors hover:bg-surface-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                        </div>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => remove(i)}
+                        aria-label={t('Remove parameter')}
+                      >
+                        <Trash2 className="h-4 w-4 text-danger" aria-hidden />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <Input placeholder={t('Code')} {...register(`parameters.${i}.code`)} />
                     <Input
                       placeholder={t('Name')}
@@ -402,15 +513,6 @@ export function MasterTestFormModal({
                     />
                     <Input placeholder={t('Unit')} list="master-unit-options" {...register(`parameters.${i}.unit`)} />
                     <Select options={tOpts(DATA_TYPE_OPTIONS)} {...register(`parameters.${i}.dataType`)} />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => remove(i)}
-                      aria-label={t('Remove parameter')}
-                    >
-                      <Trash2 className="h-4 w-4 text-danger" aria-hidden />
-                    </Button>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <Input placeholder={t('Decimal places')} type="number" {...register(`parameters.${i}.decimalPlaces`)} />

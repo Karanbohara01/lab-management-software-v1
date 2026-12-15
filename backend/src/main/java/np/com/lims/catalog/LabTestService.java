@@ -250,9 +250,12 @@ public class LabTestService {
         }
         List<TestParameter> existing = new java.util.ArrayList<>(test.getParameters());
         java.util.Map<String, TestParameter> existingByCode = new java.util.HashMap<>();
+        java.util.List<TestParameter> existingCodeless = new java.util.ArrayList<>();
         for (TestParameter p : existing) {
             if (p.getCode() != null) {
-                existingByCode.put(p.getCode().toLowerCase(), p);
+                existingByCode.putIfAbsent(p.getCode().toLowerCase(), p);
+            } else {
+                existingCodeless.add(p);
             }
         }
 
@@ -260,7 +263,7 @@ public class LabTestService {
                 .map(p -> trimToNull(p.code())).filter(java.util.Objects::nonNull)
                 .map(String::toLowerCase).collect(java.util.stream.Collectors.toSet());
 
-        List<TestParameter> reused = new java.util.ArrayList<>();
+        java.util.Set<TestParameter> reused = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (ParameterRequest pr : parameters) {
             String formula = trimToNull(pr.calculationFormula());
             if (formula != null) {
@@ -275,13 +278,27 @@ public class LabTestService {
                 }
             }
             String normCode = trimToNull(pr.code());
-            TestParameter parameter = normCode != null ? existingByCode.get(normCode.toLowerCase()) : null;
+            String normName = pr.name().trim();
+            TestParameter parameter = null;
+            if (normCode != null) {
+                TestParameter byCode = existingByCode.get(normCode.toLowerCase());
+                if (byCode != null && !reused.contains(byCode)) {
+                    parameter = byCode;
+                }
+            } else {
+                for (TestParameter candidate : existingCodeless) {
+                    if (!reused.contains(candidate) && candidate.getName().equalsIgnoreCase(normName)) {
+                        parameter = candidate;
+                        break;
+                    }
+                }
+            }
             if (parameter != null) {
-                parameter.updateIdentity(pr.name().trim(), trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
+                parameter.updateIdentity(normName, trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
                 parameter.clearRanges();
                 reused.add(parameter);
             } else {
-                parameter = test.addParameter(trimToNull(pr.code()), pr.name().trim(),
+                parameter = test.addParameter(normCode, normName,
                         trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
             }
             parameter.configure(pr.decimalPlaces(), formula, normalizeAllowed(pr.allowedValues()),
