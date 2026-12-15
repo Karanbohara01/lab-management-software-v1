@@ -7,6 +7,7 @@ import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { BackLink } from '@/components/BackLink';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useQuery } from '@/hooks/useQuery';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { branchesApi } from '@/features/branches/api';
 import { revenueApi, type RevenueWindow } from './api';
 import { RevenueReportDocument } from './RevenueReportDocument';
@@ -20,6 +21,7 @@ import { useT } from '@/i18n';
  */
 export function RevenueReportPage() {
   const t = useT();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const [searchParams] = useSearchParams();
   const preset = searchParams.get('preset') as RevenuePreset | null;
   const from = searchParams.get('from');
@@ -35,9 +37,13 @@ export function RevenueReportPage() {
   const { data, loading, error, refetch } = useQuery(() => revenueApi.report(query), [key], {
     cacheKey: `revenue-report:${key}`,
   });
-  const hospitalSummary = useQuery(() => revenueApi.hospitalSummary(query), [key], {
-    cacheKey: `hospital-revenue-report:${key}`,
-  });
+  const hospitalSummary = useQuery(
+    () => (hasAnyHospitalModule ? revenueApi.hospitalSummary(query) : Promise.resolve(null)),
+    [key, hasAnyHospitalModule],
+    {
+      cacheKey: hasAnyHospitalModule ? `hospital-revenue-report:${key}` : undefined,
+    },
+  );
   const branches = useQuery(() => branchesApi.list(false), [], { cacheKey: 'revenue:branches:all' });
 
   const period = data?.summary.period;

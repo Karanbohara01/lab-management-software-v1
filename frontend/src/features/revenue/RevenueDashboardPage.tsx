@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/Alert';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { branchesApi } from '@/features/branches/api';
 import { formatMoney } from '@/lib/money';
@@ -35,13 +36,18 @@ function periodLabel(from: string, to: string): string {
 export function RevenueDashboardPage() {
   const t = useT();
   const { hasPermission } = useAuth();
+  const { hasOpd, hasIpd, hasPharmacy, hasRadiology, hasDermatology, hasDental, hasAnyHospitalModule } = useModuleAccess();
   const canReadPatients = hasPermission(PERMISSIONS.PATIENT_READ);
   const window = useRevenueWindow();
   const key = JSON.stringify(window.query);
 
   const branches = useQuery(() => branchesApi.list(true), [], { cacheKey: 'revenue:branches' });
   const summary = useQuery(() => revenueApi.summary(window.query), [key], { cacheKey: `revenue-summary:${key}` });
-  const hospitalSummary = useQuery(() => revenueApi.hospitalSummary(window.query), [key], { cacheKey: `hospital-revenue:${key}` });
+  const hospitalSummary = useQuery(
+    () => (hasAnyHospitalModule ? revenueApi.hospitalSummary(window.query) : Promise.resolve(null)),
+    [key, hasAnyHospitalModule],
+    { cacheKey: hasAnyHospitalModule ? `hospital-revenue:${key}` : undefined },
+  );
   const trend = useQuery(() => revenueApi.trend(window.query), [key], { cacheKey: `revenue-trend:${key}` });
   const breakdown = useQuery(() => revenueApi.breakdown(window.query), [key], { cacheKey: `revenue-breakdown:${key}` });
 
@@ -90,11 +96,11 @@ export function RevenueDashboardPage() {
         <ErrorState message={summary.error} onRetry={summary.refetch} />
       ) : summary.data ? (
         <div className="grid min-w-0 gap-4">
-          {hospitalSummary.data && (
+          {hasAnyHospitalModule && hospitalSummary.data && (
             <Card className="min-w-0">
               <CardHeader
                 title={t('Unified Hospital Revenue Rollup')}
-                description={t('Cross-department billed, collected, and outstanding totals across Pathology, OPD, IPD, Pharmacy, Radiology, Dermatology, and Dental.')}
+                description={t('Cross-department billed, collected, and outstanding totals across enabled departments.')}
                 action={
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
                     <Building2 className="h-3.5 w-3.5" aria-hidden />
@@ -112,7 +118,7 @@ export function RevenueDashboardPage() {
                       tone: 'text-violet-600 dark:text-violet-400',
                       data: hospitalSummary.data.pathology,
                     },
-                    ...(hospitalSummary.data.opd
+                    ...(hasOpd && hospitalSummary.data.opd
                       ? [
                           {
                             key: 'opd',
@@ -123,28 +129,40 @@ export function RevenueDashboardPage() {
                           },
                         ]
                       : []),
-                    {
-                      key: 'ipd',
-                      title: t('IPD Admissions'),
-                      icon: BedDouble,
-                      tone: 'text-indigo-600 dark:text-indigo-400',
-                      data: hospitalSummary.data.ipd,
-                    },
-                    {
-                      key: 'pharmacy',
-                      title: t('Pharmacy POS'),
-                      icon: Pill,
-                      tone: 'text-emerald-600 dark:text-emerald-400',
-                      data: hospitalSummary.data.pharmacy,
-                    },
-                    {
-                      key: 'radiology',
-                      title: t('Radiology'),
-                      icon: Scan,
-                      tone: 'text-cyan-600 dark:text-cyan-400',
-                      data: hospitalSummary.data.radiology,
-                    },
-                    ...(hospitalSummary.data.dermatology
+                    ...(hasIpd
+                      ? [
+                          {
+                            key: 'ipd',
+                            title: t('IPD Admissions'),
+                            icon: BedDouble,
+                            tone: 'text-indigo-600 dark:text-indigo-400',
+                            data: hospitalSummary.data.ipd,
+                          },
+                        ]
+                      : []),
+                    ...(hasPharmacy
+                      ? [
+                          {
+                            key: 'pharmacy',
+                            title: t('Pharmacy POS'),
+                            icon: Pill,
+                            tone: 'text-emerald-600 dark:text-emerald-400',
+                            data: hospitalSummary.data.pharmacy,
+                          },
+                        ]
+                      : []),
+                    ...(hasRadiology
+                      ? [
+                          {
+                            key: 'radiology',
+                            title: t('Radiology'),
+                            icon: Scan,
+                            tone: 'text-cyan-600 dark:text-cyan-400',
+                            data: hospitalSummary.data.radiology,
+                          },
+                        ]
+                      : []),
+                    ...(hasDermatology && hospitalSummary.data.dermatology
                       ? [
                           {
                             key: 'dermatology',
@@ -155,7 +173,7 @@ export function RevenueDashboardPage() {
                           },
                         ]
                       : []),
-                    ...(hospitalSummary.data.dental
+                    ...(hasDental && hospitalSummary.data.dental
                       ? [
                           {
                             key: 'dental',

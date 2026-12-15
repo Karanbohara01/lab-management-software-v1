@@ -28,6 +28,7 @@ import { testCatalogApi } from '@/features/catalog/api';
 import { TestPicker } from '@/features/catalog/TestPicker';
 import { branchesApi, type Branch } from '@/features/branches/api';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { appointmentsApi } from '@/features/appointments/api';
 import { ipdApi } from '@/features/ipd/api';
 import type { IpdAdmission } from '@/features/ipd/types';
@@ -83,6 +84,7 @@ export function OrderBuilderPage() {
   const { back } = useBackTarget();
   const toast = useToast();
   const { user, hasPermission } = useAuth();
+  const { hasIpd } = useModuleAccess();
   const isBranchScoped = !!user?.homeBranchId;
   const canBill = hasPermission(PERMISSIONS.INVOICE_WRITE);
   const canAddReferrer = hasPermission(PERMISSIONS.DOCTOR_WRITE);
@@ -225,8 +227,9 @@ export function OrderBuilderPage() {
   }, [isBranchScoped]);
 
   useEffect(() => {
-    if (!patient?.id || isEdit) {
+    if (!hasIpd || !patient?.id || isEdit) {
       setActiveIpd(null);
+      setChargeToIpd(false);
       return;
     }
     let cancelled = false;
@@ -244,7 +247,7 @@ export function OrderBuilderPage() {
     return () => {
       cancelled = true;
     };
-  }, [patient?.id, isEdit]);
+  }, [hasIpd, patient?.id, isEdit]);
 
   useEffect(() => {
     async function bootstrap() {

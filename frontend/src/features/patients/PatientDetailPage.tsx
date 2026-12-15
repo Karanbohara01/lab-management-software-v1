@@ -12,6 +12,7 @@ import { useListParams } from '@/hooks/useListParams';
 import { translate, getLocale, useT } from '@/i18n';
 import { useBackTarget, useNavigateFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
@@ -111,14 +112,46 @@ export function PatientDetailPage() {
   const navigate = useNavigateFrom();
   const { back } = useBackTarget();
   const { hasPermission } = useAuth();
+  const { hasOpd, hasIpd, hasDermatology, hasDental, hasRadiology, hasPharmacy } = useModuleAccess();
   const toast = useToast();
   const canWrite = hasPermission(PERMISSIONS.PATIENT_WRITE);
   const canOrder = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
   const canMerge = hasPermission(PERMISSIONS.PATIENT_MERGE);
 
+  const visibleTabs = TABS.filter((tb) => {
+    switch (tb.id) {
+      case 'opd':
+        return hasOpd;
+      case 'dermatology':
+        return hasDermatology;
+      case 'dental':
+        return hasDental;
+      case 'ipd':
+        return hasIpd;
+      case 'radiology':
+        return hasRadiology;
+      case 'pharmacy':
+        return hasPharmacy;
+      case 'appointments':
+        return hasPermission(PERMISSIONS.APPOINTMENT_READ);
+      case 'orders':
+        return hasPermission(PERMISSIONS.LAB_ORDER_READ);
+      case 'results':
+        return hasPermission(PERMISSIONS.RESULT_READ);
+      case 'reports':
+        return hasPermission(PERMISSIONS.REPORT_READ);
+      case 'invoices':
+        return hasPermission(PERMISSIONS.INVOICE_READ);
+      case 'communication':
+        return hasPermission(PERMISSIONS.COMMUNICATION_READ);
+      default:
+        return true;
+    }
+  });
+
   const { params, set } = useListParams(PARAMS);
-  const tab = (TABS.some((tb) => tb.id === params.tab) ? params.tab : 'overview') as Tab;
-  const tabs = TABS.map((tb) => ({ ...tb, label: t(tb.label) }));
+  const tab = (visibleTabs.some((tb) => tb.id === params.tab) ? params.tab : 'overview') as Tab;
+  const tabs = visibleTabs.map((tb) => ({ ...tb, label: t(tb.label) }));
   const [mergeOpen, setMergeOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
 
@@ -165,8 +198,8 @@ export function PatientDetailPage() {
 
   const { data: patient, loading, error, refetch } = useQuery(() => patientsApi.get(Number(id)), [id]);
   const { data: ipdAdmissions } = useQuery(
-    () => ipdApi.admissions.byPatient(Number(id)).catch(() => []),
-    [id],
+    () => (hasIpd ? ipdApi.admissions.byPatient(Number(id)).catch(() => []) : Promise.resolve([])),
+    [id, hasIpd],
   );
 
   if (loading && !patient) return <LoadingState label={t('Loading patient…')} />;
@@ -476,16 +509,16 @@ export function PatientDetailPage() {
         </div>
       )}
 
-      {tab === 'opd' && <PatientOpdTab patientId={patient.id} />}
-      {tab === 'dermatology' && <PatientDermatologyTab patientId={patient.id} />}
-      {tab === 'dental' && <PatientDentalTab patientId={patient.id} />}
-      {tab === 'ipd' && <PatientIpdTab patientId={patient.id} />}
+      {tab === 'opd' && hasOpd && <PatientOpdTab patientId={patient.id} />}
+      {tab === 'dermatology' && hasDermatology && <PatientDermatologyTab patientId={patient.id} />}
+      {tab === 'dental' && hasDental && <PatientDentalTab patientId={patient.id} />}
+      {tab === 'ipd' && hasIpd && <PatientIpdTab patientId={patient.id} />}
       {tab === 'appointments' && <PatientAppointmentsTab patientId={patient.id} />}
       {tab === 'orders' && <PatientOrdersTab patientId={patient.id} />}
       {tab === 'results' && <PatientResultsTab patientId={patient.id} />}
       {tab === 'reports' && <PatientReportsTab patientId={patient.id} />}
-      {tab === 'radiology' && <PatientRadiologyTab patientId={patient.id} />}
-      {tab === 'pharmacy' && <PatientPharmacyTab patientId={patient.id} />}
+      {tab === 'radiology' && hasRadiology && <PatientRadiologyTab patientId={patient.id} />}
+      {tab === 'pharmacy' && hasPharmacy && <PatientPharmacyTab patientId={patient.id} />}
       {tab === 'documents' && <PatientDocumentsTab patientId={patient.id} />}
       {tab === 'invoices' && <PatientInvoicesTab patientId={patient.id} patient={patient} />}
       {tab === 'communication' && (

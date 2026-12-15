@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { formatMoney } from '@/lib/money';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { settingsApi } from '@/features/settings/api';
 import { formatDate } from './format';
 import { PatientStatementPrint, type StatementProfile } from './PatientStatementPrint';
@@ -46,6 +47,8 @@ type CollectTarget =
 export function PatientInvoicesTab({ patientId, patient }: { patientId: number; patient?: PatientDetail }) {
   const navigate = useNavigateFrom();
   const toast = useToast();
+  const { hasIpd, hasRadiology, hasPharmacy } = useModuleAccess();
+  const hasExtraBillingDepts = hasIpd || hasRadiology || hasPharmacy;
 
   const [collectTarget, setCollectTarget] = useState<CollectTarget | null>(null);
   const [payAmount, setPayAmount] = useState('');
@@ -78,20 +81,26 @@ export function PatientInvoicesTab({ patientId, patient }: { patientId: number; 
     [patientId],
   );
   const { data: ipdAdmissions, loading: ipdLoading } = useQuery(
-    () => ipdApi.admissions.byPatient(patientId).catch(() => [] as IpdAdmission[]),
-    [patientId],
+    () => (hasIpd ? ipdApi.admissions.byPatient(patientId).catch(() => [] as IpdAdmission[]) : Promise.resolve([] as IpdAdmission[])),
+    [patientId, hasIpd],
   );
   const {
     data: radOrders,
     loading: radLoading,
     refetch: refetchRad,
-  } = useQuery(() => radiologyApi.orders.byPatient(patientId).catch(() => [] as RadiologyOrder[]), [patientId]);
+  } = useQuery(
+    () => (hasRadiology ? radiologyApi.orders.byPatient(patientId).catch(() => [] as RadiologyOrder[]) : Promise.resolve([] as RadiologyOrder[])),
+    [patientId, hasRadiology],
+  );
 
   const {
     data: pharmSales,
     loading: pharmLoading,
     refetch: refetchPharm,
-  } = useQuery(() => pharmacyApi.dispense.salesByPatient(patientId).catch(() => [] as SaleReceipt[]), [patientId]);
+  } = useQuery(
+    () => (hasPharmacy ? pharmacyApi.dispense.salesByPatient(patientId).catch(() => [] as SaleReceipt[]) : Promise.resolve([] as SaleReceipt[])),
+    [patientId, hasPharmacy],
+  );
 
   const labInvoices = data?.content ?? [];
   const ipdList = ipdAdmissions ?? [];
@@ -314,52 +323,78 @@ export function PatientInvoicesTab({ patientId, patient }: { patientId: number; 
     },
   ];
 
+  const enabledDeptLabels = [
+    'Laboratory',
+    ...(hasIpd ? ['Inpatient (IPD)'] : []),
+    ...(hasRadiology ? ['Radiology'] : []),
+    ...(hasPharmacy ? ['Pharmacy'] : []),
+  ];
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          Unified billing ledger across Laboratory, Inpatient (IPD), Radiology, and Pharmacy.
+          {hasExtraBillingDepts
+            ? `Unified billing ledger across ${enabledDeptLabels.join(', ')}.`
+            : 'Laboratory & diagnostic billing ledger for this patient.'}
         </p>
         <Button variant="secondary" size="sm" onClick={() => setPrintingStatement(true)}>
           <Printer className="h-3.5 w-3.5" aria-hidden />
-          Print Consolidated Statement
+          {hasExtraBillingDepts ? 'Print Consolidated Statement' : 'Print Billing Statement'}
         </Button>
       </div>
 
-      {/* Combined 4-Department Patient Dues Summary */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <Card className="p-3.5">
-          <div className="text-[11px] font-medium text-muted-foreground">Laboratory Due</div>
-          <div className="mt-1 text-base font-bold font-mono text-foreground">{formatMoney(labDueTotal)}</div>
-        </Card>
-        <Card className="p-3.5">
-          <div className="text-[11px] font-medium text-muted-foreground">Inpatient (IPD) Due</div>
-          <div className={`mt-1 text-base font-bold font-mono ${ipdDueTotal > 0 ? 'text-danger' : 'text-success'}`}>
-            {formatMoney(ipdDueTotal)}
-          </div>
-        </Card>
-        <Card className="p-3.5">
-          <div className="text-[11px] font-medium text-muted-foreground">Radiology Due</div>
-          <div className={`mt-1 text-base font-bold font-mono ${radDueTotal > 0 ? 'text-danger' : 'text-success'}`}>
-            {formatMoney(radDueTotal)}
-          </div>
-        </Card>
-        <Card className="p-3.5">
-          <div className="text-[11px] font-medium text-muted-foreground">Pharmacy Credit Due</div>
-          <div className={`mt-1 text-base font-bold font-mono ${pharmDueTotal > 0 ? 'text-danger' : 'text-success'}`}>
-            {formatMoney(pharmDueTotal)}
-          </div>
-        </Card>
-        <Card className="p-3.5 col-span-2 sm:col-span-1 border-primary/30 bg-primary/5">
-          <div className="text-[11px] font-semibold text-foreground">Total Combined Due</div>
-          <div className={`mt-1 text-base font-extrabold font-mono ${combinedDue > 0 ? 'text-danger' : 'text-success'}`}>
-            {formatMoney(combinedDue)}
-          </div>
-        </Card>
-      </div>
+      {/* Patient Dues Summary */}
+      {hasExtraBillingDepts ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <Card className="p-3.5">
+            <div className="text-[11px] font-medium text-muted-foreground">Laboratory Due</div>
+            <div className="mt-1 text-base font-bold font-mono text-foreground">{formatMoney(labDueTotal)}</div>
+          </Card>
+          {hasIpd && (
+            <Card className="p-3.5">
+              <div className="text-[11px] font-medium text-muted-foreground">Inpatient (IPD) Due</div>
+              <div className={`mt-1 text-base font-bold font-mono ${ipdDueTotal > 0 ? 'text-danger' : 'text-success'}`}>
+                {formatMoney(ipdDueTotal)}
+              </div>
+            </Card>
+          )}
+          {hasRadiology && (
+            <Card className="p-3.5">
+              <div className="text-[11px] font-medium text-muted-foreground">Radiology Due</div>
+              <div className={`mt-1 text-base font-bold font-mono ${radDueTotal > 0 ? 'text-danger' : 'text-success'}`}>
+                {formatMoney(radDueTotal)}
+              </div>
+            </Card>
+          )}
+          {hasPharmacy && (
+            <Card className="p-3.5">
+              <div className="text-[11px] font-medium text-muted-foreground">Pharmacy Credit Due</div>
+              <div className={`mt-1 text-base font-bold font-mono ${pharmDueTotal > 0 ? 'text-danger' : 'text-success'}`}>
+                {formatMoney(pharmDueTotal)}
+              </div>
+            </Card>
+          )}
+          <Card className="p-3.5 col-span-2 sm:col-span-1 border-primary/30 bg-primary/5">
+            <div className="text-[11px] font-semibold text-foreground">Total Combined Due</div>
+            <div className={`mt-1 text-base font-extrabold font-mono ${combinedDue > 0 ? 'text-danger' : 'text-success'}`}>
+              {formatMoney(combinedDue)}
+            </div>
+          </Card>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
+          <Card className="p-3.5 border-primary/30 bg-primary/5">
+            <div className="text-[11px] font-semibold text-foreground">Laboratory Balance Due</div>
+            <div className={`mt-1 text-base font-extrabold font-mono ${labDueTotal > 0 ? 'text-danger' : 'text-success'}`}>
+              {formatMoney(labDueTotal)}
+            </div>
+          </Card>
+        </div>
+      )}
 
       {/* Inpatient (IPD) Bills & Dues */}
-      {(ipdList.length > 0 || ipdLoading) && (
+      {hasIpd && (ipdList.length > 0 || ipdLoading) && (
         <Card>
           <CardHeader
             title="Inpatient (IPD) Bills & Dues"
@@ -378,7 +413,7 @@ export function PatientInvoicesTab({ patientId, patient }: { patientId: number; 
       )}
 
       {/* Radiology Imaging Bills */}
-      {(radList.length > 0 || radLoading) && (
+      {hasRadiology && (radList.length > 0 || radLoading) && (
         <Card>
           <CardHeader
             title="Radiology & Imaging Bills"
@@ -395,7 +430,7 @@ export function PatientInvoicesTab({ patientId, patient }: { patientId: number; 
       )}
 
       {/* Pharmacy POS Bills */}
-      {(pharmList.length > 0 || pharmLoading) && (
+      {hasPharmacy && (pharmList.length > 0 || pharmLoading) && (
         <Card>
           <CardHeader
             title="Pharmacy Bills & Credit Account"
@@ -487,9 +522,12 @@ export function PatientInvoicesTab({ patientId, patient }: { patientId: number; 
           patient={patient ?? null}
           labProfile={clinicProfile ?? null}
           labInvoices={labInvoices}
-          ipdAdmissions={ipdList}
-          radOrders={radList}
-          pharmSales={pharmList}
+          ipdAdmissions={hasIpd ? ipdList : []}
+          radOrders={hasRadiology ? radList : []}
+          pharmSales={hasPharmacy ? pharmList : []}
+          showIpd={hasIpd}
+          showRadiology={hasRadiology}
+          showPharmacy={hasPharmacy}
         />
       )}
     </div>

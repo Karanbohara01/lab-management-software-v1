@@ -2,6 +2,7 @@ import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget } from '@/lib/navigation';
 import { ErrorState, LoadingState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { communicationApi } from './api';
 import { AutomationRuleCard } from './components/AutomationRuleCard';
 import { useT } from '@/i18n';
@@ -9,8 +10,10 @@ import { useT } from '@/i18n';
 export function AutomationRulesPage() {
   const t = useT();
   const { back } = useBackTarget();
+  const { isSmsEventEnabled } = useModuleAccess();
   const { data: rules, loading, error, refetch } = useQuery(() => communicationApi.automationRules.list(), []);
   const { data: templates } = useQuery(() => communicationApi.templates.list(), []);
+  const visibleRules = rules?.filter((rule) => isSmsEventEnabled(rule.eventType));
 
   return (
     <>
@@ -28,7 +31,7 @@ export function AutomationRulesPage() {
         <ErrorState message={error} onRetry={refetch} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          {rules?.map((rule) => (
+          {visibleRules?.map((rule) => (
             <AutomationRuleCard key={rule.eventType} rule={rule} templates={templates ?? []} onSaved={refetch} />
           ))}
         </div>

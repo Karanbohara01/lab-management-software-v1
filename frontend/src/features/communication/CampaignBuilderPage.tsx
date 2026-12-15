@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { useBackTarget, useNavigateFrom } from '@/lib/navigation';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { useQuery } from '@/hooks/useQuery';
 import { useToast } from '@/components/ui/toast';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { ApiError } from '@/types/api';
 import { communicationApi } from './api';
 import { RecipientFilterFields } from './components/RecipientFilterFields';
@@ -28,6 +29,11 @@ export function CampaignBuilderPage() {
   const { back } = useBackTarget();
   const navigate = useNavigateFrom();
   const toast = useToast();
+  const { isSmsCategoryEnabled } = useModuleAccess();
+  const categoryOptions = useMemo(
+    () => CATEGORY_OPTIONS.filter((opt) => isSmsCategoryEnabled(opt.value)),
+    [isSmsCategoryEnabled],
+  );
   const { data: templates } = useQuery(() => communicationApi.templates.list(), []);
 
   const [name, setName] = useState('');
@@ -111,7 +117,7 @@ export function CampaignBuilderPage() {
             <Input label={t('Campaign name')} value={name} onChange={(e) => setName(e.target.value)} />
             <Select
               label={t('Category')}
-              options={CATEGORY_OPTIONS}
+              options={categoryOptions}
               value={category}
               onChange={(e) => setCategory(e.target.value as SmsCategory)}
             />

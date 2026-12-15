@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { dashboardApi } from '../api';
 import { formatMoney } from '@/lib/money';
@@ -57,21 +58,27 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     () => (canSeeAnalytics ? analyticsApi.overview(range) : Promise.resolve(null)),
     [range, canSeeAnalytics],
   );
-  const hospitalQ = useQuery(() => dashboardApi.hospitalOverview(), []);
-  const canOpd = hasPermission(PERMISSIONS.OPD_READ);
+  const {
+    hasOpd: canOpd,
+    hasDermatology: canDerm,
+    hasDental: canDental,
+    hasIpd: canIpd,
+    hasRadiology: canRadiology,
+    hasPharmacy: canPharmacy,
+    hasAnyHospitalModule,
+  } = useModuleAccess();
+  const hospitalQ = useQuery(
+    () => (hasAnyHospitalModule ? dashboardApi.hospitalOverview() : Promise.resolve(null)),
+    [hasAnyHospitalModule],
+  );
   const opdStatsQ = useQuery(
     () => (canOpd ? opdApi.stats().catch(() => null) : Promise.resolve(null)),
     [canOpd],
   );
-  const canDerm = hasPermission(PERMISSIONS.DERMATOLOGY_READ);
   const dermStatsQ = useQuery(
     () => (canDerm ? dermatologyApi.stats().catch(() => null) : Promise.resolve(null)),
     [canDerm],
   );
-  const canDental = hasPermission(PERMISSIONS.DENTAL_READ);
-  const canIpd = hasPermission(PERMISSIONS.IPD_READ);
-  const canRadiology = hasPermission(PERMISSIONS.RADIOLOGY_READ);
-  const canPharmacy = hasPermission(PERMISSIONS.PHARMACY_READ) || hasPermission(PERMISSIONS.PHARMACY_DISPENSE) || hasPermission(PERMISSIONS.PHARMACY_MANAGE);
   const dentalStatsQ = useQuery(
     () => (canDental ? dentalApi.stats().catch(() => null) : Promise.resolve(null)),
     [canDental],
@@ -114,7 +121,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
 
       <KpiHero summary={summary} />
 
-      {hospitalQ.data && (
+      {hasAnyHospitalModule && hospitalQ.data && (
         <div
           className={
             showOpdTile || showDermTile || showDentalTile

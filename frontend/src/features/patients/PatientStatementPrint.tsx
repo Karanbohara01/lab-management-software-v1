@@ -24,6 +24,9 @@ interface PatientStatementPrintProps {
   ipdAdmissions: IpdAdmission[];
   radOrders: RadiologyOrder[];
   pharmSales: SaleReceipt[];
+  showIpd?: boolean;
+  showRadiology?: boolean;
+  showPharmacy?: boolean;
 }
 
 const TH = 'border border-gray-400 bg-gray-100 px-2 py-1 text-left font-semibold text-gray-900';
@@ -46,8 +49,12 @@ export function PatientStatementPrint({
   ipdAdmissions,
   radOrders,
   pharmSales,
+  showIpd = true,
+  showRadiology = true,
+  showPharmacy = true,
 }: PatientStatementPrintProps) {
-  const clinicName = labProfile?.name || 'Hospital & Clinical Diagnostic Center';
+  const hasExtraDepts = showIpd || showRadiology || showPharmacy;
+  const clinicName = labProfile?.name || (hasExtraDepts ? 'Hospital & Clinical Diagnostic Center' : 'Pathology & Diagnostic Laboratory');
   const addressParts = [labProfile?.addressLine, labProfile?.city].filter(Boolean).join(', ');
   const contactParts = [
     labProfile?.phone ? `Tel: ${labProfile.phone}` : null,
@@ -147,10 +154,10 @@ export function PatientStatementPrint({
           </div>
         </section>
 
-        {/* 4-Department Summary */}
+        {/* Department Summary */}
         <section className="mt-4">
           <h2 className="mb-1.5 border-b border-gray-400 pb-0.5 text-[11px] font-bold uppercase tracking-wide text-gray-900">
-            Account Summary Across Departments
+            {hasExtraDepts ? 'Account Summary Across Departments' : 'Laboratory Account Summary'}
           </h2>
           <table className="w-full border-collapse text-[9.5px]">
             <thead>
@@ -170,56 +177,64 @@ export function PatientStatementPrint({
                 <td className={TDR}>{formatMoney(labPaid)}</td>
                 <td className={TDR}>{formatMoney(labDue)}</td>
               </tr>
-              <tr>
-                <td className={`${TD} font-medium`}>Inpatient (IPD Folio)</td>
-                <td className={TDR}>{ipdAdmissions.length}</td>
-                <td className={TDR}>{formatMoney(ipdBilled)}</td>
-                <td className={TDR}>{formatMoney(ipdPaidTotal)}</td>
-                <td className={TDR}>{formatMoney(ipdDue)}</td>
-              </tr>
-              <tr>
-                <td className={`${TD} font-medium`}>
-                  Radiology &amp; Imaging
-                  {ipdRadCount > 0 && (
-                    <span className="block text-[8px] font-normal text-gray-500">
-                      +{ipdRadCount} scan(s) billed inside IPD Folio
-                    </span>
-                  )}
-                </td>
-                <td className={TDR}>{directRadOrders.length}</td>
-                <td className={TDR}>{formatMoney(radBilled)}</td>
-                <td className={TDR}>{formatMoney(radPaid)}</td>
-                <td className={TDR}>{formatMoney(radDue)}</td>
-              </tr>
-              <tr>
-                <td className={`${TD} font-medium`}>
-                  Pharmacy POS
-                  {ipdPharmCount > 0 && (
-                    <span className="block text-[8px] font-normal text-gray-500">
-                      +{ipdPharmCount} bill(s) posted to IPD Folio
-                    </span>
-                  )}
-                </td>
-                <td className={TDR}>{directPharmSales.length}</td>
-                <td className={TDR}>{formatMoney(pharmBilled)}</td>
-                <td className={TDR}>{formatMoney(pharmPaid)}</td>
-                <td className={TDR}>{formatMoney(pharmDue)}</td>
-              </tr>
-              <tr className="bg-gray-100 font-bold text-black">
-                <td className={TD}>GRAND COMBINED TOTAL</td>
-                <td className={TDR}>
-                  {activeLabInvoices.length + ipdAdmissions.length + directRadOrders.length + directPharmSales.length}
-                </td>
-                <td className={TDR}>{formatMoney(grandBilled)}</td>
-                <td className={TDR}>{formatMoney(grandPaid)}</td>
-                <td className={TDR}>{formatMoney(grandDue)}</td>
-              </tr>
+              {showIpd && (
+                <tr>
+                  <td className={`${TD} font-medium`}>Inpatient (IPD Folio)</td>
+                  <td className={TDR}>{ipdAdmissions.length}</td>
+                  <td className={TDR}>{formatMoney(ipdBilled)}</td>
+                  <td className={TDR}>{formatMoney(ipdPaidTotal)}</td>
+                  <td className={TDR}>{formatMoney(ipdDue)}</td>
+                </tr>
+              )}
+              {showRadiology && (
+                <tr>
+                  <td className={`${TD} font-medium`}>
+                    Radiology &amp; Imaging
+                    {ipdRadCount > 0 && (
+                      <span className="block text-[8px] font-normal text-gray-500">
+                        +{ipdRadCount} scan(s) billed inside IPD Folio
+                      </span>
+                    )}
+                  </td>
+                  <td className={TDR}>{directRadOrders.length}</td>
+                  <td className={TDR}>{formatMoney(radBilled)}</td>
+                  <td className={TDR}>{formatMoney(radPaid)}</td>
+                  <td className={TDR}>{formatMoney(radDue)}</td>
+                </tr>
+              )}
+              {showPharmacy && (
+                <tr>
+                  <td className={`${TD} font-medium`}>
+                    Pharmacy POS
+                    {ipdPharmCount > 0 && (
+                      <span className="block text-[8px] font-normal text-gray-500">
+                        +{ipdPharmCount} bill(s) posted to IPD Folio
+                      </span>
+                    )}
+                  </td>
+                  <td className={TDR}>{directPharmSales.length}</td>
+                  <td className={TDR}>{formatMoney(pharmBilled)}</td>
+                  <td className={TDR}>{formatMoney(pharmPaid)}</td>
+                  <td className={TDR}>{formatMoney(pharmDue)}</td>
+                </tr>
+              )}
+              {hasExtraDepts && (
+                <tr className="bg-gray-100 font-bold text-black">
+                  <td className={TD}>GRAND COMBINED TOTAL</td>
+                  <td className={TDR}>
+                    {activeLabInvoices.length + ipdAdmissions.length + directRadOrders.length + directPharmSales.length}
+                  </td>
+                  <td className={TDR}>{formatMoney(grandBilled)}</td>
+                  <td className={TDR}>{formatMoney(grandPaid)}</td>
+                  <td className={TDR}>{formatMoney(grandDue)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </section>
 
         {/* Itemized IPD */}
-        {ipdAdmissions.length > 0 && (
+        {showIpd && ipdAdmissions.length > 0 && (
           <section className="mt-4">
             <h2 className="mb-1 border-b border-gray-400 pb-0.5 text-[10.5px] font-bold uppercase tracking-wide text-gray-900">
               Inpatient (IPD) Stays
@@ -295,7 +310,7 @@ export function PatientStatementPrint({
         )}
 
         {/* Itemized Radiology */}
-        {radOrders.length > 0 && (
+        {showRadiology && radOrders.length > 0 && (
           <section className="mt-4">
             <h2 className="mb-1 border-b border-gray-400 pb-0.5 text-[10.5px] font-bold uppercase tracking-wide text-gray-900">
               Radiology &amp; Imaging Orders
@@ -334,7 +349,7 @@ export function PatientStatementPrint({
         )}
 
         {/* Itemized Pharmacy */}
-        {pharmSales.length > 0 && (
+        {showPharmacy && pharmSales.length > 0 && (
           <section className="mt-4">
             <h2 className="mb-1 border-b border-gray-400 pb-0.5 text-[10.5px] font-bold uppercase tracking-wide text-gray-900">
               Pharmacy POS Bills

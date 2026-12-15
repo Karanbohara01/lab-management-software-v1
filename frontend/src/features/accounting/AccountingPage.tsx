@@ -34,6 +34,7 @@ import { PrintPortal } from '@/components/ui/PrintPortal';
 import { ErrorState, LoadingState } from '@/components/ui/PageState';
 import { useToast } from '@/components/ui/toast';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { formatMoney } from '@/lib/money';
 import { exportCsv } from '@/lib/exportData';
@@ -85,6 +86,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
   const navigate = useNavigate();
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { hasAnyHospitalModule, hasPharmacy } = useModuleAccess();
 
   const canWrite = hasPermission(PERMISSIONS.ACCOUNTING_WRITE);
   const canPost = hasPermission(PERMISSIONS.ACCOUNTING_POST);
@@ -734,7 +736,11 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
           <Card>
             <CardHeader
               title="Recent Journal Vouchers (Day Book)"
-              description="Auto-posted billing, refund, commission, pharmacy GRN, B2B & payroll entries plus manual vouchers"
+              description={
+                hasPharmacy
+                  ? 'Auto-posted billing, refund, commission, pharmacy GRN, B2B & payroll entries plus manual vouchers'
+                  : 'Auto-posted billing, refund, commission, B2B & payroll entries plus manual vouchers'
+              }
               action={
                 <Button size="sm" variant="ghost" onClick={() => switchTab('journals')}>
                   View All Vouchers
@@ -1412,7 +1418,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
             <Card>
               <CardHeader
                 title="Department / Cost-Center Profit & Loss"
-                description={`Revenue, direct expenses, and profit margin per hospital division (${deptPl.fromDate} to ${deptPl.toDate})`}
+                description={`Revenue, direct expenses, and profit margin per ${hasAnyHospitalModule ? 'hospital division' : 'cost center'} (${deptPl.fromDate} to ${deptPl.toDate})`}
               />
               <CardBody className="p-0 overflow-x-auto">
                 <table className="w-full text-sm">
@@ -1444,7 +1450,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                   </tbody>
                   <tfoot className="border-t-2 border-border bg-surface-muted/40 font-bold">
                     <tr>
-                      <td className="px-4 py-2">Total Hospital</td>
+                      <td className="px-4 py-2">{hasAnyHospitalModule ? 'Total Hospital' : 'Total'}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{formatMoney(deptPl.totalRevenue)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{formatMoney(deptPl.totalExpense)}</td>
                       <td className="px-4 py-2 text-right tabular-nums">{formatMoney(deptPl.totalNetProfit)}</td>

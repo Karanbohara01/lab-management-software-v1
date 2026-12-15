@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { opdApi } from '@/features/opd/api';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -41,75 +42,97 @@ export function HospitalCareFlow({
 }) {
   const navigate = useNavigateFrom();
   const { hasPermission } = useAuth();
+  const { hasOpd, hasIpd, hasRadiology, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
   const t = useT();
   const skipMotion = isTestEnv();
 
-  const canOpd = hasPermission(PERMISSIONS.OPD_READ);
-  const shouldFetchOpd = canOpd && opdStats === undefined;
+  const shouldFetchOpd = hasOpd && opdStats === undefined;
   const opdQ = useQuery(
     () => (shouldFetchOpd ? opdApi.stats().catch(() => null) : Promise.resolve(null)),
     [shouldFetchOpd],
   );
   const effectiveOpd = opdStats !== undefined ? opdStats : opdQ.data;
 
+  if (!hasAnyHospitalModule) return null;
+
   const steps: Step[] = (
     [
-      {
-        key: 'opd',
-        title: 'Reception & OPD',
-        hint: 'Token, triage, consult',
-        to: '/app/opd',
-        icon: FlatDashOpdIcon,
-        count: effectiveOpd ? effectiveOpd.waitingCount + effectiveOpd.vitalsDoneCount : undefined,
-        countLabel: 'in queue',
-        permission: PERMISSIONS.OPD_READ,
-      },
-      {
-        key: 'lab',
-        title: 'Laboratory',
-        hint: 'Orders, samples, results',
-        to: '/app/orders',
-        icon: FlatDashLabIcon,
-        permission: PERMISSIONS.LAB_ORDER_READ,
-      },
-      {
-        key: 'radiology',
-        title: 'Radiology',
-        hint: 'Scans & reports',
-        to: '/app/radiology',
-        icon: FlatDashRadiologyIcon,
-        count: hospital ? hospital.radiologyPendingAcquisitions + hospital.radiologyPendingReports : undefined,
-        countLabel: 'pending',
-      },
-      {
-        key: 'pharmacy',
-        title: 'Pharmacy',
-        hint: 'Rx queue & dispensing',
-        to: '/app/pharmacy/prescriptions',
-        icon: FlatDashPharmacyIcon,
-        count: hospital?.pharmacyPendingPrescriptions,
-        countLabel: 'Rx',
-      },
-      {
-        key: 'ipd',
-        title: 'Inpatient (IPD)',
-        hint: 'Beds & admissions',
-        to: '/app/ipd',
-        icon: FlatDashIpdBedIcon,
-        count: hospital?.ipdActiveAdmissions,
-        countLabel: 'admitted',
-        permission: PERMISSIONS.IPD_READ,
-      },
-      {
-        key: 'billing',
-        title: 'Billing',
-        hint: 'Invoices & dues',
-        to: '/app/invoices',
-        icon: FlatDashRevenueIcon,
-        permission: PERMISSIONS.INVOICE_READ,
-      },
+      ...(hasOpd
+        ? [
+            {
+              key: 'opd',
+              title: 'Reception & OPD',
+              hint: 'Token, triage, consult',
+              to: '/app/opd',
+              icon: FlatDashOpdIcon,
+              count: effectiveOpd ? effectiveOpd.waitingCount + effectiveOpd.vitalsDoneCount : undefined,
+              countLabel: 'in queue',
+            },
+          ]
+        : []),
+      ...(hasPermission(PERMISSIONS.LAB_ORDER_READ)
+        ? [
+            {
+              key: 'lab',
+              title: 'Laboratory',
+              hint: 'Orders, samples, results',
+              to: '/app/orders',
+              icon: FlatDashLabIcon,
+            },
+          ]
+        : []),
+      ...(hasRadiology
+        ? [
+            {
+              key: 'radiology',
+              title: 'Radiology',
+              hint: 'Scans & reports',
+              to: '/app/radiology',
+              icon: FlatDashRadiologyIcon,
+              count: hospital ? hospital.radiologyPendingAcquisitions + hospital.radiologyPendingReports : undefined,
+              countLabel: 'pending',
+            },
+          ]
+        : []),
+      ...(hasPharmacy
+        ? [
+            {
+              key: 'pharmacy',
+              title: 'Pharmacy',
+              hint: 'Rx queue & dispensing',
+              to: '/app/pharmacy/prescriptions',
+              icon: FlatDashPharmacyIcon,
+              count: hospital?.pharmacyPendingPrescriptions,
+              countLabel: 'Rx',
+            },
+          ]
+        : []),
+      ...(hasIpd
+        ? [
+            {
+              key: 'ipd',
+              title: 'Inpatient (IPD)',
+              hint: 'Beds & admissions',
+              to: '/app/ipd',
+              icon: FlatDashIpdBedIcon,
+              count: hospital?.ipdActiveAdmissions,
+              countLabel: 'admitted',
+            },
+          ]
+        : []),
+      ...(hasPermission(PERMISSIONS.INVOICE_READ)
+        ? [
+            {
+              key: 'billing',
+              title: 'Billing',
+              hint: 'Invoices & dues',
+              to: '/app/invoices',
+              icon: FlatDashRevenueIcon,
+            },
+          ]
+        : []),
     ] as Step[]
-  ).filter((s) => !s.permission || hasPermission(s.permission));
+  );
 
   if (steps.length < 2) return null;
 

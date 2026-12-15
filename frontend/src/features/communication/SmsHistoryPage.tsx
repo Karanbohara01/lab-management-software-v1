@@ -12,6 +12,7 @@ import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { useToast } from '@/components/ui/toast';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
@@ -41,6 +42,7 @@ export function SmsHistoryPage() {
   const { back } = useBackTarget();
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { isSmsCategoryEnabled } = useModuleAccess();
   const canSend = hasPermission(PERMISSIONS.COMMUNICATION_SEND);
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.phone, (phone) => set({ phone }, { replace: true }));
@@ -121,7 +123,12 @@ export function SmsHistoryPage() {
           </div>
           <div className="sm:w-48">
             <Select
-              options={[{ value: '', label: t('All categories') }, ...Object.entries(SMS_CATEGORY_LABEL).map(([v, l]) => ({ value: v, label: t(l) }))]}
+              options={[
+                { value: '', label: t('All categories') },
+                ...Object.entries(SMS_CATEGORY_LABEL)
+                  .filter(([v]) => isSmsCategoryEnabled(v))
+                  .map(([v, l]) => ({ value: v, label: t(l) })),
+              ]}
               value={params.category}
               onChange={(e) => set({ category: e.target.value })}
             />

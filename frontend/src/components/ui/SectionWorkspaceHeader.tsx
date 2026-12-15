@@ -118,7 +118,7 @@ const SECTION_CONFIGS: Record<WorkspaceSectionKey, SectionConfig> = {
       { key: 'invoices', label: 'Invoices', hint: 'Patient bills', to: '/app/invoices', icon: FlatFinInvoicesIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { key: 'refunds', label: 'Refunds', hint: 'Approvals', to: '/app/refunds', icon: FlatFinRefundsIcon, anyPermission: [PERMISSIONS.PAYMENT_READ] },
       { key: 'sales-book', label: 'Sales book', hint: 'VAT register', to: '/app/sales-book', icon: FlatFinSalesBookIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
-      { key: 'master-bill', label: 'Master bill', hint: 'All-dept dues', to: '/app/master-bill', icon: FlatFinMasterBillIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
+      { key: 'master-bill', label: 'Master bill', hint: 'IRD Anusuchi-5', to: '/app/master-bill', icon: FlatFinMasterBillIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { key: 'corrections', label: 'Corrections', hint: 'Adjustments', to: '/app/corrections', icon: FlatFinCorrectionsIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { key: 'ird', label: 'IRD / e-Billing', hint: 'CBMS sync', to: '/app/ird', icon: FlatFinIrdIcon, anyPermission: [PERMISSIONS.IRD_SUBMISSION_READ] },
       { key: 'commission', label: 'Commission', hint: 'Doctor shares', to: '/app/commission', icon: FlatFinCommissionIcon, anyPermission: [PERMISSIONS.COMMISSION_READ] },

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { useToast } from '@/components/ui/toast';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { accountingApi } from './api';
@@ -51,6 +52,11 @@ export function JournalVoucherModal({
   onCreated,
 }: JournalVoucherModalProps) {
   const toast = useToast();
+  const { isDepartmentEnabled } = useModuleAccess();
+  const departmentOptions = useMemo(
+    () => DEPARTMENT_OPTIONS.filter((opt) => !opt.value || isDepartmentEnabled(opt.value)),
+    [isDepartmentEnabled],
+  );
   const [voucherType, setVoucherType] = useState<VoucherType>('JOURNAL');
   const [entryDate, setEntryDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [narration, setNarration] = useState('');
@@ -290,7 +296,11 @@ export function JournalVoucherModal({
                     size="sm"
                     value={line.departmentCode}
                     onChange={(e) => updateLine(idx, { departmentCode: e.target.value })}
-                    options={DEPARTMENT_OPTIONS}
+                    options={
+                      line.departmentCode && !departmentOptions.some((o) => o.value === line.departmentCode)
+                        ? [...departmentOptions, { value: line.departmentCode, label: line.departmentCode }]
+                        : departmentOptions
+                    }
                   />
                 </div>
                 <div className="sm:col-span-1">

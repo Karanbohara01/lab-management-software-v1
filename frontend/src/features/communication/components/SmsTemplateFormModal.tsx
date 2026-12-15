@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { communicationApi } from '../api';
 import { SMS_CATEGORY_LABEL, type SmsTemplate } from '../types';
 import { useT } from '@/i18n';
@@ -36,6 +37,15 @@ export function SmsTemplateFormModal({
 }) {
   const t = useT();
   const toast = useToast();
+  const { isSmsCategoryEnabled, hasIpd, hasPharmacy } = useModuleAccess();
+  const categoryOptions = useMemo(() => {
+    const filtered = CATEGORY_OPTIONS.filter((opt) => isSmsCategoryEnabled(opt.value));
+    if (template?.category && !filtered.some((o) => o.value === template.category)) {
+      const existing = CATEGORY_OPTIONS.find((o) => o.value === template.category);
+      if (existing) return [...filtered, existing];
+    }
+    return filtered;
+  }, [isSmsCategoryEnabled, template?.category]);
   const {
     register,
     handleSubmit,
@@ -93,13 +103,18 @@ export function SmsTemplateFormModal({
       <form id="sms-template-form" onSubmit={onSubmit} className="space-y-4" noValidate>
         {errors.root && <Alert tone="danger">{errors.root.message}</Alert>}
         <Input label={t('Name')} error={errors.name?.message} {...register('name')} />
-        <Select label={t('Category')} options={CATEGORY_OPTIONS} error={errors.category?.message} {...register('category')} />
+        <Select label={t('Category')} options={categoryOptions} error={errors.category?.message} {...register('category')} />
         <div>
           <Textarea label={t('Message body')} rows={4} maxLength={1000} error={errors.body?.message} {...register('body')} />
           <p className="mt-1 text-xs text-muted">
-            {t('{count}/1000 characters. Placeholders: {patientName}, {mrn}, {labName}, {appointmentDate}, {appointmentTime}, {dueDate}, {reason}, {reportNumber}, {invoiceNumber}, {amount}, {admissionNumber}, {wardName}, {bedNumber}, {orderNumber}, {prescriptionNumber}, {medicineName}', {
-              count: body.length,
-            })}
+            {t(
+              hasIpd || hasPharmacy
+                ? '{count}/1000 characters. Placeholders: {patientName}, {mrn}, {labName}, {appointmentDate}, {appointmentTime}, {dueDate}, {reason}, {reportNumber}, {invoiceNumber}, {amount}, {admissionNumber}, {wardName}, {bedNumber}, {orderNumber}, {prescriptionNumber}, {medicineName}'
+                : '{count}/1000 characters. Placeholders: {patientName}, {mrn}, {labName}, {appointmentDate}, {appointmentTime}, {dueDate}, {reason}, {reportNumber}, {invoiceNumber}, {amount}, {orderNumber}',
+              {
+                count: body.length,
+              },
+            )}
           </p>
         </div>
       </form>

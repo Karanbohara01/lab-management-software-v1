@@ -51,4 +51,5 @@ export const dashboard: Dictionary = {
   // ---- pathologist dashboard header (roles/PathologistDashboard) --------------------------
   'Critical results, pending approvals and reports to sign.':
     'गम्भीर नतिजाहरू, बाँकी स्वीकृति र हस्ताक्षर गर्नुपर्ने रिपोर्टहरू।',
+  'Unable to load report details': 'रिपोर्ट विवरण लोड गर्न सकिएन',
 };

@@ -19,6 +19,7 @@ import { formatDate } from '@/features/patients/format';
 import { adToBs } from '@/lib/nepaliDate';
 import { branchesApi, type Branch } from '@/features/branches/api';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { exportCsv, exportExcel, exportXml } from '@/lib/exportData';
@@ -110,6 +111,7 @@ export function InvoicesPage() {
   const navigate = useNavigateFrom();
   const toast = useToast();
   const { user } = useAuth();
+  const { hasIpd, hasRadiology, hasPharmacy, hasDermatology, hasDental } = useModuleAccess();
   const isHq = !user?.homeBranchId;
   const [branches, setBranches] = useState<Branch[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -119,15 +121,19 @@ export function InvoicesPage() {
   const [paying, setPaying] = useState(false);
   const [issuingDermUid, setIssuingDermUid] = useState<string | null>(null);
 
+  const availableTabs: { id: BillingSource; label: string }[] = [
+    { id: 'lab', label: t('Laboratory Invoices') },
+    ...(hasIpd ? [{ id: 'ipd' as const, label: t('Inpatient (IPD) Bills') }] : []),
+    ...(hasRadiology ? [{ id: 'radiology' as const, label: t('Radiology Bills') }] : []),
+    ...(hasPharmacy ? [{ id: 'pharmacy' as const, label: t('Pharmacy Bills & Credit') }] : []),
+    ...(hasDermatology ? [{ id: 'dermatology' as const, label: t('Dermatology & Laser Bills') }] : []),
+    ...(hasDental ? [{ id: 'dental' as const, label: t('Dental & Oral Surgery Bills') }] : []),
+  ];
+
   const { params, set } = useListParams(PARAMS);
-  const source: BillingSource =
-    params.source === 'ipd' ||
-    params.source === 'radiology' ||
-    params.source === 'pharmacy' ||
-    params.source === 'dermatology' ||
-    params.source === 'dental'
-      ? (params.source as BillingSource)
-      : 'lab';
+  const source: BillingSource = availableTabs.some((tb) => tb.id === params.source)
+    ? (params.source as BillingSource)
+    : 'lab';
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
 
   useEffect(() => {
@@ -816,7 +822,11 @@ export function InvoicesPage() {
         section="finance"
         active="invoices"
         title={t('Invoices')}
-        description={t('Centralized billing across Laboratory, Inpatient (IPD), Radiology, Pharmacy, Dermatology, and Dental.')}
+        description={
+          availableTabs.length > 1
+            ? t('Centralized billing across enabled departments.')
+            : t('Laboratory & diagnostic patient invoices, B2B credit billing, and payment collections.')
+        }
         actions={
           source === 'lab' ? (
             <div className="flex items-center gap-2">
@@ -837,19 +847,14 @@ export function InvoicesPage() {
         }
       />
 
-      <Tabs
-        tabs={[
-          { id: 'lab', label: t('Laboratory Invoices') },
-          { id: 'ipd', label: t('Inpatient (IPD) Bills') },
-          { id: 'radiology', label: t('Radiology Bills') },
-          { id: 'pharmacy', label: t('Pharmacy Bills & Credit') },
-          { id: 'dermatology', label: t('Dermatology & Laser Bills') },
-          { id: 'dental', label: t('Dental & Oral Surgery Bills') },
-        ]}
-        value={source}
-        onChange={(next) => set({ source: next, page: 1 })}
-        className="mb-4"
-      />
+      {availableTabs.length > 1 && (
+        <Tabs
+          tabs={availableTabs}
+          value={source}
+          onChange={(next) => set({ source: next, page: 1 })}
+          className="mb-4"
+        />
+      )}
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center">

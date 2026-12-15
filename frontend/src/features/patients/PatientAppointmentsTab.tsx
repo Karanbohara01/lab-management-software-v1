@@ -6,12 +6,14 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { ErrorState, EmptyState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { appointmentsApi } from '@/features/appointments/api';
 import { APPOINTMENT_STATUS_LABEL, APPOINTMENT_STATUS_TONE, type AppointmentListItem } from '@/features/appointments/types';
 import { formatDateTime } from './format';
 
 export function PatientAppointmentsTab({ patientId }: { patientId: number }) {
   const navigate = useNavigateFrom();
+  const { hasOpd } = useModuleAccess();
 
   const { data, loading, error, refetch } = useQuery(
     () => appointmentsApi.list({ patientId, size: 50 }),
@@ -34,7 +36,7 @@ export function PatientAppointmentsTab({ patientId }: { patientId: number }) {
       header: 'Doctor / Branch',
       cell: (a) => (
         <span className="text-xs text-muted-foreground">
-          {a.referringDoctorName || 'General OPD'}{a.branchName ? ` • ${a.branchName}` : ''}
+          {a.referringDoctorName || (hasOpd ? 'General OPD' : 'Walk-in / Direct')}{a.branchName ? ` • ${a.branchName}` : ''}
         </span>
       ),
     },
@@ -59,7 +61,7 @@ export function PatientAppointmentsTab({ patientId }: { patientId: number }) {
     <Card>
       <div className="flex items-center justify-between border-b border-border p-4">
         <p className="text-sm text-muted">
-          {data ? `${data.totalElements} appointment(s)` : 'OPD Appointments'}
+          {data ? `${data.totalElements} appointment(s)` : hasOpd ? 'OPD Appointments' : 'Appointments'}
         </p>
         <Button size="sm" onClick={() => navigate('/app/appointments')}>
           <Plus className="h-4 w-4" aria-hidden />
@@ -78,7 +80,11 @@ export function PatientAppointmentsTab({ patientId }: { patientId: number }) {
           emptyState={
             <EmptyState
               title="No appointments"
-              message="Booked outpatient visits and lab sample collection appointments will appear here."
+              message={
+                hasOpd
+                  ? 'Booked outpatient visits and lab sample collection appointments will appear here.'
+                  : 'Booked laboratory visits and sample collection appointments will appear here.'
+              }
             />
           }
           rowHref={(a) => `/app/appointments/${a.id}`}

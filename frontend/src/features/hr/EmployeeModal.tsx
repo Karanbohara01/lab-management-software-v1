@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { useToast } from '@/components/ui/toast';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { ApiError } from '@/types/api';
 import { adminApi, type AppUserListItem } from '@/features/admin/api';
 import { doctorsApi } from '@/features/doctors/api';
@@ -40,6 +41,11 @@ const DEPT_COST_CENTERS = [
 
 export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModalProps) {
   const toast = useToast();
+  const { isDepartmentEnabled } = useModuleAccess();
+  const costCenterOptions = useMemo(
+    () => DEPT_COST_CENTERS.filter((opt) => isDepartmentEnabled(opt.value)),
+    [isDepartmentEnabled],
+  );
   const [fullName, setFullName] = useState('');
   const [gender, setGender] = useState<Gender>('MALE');
   const [designation, setDesignation] = useState('');
@@ -282,7 +288,11 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
               label="GL Cost Center *"
               value={departmentCode}
               onChange={(e) => setDepartmentCode(e.target.value)}
-              options={DEPT_COST_CENTERS}
+              options={
+                departmentCode && !costCenterOptions.some((o) => o.value === departmentCode)
+                  ? [...costCenterOptions, { value: departmentCode, label: departmentCode }]
+                  : costCenterOptions
+              }
             />
           </div>
 
