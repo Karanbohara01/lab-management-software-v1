@@ -79,8 +79,20 @@ Flyway migration `V2__rbac_baseline.sql`.
 
 ## Deployment
 
-`docker-compose.prod.yml` builds and runs the whole stack (backend + frontend + MySQL) from this
-repo's own `backend/Dockerfile` / `frontend/Dockerfile`:
+`docker-compose.prod.yml` defines the whole stack (backend + frontend + MySQL), built from this
+repo's own `backend/Dockerfile` / `frontend/Dockerfile`. That `--build` form is fine for a VPS with
+room to spare, but **the current production box cannot build from source** (its disk is too small
+for Maven's + npm's full dependency resolution — see `docs/DEPLOYMENT_RUNBOOK.md`). Shipping a
+change there is instead one command, run locally where Docker Desktop has room to build:
+
+```bash
+bash deploy.sh
+```
+
+It builds both images on your machine, ships them to the server as pre-built images, and restarts
+the stack — see `docs/DEPLOYMENT_RUNBOOK.md`'s "Quick deploy" section for exactly what it checks
+and how to read a failure. A fresh environment with disk to spare can still use the `docker compose
+up -d --build` form above directly; just fill in `.env.prod` first:
 
 ```bash
 cp .env.prod.example .env.prod   # fill in real values — see docs/ENVIRONMENT.md
@@ -90,7 +102,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 See `docs/ENVIRONMENT.md` for every environment variable this app reads, what it does, and what
 happens if it's left unset (every optional integration — IRD, SMS, WhatsApp, eSewa, Khalti —
 stays honestly disabled until configured). `.github/workflows/ci.yml` builds and tests both
-sides (including a Docker image build) on every push/PR.
+sides (including a Docker image build) on every push/PR, but does not deploy — deploying is always
+the manual step above, from whichever machine has the SSH key and Docker Desktop.
 
 `docker-compose.yml` (no `-prod` suffix) stays for local dev — just the MySQL + Adminer
 containers, running the app itself via `./mvnw spring-boot:run` / `npm run dev` for fast reload.

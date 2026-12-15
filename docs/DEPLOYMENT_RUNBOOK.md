@@ -4,6 +4,60 @@ Operational notes for this specific production deployment, written up after the 
 real deploy. For what every env var does, see `docs/ENVIRONMENT.md`. For the general
 `docker compose` command, see the README's Deployment section.
 
+## Quick deploy (one command)
+
+Shipping a code change to production is one command, run from the repo root:
+
+```bash
+bash deploy.sh
+```
+
+This builds both Docker images locally, ships them to the server, and restarts the
+stack there — it is `deploy.sh`'s own automation of the manual "Redeploy procedure"
+below; read that section if you need to understand or finish a step by hand.
+
+**Before running it:**
+- Have your changes **committed** (not required by the script — it builds whatever is
+  in your working tree right now, committed or not — but do it anyway so the commit
+  history matches what's actually live, and so a failed deploy mid-way doesn't leave you
+  unsure what you shipped).
+- **Docker Desktop must be running** on your machine (not the server — see "Deploying
+  from source is NOT possible on this box" below for why the server can't do this part).
+- The deploy key must be at `~/.ssh/datahub-lims.pem` (i.e.
+  `C:\Users\<you>\.ssh\datahub-lims.pem` on Windows), `chmod 600`.
+- Run it from the repo root — it checks for `backend/` and `frontend/` and refuses to
+  run anywhere else.
+
+**What it does, in order:** builds `lims-backend:latest` and `lims-frontend:latest`
+from your working tree → saves and gzips both images → checks the server's free disk
+(see "Disk space" below — it's chronically near-full, this is just a heads-up printed
+to the console, not a hard gate) → transfers both images over `scp` → **on the
+server**: removes the running `backend`/`frontend` containers, drops their old image
+tags, loads the two new images, `compose up -d` — run detached via `setsid nohup` and
+watched via a marker file rather than streamed into the live SSH session, specifically
+so a dropped connection costs only visibility, not the deploy itself → polls until the
+backend container reports Docker-healthy → **separately** checks every `lims-*`
+container is actually running, not just the backend (a half-started stack used to pass
+silently) → a real smoke test against `https://limssoftwarenepal.com/` and a
+deliberately-wrong login against `/api/auth/login` (`200` and `401` respectively are
+the healthy answers — anything else, or no answer, fails the script).
+
+**Reading the result:**
+- `==> Done.` with `Frontend: HTTP 200` / `Backend: HTTP 401` — it worked, nothing else
+  to do.
+- Anything else, or the script exiting non-zero partway — it tells you which step failed
+  and the exact command to inspect it with (e.g. `docker logs -f lims-backend-prod`);
+  the matching section below ("Disk space", "Health checks worth knowing") has the
+  deeper context for the failure modes seen so far. The restart step is idempotent
+  (`compose up -d` again is always safe), so for most mid-way failures the fix is
+  re-running `bash deploy.sh` once whatever it flagged (usually disk space) is cleared.
+
+This only ships `backend/` and `frontend/`. A schema change still needs its own Flyway
+migration file committed alongside the code that needs it (see "Known incident" below
+for why an already-shipped migration must never be edited in place) — `deploy.sh`
+doesn't touch the database directly; the backend container runs pending migrations
+itself on startup, which is part of what the health-check wait above is waiting through.
+
 ## Infrastructure
 
 - **Host**: DataHub Cloud (CloudStack-based Nepali VPS provider), cheapest plan, Ubuntu,
