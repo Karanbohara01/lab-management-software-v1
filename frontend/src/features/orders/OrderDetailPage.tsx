@@ -592,7 +592,10 @@ export function OrderDetailPage() {
       )}
       {printingExpressReceipt && expressInvoice && (
         <PrintPortal>
-          <CompactReceiptPrintDocument invoice={expressInvoice} />
+          <CompactReceiptPrintDocument
+            invoice={expressInvoice}
+            patientCopy={expressInvoice.billToClientId != null}
+          />
         </PrintPortal>
       )}
       {report && (

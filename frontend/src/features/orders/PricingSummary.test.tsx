@@ -42,4 +42,26 @@ describe('PricingSummary', () => {
     expect(getByText('Discount (10%)')).toBeInTheDocument();
     expect(getByText(/Saved/)).toBeInTheDocument();
   });
+
+  it('shows contract/gross and B2B line discount breakdown when lines carry discounts', () => {
+    const { getByText } = render(
+      <PricingSummary
+        pricing={{
+          subtotal: 630,
+          discountType: 'NONE',
+          discountValue: 0,
+          discountAmount: 0,
+          taxableAmount: 630,
+          taxRate: 0,
+          taxAmount: 0,
+          totalAmount: 630,
+          lines: [{ testId: 1, unitPrice: 700, catalogPrice: 800, lineDiscount: 70, lineTotal: 630 }],
+        }}
+      />
+    );
+
+    expect(getByText('Contract / Gross')).toBeInTheDocument();
+    expect(getByText('B2B / Line discount')).toBeInTheDocument();
+    expect(getByText(/Saved/)).toBeInTheDocument();
+  });
 });

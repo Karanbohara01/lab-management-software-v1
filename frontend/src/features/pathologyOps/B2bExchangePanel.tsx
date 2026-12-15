@@ -1474,7 +1474,7 @@ export function B2bExchangePanel({
                     <div className="font-mono font-semibold">{formatMoney(statement.openingBalance)}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-muted">Billed</div>
+                    <div className="text-muted">Net Charged</div>
                     <div className="font-mono font-semibold">{formatMoney(statement.totalCharges)}</div>
                   </div>
                   <div className="text-right">

@@ -321,17 +321,41 @@ export function InvoiceDetailPage() {
             </table>
           </div>
           <CardBody>
-            <div className="ml-auto max-w-xs space-y-1 text-sm">
-              <Row label={t('Subtotal')} value={formatMoney(inv.subtotal)} />
-              {inv.discountAmount > 0 && <Row label={t('Discount')} value={`− ${formatMoney(inv.discountAmount)}`} />}
-              {inv.taxRate > 0 && <Row label={t('Tax ({rate}%)', { rate: inv.taxRate })} value={formatMoney(inv.taxAmount)} />}
-              <div className="border-t border-border pt-1">
-                <Row label={t('Total')} value={formatMoney(inv.totalAmount)} strong />
-              </div>
-              <Row label={t('Paid')} value={formatMoney(inv.amountPaid)} />
-              {inv.amountRefunded > 0 && <Row label={t('Refunded')} value={`− ${formatMoney(inv.amountRefunded)}`} />}
-              <Row label={t('Balance')} value={formatMoney(inv.balance)} strong />
-            </div>
+            {(() => {
+              const lineDiscountTotal =
+                Math.round(inv.items.reduce((sum, i) => sum + i.lineDiscount, 0) * 100) / 100;
+              const grossTotal =
+                Math.round(inv.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0) * 100) / 100;
+              return (
+                <div className="ml-auto max-w-xs space-y-1 text-sm">
+                  {lineDiscountTotal > 0 && (
+                    <>
+                      <Row
+                        label={inv.billToClientId != null ? t('Contract / Gross') : t('Gross amount')}
+                        value={formatMoney(grossTotal)}
+                      />
+                      <Row
+                        label={inv.billToClientId != null ? t('B2B / Line discount') : t('Line discount')}
+                        value={`− ${formatMoney(lineDiscountTotal)}`}
+                      />
+                    </>
+                  )}
+                  <Row label={t('Subtotal')} value={formatMoney(inv.subtotal)} />
+                  {inv.discountAmount > 0 && <Row label={t('Discount')} value={`− ${formatMoney(inv.discountAmount)}`} />}
+                  {inv.taxRate > 0 && <Row label={t('Tax ({rate}%)', { rate: inv.taxRate })} value={formatMoney(inv.taxAmount)} />}
+                  <div className="border-t border-border pt-1">
+                    <Row
+                      label={inv.billToClientId != null && lineDiscountTotal > 0 ? t('Net Total (Ledger)') : t('Total')}
+                      value={formatMoney(inv.totalAmount)}
+                      strong
+                    />
+                  </div>
+                  <Row label={t('Paid')} value={formatMoney(inv.amountPaid)} />
+                  {inv.amountRefunded > 0 && <Row label={t('Refunded')} value={`− ${formatMoney(inv.amountRefunded)}`} />}
+                  <Row label={t('Balance')} value={formatMoney(inv.balance)} strong />
+                </div>
+              );
+            })()}
           </CardBody>
         </Card>
 

@@ -149,4 +149,37 @@ describe('CompactReceiptPrintDocument acknowledgement', () => {
     expect(screen.queryByText(/500\.00/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Discount/)).not.toBeInTheDocument();
   });
+
+  it('shows gross contract amount, B2B discount, and net total on internal copy', () => {
+    render(
+      <CompactReceiptPrintDocument
+        invoice={invoice({
+          billToClientId: 42,
+          billToClientName: 'Namita Polyclinic Pvt. Ltd.',
+          subtotal: 630,
+          discountAmount: 0,
+          totalAmount: 630,
+          amountPaid: 0,
+          balance: 630,
+          paymentStatus: 'UNPAID',
+          items: [
+            {
+              id: 11,
+              testCode: 'APTT',
+              testName: 'APTT',
+              unitPrice: 700,
+              quantity: 1,
+              lineDiscount: 70,
+              lineTotal: 630,
+            },
+          ],
+        })}
+        branding={null}
+        patientCopy={false}
+      />,
+    );
+    expect(screen.getAllByText(/700\.00/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/70\.00/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/630\.00/).length).toBeGreaterThanOrEqual(2);
+  });
 });

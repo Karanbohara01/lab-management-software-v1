@@ -124,8 +124,12 @@ export function CompactReceiptPrintDocument({
   const isReprint = invoice.printCount > 1;
   const isB2bPatientCopy = patientCopy && invoice.billToClientId != null;
 
+  const lineDiscountTotal =
+    Math.round(invoice.items.reduce((sum, it) => sum + it.lineDiscount, 0) * 100) / 100;
   const lineAmount = (it: InvoiceDetail['items'][number]) =>
-    isB2bPatientCopy ? Math.round(it.unitPrice * it.quantity * 100) / 100 : it.lineTotal;
+    isB2bPatientCopy || lineDiscountTotal > 0
+      ? Math.round(it.unitPrice * it.quantity * 100) / 100
+      : it.lineTotal;
 
   // Separate any explicit sample collection / home visit fee line item for clear presentation
   const collectionItems = invoice.items.filter((it) =>
@@ -141,6 +145,8 @@ export function CompactReceiptPrintDocument({
   const contractTax =
     invoice.taxRate > 0 ? Math.round(contractSubtotal * invoice.taxRate) / 100 : 0;
   const contractGrandTotal = Math.round((contractSubtotal + contractTax) * 100) / 100;
+  const displayBillAmount = lineDiscountTotal > 0 ? contractSubtotal : invoice.subtotal;
+  const displayTotalDiscount = Math.round((lineDiscountTotal + invoice.discountAmount) * 100) / 100;
 
   return (
     <div className="relative mx-auto max-w-[190mm] border border-gray-300 bg-white text-[11.5px] leading-snug text-black print:border-gray-400">
@@ -230,7 +236,12 @@ export function CompactReceiptPrintDocument({
                     {item.testCode && <span className="ml-1.5 font-mono text-[10px] text-gray-500">[{item.testCode}]</span>}
                   </td>
                   <td className="px-2 py-1 text-center">{item.quantity}</td>
-                  <td className="px-2 py-1 text-right font-mono">{formatMoney(lineAmount(item))}</td>
+                  <td className="px-2 py-1 text-right font-mono">
+                    <div>{formatMoney(lineAmount(item))}</div>
+                    {!isB2bPatientCopy && item.lineDiscount > 0 && (
+                      <div className="text-[9.5px] text-gray-600">Disc: −{formatMoney(item.lineDiscount)}</div>
+                    )}
+                  </td>
                 </tr>
               ))}
               {testItems.length > 0 && collectionItems.length > 0 && (
@@ -322,8 +333,8 @@ export function CompactReceiptPrintDocument({
               </div>
             ) : (
               <div className="space-y-0.5 text-[11px]">
-                <TotalRow label="Bill Amount" value={formatMoney(invoice.subtotal)} />
-                <TotalRow label="Discount" value={formatMoney(invoice.discountAmount)} />
+                <TotalRow label="Bill Amount" value={formatMoney(displayBillAmount)} />
+                <TotalRow label="Discount" value={formatMoney(displayTotalDiscount)} />
                 {invoice.taxAmount > 0 && (
                   <TotalRow label={`VAT (${invoice.taxRate}%)`} value={formatMoney(invoice.taxAmount)} />
                 )}

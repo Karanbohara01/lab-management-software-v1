@@ -240,7 +240,7 @@ export function B2bStatementPrintDocument({ statement }: { statement: B2bStateme
             <div className="font-mono font-bold">{formatMoney(openingBalance)}</div>
           </div>
           <div className="rounded bg-slate-50 p-2 border border-slate-200">
-            <div className="text-[9.5px] uppercase text-slate-500">Billed Charges</div>
+            <div className="text-[9.5px] uppercase text-slate-500">Net Charges (Dr)</div>
             <div className="font-mono font-bold">{formatMoney(totalCharges)}</div>
           </div>
           <div className="rounded bg-slate-50 p-2 border border-slate-200">

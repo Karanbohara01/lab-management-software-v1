@@ -118,8 +118,27 @@ export function InvoicePrintDocument({ invoice, branding: brandingProp }: Invoic
     { label: t('Method of payment'), value: paymentMethod },
   ];
 
+  const lineDiscountTotal =
+    Math.round(invoice.items.reduce((sum, it) => sum + it.lineDiscount, 0) * 100) / 100;
+  const grossTotal =
+    Math.round(invoice.items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0) * 100) / 100;
+  const combinedDiscount = Math.round((lineDiscountTotal + invoice.discountAmount) * 100) / 100;
+  const effectiveDiscountPct =
+    lineDiscountTotal > 0 && grossTotal > 0
+      ? Math.round((combinedDiscount / grossTotal) * 10000) / 100
+      : discountPercent(invoice);
+
   const totals: TaxDocumentTotal[] = [];
-  if (invoice.discountAmount > 0) {
+  if (lineDiscountTotal > 0) {
+    totals.push({
+      label: invoice.billToClientId != null ? t('Contract / Gross Amount') : t('Gross Amount'),
+      value: formatMoney(grossTotal),
+    });
+    totals.push({
+      label: t('Discount ({pct}%)', { pct: effectiveDiscountPct }),
+      value: `− ${formatMoney(combinedDiscount)}`,
+    });
+  } else if (invoice.discountAmount > 0) {
     // Anusuchi-6's column header is literally "Discount %" — a rate, not a raw rupee figure — so
     // this shows the percentage; the actual rupee amount is still implied by Subtotal minus
     // Taxable Amount for anyone reconciling the two.
@@ -204,6 +223,7 @@ export function InvoicePrintDocument({ invoice, branding: brandingProp }: Invoic
             <th className="py-1.5 text-left">{t('Details')}</th>
             <th className="py-1.5 text-center">{t('Qty')}</th>
             <th className="py-1.5 text-right">{t('Per Unit Amount')}</th>
+            {lineDiscountTotal > 0 && <th className="py-1.5 text-right">{t('Disc.')}</th>}
             <th className="rounded-r py-1.5 pr-2 text-right">{t('Total Amount')}</th>
           </tr>
         </thead>
@@ -217,6 +237,11 @@ export function InvoicePrintDocument({ invoice, branding: brandingProp }: Invoic
               </td>
               <td className="py-1.5 text-center">{item.quantity}</td>
               <td className="py-1.5 text-right">{formatMoney(item.unitPrice)}</td>
+              {lineDiscountTotal > 0 && (
+                <td className="py-1.5 text-right">
+                  {item.lineDiscount > 0 ? `− ${formatMoney(item.lineDiscount)}` : '—'}
+                </td>
+              )}
               <td className="py-1.5 pr-2 text-right">{formatMoney(item.lineTotal)}</td>
             </tr>
           ))}

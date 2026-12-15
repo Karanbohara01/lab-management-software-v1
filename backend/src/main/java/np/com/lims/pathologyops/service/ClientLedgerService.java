@@ -168,9 +168,22 @@ public class ClientLedgerService {
         entry.setAmount(amount);
         entry.setRunningBalance(newBalance);
         entry.setInvoiceId(invoice.getId());
+        BigDecimal grossContract = invoice.getItems().stream()
+                .map(i -> zeroIfNull(i.getUnitPrice()).multiply(BigDecimal.valueOf(Math.max(1, i.getQuantity()))))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal totalLineDiscount = invoice.getItems().stream()
+                .map(i -> zeroIfNull(i.getLineDiscount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        String discountNote = totalLineDiscount.signum() > 0
+                ? " (Contract NPR " + grossContract + " − Disc NPR " + totalLineDiscount + ")"
+                : "";
+
         entry.setReferenceNo(invoice.getInvoiceNumber());
         entry.setDescription(truncate("Invoice " + invoice.getInvoiceNumber()
-                + (invoice.getPatient() != null ? " — " + invoice.getPatient().getFullName() : "")));
+                + (invoice.getPatient() != null ? " — " + invoice.getPatient().getFullName() : "")
+                + discountNote));
         entry.setPostedBy(actor());
         ledgerEntryRepository.save(entry);
 

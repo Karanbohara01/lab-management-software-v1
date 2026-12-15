@@ -38,8 +38,20 @@ export function PricingSummary({ pricing }: { pricing: OrderPricing }) {
       ? t('Discount ({percent}%)', { percent: pricing.discountValue })
       : t('Discount');
 
+  const lineDiscountTotal = Math.round(
+    (pricing.lines ?? []).reduce((sum, l) => sum + (l.lineDiscount ?? 0), 0) * 100,
+  ) / 100;
+  const grossBeforeLineDiscounts = Math.round((pricing.subtotal + lineDiscountTotal) * 100) / 100;
+  const totalSaved = Math.round((lineDiscountTotal + pricing.discountAmount) * 100) / 100;
+
   return (
     <div className="rounded-md border border-border bg-surface-muted/50 p-4 space-y-0.5">
+      {lineDiscountTotal > 0 && (
+        <>
+          <Row label={t('Contract / Gross')} value={formatMoney(grossBeforeLineDiscounts)} />
+          <Row label={t('B2B / Line discount')} value={`− ${formatMoney(lineDiscountTotal)}`} isDiscount />
+        </>
+      )}
       <Row label={t('Subtotal')} value={formatMoney(pricing.subtotal)} />
       {pricing.discountAmount > 0 && (
         <Row
@@ -56,9 +68,9 @@ export function PricingSummary({ pricing }: { pricing: OrderPricing }) {
       )}
       <div className="my-1.5 border-t border-border" />
       <Row label={t('Total payable')} value={formatMoney(pricing.totalAmount)} strong />
-      {pricing.discountAmount > 0 && (
+      {totalSaved > 0 && (
         <p className="text-right text-xs text-success font-medium pt-1">
-          {t('Saved {amount}', { amount: formatMoney(pricing.discountAmount) })}
+          {t('Saved {amount}', { amount: formatMoney(totalSaved) })}
         </p>
       )}
     </div>
