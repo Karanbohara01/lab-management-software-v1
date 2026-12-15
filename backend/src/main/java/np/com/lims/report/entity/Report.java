@@ -69,6 +69,9 @@ public class Report extends BaseEntity {
     @Column(name = "signer_credentials", length = 120)
     private String signerCredentials;
 
+    @Column(name = "selected_signatory_ids", length = 255)
+    private String selectedSignatoryIds;
+
     @Column(name = "signed_at")
     private Instant signedAt;
 
@@ -132,6 +135,7 @@ public class Report extends BaseEntity {
             this.status = ReportStatus.GENERATED;
             this.signedBy = null;
             this.signerCredentials = null;
+            this.selectedSignatoryIds = null;
             this.contentHash = null;
             this.verificationToken = null;
             this.signedAt = null;
@@ -245,6 +249,14 @@ public class Report extends BaseEntity {
 
     public String getSignerCredentials() {
         return signerCredentials;
+    }
+
+    public String getSelectedSignatoryIds() {
+        return selectedSignatoryIds;
+    }
+
+    public void setSelectedSignatoryIds(String selectedSignatoryIds) {
+        this.selectedSignatoryIds = selectedSignatoryIds;
     }
 
     public Instant getSignedAt() {

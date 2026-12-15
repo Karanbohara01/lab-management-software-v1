@@ -16,6 +16,7 @@ export interface LabHeader {
 }
 
 export interface ReportSignatoryLine {
+  id?: number;
   title: string;
   signatoryName?: string | null;
   qualification?: string | null;

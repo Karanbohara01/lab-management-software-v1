@@ -54,9 +54,14 @@ export function SignAndReleaseModal({
   const t = useT();
   const toast = useToast();
   const [credentials, setCredentials] = useState('');
+  const [selectedSignatoryIds, setSelectedSignatoryIds] = useState<number[]>([]);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectableSignatories = (signatories ?? []).filter(
+    (s): s is ReportSignatoryLine & { id: number } => typeof s.id === 'number',
+  );
 
   const presetChips = (signatories ?? [])
     .map((s) => [s.qualification, s.councilRegNo].filter(Boolean).join(', '))
@@ -67,8 +72,22 @@ export function SignAndReleaseModal({
     setError(null);
     const saved = getSavedSignerCredentials();
     setCredentials(saved || presetChips[0] || '');
+    const withSignature = selectableSignatories.filter((s) => Boolean(s.signatureDataUri));
+    setSelectedSignatoryIds(withSignature.length === 1 && withSignature[0] ? [withSignature[0].id] : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, reportId]);
+
+  const toggleSignatory = (sig: ReportSignatoryLine & { id: number }) => {
+    setSelectedSignatoryIds((prev) => {
+      const exists = prev.includes(sig.id);
+      const next = exists ? prev.filter((id) => id !== sig.id) : [...prev, sig.id];
+      if (!exists && !credentials.trim()) {
+        const cred = [sig.qualification, sig.councilRegNo].filter(Boolean).join(', ');
+        if (cred) setCredentials(cred);
+      }
+      return next;
+    });
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -78,7 +97,11 @@ export function SignAndReleaseModal({
       if (remember && trimmed) {
         saveSignerCredentials(trimmed);
       }
-      const released = await reportsApi.release(reportId, trimmed || undefined);
+      const released = await reportsApi.release(
+        reportId,
+        trimmed || undefined,
+        selectableSignatories.length > 0 ? selectedSignatoryIds : undefined,
+      );
       toast.success(t('Report {number} signed & released', { number: reportNumber }));
       onReleased(released);
       onClose();
@@ -126,6 +149,50 @@ export function SignAndReleaseModal({
             'Signing locks the report content hash and makes it visible on the QR verification page, patient portal, and WhatsApp delivery.',
           )}
         </p>
+
+        {selectableSignatories.length > 0 && (
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-foreground">
+              {t('Include signature on report (optional)')}
+            </span>
+            <p className="text-[11px] text-muted">
+              {t('All signatory names remain printed; only selected doctors show their signature image.')}
+            </p>
+            <div className="space-y-1.5">
+              {selectableSignatories.map((sig) => {
+                const checked = selectedSignatoryIds.includes(sig.id);
+                return (
+                  <label
+                    key={sig.id}
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors ${
+                      checked
+                        ? 'border-primary bg-primary/5 text-foreground'
+                        : 'border-border bg-surface text-muted hover:bg-surface-muted'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSignatory(sig)}
+                        className="h-3.5 w-3.5 rounded border-input text-primary focus:ring-primary"
+                      />
+                      <span className="truncate font-medium text-foreground">
+                        {sig.signatoryName || sig.title}
+                      </span>
+                      {sig.signatoryName && (
+                        <span className="truncate text-[11px] text-muted">· {sig.title}</span>
+                      )}
+                    </span>
+                    {!sig.signatureDataUri && (
+                      <span className="shrink-0 text-[10px] text-muted">{t('No signature')}</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <Input
           label={t('Signing credentials (optional)')}

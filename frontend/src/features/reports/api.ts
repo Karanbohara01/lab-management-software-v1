@@ -37,8 +37,10 @@ export const reportsApi = {
   generate: (orderId: number, preliminary = false) =>
     httpClient.post<ReportDetail>('/reports/generate', { orderId, preliminary }).then((r) => r.data),
 
-  release: (id: number, signerCredentials?: string) =>
-    httpClient.post<ReportDetail>(`/reports/${id}/release`, { signerCredentials }).then((r) => r.data),
+  release: (id: number, signerCredentials?: string, selectedSignatoryIds?: number[]) =>
+    httpClient
+      .post<ReportDetail>(`/reports/${id}/release`, { signerCredentials, selectedSignatoryIds })
+      .then((r) => r.data),
 
   verify: (token: string) =>
     httpClient.get<VerificationResult>(`/reports/verify/${token}`).then((r) => r.data),

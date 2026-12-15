@@ -244,9 +244,21 @@ public class ReportService {
 
     @Transactional
     public Detail release(Long id, String signerCredentials) {
+        return release(id, signerCredentials, null);
+    }
+
+    @Transactional
+    public Detail release(Long id, String signerCredentials, java.util.List<Long> selectedSignatoryIds) {
         Report report = load(id);
         report.sign(CurrentUser.username(), StringUtils.hasText(signerCredentials) ? signerCredentials.trim() : null,
                 contentHash(report), newToken());
+        if (selectedSignatoryIds != null) {
+            String joined = selectedSignatoryIds.stream()
+                    .filter(java.util.Objects::nonNull)
+                    .map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(","));
+            report.setSelectedSignatoryIds(joined);
+        }
         report.release(CurrentUser.username());
         auditService.record(MODULE, "RELEASE", "Report", id,
                 "Released " + report.getReportType() + " report " + report.getReportNumber()

@@ -24,7 +24,10 @@ public final class ReportDtos {
     public record GenerateRequest(@NotNull Long orderId, boolean preliminary) {
     }
 
-    public record SignReleaseRequest(@jakarta.validation.constraints.Size(max = 120) String signerCredentials) {
+    public record SignReleaseRequest(
+            @jakarta.validation.constraints.Size(max = 120) String signerCredentials,
+            List<Long> selectedSignatoryIds
+    ) {
     }
 
     public record VerificationResult(
@@ -80,19 +83,21 @@ public final class ReportDtos {
 
     /** One named signature line printed in the report footer, in the lab's configured order. */
     public record SignatoryLine(
+            Long id,
             String title,
             String signatoryName,
             String qualification,
             String councilRegNo,
             String signatureDataUri
     ) {
-        static SignatoryLine from(np.com.lims.settings.entity.ReportSignatory s) {
+        static SignatoryLine from(np.com.lims.settings.entity.ReportSignatory s, boolean includeSignature) {
             return new SignatoryLine(
+                    s.getId(),
                     s.getTitle(),
                     s.getSignatoryName(),
                     s.getQualification(),
                     s.getCouncilRegNo(),
-                    s.getSignatureDataUri()
+                    includeSignature ? s.getSignatureDataUri() : null
             );
         }
     }
@@ -199,6 +204,7 @@ public final class ReportDtos {
         public static Detail from(Report r, LaboratoryProfile lab,
                                   List<np.com.lims.settings.entity.ReportSignatory> signatories,
                                   List<np.com.lims.result.entity.CriticalValueCallback> callbacks) {
+            java.util.Set<Long> selectedIds = parseSelectedSignatoryIds(r.getSelectedSignatoryIds());
             return new Detail(
                     r.getId(), r.getReportNumber(), r.getOrder().getId(), r.getOrder().getOrderNumber(),
                     r.getPatient().getId(), PatientPrivacy.displayName(r.getPatient()), r.getPatient().getMrn(),
@@ -211,9 +217,28 @@ public final class ReportDtos {
                     r.getReleasedAt(), r.getReleasedBy(),
                     r.getDeliveredAt(), r.getDeliveredBy(), r.getDeliveryMethod(), r.getDeliveryRecipient(),
                     LabHeader.from(lab),
-                    signatories.stream().map(SignatoryLine::from).toList(),
+                    signatories.stream()
+                            .map(s -> SignatoryLine.from(s, selectedIds == null || selectedIds.contains(s.getId())))
+                            .toList(),
                     callbacks.stream().map(CriticalNotice::from).toList(),
                     r.getTests().stream().map(TestBlock::from).toList());
+        }
+
+        private static java.util.Set<Long> parseSelectedSignatoryIds(String raw) {
+            if (raw == null) {
+                return null;
+            }
+            java.util.Set<Long> ids = new java.util.HashSet<>();
+            for (String part : raw.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    try {
+                        ids.add(Long.parseLong(trimmed));
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+            return ids;
         }
     }
 }

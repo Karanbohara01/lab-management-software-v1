@@ -76,7 +76,11 @@ public class ReportController {
     @PostMapping("/{id}/release")
     @PreAuthorize("hasAuthority('PERM_REPORT_GENERATE')")
     public Detail release(@PathVariable Long id, @RequestBody(required = false) SignReleaseRequest request) {
-        return service.release(id, request == null ? null : request.signerCredentials());
+        return service.release(
+                id,
+                request == null ? null : request.signerCredentials(),
+                request == null ? null : request.selectedSignatoryIds()
+        );
     }
 
     /**
