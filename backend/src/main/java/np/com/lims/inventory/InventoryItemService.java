@@ -392,6 +392,21 @@ public class InventoryItemService {
     InventoryBatch receiveIntoItem(InventoryItem managedItem, String batchNumber, Supplier supplier,
                                    LocalDate expiryDate, BigDecimal quantity, BigDecimal unitCost,
                                    String reference, String storageLocation, String manufacturerLot) {
+        return receiveIntoItem(managedItem, batchNumber, supplier, expiryDate, quantity, unitCost,
+                reference, storageLocation, manufacturerLot, null, null);
+    }
+
+    /**
+     * @param referenceType the source document type (e.g. {@code LAB_GOODS_RECEIPT}), tagged onto
+     *                      the stock transaction this writes. Lets a bulk receipt's several items
+     *                      be reassembled afterwards by querying for this one reference, which is
+     *                      what stands in for a line-items table — see {@link
+     *                      np.com.lims.inventory.entity.LabGoodsReceipt}.
+     */
+    InventoryBatch receiveIntoItem(InventoryItem managedItem, String batchNumber, Supplier supplier,
+                                   LocalDate expiryDate, BigDecimal quantity, BigDecimal unitCost,
+                                   String reference, String storageLocation, String manufacturerLot,
+                                   String referenceType, Long referenceId) {
         LocalDate today = LocalDate.now();
         if (expiryDate != null && expiryDate.isBefore(today)) {
             throw ApiException.badRequest("Cannot receive already-expired batch " + batchNumber + " (expiry " + expiryDate + ")");
@@ -399,10 +414,14 @@ public class InventoryItemService {
         InventoryBatch batch = managedItem.receive(batchNumber, supplier, today, expiryDate,
                 quantity, unitCost, null, storageLocation, manufacturerLot);
         itemRepository.flush();
-        txnRepository.save(new StockTransaction(managedItem, batch, StockTransactionType.RECEIPT, quantity,
+        StockTransaction txn = new StockTransaction(managedItem, batch, StockTransactionType.RECEIPT, quantity,
                 managedItem.usableQuantity(today),
                 batch.getQcStatus() == BatchQcStatus.QUARANTINE ? "Received against " + reference + " (Quarantined)" : "Received against " + reference,
-                reference, CurrentUser.username()));
+                reference, CurrentUser.username());
+        if (referenceType != null && referenceId != null) {
+            txn.setReference(referenceType, referenceId);
+        }
+        txnRepository.save(txn);
         return batch;
     }
 

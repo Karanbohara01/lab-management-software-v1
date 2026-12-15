@@ -6,6 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   FlaskConical,
+  PackagePlus,
   Plus,
   Send,
   ShieldAlert,
@@ -15,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ImportBomCsvModal } from './ImportBomCsvModal';
+import { ReceiveGoodsModal } from './ReceiveGoodsModal';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -76,6 +78,7 @@ export function InventoryPage() {
 
   const [activeTab, setActiveTab] = useState<InvTab>('catalog');
   const [modalOpen, setModalOpen] = useState(false);
+  const [receiveGoodsOpen, setReceiveGoodsOpen] = useState(false);
 
   // Auto-PO modal
   const [autoPoOpen, setAutoPoOpen] = useState(false);
@@ -498,9 +501,16 @@ export function InventoryPage() {
                   />
                 </div>
               </div>
-              <Button size="sm" variant="secondary" onClick={handleExportValuationCsv}>
-                <Download className="h-3.5 w-3.5" /> Valuation CSV
-              </Button>
+              <div className="flex gap-2">
+                {canWrite && (
+                  <Button size="sm" onClick={() => setReceiveGoodsOpen(true)}>
+                    <PackagePlus className="h-3.5 w-3.5" /> {t('Receive bill')}
+                  </Button>
+                )}
+                <Button size="sm" variant="secondary" onClick={handleExportValuationCsv}>
+                  <Download className="h-3.5 w-3.5" /> Valuation CSV
+                </Button>
+              </div>
             </div>
 
             {loading && !data ? (
@@ -1024,6 +1034,7 @@ export function InventoryPage() {
       {/* ════════════════ MODALS ════════════════ */}
 
       <ItemFormModal open={modalOpen} onClose={() => setModalOpen(false)} item={null} onSaved={refreshAllCore} />
+      <ReceiveGoodsModal open={receiveGoodsOpen} onClose={() => setReceiveGoodsOpen(false)} onDone={refreshAllCore} />
 
       <VerifyLotQcModal
         batchId={verifyLot?.batchId ?? null}

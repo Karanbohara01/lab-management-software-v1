@@ -629,4 +629,52 @@ public final class InventoryDtos {
             @NotNull @DecimalMin(value = "0.01", message = "An opening balance must be greater than zero") BigDecimal amount,
             java.time.LocalDate asOf,
             @Size(max = 500) String note) {}
+
+    // ---- goods receipt: receive a supplier bill with several items in one go ------------------
+
+    /**
+     * @param unitCost required here, unlike the single-item receive form: a bill implies a known
+     *                 cost per line. Zero is allowed for a genuinely free/bonus item.
+     */
+    public record GoodsReceiptLineRequest(
+            @NotNull Long itemId,
+            @NotBlank @Size(max = 80) String batchNumber,
+            LocalDate expiryDate,
+            @NotNull @Positive BigDecimal quantity,
+            @NotNull @PositiveOrZero BigDecimal unitCost,
+            @Size(max = 120) String storageLocation,
+            @Size(max = 80) String manufacturerLot
+    ) {}
+
+    /**
+     * @param vatRate percent, applied to the subtotal of this bill as a whole; null/omitted means
+     *                no VAT on this bill, matching how the single-item receive form has always
+     *                worked.
+     * @param receivedDate when the goods actually arrived; null defaults to today. Kept separate
+     *                     from invoiceDate because a delivery commonly lands a few days after the
+     *                     supplier's invoice date.
+     */
+    public record GoodsReceiptRequest(
+            @NotNull Long supplierId,
+            @NotBlank @Size(max = 120) String supplierInvoiceNo,
+            @NotNull LocalDate invoiceDate,
+            LocalDate receivedDate,
+            @PositiveOrZero BigDecimal vatRate,
+            @Size(max = 500) String notes,
+            @NotEmpty List<GoodsReceiptLineRequest> lines
+    ) {}
+
+    public record GoodsReceiptLineRow(
+            Long itemId, String itemCode, String itemName, String batchNumber,
+            LocalDate expiryDate, BigDecimal quantity, String unit, BigDecimal unitCost, BigDecimal lineTotal) {}
+
+    public record GoodsReceiptResponse(
+            Long id, String grnNumber, Long supplierId, String supplierName, String supplierInvoiceNo,
+            LocalDate invoiceDate, LocalDate receivedDate, BigDecimal vatRate,
+            BigDecimal subtotalAmount, BigDecimal vatAmount, BigDecimal grandTotal,
+            String notes, List<GoodsReceiptLineRow> lines) {}
+
+    public record GoodsReceiptListRow(
+            Long id, String grnNumber, String supplierName, String supplierInvoiceNo,
+            LocalDate receivedDate, BigDecimal grandTotal, int itemCount) {}
 }

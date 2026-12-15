@@ -42,6 +42,8 @@ import type {
   TestBom,
   BomImportResult,
   ConsumptionShortfall,
+  GoodsReceiptResponse,
+  GoodsReceiptListRow,
 } from './types';
 
 export const suppliersApi = {
@@ -187,4 +189,27 @@ export const purchaseOrdersApi = {
     httpClient.post<PurchaseOrderDetail>(`/purchase-orders/${id}/receive`, payload).then((r) => r.data),
   cancel: (id: number, reason: string) =>
     httpClient.post<PurchaseOrderDetail>(`/purchase-orders/${id}/cancel`, { reason }).then((r) => r.data),
+};
+
+export const goodsReceiptsApi = {
+  list: (params: { supplierId?: number; page?: number; size?: number }) =>
+    httpClient.get<PageResponse<GoodsReceiptListRow>>('/inventory/goods-receipts', { params }).then((r) => r.data),
+  get: (id: number) => httpClient.get<GoodsReceiptResponse>(`/inventory/goods-receipts/${id}`).then((r) => r.data),
+  receive: (payload: {
+    supplierId: number;
+    supplierInvoiceNo: string;
+    invoiceDate: string;
+    receivedDate?: string;
+    vatRate?: number;
+    notes?: string;
+    lines: {
+      itemId: number;
+      batchNumber: string;
+      expiryDate?: string | null;
+      quantity: number;
+      unitCost: number;
+      storageLocation?: string;
+      manufacturerLot?: string;
+    }[];
+  }) => httpClient.post<GoodsReceiptResponse>('/inventory/goods-receipts', payload).then((r) => r.data),
 };

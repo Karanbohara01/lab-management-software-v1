@@ -417,3 +417,43 @@ export const PO_STATUS_TONE: Record<PurchaseOrderStatus, 'neutral' | 'info' | 'w
   RECEIVED: 'success',
   CANCELLED: 'danger',
 };
+
+// ---- goods receipt: receive a supplier bill with several items at once ------------------------
+
+export interface GoodsReceiptLineRow {
+  itemId: number;
+  itemCode: string;
+  itemName: string;
+  batchNumber: string | null;
+  expiryDate: string | null;
+  quantity: number;
+  unit: string;
+  unitCost: number;
+  lineTotal: number;
+}
+
+export interface GoodsReceiptResponse {
+  id: number;
+  grnNumber: string;
+  supplierId: number;
+  supplierName: string;
+  supplierInvoiceNo: string;
+  invoiceDate: string;
+  receivedDate: string;
+  vatRate: number;
+  subtotalAmount: number;
+  vatAmount: number;
+  grandTotal: number;
+  notes: string | null;
+  lines: GoodsReceiptLineRow[];
+}
+
+export interface GoodsReceiptListRow {
+  id: number;
+  grnNumber: string;
+  supplierName: string;
+  supplierInvoiceNo: string;
+  receivedDate: string;
+  grandTotal: number;
+  itemCount: number;
+}

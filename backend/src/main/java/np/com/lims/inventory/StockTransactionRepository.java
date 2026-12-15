@@ -17,6 +17,14 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
     @EntityGraph(attributePaths = "batch")
     Page<StockTransaction> findByItemIdOrderByOccurredAtDesc(Long itemId, Pageable pageable);
 
+    /**
+     * The line items of a bulk receipt, reassembled from the stock movements it created — see
+     * {@link np.com.lims.inventory.entity.LabGoodsReceipt}, which keeps no line-item rows of its
+     * own for exactly this reason.
+     */
+    @EntityGraph(attributePaths = {"item", "batch"})
+    java.util.List<StockTransaction> findByReferenceTypeAndReferenceIdOrderByIdAsc(String referenceType, Long referenceId);
+
     @Query("""
             SELECT COALESCE(SUM(t.totalCost), 0)
             FROM StockTransaction t

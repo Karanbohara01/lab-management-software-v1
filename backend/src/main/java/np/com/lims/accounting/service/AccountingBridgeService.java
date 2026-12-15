@@ -890,44 +890,88 @@ public class AccountingBridgeService {
     public Long onLabPoReceived(Long poId, String grnNumber, String poNumber, String supplierName,
                                 BigDecimal subtotal, BigDecimal vatAmount, BigDecimal grandTotal) {
         try {
-            if (poId == null || grandTotal == null || grandTotal.signum() <= 0) return null;
-            accountingService.ensureInitialized();
-            Optional<Account> inv = accountRepository.findByCode("1200");
-            Optional<Account> ap = accountRepository.findByCode("2010");
-            if (inv.isEmpty() || ap.isEmpty()) return null;
-
-            BigDecimal vat = vatAmount != null ? vatAmount : BigDecimal.ZERO;
-            BigDecimal stockCost = subtotal != null && subtotal.signum() > 0 ? subtotal : grandTotal.subtract(vat);
-
-            List<JournalLineRequest> lines = new ArrayList<>();
-            if (stockCost.signum() > 0) {
-                lines.add(new JournalLineRequest(inv.get().getId(), stockCost, BigDecimal.ZERO,
-                        "Lab GRN " + grnNumber + " (" + poNumber + " — " + supplierName + ")", "LAB"));
-            }
-            if (vat.signum() > 0) {
-                Account vatInput = accountingService.ensureSystemAccount("1150", "VAT Input Credit / Receivable",
-                        AccountType.ASSET, "TAX_RECEIVABLE", NormalBalance.DEBIT,
-                        "Recoverable input VAT on vendor bills & pharmacy purchases");
-                lines.add(new JournalLineRequest(vatInput.getId(), vat, BigDecimal.ZERO,
-                        "Input VAT on Lab GRN " + grnNumber, "LAB"));
-            }
-            lines.add(new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, grandTotal,
-                    "Lab reagent supplier payable: " + supplierName + " (" + poNumber + ")", "LAB"));
-
-            var created = accountingService.createSystemJournal(new JournalCreateRequest(
-                    VoucherType.PURCHASE_AUTO,
-                    LocalDate.now(),
+            return postLabInventoryReceipt("LAB_PO_GRN", poId,
                     "Lab Inventory GRN " + grnNumber + " (" + poNumber + ") — " + supplierName,
-                    "LAB_PO_GRN",
-                    poId,
-                    true,
-                    lines
-            ));
-            return created.id();
+                    "Lab GRN " + grnNumber + " (" + poNumber + " — " + supplierName + ")",
+                    "Input VAT on Lab GRN " + grnNumber,
+                    "Lab reagent supplier payable: " + supplierName + " (" + poNumber + ")",
+                    subtotal, vatAmount, grandTotal);
         } catch (Exception ex) {
             recordFailure("INVENTORY", "LAB_PO_GRN", poId, grnNumber != null ? grnNumber : poNumber, grandTotal, ex);
             return null;
         }
+    }
+
+    /**
+     * A supplier bill received as several items in one go, the bulk-receive counterpart to
+     * {@link #onLabPoReceived} — same accounts, same shape, keyed on the receipt rather than a
+     * purchase order because this path has none.
+     */
+    @Transactional
+    public Long onLabGoodsReceipt(Long receiptId, String grnNumber, String supplierInvoiceNo,
+                                  String supplierName, BigDecimal subtotal, BigDecimal vatAmount,
+                                  BigDecimal grandTotal) {
+        try {
+            return postLabInventoryReceipt("LAB_GOODS_RECEIPT", receiptId,
+                    "Lab goods receipt " + grnNumber + " (invoice " + supplierInvoiceNo + ") — " + supplierName,
+                    "Goods receipt " + grnNumber + " (" + supplierName + ")",
+                    "Input VAT on goods receipt " + grnNumber,
+                    "Supplier payable: " + supplierName + " (invoice " + supplierInvoiceNo + ")",
+                    subtotal, vatAmount, grandTotal);
+        } catch (Exception ex) {
+            recordFailure("INVENTORY", "LAB_GOODS_RECEIPT", receiptId, grnNumber, grandTotal, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Dr 1200 Pharmacy &amp; Lab Inventory (+ Dr 1150 VAT Input Credit, if any) / Cr 2010 Accounts
+     * Payable. Shared by the two lab receiving paths — a formal purchase order and an ad-hoc bulk
+     * receipt — which differ only in what they are keyed on and how the narration reads.
+     */
+    private Long postLabInventoryReceipt(String referenceType, Long referenceId, String narration,
+                                         String stockLineDescription, String vatLineDescription,
+                                         String payableLineDescription,
+                                         BigDecimal subtotal, BigDecimal vatAmount, BigDecimal grandTotal) {
+        if (referenceId == null || grandTotal == null || grandTotal.signum() <= 0) return null;
+        accountingService.ensureInitialized();
+        // Scoped explicitly rather than through the ambient tenant filter: a direct service call
+        // with no HTTP request behind it — exactly what an integration test does, and what a
+        // future non-request caller would do too — sees every tenant's copy of these codes through
+        // findByCode and fails outright. See onLabStockReceived for the same fix applied earlier.
+        Long org = np.com.lims.common.tenant.TenantContext.require();
+        Optional<Account> inv = accountRepository.findByOrganizationIdAndCode(org, "1200");
+        Optional<Account> ap = accountRepository.findByOrganizationIdAndCode(org, "2010");
+        if (inv.isEmpty() || ap.isEmpty()) return null;
+
+        BigDecimal vat = vatAmount != null ? vatAmount : BigDecimal.ZERO;
+        BigDecimal stockCost = subtotal != null && subtotal.signum() > 0 ? subtotal : grandTotal.subtract(vat);
+
+        List<JournalLineRequest> lines = new ArrayList<>();
+        if (stockCost.signum() > 0) {
+            lines.add(new JournalLineRequest(inv.get().getId(), stockCost, BigDecimal.ZERO,
+                    stockLineDescription, "LAB"));
+        }
+        if (vat.signum() > 0) {
+            Account vatInput = accountingService.ensureSystemAccount("1150", "VAT Input Credit / Receivable",
+                    AccountType.ASSET, "TAX_RECEIVABLE", NormalBalance.DEBIT,
+                    "Recoverable input VAT on vendor bills & pharmacy purchases");
+            lines.add(new JournalLineRequest(vatInput.getId(), vat, BigDecimal.ZERO,
+                    vatLineDescription, "LAB"));
+        }
+        lines.add(new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, grandTotal,
+                payableLineDescription, "LAB"));
+
+        var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                VoucherType.PURCHASE_AUTO,
+                LocalDate.now(),
+                narration,
+                referenceType,
+                referenceId,
+                true,
+                lines
+        ));
+        return created.id();
     }
 
     /**
