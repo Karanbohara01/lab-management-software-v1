@@ -661,6 +661,18 @@ class ReportPdfTest {
         Files.write(Path.of("target", "report-sample-narrative.pdf"), pdf);
     }
 
+    @Test
+    void letterheadOverrideTogglesLabIdentityForPreprintedStationery() {
+        Detail base = reportWith(b -> b.tests = List.of(panel("CBC", param("Haemoglobin", ResultFlag.NORMAL, "13.4"))));
+
+        String withLh = ReportPdfHtml.build(base.withPrintLetterhead(true), ctx());
+        String withoutLh = ReportPdfHtml.build(base.withPrintLetterhead(false), ctx());
+
+        assertThat(withLh).contains("<div class=\"brandbar\"></div>").contains("<div class=\"lab-name\">");
+        assertThat(withoutLh).doesNotContain("<div class=\"brandbar\"></div>").doesNotContain("<div class=\"lab-name\">");
+        assertThat(withoutLh).contains("LABORATORY REPORT").contains("Haemoglobin").contains("13.4");
+    }
+
     private static ParameterLine param(String name, ResultFlag flag, String value) {
         return new ParameterLine(name, "g/dL", value, flag, "11.0 – 15.0", null, null);
     }

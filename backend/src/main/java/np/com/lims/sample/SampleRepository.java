@@ -30,6 +30,8 @@ public interface SampleRepository extends JpaRepository<Sample, Long> {
     @EntityGraph(attributePaths = {"patient", "order"})
     List<Sample> findByOrderIdOrderByIdAsc(Long orderId);
 
+    List<Sample> findByOrderIdInOrderByIdAsc(java.util.Collection<Long> orderIds);
+
     @Query("""
             SELECT DISTINCT s FROM Sample s
             WHERE (:status IS NULL OR s.status = :status)

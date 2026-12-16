@@ -328,13 +328,56 @@ public final class PathologyOpsDtos {
             BigDecimal partnerPrice, boolean customRate, String discountSource, Integer turnaroundHours
     ) {}
 
+    public record PartnerReportLink(
+            Long id,
+            String reportNumber,
+            String reportType,
+            String status,
+            int reportVersion,
+            java.util.List<String> testNames,
+            String pendingTestsNote,
+            boolean hasCritical,
+            String verificationToken,
+            Instant releasedAt
+    ) {}
+
+    public record PartnerOrderRecord(
+            String key,
+            String source,
+            Long orderId,
+            String orderNumber,
+            Long outsourceId,
+            String outsourceNumber,
+            String sampleBarcode,
+            String patientName,
+            String patientMrn,
+            String patientAgeSex,
+            String patientPhone,
+            java.util.List<String> testNames,
+            String specimenType,
+            String priority,
+            int totalTests,
+            int approvedTests,
+            int reportedTests,
+            BigDecimal contractTotal,
+            BigDecimal netB2bFee,
+            String status,
+            String courierName,
+            String courierTracking,
+            String submittedByName,
+            String notes,
+            Instant orderedAt,
+            java.util.List<PartnerReportLink> reports
+    ) {}
+
     public record PartnerPortalSummary(
             PartnerPortalHostLab hostLab,
             B2bPartnerResponse partner,
             java.util.List<PartnerCatalogItem> catalog,
             java.util.List<OutsourceOrderResponse> inboundTransfers,
             java.util.List<OutsourceOrderResponse> outboundTransfers,
-            java.util.List<B2bLedgerEntryResponse> ledgerEntries
+            java.util.List<B2bLedgerEntryResponse> ledgerEntries,
+            java.util.List<PartnerOrderRecord> clientOrders
     ) {}
 
     public record PartnerSendSampleRequest(

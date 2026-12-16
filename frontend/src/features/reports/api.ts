@@ -61,8 +61,12 @@ export const reportsApi = {
   verify: (token: string) =>
     httpClient.get<VerificationResult>(`/reports/verify/${token}`).then((r) => r.data),
 
-  getDocumentByToken: (token: string) =>
-    httpClient.get<ReportDetail>(`/reports/verify/${token}/document`).then((r) => r.data),
+  getDocumentByToken: (token: string, letterhead?: boolean) =>
+    httpClient
+      .get<ReportDetail>(`/reports/verify/${token}/document`, {
+        params: letterhead === undefined ? undefined : { letterhead },
+      })
+      .then((r) => r.data),
 
   deliver: (id: number, method: string, recipient?: string) =>
     httpClient.post<ReportDetail>(`/reports/${id}/deliver`, { method, recipient }).then((r) => r.data),
@@ -73,15 +77,31 @@ export const reportsApi = {
    * <p>Until this existed the only way to get a file was the browser's print dialog, which gave a
    * page-sized screenshot of the web page rather than the laboratory's own document.
    */
-  downloadPdf: (id: number, reportNumber: string, layout: ReportPageLayout = 'CONTINUOUS') =>
-    downloadBlob(`/reports/${id}/pdf?layout=${layout}`, `${reportNumber}.pdf`),
+  downloadPdf: (
+    id: number,
+    reportNumber: string,
+    layout: ReportPageLayout = 'CONTINUOUS',
+    letterhead?: boolean,
+  ) => {
+    const lh = letterhead === undefined ? '' : `&letterhead=${letterhead}`;
+    const suffix = letterhead === false ? '-no-letterhead' : '';
+    return downloadBlob(`/reports/${id}/pdf?layout=${layout}${lh}`, `${reportNumber}${suffix}.pdf`);
+  },
 
   /** The same document by public verification token — no login, for patients and referring clinics. */
   downloadPdfByToken: (
     token: string,
     reportNumber: string,
     layout: ReportPageLayout = 'CONTINUOUS',
-  ) => downloadBlob(`/reports/verify/${token}/document.pdf?layout=${layout}`, `${reportNumber}.pdf`),
+    letterhead?: boolean,
+  ) => {
+    const lh = letterhead === undefined ? '' : `&letterhead=${letterhead}`;
+    const suffix = letterhead === false ? '-no-letterhead' : '';
+    return downloadBlob(
+      `/reports/verify/${token}/document.pdf?layout=${layout}${lh}`,
+      `${reportNumber}${suffix}.pdf`,
+    );
+  },
 };
 
 async function downloadBlob(url: string, fileName: string): Promise<void> {

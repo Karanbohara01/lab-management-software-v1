@@ -204,6 +204,48 @@ export interface PartnerCatalogItem {
   turnaroundHours: number | null;
 }
 
+export interface PartnerReportLink {
+  id: number;
+  reportNumber: string;
+  reportType: string;
+  status: string;
+  reportVersion: number;
+  testNames: string[];
+  pendingTestsNote: string | null;
+  hasCritical: boolean;
+  verificationToken: string;
+  releasedAt: string | null;
+}
+
+export interface PartnerOrderRecord {
+  key: string;
+  source: 'DESK' | 'PORTAL' | string;
+  orderId: number | null;
+  orderNumber: string | null;
+  outsourceId: number | null;
+  outsourceNumber: string | null;
+  sampleBarcode: string | null;
+  patientName: string;
+  patientMrn: string | null;
+  patientAgeSex: string | null;
+  patientPhone: string | null;
+  testNames: string[];
+  specimenType: string | null;
+  priority: string;
+  totalTests: number;
+  approvedTests: number;
+  reportedTests: number;
+  contractTotal: number;
+  netB2bFee: number;
+  status: string;
+  courierName: string | null;
+  courierTracking: string | null;
+  submittedByName: string | null;
+  notes: string | null;
+  orderedAt: string | null;
+  reports: PartnerReportLink[];
+}
+
 export interface PartnerPortalSummary {
   hostLab: PartnerPortalHostLab;
   partner: LabB2bPartner;
@@ -211,6 +253,7 @@ export interface PartnerPortalSummary {
   inboundTransfers: LabOutsourceOrder[];
   outboundTransfers: LabOutsourceOrder[];
   ledgerEntries: B2bLedgerEntry[];
+  clientOrders?: PartnerOrderRecord[];
 }
 
 export interface LabHomeCollection {

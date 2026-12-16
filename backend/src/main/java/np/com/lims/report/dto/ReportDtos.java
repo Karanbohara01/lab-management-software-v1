@@ -93,6 +93,11 @@ public final class ReportDtos {
                     p.getPanNumber(), p.getAccreditationNumber(), p.getReportFooter(), p.getLogoDataUri(),
                     p.isPrintReportLetterhead());
         }
+
+        public LabHeader withPrintLetterhead(boolean override) {
+            return new LabHeader(name, addressLine, city, phone, email,
+                    panNumber, accreditationNumber, reportFooter, logoDataUri, override);
+        }
     }
 
     /** One named signature line printed in the report footer, in the lab's configured order. */
@@ -225,6 +230,21 @@ public final class ReportDtos {
             List<CriticalNotice> criticalNotices,
             List<TestBlock> tests
     ) {
+        public Detail withPrintLetterhead(boolean override) {
+            LabHeader nextLab = laboratory != null
+                    ? laboratory.withPrintLetterhead(override)
+                    : new LabHeader(null, null, null, null, null, null, null, null, null, override);
+            return new Detail(
+                    id, reportNumber, orderId, orderNumber,
+                    patientId, patientName, patientMrn, patientGender, patientAgeYears, patientPhone,
+                    referringDoctorName,
+                    status, reportType, pendingTestsNote, reportVersion, hasCritical,
+                    verificationToken, contentHash, signedBy, signerCredentials, signedAt,
+                    generatedAt, generatedBy, releasedAt, releasedBy,
+                    deliveredAt, deliveredBy, deliveryMethod, deliveryRecipient,
+                    nextLab, signatories, criticalNotices, tests);
+        }
+
         public Detail(
                 Long id, String reportNumber, Long orderId, String orderNumber,
                 Long patientId, String patientName, String patientMrn, String patientGender, Integer patientAgeYears,

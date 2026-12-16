@@ -280,6 +280,20 @@ describe('VerifyReportPage', () => {
       expect(reportsApi.downloadPdfByToken).toHaveBeenCalledWith(
         'valid-token-123',
         'RPT-2083-000412',
+        'CONTINUOUS',
+        true,
+      );
+    });
+
+    fireEvent.click(screen.getByText('Without Letterhead'));
+    fireEvent.click(screen.getByText('Download PDF'));
+
+    await waitFor(() => {
+      expect(reportsApi.downloadPdfByToken).toHaveBeenCalledWith(
+        'valid-token-123',
+        'RPT-2083-000412',
+        'CONTINUOUS',
+        false,
       );
     });
   });

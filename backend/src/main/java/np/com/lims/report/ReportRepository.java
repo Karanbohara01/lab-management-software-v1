@@ -31,6 +31,11 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     /** Patient portal: only fully authorized reports — GENERATED (unreleased/preliminary) stays hidden from patients. */
     List<Report> findByPatientIdAndStatusInOrderByGeneratedAtDesc(Long patientId, java.util.Collection<ReportStatus> statuses);
 
+    /** B2B partner portal: batch-load released/delivered reports across all orders billed to a partner. */
+    @EntityGraph(attributePaths = {"tests"})
+    List<Report> findByOrderIdInAndStatusInOrderByGeneratedAtDescIdDesc(
+            java.util.Collection<Long> orderIds, java.util.Collection<ReportStatus> statuses);
+
     long countByGeneratedAtGreaterThanEqual(java.time.Instant from);
 
     @Query("""

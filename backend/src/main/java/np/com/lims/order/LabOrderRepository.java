@@ -44,6 +44,9 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
 
     List<LabOrder> findByPatientIdOrderByOrderedAtDesc(Long patientId);
 
+    @EntityGraph(attributePaths = {"patient", "items"})
+    List<LabOrder> findByBillToPartnerIdOrderByOrderedAtDesc(Long billToPartnerId);
+
     long countByOrderedAtGreaterThanEqual(java.time.Instant from);
 
     @org.springframework.data.jpa.repository.Query("""

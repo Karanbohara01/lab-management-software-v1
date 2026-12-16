@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import {
   ShieldCheck,
   AlertTriangle,
@@ -28,8 +28,11 @@ import type { ReportDetail, VerificationResult } from './types';
 export function VerifyReportPage() {
   const t = useT();
   const { token } = useParams<{ token: string }>();
+  const [searchParams] = useSearchParams();
+  const initialLetterhead = searchParams.get('letterhead') !== 'false';
 
   const [copiedHash, setCopiedHash] = useState(false);
+  const [withLetterhead, setWithLetterhead] = useState<boolean>(initialLetterhead);
   const [showDocument, setShowDocument] = useState(false);
   const [documentLoading, setDocumentLoading] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -38,12 +41,23 @@ export function VerifyReportPage() {
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
-  const handleDownloadPdf = async () => {
+  const effectiveReport = fullReport
+    ? {
+        ...fullReport,
+        laboratory: {
+          ...fullReport.laboratory,
+          printLetterhead: withLetterhead,
+        },
+      }
+    : null;
+
+  const handleDownloadPdf = async (overrideLetterhead?: boolean) => {
     if (!token) return;
+    const useLh = overrideLetterhead ?? withLetterhead;
     setDownloadingPdf(true);
     setDocumentError(null);
     try {
-      await reportsApi.downloadPdfByToken(token, data?.reportNumber ?? 'report');
+      await reportsApi.downloadPdfByToken(token, data?.reportNumber ?? 'report', 'CONTINUOUS', useLh);
     } catch {
       setDocumentError(t('The PDF could not be produced. Use Print to save this page instead.'));
     } finally {
@@ -352,36 +366,63 @@ export function VerifyReportPage() {
               </div>
 
               {/* Action Toolbar */}
-              <div className="flex flex-col gap-2.5 border-t border-border bg-surface-muted/20 p-4 sm:flex-row sm:items-center sm:justify-end print:hidden">
-                <Button
-                  variant="secondary"
-                  onClick={handleToggleDocument}
-                  loading={documentLoading}
-                >
-                  {showDocument ? (
-                    <>
-                      <EyeOff className="h-4 w-4" />
-                      <span>{t('Hide Full Document')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="h-4 w-4" />
-                      <span>{t('View Diagnostic Document')}</span>
-                    </>
-                  )}
-                </Button>
+              <div className="flex flex-col gap-3 border-t border-border bg-surface-muted/20 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden">
+                <div className="inline-flex items-center rounded-lg border border-border bg-surface p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setWithLetterhead(true)}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      withLetterhead
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {t('With Letterhead')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWithLetterhead(false)}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      !withLetterhead
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {t('Without Letterhead')}
+                  </button>
+                </div>
 
-                <Button variant="secondary" onClick={() => void handlePrint()} loading={printing}>
-                  <Printer className="h-4 w-4" />
-                  <span>{t('Print')}</span>
-                </Button>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Button
+                    variant="secondary"
+                    onClick={handleToggleDocument}
+                    loading={documentLoading}
+                  >
+                    {showDocument ? (
+                      <>
+                        <EyeOff className="h-4 w-4" />
+                        <span>{t('Hide Full Document')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-4 w-4" />
+                        <span>{t('View Diagnostic Document')}</span>
+                      </>
+                    )}
+                  </Button>
 
-                {/* Whoever scanned the QR — the patient, or a clinic that received this report —
-                    almost always wants the file itself, not a print of this page. */}
-                <Button onClick={() => void handleDownloadPdf()} loading={downloadingPdf}>
-                  <Download className="h-4 w-4" />
-                  <span>{t('Download PDF')}</span>
-                </Button>
+                  <Button variant="secondary" onClick={() => void handlePrint()} loading={printing}>
+                    <Printer className="h-4 w-4" />
+                    <span>{t('Print')}</span>
+                  </Button>
+
+                  {/* Whoever scanned the QR — the patient, or a clinic that received this report —
+                      almost always wants the file itself, not a print of this page. */}
+                  <Button onClick={() => void handleDownloadPdf()} loading={downloadingPdf}>
+                    <Download className="h-4 w-4" />
+                    <span>{t('Download PDF')}</span>
+                  </Button>
+                </div>
               </div>
             </div>
 
@@ -393,26 +434,29 @@ export function VerifyReportPage() {
             )}
 
             {/* Full Diagnostic Document Preview */}
-            {showDocument && fullReport && (
+            {showDocument && effectiveReport && (
               <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xl print:hidden">
                 <div className="flex items-center justify-between border-b border-border bg-surface-muted/40 px-6 py-3 print:hidden">
                   <div className="text-xs font-medium text-muted-foreground">
-                    {t('Official Diagnostic Report Preview')}
+                    {t('Official Diagnostic Report Preview')} ·{' '}
+                    <span className="font-semibold text-foreground">
+                      {withLetterhead ? t('With Letterhead') : t('Without Letterhead (Blank Paper)')}
+                    </span>
                   </div>
                   <Button size="sm" variant="ghost" onClick={() => setShowDocument(false)}>
                     {t('Close')}
                   </Button>
                 </div>
                 <div className="p-4 sm:p-8">
-                  <ReportDocument report={fullReport} isPreview />
+                  <ReportDocument report={effectiveReport} isPreview />
                 </div>
               </div>
             )}
 
             {/* Dedicated PrintPortal target (#report-print) so patient Print / Save PDF renders the full A4 report */}
-            {fullReport && (
+            {effectiveReport && (
               <PrintPortal>
-                <ReportDocument report={fullReport} />
+                <ReportDocument report={effectiveReport} />
               </PrintPortal>
             )}
           </div>

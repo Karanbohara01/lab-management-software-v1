@@ -19,6 +19,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @EntityGraph(attributePaths = {"patient", "order", "items"})
     Optional<Invoice> findByOrderId(Long orderId);
 
+    java.util.List<Invoice> findByOrderIdIn(java.util.Collection<Long> orderIds);
+
     boolean existsByOrderId(Long orderId);
 
     /** Patient portal: everything except drafts (a patient has no business seeing an unissued draft). */

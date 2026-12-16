@@ -109,8 +109,9 @@ public class ReportController {
      * Allows patients and clinicians scanning the report's QR code to view and print the official document.
      */
     @GetMapping("/verify/{token}/document")
-    public Detail getDocumentByToken(@PathVariable String token) {
-        return service.getDocumentByVerificationToken(token);
+    public Detail getDocumentByToken(@PathVariable String token,
+                                     @RequestParam(required = false) Boolean letterhead) {
+        return service.getDocumentByVerificationToken(token, letterhead);
     }
 
     /**
@@ -123,8 +124,10 @@ public class ReportController {
     @GetMapping("/{id}/pdf")
     @PreAuthorize("hasAuthority('PERM_REPORT_READ')")
     public ResponseEntity<byte[]> pdf(@PathVariable Long id,
-                                      @RequestParam(defaultValue = "CONTINUOUS") PageLayout layout) {
-        return pdfResponse(service.pdf(id, layout), service.pdfFileName(service.get(id)));
+                                      @RequestParam(defaultValue = "CONTINUOUS") PageLayout layout,
+                                      @RequestParam(required = false) Boolean letterhead) {
+        String fileName = applyLetterheadSuffix(service.pdfFileName(service.get(id)), letterhead);
+        return pdfResponse(service.pdf(id, layout, letterhead), fileName);
     }
 
     /**
@@ -135,9 +138,18 @@ public class ReportController {
      */
     @GetMapping("/verify/{token}/document.pdf")
     public ResponseEntity<byte[]> pdfByToken(@PathVariable String token,
-                                             @RequestParam(defaultValue = "CONTINUOUS") PageLayout layout) {
-        Detail report = service.getDocumentByVerificationToken(token);
-        return pdfResponse(service.pdfByVerificationToken(token, layout), service.pdfFileName(report));
+                                             @RequestParam(defaultValue = "CONTINUOUS") PageLayout layout,
+                                             @RequestParam(required = false) Boolean letterhead) {
+        Detail report = service.getDocumentByVerificationToken(token, letterhead);
+        String fileName = applyLetterheadSuffix(service.pdfFileName(report), letterhead);
+        return pdfResponse(service.pdfByVerificationToken(token, layout, letterhead), fileName);
+    }
+
+    private static String applyLetterheadSuffix(String fileName, Boolean letterhead) {
+        if (Boolean.FALSE.equals(letterhead) && fileName != null && fileName.endsWith(".pdf")) {
+            return fileName.substring(0, fileName.length() - 4) + "-no-letterhead.pdf";
+        }
+        return fileName;
     }
 
     private static ResponseEntity<byte[]> pdfResponse(byte[] pdf, String fileName) {

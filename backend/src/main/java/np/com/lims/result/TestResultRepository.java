@@ -41,6 +41,8 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
     @EntityGraph(attributePaths = {"patient", "sample"})
     List<TestResult> findByOrderIdOrderByIdAsc(Long orderId);
 
+    List<TestResult> findByOrderIdInOrderByIdAsc(java.util.Collection<Long> orderIds);
+
     @EntityGraph(attributePaths = {"patient", "values", "sample", "order"})
     List<TestResult> findBySampleIdOrderByIdAsc(Long sampleId);
 

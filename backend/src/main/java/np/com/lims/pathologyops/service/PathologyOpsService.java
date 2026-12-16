@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import np.com.lims.accounting.service.AccountingBridgeService;
+import np.com.lims.billing.InvoiceRepository;
+import np.com.lims.billing.entity.Invoice;
+import np.com.lims.billing.entity.InvoiceStatus;
 import np.com.lims.catalog.LabTestRepository;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.catalog.entity.ParameterDataType;
@@ -17,9 +20,13 @@ import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.order.LabOrderRepository;
 import np.com.lims.order.LabOrderService;
 import np.com.lims.order.dto.OrderDtos;
 import np.com.lims.order.entity.DiscountType;
+import np.com.lims.order.entity.LabOrder;
+import np.com.lims.order.entity.LabOrderItem;
+import np.com.lims.order.entity.OrderStatus;
 import np.com.lims.pathologyops.dto.PathologyOpsDtos.*;
 import np.com.lims.pathologyops.entity.*;
 import np.com.lims.pathologyops.lis.LisProtocolParser;
@@ -32,9 +39,13 @@ import np.com.lims.patient.entity.*;
 import np.com.lims.report.ReportReleasedEvent;
 import np.com.lims.report.ReportRepository;
 import np.com.lims.report.entity.Report;
+import np.com.lims.report.entity.ReportStatus;
+import np.com.lims.report.entity.ReportTest;
+import np.com.lims.report.entity.ReportType;
 import np.com.lims.result.TestResultRepository;
 import np.com.lims.result.TestResultService;
 import np.com.lims.result.dto.ResultDtos.ValueInput;
+import np.com.lims.result.entity.ResultStatus;
 import np.com.lims.result.entity.ResultValue;
 import np.com.lims.result.entity.TestResult;
 import np.com.lims.sample.SampleRepository;
@@ -42,6 +53,7 @@ import np.com.lims.sample.SampleService;
 import np.com.lims.sample.dto.SampleDtos;
 import np.com.lims.sample.entity.Sample;
 import np.com.lims.sample.entity.SampleItem;
+import np.com.lims.sample.entity.SampleStatus;
 import np.com.lims.settings.LaboratoryProfileService;
 import np.com.lims.settings.entity.LaboratoryProfile;
 import org.hibernate.Session;
@@ -82,7 +94,9 @@ public class PathologyOpsService {
     private final TestResultService testResultService;
     private final LabTestRepository labTestRepository;
     private final PatientRepository patientRepository;
+    private final LabOrderRepository labOrderRepository;
     private final LabOrderService labOrderService;
+    private final InvoiceRepository invoiceRepository;
     private final ReportRepository reportRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final AccountingBridgeService accountingBridgeService;
@@ -109,7 +123,9 @@ public class PathologyOpsService {
             TestResultService testResultService,
             LabTestRepository labTestRepository,
             PatientRepository patientRepository,
+            LabOrderRepository labOrderRepository,
             LabOrderService labOrderService,
+            InvoiceRepository invoiceRepository,
             ReportRepository reportRepository,
             LaboratoryProfileService laboratoryProfileService,
             AccountingBridgeService accountingBridgeService,
@@ -134,7 +150,9 @@ public class PathologyOpsService {
         this.testResultService = testResultService;
         this.labTestRepository = labTestRepository;
         this.patientRepository = patientRepository;
+        this.labOrderRepository = labOrderRepository;
         this.labOrderService = labOrderService;
+        this.invoiceRepository = invoiceRepository;
         this.reportRepository = reportRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.accountingBridgeService = accountingBridgeService;
@@ -1514,18 +1532,307 @@ public class PathologyOpsService {
                     })
                     .toList();
 
-            List<OutsourceOrderResponse> all = outsourceOrderRepository
-                    .findByReferenceLabIdOrderByCreatedAtDesc(partner.getId())
-                    .stream().map(OutsourceOrderResponse::from).toList();
-            List<OutsourceOrderResponse> inbound = all.stream().filter(o -> "INBOUND".equalsIgnoreCase(o.direction())).toList();
-            List<OutsourceOrderResponse> outbound = all.stream().filter(o -> !"INBOUND".equalsIgnoreCase(o.direction())).toList();
+            List<LabOutsourceOrder> rawTransfers = outsourceOrderRepository
+                    .findByReferenceLabIdOrderByCreatedAtDesc(partner.getId());
+            List<LabOutsourceOrder> rawInbound = rawTransfers.stream()
+                    .filter(o -> "INBOUND".equalsIgnoreCase(o.getDirection()))
+                    .toList();
+            List<OutsourceOrderResponse> inbound = rawInbound.stream().map(OutsourceOrderResponse::from).toList();
+            List<OutsourceOrderResponse> outbound = rawTransfers.stream()
+                    .filter(o -> !"INBOUND".equalsIgnoreCase(o.getDirection()))
+                    .map(OutsourceOrderResponse::from)
+                    .toList();
 
             List<B2bLedgerEntryResponse> ledger = ledgerEntryRepository
                     .findByPartnerIdOrderByEntryDateDescIdDesc(partner.getId())
                     .stream().map(B2bLedgerEntryResponse::from).toList();
 
-            return new PartnerPortalSummary(hostLab, B2bPartnerResponse.from(partner), catalog, inbound, outbound, ledger);
+            List<PartnerOrderRecord> clientOrders = buildPartnerClientOrders(partner, rawInbound);
+
+            return new PartnerPortalSummary(hostLab, B2bPartnerResponse.from(partner), catalog, inbound, outbound, ledger, clientOrders);
         });
+    }
+
+    /**
+     * Builds the partner's unified live order & report feed: combines every lab order billed to
+     * this B2B client at the desk (physical samples) with every referral submitted from the
+     * Partner Portal, deduplicated by {@code linkedOrderId} and enriched with live test progress
+     * and all released/delivered reports (supporting multiple selective reports per order).
+     */
+    private List<PartnerOrderRecord> buildPartnerClientOrders(LabB2bPartner partner,
+                                                              List<LabOutsourceOrder> rawInbound) {
+        List<LabOrder> billedOrders = labOrderRepository.findByBillToPartnerIdOrderByOrderedAtDesc(partner.getId())
+                .stream()
+                .filter(o -> o.getStatus() != OrderStatus.DRAFT)
+                .toList();
+
+        Map<Long, LabOrder> ordersById = new LinkedHashMap<>();
+        for (LabOrder order : billedOrders) {
+            ordersById.put(order.getId(), order);
+        }
+
+        // Also include any portal-submitted referral whose linked LabOrder predates billToPartnerId wiring.
+        Map<Long, LabOutsourceOrder> outsourceByOrderId = new HashMap<>();
+        Set<Long> missingLinkedOrderIds = new LinkedHashSet<>();
+        for (LabOutsourceOrder out : rawInbound) {
+            if (out.getLinkedOrderId() != null) {
+                outsourceByOrderId.putIfAbsent(out.getLinkedOrderId(), out);
+                if (!ordersById.containsKey(out.getLinkedOrderId())) {
+                    missingLinkedOrderIds.add(out.getLinkedOrderId());
+                }
+            }
+        }
+        if (!missingLinkedOrderIds.isEmpty()) {
+            for (LabOrder extra : labOrderRepository.findAllById(missingLinkedOrderIds)) {
+                if (partner.getOrganizationId().equals(extra.getOrganizationId())
+                        && extra.getStatus() != OrderStatus.DRAFT) {
+                    ordersById.put(extra.getId(), extra);
+                }
+            }
+        }
+
+        Set<Long> orderIds = ordersById.keySet();
+        Map<Long, List<Sample>> samplesByOrder = new HashMap<>();
+        Map<Long, List<TestResult>> resultsByOrder = new HashMap<>();
+        Map<Long, List<Report>> reportsByOrder = new HashMap<>();
+        Map<Long, Invoice> invoiceByOrder = new HashMap<>();
+
+        if (!orderIds.isEmpty()) {
+            for (Sample s : sampleRepository.findByOrderIdInOrderByIdAsc(orderIds)) {
+                if (s.getOrder() != null) {
+                    samplesByOrder.computeIfAbsent(s.getOrder().getId(), k -> new ArrayList<>()).add(s);
+                }
+            }
+            for (TestResult tr : testResultRepository.findByOrderIdInOrderByIdAsc(orderIds)) {
+                if (tr.getOrder() != null) {
+                    resultsByOrder.computeIfAbsent(tr.getOrder().getId(), k -> new ArrayList<>()).add(tr);
+                }
+            }
+            List<Report> released = reportRepository.findByOrderIdInAndStatusInOrderByGeneratedAtDescIdDesc(
+                    orderIds, List.of(ReportStatus.RELEASED, ReportStatus.DELIVERED));
+            for (Report r : released) {
+                if (r.getOrder() != null && StringUtils.hasText(r.getVerificationToken())) {
+                    reportsByOrder.computeIfAbsent(r.getOrder().getId(), k -> new ArrayList<>()).add(r);
+                }
+            }
+            for (Invoice inv : invoiceRepository.findByOrderIdIn(orderIds)) {
+                if (inv.getOrder() != null && inv.getStatus() != InvoiceStatus.CANCELLED) {
+                    invoiceByOrder.putIfAbsent(inv.getOrder().getId(), inv);
+                }
+            }
+        }
+
+        List<PartnerOrderRecord> records = new ArrayList<>();
+        Set<Long> consumedOutsourceIds = new HashSet<>();
+
+        for (LabOrder order : ordersById.values()) {
+            LabOutsourceOrder linkedOut = outsourceByOrderId.get(order.getId());
+            if (linkedOut != null) {
+                consumedOutsourceIds.add(linkedOut.getId());
+            }
+
+            List<Sample> samples = samplesByOrder.getOrDefault(order.getId(), List.of());
+            List<TestResult> results = resultsByOrder.getOrDefault(order.getId(), List.of());
+            List<Report> releasedReports = reportsByOrder.getOrDefault(order.getId(), List.of());
+            Invoice invoice = invoiceByOrder.get(order.getId());
+
+            List<String> testNames = order.getItems().stream()
+                    .map(LabOrderItem::getTestName)
+                    .filter(StringUtils::hasText)
+                    .toList();
+            if (testNames.isEmpty() && !results.isEmpty()) {
+                testNames = results.stream().map(TestResult::getTestName).filter(StringUtils::hasText).toList();
+            }
+
+            int totalTests = Math.max(order.getItems().size(), results.size());
+            int approvedTests = (int) results.stream()
+                    .filter(r -> r.getStatus() == ResultStatus.APPROVED)
+                    .count();
+
+            Set<String> coveredTestKeys = new LinkedHashSet<>();
+            List<PartnerReportLink> reportLinks = new ArrayList<>();
+            for (Report r : releasedReports) {
+                List<String> reportTestNames = new ArrayList<>();
+                for (ReportTest rt : r.getTests()) {
+                    if (StringUtils.hasText(rt.getTestName())) {
+                        reportTestNames.add(rt.getTestName());
+                    }
+                    if (rt.getSourceResultId() != null) {
+                        coveredTestKeys.add("R:" + rt.getSourceResultId());
+                    } else if (StringUtils.hasText(rt.getTestCode())) {
+                        coveredTestKeys.add("C:" + rt.getTestCode());
+                    }
+                }
+                reportLinks.add(new PartnerReportLink(
+                        r.getId(),
+                        r.getReportNumber(),
+                        r.getReportType() != null ? r.getReportType().name() : "FINAL",
+                        r.getStatus() != null ? r.getStatus().name() : "RELEASED",
+                        r.getReportVersion(),
+                        reportTestNames,
+                        r.getPendingTestsNote(),
+                        r.hasCritical(),
+                        r.getVerificationToken(),
+                        r.getReleasedAt()
+                ));
+            }
+            int reportedTests = totalTests > 0 ? Math.min(coveredTestKeys.size(), totalTests) : coveredTestKeys.size();
+
+            String liveStatus = derivePartnerOrderStatus(order, samples, results, releasedReports, totalTests, approvedTests, reportedTests);
+
+            String sampleBarcode = samples.stream()
+                    .map(s -> StringUtils.hasText(s.getBarcodeValue()) ? s.getBarcodeValue() : s.getAccessionNumber())
+                    .filter(StringUtils::hasText)
+                    .findFirst()
+                    .orElse(linkedOut != null ? linkedOut.getSampleBarcode() : null);
+
+            String specimenType = samples.stream()
+                    .map(s -> s.getSpecimenType() != null ? s.getSpecimenType().name() : null)
+                    .filter(StringUtils::hasText)
+                    .findFirst()
+                    .orElse(linkedOut != null ? linkedOut.getSpecimenType() : null);
+
+            Patient patient = order.getPatient();
+            String patientName = patient != null ? PatientPrivacy.displayName(patient) : (linkedOut != null ? linkedOut.getPatientName() : "—");
+            String patientMrn = patient != null ? patient.getMrn() : null;
+            String patientAgeSex = formatPatientAgeSex(patient, linkedOut != null ? linkedOut.getPatientAgeSex() : null);
+            String patientPhone = patient != null && StringUtils.hasText(patient.getPhone())
+                    ? patient.getPhone()
+                    : (linkedOut != null ? linkedOut.getPatientPhone() : null);
+
+            BigDecimal contractTotal = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
+            BigDecimal netB2bFee = invoice != null
+                    ? invoice.payableAmount()
+                    : contractTotal.subtract(order.totalB2bDiscount()).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+            records.add(new PartnerOrderRecord(
+                    "ORD-" + order.getId(),
+                    linkedOut != null ? "PORTAL" : "DESK",
+                    order.getId(),
+                    order.getOrderNumber(),
+                    linkedOut != null ? linkedOut.getId() : null,
+                    linkedOut != null ? linkedOut.getOutsourceNumber() : null,
+                    sampleBarcode,
+                    patientName,
+                    patientMrn,
+                    patientAgeSex,
+                    patientPhone,
+                    testNames,
+                    specimenType,
+                    order.getPriority() != null ? order.getPriority().name() : "ROUTINE",
+                    totalTests,
+                    approvedTests,
+                    reportedTests,
+                    contractTotal,
+                    netB2bFee,
+                    liveStatus,
+                    linkedOut != null ? linkedOut.getCourierName() : null,
+                    linkedOut != null ? linkedOut.getCourierTracking() : null,
+                    linkedOut != null ? linkedOut.getSubmittedByName() : null,
+                    StringUtils.hasText(order.getClinicalNotes()) ? order.getClinicalNotes()
+                            : (linkedOut != null ? linkedOut.getNotes() : null),
+                    order.getOrderedAt(),
+                    reportLinks
+            ));
+        }
+
+        // Unaccessioned portal referrals (not yet converted into a Core Lab order)
+        for (LabOutsourceOrder out : rawInbound) {
+            if (consumedOutsourceIds.contains(out.getId())) {
+                continue;
+            }
+            List<String> names = splitCommaTestNames(out.getTestName());
+            int total = Math.max(1, names.size());
+            boolean done = "REPORTED".equalsIgnoreCase(out.getStatus());
+            records.add(new PartnerOrderRecord(
+                    "OUT-" + out.getId(),
+                    "PORTAL",
+                    out.getLinkedOrderId(),
+                    out.getLinkedOrderNumber(),
+                    out.getId(),
+                    out.getOutsourceNumber(),
+                    out.getSampleBarcode(),
+                    out.getPatientName(),
+                    null,
+                    out.getPatientAgeSex(),
+                    out.getPatientPhone(),
+                    names,
+                    out.getSpecimenType(),
+                    out.getPriority() != null ? out.getPriority() : "ROUTINE",
+                    total,
+                    done ? total : 0,
+                    done ? total : 0,
+                    out.getPatientPrice() != null ? out.getPatientPrice() : BigDecimal.ZERO,
+                    out.getSendOutCost() != null ? out.getSendOutCost() : BigDecimal.ZERO,
+                    out.getStatus() != null ? out.getStatus() : "SUBMITTED",
+                    out.getCourierName(),
+                    out.getCourierTracking(),
+                    out.getSubmittedByName(),
+                    out.getNotes(),
+                    out.getCreatedAt(),
+                    List.of()
+            ));
+        }
+
+        records.sort(Comparator.comparing(PartnerOrderRecord::orderedAt,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        return records;
+    }
+
+    private static String derivePartnerOrderStatus(LabOrder order,
+                                                   List<Sample> samples,
+                                                   List<TestResult> results,
+                                                   List<Report> releasedReports,
+                                                   int totalTests,
+                                                   int approvedTests,
+                                                   int reportedTests) {
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return "CANCELLED";
+        }
+        if (!releasedReports.isEmpty()) {
+            boolean allCovered = totalTests > 0 && (
+                    reportedTests >= totalTests
+                    || (approvedTests >= totalTests && releasedReports.stream()
+                            .anyMatch(r -> r.getReportType() == ReportType.FINAL && !StringUtils.hasText(r.getPendingTestsNote())))
+            );
+            return allCovered ? "REPORTED" : "PARTIAL_REPORTED";
+        }
+        boolean anyProcessed = results.stream().anyMatch(r ->
+                r.getStatus() == ResultStatus.ENTERED
+                        || r.getStatus() == ResultStatus.VERIFIED
+                        || r.getStatus() == ResultStatus.APPROVED);
+        if (anyProcessed) {
+            return "PROCESSING";
+        }
+        if (samples.stream().anyMatch(s -> s.getStatus() == SampleStatus.RECEIVED)) {
+            return "RECEIVED_AT_LAB";
+        }
+        if (samples.stream().anyMatch(s -> s.getStatus() == SampleStatus.COLLECTED)) {
+            return "COLLECTED";
+        }
+        if (!samples.isEmpty() && samples.stream().allMatch(s -> s.getStatus() == SampleStatus.REJECTED)) {
+            return "REJECTED";
+        }
+        return "BOOKED";
+    }
+
+    private static String formatPatientAgeSex(Patient patient, String fallback) {
+        if (patient == null) return fallback;
+        Integer age = patient.ageYears();
+        String gender = patient.getGender() != null ? patient.getGender().name() : null;
+        String genderShort = gender != null && !gender.isBlank() ? gender.substring(0, 1).toUpperCase(Locale.ROOT) : null;
+        if (age != null && genderShort != null) return age + "Y / " + genderShort;
+        if (age != null) return age + "Y";
+        if (genderShort != null) return genderShort;
+        return fallback;
+    }
+
+    private static List<String> splitCommaTestNames(String raw) {
+        if (!StringUtils.hasText(raw)) return List.of();
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .toList();
     }
 
     @Transactional(readOnly = true)

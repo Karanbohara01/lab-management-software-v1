@@ -400,6 +400,11 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public Detail getDocumentByVerificationToken(String token) {
+        return getDocumentByVerificationToken(token, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Detail getDocumentByVerificationToken(String token, Boolean letterhead) {
         Report report = reportRepository.findByVerificationToken(token)
                 .orElseThrow(() -> ApiException.notFound("Report with verification token", token));
         Long orgId = report.getOrganizationId();
@@ -408,7 +413,8 @@ public class ReportService {
         // Deliberately without the critical-callback record: this view is reachable by anyone
         // holding the QR link, and who the lab phoned is a third party's details, not part of
         // proving the document is authentic.
-        return Detail.from(report, lab, signatories);
+        Detail detail = Detail.from(report, lab, signatories);
+        return letterhead != null ? detail.withPrintLetterhead(letterhead) : detail;
     }
 
     private static String maskName(String fullName) {
@@ -522,7 +528,14 @@ public class ReportService {
     /** The released report as a PDF file, for download, email and the portals. */
     @Transactional(readOnly = true)
     public byte[] pdf(Long id, np.com.lims.report.pdf.ReportPdfHtml.PageLayout layout) {
-        return reportPdfService.render(get(id), layout);
+        return pdf(id, layout, null);
+    }
+
+    /** Optional {@code letterhead} override lets staff or clients download with or without the lab letterhead. */
+    @Transactional(readOnly = true)
+    public byte[] pdf(Long id, np.com.lims.report.pdf.ReportPdfHtml.PageLayout layout, Boolean letterhead) {
+        Detail detail = get(id);
+        return reportPdfService.render(letterhead != null ? detail.withPrintLetterhead(letterhead) : detail, layout);
     }
 
     /**
@@ -533,7 +546,14 @@ public class ReportService {
     @Transactional(readOnly = true)
     public byte[] pdfByVerificationToken(String token,
                                          np.com.lims.report.pdf.ReportPdfHtml.PageLayout layout) {
-        return reportPdfService.render(getDocumentByVerificationToken(token), layout);
+        return pdfByVerificationToken(token, layout, null);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] pdfByVerificationToken(String token,
+                                         np.com.lims.report.pdf.ReportPdfHtml.PageLayout layout,
+                                         Boolean letterhead) {
+        return reportPdfService.render(getDocumentByVerificationToken(token, letterhead), layout);
     }
 
     /** The file name to offer the browser or mail client. */
