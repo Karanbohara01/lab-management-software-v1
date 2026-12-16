@@ -25,6 +25,8 @@ import np.com.lims.order.dto.OrderDtos.SaveRequest;
 import np.com.lims.order.entity.LabOrder;
 import np.com.lims.order.entity.OrderStatus;
 import np.com.lims.pathologyops.entity.LabB2bPartner;
+import np.com.lims.pathologyops.entity.LabHistopathReport;
+import np.com.lims.pathologyops.repository.LabHistopathReportRepository;
 import np.com.lims.pathologyops.service.ClientRateService;
 import np.com.lims.patient.PatientDocumentRepository;
 import np.com.lims.patient.PatientRepository;
@@ -60,6 +62,7 @@ public class LabOrderService {
     private final PatientDocumentRepository patientDocumentRepository;
     private final IpdService ipdService;
     private final ClientRateService clientRateService;
+    private final LabHistopathReportRepository histopathReportRepository;
 
     public LabOrderService(LabOrderRepository orderRepository,
                            PatientRepository patientRepository,
@@ -73,7 +76,8 @@ public class LabOrderService {
                            SmsAutomationTriggerService smsAutomationTriggerService,
                            PatientDocumentRepository patientDocumentRepository,
                            IpdService ipdService,
-                           ClientRateService clientRateService) {
+                           ClientRateService clientRateService,
+                           LabHistopathReportRepository histopathReportRepository) {
         this.orderRepository = orderRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
@@ -87,6 +91,7 @@ public class LabOrderService {
         this.patientDocumentRepository = patientDocumentRepository;
         this.ipdService = ipdService;
         this.clientRateService = clientRateService;
+        this.histopathReportRepository = histopathReportRepository;
     }
 
     @Transactional(readOnly = true)
@@ -162,6 +167,7 @@ public class LabOrderService {
         if (request.confirm()) {
             saved.confirm();
             sampleService.generateForOrder(saved);
+            enqueueSpecializedCasesForOrder(saved);
             postLabOrderToIpdIfRequested(saved, request.chargeToIpd(), request.ipdAdmissionId());
         }
         auditService.record(MODULE, request.confirm() ? "CREATE_CONFIRMED" : "CREATE", "LabOrder", saved.getId(),
@@ -191,6 +197,7 @@ public class LabOrderService {
         if (request.confirm()) {
             order.confirm();
             sampleService.generateForOrder(order);
+            enqueueSpecializedCasesForOrder(order);
             postLabOrderToIpdIfRequested(order, request.chargeToIpd(), request.ipdAdmissionId());
         }
         auditService.record(MODULE, "UPDATE", "LabOrder", id,
@@ -206,6 +213,7 @@ public class LabOrderService {
         LabOrder order = load(id);
         order.confirm();
         sampleService.generateForOrder(order);
+        enqueueSpecializedCasesForOrder(order);
         auditService.record(MODULE, "CONFIRM", "LabOrder", id,
                 "Confirmed order " + order.getOrderNumber(), null, Detail.from(order));
         smsAutomationTriggerService.labOrderConfirmed(order);
@@ -223,6 +231,104 @@ public class LabOrderService {
     }
 
     // ----- helpers ----------------------------------------------------
+
+    /**
+     * Automatically creates DRAFT cases in Histopathology & Cytology, IHC, or Molecular Pathology
+     * whenever a confirmed lab order includes tests belonging to those specialized departments.
+     */
+    private void enqueueSpecializedCasesForOrder(LabOrder order) {
+        Long orgId = np.com.lims.common.tenant.TenantContext.require();
+        Patient patient = order.getPatient();
+        String ageSex = formatPatientAgeSex(patient);
+        String refDoc = order.getReferringDoctor() != null ? order.getReferringDoctor().getFullName() : null;
+        Long branchId = order.getBranch() != null ? order.getBranch().getId() : np.com.lims.common.web.ActiveBranch.current();
+
+        for (var item : order.getItems()) {
+            LabTest test = item.getTest();
+            if (test == null) continue;
+            String category = detectSpecializedCategory(test);
+            if (category == null) continue;
+
+            String accession = order.getOrderNumber() + " (" + item.getTestCode() + ")";
+            if (histopathReportRepository.existsByOrganizationIdAndAccessionNumberAndReportCategory(orgId, accession, category)) {
+                continue;
+            }
+
+            String seqKey = switch (category) {
+                case "IHC" -> "LAB_IHC";
+                case "MOLECULAR" -> "LAB_MOLECULAR";
+                default -> "LAB_HISTO";
+            };
+            String prefix = switch (category) {
+                case "IHC" -> "IHC";
+                case "MOLECULAR" -> "MOL";
+                default -> "HP";
+            };
+            long seq = sequenceService.nextOrCreate(seqKey);
+
+            LabHistopathReport r = new LabHistopathReport();
+            r.setBranchId(branchId);
+            r.setCaseNumber("%s-%05d".formatted(prefix, seq));
+            r.setReportCategory(category);
+            r.setAccessionNumber(accession);
+            r.setPatientName(patient.getFullName());
+            r.setPatientAgeSex(ageSex);
+            r.setReferringPhysician(refDoc);
+            String specimen = test.getSpecimenType() != null ? test.getSpecimenType().name() : item.getTestName();
+            r.setSpecimenType(specimen.length() > 200 ? specimen.substring(0, 200) : specimen);
+            r.setPanelName(item.getTestName().length() > 200 ? item.getTestName().substring(0, 200) : item.getTestName());
+            if (StringUtils.hasText(test.getMethod())) {
+                String m = test.getMethod().trim();
+                r.setMethodology(m.length() > 240 ? m.substring(0, 240) : m);
+            }
+            r.setReceiptDate(java.time.LocalDate.now());
+            r.setClinicalHistory(order.getClinicalNotes());
+            r.setImpression("Pending pathologist evaluation");
+            r.setStatus("DRAFT");
+            histopathReportRepository.save(r);
+        }
+    }
+
+    private static String detectSpecializedCategory(LabTest test) {
+        StringBuilder sb = new StringBuilder();
+        if (test.getDepartment() != null) {
+            if (test.getDepartment().getName() != null) sb.append(' ').append(test.getDepartment().getName());
+            if (test.getDepartment().getCode() != null) sb.append(' ').append(test.getDepartment().getCode());
+        }
+        if (test.getCategory() != null) sb.append(' ').append(test.getCategory());
+        if (test.getName() != null) sb.append(' ').append(test.getName());
+        if (test.getCode() != null) sb.append(' ').append(test.getCode());
+        String hay = sb.toString().toLowerCase(java.util.Locale.ROOT);
+
+        if (hay.contains("immunohistochem") || hay.matches(".*\\bihc\\b.*")) {
+            return "IHC";
+        }
+        if (hay.contains("molecular") || hay.contains("rt-pcr") || hay.contains("rtpcr")
+                || hay.matches(".*\\bpcr\\b.*") || hay.matches(".*\\bngs\\b.*")
+                || hay.matches(".*\\bfish\\b.*") || hay.contains("cytogenet")) {
+            return "MOLECULAR";
+        }
+        if (hay.contains("histopath") || hay.contains("cytopath") || hay.contains("cytolog")
+                || hay.contains("biopsy") || hay.contains("fnac") || hay.contains("pap smear")
+                || hay.matches(".*\\bhisto\\b.*")) {
+            return "HISTOPATHOLOGY";
+        }
+        return null;
+    }
+
+    private static String formatPatientAgeSex(Patient patient) {
+        if (patient == null) return null;
+        StringBuilder sb = new StringBuilder();
+        if (patient.getDateOfBirth() != null) {
+            int years = java.time.Period.between(patient.getDateOfBirth(), java.time.LocalDate.now()).getYears();
+            sb.append(years).append("Y");
+        }
+        if (patient.getGender() != null) {
+            if (!sb.isEmpty()) sb.append(" / ");
+            sb.append(patient.getGender().name());
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
 
     private void postLabOrderToIpdIfRequested(LabOrder order, Boolean chargeToIpd, Long ipdAdmissionId) {
         if (!Boolean.TRUE.equals(chargeToIpd) || order.getIpdAdmissionId() != null) {

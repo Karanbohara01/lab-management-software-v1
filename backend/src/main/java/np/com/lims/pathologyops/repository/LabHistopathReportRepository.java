@@ -33,4 +33,8 @@ public interface LabHistopathReportRepository extends JpaRepository<LabHistopath
     List<LabHistopathReport> findForBranchAndCategory(@Param("category") String category,
                                                       @Param("branchId") Long branchId);
     Optional<LabHistopathReport> findByVerificationToken(String verificationToken);
+
+    boolean existsByOrganizationIdAndAccessionNumberAndReportCategory(Long organizationId,
+                                                                      String accessionNumber,
+                                                                      String reportCategory);
 }

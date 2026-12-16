@@ -200,76 +200,8 @@ function flagBadge(flag: ReportParameterLine['flag']): FlagPresentation | null {
   }
 }
 
-interface AbnormalFinding {
-  testName: string;
-  name: string;
-  value: string;
-  unit: string | null;
-  arrow: '↑' | '↓' | null;
-  critical: boolean;
-  label: string;
-}
-
-/**
- * Below this many parameters the table is still one glance, and a summary would do nothing but
- * repeat a row a few centimetres further down.
- */
 /** {@link ReportTestBlock.reportLayout} value for a descriptive test printed as prose. */
 const NARRATIVE_LAYOUT = 'NARRATIVE';
-
-const SUMMARY_MIN_PARAMETERS = 10;
-
-function collectAbnormal(report: ReportDetail): AbnormalFinding[] {
-  const found: AbnormalFinding[] = [];
-  for (const test of report.tests) {
-    if (test.reportLayout === NARRATIVE_LAYOUT) continue;
-    for (const p of test.parameters) {
-      // A parameter that was never run is not a finding — it is already called out by its own banner.
-      if (p.value == null) continue;
-      const badge = flagBadge(p.flag);
-      if (!badge) continue;
-      found.push({
-        testName: test.testName,
-        name: p.name,
-        value: p.value,
-        unit: p.unit,
-        arrow: badge.arrow,
-        critical: badge.critical,
-        label: badge.label,
-      });
-    }
-  }
-  return found;
-}
-
-interface FindingGroup {
-  testName: string;
-  findings: AbnormalFinding[];
-  hasCritical: boolean;
-}
-
-/**
- * One row per panel rather than one per finding. Tagging each finding with its panel name repeated
- * "Complete Blood Count" nine times down the block, so the summary meant to cut scanning became
- * something to scan. Criticals sort first at both levels — within a panel and between panels — so
- * what may need a phone call is the first thing read, not whatever the panel happened to list
- * first. Both sorts are stable, so everything else keeps report order.
- */
-function groupAbnormal(findings: AbnormalFinding[]): FindingGroup[] {
-  const byTest = new Map<string, AbnormalFinding[]>();
-  for (const f of findings) {
-    const existing = byTest.get(f.testName);
-    if (existing) existing.push(f);
-    else byTest.set(f.testName, [f]);
-  }
-  return [...byTest.entries()]
-    .map(([testName, list]) => ({
-      testName,
-      findings: [...list].sort((a, b) => Number(b.critical) - Number(a.critical)),
-      hasCritical: list.some((f) => f.critical),
-    }))
-    .sort((a, b) => Number(b.hasCritical) - Number(a.hasCritical));
-}
 
 /**
  * Every time on a report is the laboratory's local time, never the reader's.
@@ -309,13 +241,6 @@ export function ReportDocument({
   const lab = report.laboratory;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const verificationUrl = `${origin}/verify/${report.verificationToken}`;
-  const abnormal = collectAbnormal(report);
-  const abnormalGroups = groupAbnormal(abnormal);
-  const totalParameters = report.tests.reduce((n, test) => n + test.parameters.length, 0);
-  const showAbnormalSummary = abnormal.length > 0 && totalParameters >= SUMMARY_MIN_PARAMETERS;
-  // With one test the parameter name is unambiguous; across bundled panels the same analyte can
-  // appear twice, so say which panel each finding came from.
-  const qualifyFindings = report.tests.length > 1;
   return (
     <>
       {/* Scoped to this route's own print context (always opened in its own tab) — Chromium's
@@ -328,11 +253,11 @@ export function ReportDocument({
           thead's already-proven repeat-per-page behavior (the column headers themselves already
           repeat correctly — same mechanism, just one more row). */}
       {!isPreview && (
-        <style>{'@media print { @page { margin: 16mm 12mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #666; } } }'}</style>
+        <style>{'@media print { @page { size: A4 portrait; margin: 12mm 10mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #666; } } }'}</style>
       )}
       <div
         {...(!isPreview ? { id: 'report-print' } : {})}
-        className="mx-auto max-w-3xl bg-white text-[13px] text-black"
+        className="mx-auto max-w-3xl bg-white text-[13px] text-black print:mx-0 print:w-full print:max-w-none"
       >
         {/* The whole document sits in one frame table so the letterhead and the standing footer
             repeat on every printed page. The letterhead used to print once, on page 1, leaving a
@@ -351,7 +276,7 @@ export function ReportDocument({
                     token — see InvoicePrintDocument's identical comment for why: a printed
                     document must look the same regardless of the viewer's light/dark mode. */}
                 {lab.printLetterhead && <div className="h-2 bg-[hsl(var(--brand-600))]" aria-hidden />}
-                <div className="px-6 pt-5">
+                <div className="px-6 pt-5 print:px-0 print:pt-0">
                   {/* The clinic identity is the one the report payload carries — the laboratory as
                       it was when this report was generated — so a public verify/portal view with
                       no signed-in clinic prints the same masthead the issuing desk did. */}
@@ -463,7 +388,7 @@ export function ReportDocument({
           <tbody>
             <tr>
               <td className="p-0">
-        <div className="px-6 pb-2 pt-3">
+        <div className="px-6 pb-2 pt-3 print:px-0 print:pt-2">
 
       {report.reportType === 'PRELIMINARY' && (
         <p className="mt-2 border border-red-600 bg-red-50 px-2 py-1 text-center text-[11px] font-bold uppercase text-red-700">
@@ -494,93 +419,6 @@ export function ReportDocument({
           />
         </div>
       </section>
-
-      {report.hasCritical && (
-        <div className="my-2 break-inside-avoid border border-red-600 bg-red-50 px-2 py-1 text-xs text-red-700">
-          <p className="font-semibold">{t('⚠ Critical value present — verbal notification protocol applies.')}</p>
-          {/* The warning above is only half the record. What the lab is asked to prove is that
-              somebody actually made the call, so the log goes on the document itself rather than
-              living only in the system. */}
-          {report.criticalNotices && report.criticalNotices.length > 0 ? (
-            <ul className="mt-1 space-y-0.5 text-[10.5px] font-normal text-red-900">
-              {report.criticalNotices.map((n, i) => (
-                <li key={i}>
-                  {n.waived ? (
-                    <>
-                      {n.testName ? <span className="font-semibold">{n.testName}: </span> : null}
-                      {t('Callback waived')}
-                      {n.waivedReason ? ` — ${n.waivedReason}` : ''}
-                      {n.loggedBy ? ` (${t('by')} ${n.loggedBy})` : ''}
-                    </>
-                  ) : (
-                    <>
-                      {n.testName ? <span className="font-semibold">{n.testName}: </span> : null}
-                      {t('Notified')} {n.notifiedName ?? '—'}
-                      {n.notifiedRole ? ` (${n.notifiedRole})` : ''}
-                      {n.contactMethod ? ` ${t('by')} ${n.contactMethod.toLowerCase()}` : ''}
-                      {n.notifiedAt ? ` ${t('on')} ${dt(n.notifiedAt)}` : ''}
-                      {n.readBackConfirmed ? ` · ${t('read-back confirmed')}` : ''}
-                      {n.loggedBy ? ` · ${t('logged by')} ${n.loggedBy}` : ''}
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            // Saying nothing here would read as "no call was needed"; the absence of a record is
-            // itself the thing the lab needs to see.
-            <p className="mt-1 text-[10.5px] font-normal italic text-red-900">
-              {t('No callback has been logged for this report.')}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Sits below the critical banner, which stays the loudest thing on the page. This is the
-          orientation layer under it: on a bundled panel a clinician should not have to read forty
-          rows to learn which three are out of range. */}
-      {showAbnormalSummary && (
-        <section className="mt-2 break-inside-avoid rounded-md border border-gray-300 bg-gray-50/70 px-3 py-2">
-          <h2 className="text-[9.5px] font-bold uppercase tracking-wider text-gray-600">
-            {t('Out-of-range findings ({count} of {total})', {
-              count: abnormal.length,
-              total: totalParameters,
-            })}
-          </h2>
-          {/* Each panel's label sits in its own fixed column so the rows line up as a definition
-              list — left to wrap inline, a panel whose findings overflow pushes its own label onto
-              a separate line and the block loses its alignment from row to row. */}
-          <ul className="mt-1 space-y-1 text-[11px]">
-            {abnormalGroups.map((group) => (
-              <li key={group.testName} className="flex items-baseline gap-x-2">
-                {qualifyFindings && (
-                  <span className="w-28 shrink-0 text-[9px] font-semibold uppercase leading-snug tracking-wide text-gray-500">
-                    {group.testName}
-                  </span>
-                )}
-                <span className="flex flex-1 flex-wrap gap-x-3 gap-y-0.5">
-                  {group.findings.map((f) => (
-                    <span
-                      key={f.name}
-                      className={f.critical ? 'font-bold text-red-700' : 'text-amber-900'}
-                    >
-                      {f.name}{' '}
-                      <span className="font-mono font-semibold">
-                        {f.value}
-                        {f.unit ? ` ${f.unit}` : ''}
-                      </span>
-                      {f.arrow ? <span className="ml-0.5 font-bold">{f.arrow}</span> : null}
-                    </span>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1.5 text-[9px] italic text-gray-500">
-            {t('Orientation only — reference intervals, methods and comments are in the tables below.')}
-          </p>
-        </section>
-      )}
 
       {report.tests.map((test, testIndex) => {
         const isSemiQuant = test.reportLayout === 'SEMI_QUANT_PROFILE';
@@ -702,7 +540,7 @@ export function ReportDocument({
                                   ? 'font-extrabold text-red-700'
                                   : isAbnormal
                                     ? 'font-bold text-amber-800'
-                                    : 'font-semibold text-gray-950'
+                                    : 'font-normal text-gray-900'
                               }`}
                             >
                               {p.value}

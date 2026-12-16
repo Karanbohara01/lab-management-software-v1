@@ -105,8 +105,6 @@ public final class ReportPdfHtml {
 
         banners(h, report);
         patientStrip(h, report, ctx);
-        criticalBlock(h, report, ctx);
-        outOfRangeSummary(h, report);
         List<TestBlock> tests = report.tests();
         for (int i = 0; i < tests.size(); i++) {
             // Never on the first: that would open the report with a blank sheet.
@@ -895,7 +893,7 @@ public final class ReportPdfHtml {
                                             color: #444; text-transform: uppercase; }
                 .r-abn { background-color: #fffbeb; }
                 .r-crit { background-color: #fef2f2; }
-                .v-norm { font-weight: bold; }
+                .v-norm { font-weight: normal; }
                 .v-abn { font-weight: bold; color: #92400e; }
                 .v-crit { font-weight: bold; color: #b91c1c; }
                 .na { font-style: italic; color: #888; }
