@@ -280,7 +280,7 @@ export function PathologySuitePage() {
     Promise.all([
       patientsApi.list({ activeOnly: true, size: 100 }).then((r) => setPatients(r.content)).catch(() => {}),
       doctorsApi.list({ activeOnly: true, size: 100 }).then((r) => setDoctors(r.content)).catch(() => {}),
-      testCatalogApi.list({ activeOnly: true, size: 150 }).then((r) => setCatalogTests(r.content)).catch(() => {}),
+      testCatalogApi.listAll({ activeOnly: true }).then(setCatalogTests).catch(() => {}),
       samplesApi.list({ size: 100 }).then((r) => setSamples(r.content)).catch(() => {}),
       reportsApi.list({ size: 100 }).then((r) => setReleasedReports(r.content)).catch(() => {}),
       parameterMasterApi.list({ activeOnly: true, size: 250 }).then((r) => setParameterOptions(r.content)).catch(() => {}),

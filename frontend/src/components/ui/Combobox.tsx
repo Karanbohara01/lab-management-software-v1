@@ -119,6 +119,8 @@ export function Combobox({
       e.preventDefault();
       if (filtered[activeIndex]) choose(filtered[activeIndex]);
     } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
       setQuery('');
       onSearchChange?.('');

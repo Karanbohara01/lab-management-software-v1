@@ -17,6 +17,7 @@ import {
   Printer,
   Receipt,
   RefreshCw,
+  Search,
   Send,
   Settings2,
   ShieldAlert,
@@ -191,6 +192,7 @@ export function B2bExchangePanel({
   const [ratePrice, setRatePrice] = useState('');
   const [rateDiscountMode, setRateDiscountMode] = useState<'INHERIT' | 'NONE' | 'PERCENT' | 'AMOUNT'>('INHERIT');
   const [rateDiscountValue, setRateDiscountValue] = useState('');
+  const [rateTableSearch, setRateTableSearch] = useState('');
   const [savingRate, setSavingRate] = useState(false);
 
   // Partner Ledger, Payment Settlement & Monthly Statement Modal
@@ -371,6 +373,7 @@ export function B2bExchangePanel({
     setRatePrice('');
     setRateDiscountMode('INHERIT');
     setRateDiscountValue('');
+    setRateTableSearch('');
     setLoadingRates(true);
     try {
       const rates = await pathologyOpsApi.listPartnerRates(p.id);
@@ -1209,7 +1212,7 @@ export function B2bExchangePanel({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
                   <div className="sm:col-span-5">
                     <Combobox
-                      label="Select Test from Catalog"
+                      label={`Select Test from Catalog (${catalogTests.length} tests)`}
                       value={rateTestId}
                       onChange={(val) => {
                         setRateTestId(val);
@@ -1298,6 +1301,30 @@ export function B2bExchangePanel({
                 </div>
               </div>
 
+              {/* Saved overrides search bar */}
+              {partnerRates.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[200px] max-w-sm">
+                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" />
+                    <input
+                      type="text"
+                      value={rateTableSearch}
+                      onChange={(e) => setRateTableSearch(e.target.value)}
+                      placeholder="Search saved custom overrides by code or test name…"
+                      className="h-8 w-full rounded-lg border border-input bg-surface pl-8 pr-3 text-xs focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                  <span className="text-[11px] text-muted">
+                    {rateTableSearch.trim()
+                      ? `${partnerRates.filter((r) => {
+                          const q = rateTableSearch.trim().toLowerCase();
+                          return r.testCode.toLowerCase().includes(q) || r.testName.toLowerCase().includes(q);
+                        }).length} of ${partnerRates.length} overrides`
+                      : `${partnerRates.length} custom override${partnerRates.length === 1 ? '' : 's'}`}
+                  </span>
+                </div>
+              )}
+
               {/* A lab negotiates rates for dozens of tests; at the old height four rows showed
                   before scrolling, so the list read as a scrap rather than the contract it is. */}
               <div className="max-h-[22rem] overflow-x-auto overflow-y-auto rounded-lg border border-border">
@@ -1321,8 +1348,23 @@ export function B2bExchangePanel({
                           No custom overrides set. Tests use their catalog B2B discount or this client&apos;s {configPartner.discountPercent}% flat discount.
                         </td>
                       </tr>
-                    ) : (
-                      partnerRates.map((r) => {
+                    ) : (() => {
+                      const q = rateTableSearch.trim().toLowerCase();
+                      const visibleRates = q
+                        ? partnerRates.filter(
+                            (r) => r.testCode.toLowerCase().includes(q) || r.testName.toLowerCase().includes(q),
+                          )
+                        : partnerRates;
+                      if (visibleRates.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={6} className="px-3 py-4 text-center text-muted">
+                              No custom overrides match &ldquo;{rateTableSearch.trim()}&rdquo;.
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return visibleRates.map((r) => {
                         const net = r.netPrice ?? r.customPrice;
                         const discAmt = r.discountAmount ?? Math.max(0, r.customPrice - net);
                         const sourceBadge =
@@ -1406,8 +1448,8 @@ export function B2bExchangePanel({
                             </td>
                           </tr>
                         );
-                      })
-                    )}
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>

@@ -99,7 +99,7 @@ public final class ReportPdfHtml {
         pageHeader(h, report);
         h.append("</td></tr></thead>");
         h.append("<tfoot><tr><td>");
-        pageFooter(h, report);
+        pageFooter(h, report, ctx);
         h.append("</td></tr></tfoot>");
         h.append("<tbody><tr><td>");
 
@@ -115,7 +115,6 @@ public final class ReportPdfHtml {
         }
         pendingTestsNote(h, report);
         endOfReport(h);
-        footer(h, report, ctx);
 
         h.append("</td></tr></tbody></table>");
         h.append("</body></html>");
@@ -170,9 +169,13 @@ public final class ReportPdfHtml {
         h.append("</div>");
     }
 
-    /** The counterpart to {@link #pageHeader}: the lab's standing footnote and the page count. */
-    private static void pageFooter(StringBuilder h, Detail report) {
+    /**
+     * The counterpart to {@link #pageHeader}: repeats the authorised signatures, electronic sign-off,
+     * verification QR, standing lab footnote, and page count at the bottom of every page.
+     */
+    private static void pageFooter(StringBuilder h, Detail report, Context ctx) {
         h.append("<div class=\"page-footer\">");
+        footer(h, report, ctx);
         if (notBlank(report.laboratory().reportFooter())) {
             h.append("<div class=\"pf-note\">")
                     .append(esc(report.laboratory().reportFooter())).append("</div>");
@@ -190,16 +193,6 @@ public final class ReportPdfHtml {
         if ("PRELIMINARY".equals(report.reportType())) {
             h.append("<div class=\"banner banner-red\">PRELIMINARY &#8212; NOT ALL REQUESTED TESTS ARE "
                     + "REPORTED YET. A FINAL REPORT WILL FOLLOW.</div>");
-        }
-        // Narrative tests are excluded: an unfilled section is simply left out of a prose report,
-        // so the banner would promise a "Not performed" marking that appears nowhere below it.
-        boolean anyUnperformed = report.tests().stream()
-                .filter(t -> !NARRATIVE_LAYOUT.equalsIgnoreCase(t.reportLayout()))
-                .flatMap(t -> t.parameters().stream())
-                .anyMatch(p -> p.value() == null);
-        if (anyUnperformed) {
-            h.append("<div class=\"banner banner-amber\">Some parameters in this report were not "
-                    + "performed &#8212; they are marked &#8220;Not performed&#8221; below.</div>");
         }
     }
 
@@ -397,16 +390,19 @@ public final class ReportPdfHtml {
 
         String previousHeading = null;
         for (ParameterLine p : test.parameters()) {
+            // Only performed parameters are printed; blank/unperformed analytes are omitted
+            // rather than shown as "Not performed".
+            if (!notBlank(p.value())) continue;
+
             if (notBlank(p.groupHeading()) && !p.groupHeading().equals(previousHeading)) {
                 h.append("<tr><td colspan=\"5\" class=\"res-group\">")
                         .append(esc(upper(p.groupHeading()))).append("</td></tr>");
             }
             previousHeading = p.groupHeading();
 
-            boolean performed = p.value() != null;
             ResultFlag flag = p.flag() == null ? ResultFlag.NONE : p.flag();
-            boolean critical = performed && flag.isCritical();
-            boolean abnormal = performed && flag.isAbnormal();
+            boolean critical = flag.isCritical();
+            boolean abnormal = flag.isAbnormal();
             String rowClass = critical ? "r-crit" : abnormal ? "r-abn" : "";
 
             h.append("<tr class=\"").append(rowClass).append("\">");
@@ -414,25 +410,19 @@ public final class ReportPdfHtml {
                     .append(esc(p.name())).append("</td>");
 
             h.append("<td class=\"c-val ").append(critical ? "v-crit" : abnormal ? "v-abn" : "v-norm").append("\">");
-            if (performed) {
-                h.append(esc(p.value()));
-                h.append(arrowImg(arrowFor(flag), critical));
-            } else {
-                h.append("<span class=\"na\">Not performed</span>");
-            }
+            h.append(esc(p.value()));
+            h.append(arrowImg(arrowFor(flag), critical));
             h.append("</td>");
 
             h.append("<td class=\"c-unit\">").append(esc(nullToEmpty(p.unit()))).append("</td>");
             h.append("<td class=\"c-ref\">")
-                    .append(performed ? esc(p.referenceText() == null ? "—" : p.referenceText()) : "")
+                    .append(esc(p.referenceText() == null ? "—" : p.referenceText()))
                     .append("</td>");
 
             // Deliberately blank for an in-range result: labelling every normal row "Normal" spends
             // the reader's attention on the rows that need none.
             h.append("<td class=\"c-flag\">");
-            if (!performed) {
-                h.append("<span class=\"na\">—</span>");
-            } else if (abnormal) {
+            if (abnormal) {
                 h.append("<span class=\"badge ").append(critical ? "badge-crit" : "badge-abn").append("\">")
                         .append(labelFor(flag)).append("</span>");
             }

@@ -101,6 +101,7 @@ public class TestResultService {
         for (SampleItem item : sample.getItems()) {
             TestResult result = TestResult.create(item, item.getTest().getTurnaroundHours());
             for (TestParameter parameter : item.getTest().getParameters()) {
+                if (!parameter.isActive()) continue;
                 result.addParameterSlot(parameter);
             }
             resultRepository.save(result);

@@ -239,11 +239,21 @@ export function evaluateResultFlag(
   }
 
   // Qualitative evaluations
-  const upper = trimmed.toUpperCase();
+  const upper = trimmed.toUpperCase().replace(/\s+/g, ' ');
   if (upper === 'POSITIVE' || upper === 'REACTIVE') {
     return 'ABNORMAL';
   }
-  if (upper === 'NEGATIVE' || upper === 'NON-REACTIVE') {
+  if (
+    upper === 'NEGATIVE' ||
+    upper === 'NON-REACTIVE' ||
+    upper === 'NON REACTIVE' ||
+    upper === 'NONREACTIVE' ||
+    upper === 'NIL' ||
+    upper === 'NILL' ||
+    upper === 'ABSENT' ||
+    upper === 'NOT SEEN' ||
+    upper === 'NOT DETECTED'
+  ) {
     return 'NORMAL';
   }
 

@@ -546,3 +546,68 @@ describe('ReportDocument narrative layout', () => {
     expect(summary!.textContent).not.toContain('anisopoikilocytosis');
   });
 });
+
+describe('ReportDocument unperformed parameters', () => {
+  it('omits unperformed parameters, empty group headings, and the Not performed banner', () => {
+    const lftTest: ReportTestBlock = {
+      testCode: 'LFT',
+      testName: 'LIVER FUNCTION TEST',
+      departmentName: 'Biochemistry',
+      method: 'Photometry',
+      reportLayout: null,
+      cutoffLegendJson: null,
+      clinicalInterpretation: null,
+      stripImageDataUri: null,
+      lotNumber: null,
+      incubationDate: null,
+      specimen: 'BLOOD_SERUM',
+      accessionNumber: 'S000010',
+      collectedAt: COLLECTED_AT,
+      receivedAt: COLLECTED_AT,
+      comment: null,
+      verifiedBy: 'S. Gurung',
+      approvedBy: 'Dr. R. Pandey',
+      approvedAt: COLLECTED_AT,
+      parameters: [
+        {
+          name: 'Alkaline Phosphatase',
+          unit: 'U/L',
+          value: '123',
+          flag: 'NORMAL',
+          referenceText: '40 - 129',
+          comment: null,
+          groupHeading: 'LIVER ENZYMES',
+        },
+        {
+          name: 'GGT',
+          unit: 'U/L',
+          value: null,
+          flag: 'NONE',
+          referenceText: '8 - 61',
+          comment: null,
+          groupHeading: 'LIVER ENZYMES',
+        },
+        {
+          name: 'Globulin',
+          unit: 'g/dL',
+          value: '   ',
+          flag: 'NONE',
+          referenceText: '2.0 - 3.5',
+          comment: null,
+          groupHeading: 'EMPTY GROUP',
+        },
+      ],
+    };
+
+    render(<ReportDocument report={reportWith({ tests: [lftTest] })} isPreview />);
+
+    expect(screen.getByText('Alkaline Phosphatase')).toBeInTheDocument();
+    expect(screen.getByText('123')).toBeInTheDocument();
+    expect(screen.getByText('LIVER ENZYMES')).toBeInTheDocument();
+    expect(screen.queryByText('GGT')).not.toBeInTheDocument();
+    expect(screen.queryByText('Globulin')).not.toBeInTheDocument();
+    expect(screen.queryByText('EMPTY GROUP')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not performed/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/were not performed/i)).not.toBeInTheDocument();
+  });
+});

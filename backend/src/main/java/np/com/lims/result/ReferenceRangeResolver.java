@@ -171,11 +171,45 @@ public class ReferenceRangeResolver {
         return true;
     }
 
+    private static final java.util.Set<String> NEGATIVE_SYNONYMS = java.util.Set.of(
+            "nil", "nill", "negative", "neg", "absent", "none",
+            "not seen", "not detected", "non-reactive", "non reactive", "nonreactive", "normal"
+    );
+
+    private static final java.util.Set<String> NORMAL_URINE_COLOURS = java.util.Set.of(
+            "pale yellow", "light yellow", "straw", "straw yellow", "yellow", "clear yellow"
+    );
+
     private static ResultFlag textFlag(ReferenceRange range, String value) {
         if (range.getNormalText() == null || range.getNormalText().isBlank() || value == null || value.isBlank()) {
             return ResultFlag.NONE;
         }
-        return range.getNormalText().trim().equalsIgnoreCase(value.trim()) ? ResultFlag.NORMAL : ResultFlag.ABNORMAL;
+        String normVal = normalizeText(value);
+        String normRef = normalizeText(range.getNormalText());
+        if (normRef.equals(normVal)) {
+            return ResultFlag.NORMAL;
+        }
+        // Reference strings commonly list acceptable normal variants separated by '/', ',', ';', '|', or 'or'
+        // (e.g. "Nil / Negative", "Pale yellow / Straw"). Matching any alternative is normal.
+        String[] alternatives = range.getNormalText().split("\\s*(?:/|,|;|\\||\\bor\\b)\\s*");
+        for (String alt : alternatives) {
+            String normAlt = normalizeText(alt);
+            if (normAlt.isEmpty()) continue;
+            if (normAlt.equals(normVal)) {
+                return ResultFlag.NORMAL;
+            }
+            if (NEGATIVE_SYNONYMS.contains(normAlt) && NEGATIVE_SYNONYMS.contains(normVal)) {
+                return ResultFlag.NORMAL;
+            }
+            if (NORMAL_URINE_COLOURS.contains(normAlt) && NORMAL_URINE_COLOURS.contains(normVal)) {
+                return ResultFlag.NORMAL;
+            }
+        }
+        return ResultFlag.ABNORMAL;
+    }
+
+    private static String normalizeText(String raw) {
+        return raw.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
     }
 
     private static String numericReferenceText(ReferenceRange range) {

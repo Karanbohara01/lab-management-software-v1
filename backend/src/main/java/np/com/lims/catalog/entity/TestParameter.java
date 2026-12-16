@@ -74,6 +74,14 @@ public class TestParameter extends BaseEntity {
     @Column(name = "delta_check_percent", precision = 6, scale = 2)
     private BigDecimal deltaCheckPercent;
 
+    /**
+     * Soft-retire flag: when a parameter is removed from a test that already has patient results
+     * or QC runs pointing to it, we set {@code active = false} instead of hard-deleting it so
+     * historical clinical records keep full referential integrity while new orders omit it.
+     */
+    @Column(nullable = false)
+    private boolean active = true;
+
     @OneToMany(mappedBy = "parameter", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     @org.hibernate.annotations.BatchSize(size = 50)
@@ -91,16 +99,29 @@ public class TestParameter extends BaseEntity {
         this.displayOrder = displayOrder;
     }
 
-    /**
-     * Updates everything except {@code code}, which is this parameter's matching identity across
-     * catalog edits (see {@code LabTestService.replaceParameters}) — changing it is treated as
-     * replacing the parameter, not renaming it in place.
-     */
     public void updateIdentity(String name, String unit, ParameterDataType dataType, int displayOrder) {
+        updateIdentity(this.code, name, unit, dataType, displayOrder);
+    }
+
+    public void updateIdentity(String code, String name, String unit, ParameterDataType dataType, int displayOrder) {
+        this.code = code;
         this.name = name;
         this.unit = unit;
         this.dataType = dataType == null ? ParameterDataType.NUMERIC : dataType;
         this.displayOrder = displayOrder;
+        this.active = true;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void retire() {
+        this.active = false;
+    }
+
+    public void activate() {
+        this.active = true;
     }
 
     public void configure(Integer decimalPlaces, String calculationFormula, String allowedValues,

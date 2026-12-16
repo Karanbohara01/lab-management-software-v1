@@ -377,11 +377,84 @@ export function ReportDocument({
           <tfoot>
             <tr>
               <td className="p-0">
-                <div className="mx-6 mt-2 border-t border-gray-300 pb-3 pt-1.5 text-[9px] leading-snug text-gray-500">
-                  {lab.reportFooter && <div>{lab.reportFooter}</div>}
-                  <div>
-                    {report.reportNumber} · {t(REPORT_TYPE_LABEL[report.reportType])} ·{' '}
-                    {report.patientName} · {t('MRN')} {report.patientMrn}
+                <div className="mx-6 mt-2 border-t border-gray-300 pb-3 pt-2 text-[11px] text-gray-700">
+                  {report.signatories.length > 0 && (
+                    <div
+                      className={`mb-4 grid gap-x-6 gap-y-3 ${
+                        report.signatories.length === 1
+                          ? 'grid-cols-1 justify-items-end'
+                          : report.signatories.length === 2
+                            ? 'grid-cols-2'
+                            : report.signatories.length === 3
+                              ? 'grid-cols-3'
+                              : 'grid-cols-2 sm:grid-cols-4'
+                      }`}
+                    >
+                      {report.signatories.map((s, i) => (
+                        <div key={`${s.title}-${i}`} className="text-center">
+                          <div className="mx-auto flex h-10 max-w-[165px] items-end justify-center border-b border-gray-500 pb-0.5">
+                            {s.signatureDataUri && (
+                              <img src={s.signatureDataUri} alt={t('Signature')} className="max-h-9 max-w-full object-contain" />
+                            )}
+                          </div>
+                          {s.signatoryName && (
+                            <p className="mt-1 text-[11px] font-bold leading-tight text-gray-900">
+                              {signatoryName(s.signatoryName, s.title)}
+                            </p>
+                          )}
+                          {s.qualification && (
+                            <p className="text-[9.5px] leading-tight text-gray-700">{s.qualification}</p>
+                          )}
+                          {s.councilRegNo && (
+                            <p className="font-mono text-[9px] leading-tight text-gray-600">
+                              {councilRegistration(s.councilRegNo)}
+                            </p>
+                          )}
+                          <p className={`text-[10px] leading-tight ${s.signatoryName ? 'text-gray-600' : 'mt-1 font-medium text-gray-800'}`}>
+                            {s.signatoryName ? signatoryRole(s.title, 'Authorised Signatory') : s.title}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {report.signedBy && (
+                    <p className="mt-1">
+                      {t('Electronically signed by')} <span className="font-semibold">{report.signedBy}</span>
+                      {report.signerCredentials ? `, ${report.signerCredentials}` : ''}
+                      {report.signedAt ? ` ${t('on {date}', { date: dt(report.signedAt) })}` : ''}.
+                    </p>
+                  )}
+                  {report.verificationToken && (
+                    <div className="mt-2 flex items-center gap-3 rounded-md border border-gray-200 bg-gray-50/70 p-2 break-inside-avoid">
+                      <VerificationQr url={verificationUrl} />
+                      <p className="flex-1 text-[10.5px] leading-snug">
+                        <span className="font-semibold text-gray-900">{t('Verify Report Authenticity')}</span>
+                        <br />
+                        {t('Scan QR code or visit')}{' '}
+                        <span className="font-mono text-[10px] text-gray-800">
+                          {typeof window !== 'undefined' ? window.location.origin : ''}/verify/{report.verificationToken}
+                        </span>
+                        {report.contentHash ? (
+                          <>
+                            <br />
+                            <span className="font-mono text-[9.5px] text-gray-500">SHA-256: {report.contentHash.slice(0, 16)}…</span>
+                          </>
+                        ) : null}
+                      </p>
+                    </div>
+                  )}
+                  <p className="mt-1">
+                    {t('Status')}: {t(REPORT_STATUS_LABEL[report.status])}
+                    {report.status === 'DELIVERED' && report.deliveryMethod
+                      ? ` (${report.deliveryMethod}${report.deliveryRecipient ? ` → ${report.deliveryRecipient}` : ''})`
+                      : ''}
+                  </p>
+                  <div className="mt-1.5 border-t border-gray-200 pt-1 text-[9px] leading-snug text-gray-500">
+                    {lab.reportFooter && <div>{lab.reportFooter}</div>}
+                    <div>
+                      {report.reportNumber} · {t(REPORT_TYPE_LABEL[report.reportType])} ·{' '}
+                      {report.patientName} · {t('MRN')} {report.patientMrn}
+                    </div>
                   </div>
                 </div>
               </td>
@@ -395,16 +468,6 @@ export function ReportDocument({
       {report.reportType === 'PRELIMINARY' && (
         <p className="mt-2 border border-red-600 bg-red-50 px-2 py-1 text-center text-[11px] font-bold uppercase text-red-700">
           {t('Preliminary — not all requested tests are reported yet. A final report will follow.')}
-        </p>
-      )}
-      {/* Narrative tests are excluded: an unfilled section is simply left out of a prose report,
-          so the banner would promise a "Not performed" marking that appears nowhere below it. */}
-      {report.tests.some(
-        (test) =>
-          test.reportLayout !== NARRATIVE_LAYOUT && test.parameters.some((p) => p.value == null),
-      ) && (
-        <p className="mt-2 border border-amber-600 bg-amber-50 px-2 py-1 text-center text-[11px] font-semibold text-amber-800">
-          {t('Some parameters in this report were not performed — they are marked “Not performed” below.')}
         </p>
       )}
 
@@ -609,69 +672,72 @@ export function ReportDocument({
                   </tr>
                 </thead>
                 <tbody>
-                  {test.parameters.map((p, i) => {
-                    const badge = flagBadge(p.flag);
-                    const previousHeading = i > 0 ? (test.parameters[i - 1]?.groupHeading ?? null) : null;
-                    const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
-                    const isCritical = p.flag === 'CRITICAL_LOW' || p.flag === 'CRITICAL_HIGH';
-                    const isAbnormal = badge !== null;
-                    return (
-                      <Fragment key={p.name}>
-                        {showHeading && (
-                          <tr className="break-inside-avoid break-after-avoid">
-                            <td
-                              colSpan={5}
-                              className="border-l-2 border-[hsl(var(--brand-400))] bg-gray-100/80 py-1 pl-2 pt-1.5 text-[10.5px] font-bold uppercase tracking-wider text-gray-700"
-                            >
-                              {p.groupHeading}
-                            </td>
-                          </tr>
-                        )}
-                        <tr className={`break-inside-avoid border-b border-gray-200 ${badge ? badge.rowClass : i % 2 === 1 ? 'bg-gray-50/40' : ''}`}>
-                          <td className={`py-1.5 pr-2 text-gray-900 ${p.groupHeading ? 'pl-3.5' : 'pl-2'}`}>{p.name}</td>
-                          <td
-                            className={`py-1.5 text-center font-mono ${
-                              isCritical
-                                ? 'font-extrabold text-red-700'
-                                : isAbnormal
-                                  ? 'font-bold text-amber-800'
-                                  : 'font-semibold text-gray-950'
-                            }`}
-                          >
-                            {p.value ?? <span className="font-sans font-normal italic text-gray-500">{t('Not performed')}</span>}
-                            {p.value != null && badge?.arrow ? (
-                              <span className="ml-0.5 font-bold" aria-label={t(badge.label)}>
-                                {badge.arrow}
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="py-1.5 text-gray-600">{p.unit ?? ''}</td>
-                          <td className="py-1.5 font-mono text-[11px] text-gray-700">
-                            {p.value == null ? '' : (p.referenceText ?? '—')}
-                          </td>
-                          {/* Deliberately blank for an in-range result. Labelling all forty normal
-                              rows "Normal" spends the reader's attention on the rows that need
-                              none and leaves the two that matter competing with the noise. */}
-                          <td className="py-1.5 pr-2 text-right">
-                            {p.value == null ? (
-                              <span className="text-[10px] italic text-gray-400">—</span>
-                            ) : badge ? (
-                              <span className={`inline-block rounded px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${badge.className}`}>
-                                {t(badge.label)}
-                              </span>
-                            ) : null}
-                          </td>
-                        </tr>
-                        {p.comment && (
-                          <tr className="break-inside-avoid">
-                            <td colSpan={5} className="pb-1 pl-3 text-[10px] italic text-gray-600">
-                              {p.name}: {p.comment}
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
+                  {(() => {
+                    const performedParams = test.parameters.filter(
+                      (p) => p.value != null && p.value.trim() !== '',
                     );
-                  })}
+                    return performedParams.map((p, i) => {
+                      const badge = flagBadge(p.flag);
+                      const previousHeading = i > 0 ? (performedParams[i - 1]?.groupHeading ?? null) : null;
+                      const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
+                      const isCritical = p.flag === 'CRITICAL_LOW' || p.flag === 'CRITICAL_HIGH';
+                      const isAbnormal = badge !== null;
+                      return (
+                        <Fragment key={p.name}>
+                          {showHeading && (
+                            <tr className="break-inside-avoid break-after-avoid">
+                              <td
+                                colSpan={5}
+                                className="border-l-2 border-[hsl(var(--brand-400))] bg-gray-100/80 py-1 pl-2 pt-1.5 text-[10.5px] font-bold uppercase tracking-wider text-gray-700"
+                              >
+                                {p.groupHeading}
+                              </td>
+                            </tr>
+                          )}
+                          <tr className={`break-inside-avoid border-b border-gray-200 ${badge ? badge.rowClass : i % 2 === 1 ? 'bg-gray-50/40' : ''}`}>
+                            <td className={`py-1.5 pr-2 text-gray-900 ${p.groupHeading ? 'pl-3.5' : 'pl-2'}`}>{p.name}</td>
+                            <td
+                              className={`py-1.5 text-center font-mono ${
+                                isCritical
+                                  ? 'font-extrabold text-red-700'
+                                  : isAbnormal
+                                    ? 'font-bold text-amber-800'
+                                    : 'font-semibold text-gray-950'
+                              }`}
+                            >
+                              {p.value}
+                              {badge?.arrow ? (
+                                <span className="ml-0.5 font-bold" aria-label={t(badge.label)}>
+                                  {badge.arrow}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="py-1.5 text-gray-600">{p.unit ?? ''}</td>
+                            <td className="py-1.5 font-mono text-[11px] text-gray-700">
+                              {p.referenceText ?? '—'}
+                            </td>
+                            {/* Deliberately blank for an in-range result. Labelling all forty normal
+                                rows "Normal" spends the reader's attention on the rows that need
+                                none and leaves the two that matter competing with the noise. */}
+                            <td className="py-1.5 pr-2 text-right">
+                              {badge ? (
+                                <span className={`inline-block rounded px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${badge.className}`}>
+                                  {t(badge.label)}
+                                </span>
+                              ) : null}
+                            </td>
+                          </tr>
+                          {p.comment && (
+                            <tr className="break-inside-avoid">
+                              <td colSpan={5} className="pb-1 pl-3 text-[10px] italic text-gray-600">
+                                {p.name}: {p.comment}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    });
+                  })()}
                 </tbody>
               </table>
             )}
@@ -771,83 +837,6 @@ export function ReportDocument({
         <span>*** {t('End of Report')} ***</span>
         <div className="h-px flex-1 bg-gray-300" />
       </div>
-
-      <footer className="mt-3 break-inside-avoid pt-2 text-[11px] text-gray-700">
-        {report.signatories.length > 0 && (
-          <div
-            className={`mb-5 grid gap-x-6 gap-y-4 ${
-              report.signatories.length === 1
-                ? 'grid-cols-1 justify-items-end'
-                : report.signatories.length === 2
-                  ? 'grid-cols-2'
-                  : report.signatories.length === 3
-                    ? 'grid-cols-3'
-                    : 'grid-cols-2 sm:grid-cols-4'
-            }`}
-          >
-            {report.signatories.map((s, i) => (
-              <div key={`${s.title}-${i}`} className="text-center">
-                <div className="mx-auto flex h-10 max-w-[165px] items-end justify-center border-b border-gray-500 pb-0.5">
-                  {s.signatureDataUri && (
-                    <img src={s.signatureDataUri} alt={t('Signature')} className="max-h-9 max-w-full object-contain" />
-                  )}
-                </div>
-                {s.signatoryName && (
-                  <p className="mt-1 text-[11px] font-bold leading-tight text-gray-900">
-                    {signatoryName(s.signatoryName, s.title)}
-                  </p>
-                )}
-                {s.qualification && (
-                  <p className="text-[9.5px] leading-tight text-gray-700">{s.qualification}</p>
-                )}
-                {s.councilRegNo && (
-                  <p className="font-mono text-[9px] leading-tight text-gray-600">
-                    {councilRegistration(s.councilRegNo)}
-                  </p>
-                )}
-                <p className={`text-[10px] leading-tight ${s.signatoryName ? 'text-gray-600' : 'mt-1 font-medium text-gray-800'}`}>
-                  {/* An honorific here would only repeat the name printed above it. */}
-                  {s.signatoryName ? signatoryRole(s.title, 'Authorised Signatory') : s.title}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-        {report.signedBy && (
-          <p className="mt-1">
-            {t('Electronically signed by')} <span className="font-semibold">{report.signedBy}</span>
-            {report.signerCredentials ? `, ${report.signerCredentials}` : ''}
-            {report.signedAt ? ` ${t('on {date}', { date: dt(report.signedAt) })}` : ''}.
-          </p>
-        )}
-        {report.verificationToken && (
-          <div className="mt-2.5 flex items-center gap-3 rounded-md border border-gray-200 bg-gray-50/70 p-2 break-inside-avoid">
-            <VerificationQr url={verificationUrl} />
-            <p className="flex-1 text-[10.5px] leading-snug">
-              <span className="font-semibold text-gray-900">{t('Verify Report Authenticity')}</span>
-              <br />
-              {t('Scan QR code or visit')}{' '}
-              <span className="font-mono text-[10px] text-gray-800">
-                {typeof window !== 'undefined' ? window.location.origin : ''}/verify/{report.verificationToken}
-              </span>
-              {report.contentHash ? (
-                <>
-                  <br />
-                  <span className="font-mono text-[9.5px] text-gray-500">SHA-256: {report.contentHash.slice(0, 16)}…</span>
-                </>
-              ) : null}
-            </p>
-          </div>
-        )}
-        {/* The lab's standing footnote and the report number now ride in the repeating page
-            footer, so what belongs here is only what is true of the document as a whole. */}
-        <p className="mt-1">
-          {t('Status')}: {t(REPORT_STATUS_LABEL[report.status])}
-          {report.status === 'DELIVERED' && report.deliveryMethod
-            ? ` (${report.deliveryMethod}${report.deliveryRecipient ? ` → ${report.deliveryRecipient}` : ''})`
-            : ''}
-        </p>
-      </footer>
       </div>
               </td>
             </tr>
@@ -956,90 +945,87 @@ function SemiQuantResultTable({
         </tr>
       </thead>
       <tbody>
-        {test.parameters.map((p, i) => {
-          const evald = evaluateSemiQuant(p.value, cutoffs);
-          const previousHeading = i > 0 ? (test.parameters[i - 1]?.groupHeading ?? null) : null;
-          const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
-          const barColor =
-            evald.tier === 'strong'
-              ? 'bg-red-600'
-              : evald.tier === 'pos'
-                ? 'bg-[hsl(var(--brand-600))]'
-                : evald.tier === 'borderline'
-                  ? 'bg-amber-500'
-                  : 'bg-gray-400';
-          const badgeColor =
-            evald.tier === 'strong'
-              ? 'bg-red-100 text-red-800 border-red-300'
-              : evald.tier === 'pos'
-                ? 'bg-blue-100 text-blue-900 border-blue-300'
-                : evald.tier === 'borderline'
-                  ? 'bg-amber-100 text-amber-800 border-amber-300'
-                  : 'bg-gray-100 text-gray-600 border-gray-200';
-          const isPositive = evald.tier === 'pos' || evald.tier === 'strong';
+        {(() => {
+          const performedParams = test.parameters.filter(
+            (p) => p.value != null && p.value.trim() !== '',
+          );
+          return performedParams.map((p, i) => {
+            const evald = evaluateSemiQuant(p.value, cutoffs);
+            const previousHeading = i > 0 ? (performedParams[i - 1]?.groupHeading ?? null) : null;
+            const showHeading = p.groupHeading && p.groupHeading !== previousHeading;
+            const barColor =
+              evald.tier === 'strong'
+                ? 'bg-red-600'
+                : evald.tier === 'pos'
+                  ? 'bg-[hsl(var(--brand-600))]'
+                  : evald.tier === 'borderline'
+                    ? 'bg-amber-500'
+                    : 'bg-gray-400';
+            const badgeColor =
+              evald.tier === 'strong'
+                ? 'bg-red-100 text-red-800 border-red-300'
+                : evald.tier === 'pos'
+                  ? 'bg-blue-100 text-blue-900 border-blue-300'
+                  : evald.tier === 'borderline'
+                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                    : 'bg-gray-100 text-gray-600 border-gray-200';
+            const isPositive = evald.tier === 'pos' || evald.tier === 'strong';
 
-          return (
-            <Fragment key={p.name}>
-              {showHeading && (
-                <tr className="break-inside-avoid break-after-avoid">
-                  <td
-                    colSpan={4}
-                    className="border-l-2 border-[hsl(var(--brand-300))] bg-gray-50 py-1 pl-1.5 pt-2 text-[11px] font-bold uppercase tracking-wide text-gray-700"
-                  >
-                    {p.groupHeading}
+            return (
+              <Fragment key={p.name}>
+                {showHeading && (
+                  <tr className="break-inside-avoid break-after-avoid">
+                    <td
+                      colSpan={4}
+                      className="border-l-2 border-[hsl(var(--brand-300))] bg-gray-50 py-1 pl-1.5 pt-2 text-[11px] font-bold uppercase tracking-wide text-gray-700"
+                    >
+                      {p.groupHeading}
+                    </td>
+                  </tr>
+                )}
+                <tr className={`break-inside-avoid border-b border-gray-200 ${isPositive ? 'bg-red-50/40' : ''}`}>
+                  <td className={`py-1 pl-1.5 ${isPositive ? 'font-bold text-gray-950' : 'text-gray-800'} ${p.groupHeading ? 'pl-3' : ''}`}>
+                    {p.name}
                   </td>
-                </tr>
-              )}
-              <tr className={`break-inside-avoid border-b border-gray-200 ${isPositive ? 'bg-red-50/40' : ''}`}>
-                <td className={`py-1 pl-1.5 ${isPositive ? 'font-bold text-gray-950' : 'text-gray-800'} ${p.groupHeading ? 'pl-3' : ''}`}>
-                  {p.name}
-                </td>
-                <td className={`py-1 pr-2 text-right font-mono ${isPositive ? 'font-bold text-gray-950' : 'text-gray-800'}`}>
-                  {p.value != null ? (
-                    <>
-                      {p.value}
-                      {p.unit ? <span className="ml-1 text-[10px] font-normal text-gray-500">{p.unit}</span> : null}
-                    </>
-                  ) : (
-                    <span className="font-sans font-normal italic text-gray-500">{t('Not performed')}</span>
-                  )}
-                </td>
-                <td className="py-1 text-center">
-                  <span
-                    className={`inline-block min-w-[28px] rounded border px-1 py-0.2 font-mono text-[10.5px] font-bold ${badgeColor}`}
-                  >
-                    {evald.symbol}
-                  </span>
-                </td>
-                <td className="py-1 px-2">
-                  <div className="relative h-3.5 w-full overflow-hidden rounded-sm border border-gray-300 bg-gray-100">
-                    {/* 5-band vertical threshold dividers */}
-                    <div className="pointer-events-none absolute inset-0 grid grid-cols-5">
-                      <span className="border-r border-gray-300/80" />
-                      <span className="border-r border-gray-300/80" />
-                      <span className="border-r border-gray-300/80" />
-                      <span className="border-r border-gray-300/80" />
-                      <span />
-                    </div>
-                    {p.value != null && (
+                  <td className={`py-1 pr-2 text-right font-mono ${isPositive ? 'font-bold text-gray-950' : 'text-gray-800'}`}>
+                    {p.value}
+                    {p.unit ? <span className="ml-1 text-[10px] font-normal text-gray-500">{p.unit}</span> : null}
+                  </td>
+                  <td className="py-1 text-center">
+                    <span
+                      className={`inline-block min-w-[28px] rounded border px-1 py-0.2 font-mono text-[10.5px] font-bold ${badgeColor}`}
+                    >
+                      {evald.symbol}
+                    </span>
+                  </td>
+                  <td className="py-1 px-2">
+                    <div className="relative h-3.5 w-full overflow-hidden rounded-sm border border-gray-300 bg-gray-100">
+                      {/* 5-band vertical threshold dividers */}
+                      <div className="pointer-events-none absolute inset-0 grid grid-cols-5">
+                        <span className="border-r border-gray-300/80" />
+                        <span className="border-r border-gray-300/80" />
+                        <span className="border-r border-gray-300/80" />
+                        <span className="border-r border-gray-300/80" />
+                        <span />
+                      </div>
                       <div
                         className={`relative h-full ${barColor}`}
                         style={{ width: `${evald.percent}%` }}
                       />
-                    )}
-                  </div>
-                </td>
-              </tr>
-              {p.comment && (
-                <tr className="break-inside-avoid">
-                  <td colSpan={4} className="pb-1 pl-2 text-[10px] italic text-gray-600">
-                    {p.name}: {p.comment}
+                    </div>
                   </td>
                 </tr>
-              )}
-            </Fragment>
-          );
-        })}
+                {p.comment && (
+                  <tr className="break-inside-avoid">
+                    <td colSpan={4} className="pb-1 pl-2 text-[10px] italic text-gray-600">
+                      {p.name}: {p.comment}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          });
+        })()}
       </tbody>
     </table>
   );

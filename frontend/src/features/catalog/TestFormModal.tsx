@@ -48,6 +48,7 @@ const intish = z.preprocess(
 );
 
 const paramSchema = z.object({
+  parameterId: z.number().int().positive().optional(),
   code: z.string().max(32).optional(),
   name: z.string().min(1, 'Parameter name required').max(160),
   unit: z.string().max(32).optional(),
@@ -533,6 +534,7 @@ function buildPayload(v: ParsedValues, memberIds: number[]): TestUpsertPayload {
               (isNumeric && (p.low != null || p.high != null || p.criticalLow != null || p.criticalHigh != null)) ||
               (!isNumeric && !isLong && !!p.normalText);
             return {
+              id: p.parameterId,
               code: p.code || undefined,
               name: p.name.trim(),
               unit: p.unit || undefined,
@@ -673,6 +675,7 @@ export function TestFormModal({
         parameters: test.parameters.map((p) => {
           const r = p.referenceRanges[0];
           return {
+            parameterId: p.id,
             code: p.code ?? '',
             name: p.name,
             unit: p.unit ?? '',

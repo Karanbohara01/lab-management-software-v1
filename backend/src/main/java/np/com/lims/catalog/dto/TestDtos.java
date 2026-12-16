@@ -48,6 +48,7 @@ public final class TestDtos {
     }
 
     public record ParameterRequest(
+            Long id,
             @Size(max = 32) String code,
             @NotBlank @Size(max = 160) String name,
             @Size(max = 32) String unit,
@@ -64,6 +65,15 @@ public final class TestDtos {
             BigDecimal deltaCheckPercent,
             @Valid List<RangeRequest> referenceRanges
     ) {
+        public ParameterRequest(String code, String name, String unit, ParameterDataType dataType,
+                                int displayOrder, Integer decimalPlaces, String calculationFormula,
+                                String allowedValues, BigDecimal absurdLow, BigDecimal absurdHigh,
+                                String method, String loincCode, String groupHeading,
+                                BigDecimal deltaCheckPercent, List<RangeRequest> referenceRanges) {
+            this(null, code, name, unit, dataType, displayOrder, decimalPlaces, calculationFormula,
+                    allowedValues, absurdLow, absurdHigh, method, loincCode, groupHeading,
+                    deltaCheckPercent, referenceRanges);
+        }
     }
 
     public record SpecimenHandling(
@@ -314,7 +324,8 @@ public final class TestDtos {
                     t.getSpecimenType(), t.getPrice(), t.getCommissionCalcType(), t.getCommissionRate(),
                     t.getB2bDiscountType(), t.getB2bDiscountValue(),
                     t.getTurnaroundHours(), t.isReferral(), hasInterp,
-                    t.getParameters().size(), t.getProfileMembers().size(), t.isActive());
+                    (int) t.getParameters().stream().filter(TestParameter::isActive).count(),
+                    t.getProfileMembers().size(), t.isActive());
         }
     }
 
@@ -358,6 +369,7 @@ public final class TestDtos {
                     t.getB2bDiscountType(), t.getB2bDiscountValue(),
                     t.getTurnaroundHours(), handling, t.isAutoVerifyEnabled(), t.isActive(),
                     t.getParameters().stream()
+                            .filter(TestParameter::isActive)
                             .sorted(java.util.Comparator.comparingInt(TestParameter::getDisplayOrder)
                                     .thenComparing(TestParameter::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                             .map(ParameterResponse::from).toList(),

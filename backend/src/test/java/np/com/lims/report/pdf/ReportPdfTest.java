@@ -146,11 +146,19 @@ class ReportPdfTest {
     }
 
     @Test
-    void marksAnUnperformedParameterRatherThanShowingItAsNormal() {
+    void omitsUnperformedParametersAndDoesNotShowNotPerformedBanner() {
         String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
-                panel("CBC", param("Reticulocytes", ResultFlag.NONE, null)))), ctx());
+                panel("LFT",
+                        new ParameterLine("Alkaline Phosphatase", "U/L", "123", ResultFlag.NORMAL, "40 - 129", null, "LIVER ENZYMES"),
+                        new ParameterLine("GGT", "U/L", null, ResultFlag.NONE, "8 - 61", null, "LIVER ENZYMES"),
+                        new ParameterLine("Globulin", "g/dL", "", ResultFlag.NONE, "2.0 - 3.5", null, "EMPTY GROUP")))), ctx());
 
-        assertThat(html).contains("Not performed");
+        assertThat(html).contains("Alkaline Phosphatase").contains("123").contains("LIVER ENZYMES");
+        assertThat(html).doesNotContain("GGT")
+                .doesNotContain("Globulin")
+                .doesNotContain("EMPTY GROUP")
+                .doesNotContain("Not performed")
+                .doesNotContain("were not performed");
     }
 
     // ------------------------------------------------------------ out-of-range summary

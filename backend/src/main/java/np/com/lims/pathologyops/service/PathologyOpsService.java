@@ -772,7 +772,7 @@ public class PathologyOpsService {
             List<String> machineCodes = new ArrayList<>();
             if (si.getTest() != null && si.getTest().getParameters() != null) {
                 for (TestParameter p : si.getTest().getParameters()) {
-                    if (p.isCalculated()) continue;
+                    if (!p.isActive() || p.isCalculated()) continue;
                     String pCode = StringUtils.hasText(p.getCode()) ? p.getCode() : p.getName();
                     paramCodes.add(pCode);
                     String mCode = reverseMap.getOrDefault(LisProtocolParser.normalizeKey(pCode),

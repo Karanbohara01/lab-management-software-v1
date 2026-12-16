@@ -188,7 +188,7 @@ public class LabTestService {
     /** Dispatches: an ANALYTE carries parameters, a PROFILE carries member tests. */
     private void applyStructure(LabTest test, TestType type, List<ParameterRequest> parameters, List<Long> memberIds) {
         if (type == TestType.PROFILE) {
-            test.clearParameters();
+            retireOrRemoveParameters(test, new java.util.ArrayList<>(test.getParameters()));
             replaceMembers(test, memberIds);
         } else {
             test.clearProfileMembers();
@@ -232,26 +232,31 @@ public class LabTestService {
     }
 
     /**
-     * Replaces the parameter/range tree — the catalog editor always sends the complete set. A
-     * parameter whose incoming {@code code} matches an existing one is updated in place rather
-     * than deleted-and-recreated: {@code result_value}/{@code qc_run} rows carry a foreign key to
-     * the specific {@code test_parameter} row they were recorded against, so deleting and
-     * recreating every parameter on every edit permanently froze editing of any test that had
-     * ever produced a single result (the delete failed with a constraint violation). Only
-     * parameters genuinely dropped from the test — no incoming entry references their code, or
-     * they never had one — are actually removed; if one of those still has historical results,
-     * the same foreign key still protects it exactly as before, which is correct: you can't
-     * silently make a parameter that real patient data points to stop having existed.
+     * Replaces the parameter/range tree — the catalog editor always sends the complete set.
+     *
+     * <p>Existing parameters are matched in place by {@code id} first, then by {@code code}, then
+     * by codeless {@code name} — so editing a parameter's code, name, unit, ranges, or order never
+     * tries to delete-and-recreate a row referenced by {@code result_value} or {@code qc_run}.
+     *
+     * <p>Parameters genuinely dropped from the test are checked against historical references:
+     * unreferenced ones are hard-deleted, while referenced ones are soft-retired ({@code active = false})
+     * so they disappear from the editor and all new orders without breaking historical patient data.
      */
     private void replaceParameters(LabTest test, List<ParameterRequest> parameters) {
+        List<TestParameter> existing = new java.util.ArrayList<>(test.getParameters());
         if (parameters == null) {
-            test.clearParameters();
+            retireOrRemoveParameters(test, existing);
             return;
         }
-        List<TestParameter> existing = new java.util.ArrayList<>(test.getParameters());
+        java.util.Map<Long, TestParameter> existingById = new java.util.HashMap<>();
         java.util.Map<String, TestParameter> existingByCode = new java.util.HashMap<>();
         java.util.List<TestParameter> existingCodeless = new java.util.ArrayList<>();
+        // Index active parameters before retired ones so active rows win any code/name match.
+        existing.sort(java.util.Comparator.comparing(TestParameter::isActive).reversed());
         for (TestParameter p : existing) {
+            if (p.getId() != null) {
+                existingById.put(p.getId(), p);
+            }
             if (p.getCode() != null) {
                 existingByCode.putIfAbsent(p.getCode().toLowerCase(), p);
             } else {
@@ -280,12 +285,19 @@ public class LabTestService {
             String normCode = trimToNull(pr.code());
             String normName = pr.name().trim();
             TestParameter parameter = null;
-            if (normCode != null) {
+            if (pr.id() != null) {
+                TestParameter byId = existingById.get(pr.id());
+                if (byId != null && !reused.contains(byId)) {
+                    parameter = byId;
+                }
+            }
+            if (parameter == null && normCode != null) {
                 TestParameter byCode = existingByCode.get(normCode.toLowerCase());
                 if (byCode != null && !reused.contains(byCode)) {
                     parameter = byCode;
                 }
-            } else {
+            }
+            if (parameter == null && normCode == null) {
                 for (TestParameter candidate : existingCodeless) {
                     if (!reused.contains(candidate) && candidate.getName().equalsIgnoreCase(normName)) {
                         parameter = candidate;
@@ -294,7 +306,7 @@ public class LabTestService {
                 }
             }
             if (parameter != null) {
-                parameter.updateIdentity(normName, trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
+                parameter.updateIdentity(normCode, normName, trimToNull(pr.unit()), pr.dataType(), pr.displayOrder());
                 parameter.clearRanges();
                 reused.add(parameter);
             } else {
@@ -315,7 +327,31 @@ public class LabTestService {
             }
         }
         existing.removeAll(reused);
-        test.removeParameters(existing);
+        retireOrRemoveParameters(test, existing);
+    }
+
+    private void retireOrRemoveParameters(LabTest test, List<TestParameter> dropped) {
+        if (dropped == null || dropped.isEmpty()) {
+            return;
+        }
+        List<Long> droppedIds = dropped.stream()
+                .map(TestParameter::getId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        java.util.Set<Long> referenced = droppedIds.isEmpty()
+                ? java.util.Set.of()
+                : new java.util.HashSet<>(testRepository.findReferencedParameterIds(droppedIds));
+        List<TestParameter> toHardDelete = new java.util.ArrayList<>();
+        for (TestParameter p : dropped) {
+            if (p.getId() != null && referenced.contains(p.getId())) {
+                p.retire();
+            } else {
+                toHardDelete.add(p);
+            }
+        }
+        if (!toHardDelete.isEmpty()) {
+            test.removeParameters(toHardDelete);
+        }
     }
 
     private static String normalizeAllowed(String raw) {
