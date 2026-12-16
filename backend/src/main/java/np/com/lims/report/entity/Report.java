@@ -57,6 +57,10 @@ public class Report extends BaseEntity {
     @Column(name = "report_type", nullable = false, length = 16)
     private ReportType reportType = ReportType.FINAL;
 
+    /** Comma-separated names of tests on this order that were still pending when this report was issued. */
+    @Column(name = "pending_tests_note", length = 1000)
+    private String pendingTestsNote;
+
     @Column(name = "verification_token", length = 40)
     private String verificationToken;
 
@@ -233,6 +237,14 @@ public class Report extends BaseEntity {
 
     public ReportType getReportType() {
         return reportType;
+    }
+
+    public String getPendingTestsNote() {
+        return pendingTestsNote;
+    }
+
+    public void setPendingTestsNote(String pendingTestsNote) {
+        this.pendingTestsNote = pendingTestsNote;
     }
 
     public String getVerificationToken() {

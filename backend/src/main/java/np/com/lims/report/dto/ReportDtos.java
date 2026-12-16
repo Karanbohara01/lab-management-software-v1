@@ -21,7 +21,21 @@ public final class ReportDtos {
     private ReportDtos() {
     }
 
-    public record GenerateRequest(@NotNull Long orderId, boolean preliminary) {
+    public record GenerateRequest(
+            @NotNull Long orderId,
+            boolean preliminary,
+            /** Optional subset of approved TestResult IDs to include. Null/empty = all approved results on the order. */
+            List<Long> resultIds,
+            /** When true, always issues a new standalone report number instead of replacing an existing report. */
+            Boolean createNew,
+            /** When set, regenerates that specific existing report in place. */
+            Long reportId,
+            /** Whether to include a footer note listing tests on this order that are still pending (default true when partial). */
+            Boolean includePendingNote
+    ) {
+        public GenerateRequest(Long orderId, boolean preliminary) {
+            this(orderId, preliminary, null, null, null, null);
+        }
     }
 
     public record SignReleaseRequest(
@@ -113,6 +127,7 @@ public final class ReportDtos {
     }
 
     public record TestBlock(
+            Long sourceResultId,
             String testCode, String testName, String departmentName, String method,
             String reportLayout, String cutoffLegendJson, String clinicalInterpretation,
             String stripImageDataUri, String lotNumber, LocalDate incubationDate,
@@ -120,8 +135,19 @@ public final class ReportDtos {
             String accessionNumber, Instant collectedAt, Instant receivedAt, String comment, String verifiedBy,
             String approvedBy, Instant approvedAt, List<ParameterLine> parameters
     ) {
+        public TestBlock(String testCode, String testName, String departmentName, String method,
+                         String reportLayout, String cutoffLegendJson, String clinicalInterpretation,
+                         String stripImageDataUri, String lotNumber, LocalDate incubationDate,
+                         String specimen,
+                         String accessionNumber, Instant collectedAt, Instant receivedAt, String comment,
+                         String verifiedBy, String approvedBy, Instant approvedAt, List<ParameterLine> parameters) {
+            this(null, testCode, testName, departmentName, method, reportLayout, cutoffLegendJson,
+                    clinicalInterpretation, stripImageDataUri, lotNumber, incubationDate, specimen,
+                    accessionNumber, collectedAt, receivedAt, comment, verifiedBy, approvedBy, approvedAt, parameters);
+        }
+
         static TestBlock from(ReportTest t) {
-            return new TestBlock(t.getTestCode(), t.getTestName(), t.getDepartmentName(), t.getMethod(),
+            return new TestBlock(t.getSourceResultId(), t.getTestCode(), t.getTestName(), t.getDepartmentName(), t.getMethod(),
                     t.getReportLayout(), t.getCutoffLegendJson(), t.getClinicalInterpretation(),
                     t.getStripImageDataUri(), t.getLotNumber(), t.getIncubationDate(),
                     t.getSpecimen(), t.getAccessionNumber(), t.getCollectedAt(), t.getReceivedAt(), t.getComment(),
@@ -133,7 +159,8 @@ public final class ReportDtos {
     public record ListItem(
             Long id, String reportNumber, Long orderId, String orderNumber,
             Long patientId, String patientName, String patientMrn, String patientPhone,
-            ReportStatus status, String reportType, int reportVersion, int testCount, boolean hasCritical,
+            ReportStatus status, String reportType, int reportVersion, int testCount,
+            List<String> testNames, boolean hasCritical,
             String verificationToken, Instant generatedAt
     ) {
         public static ListItem from(Report r) {
@@ -141,6 +168,7 @@ public final class ReportDtos {
                     r.getPatient().getId(), PatientPrivacy.displayName(r.getPatient()), r.getPatient().getMrn(),
                     r.getPatient().getPhone(),
                     r.getStatus(), r.getReportType().name(), r.getReportVersion(), r.getTests().size(),
+                    r.getTests().stream().map(ReportTest::getTestName).toList(),
                     r.hasCritical(), r.getVerificationToken(), r.getGeneratedAt());
         }
     }
@@ -186,7 +214,7 @@ public final class ReportDtos {
             Long patientId, String patientName, String patientMrn, String patientGender, Integer patientAgeYears,
             String patientPhone,
             String referringDoctorName,
-            ReportStatus status, String reportType, int reportVersion, boolean hasCritical,
+            ReportStatus status, String reportType, String pendingTestsNote, int reportVersion, boolean hasCritical,
             String verificationToken, String contentHash, String signedBy, String signerCredentials, Instant signedAt,
             Instant generatedAt, String generatedBy,
             Instant releasedAt, String releasedBy,
@@ -197,6 +225,27 @@ public final class ReportDtos {
             List<CriticalNotice> criticalNotices,
             List<TestBlock> tests
     ) {
+        public Detail(
+                Long id, String reportNumber, Long orderId, String orderNumber,
+                Long patientId, String patientName, String patientMrn, String patientGender, Integer patientAgeYears,
+                String patientPhone,
+                String referringDoctorName,
+                ReportStatus status, String reportType, int reportVersion, boolean hasCritical,
+                String verificationToken, String contentHash, String signedBy, String signerCredentials, Instant signedAt,
+                Instant generatedAt, String generatedBy,
+                Instant releasedAt, String releasedBy,
+                Instant deliveredAt, String deliveredBy, String deliveryMethod, String deliveryRecipient,
+                LabHeader laboratory,
+                List<SignatoryLine> signatories,
+                List<CriticalNotice> criticalNotices,
+                List<TestBlock> tests) {
+            this(id, reportNumber, orderId, orderNumber, patientId, patientName, patientMrn, patientGender,
+                    patientAgeYears, patientPhone, referringDoctorName, status, reportType, null, reportVersion,
+                    hasCritical, verificationToken, contentHash, signedBy, signerCredentials, signedAt, generatedAt,
+                    generatedBy, releasedAt, releasedBy, deliveredAt, deliveredBy, deliveryMethod, deliveryRecipient,
+                    laboratory, signatories, criticalNotices, tests);
+        }
+
         public static Detail from(Report r, LaboratoryProfile lab, List<np.com.lims.settings.entity.ReportSignatory> signatories) {
             return from(r, lab, signatories, List.of());
         }
@@ -211,7 +260,7 @@ public final class ReportDtos {
                     r.getPatient().getGender().name(), r.getPatient().ageYears(),
                     r.getPatient().getPhone(),
                     r.getReferringDoctorName(),
-                    r.getStatus(), r.getReportType().name(), r.getReportVersion(), r.hasCritical(),
+                    r.getStatus(), r.getReportType().name(), r.getPendingTestsNote(), r.getReportVersion(), r.hasCritical(),
                     r.getVerificationToken(), r.getContentHash(), r.getSignedBy(), r.getSignerCredentials(), r.getSignedAt(),
                     r.getGeneratedAt(), r.getGeneratedBy(),
                     r.getReleasedAt(), r.getReleasedBy(),

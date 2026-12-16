@@ -67,10 +67,16 @@ public class ReportController {
         return service.getByOrder(orderId);
     }
 
+    @GetMapping("/by-order/{orderId}/all")
+    @PreAuthorize("hasAuthority('PERM_REPORT_READ')")
+    public java.util.List<Detail> listByOrder(@PathVariable Long orderId) {
+        return service.listByOrder(orderId);
+    }
+
     @PostMapping("/generate")
     @PreAuthorize("hasAuthority('PERM_REPORT_GENERATE')")
     public Detail generate(@Valid @RequestBody GenerateRequest request) {
-        return service.generate(request.orderId(), request.preliminary());
+        return service.generate(request);
     }
 
     @PostMapping("/{id}/release")

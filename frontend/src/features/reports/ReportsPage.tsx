@@ -123,7 +123,21 @@ export function ReportsPage() {
       ),
     },
     { key: 'order', header: t('Order'), cell: (r) => r.orderNumber, hideOnMobile: true },
-    { key: 'tests', header: t('Tests'), cell: (r) => r.testCount, hideOnMobile: true },
+    {
+      key: 'tests',
+      header: t('Tests'),
+      cell: (r) => (
+        <div className="max-w-[220px]">
+          <span className="font-medium tabular-nums">{r.testCount}</span>
+          {r.testNames && r.testNames.length > 0 && (
+            <p className="truncate text-[11px] text-muted" title={r.testNames.join(', ')}>
+              {r.testNames.join(', ')}
+            </p>
+          )}
+        </div>
+      ),
+      hideOnMobile: true,
+    },
     { key: 'date', header: t('Generated'), sortKey: 'generatedAt', cell: (r) => formatDate(r.generatedAt), hideOnMobile: true },
     {
       key: 'status',

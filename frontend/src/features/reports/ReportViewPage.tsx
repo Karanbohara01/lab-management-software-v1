@@ -241,6 +241,7 @@ export function ReportViewPage() {
         <ReportGenerationModal
           open={!!generateConfig}
           orderId={report.orderId}
+          reportId={report.id}
           preliminary={generateConfig.preliminary}
           orderNumber={report.orderNumber}
           patientName={report.patientName}

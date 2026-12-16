@@ -22,6 +22,13 @@ export interface ReportQuery {
   sort?: string;
 }
 
+export interface GenerateReportOptions {
+  resultIds?: number[];
+  createNew?: boolean;
+  reportId?: number;
+  includePendingNote?: boolean;
+}
+
 export const reportsApi = {
   list: (params: ReportQuery) =>
     httpClient.get<PageResponse<ReportListItem>>('/reports', { params }).then((r) => r.data),
@@ -34,8 +41,17 @@ export const reportsApi = {
   getByOrder: (orderId: number) =>
     httpClient.get<ReportDetail>(`/reports/by-order/${orderId}`).then((r) => r.data),
 
-  generate: (orderId: number, preliminary = false) =>
-    httpClient.post<ReportDetail>('/reports/generate', { orderId, preliminary }).then((r) => r.data),
+  listByOrder: (orderId: number) =>
+    httpClient.get<ReportDetail[]>(`/reports/by-order/${orderId}/all`).then((r) => r.data),
+
+  generate: (orderId: number, preliminary = false, options?: GenerateReportOptions) =>
+    httpClient
+      .post<ReportDetail>('/reports/generate', {
+        orderId,
+        preliminary,
+        ...(options ?? {}),
+      })
+      .then((r) => r.data),
 
   release: (id: number, signerCredentials?: string, selectedSignatoryIds?: number[]) =>
     httpClient

@@ -31,6 +31,10 @@ public class ReportTest {
     @JoinColumn(name = "report_id", nullable = false)
     private Report report;
 
+    /** Optional link back to the TestResult that produced this block (for tracking partial vs remaining tests). */
+    @Column(name = "source_result_id")
+    private Long sourceResultId;
+
     @Column(name = "test_code", nullable = false, length = 32)
     private String testCode;
 
@@ -118,6 +122,14 @@ public class ReportTest {
     public void addParameter(String name, String unit, String valueDisplay, ResultFlag flag,
                              String referenceText, int order, String comment, String groupHeading) {
         parameters.add(new ReportParameter(this, name, unit, valueDisplay, flag, referenceText, order, comment, groupHeading));
+    }
+
+    public Long getSourceResultId() {
+        return sourceResultId;
+    }
+
+    public void setSourceResultId(Long sourceResultId) {
+        this.sourceResultId = sourceResultId;
     }
 
     public String getTestCode() {

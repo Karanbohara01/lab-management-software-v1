@@ -51,6 +51,9 @@ import { PrescriptionViewerModal } from '@/features/orders/PrescriptionViewerMod
 import { CriticalCallbackModal } from './CriticalCallbackModal';
 import { CultureEntryForm } from './CultureEntryForm';
 import { ReportGenerationModal } from '@/features/reports/ReportGenerationModal';
+import { SelectiveReportModal } from '@/features/reports/SelectiveReportModal';
+import { reportsApi } from '@/features/reports/api';
+import type { ReportDetail } from '@/features/reports/types';
 import { parseStructuredInterpretation } from '@/features/catalog/clinicalInterpretationPresets';
 
 // Deliberately not translated: these are the stored qualitative RESULT values themselves
@@ -76,7 +79,12 @@ export function ResultEntryPage() {
     () => (result?.orderId ? resultsApi.list({ orderId: result.orderId, size: 200 }) : Promise.resolve(null)),
     [result?.orderId],
   );
+  const orderReportsQ = useQuery(
+    () => (result?.orderId ? reportsApi.listByOrder(result.orderId).catch(() => [] as ReportDetail[]) : Promise.resolve([] as ReportDetail[])),
+    [result?.orderId],
+  );
   const [reportGenOpen, setReportGenOpen] = useState(false);
+  const [selectiveReportOpen, setSelectiveReportOpen] = useState(false);
 
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -727,13 +735,42 @@ export function ResultEntryPage() {
               })}
             </span>
           </div>
-          <Button size="sm" onClick={() => setReportGenOpen(true)}>
+          <Button
+            size="sm"
+            onClick={() =>
+              siblings.length > 1 || (orderReportsQ.data?.length ?? 0) > 0
+                ? setSelectiveReportOpen(true)
+                : setReportGenOpen(true)
+            }
+          >
             <FileText className="h-3.5 w-3.5" aria-hidden />
             {t('Generate & Release Report')}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Button>
         </div>
       )}
+
+      {/* Partial Report prompt when some test(s) on a multi-test order are approved while others are still waiting */}
+      {!allOrderApproved &&
+        siblings.length > 1 &&
+        siblings.some((s) => s.status === 'APPROVED') &&
+        hasPermission(PERMISSIONS.REPORT_GENERATE) && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-foreground">
+              <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+              <span>
+                <span className="font-semibold">
+                  {siblings.filter((s) => s.status === 'APPROVED').length} of {siblings.length}
+                </span>{' '}
+                tests on Order {result.orderNumber} are approved ({siblings.filter((s) => s.status !== 'APPROVED').length} still pending).
+              </span>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => setSelectiveReportOpen(true)}>
+              <FileText className="h-3.5 w-3.5" aria-hidden />
+              Generate report for ready test(s)
+            </Button>
+          </div>
+        )}
 
       {recoverable && (
         <div className="mb-4">
@@ -1467,6 +1504,19 @@ export function ResultEntryPage() {
           orderNumber={result.orderNumber}
           patientName={result.patientName}
           onClose={() => setReportGenOpen(false)}
+          onSuccess={() => orderReportsQ.refetch()}
+        />
+      )}
+      {selectiveReportOpen && (
+        <SelectiveReportModal
+          open={selectiveReportOpen}
+          orderId={result.orderId}
+          orderNumber={result.orderNumber}
+          patientName={result.patientName}
+          results={siblings}
+          existingReports={orderReportsQ.data ?? []}
+          onClose={() => setSelectiveReportOpen(false)}
+          onSuccess={() => orderReportsQ.refetch()}
         />
       )}
       {unsavedDialog}

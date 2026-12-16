@@ -35,6 +35,7 @@ export interface ReportParameterLine {
 }
 
 export interface ReportTestBlock {
+  sourceResultId?: number | null;
   testCode: string;
   testName: string;
   departmentName: string;
@@ -69,6 +70,7 @@ export interface ReportListItem {
   reportType: 'PRELIMINARY' | 'FINAL';
   reportVersion: number;
   testCount: number;
+  testNames?: string[];
   hasCritical: boolean;
   verificationToken?: string | null;
   generatedAt: string;
@@ -92,6 +94,7 @@ export interface ReportDetail {
   referringDoctorName: string | null;
   status: ReportStatus;
   reportType: 'PRELIMINARY' | 'FINAL';
+  pendingTestsNote?: string | null;
   verificationToken: string | null;
   contentHash: string | null;
   signedBy: string | null;

@@ -113,6 +113,7 @@ public final class ReportPdfHtml {
             boolean startsNewPage = ctx.layout() == PageLayout.TEST_PER_PAGE && i > 0;
             testSection(h, report, tests.get(i), ctx, startsNewPage);
         }
+        pendingTestsNote(h, report);
         endOfReport(h);
         footer(h, report, ctx);
 
@@ -443,6 +444,17 @@ public final class ReportPdfHtml {
             }
         }
         h.append("</tbody></table>");
+    }
+
+    private static void pendingTestsNote(StringBuilder h, Detail report) {
+        if (!notBlank(report.pendingTestsNote())) return;
+        h.append("<div class=\"pending-note\">");
+        h.append("<span class=\"pending-note-title\">Pending Tests (To Follow): </span>");
+        h.append(esc(report.pendingTestsNote()));
+        h.append("<div class=\"pending-note-sub\">Other test(s) from order ")
+                .append(esc(orDash(report.orderNumber())))
+                .append(" are still in progress and will be issued once finalized.</div>");
+        h.append("</div>");
     }
 
     private static void endOfReport(StringBuilder h) {
@@ -834,6 +846,10 @@ public final class ReportPdfHtml {
                 .banner-red { border-color: #b91c1c; background-color: #fef2f2; color: #b91c1c;
                               font-weight: bold; }
                 .banner-amber { border-color: #b45309; background-color: #fffbeb; color: #92400e; }
+                .pending-note { margin-top: 3mm; padding: 1.8mm 2.5mm; border: 0.5pt solid #cbd5e1;
+                                background-color: #f8fafc; font-size: 7.5pt; color: #334155; page-break-inside: avoid; }
+                .pending-note-title { font-weight: bold; color: #0f172a; }
+                .pending-note-sub { font-size: 6.8pt; color: #64748b; margin-top: 0.5mm; }
                 .pt { width: 100%; border: 0.5pt solid #bbb; background-color: #fafafa;
                       margin-bottom: 2mm; }
                 .pt-fields { vertical-align: middle; padding: 2mm; }

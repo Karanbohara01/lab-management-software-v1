@@ -12,7 +12,7 @@ import {
 } from '@/features/pathology/PathologyFlatIcons';
 import type { SampleListItem } from '@/features/samples/types';
 import type { ResultListItem } from '@/features/results/types';
-import type { ReportStatus } from '@/features/reports/types';
+import type { ReportDetail, ReportStatus } from '@/features/reports/types';
 import type { OrderDetail } from './types';
 
 const STEPS = ['Draft', 'Confirmed', 'Collection', 'In lab', 'Results', 'Approved', 'Report', 'Delivered'];
@@ -46,6 +46,7 @@ export function computeStage(
   samples: SampleListItem[],
   results: ResultListItem[],
   report: { status: ReportStatus } | null,
+  reports?: ReportDetail[],
 ): Stage {
   // A plain function, called outside any component — no hook access, so translate() is called
   // directly against the current locale rather than through useT().
@@ -106,6 +107,45 @@ export function computeStage(
     };
 
   // all results approved
+  if (reports && reports.length > 0) {
+    const reportedIds = new Set<number>();
+    const reportedCodes = new Set<string>();
+    for (const rep of reports) {
+      for (const blk of rep.tests) {
+        if (blk.sourceResultId != null) reportedIds.add(blk.sourceResultId);
+        if (blk.testCode) reportedCodes.add(blk.testCode.toUpperCase());
+      }
+    }
+    const hasUnreported = results.some(
+      (r) =>
+        !reportedIds.has(r.id) &&
+        !(r.testCode && reportedCodes.has(r.testCode.toUpperCase())),
+    );
+    if (hasUnreported) {
+      return {
+        index: 5,
+        next: { action: 'report', label: tr('Generate report'), permission: PERMISSIONS.REPORT_GENERATE },
+      };
+    }
+    if (reports.some((r) => r.status === 'GENERATED')) {
+      return {
+        index: 6,
+        next: {
+          action: 'release',
+          label: tr('Sign & release report'),
+          permission: PERMISSIONS.REPORT_GENERATE,
+        },
+      };
+    }
+    if (reports.some((r) => r.status === 'RELEASED')) {
+      return {
+        index: 6,
+        next: { action: 'deliver', label: tr('Deliver report'), permission: PERMISSIONS.REPORT_DELIVER },
+      };
+    }
+    return { index: 7, next: null, note: tr('Report delivered — this order is complete.') };
+  }
+
   if (!report)
     return {
       index: 5,

@@ -18,7 +18,10 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     Optional<Report> findDetailedById(Long id);
 
     @EntityGraph(attributePaths = {"patient", "order", "tests"})
-    Optional<Report> findByOrderId(Long orderId);
+    Optional<Report> findTopByOrderIdOrderByGeneratedAtDescIdDesc(Long orderId);
+
+    @EntityGraph(attributePaths = {"patient", "order", "tests"})
+    List<Report> findAllByOrderIdOrderByGeneratedAtDescIdDesc(Long orderId);
 
     @EntityGraph(attributePaths = {"patient", "order", "tests"})
     Optional<Report> findByVerificationToken(String verificationToken);

@@ -27,8 +27,10 @@ import { SPECIMEN_LABELS } from '@/features/catalog/types';
 import { resultsApi } from '@/features/results/api';
 import { approveWithPrompts, verifyWithPrompts } from '@/features/results/overrides';
 import { reportsApi } from '@/features/reports/api';
+import type { ReportDetail } from '@/features/reports/types';
 import { DeliverReportModal } from '@/features/reports/DeliverReportModal';
 import { ReportGenerationModal } from '@/features/reports/ReportGenerationModal';
+import { SelectiveReportModal } from '@/features/reports/SelectiveReportModal';
 import { SignAndReleaseModal } from '@/features/reports/SignAndReleaseModal';
 import { invoicesApi } from '@/features/billing/api';
 import type { InvoiceDetail } from '@/features/billing/types';
@@ -75,7 +77,7 @@ export function OrderDetailPage() {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [deliverOpen, setDeliverOpen] = useState(false);
+  const [deliverTarget, setDeliverTarget] = useState<ReportDetail | null>(null);
   const [deliverMethod, setDeliverMethod] = useState<string | undefined>(undefined);
   const [reportGenOpen, setReportGenOpen] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
@@ -107,13 +109,8 @@ export function OrderDetailPage() {
     () => (confirmed ? resultsApi.list({ orderId: Number(id), size: 100 }) : Promise.resolve(null)),
     [id, confirmed],
   );
-  const reportQ = useQuery(
-    () =>
-      confirmed
-        ? reportsApi
-            .getByOrder(Number(id))
-            .catch((e) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e)))
-        : Promise.resolve(null),
+  const reportsQ = useQuery(
+    () => (confirmed ? reportsApi.listByOrder(Number(id)).catch(() => [] as ReportDetail[]) : Promise.resolve([] as ReportDetail[])),
     [id, confirmed],
   );
 
@@ -123,16 +120,17 @@ export function OrderDetailPage() {
 
   const samples = samplesQ.data?.content ?? [];
   const results = resultsQ.data?.content ?? [];
-  const report = reportQ.data ?? null;
+  const reports = reportsQ.data ?? [];
+  const report = reports[0] ?? null;
 
   const reload = () => {
     refetch();
     samplesQ.refetch();
     resultsQ.refetch();
-    reportQ.refetch();
+    reportsQ.refetch();
   };
 
-  const stage = computeStage(order, samples, results, report);
+  const stage = computeStage(order, samples, results, report, reports);
 
   const bulk = async (label: string, work: Promise<unknown>[]) => {
     setBusy(true);
@@ -195,13 +193,16 @@ export function OrderDetailPage() {
       case 'report':
         return setReportGenOpen(true);
       case 'release': {
-        if (!report) return;
+        const pendingSign = reports.find((r) => r.status === 'GENERATED') ?? report;
+        if (!pendingSign) return;
         return setSignOpen(true);
       }
-      case 'deliver':
-        if (!report) return;
+      case 'deliver': {
+        const pendingDeliver = reports.find((r) => r.status === 'RELEASED') ?? report;
+        if (!pendingDeliver) return;
         setDeliverMethod(undefined);
-        return setDeliverOpen(true);
+        return setDeliverTarget(pendingDeliver);
+      }
     }
   };
 
@@ -518,11 +519,16 @@ export function OrderDetailPage() {
               />
               <OrderReportCard
                 orderId={order.id}
-                report={report}
-                loading={reportQ.loading && !reportQ.data}
-                hasApprovedResults={results.some((r) => r.status === 'APPROVED')}
+                orderNumber={order.orderNumber}
+                patientName={order.patientName}
+                reports={reports}
+                results={results}
+                loading={reportsQ.loading && !reportsQ.data}
                 onChange={reload}
-                onDeliver={() => setDeliverOpen(true)}
+                onDeliver={(targetReport) => {
+                  setDeliverMethod(undefined);
+                  setDeliverTarget(targetReport);
+                }}
               />
             </>
           )}
@@ -598,47 +604,75 @@ export function OrderDetailPage() {
           />
         </PrintPortal>
       )}
-      {report && (
-        <SignAndReleaseModal
-          open={signOpen}
-          onClose={() => setSignOpen(false)}
-          reportId={report.id}
-          reportNumber={report.reportNumber}
-          patientName={report.patientName}
-          signatories={report.signatories}
-          onReleased={reload}
-        />
-      )}
-      {report && (
+      {(() => {
+        const signTarget = reports.find((r) => r.status === 'GENERATED') ?? report;
+        return signTarget ? (
+          <SignAndReleaseModal
+            open={signOpen}
+            onClose={() => setSignOpen(false)}
+            reportId={signTarget.id}
+            reportNumber={signTarget.reportNumber}
+            patientName={signTarget.patientName}
+            signatories={signTarget.signatories}
+            onReleased={reload}
+          />
+        ) : null;
+      })()}
+      {deliverTarget && (
         <DeliverReportModal
-          open={deliverOpen}
-          onClose={() => setDeliverOpen(false)}
-          reportId={report.id}
-          reportNumber={report.reportNumber}
-          patientName={report.patientName}
-          patientPhone={report.patientPhone ?? order.patientPhone}
-          verificationToken={report.verificationToken}
-          labName={report.laboratory?.name}
+          open={true}
+          onClose={() => setDeliverTarget(null)}
+          reportId={deliverTarget.id}
+          reportNumber={deliverTarget.reportNumber}
+          patientName={deliverTarget.patientName}
+          patientPhone={deliverTarget.patientPhone ?? order.patientPhone}
+          verificationToken={deliverTarget.verificationToken}
+          labName={deliverTarget.laboratory?.name}
           initialMethod={deliverMethod}
-          onDone={reload}
+          onDone={() => {
+            setDeliverTarget(null);
+            reload();
+          }}
         />
       )}
       {reportGenOpen && order && (
-        <ReportGenerationModal
-          open={reportGenOpen}
-          orderId={order.id}
-          orderNumber={order.orderNumber}
-          patientName={order.patientName}
-          onClose={() => setReportGenOpen(false)}
-          onSuccess={() => {
-            reload();
-          }}
-          onDeliverWhatsApp={() => {
-            reload();
-            setDeliverMethod('WHATSAPP_DIRECT');
-            setDeliverOpen(true);
-          }}
-        />
+        results.length > 1 || reports.length > 0 ? (
+          <SelectiveReportModal
+            open={reportGenOpen}
+            orderId={order.id}
+            orderNumber={order.orderNumber}
+            patientName={order.patientName}
+            results={results}
+            existingReports={reports}
+            onClose={() => setReportGenOpen(false)}
+            onSuccess={() => {
+              reload();
+            }}
+            onDeliverWhatsApp={(rep) => {
+              setReportGenOpen(false);
+              reload();
+              setDeliverMethod('WHATSAPP_DIRECT');
+              setDeliverTarget(rep);
+            }}
+          />
+        ) : (
+          <ReportGenerationModal
+            open={reportGenOpen}
+            orderId={order.id}
+            orderNumber={order.orderNumber}
+            patientName={order.patientName}
+            onClose={() => setReportGenOpen(false)}
+            onSuccess={() => {
+              reload();
+            }}
+            onDeliverWhatsApp={(rep) => {
+              setReportGenOpen(false);
+              reload();
+              setDeliverMethod('WHATSAPP_DIRECT');
+              setDeliverTarget(rep);
+            }}
+          />
+        )
       )}
       <ConfirmDialog
         open={confirmOpen}

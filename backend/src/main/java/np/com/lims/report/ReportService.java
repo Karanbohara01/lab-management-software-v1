@@ -14,6 +14,7 @@ import np.com.lims.order.LabOrderRepository;
 import np.com.lims.order.entity.LabOrder;
 import np.com.lims.order.entity.OrderStatus;
 import np.com.lims.report.dto.ReportDtos.Detail;
+import np.com.lims.report.dto.ReportDtos.GenerateRequest;
 import np.com.lims.report.dto.ReportDtos.ListItem;
 import np.com.lims.report.dto.ReportDtos.VerificationResult;
 import np.com.lims.report.entity.Report;
@@ -149,9 +150,25 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public Detail getByOrder(Long orderId) {
-        Report report = reportRepository.findByOrderId(orderId)
+        Report report = reportRepository.findTopByOrderIdOrderByGeneratedAtDescIdDesc(orderId)
                 .orElseThrow(() -> ApiException.notFound("Report for order", orderId));
+        np.com.lims.common.web.BranchScope.assertVisible(
+                report.getOrder() == null || report.getOrder().getBranch() == null
+                        ? null : report.getOrder().getBranch().getId(), "Report", report.getId());
         return toDetail(guardDoctorScope(report));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Detail> listByOrder(Long orderId) {
+        List<Report> reports = reportRepository.findAllByOrderIdOrderByGeneratedAtDescIdDesc(orderId);
+        List<Detail> visible = new java.util.ArrayList<>();
+        for (Report report : reports) {
+            Long branchId = report.getOrder() == null || report.getOrder().getBranch() == null
+                    ? null : report.getOrder().getBranch().getId();
+            np.com.lims.common.web.BranchScope.assertVisible(branchId, "Report", report.getId());
+            visible.add(toDetail(guardDoctorScope(report)));
+        }
+        return visible;
     }
 
     /**
@@ -174,41 +191,113 @@ public class ReportService {
 
     @Transactional
     public Detail generate(Long orderId, boolean preliminary) {
+        return generate(new GenerateRequest(orderId, preliminary));
+    }
+
+    @Transactional
+    public Detail generate(GenerateRequest request) {
+        Long orderId = request.orderId();
+        boolean preliminary = request.preliminary();
         LabOrder order = TenantGuard.owned(orderRepository.findWithLockById(orderId), LabOrder::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Order", orderId));
         if (order.getStatus() != OrderStatus.CONFIRMED) {
             throw ApiException.conflict("Reports can only be generated for confirmed orders");
         }
 
+        List<TestResult> allResults = resultRepository.findByOrderIdOrderByIdAsc(orderId);
         List<TestResult> approved = resultRepository
                 .findByOrderIdAndStatusOrderByDepartmentNameAscIdAsc(orderId, ResultStatus.APPROVED);
         if (approved.isEmpty()) {
             throw ApiException.conflict("No approved results are available for this order yet");
         }
-        int totalResults = resultRepository.findByOrderIdOrderByIdAsc(orderId).size();
-        boolean partial = approved.size() < totalResults;
-        if (partial && !preliminary) {
-            throw ApiException.conflict((totalResults - approved.size())
-                    + " of " + totalResults + " tests on this order are not yet approved. "
-                    + "Generate a preliminary report, or wait for the remaining results.");
+
+        boolean selective = request.resultIds() != null && !request.resultIds().isEmpty();
+        List<TestResult> selected;
+        if (selective) {
+            java.util.Set<Long> requestedIds = new java.util.LinkedHashSet<>();
+            for (Long rid : request.resultIds()) {
+                if (rid != null) requestedIds.add(rid);
+            }
+            Map<Long, TestResult> approvedById = approved.stream()
+                    .collect(Collectors.toMap(TestResult::getId, Function.identity()));
+            for (Long rid : requestedIds) {
+                if (!approvedById.containsKey(rid)) {
+                    throw ApiException.conflict("Selected test result #" + rid
+                            + " is not approved or does not belong to this order.");
+                }
+            }
+            selected = approved.stream().filter(r -> requestedIds.contains(r.getId())).toList();
+            if (selected.isEmpty()) {
+                throw ApiException.conflict("Select at least one approved test to generate a report.");
+            }
+        } else {
+            selected = approved;
+            int totalResults = allResults.size();
+            boolean partial = approved.size() < totalResults;
+            if (partial && !preliminary) {
+                throw ApiException.conflict((totalResults - approved.size())
+                        + " of " + totalResults + " tests on this order are not yet approved. "
+                        + "Generate a preliminary report, or select specific approved tests.");
+            }
         }
 
         Map<Long, LabTest> testsById = testRepository
-                .findAllById(approved.stream().map(TestResult::getTestId).distinct().toList())
+                .findAllById(selected.stream().map(TestResult::getTestId).distinct().toList())
                 .stream().collect(Collectors.toMap(t -> t.getId(), Function.identity()));
 
         String actor = CurrentUser.username();
-        Report report = reportRepository.findByOrderId(orderId).orElse(null);
-        boolean fresh = report == null;
-        boolean wasReleased = !fresh && (report.getStatus() == ReportStatus.RELEASED || report.getStatus() == ReportStatus.DELIVERED);
-        if (fresh) {
-            report = Report.open(sequenceService.nextFormatted(REPORT_SEQUENCE, "RPT", 6), order, actor);
-        } else {
+        Report report;
+        boolean fresh;
+        boolean wasReleased;
+        if (request.reportId() != null) {
+            report = load(request.reportId());
+            if (!report.getOrder().getId().equals(orderId)) {
+                throw ApiException.conflict("Report does not belong to order " + orderId);
+            }
+            fresh = false;
+            wasReleased = report.getStatus() == ReportStatus.RELEASED || report.getStatus() == ReportStatus.DELIVERED;
             report.beginRegeneration(actor);
+        } else if (Boolean.TRUE.equals(request.createNew()) || selective) {
+            report = Report.open(sequenceService.nextFormatted(REPORT_SEQUENCE, "RPT", 6), order, actor);
+            fresh = true;
+            wasReleased = false;
+        } else {
+            Report existing = reportRepository.findTopByOrderIdOrderByGeneratedAtDescIdDesc(orderId).orElse(null);
+            fresh = existing == null;
+            wasReleased = !fresh && (existing.getStatus() == ReportStatus.RELEASED || existing.getStatus() == ReportStatus.DELIVERED);
+            if (fresh) {
+                report = Report.open(sequenceService.nextFormatted(REPORT_SEQUENCE, "RPT", 6), order, actor);
+            } else {
+                report = existing;
+                report.beginRegeneration(actor);
+            }
         }
-        report.markType(partial ? ReportType.PRELIMINARY : ReportType.FINAL);
 
-        for (TestResult result : approved) {
+        boolean hasUnapprovedOnOrder = approved.size() < allResults.size();
+        if (preliminary) {
+            report.markType(ReportType.PRELIMINARY);
+        } else if (selective) {
+            // Standalone/selective report for finished tests is FINAL for those tests;
+            // still-pending tests on the order are communicated via pendingTestsNote.
+            report.markType(ReportType.FINAL);
+        } else {
+            report.markType(hasUnapprovedOnOrder ? ReportType.PRELIMINARY : ReportType.FINAL);
+        }
+
+        List<String> pendingNames = allResults.stream()
+                .filter(r -> r.getStatus() != ResultStatus.APPROVED)
+                .map(TestResult::getTestName)
+                .filter(StringUtils::hasText)
+                .toList();
+        boolean attachPendingNote = !pendingNames.isEmpty() && !Boolean.FALSE.equals(request.includePendingNote());
+        if (attachPendingNote) {
+            String joined = String.join(", ", pendingNames);
+            report.setPendingTestsNote(joined.length() > 1000 ? joined.substring(0, 997) + "..." : joined);
+        } else {
+            report.setPendingTestsNote(null);
+        }
+
+        for (TestResult result : selected) {
             LabTest test = testsById.get(result.getTestId());
             ReportTest block = report.addTest(
                     result.getTestCode(), result.getTestName(), result.getDepartmentName(),
@@ -217,6 +306,7 @@ public class ReportService {
                     result.getSample().getAccessionNumber(),
                     result.getSample().getCollectedAt(), result.getSample().getReceivedAt(),
                     blockComment(result), result.getVerifiedBy(), result.getApprovedBy(), result.getApprovedAt());
+            block.setSourceResultId(result.getId());
             block.applyPresentation(
                     test == null ? "STANDARD" : test.getReportLayout(),
                     test == null ? null : test.getCutoffLegendJson(),
@@ -233,9 +323,11 @@ public class ReportService {
         }
 
         Report saved = fresh ? reportRepository.save(report) : report;
+        String coveredNames = selected.stream().map(TestResult::getTestName).collect(Collectors.joining(", "));
         auditService.record(MODULE, fresh ? "GENERATE" : "REGENERATE", "Report", saved.getId(),
                 (fresh ? "Generated" : "Regenerated (v" + saved.getReportVersion() + ")")
-                        + " report " + saved.getReportNumber() + " covering " + approved.size() + " test(s)"
+                        + " report " + saved.getReportNumber() + " covering " + selected.size() + " test(s) ["
+                        + coveredNames + "]"
                         + (wasReleased ? " — was previously released/delivered; signature and verification token "
                                 + "cleared, report returned to GENERATED pending a fresh sign & release" : ""),
                 null, null);
@@ -347,6 +439,9 @@ public class ReportService {
         StringBuilder sb = new StringBuilder(report.getReportNumber()).append('|')
                 .append(report.getReportVersion()).append('|').append(report.getReportType()).append('|')
                 .append(report.getPatient().getMrn()).append('|');
+        if (StringUtils.hasText(report.getPendingTestsNote())) {
+            sb.append("pending=").append(report.getPendingTestsNote()).append('|');
+        }
         report.getTests().forEach(t -> {
             sb.append(t.getTestCode()).append(':');
             t.getParameters().forEach(p -> sb.append(p.getName()).append('=')

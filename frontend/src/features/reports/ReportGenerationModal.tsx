@@ -16,6 +16,14 @@ export interface ReportGenerationModalProps {
   open: boolean;
   orderId: number;
   preliminary?: boolean;
+  /** Optional subset of approved TestResult IDs to include in a standalone/selective report. */
+  resultIds?: number[];
+  /** When true, issues a brand-new report number instead of replacing an existing report on this order. */
+  createNew?: boolean;
+  /** When set, regenerates that specific existing report in place. */
+  reportId?: number;
+  /** Whether to attach a note listing still-pending tests on this order. */
+  includePendingNote?: boolean;
   orderNumber?: string;
   patientName?: string;
   onClose: () => void;
@@ -27,6 +35,10 @@ export function ReportGenerationModal({
   open,
   orderId,
   preliminary = false,
+  resultIds,
+  createNew,
+  reportId,
+  includePendingNote,
   orderNumber,
   patientName,
   onClose,
@@ -54,7 +66,19 @@ export function ReportGenerationModal({
     setReport(null);
 
     const testMode = isTestEnv();
-    const promise = reportsApi.generate(orderId, preliminary);
+    const hasOptions =
+      (resultIds && resultIds.length > 0) ||
+      createNew !== undefined ||
+      reportId !== undefined ||
+      includePendingNote !== undefined;
+    const promise = hasOptions
+      ? reportsApi.generate(orderId, preliminary, {
+          resultIds,
+          createNew,
+          reportId,
+          includePendingNote,
+        })
+      : reportsApi.generate(orderId, preliminary);
 
     if (testMode) {
       try {
@@ -82,19 +106,21 @@ export function ReportGenerationModal({
       );
       onSuccess?.(res);
     } catch (err) {
-      try {
-        const existing = await reportsApi.getByOrder(orderId);
-        if (existing && existing.id) {
-          setReport(existing);
-          setStatus('completed');
-          toast.success(
-            preliminary ? t('Preliminary report generated') : t('Report generated successfully'),
-          );
-          onSuccess?.(existing);
-          return;
+      if (!createNew && !(resultIds && resultIds.length > 0)) {
+        try {
+          const existing = await reportsApi.getByOrder(orderId);
+          if (existing && existing.id) {
+            setReport(existing);
+            setStatus('completed');
+            toast.success(
+              preliminary ? t('Preliminary report generated') : t('Report generated successfully'),
+            );
+            onSuccess?.(existing);
+            return;
+          }
+        } catch {
+          // ignore fallback error and display original error
         }
-      } catch {
-        // ignore fallback error and display original error
       }
 
       const msg = err instanceof ApiError ? err.message : t('Failed to generate report');

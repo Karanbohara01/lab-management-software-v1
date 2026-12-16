@@ -754,6 +754,18 @@ export function ReportDocument({
         );
       })}
 
+      {report.pendingTestsNote && (
+        <div className="mt-4 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-[10.5px] text-slate-700 break-inside-avoid">
+          <div>
+            <span className="font-semibold text-slate-900">Pending Tests (To Follow): </span>
+            <span>{report.pendingTestsNote}</span>
+          </div>
+          <p className="mt-0.5 text-[9.5px] text-slate-500">
+            Other test(s) from order {report.orderNumber} are still in progress and will be issued once finalized.
+          </p>
+        </div>
+      )}
+
       <div className="mt-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-gray-400 break-inside-avoid">
         <div className="h-px flex-1 bg-gray-300" />
         <span>*** {t('End of Report')} ***</span>
