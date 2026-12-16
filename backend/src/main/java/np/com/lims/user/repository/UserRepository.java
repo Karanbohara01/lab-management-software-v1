@@ -70,7 +70,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
                    OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%')))
               AND (:enabledOnly = FALSE OR u.enabled = TRUE)
+              AND (:branchId IS NULL OR u.homeBranch.id = :branchId)
             """)
     @EntityGraph(attributePaths = {"roles"})
-    Page<User> search(@Param("q") String query, @Param("enabledOnly") boolean enabledOnly, Pageable pageable);
+    Page<User> search(@Param("q") String query,
+                      @Param("enabledOnly") boolean enabledOnly,
+                      @Param("branchId") Long branchId,
+                      Pageable pageable);
 }

@@ -7,6 +7,8 @@ import np.com.lims.branch.entity.Branch;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.tenant.TenantGuard;
+import np.com.lims.common.web.BranchScope;
+import np.com.lims.common.web.CurrentUser;
 import np.com.lims.platform.PlanLimitService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,16 +36,24 @@ public class BranchService {
         List<Branch> branches = activeOnly
                 ? repository.findAllByActiveTrueOrderByNameAsc()
                 : repository.findAllByOrderByNameAsc();
-        return branches.stream().map(Response::from).toList();
+        Long restrictedBranchId = CurrentUser.branchId();
+        return branches.stream()
+                .filter(b -> restrictedBranchId == null || restrictedBranchId.equals(b.getId()))
+                .map(Response::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public Response get(Long id) {
+        BranchScope.assertVisible(id, "Branch", id);
         return Response.from(find(id));
     }
 
     @Transactional
     public Response create(CreateRequest request) {
+        if (CurrentUser.branchId() != null) {
+            throw ApiException.forbidden("Only organization-level administrators can create new branches");
+        }
         planLimitService.requireBranchCapacity(repository.count());
         String code = request.code().trim().toUpperCase();
         if (repository.existsByCodeIgnoreCase(code)) {
@@ -60,6 +70,7 @@ public class BranchService {
 
     @Transactional
     public Response update(Long id, UpdateRequest request) {
+        BranchScope.assertVisible(id, "Branch", id);
         Branch branch = find(id);
         Response before = Response.from(branch);
         branch.update(request.name().trim(), trimToNull(request.addressLine()), trimToNull(request.city()),
@@ -71,6 +82,7 @@ public class BranchService {
 
     @Transactional
     public void setActive(Long id, boolean active) {
+        BranchScope.assertVisible(id, "Branch", id);
         Branch branch = find(id);
         if (branch.isActive() == active) {
             return;

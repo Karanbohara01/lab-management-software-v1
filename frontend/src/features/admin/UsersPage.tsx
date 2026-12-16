@@ -207,6 +207,8 @@ function UserFormModal({
 }) {
   const t = useT();
   const toast = useToast();
+  const { user: currentUser } = useAuth();
+  const lockedBranchId = currentUser?.homeBranchId ? String(currentUser.homeBranchId) : '';
   const [f, setF] = useState<UserFormValues>(EMPTY_USER_FORM);
   // The values the form was loaded with. Kept beside the live ones so "has this been edited?"
   // survives the asynchronous prefill, which a snapshot taken on open would miss.
@@ -217,8 +219,9 @@ function UserFormModal({
   useEffect(() => {
     if (!open) return;
     setErr(null);
-    setF(EMPTY_USER_FORM);
-    setInitial(EMPTY_USER_FORM);
+    const baseForm: UserFormValues = { ...EMPTY_USER_FORM, homeBranchId: lockedBranchId };
+    setF(baseForm);
+    setInitial(baseForm);
     if (!userId) return;
     let cancelled = false;
     adminApi.user(userId).then((u) => {
@@ -325,12 +328,17 @@ function UserFormModal({
           <div>
             <Select
               label={t('Home branch')}
-              placeholder={t('All branches')}
+              placeholder={lockedBranchId ? undefined : t('All branches')}
+              disabled={!!lockedBranchId}
               value={f.homeBranchId}
               onChange={(e) => setF({ ...f, homeBranchId: e.target.value })}
               options={branches.map((b) => ({ value: String(b.id), label: b.name }))}
             />
-            <p className="mt-1 text-xs text-muted">{t('Leave blank for access to every branch (HQ / roaming staff).')}</p>
+            <p className="mt-1 text-xs text-muted">
+              {lockedBranchId
+                ? t('Locked to your assigned branch.')
+                : t('Leave blank for access to every branch (HQ / roaming staff).')}
+            </p>
           </div>
         </div>
         <div>

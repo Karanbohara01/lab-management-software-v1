@@ -177,14 +177,18 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public List<RoleResponse> roles() {
-        return roleRepository.findAllByOrderByNameAsc().stream().map(RoleResponse::from).toList();
+        return roleRepository.findAllByOrderByNameAsc().stream()
+                .filter(role -> canAssignRole(role.getName()))
+                .map(RoleResponse::from)
+                .toList();
     }
 
     // ===== users ==============================================
 
     @Transactional(readOnly = true)
     public Page<UserListItem> searchUsers(String query, boolean enabledOnly, Pageable pageable) {
-        return userRepository.search(trimToNull(query), enabledOnly, pageable).map(UserListItem::from);
+        return userRepository.search(trimToNull(query), enabledOnly, CurrentUser.branchId(), pageable)
+                .map(UserListItem::from);
     }
 
     @Transactional(readOnly = true)
@@ -224,6 +228,7 @@ public class AdminService {
     @Transactional
     public UserDetail updateUser(Long id, UpdateUserRequest request) {
         User user = loadUser(id);
+        assertCanManageUser(user);
         UserDetail before = UserDetail.from(user);
         user.updateProfile(request.fullName().trim(), request.email().trim().toLowerCase(),
                 trimToNull(request.phone()));
@@ -240,6 +245,7 @@ public class AdminService {
     @Transactional
     public UserDetail setUserEnabled(Long id, boolean enabled) {
         User user = loadUser(id);
+        assertCanManageUser(user);
         if (!enabled && user.getUsername().equalsIgnoreCase(CurrentUser.username())) {
             throw ApiException.conflict("You cannot deactivate your own account");
         }
@@ -252,6 +258,7 @@ public class AdminService {
     @Transactional
     public void resetPassword(Long id, ResetPasswordRequest request) {
         User user = loadUser(id);
+        assertCanManageUser(user);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         auditService.record(MODULE, "USER_PASSWORD_RESET", "User", id,
                 "Reset password for user " + user.getUsername(), null, null);
@@ -265,6 +272,11 @@ public class AdminService {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "Unknown role: " + name);
             }
         }).collect(Collectors.toSet());
+        for (RoleName roleName : wanted) {
+            if (!canAssignRole(roleName)) {
+                throw ApiException.forbidden("You do not have permission to assign the " + roleName.name() + " role");
+            }
+        }
         List<Role> found = roleRepository.findByNameIn(wanted);
         if (found.size() != wanted.size()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "One or more roles were not recognised");
@@ -272,12 +284,63 @@ public class AdminService {
         return Set.copyOf(found);
     }
 
-    private User loadUser(Long id) {
-        return userRepository.findWithRolesById(id).orElseThrow(() -> ApiException.notFound("User", id));
+    /**
+     * Enforces strict privilege ceiling so clinic/branch admins can never escalate to higher roles.
+     * - PLATFORM_ADMIN is never assignable through tenant user management.
+     * - SUPER_ADMIN is only assignable by SUPER_ADMIN or PLATFORM_ADMIN.
+     * - PATHOLOGY_ADMIN is only assignable by SUPER_ADMIN, PLATFORM_ADMIN, or PATHOLOGY_ADMIN.
+     */
+    private boolean canAssignRole(RoleName roleName) {
+        if (roleName == RoleName.PLATFORM_ADMIN) {
+            return false;
+        }
+        boolean isSuperOrPlatform = CurrentUser.hasAuthority(RoleName.SUPER_ADMIN.authority())
+                || CurrentUser.hasAuthority(RoleName.PLATFORM_ADMIN.authority());
+        if (roleName == RoleName.SUPER_ADMIN) {
+            return isSuperOrPlatform;
+        }
+        if (roleName == RoleName.PATHOLOGY_ADMIN) {
+            return isSuperOrPlatform || CurrentUser.hasAuthority(RoleName.PATHOLOGY_ADMIN.authority());
+        }
+        return true;
     }
 
-    /** Null = the user gets access to every branch (HQ / roaming staff). */
+    private void assertCanManageUser(User target) {
+        for (Role role : target.getRoles()) {
+            if (!canAssignRole(role.getName())) {
+                throw ApiException.forbidden("You do not have permission to modify a user with the "
+                        + role.getName().name() + " role");
+            }
+        }
+    }
+
+    private User loadUser(Long id) {
+        User user = TenantGuard.owned(userRepository.findWithRolesById(id), User::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("User", id));
+        Long restrictedBranchId = CurrentUser.branchId();
+        if (restrictedBranchId != null) {
+            Long targetBranchId = user.getHomeBranch() == null ? null : user.getHomeBranch().getId();
+            if (!restrictedBranchId.equals(targetBranchId)) {
+                throw ApiException.notFound("User", id);
+            }
+        }
+        return user;
+    }
+
+    /**
+     * Null = the user gets access to every branch (HQ / roaming staff).
+     * A branch-restricted admin can only assign users to their own branch — never null (all branches)
+     * and never another branch.
+     */
     private np.com.lims.branch.entity.Branch resolveBranch(Long branchId) {
+        Long restrictedBranchId = CurrentUser.branchId();
+        if (restrictedBranchId != null) {
+            if (branchId != null && !restrictedBranchId.equals(branchId)) {
+                throw ApiException.forbidden("You can only assign users to your own branch");
+            }
+            return TenantGuard.owned(branchRepository.findById(restrictedBranchId), np.com.lims.branch.entity.Branch::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("Branch", restrictedBranchId));
+        }
         if (branchId == null) {
             return null;
         }
