@@ -173,7 +173,8 @@ public class ReferenceRangeResolver {
 
     private static final java.util.Set<String> NEGATIVE_SYNONYMS = java.util.Set.of(
             "nil", "nill", "negative", "neg", "absent", "none",
-            "not seen", "not detected", "non-reactive", "non reactive", "nonreactive", "normal"
+            "not seen", "nil seen", "none seen", "not detected",
+            "non-reactive", "non reactive", "nonreactive", "normal"
     );
 
     private static final java.util.Set<String> NORMAL_URINE_COLOURS = java.util.Set.of(

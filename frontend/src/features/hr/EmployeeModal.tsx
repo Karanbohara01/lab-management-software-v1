@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/toast';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { ApiError } from '@/types/api';
 import { adminApi, type AppUserListItem } from '@/features/admin/api';
+import { departmentsApi, type Department } from '@/features/departments/api';
 import { doctorsApi } from '@/features/doctors/api';
 import type { Doctor } from '@/features/doctors/types';
 import { hrApi } from './api';
@@ -37,6 +38,70 @@ const DEPT_COST_CENTERS = [
   { value: 'DENTAL', label: 'DENTAL — Oral & Dental Surgery' },
   { value: 'ADMIN', label: 'ADMIN — Front Desk, Billing & Accounts' },
   { value: 'HR', label: 'HR — General & Management' },
+];
+
+const CUSTOM_VALUE = '__CUSTOM__';
+
+interface DesignationPreset {
+  label: string;
+  group: string;
+  defaultCouncil: '' | 'NMC' | 'NHPC' | 'NNC' | 'NPC';
+  defaultCostCenter: string;
+  defaultDept?: string;
+}
+
+const DESIGNATION_PRESETS: DesignationPreset[] = [
+  { label: 'Consultant Pathologist', group: 'Clinical Lab', defaultCouncil: 'NMC', defaultCostCenter: 'LAB', defaultDept: 'Pathology' },
+  { label: 'Lab Director', group: 'Clinical Lab', defaultCouncil: 'NMC', defaultCostCenter: 'LAB', defaultDept: 'Pathology' },
+  { label: 'Senior Lab Technologist (BMLT)', group: 'Clinical Lab', defaultCouncil: 'NHPC', defaultCostCenter: 'LAB' },
+  { label: 'Lab Technologist (BMLT)', group: 'Clinical Lab', defaultCouncil: 'NHPC', defaultCostCenter: 'LAB' },
+  { label: 'Lab Technician (CMLT)', group: 'Clinical Lab', defaultCouncil: 'NHPC', defaultCostCenter: 'LAB' },
+  { label: 'Lab Assistant', group: 'Clinical Lab', defaultCouncil: 'NHPC', defaultCostCenter: 'LAB' },
+  { label: 'Phlebotomist', group: 'Clinical Lab', defaultCouncil: 'NHPC', defaultCostCenter: 'LAB', defaultDept: 'Phlebotomy / Sample Collection' },
+  { label: 'Quality Manager', group: 'Clinical Lab', defaultCouncil: 'NHPC', defaultCostCenter: 'LAB', defaultDept: 'Quality Assurance' },
+  { label: 'Receptionist / Front Desk', group: 'Operations', defaultCouncil: '', defaultCostCenter: 'ADMIN', defaultDept: 'Reception / Front Desk' },
+  { label: 'Billing Officer', group: 'Operations', defaultCouncil: '', defaultCostCenter: 'ADMIN', defaultDept: 'Accounts & Finance' },
+  { label: 'Accountant', group: 'Operations', defaultCouncil: '', defaultCostCenter: 'ADMIN', defaultDept: 'Accounts & Finance' },
+  { label: 'B2B / Marketing Executive', group: 'Operations', defaultCouncil: '', defaultCostCenter: 'ADMIN', defaultDept: 'B2B & Marketing' },
+  { label: 'Sample Runner / Courier', group: 'Operations', defaultCouncil: '', defaultCostCenter: 'LAB', defaultDept: 'Courier / Logistics' },
+  { label: 'HR & Admin Officer', group: 'Management', defaultCouncil: '', defaultCostCenter: 'HR', defaultDept: 'Administration' },
+  { label: 'CEO / Managing Director', group: 'Management', defaultCouncil: '', defaultCostCenter: 'ADMIN', defaultDept: 'Administration' },
+  { label: 'Housekeeping / Support Staff', group: 'Operations', defaultCouncil: '', defaultCostCenter: 'ADMIN', defaultDept: 'Housekeeping' },
+];
+
+const STANDARD_DEPARTMENTS = [
+  'Pathology',
+  'Phlebotomy / Sample Collection',
+  'Reception / Front Desk',
+  'Accounts & Finance',
+  'Administration',
+  'B2B & Marketing',
+  'Quality Assurance',
+  'Courier / Logistics',
+  'Housekeeping',
+];
+
+const NEPAL_BANKS = [
+  'Nabil Bank',
+  'NIC Asia Bank',
+  'Global IME Bank',
+  'NMB Bank',
+  'Siddhartha Bank',
+  'Himalayan Bank',
+  'Prabhu Bank',
+  'Sanima Bank',
+  'Everest Bank',
+  'Standard Chartered Bank Nepal',
+  'Rastriya Banijya Bank',
+  'Nepal Bank',
+  'Agricultural Development Bank (ADBL)',
+  'Citizens Bank International',
+  'Prime Commercial Bank',
+  'Machhapuchchhre Bank',
+  'Laxmi Sunrise Bank',
+  'Kumari Bank',
+  'Nepal SBI Bank',
+  'Nepal Investment Mega Bank',
 ];
 
 export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModalProps) {
@@ -93,6 +158,10 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
 
   const [users, setUsers] = useState<AppUserListItem[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [labDepartments, setLabDepartments] = useState<Department[]>([]);
+  const [customDesignationMode, setCustomDesignationMode] = useState(false);
+  const [customDepartmentMode, setCustomDepartmentMode] = useState(false);
+  const [customBankMode, setCustomBankMode] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -100,11 +169,83 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
     Promise.allSettled([
       adminApi.users({ page: 0, size: 200 }),
       doctorsApi.list({ page: 0, size: 200 }),
-    ]).then(([uRes, dRes]) => {
+      departmentsApi.list(true),
+    ]).then(([uRes, dRes, deptRes]) => {
       if (uRes.status === 'fulfilled') setUsers(uRes.value.content ?? []);
       if (dRes.status === 'fulfilled') setDoctors(dRes.value.content ?? []);
+      if (deptRes.status === 'fulfilled') setLabDepartments(deptRes.value ?? []);
     });
   }, [open]);
+
+  const departmentOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const opts: Array<{ value: string; label: string; badge?: string }> = [];
+    for (const d of labDepartments) {
+      const key = d.name.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      opts.push({ value: d.name.trim(), label: d.name.trim(), badge: d.code || 'Lab Dept' });
+    }
+    for (const name of STANDARD_DEPARTMENTS) {
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      opts.push({ value: name, label: name });
+    }
+    opts.push({ value: CUSTOM_VALUE, label: '+ Other / Type custom department…' });
+    return opts;
+  }, [labDepartments]);
+
+  const designationOptions = useMemo(
+    () => [
+      ...DESIGNATION_PRESETS.map((p) => ({
+        value: p.label,
+        label: p.label,
+        badge: p.defaultCouncil || p.group,
+      })),
+      { value: CUSTOM_VALUE, label: '+ Other / Type custom designation…' },
+    ],
+    [],
+  );
+
+  const bankOptions = useMemo(
+    () => [
+      { value: '', label: '— Not set —' },
+      ...NEPAL_BANKS.map((b) => ({ value: b, label: b })),
+      { value: CUSTOM_VALUE, label: '+ Other / Type custom bank…' },
+    ],
+    [],
+  );
+
+  const handleDesignationSelect = (val: string) => {
+    if (val === CUSTOM_VALUE) {
+      setCustomDesignationMode(true);
+      setDesignation('');
+      return;
+    }
+    setCustomDesignationMode(false);
+    setDesignation(val);
+    const preset = DESIGNATION_PRESETS.find((p) => p.label === val);
+    if (preset) {
+      setLicenseCouncil(preset.defaultCouncil);
+      if (costCenterOptions.some((c) => c.value === preset.defaultCostCenter)) {
+        setDepartmentCode(preset.defaultCostCenter);
+      }
+      if (preset.defaultDept && !departmentName.trim()) {
+        setCustomDepartmentMode(false);
+        setDepartmentName(preset.defaultDept);
+      }
+    }
+  };
+
+  const handleLinkUserChange = (val: string) => {
+    setUserId(val);
+    if (!val) return;
+    const matched = users.find((u) => String(u.id) === val);
+    if (!matched) return;
+    if (!fullName.trim()) setFullName(matched.fullName);
+    if (!email.trim() && matched.email) setEmail(matched.email);
+  };
 
   useEffect(() => {
     if (editing) {
@@ -146,6 +287,13 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
       setUserId(editing.userId ? String(editing.userId) : '');
       setDoctorId(editing.doctorId ? String(editing.doctorId) : '');
       setRevisionReason('');
+      setCustomDesignationMode(
+        Boolean(editing.designation) && !DESIGNATION_PRESETS.some((p) => p.label === editing.designation),
+      );
+      setCustomDepartmentMode(false);
+      setCustomBankMode(
+        Boolean(editing.bankName) && !NEPAL_BANKS.includes(editing.bankName ?? ''),
+      );
     } else {
       setFullName('');
       setGender('MALE');
@@ -185,6 +333,9 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
       setUserId('');
       setDoctorId('');
       setRevisionReason('');
+      setCustomDesignationMode(false);
+      setCustomDepartmentMode(false);
+      setCustomBankMode(false);
     }
   }, [editing, open]);
 
@@ -283,7 +434,36 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
                 { value: 'OTHER', label: 'Other' },
               ]}
             />
-            <Input label="Designation *" placeholder="e.g. Lab Technologist" value={designation} onChange={(e) => setDesignation(e.target.value)} />
+            <div>
+              {customDesignationMode ? (
+                <div className="space-y-1">
+                  <Input
+                    label="Designation *"
+                    placeholder="Type custom designation"
+                    value={designation}
+                    onChange={(e) => setDesignation(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomDesignationMode(false);
+                      setDesignation('');
+                    }}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Choose from presets
+                  </button>
+                </div>
+              ) : (
+                <Combobox
+                  label="Designation *"
+                  value={designation}
+                  onChange={handleDesignationSelect}
+                  placeholder="Select role / designation…"
+                  options={designationOptions}
+                />
+              )}
+            </div>
             <Select
               label="GL Cost Center *"
               value={departmentCode}
@@ -297,7 +477,48 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <Input label="Department Label" placeholder="e.g. Biochemistry" value={departmentName} onChange={(e) => setDepartmentName(e.target.value)} />
+            <div>
+              {customDepartmentMode ? (
+                <div className="space-y-1">
+                  <Input
+                    label="Department"
+                    placeholder="Type custom department"
+                    value={departmentName}
+                    onChange={(e) => setDepartmentName(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomDepartmentMode(false);
+                      setDepartmentName('');
+                    }}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Choose from list
+                  </button>
+                </div>
+              ) : (
+                <Combobox
+                  label="Department"
+                  value={departmentName}
+                  onChange={(val) => {
+                    if (val === CUSTOM_VALUE) {
+                      setCustomDepartmentMode(true);
+                      setDepartmentName('');
+                    } else {
+                      setDepartmentName(val);
+                    }
+                  }}
+                  placeholder="Select department…"
+                  options={
+                    departmentName &&
+                    !departmentOptions.some((o) => o.value === departmentName)
+                      ? [{ value: departmentName, label: departmentName }, ...departmentOptions]
+                      : departmentOptions
+                  }
+                />
+              )}
+            </div>
             <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
             <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             <Select
@@ -341,7 +562,7 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
               <label className="mb-1.5 block text-xs font-medium text-foreground">Link Login User (ESS)</label>
               <Combobox
                 value={userId}
-                onChange={setUserId}
+                onChange={handleLinkUserChange}
                 placeholder="Optional system login…"
                 options={[
                   { value: '', label: '— Not linked —' },
@@ -379,7 +600,9 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
           <div className="text-xs font-bold uppercase tracking-wide text-primary">2. Employment Dates & Medical Council License</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <Input label="Join Date *" type="date" value={joinDate} onChange={(e) => setJoinDate(e.target.value)} />
-            <Input label="Exit / Last Working Date" type="date" value={exitDate} onChange={(e) => setExitDate(e.target.value)} />
+            {(editing || status === 'RESIGNED' || status === 'TERMINATED') && (
+              <Input label="Exit / Last Working Date" type="date" value={exitDate} onChange={(e) => setExitDate(e.target.value)} />
+            )}
             <Input label="Probation End Date" type="date" value={probationEndDate} onChange={(e) => setProbationEndDate(e.target.value)} />
             <Input label="Contract End Date" type="date" value={contractEndDate} onChange={(e) => setContractEndDate(e.target.value)} />
           </div>
@@ -397,8 +620,12 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
                 { value: 'OTHER', label: 'Other Council' },
               ]}
             />
-            <Input label="License Registration No." placeholder="e.g. NHPC-A-4512" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
-            <Input label="License Expiry Date" type="date" value={licenseExpiryDate} onChange={(e) => setLicenseExpiryDate(e.target.value)} />
+            {licenseCouncil && (
+              <>
+                <Input label="License Registration No." placeholder="e.g. NHPC-A-4512" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+                <Input label="License Expiry Date" type="date" value={licenseExpiryDate} onChange={(e) => setLicenseExpiryDate(e.target.value)} />
+              </>
+            )}
             <Input label="Citizenship No." placeholder="e.g. 27-01-75-01234" value={citizenshipNumber} onChange={(e) => setCitizenshipNumber(e.target.value)} />
           </div>
         </div>
@@ -481,7 +708,43 @@ export function EmployeeModal({ open, onClose, editing, onSaved }: EmployeeModal
             <Input label="Night-Shift Rate (NPR / Night)" type="number" min="0" value={nightShiftAllowanceRate} onChange={(e) => setNightShiftAllowanceRate(e.target.value)} />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Input label="Bank Name" placeholder="e.g. Nabil Bank" value={bankName} onChange={(e) => setBankName(e.target.value)} />
+            <div>
+              {customBankMode ? (
+                <div className="space-y-1">
+                  <Input
+                    label="Bank Name"
+                    placeholder="Type bank name"
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomBankMode(false);
+                      setBankName('');
+                    }}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Choose from Nepal banks
+                  </button>
+                </div>
+              ) : (
+                <Combobox
+                  label="Bank Name"
+                  value={bankName}
+                  onChange={(val) => {
+                    if (val === CUSTOM_VALUE) {
+                      setCustomBankMode(true);
+                      setBankName('');
+                    } else {
+                      setBankName(val);
+                    }
+                  }}
+                  placeholder="Select bank…"
+                  options={bankOptions}
+                />
+              )}
+            </div>
             <Input label="Bank Branch" placeholder="e.g. Durbar Marg" value={bankBranch} onChange={(e) => setBankBranch(e.target.value)} />
             <Input label="Bank Account No." value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} />
           </div>

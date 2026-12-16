@@ -12,5 +12,6 @@ public interface HrEmployeeRepository extends JpaRepository<HrEmployee, Long> {
     Optional<HrEmployee> findByEmployeeCode(String employeeCode);
     Optional<HrEmployee> findFirstByUserId(Long userId);
     boolean existsByEmployeeCode(String employeeCode);
+    boolean existsByOrganizationIdAndEmployeeCode(Long organizationId, String employeeCode);
     long countByStatus(HrEmployee.Status status);
 }

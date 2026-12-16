@@ -4,6 +4,7 @@ import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.hr.dto.HrDtos.*;
@@ -99,11 +100,17 @@ public class HrService {
 
     @Transactional
     public EmployeeResponse createEmployee(EmployeeRequest req) {
-        String code = StringUtils.hasText(req.employeeCode())
-                ? req.employeeCode().trim()
-                : "EMP-%04d".formatted(sequenceService.nextOrCreate("HR_EMP"));
-        if (employeeRepository.existsByEmployeeCode(code)) {
-            throw ApiException.conflict("Employee code already exists: " + code);
+        Long orgId = TenantContext.require();
+        String code;
+        if (StringUtils.hasText(req.employeeCode())) {
+            code = req.employeeCode().trim();
+            if (employeeRepository.existsByOrganizationIdAndEmployeeCode(orgId, code)) {
+                throw ApiException.conflict("Employee code already exists: " + code);
+            }
+        } else {
+            do {
+                code = "EMP-%04d".formatted(sequenceService.nextOrCreate("HR_EMP"));
+            } while (employeeRepository.existsByOrganizationIdAndEmployeeCode(orgId, code));
         }
         HrEmployee e = new HrEmployee();
         e.setEmployeeCode(code);
