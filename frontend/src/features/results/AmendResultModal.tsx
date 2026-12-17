@@ -28,6 +28,7 @@ export function AmendResultModal({
       result.values.map((v) => [v.parameterId, v.valueNumeric != null ? String(v.valueNumeric) : (v.valueText ?? '')]),
     ),
   );
+  const [comment, setComment] = useState(result.comment ?? '');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +55,7 @@ export function AmendResultModal({
           ? { parameterId: v.parameterId, valueNumeric: raw === '' ? null : Number(raw) }
           : { parameterId: v.parameterId, valueText: raw || null };
       });
-      await resultsApi.amend(result.id, payload, reason.trim(), undefined, incompleteReason?.trim() || undefined);
+      await resultsApi.amend(result.id, payload, reason.trim(), comment, incompleteReason?.trim() || undefined);
       toast.success(t('Result amended'));
       onDone();
       onClose();
@@ -122,6 +123,12 @@ export function AmendResultModal({
             ),
           )}
         </div>
+        <Textarea
+          label={t('Result comment / clinical note')}
+          rows={4}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+        />
         <Textarea
           label={t('Reason for amendment')}
           value={reason}
