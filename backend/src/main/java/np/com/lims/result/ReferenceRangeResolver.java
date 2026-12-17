@@ -115,9 +115,14 @@ public class ReferenceRangeResolver {
         if (r.getAgeLow() == null && r.getAgeHigh() == null) {
             return Long.MAX_VALUE;
         }
-        int low = r.getAgeLow() == null ? 0 : r.getAgeLow();
-        int high = r.getAgeHigh() == null ? 100000 : r.getAgeHigh();
-        return (long) high - low;
+        long multiplier = switch (r.getAgeUnit()) {
+            case DAYS -> 1L;
+            case MONTHS -> 30L;
+            case YEARS -> 365L;
+        };
+        long low = (r.getAgeLow() == null ? 0L : r.getAgeLow()) * multiplier;
+        long high = r.getAgeHigh() == null ? 100_000L * 365L : r.getAgeHigh() * multiplier;
+        return Math.max(0L, high - low);
     }
 
     private static ResultFlag numericFlag(ReferenceRange range, BigDecimal value) {

@@ -47,6 +47,17 @@ const intish = z.preprocess(
   z.coerce.number().int().nullable(),
 );
 
+const extraRangeSchema = z.object({
+  gender: z.enum(['ALL', 'MALE', 'FEMALE']),
+  ageLow: intish,
+  ageHigh: intish,
+  ageUnit: z.enum(['YEARS', 'MONTHS', 'DAYS']),
+  low: numish,
+  high: numish,
+  criticalLow: numish,
+  criticalHigh: numish,
+});
+
 const paramSchema = z.object({
   parameterId: z.number().int().positive().optional(),
   code: z.string().max(32).optional(),
@@ -70,6 +81,7 @@ const paramSchema = z.object({
   ageHigh: intish,
   ageUnit: z.enum(['YEARS', 'MONTHS', 'DAYS']),
   gender: z.enum(['ALL', 'MALE', 'FEMALE']),
+  extraRanges: z.array(extraRangeSchema).optional(),
 });
 
 const schema = z.object({
@@ -169,6 +181,38 @@ const GENDER_OPTIONS = [
   { value: 'FEMALE', label: 'Female' },
 ];
 
+interface AgeGroupPreset {
+  value: string;
+  label: string;
+  ageLow: string;
+  ageHigh: string;
+  ageUnit: 'YEARS' | 'MONTHS' | 'DAYS';
+}
+
+const AGE_GROUP_PRESETS: AgeGroupPreset[] = [
+  { value: 'ALL', label: 'All ages', ageLow: '', ageHigh: '', ageUnit: 'YEARS' },
+  { value: 'NEWBORN', label: 'Newborn (0–28 days)', ageLow: '0', ageHigh: '28', ageUnit: 'DAYS' },
+  { value: 'INFANT', label: 'Infant (1–11 months)', ageLow: '1', ageHigh: '11', ageUnit: 'MONTHS' },
+  { value: 'EARLY_CHILD', label: 'Early Child (1–5 years)', ageLow: '1', ageHigh: '5', ageUnit: 'YEARS' },
+  { value: 'CHILD', label: 'Child (6–9 years)', ageLow: '6', ageHigh: '9', ageUnit: 'YEARS' },
+  { value: 'ADOLESCENT', label: 'Adolescent (10–15 years)', ageLow: '10', ageHigh: '15', ageUnit: 'YEARS' },
+  { value: 'PEDIATRIC', label: 'Pediatric (0–15 years)', ageLow: '0', ageHigh: '15', ageUnit: 'YEARS' },
+  { value: 'ADULT', label: 'Adult (16+ years)', ageLow: '16', ageHigh: '120', ageUnit: 'YEARS' },
+  { value: 'SENIOR', label: 'Senior (60+ years)', ageLow: '60', ageHigh: '120', ageUnit: 'YEARS' },
+  { value: 'CUSTOM', label: 'Other / Custom (writeable)', ageLow: '', ageHigh: '', ageUnit: 'YEARS' },
+];
+
+function detectAgePreset(ageLow: unknown, ageHigh: unknown, ageUnit: unknown): string {
+  const lo = ageLow === null || ageLow === undefined || ageLow === '' ? '' : String(ageLow);
+  const hi = ageHigh === null || ageHigh === undefined || ageHigh === '' ? '' : String(ageHigh);
+  const unit = (ageUnit as string) || 'YEARS';
+  if (lo === '' && hi === '') return 'ALL';
+  const match = AGE_GROUP_PRESETS.find(
+    (p) => p.value !== 'CUSTOM' && p.ageLow === lo && p.ageHigh === hi && p.ageUnit === unit,
+  );
+  return match ? match.value : 'CUSTOM';
+}
+
 /** One collapsible parameter editor row. Collapsed shows a summary; expanded groups fields by purpose. */
 function ParameterRow({
   index,
@@ -241,8 +285,31 @@ function ParameterRow({
     (param?.ageLow !== '' && param?.ageLow != null) ||
     (param?.ageHigh !== '' && param?.ageHigh != null);
   const [showBand, setShowBand] = useState(bandActive);
+  const [primaryCustomAge, setPrimaryCustomAge] = useState(
+    () => detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit) === 'CUSTOM',
+  );
+  const [customExtraIdx, setCustomExtraIdx] = useState<Record<number, boolean>>({});
+  const extraRanges = param?.extraRanges ?? [];
   const err = errors.parameters?.[index];
   const field = (k: keyof FormValues['parameters'][number]) => `parameters.${index}.${k}` as const;
+
+  const updateExtraRange = (rIdx: number, patch: Partial<NonNullable<FormValues['parameters'][number]['extraRanges']>[number]>) => {
+    const next = extraRanges.map((row, idx) => (idx === rIdx ? { ...row, ...patch } : row));
+    setValue(`parameters.${index}.extraRanges`, next, { shouldDirty: true });
+  };
+
+  const addExtraRange = () => {
+    const next = [
+      ...extraRanges,
+      { gender: 'ALL' as const, ageLow: '', ageHigh: '', ageUnit: 'YEARS' as const, low: '', high: '', criticalLow: '', criticalHigh: '' },
+    ];
+    setValue(`parameters.${index}.extraRanges`, next, { shouldDirty: true });
+  };
+
+  const removeExtraRange = (rIdx: number) => {
+    const next = extraRanges.filter((_, idx) => idx !== rIdx);
+    setValue(`parameters.${index}.extraRanges`, next, { shouldDirty: true });
+  };
 
   const groupHeading = param?.groupHeading?.trim();
 
@@ -385,7 +452,7 @@ function ParameterRow({
           {isNumeric && !isCalc && (
             <fieldset className="rounded-md border border-border p-3">
               <legend className="px-1 text-label uppercase text-muted">
-                {t('Reference range')}
+                {t('Reference ranges')}
               </legend>
               <div className="grid gap-3 sm:grid-cols-4">
                 <Input label={t('Normal low')} type="number" step="any" {...register(field('low'))} />
@@ -393,12 +460,37 @@ function ParameterRow({
                 <Input label={t('Critical low')} type="number" step="any" {...register(field('criticalLow'))} />
                 <Input label={t('Critical high')} type="number" step="any" {...register(field('criticalHigh'))} />
               </div>
-              {showBand ? (
-                <div className="mt-3 grid gap-3 sm:grid-cols-4">
-                  <Select label={t('Applies to')} options={tOpts(GENDER_OPTIONS)} {...register(field('gender'))} />
-                  <Input label={t('Age from')} type="number" min={0} {...register(field('ageLow'))} />
-                  <Input label={t('Age to')} type="number" min={0} {...register(field('ageHigh'))} />
-                  <Select label={t('Age unit')} options={tOpts(AGE_UNIT_OPTIONS)} {...register(field('ageUnit'))} />
+              {showBand || extraRanges.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Select label={t('Applies to (Gender)')} options={tOpts(GENDER_OPTIONS)} {...register(field('gender'))} />
+                    <Select
+                      label={t('Age group')}
+                      value={primaryCustomAge ? 'CUSTOM' : detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit)}
+                      options={AGE_GROUP_PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === 'CUSTOM') {
+                          setPrimaryCustomAge(true);
+                          return;
+                        }
+                        setPrimaryCustomAge(false);
+                        const preset = AGE_GROUP_PRESETS.find((p) => p.value === val);
+                        if (preset) {
+                          setValue(field('ageLow'), preset.ageLow, { shouldDirty: true });
+                          setValue(field('ageHigh'), preset.ageHigh, { shouldDirty: true });
+                          setValue(field('ageUnit'), preset.ageUnit, { shouldDirty: true });
+                        }
+                      }}
+                    />
+                  </div>
+                  {(primaryCustomAge || detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit) === 'CUSTOM') && (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <Input label={t('Age from')} type="number" min={0} {...register(field('ageLow'))} />
+                      <Input label={t('Age to')} type="number" min={0} {...register(field('ageHigh'))} />
+                      <Select label={t('Age unit')} options={tOpts(AGE_UNIT_OPTIONS)} {...register(field('ageUnit'))} />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button
@@ -406,9 +498,129 @@ function ParameterRow({
                   onClick={() => setShowBand(true)}
                   className="mt-2 text-sm font-medium text-primary hover:underline"
                 >
-                  {t('+ Age / sex-specific range')}
+                  {t('+ Set gender / age group for this range')}
                 </button>
               )}
+
+              {extraRanges.map((er, rIdx) => {
+                const presetVal = customExtraIdx[rIdx]
+                  ? 'CUSTOM'
+                  : detectAgePreset(er.ageLow, er.ageHigh, er.ageUnit);
+                return (
+                  <div key={rIdx} className="mt-3 rounded-md border border-border/80 bg-surface-muted/30 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                        {t('Additional range #{n}', { n: rIdx + 2 })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeExtraRange(rIdx)}
+                        className="rounded p-1 text-muted hover:bg-danger/10 hover:text-danger"
+                        title={t('Remove range')}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Select
+                        label={t('Applies to (Gender)')}
+                        value={er.gender}
+                        options={tOpts(GENDER_OPTIONS)}
+                        onChange={(e) => updateExtraRange(rIdx, { gender: e.target.value as 'ALL' | 'MALE' | 'FEMALE' })}
+                      />
+                      <Select
+                        label={t('Age group')}
+                        value={presetVal}
+                        options={AGE_GROUP_PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === 'CUSTOM') {
+                            setCustomExtraIdx((prev) => ({ ...prev, [rIdx]: true }));
+                            return;
+                          }
+                          setCustomExtraIdx((prev) => ({ ...prev, [rIdx]: false }));
+                          const preset = AGE_GROUP_PRESETS.find((p) => p.value === val);
+                          if (preset) {
+                            updateExtraRange(rIdx, {
+                              ageLow: preset.ageLow,
+                              ageHigh: preset.ageHigh,
+                              ageUnit: preset.ageUnit,
+                            });
+                          }
+                        }}
+                      />
+                    </div>
+                    {presetVal === 'CUSTOM' && (
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <Input
+                          label={t('Age from')}
+                          type="number"
+                          min={0}
+                          value={er.ageLow == null ? '' : String(er.ageLow)}
+                          onChange={(e) => updateExtraRange(rIdx, { ageLow: e.target.value })}
+                        />
+                        <Input
+                          label={t('Age to')}
+                          type="number"
+                          min={0}
+                          value={er.ageHigh == null ? '' : String(er.ageHigh)}
+                          onChange={(e) => updateExtraRange(rIdx, { ageHigh: e.target.value })}
+                        />
+                        <Select
+                          label={t('Age unit')}
+                          value={er.ageUnit}
+                          options={tOpts(AGE_UNIT_OPTIONS)}
+                          onChange={(e) => updateExtraRange(rIdx, { ageUnit: e.target.value as 'YEARS' | 'MONTHS' | 'DAYS' })}
+                        />
+                      </div>
+                    )}
+                    <div className="grid gap-3 sm:grid-cols-4">
+                      <Input
+                        label={t('Normal low')}
+                        type="number"
+                        step="any"
+                        value={er.low == null ? '' : String(er.low)}
+                        onChange={(e) => updateExtraRange(rIdx, { low: e.target.value })}
+                      />
+                      <Input
+                        label={t('Normal high')}
+                        type="number"
+                        step="any"
+                        value={er.high == null ? '' : String(er.high)}
+                        onChange={(e) => updateExtraRange(rIdx, { high: e.target.value })}
+                      />
+                      <Input
+                        label={t('Critical low')}
+                        type="number"
+                        step="any"
+                        value={er.criticalLow == null ? '' : String(er.criticalLow)}
+                        onChange={(e) => updateExtraRange(rIdx, { criticalLow: e.target.value })}
+                      />
+                      <Input
+                        label={t('Critical high')}
+                        type="number"
+                        step="any"
+                        value={er.criticalHigh == null ? '' : String(er.criticalHigh)}
+                        onChange={(e) => updateExtraRange(rIdx, { criticalHigh: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBand(true);
+                    addExtraRange();
+                  }}
+                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                  {t('Add another age / sex-specific range')}
+                </button>
+              </div>
             </fieldset>
           )}
 
@@ -548,24 +760,44 @@ function buildPayload(v: ParsedValues, memberIds: number[]): TestUpsertPayload {
               method: p.method || undefined,
               groupHeading: p.groupHeading || undefined,
               deltaCheckPercent: p.deltaCheckPercent,
-              referenceRanges: hasRange
-                ? [
-                    {
-                      appliesToGender: p.gender,
-                      ageLow: p.ageLow,
-                      ageHigh: p.ageHigh,
-                      ageUnit: p.ageUnit,
-                      appliesToPregnant: false,
-                      effectiveFrom: null,
-                      source: null,
-                      lowValue: isNumeric ? p.low : null,
-                      highValue: isNumeric ? p.high : null,
-                      normalText: isNumeric ? null : p.normalText || null,
-                      criticalLow: isNumeric ? p.criticalLow : null,
-                      criticalHigh: isNumeric ? p.criticalHigh : null,
-                    },
-                  ]
-                : [],
+              referenceRanges: [
+                ...(hasRange
+                  ? [
+                      {
+                        appliesToGender: p.gender,
+                        ageLow: p.ageLow,
+                        ageHigh: p.ageHigh,
+                        ageUnit: p.ageUnit,
+                        appliesToPregnant: false,
+                        effectiveFrom: null,
+                        source: null,
+                        lowValue: isNumeric ? p.low : null,
+                        highValue: isNumeric ? p.high : null,
+                        normalText: isNumeric ? null : p.normalText || null,
+                        criticalLow: isNumeric ? p.criticalLow : null,
+                        criticalHigh: isNumeric ? p.criticalHigh : null,
+                      },
+                    ]
+                  : []),
+                ...(isNumeric && !isLong
+                  ? (p.extraRanges ?? [])
+                      .filter((er) => er.low != null || er.high != null || er.criticalLow != null || er.criticalHigh != null)
+                      .map((er) => ({
+                        appliesToGender: er.gender,
+                        ageLow: er.ageLow,
+                        ageHigh: er.ageHigh,
+                        ageUnit: er.ageUnit,
+                        appliesToPregnant: false,
+                        effectiveFrom: null,
+                        source: null,
+                        lowValue: er.low,
+                        highValue: er.high,
+                        normalText: null,
+                        criticalLow: er.criticalLow,
+                        criticalHigh: er.criticalHigh,
+                      }))
+                  : []),
+              ],
             };
           }),
   };
@@ -697,6 +929,16 @@ export function TestFormModal({
             ageHigh: r?.ageHigh ?? '',
             ageUnit: r?.ageUnit ?? 'YEARS',
             gender: r?.appliesToGender ?? 'ALL',
+            extraRanges: p.referenceRanges.slice(1).map((er) => ({
+              gender: er.appliesToGender ?? 'ALL',
+              ageLow: er.ageLow ?? '',
+              ageHigh: er.ageHigh ?? '',
+              ageUnit: er.ageUnit ?? 'YEARS',
+              low: er.lowValue ?? '',
+              high: er.highValue ?? '',
+              criticalLow: er.criticalLow ?? '',
+              criticalHigh: er.criticalHigh ?? '',
+            })),
           };
         }),
       });
