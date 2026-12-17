@@ -213,6 +213,91 @@ function detectAgePreset(ageLow: unknown, ageHigh: unknown, ageUnit: unknown): s
   return match ? match.value : 'CUSTOM';
 }
 
+type RangeEditorMode = 'DEFAULT' | 'MATRIX' | 'CUSTOM';
+
+interface MatrixBandDef {
+  key: 'NEONATE' | 'INFANT' | 'CHILD' | 'ADULT';
+  label: string;
+  sublabel: string;
+  ageLow: string;
+  ageHigh: string;
+  ageUnit: 'DAYS' | 'MONTHS' | 'YEARS';
+}
+
+const MATRIX_BANDS: MatrixBandDef[] = [
+  { key: 'NEONATE', label: 'Neonate', sublabel: '0–28 days', ageLow: '0', ageHigh: '28', ageUnit: 'DAYS' },
+  { key: 'INFANT', label: 'Infant', sublabel: '1–11 months', ageLow: '1', ageHigh: '11', ageUnit: 'MONTHS' },
+  { key: 'CHILD', label: 'Child', sublabel: '1–15 yrs', ageLow: '1', ageHigh: '15', ageUnit: 'YEARS' },
+  { key: 'ADULT', label: 'Adult', sublabel: '16 yrs and above', ageLow: '16', ageHigh: '120', ageUnit: 'YEARS' },
+];
+
+interface MatrixCell {
+  maleMin: string;
+  maleMax: string;
+  femaleMin: string;
+  femaleMax: string;
+}
+
+interface MatrixState {
+  bands: Record<MatrixBandDef['key'], MatrixCell>;
+  panicMin: string;
+  panicMax: string;
+}
+
+function emptyMatrix(): MatrixState {
+  return {
+    bands: {
+      NEONATE: { maleMin: '', maleMax: '', femaleMin: '', femaleMax: '' },
+      INFANT: { maleMin: '', maleMax: '', femaleMin: '', femaleMax: '' },
+      CHILD: { maleMin: '', maleMax: '', femaleMin: '', femaleMax: '' },
+      ADULT: { maleMin: '', maleMax: '', femaleMin: '', femaleMax: '' },
+    },
+    panicMin: '',
+    panicMax: '',
+  };
+}
+
+function strNum(v: unknown): string {
+  return v === null || v === undefined || v === '' ? '' : String(v);
+}
+
+function buildMatrixFromParam(param: FormValues['parameters'][number] | undefined): MatrixState {
+  const m = emptyMatrix();
+  if (!param) return m;
+  const allRows = [
+    {
+      gender: param.gender,
+      ageLow: param.ageLow,
+      ageHigh: param.ageHigh,
+      ageUnit: param.ageUnit,
+      low: param.low,
+      high: param.high,
+      criticalLow: param.criticalLow,
+      criticalHigh: param.criticalHigh,
+    },
+    ...(param.extraRanges ?? []),
+  ];
+  for (const r of allRows) {
+    if (!m.panicMin && strNum(r.criticalLow)) m.panicMin = strNum(r.criticalLow);
+    if (!m.panicMax && strNum(r.criticalHigh)) m.panicMax = strNum(r.criticalHigh);
+    const lo = strNum(r.ageLow);
+    const hi = strNum(r.ageHigh);
+    const unit = r.ageUnit || 'YEARS';
+    const band = MATRIX_BANDS.find((b) => b.ageLow === lo && b.ageHigh === hi && b.ageUnit === unit);
+    if (!band) continue;
+    const cell = m.bands[band.key];
+    if (r.gender === 'MALE' || r.gender === 'ALL') {
+      cell.maleMin = strNum(r.low);
+      cell.maleMax = strNum(r.high);
+    }
+    if (r.gender === 'FEMALE' || r.gender === 'ALL') {
+      cell.femaleMin = strNum(r.low);
+      cell.femaleMax = strNum(r.high);
+    }
+  }
+  return m;
+}
+
 /** One collapsible parameter editor row. Collapsed shows a summary; expanded groups fields by purpose. */
 function ParameterRow({
   index,
@@ -285,13 +370,98 @@ function ParameterRow({
     (param?.ageLow !== '' && param?.ageLow != null) ||
     (param?.ageHigh !== '' && param?.ageHigh != null);
   const [showBand, setShowBand] = useState(bandActive);
+  const extraRanges = param?.extraRanges ?? [];
+  const [rangeMode, setRangeMode] = useState<RangeEditorMode>(() =>
+    extraRanges.length > 0 ? 'CUSTOM' : bandActive ? 'CUSTOM' : 'DEFAULT',
+  );
+  const [matrix, setMatrix] = useState<MatrixState>(() => buildMatrixFromParam(param));
   const [primaryCustomAge, setPrimaryCustomAge] = useState(
     () => detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit) === 'CUSTOM',
   );
   const [customExtraIdx, setCustomExtraIdx] = useState<Record<number, boolean>>({});
-  const extraRanges = param?.extraRanges ?? [];
   const err = errors.parameters?.[index];
   const field = (k: keyof FormValues['parameters'][number]) => `parameters.${index}.${k}` as const;
+
+  const syncMatrixToForm = (next: MatrixState) => {
+    setMatrix(next);
+    const rows: NonNullable<FormValues['parameters'][number]['extraRanges']> = [];
+    for (const band of MATRIX_BANDS) {
+      const c = next.bands[band.key];
+      const hasMale = c.maleMin.trim() !== '' || c.maleMax.trim() !== '';
+      const hasFemale = c.femaleMin.trim() !== '' || c.femaleMax.trim() !== '';
+      if (hasMale && hasFemale && c.maleMin === c.femaleMin && c.maleMax === c.femaleMax) {
+        rows.push({
+          gender: 'ALL',
+          ageLow: band.ageLow,
+          ageHigh: band.ageHigh,
+          ageUnit: band.ageUnit,
+          low: c.maleMin,
+          high: c.maleMax,
+          criticalLow: next.panicMin,
+          criticalHigh: next.panicMax,
+        });
+      } else {
+        if (hasMale) {
+          rows.push({
+            gender: 'MALE',
+            ageLow: band.ageLow,
+            ageHigh: band.ageHigh,
+            ageUnit: band.ageUnit,
+            low: c.maleMin,
+            high: c.maleMax,
+            criticalLow: next.panicMin,
+            criticalHigh: next.panicMax,
+          });
+        }
+        if (hasFemale) {
+          rows.push({
+            gender: 'FEMALE',
+            ageLow: band.ageLow,
+            ageHigh: band.ageHigh,
+            ageUnit: band.ageUnit,
+            low: c.femaleMin,
+            high: c.femaleMax,
+            criticalLow: next.panicMin,
+            criticalHigh: next.panicMax,
+          });
+        }
+      }
+    }
+    const first = rows[0];
+    if (first) {
+      setValue(field('gender'), first.gender, { shouldDirty: true });
+      setValue(field('ageLow'), first.ageLow, { shouldDirty: true });
+      setValue(field('ageHigh'), first.ageHigh, { shouldDirty: true });
+      setValue(field('ageUnit'), first.ageUnit, { shouldDirty: true });
+      setValue(field('low'), first.low, { shouldDirty: true });
+      setValue(field('high'), first.high, { shouldDirty: true });
+      setValue(field('criticalLow'), first.criticalLow, { shouldDirty: true });
+      setValue(field('criticalHigh'), first.criticalHigh, { shouldDirty: true });
+      setValue(`parameters.${index}.extraRanges`, rows.slice(1), { shouldDirty: true });
+    } else {
+      setValue(field('low'), '', { shouldDirty: true });
+      setValue(field('high'), '', { shouldDirty: true });
+      setValue(field('criticalLow'), next.panicMin, { shouldDirty: true });
+      setValue(field('criticalHigh'), next.panicMax, { shouldDirty: true });
+      setValue(`parameters.${index}.extraRanges`, [], { shouldDirty: true });
+    }
+  };
+
+  const updateMatrixCell = (bandKey: MatrixBandDef['key'], patch: Partial<MatrixCell>) => {
+    syncMatrixToForm({
+      ...matrix,
+      bands: { ...matrix.bands, [bandKey]: { ...matrix.bands[bandKey], ...patch } },
+    });
+  };
+
+  const copyMaleToFemale = () => {
+    const nextBands = { ...matrix.bands };
+    for (const band of MATRIX_BANDS) {
+      const c = nextBands[band.key];
+      nextBands[band.key] = { ...c, femaleMin: c.maleMin, femaleMax: c.maleMax };
+    }
+    syncMatrixToForm({ ...matrix, bands: nextBands });
+  };
 
   const updateExtraRange = (rIdx: number, patch: Partial<NonNullable<FormValues['parameters'][number]['extraRanges']>[number]>) => {
     const next = extraRanges.map((row, idx) => (idx === rIdx ? { ...row, ...patch } : row));
@@ -454,55 +624,182 @@ function ParameterRow({
               <legend className="px-1 text-label uppercase text-muted">
                 {t('Reference ranges')}
               </legend>
-              <div className="grid gap-3 sm:grid-cols-4">
-                <Input label={t('Normal low')} type="number" step="any" {...register(field('low'))} />
-                <Input label={t('Normal high')} type="number" step="any" {...register(field('high'))} />
-                <Input label={t('Critical low')} type="number" step="any" {...register(field('criticalLow'))} />
-                <Input label={t('Critical high')} type="number" step="any" {...register(field('criticalHigh'))} />
+              <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                {([
+                  { id: 'DEFAULT', label: 'Default range' },
+                  { id: 'MATRIX', label: 'Age & Sex Matrix' },
+                  { id: 'CUSTOM', label: 'Custom / Special ranges' },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      if (tab.id === 'MATRIX') {
+                        setMatrix(buildMatrixFromParam(param));
+                      } else if (tab.id === 'CUSTOM') {
+                        setShowBand(true);
+                      }
+                      setRangeMode(tab.id);
+                    }}
+                    className={cn(
+                      'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
+                      rangeMode === tab.id
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-surface text-muted hover:bg-surface-muted hover:text-foreground',
+                    )}
+                  >
+                    {t(tab.label)}
+                  </button>
+                ))}
               </div>
-              {showBand || extraRanges.length > 0 ? (
-                <div className="mt-3 space-y-2">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Select label={t('Applies to (Gender)')} options={tOpts(GENDER_OPTIONS)} {...register(field('gender'))} />
-                    <Select
-                      label={t('Age group')}
-                      value={primaryCustomAge ? 'CUSTOM' : detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit)}
-                      options={AGE_GROUP_PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === 'CUSTOM') {
-                          setPrimaryCustomAge(true);
-                          return;
-                        }
-                        setPrimaryCustomAge(false);
-                        const preset = AGE_GROUP_PRESETS.find((p) => p.value === val);
-                        if (preset) {
-                          setValue(field('ageLow'), preset.ageLow, { shouldDirty: true });
-                          setValue(field('ageHigh'), preset.ageHigh, { shouldDirty: true });
-                          setValue(field('ageUnit'), preset.ageUnit, { shouldDirty: true });
-                        }
-                      }}
-                    />
+
+              {rangeMode === 'MATRIX' ? (
+                <div className="space-y-3">
+                  <div className="overflow-x-auto rounded-md border border-border">
+                    <table className="w-full border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-border bg-surface-muted/60 text-muted">
+                          <th className="px-2.5 py-1.5 text-left font-semibold" rowSpan={2}>{t('Age group')}</th>
+                          <th className="border-l border-border px-2 py-1 text-center font-semibold" colSpan={2}>{t('Male')}</th>
+                          <th className="border-l border-border px-2 py-1 text-center font-semibold" colSpan={2}>{t('Female')}</th>
+                        </tr>
+                        <tr className="border-b border-border bg-surface-muted/40 text-[11px] text-muted">
+                          <th className="border-l border-border px-2 py-1 text-center font-medium">{t('Min')}</th>
+                          <th className="px-2 py-1 text-center font-medium">{t('Max')}</th>
+                          <th className="border-l border-border px-2 py-1 text-center font-medium">{t('Min')}</th>
+                          <th className="px-2 py-1 text-center font-medium">{t('Max')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {MATRIX_BANDS.map((band) => {
+                          const cell = matrix.bands[band.key];
+                          return (
+                            <tr key={band.key}>
+                              <td className="px-2.5 py-1.5 align-middle">
+                                <div className="font-medium text-foreground">{t(band.label)}</div>
+                                <div className="text-[11px] text-muted">{t(band.sublabel)}</div>
+                              </td>
+                              <td className="border-l border-border p-1.5">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  placeholder={t('Min')}
+                                  value={cell.maleMin}
+                                  onChange={(e) => updateMatrixCell(band.key, { maleMin: e.target.value })}
+                                  className="w-full min-w-[72px] rounded border border-input bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                                />
+                              </td>
+                              <td className="p-1.5">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  placeholder={t('Max')}
+                                  value={cell.maleMax}
+                                  onChange={(e) => updateMatrixCell(band.key, { maleMax: e.target.value })}
+                                  className="w-full min-w-[72px] rounded border border-input bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                                />
+                              </td>
+                              <td className="border-l border-border p-1.5">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  placeholder={t('Min')}
+                                  value={cell.femaleMin}
+                                  onChange={(e) => updateMatrixCell(band.key, { femaleMin: e.target.value })}
+                                  className="w-full min-w-[72px] rounded border border-input bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                                />
+                              </td>
+                              <td className="p-1.5">
+                                <input
+                                  type="number"
+                                  step="any"
+                                  placeholder={t('Max')}
+                                  value={cell.femaleMax}
+                                  onChange={(e) => updateMatrixCell(band.key, { femaleMax: e.target.value })}
+                                  className="w-full min-w-[72px] rounded border border-input bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                  {(primaryCustomAge || detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit) === 'CUSTOM') && (
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <Input label={t('Age from')} type="number" min={0} {...register(field('ageLow'))} />
-                      <Input label={t('Age to')} type="number" min={0} {...register(field('ageHigh'))} />
-                      <Select label={t('Age unit')} options={tOpts(AGE_UNIT_OPTIONS)} {...register(field('ageUnit'))} />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-danger">{t('Panic / Critical values')}</div>
+                        <div className="text-[11px] text-muted">{t('Applies to all')}</div>
+                      </div>
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder={t('Critical Min')}
+                        value={matrix.panicMin}
+                        onChange={(e) => syncMatrixToForm({ ...matrix, panicMin: e.target.value })}
+                        className="w-28 rounded border border-input bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder={t('Critical Max')}
+                        value={matrix.panicMax}
+                        onChange={(e) => syncMatrixToForm({ ...matrix, panicMax: e.target.value })}
+                        className="w-28 rounded border border-input bg-surface px-2 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+                      />
                     </div>
-                  )}
+                    <button
+                      type="button"
+                      onClick={copyMaleToFemale}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      {t('Copy male values to female')}
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowBand(true)}
-                  className="mt-2 text-sm font-medium text-primary hover:underline"
-                >
-                  {t('+ Set gender / age group for this range')}
-                </button>
-              )}
+                <>
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <Input label={t('Normal low')} type="number" step="any" {...register(field('low'))} />
+                    <Input label={t('Normal high')} type="number" step="any" {...register(field('high'))} />
+                    <Input label={t('Critical low')} type="number" step="any" {...register(field('criticalLow'))} />
+                    <Input label={t('Critical high')} type="number" step="any" {...register(field('criticalHigh'))} />
+                  </div>
+                  {rangeMode === 'CUSTOM' && (showBand || extraRanges.length > 0) && (
+                    <div className="mt-3 space-y-2">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Select label={t('Applies to (Gender)')} options={tOpts(GENDER_OPTIONS)} {...register(field('gender'))} />
+                        <Select
+                          label={t('Age group')}
+                          value={primaryCustomAge ? 'CUSTOM' : detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit)}
+                          options={AGE_GROUP_PRESETS.map((p) => ({ value: p.value, label: t(p.label) }))}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'CUSTOM') {
+                              setPrimaryCustomAge(true);
+                              return;
+                            }
+                            setPrimaryCustomAge(false);
+                            const preset = AGE_GROUP_PRESETS.find((p) => p.value === val);
+                            if (preset) {
+                              setValue(field('ageLow'), preset.ageLow, { shouldDirty: true });
+                              setValue(field('ageHigh'), preset.ageHigh, { shouldDirty: true });
+                              setValue(field('ageUnit'), preset.ageUnit, { shouldDirty: true });
+                            }
+                          }}
+                        />
+                      </div>
+                      {(primaryCustomAge || detectAgePreset(param?.ageLow, param?.ageHigh, param?.ageUnit) === 'CUSTOM') && (
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <Input label={t('Age from')} type="number" min={0} {...register(field('ageLow'))} />
+                          <Input label={t('Age to')} type="number" min={0} {...register(field('ageHigh'))} />
+                          <Select label={t('Age unit')} options={tOpts(AGE_UNIT_OPTIONS)} {...register(field('ageUnit'))} />
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-              {extraRanges.map((er, rIdx) => {
+                  {rangeMode === 'CUSTOM' && extraRanges.map((er, rIdx) => {
                 const presetVal = customExtraIdx[rIdx]
                   ? 'CUSTOM'
                   : detectAgePreset(er.ageLow, er.ageHigh, er.ageUnit);
@@ -608,19 +905,23 @@ function ParameterRow({
                 );
               })}
 
-              <div className="mt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowBand(true);
-                    addExtraRange();
-                  }}
-                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden />
-                  {t('Add another age / sex-specific range')}
-                </button>
-              </div>
+                  {rangeMode === 'CUSTOM' && (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowBand(true);
+                          addExtraRange();
+                        }}
+                        className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden />
+                        {t('Add another age / sex-specific range')}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </fieldset>
           )}
 
