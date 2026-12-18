@@ -80,7 +80,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                         new RateLimiter(30, Duration.ofMinutes(5), Duration.ofMinutes(5)),
                         "Too many case-verification lookups from this address. Try again shortly."),
                 new Rule(null, "/partner-portal/", true,
-                        new RateLimiter(20, Duration.ofMinutes(5), Duration.ofMinutes(10)),
+                        new RateLimiter(300, Duration.ofMinutes(1), Duration.ofMinutes(1)),
                         "Too many partner portal requests from this address. Try again shortly."),
                 new Rule(null, "/lis/", true,
                         new RateLimiter(120, Duration.ofMinutes(1), Duration.ofMinutes(5)),
