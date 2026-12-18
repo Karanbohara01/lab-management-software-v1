@@ -302,22 +302,22 @@ export function ReportDocument({
           <tfoot>
             <tr>
               <td className="p-0">
-                <div className="mx-6 mt-2 border-t border-gray-300 pb-3 pt-2 text-[11px] text-gray-700">
+                <div className="mx-6 mt-2 border-t border-gray-300 pb-3 pt-2 text-[11px] text-gray-700 print:mx-0 print:mt-1 print:pb-1 print:pt-1.5 print:text-[10px]">
                   {report.signatories.length > 0 && (
                     <div
-                      className={`mb-4 grid gap-x-6 gap-y-3 ${
+                      className={`mb-4 grid gap-x-6 gap-y-3 print:mb-1.5 print:gap-x-3 print:gap-y-1 ${
                         report.signatories.length === 1
                           ? 'grid-cols-1 justify-items-end'
                           : report.signatories.length === 2
                             ? 'grid-cols-2'
                             : report.signatories.length === 3
                               ? 'grid-cols-3'
-                              : 'grid-cols-2 sm:grid-cols-4'
+                              : 'grid-cols-2 sm:grid-cols-4 print:grid-cols-4'
                       }`}
                     >
                       {report.signatories.map((s, i) => (
                         <div key={`${s.title}-${i}`} className="text-center">
-                          <div className="mx-auto flex h-10 max-w-[165px] items-end justify-center border-b border-gray-500 pb-0.5">
+                          <div className="mx-auto flex h-10 max-w-[165px] items-end justify-center border-b border-gray-500 pb-0.5 print:h-8">
                             {s.signatureDataUri && (
                               <img src={s.signatureDataUri} alt={t('Signature')} className="max-h-9 max-w-full object-contain" />
                             )}
@@ -350,7 +350,7 @@ export function ReportDocument({
                     </p>
                   )}
                   {report.verificationToken && (
-                    <div className="mt-2 flex items-center gap-3 rounded-md border border-gray-200 bg-gray-50/70 p-2 break-inside-avoid">
+                    <div className="mt-2 flex items-center gap-3 rounded-md border border-gray-200 bg-gray-50/70 p-2 break-inside-avoid print:mt-1 print:gap-2 print:p-1">
                       <VerificationQr url={verificationUrl} />
                       <p className="flex-1 text-[10.5px] leading-snug">
                         <span className="font-semibold text-gray-900">{t('Verify Report Authenticity')}</span>
