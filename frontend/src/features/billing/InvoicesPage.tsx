@@ -430,8 +430,36 @@ export function InvoicesPage() {
       ),
       hideOnMobile: true,
     },
-    { key: 'total', header: t('Total'), cell: (i) => formatMoney(i.totalAmount), className: 'text-right' },
-    { key: 'balance', header: t('Balance'), cell: (i) => formatMoney(i.balance), className: 'text-right' },
+    {
+      key: 'total',
+      header: t('Total'),
+      cell: (i) => (
+        <span className="flex flex-col items-end">
+          <span>{formatMoney(i.totalAmount)}</span>
+          {i.b2bDiscountAmount != null && i.b2bDiscountAmount > 0 && (
+            <span className="text-[11px] text-amber-700">
+              −{formatMoney(i.b2bDiscountAmount)} {t('B2B disc')}
+            </span>
+          )}
+        </span>
+      ),
+      className: 'text-right',
+    },
+    {
+      key: 'balance',
+      header: t('Balance'),
+      cell: (i) => (
+        <span className="flex flex-col items-end">
+          <span>{formatMoney(i.balance)}</span>
+          {i.billToClientName && (
+            <span className="max-w-[140px] truncate text-[11px] text-muted" title={i.billToClientName}>
+              B2B · {i.billToClientName}
+            </span>
+          )}
+        </span>
+      ),
+      className: 'text-right',
+    },
     {
       key: 'status',
       header: t('Status'),

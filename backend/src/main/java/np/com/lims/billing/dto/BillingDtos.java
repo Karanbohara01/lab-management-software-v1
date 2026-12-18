@@ -174,14 +174,16 @@ public final class BillingDtos {
     public record ListItem(Long id, String invoiceNumber, String sourceModule, Long orderId, String orderNumber,
                            Long patientId, String patientName, String patientMrn,
                            InvoiceStatus status, PaymentStatus paymentStatus,
-                           BigDecimal totalAmount, BigDecimal balance, Instant createdAt) {
+                           BigDecimal totalAmount, BigDecimal balance, Instant createdAt,
+                           BigDecimal b2bDiscountAmount, String billToClientName) {
         public static ListItem from(Invoice i) {
             return new ListItem(i.getId(), i.getInvoiceNumber(),
                     i.getSourceModule(),
                     i.getOrder() == null ? null : i.getOrder().getId(),
                     i.getOrder() != null ? i.getOrder().getOrderNumber() : i.getSourceReference(),
                     i.getPatient().getId(), PatientPrivacy.displayName(i.getPatient()), i.getPatient().getMrn(),
-                    i.getStatus(), i.paymentStatus(), i.getTotalAmount(), i.balance(), i.getCreatedAt());
+                    i.getStatus(), i.paymentStatus(), i.getTotalAmount(), i.balance(), i.getCreatedAt(),
+                    i.getB2bDiscountAmount(), i.getBillToClientName());
         }
     }
 

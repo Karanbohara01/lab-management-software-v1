@@ -57,6 +57,8 @@ export interface InvoiceListItem {
   totalAmount: number;
   balance: number;
   createdAt: string;
+  b2bDiscountAmount?: number;
+  billToClientName?: string | null;
 }
 
 export interface InvoiceDetail {
