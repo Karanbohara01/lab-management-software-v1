@@ -37,3 +37,6 @@ backend/backups-test/
 
 # deploy.sh's staging area for the images it ships to the production server
 .deploy-tmp/
+
+# Subagent-driven-development scratch: ledgers, task briefs, review packages.
+.superpowers/
