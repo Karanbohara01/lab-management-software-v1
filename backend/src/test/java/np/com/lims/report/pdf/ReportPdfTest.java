@@ -42,42 +42,6 @@ class ReportPdfTest {
         return new ReportPdfHtml.Context(KATHMANDU, "https://lab.example.np/verify/tok", null, null);
     }
 
-    // ------------------------------------------------------------ critical record
-
-    @Test
-    void printsWhoWasNotifiedAndThatTheValueWasReadBack() {
-        String html = ReportPdfHtml.build(reportWith(builder -> {
-            builder.hasCritical = true;
-            builder.criticalNotices = List.of(new CriticalNotice("Serum Potassium", "Dr. A. Thapa",
-                    "Treating physician", "PHONE", true, EVENING_UTC, "labtech", false, null));
-        }), ctx());
-
-        assertThat(html).contains("Serum Potassium")
-                .contains("Dr. A. Thapa")
-                .contains("Treating physician")
-                .contains("read-back confirmed");
-    }
-
-    @Test
-    void saysPlainlyWhenNoCallbackWasLogged() {
-        // A blank space reads as "no call was needed"; the absence of a record is the thing the
-        // lab most needs to see on a report carrying a critical value.
-        String html = ReportPdfHtml.build(reportWith(b -> {
-            b.hasCritical = true;
-            b.criticalNotices = List.of();
-        }), ctx());
-
-        assertThat(html).contains("No callback has been logged for this report.");
-    }
-
-    @Test
-    void saysNothingAboutCallbacksWhenNothingWasCritical() {
-        String html = ReportPdfHtml.build(reportWith(b -> b.hasCritical = false), ctx());
-
-        assertThat(html).doesNotContain("Critical value present")
-                .doesNotContain("No callback has been logged");
-    }
-
     // ------------------------------------------------------------ result table
 
     @Test
@@ -159,59 +123,6 @@ class ReportPdfTest {
                 .doesNotContain("EMPTY GROUP")
                 .doesNotContain("Not performed")
                 .doesNotContain("were not performed");
-    }
-
-    // ------------------------------------------------------------ out-of-range summary
-
-    @Test
-    void summarisesOutOfRangeFindingsCriticalFirst() {
-        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
-                longPanel("Complete Blood Count",
-                        param("Platelets", ResultFlag.HIGH, "540"),
-                        param("Potassium", ResultFlag.CRITICAL_HIGH, "7.1")))), ctx());
-
-        assertThat(html).contains("Out-of-range findings (2 of 12)");
-        assertThat(html.indexOf("Potassium")).isLessThan(html.indexOf("Platelets"));
-    }
-
-    @Test
-    void namesEachPanelOnceRatherThanOncePerFinding() {
-        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
-                longPanel("Complete Blood Count",
-                        param("Haemoglobin", ResultFlag.LOW, "8.2"),
-                        param("Platelets", ResultFlag.HIGH, "540")),
-                panel("Liver Function Test", param("ALT", ResultFlag.HIGH, "212")))), ctx());
-
-        String summary = html.substring(html.indexOf("Out-of-range findings"), html.indexOf("class=\"test\""));
-        assertThat(summary.split("COMPLETE BLOOD COUNT|Complete Blood Count")).hasSize(2);
-    }
-
-    @Test
-    void putsThePanelHoldingACriticalAheadOfTheOthers() {
-        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
-                panel("Liver Function Test", param("ALT", ResultFlag.HIGH, "212")),
-                longPanel("Complete Blood Count", param("Potassium", ResultFlag.CRITICAL_HIGH, "7.1")))), ctx());
-
-        String summary = html.substring(html.indexOf("Out-of-range findings"), html.indexOf("class=\"test\""));
-        assertThat(summary.indexOf("Complete Blood Count")).isLessThan(summary.indexOf("Liver Function Test"));
-    }
-
-    @Test
-    void staysOffAShortPanelWhereTheTableIsAlreadyOneGlance() {
-        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
-                panel("CBC", param("Haemoglobin", ResultFlag.LOW, "8.2")))), ctx());
-
-        assertThat(html).doesNotContain("Out-of-range findings");
-    }
-
-    @Test
-    void doesNotCountAnUnperformedParameterAsAFinding() {
-        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
-                longPanel("Complete Blood Count",
-                        param("Platelets", ResultFlag.HIGH, "540"),
-                        param("Reticulocytes", ResultFlag.LOW, null)))), ctx());
-
-        assertThat(html).contains("Out-of-range findings (1 of 12)");
     }
 
     // ------------------------------------------------------------ every page stands alone
@@ -630,25 +541,6 @@ class ReportPdfTest {
         assertThat(html).contains("RBC").doesNotContain("ATYPICAL CELLS");
         // and never the analyte table's stand-in for a missing value
         assertThat(html).doesNotContain("Not performed");
-    }
-
-    @Test
-    void neverRepeatsNarrativeProseInTheOutOfRangeBanner() {
-        // A legacy row can still carry ABNORMAL from before the layout existed — the summary must
-        // skip narrative tests wholesale rather than trust the flag.
-        List<ParameterLine> sections = new ArrayList<>();
-        sections.add(new ParameterLine("RBC", null, "Marked anisopoikilocytosis seen.",
-                ResultFlag.ABNORMAL, null, null, null));
-        TestBlock smear = new TestBlock("PBS", "Peripheral Blood Smear", "Haematology", null,
-                "NARRATIVE", null, null, null, null, null, "BLOOD_EDTA", "ACC-2083-0441",
-                EVENING_UTC, EVENING_UTC, null, "S. Gurung", "Dr. R. Pandey", EVENING_UTC, sections);
-
-        String html = ReportPdfHtml.build(reportWith(b -> b.tests = List.of(
-                smear, densePanel("CBC", 12, param("Haemoglobin", ResultFlag.LOW, "8.2")))), ctx());
-
-        assertThat(html).contains("Out-of-range findings");
-        assertThat(ReportPdfHtml.collectAbnormal(reportWith(b -> b.tests = List.of(smear))))
-                .isEmpty();
     }
 
     @Test

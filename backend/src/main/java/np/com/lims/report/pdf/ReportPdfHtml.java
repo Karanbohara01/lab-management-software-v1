@@ -1,6 +1,5 @@
 package np.com.lims.report.pdf;
 
-import np.com.lims.report.dto.ReportDtos.CriticalNotice;
 import np.com.lims.report.dto.ReportDtos.Detail;
 import np.com.lims.report.dto.ReportDtos.LabHeader;
 import np.com.lims.report.dto.ReportDtos.ParameterLine;
@@ -27,17 +26,10 @@ import java.util.Map;
  * <p>This mirrors the on-screen report in {@code frontend/src/features/reports/ReportDocument.tsx}.
  * The duplication is real and deliberate: Flying Saucer lays out CSS 2.1, and the screen component
  * is built on Tailwind's flex/grid and custom properties, so one source cannot serve both. The two
- * must be changed together — the flag arrows, the blank status cell for in-range results, and the
- * {@link #SUMMARY_MIN_PARAMETERS} threshold below are the parts most likely to drift.
+ * must be changed together — the flag arrows and the blank status cell for in-range results are
+ * the parts most likely to drift.
  */
 public final class ReportPdfHtml {
-
-    /**
-     * Below this many parameters the table is still one glance, and a summary would do nothing but
-     * repeat a row a few centimetres further down. Mirrors {@code SUMMARY_MIN_PARAMETERS} in
-     * ReportDocument.tsx.
-     */
-    static final int SUMMARY_MIN_PARAMETERS = 10;
 
     /**
      * Direction markers are drawn as images, not typed: the standard PDF fonts have no {@code ↑}
@@ -207,78 +199,6 @@ public final class ReportPdfHtml {
         }
         h.append("<div class=\"codetext\">").append(esc(report.reportNumber())).append("</div>");
         h.append("</td></tr></table>");
-    }
-
-    private static void criticalBlock(StringBuilder h, Detail report, Context ctx) {
-        if (!report.hasCritical()) return;
-        h.append("<div class=\"crit\">");
-        // No warning triangle here, unlike the screen report: it is not in the standard PDF fonts
-        // and would vanish. The red rule and bold red wording carry it.
-        h.append("<div class=\"crit-head\">Critical value present &#8212; verbal notification "
-                + "protocol applies.</div>");
-        List<CriticalNotice> notices = report.criticalNotices();
-        if (notices == null || notices.isEmpty()) {
-            // Saying nothing here would read as "no call was needed"; the absence of a record is
-            // itself the thing the lab needs to see.
-            h.append("<div class=\"crit-none\">No callback has been logged for this report.</div>");
-        } else {
-            for (CriticalNotice n : notices) {
-                h.append("<div class=\"crit-line\">");
-                if (notBlank(n.testName())) {
-                    h.append("<span class=\"b\">").append(esc(n.testName())).append(": </span>");
-                }
-                if (n.waived()) {
-                    h.append("Callback waived");
-                    if (notBlank(n.waivedReason())) h.append(" &#8212; ").append(esc(n.waivedReason()));
-                    if (notBlank(n.loggedBy())) h.append(" (by ").append(esc(n.loggedBy())).append(")");
-                } else {
-                    h.append("Notified ").append(esc(orDash(n.notifiedName())));
-                    if (notBlank(n.notifiedRole())) h.append(" (").append(esc(n.notifiedRole())).append(")");
-                    if (notBlank(n.contactMethod())) h.append(" by ").append(esc(n.contactMethod().toLowerCase()));
-                    if (n.notifiedAt() != null) h.append(" on ").append(dt(n.notifiedAt(), ctx.zone()));
-                    if (n.readBackConfirmed()) h.append(" &#183; read-back confirmed");
-                    if (notBlank(n.loggedBy())) h.append(" &#183; logged by ").append(esc(n.loggedBy()));
-                }
-                h.append("</div>");
-            }
-        }
-        h.append("</div>");
-    }
-
-    private static void outOfRangeSummary(StringBuilder h, Detail report) {
-        List<Finding> findings = collectAbnormal(report);
-        int total = report.tests().stream().mapToInt(t -> t.parameters().size()).sum();
-        if (findings.isEmpty() || total < SUMMARY_MIN_PARAMETERS) return;
-
-        boolean qualify = report.tests().size() > 1;
-        h.append("<div class=\"summary\">");
-        h.append("<div class=\"summary-head\">Out-of-range findings (")
-                .append(findings.size()).append(" of ").append(total).append(")</div>");
-        h.append("<table class=\"summary-grid\">");
-        for (Map.Entry<String, List<Finding>> group : groupAbnormal(findings).entrySet()) {
-            h.append("<tr>");
-            if (qualify) {
-                h.append("<td class=\"summary-panel\">").append(esc(group.getKey())).append("</td>");
-            }
-            h.append("<td class=\"summary-items\">");
-            boolean first = true;
-            for (Finding f : group.getValue()) {
-                if (!first) h.append("&#160;&#160; ");
-                first = false;
-                h.append("<span class=\"").append(f.critical() ? "f-crit" : "f-abn").append("\">");
-                h.append(esc(f.name())).append(' ');
-                h.append("<span class=\"mono\">").append(esc(f.value()));
-                if (notBlank(f.unit())) h.append(' ').append(esc(f.unit()));
-                h.append("</span>");
-                h.append(arrowImg(f.arrow(), f.critical()));
-                h.append("</span>");
-            }
-            h.append("</td></tr>");
-        }
-        h.append("</table>");
-        h.append("<div class=\"summary-note\">Orientation only &#8212; reference intervals, methods "
-                + "and comments are in the tables below.</div>");
-        h.append("</div>");
     }
 
     private static void testSection(StringBuilder h, Detail report, TestBlock test, Context ctx,
@@ -648,49 +568,6 @@ public final class ReportPdfHtml {
         return img.getSubimage(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     }
 
-    // ---------------------------------------------------------------- findings
-
-    record Finding(String testName, String name, String value, String unit, String arrow, boolean critical) {
-    }
-
-    /** Mirrors {@code collectAbnormal} in ReportDocument.tsx, including skipping unperformed rows. */
-    static List<Finding> collectAbnormal(Detail report) {
-        List<Finding> found = new ArrayList<>();
-        for (TestBlock test : report.tests()) {
-            // Prose is never "out of range" — it has no range. Narrative tests are skipped whole so
-            // a legacy row still carrying a stale ABNORMAL flag cannot reprint a paragraph here.
-            if (NARRATIVE_LAYOUT.equalsIgnoreCase(test.reportLayout())) continue;
-            for (ParameterLine p : test.parameters()) {
-                // A parameter that was never run is not a finding — its own banner already says so.
-                if (p.value() == null) continue;
-                ResultFlag flag = p.flag() == null ? ResultFlag.NONE : p.flag();
-                if (!flag.isAbnormal()) continue;
-                found.add(new Finding(test.testName(), p.name(), p.value(), p.unit(),
-                        arrowFor(flag), flag.isCritical()));
-            }
-        }
-        return found;
-    }
-
-    /**
-     * One row per panel, criticals first at both levels. Insertion-ordered so everything else keeps
-     * report order; mirrors {@code groupAbnormal} in ReportDocument.tsx.
-     */
-    static Map<String, List<Finding>> groupAbnormal(List<Finding> findings) {
-        Map<String, List<Finding>> byTest = new LinkedHashMap<>();
-        for (Finding f : findings) {
-            byTest.computeIfAbsent(f.testName(), k -> new ArrayList<>()).add(f);
-        }
-        byTest.values().forEach(list ->
-                list.sort(Comparator.comparing(Finding::critical).reversed()));
-        Map<String, List<Finding>> ordered = new LinkedHashMap<>();
-        byTest.entrySet().stream()
-                .filter(e -> e.getValue().stream().anyMatch(Finding::critical))
-                .forEach(e -> ordered.put(e.getKey(), e.getValue()));
-        byTest.forEach(ordered::putIfAbsent);
-        return ordered;
-    }
-
     private static String arrowFor(ResultFlag flag) {
         return switch (flag) {
             case LOW, CRITICAL_LOW -> ARROW_DOWN;
@@ -848,22 +725,6 @@ public final class ReportPdfHtml {
                            border-left: 0.5pt solid #ccc; padding: 2mm 1mm; }
                 .barcode { width: 32mm; height: 9mm; }
                 .codetext { font-family: "ReportMono", Courier, monospace; font-size: 6pt; color: #444; }
-                .crit { border: 0.75pt solid #b91c1c; background-color: #fef2f2; padding: 1.5mm;
-                        margin-bottom: 2mm; page-break-inside: avoid; }
-                .crit-head { font-weight: bold; color: #b91c1c; font-size: 8pt; }
-                .crit-line { color: #7f1d1d; font-size: 7pt; padding-top: 0.5mm; }
-                .crit-none { color: #7f1d1d; font-size: 7pt; font-style: italic; padding-top: 0.5mm; }
-                .summary { border: 0.5pt solid #bbb; background-color: #fafafa; padding: 2mm;
-                           margin-bottom: 2mm; page-break-inside: avoid; }
-                .summary-head { font-weight: bold; font-size: 7pt; color: #555;
-                                text-transform: uppercase; padding-bottom: 1mm; }
-                .summary-grid { width: 100%; }
-                .summary-panel { width: 28mm; font-size: 6.5pt; color: #555; font-weight: bold;
-                                 text-transform: uppercase; vertical-align: top; padding: 0.5mm 2mm 0.5mm 0; }
-                .summary-items { font-size: 7.5pt; vertical-align: top; padding: 0.5mm 0; }
-                .f-crit { color: #b91c1c; font-weight: bold; }
-                .f-abn { color: #92400e; }
-                .summary-note { font-size: 6pt; font-style: italic; color: #777; padding-top: 1mm; }
                 .test { page-break-inside: auto; }
                 .test-newpage { page-break-before: always; }
                 .test-head { width: 100%; background-color: #eff6ff; border-left: 3pt solid #1e3a8a;
