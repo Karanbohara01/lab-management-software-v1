@@ -94,6 +94,21 @@ management:
     health:
       show-details: never
       show-components: never
+  health:
+    mail:
+      # Spring registers a mail health indicator whenever a JavaMailSender bean exists, and it
+      # reports DOWN when no SMTP server answers — which is the normal, intended state here, since
+      # outbound mail stays off until spring.mail.host is set. The effect was that
+      # /actuator/health returned 503 on a completely healthy local backend, and with
+      # show-details: never it gave no clue why, so "is the backend up?" could not be answered from
+      # the one endpoint that exists to answer it.
+      #
+      # backend/Dockerfile already sets MANAGEMENT_HEALTH_MAIL_ENABLED=false for exactly this
+      # reason (docker-compose.prod.yml gates the frontend and Caddy on this endpoint, so a 503
+      # there would stop the whole stack coming up). This makes the default the same everywhere
+      # instead of only inside the image; the Dockerfile's env var still overrides it, and
+      # MAIL_ENABLED — whether mail is actually sent — is a separate switch this does not touch.
+      enabled: ${MANAGEMENT_HEALTH_MAIL_ENABLED:false}
 
 lims:
   patient-import:
