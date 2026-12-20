@@ -44,6 +44,18 @@ public class Organization extends BaseEntity {
     @Column(nullable = false, length = 20)
     private OrganizationStatus status = OrganizationStatus.TRIAL;
 
+    /**
+     * The clinic's module preset — intent only, never read by an authorization check; the
+     * {@code organization_module} rows it seeds are what gets enforced. Defaults to the
+     * least-privilege preset rather than the column's own {@code 'HOSPITAL'} default (which exists
+     * to backfill the clinics that predate V161, where granting everything is a no-op against
+     * their existing roles): a NEW clinic created by a path that forgets to set a type should get
+     * the narrowest preset, not the whole product.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "organization_type", nullable = false, length = 32)
+    private OrganizationType organizationType = OrganizationType.PATHOLOGY_LAB;
+
     @Column(length = 1000)
     private String notes;
 
@@ -71,6 +83,15 @@ public class Organization extends BaseEntity {
 
     public void setStatus(OrganizationStatus status) {
         this.status = status;
+    }
+
+    /**
+     * Assigning a type does not by itself change what the clinic can reach — the caller is
+     * responsible for (re-)writing the preset's {@code organization_module} rows in the same
+     * transaction, since those rows are the enforcement source.
+     */
+    public void setOrganizationType(OrganizationType organizationType) {
+        this.organizationType = organizationType;
     }
 
     public String getSlug() {
@@ -103,6 +124,10 @@ public class Organization extends BaseEntity {
 
     public OrganizationStatus getStatus() {
         return status;
+    }
+
+    public OrganizationType getOrganizationType() {
+        return organizationType;
     }
 
     public String getNotes() {
