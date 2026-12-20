@@ -1,5 +1,7 @@
 package np.com.lims.security;
 
+import np.com.lims.platform.ModuleEntitlementService;
+import np.com.lims.user.entity.User;
 import np.com.lims.user.repository.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -11,9 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AppUserDetailsService implements UserDetailsService {
 
     private final UserRepository userRepository;
+    private final ModuleEntitlementService moduleEntitlementService;
 
-    public AppUserDetailsService(UserRepository userRepository) {
+    public AppUserDetailsService(UserRepository userRepository, ModuleEntitlementService moduleEntitlementService) {
         this.userRepository = userRepository;
+        this.moduleEntitlementService = moduleEntitlementService;
     }
 
     /**
@@ -27,7 +31,7 @@ public class AppUserDetailsService implements UserDetailsService {
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         return userRepository.findByUsernameIgnoreCase(username)
-                .map(AppUserDetails::new)
+                .map(this::principalFor)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
     }
 
@@ -39,7 +43,17 @@ public class AppUserDetailsService implements UserDetailsService {
     @Transactional(readOnly = true)
     public UserDetails loadUserById(Long id) {
         return userRepository.findWithRolesById(id)
-                .map(AppUserDetails::new)
+                .map(this::principalFor)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + id));
+    }
+
+    /**
+     * The single assembly point for a principal: the user's role permissions are intersected with
+     * their own clinic's enabled modules, so a module switched off for the clinic cannot reach any
+     * {@code @PreAuthorize}. {@code ModuleEntitlementService} caches per organization, so this
+     * costs no query on the common per-request path.
+     */
+    private AppUserDetails principalFor(User user) {
+        return new AppUserDetails(user, moduleEntitlementService.resolve(user.getOrganizationId()));
     }
 }

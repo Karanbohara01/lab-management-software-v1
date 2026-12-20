@@ -4,6 +4,7 @@ import np.com.lims.branch.entity.Branch;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.web.BranchScope;
 import np.com.lims.pathologyops.entity.LabHistopathReport;
+import np.com.lims.platform.ModuleEntitlement;
 import np.com.lims.security.AppUserDetails;
 import np.com.lims.user.entity.User;
 import org.junit.jupiter.api.AfterEach;
@@ -45,7 +46,7 @@ class HistopathBranchScopeTest {
         user.setHomeBranch(branch);
 
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(new AppUserDetails(user), "x", List.of()));
+                new UsernamePasswordAuthenticationToken(new AppUserDetails(user, ModuleEntitlement.ALL), "x", List.of()));
     }
 
     private LabHistopathReport caseAtBranch(Long branchId) {
