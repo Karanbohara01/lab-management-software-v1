@@ -100,7 +100,7 @@ export function PlansPage() {
               whileTap={skipMotion ? undefined : { scale: 0.99 }}
               transition={SPRING_SNAPPY}
               className={cn(
-                'flex flex-col rounded-xl border bg-surface p-5 text-left shadow-card transition-colors hover:border-rose-400/50 hover:shadow-md',
+                'flex flex-col rounded-xl border bg-surface p-5 text-left shadow-card transition-colors hover:border-primary/40 hover:shadow-md',
                 p.active ? 'border-border' : 'border-border opacity-70',
               )}
             >

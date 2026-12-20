@@ -368,7 +368,7 @@ export function PlatformInquiriesPage() {
         </Card>
         <Card className="p-4">
           <div className="text-caption uppercase text-muted font-medium">{t('Urgent')}</div>
-          <div className="text-2xl font-bold text-rose-600 mt-1">{stats?.urgentTickets ?? 0}</div>
+          <div className="mt-1 text-2xl font-bold text-danger">{stats?.urgentTickets ?? 0}</div>
         </Card>
         <Card className="p-4">
           <div className="text-caption uppercase text-muted font-medium">{t('Resolved')}</div>

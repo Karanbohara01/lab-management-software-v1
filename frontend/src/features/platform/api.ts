@@ -62,8 +62,16 @@ export const platformApi = {
     displayOrder: number;
   }) => httpClient.post<Plan>('/platform/plans', payload).then((r) => r.data),
 
-  organizations: (params: { query?: string; page?: number; size?: number }) =>
-    httpClient.get<PageResponse<OrganizationListItem>>('/platform/organizations', { params }).then((r) => r.data),
+  organizations: (params: {
+    query?: string;
+    /** Clinic status; omit for every status. */
+    status?: OrganizationStatus;
+    /** Only clinics whose current subscription is past due — cuts across clinic status. */
+    pastDue?: boolean;
+    page?: number;
+    size?: number;
+    sort?: string;
+  }) => httpClient.get<PageResponse<OrganizationListItem>>('/platform/organizations', { params }).then((r) => r.data),
   organization: (id: number) =>
     httpClient.get<OrganizationDetail>(`/platform/organizations/${id}`).then((r) => r.data),
   createOrganization: (payload: {

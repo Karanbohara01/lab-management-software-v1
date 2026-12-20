@@ -32,13 +32,13 @@ export function SidebarBrand({ collapsed }: { collapsed: boolean }) {
   if (isPlatformOperator) {
     return (
       <div className="flex min-w-0 items-center gap-2.5" title="LIMS Platform — Super Admin Console">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-500/25 bg-rose-500/10 shadow-sm">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 shadow-sm">
           <FlatPlatformCrownIcon className="h-7 w-7" />
         </span>
         {!collapsed && (
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-semibold text-foreground">LIMS Platform</p>
-            <p className="truncate text-xs font-medium text-rose-600 dark:text-rose-400">Super Admin Console</p>
+            <p className="truncate text-xs font-medium text-primary">Super Admin Console</p>
           </div>
         )}
       </div>

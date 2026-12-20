@@ -18,6 +18,7 @@ import np.com.lims.platform.dto.PlatformBillingDtos.IrdSubmissionDetail;
 import np.com.lims.platform.dto.PlatformBillingDtos.MarkManualRequest;
 import np.com.lims.platform.dto.PlatformDtos.CancelSubscriptionRequest;
 import np.com.lims.platform.dto.PlatformDtos.ChangeOrganizationStatusRequest;
+import np.com.lims.platform.entity.OrganizationStatus;
 import np.com.lims.platform.dto.PlatformDtos.ChangeSubscriptionRequest;
 import np.com.lims.platform.dto.PlatformDtos.CreateOrganizationRequest;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationDetail;
@@ -90,11 +91,18 @@ public class PlatformController {
         return service.upsertPlan(request);
     }
 
+    /**
+     * @param status  narrow to one clinic status; omitted means every status
+     * @param pastDue only clinics whose current subscription is PAST_DUE — the console's
+     *                "needs attention" shortcut, which cuts across clinic status
+     */
     @GetMapping("/organizations")
     public PageResponse<OrganizationListItem> organizations(
             @RequestParam(required = false) String query,
+            @RequestParam(required = false) OrganizationStatus status,
+            @RequestParam(defaultValue = "false") boolean pastDue,
             @PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.from(service.search(query, pageable));
+        return PageResponse.from(service.search(query, status, pastDue, pageable));
     }
 
     @GetMapping("/organizations/{id}")

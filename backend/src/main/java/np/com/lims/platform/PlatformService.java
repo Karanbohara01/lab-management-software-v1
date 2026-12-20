@@ -266,9 +266,9 @@ public class PlatformService {
     // ===== organizations ============================================
 
     @Transactional(readOnly = true)
-    public Page<OrganizationListItem> search(String query, Pageable pageable) {
+    public Page<OrganizationListItem> search(String query, OrganizationStatus status, boolean pastDue, Pageable pageable) {
         Map<Long, long[]> usage = usageCounts();
-        return organizationRepository.search(trimToNull(query), pageable)
+        return organizationRepository.search(trimToNull(query), status, pastDue, pageable)
                 .map(o -> {
                     long[] counts = usage.getOrDefault(o.getId(), new long[2]);
                     return OrganizationListItem.from(o, currentSubscription(o.getId()), counts[0], counts[1]);
