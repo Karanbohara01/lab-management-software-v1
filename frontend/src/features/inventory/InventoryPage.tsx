@@ -118,12 +118,13 @@ export function InventoryPage() {
   const [cptRows, setCptRows] = useState<CostPerTestRow[]>([]);
   const [bomModalOpen, setBomModalOpen] = useState(false);
   const [bomTestIds, setBomTestIds] = useState<string[]>([]);
+  const [bomDeptFilter, setBomDeptFilter] = useState('');
   const [bomItemId, setBomItemId] = useState('');
   const [bomQty, setBomQty] = useState('1');
   const [bomAutoDeduct, setBomAutoDeduct] = useState(true);
   const [bomNotes, setBomNotes] = useState('');
   const [bomSaving, setBomSaving] = useState(false);
-  const [catalogTests, setCatalogTests] = useState<{ id: number; code: string; name: string }[]>([]);
+  const [catalogTests, setCatalogTests] = useState<{ id: number; code: string; name: string; departmentName?: string | null }[]>([]);
   const [allItems, setAllItems] = useState<InventoryItemListItem[]>([]);
   const [bomImportOpen, setBomImportOpen] = useState(false);
   const [shortfalls, setShortfalls] = useState<ConsumptionShortfall[]>([]);
@@ -180,7 +181,7 @@ export function InventoryPage() {
       setCatalogTests(
         testsAll
           .filter((x) => x.type !== 'PROFILE')
-          .map((x) => ({ id: x.id, code: x.code, name: x.name })),
+          .map((x) => ({ id: x.id, code: x.code, name: x.name, departmentName: x.departmentName })),
       );
       setAllItems(itemsRes.content);
       setShortfalls(shorts);
@@ -1139,52 +1140,102 @@ export function InventoryPage() {
         }
       >
         <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">
-              Lab Tests * {bomTestIds.length > 0 && <span className="text-muted">({bomTestIds.length} selected)</span>}
-            </label>
-            <Combobox
-              value=""
-              onChange={(val) => {
-                if (!val) return;
-                setBomTestIds((prev) => (prev.includes(val) ? prev : [...prev, val]));
-              }}
-              placeholder="Search and add CBC, LFT, TSH…"
-              options={catalogTests
-                .filter((x) => !bomTestIds.includes(String(x.id)))
-                .map((x) => ({ value: String(x.id), label: x.name, badge: x.code }))}
-            />
-            {bomTestIds.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {bomTestIds.map((tid) => {
-                  const test = catalogTests.find((x) => String(x.id) === tid);
-                  return (
-                    <span
-                      key={tid}
-                      className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground"
-                    >
-                      <span>{test ? `${test.name} (${test.code})` : `#${tid}`}</span>
+          {(() => {
+            const deptNames = Array.from(
+              new Set(catalogTests.map((x) => x.departmentName).filter((d): d is string => Boolean(d))),
+            ).sort((a, b) => a.localeCompare(b));
+            const filteredTests = bomDeptFilter
+              ? catalogTests.filter((x) => x.departmentName === bomDeptFilter)
+              : catalogTests;
+            const remainingInFilter = filteredTests.filter((x) => !bomTestIds.includes(String(x.id)));
+            return (
+              <div className="space-y-2">
+                {deptNames.length > 0 && (
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <label className="mb-1 block text-xs font-medium text-foreground">Filter by Department</label>
+                      <select
+                        value={bomDeptFilter}
+                        onChange={(e) => setBomDeptFilter(e.target.value)}
+                        className="w-full rounded-md border border-input bg-surface px-2.5 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
+                      >
+                        <option value="">All departments ({catalogTests.length})</option>
+                        {deptNames.map((d) => (
+                          <option key={d} value={d}>
+                            {d} ({catalogTests.filter((x) => x.departmentName === d).length})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {bomDeptFilter && remainingInFilter.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          setBomTestIds((prev) => [
+                            ...prev,
+                            ...remainingInFilter.map((x) => String(x.id)).filter((id) => !prev.includes(id)),
+                          ])
+                        }
+                      >
+                        + Add all ({remainingInFilter.length})
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-foreground">
+                    Lab Tests * {bomTestIds.length > 0 && <span className="text-muted">({bomTestIds.length} selected)</span>}
+                  </label>
+                  <Combobox
+                    value=""
+                    onChange={(val) => {
+                      if (!val) return;
+                      setBomTestIds((prev) => (prev.includes(val) ? prev : [...prev, val]));
+                    }}
+                    placeholder={bomDeptFilter ? `Search tests in ${bomDeptFilter}…` : 'Search and add CBC, LFT, TSH…'}
+                    options={remainingInFilter.map((x) => ({
+                      value: String(x.id),
+                      label: x.name,
+                      badge: x.code,
+                      description: x.departmentName ?? undefined,
+                    }))}
+                  />
+                  {bomTestIds.length > 0 && (
+                    <div className="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                      {bomTestIds.map((tid) => {
+                        const test = catalogTests.find((x) => String(x.id) === tid);
+                        return (
+                          <span
+                            key={tid}
+                            className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground"
+                          >
+                            <span>{test ? `${test.name} (${test.code})` : `#${tid}`}</span>
+                            <button
+                              type="button"
+                              onClick={() => setBomTestIds((prev) => prev.filter((id) => id !== tid))}
+                              className="ml-0.5 rounded px-1 text-muted hover:bg-primary/20 hover:text-foreground"
+                              aria-label="Remove test"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        );
+                      })}
                       <button
                         type="button"
-                        onClick={() => setBomTestIds((prev) => prev.filter((id) => id !== tid))}
-                        className="ml-0.5 rounded px-1 text-muted hover:bg-primary/20 hover:text-foreground"
-                        aria-label="Remove test"
+                        onClick={() => setBomTestIds([])}
+                        className="text-xs text-muted hover:text-danger hover:underline"
                       >
-                        ×
+                        Clear all
                       </button>
-                    </span>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setBomTestIds([])}
-                  className="text-xs text-muted hover:text-danger hover:underline"
-                >
-                  Clear all
-                </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
+            );
+          })()}
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">Reagent / Kit / Tube *</label>
             <Combobox
