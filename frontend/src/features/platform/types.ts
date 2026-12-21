@@ -1,6 +1,30 @@
 export type OrganizationStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED' | 'CANCELLED';
 export type SubscriptionStatus = 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'CANCELLED';
 
+/**
+ * Mirrors the backend `ModuleName` enum exactly. `CORE` is here because the backend enum has it,
+ * but it is always on and is never offered as a toggle — see `OrganizationModules.catalogue`.
+ */
+export type ModuleName =
+  | 'CORE'
+  | 'PATHOLOGY'
+  | 'PHARMACY'
+  | 'RADIOLOGY'
+  | 'OPD'
+  | 'IPD'
+  | 'DENTAL'
+  | 'DERMATOLOGY'
+  | 'BILLING'
+  | 'ACCOUNTING'
+  | 'INVENTORY'
+  | 'HR'
+  | 'COMMISSION'
+  | 'COMMUNICATION'
+  | 'APPOINTMENTS';
+
+/** Mirrors the backend `OrganizationType` enum exactly. */
+export type OrganizationType = 'PATHOLOGY_LAB' | 'HOSPITAL' | 'POLYCLINIC' | 'CUSTOM';
+
 export interface Plan {
   id: number;
   code: string;
@@ -48,9 +72,22 @@ export interface OrganizationDetail {
   city: string | null;
   pan: string | null;
   status: OrganizationStatus;
+  organizationType: OrganizationType;
   notes: string | null;
   createdAt: string;
   subscriptionHistory: Subscription[];
+}
+
+/**
+ * One clinic's entitlement as the platform console reads/writes it: the `type` it was last
+ * assigned, the optional modules currently `enabled`, and the `catalogue` of modules the console
+ * may offer as toggles. Mirrors the backend `OrganizationModulesDto` exactly — `catalogue` is
+ * `ModuleName.optional()` on the backend, so it never contains `CORE`.
+ */
+export interface OrganizationModules {
+  type: OrganizationType;
+  enabled: ModuleName[];
+  catalogue: ModuleName[];
 }
 
 export interface SignupPoint {
@@ -134,4 +171,30 @@ export const SUBSCRIPTION_STATUS_TONE: Record<SubscriptionStatus, 'neutral' | 'i
   PAST_DUE: 'warning',
   SUSPENDED: 'warning',
   CANCELLED: 'danger',
+};
+
+/** Human labels for the module catalogue, drawn from this app's own nav/route titles (see Sidebar's NAV_SECTIONS and appRoutes.ts) rather than invented. */
+export const MODULE_LABEL: Record<ModuleName, string> = {
+  CORE: 'Core',
+  PATHOLOGY: 'Laboratory',
+  PHARMACY: 'Pharmacy',
+  RADIOLOGY: 'Radiology & Medical Imaging',
+  OPD: 'Outpatient Department (OPD)',
+  IPD: 'Inpatient Department (IPD)',
+  DENTAL: 'Dental',
+  DERMATOLOGY: 'Dermatology',
+  BILLING: 'Billing',
+  ACCOUNTING: 'Accounting & General Ledger',
+  INVENTORY: 'Inventory',
+  HR: 'HR & Payroll',
+  COMMISSION: 'Doctor commission',
+  COMMUNICATION: 'Communication',
+  APPOINTMENTS: 'Appointments',
+};
+
+export const ORGANIZATION_TYPE_LABEL: Record<OrganizationType, string> = {
+  PATHOLOGY_LAB: 'Pathology lab',
+  HOSPITAL: 'Hospital',
+  POLYCLINIC: 'Polyclinic',
+  CUSTOM: 'Custom',
 };

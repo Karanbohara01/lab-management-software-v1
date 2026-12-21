@@ -1,9 +1,12 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
 import type {
+  ModuleName,
   OrganizationDetail,
   OrganizationListItem,
+  OrganizationModules,
   OrganizationStatus,
+  OrganizationType,
   Plan,
   PlatformDashboard,
   PlatformSummary,
@@ -88,6 +91,9 @@ export const platformApi = {
     adminEmail: string;
     adminFullName: string;
     adminPassword: string;
+    organizationType: OrganizationType;
+    /** Omit to use `organizationType`'s preset; an empty array means every optional module off. */
+    modules?: ModuleName[];
   }) => httpClient.post<OrganizationDetail>('/platform/organizations', payload).then((r) => r.data),
   updateOrganization: (
     id: number,
@@ -103,6 +109,15 @@ export const platformApi = {
   ) => httpClient.put<OrganizationDetail>(`/platform/organizations/${id}`, payload).then((r) => r.data),
   changeStatus: (id: number, status: OrganizationStatus) =>
     httpClient.post<OrganizationDetail>(`/platform/organizations/${id}/status`, { status }).then((r) => r.data),
+
+  // ===== module entitlement — what this clinic is allowed to reach at all =================
+  modules: (id: number) => httpClient.get<OrganizationModules>(`/platform/organizations/${id}/modules`).then((r) => r.data),
+  /** Full replace of the optional module set; the clinic's type is left exactly as it was. */
+  setModules: (id: number, modules: ModuleName[]) =>
+    httpClient.put<OrganizationModules>(`/platform/organizations/${id}/modules`, { modules }).then((r) => r.data),
+  /** Changes the clinic's type and RE-APPLIES that type's module preset — confirm with the operator first. */
+  setOrganizationType: (id: number, type: OrganizationType) =>
+    httpClient.put<OrganizationModules>(`/platform/organizations/${id}/type`, { type }).then((r) => r.data),
 
   changeSubscription: (
     id: number,
