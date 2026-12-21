@@ -1,0 +1,65 @@
+-- ---------------------------------------------------------------------------
+-- V162  Take BACKUP_READ / BACKUP_MANAGE away from every tenant role.
+--       Closes a cross-tenant data breach. DO NOT RE-GRANT THESE.
+-- ---------------------------------------------------------------------------
+--
+-- WHAT WAS WRONG
+--
+-- The "database backup" feature is not a per-clinic backup. DatabaseBackupService
+-- enumerates every table in the schema (DatabaseMetaData.getTables on the whole catalog)
+-- and writes `SELECT * FROM <table>` for each one, with no organization_id predicate
+-- anywhere — it never touches TenantContext or TenantGuard. The file it produces is a
+-- dump of the WHOLE INSTANCE: every clinic's patients, orders, results and reports, every
+-- app_user bcrypt hash, the cleartext patient.portal_token and report.verification_token
+-- values, and the encrypted payment-gateway credentials of every tenant.
+--
+-- V28 granted BACKUP_READ and BACKUP_MANAGE to SUPER_ADMIN *and LAB_ADMINISTRATOR*, and
+-- V126 granted PATHOLOGY_ADMIN every permission except PLATFORM_MANAGE and the six
+-- clinical-module prefixes — which swept in the backup permissions too. Both are ordinary
+-- tenant roles. Worse, backup_run has no organization_id column at all, so the list and
+-- download endpoints cannot scope their rows: one clinic could enumerate and download the
+-- dumps another clinic had triggered. ModuleName.of() maps both permissions to CORE, so
+-- module entitlement could not withhold them either.
+--
+-- V36's header already said backup_run "stays a platform/ops-level concern, gated by
+-- PERM_BACKUP_MANAGE, not tenant filtering" — correct reasoning, except that the permission it
+-- named was never platform-only. That intent is what this migration finally enforces.
+--
+-- Every organization provisioned through PlatformService gets an admin holding
+-- LAB_ADMINISTRATOR — including the ones created by the UNAUTHENTICATED
+-- POST /public/signup endpoint. The whole attack was: sign yourself up, log in,
+-- POST /backups/run, GET /backups/{id}/download, and walk away with every other clinic's
+-- PHI and credentials. No exploitation of a bug required; the feature worked as granted.
+--
+-- WHAT THIS DOES
+--
+-- Removes every role_permission row pairing BACKUP_READ or BACKUP_MANAGE with any role
+-- other than the two platform-operator roles. Verified against the live dev database
+-- before writing this: the holders were SUPER_ADMIN, LAB_ADMINISTRATOR and
+-- PATHOLOGY_ADMIN, so this deletes the LAB_ADMINISTRATOR and PATHOLOGY_ADMIN rows for
+-- both permissions (4 rows) and leaves SUPER_ADMIN's two. Written as "NOT IN (platform
+-- roles)" rather than naming the two offenders, so a role added between this being written
+-- and it being applied is caught too. Production already carries the same grants; applying
+-- this migration is what closes the hole there.
+--
+-- WHY PLATFORM-ONLY, AND WHY YOU MUST NOT RE-GRANT
+--
+-- A whole-instance dump is a platform-operator action by definition: the artefact spans
+-- tenants, so no tenant role can be entitled to it, however senior that role is inside its
+-- own clinic. "The lab admin wants to take their own backup" is NOT a reason to re-add
+-- these rows — it is a reason to build a tenant-scoped export that filters on
+-- organization_id. Re-granting them to LAB_ADMINISTRATOR, PATHOLOGY_ADMIN, or to a new
+-- all-permissions role written in the V126 style (JOIN permission ... WHERE p.name <> ...),
+-- re-opens the breach exactly as it was.
+--
+-- Defence in depth: BackupController's three endpoints now additionally require
+-- PERM_PLATFORM_MANAGE, so an accidental re-grant alone no longer reaches the dump, and
+-- BackupEndpointAuthorizationTest fails the build if either guard or this revoke regresses.
+-- SUPER_ADMIN and PLATFORM_ADMIN are the two roles holding PLATFORM_MANAGE, which is why
+-- they are the two spared here.
+
+DELETE rp FROM role_permission rp
+JOIN role r ON r.id = rp.role_id
+JOIN permission p ON p.id = rp.permission_id
+WHERE p.name IN ('BACKUP_READ', 'BACKUP_MANAGE')
+  AND r.name NOT IN ('SUPER_ADMIN', 'PLATFORM_ADMIN');
