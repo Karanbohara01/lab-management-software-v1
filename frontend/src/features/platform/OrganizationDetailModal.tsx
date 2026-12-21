@@ -8,18 +8,24 @@ import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Alert } from '@/components/ui/Alert';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
 import { platformApi } from './api';
+import { ModulePicker } from './ModulePicker';
 import {
+  MODULE_LABEL,
   ORG_STATUS_LABEL,
   ORG_STATUS_TONE,
+  ORGANIZATION_TYPE_LABEL,
   SUBSCRIPTION_STATUS_LABEL,
   SUBSCRIPTION_STATUS_TONE,
+  type ModuleName,
   type OrganizationStatus,
+  type OrganizationType,
   type Plan,
   type SubscriptionStatus,
 } from './types';
@@ -30,6 +36,15 @@ function dt(iso: string | null): string {
 
 const ORG_STATUSES: OrganizationStatus[] = ['TRIAL', 'ACTIVE', 'SUSPENDED', 'CANCELLED'];
 const SUB_STATUSES: SubscriptionStatus[] = ['TRIALING', 'ACTIVE', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'];
+
+/** Catalogue order, so a module list reads the same here as on the checkboxes above it. */
+const MODULE_ORDER = Object.keys(MODULE_LABEL) as ModuleName[];
+
+/** Set equality — neither side ever holds duplicates (the server returns a set; `ModulePicker`
+ * only ever adds a module it had just shown unticked). */
+function sameModules(a: ModuleName[], b: ModuleName[]): boolean {
+  return a.length === b.length && a.every((module) => b.includes(module));
+}
 
 export function OrganizationDetailModal({
   open,
@@ -53,8 +68,21 @@ export function OrganizationDetailModal({
   const [periodEnd, setPeriodEnd] = useState('');
   const [note, setNote] = useState('');
 
+  const [draftType, setDraftType] = useState<OrganizationType>('PATHOLOGY_LAB');
+  const [draftModules, setDraftModules] = useState<ModuleName[]>([]);
+  const [confirmTypeChange, setConfirmTypeChange] = useState(false);
+
   const { data: org, loading, error, refetch } = useQuery(
     () => (organizationId ? platformApi.organization(organizationId) : Promise.resolve(null)),
+    [organizationId],
+  );
+
+  const {
+    data: entitlement,
+    error: entitlementError,
+    refetch: refetchEntitlement,
+  } = useQuery(
+    () => (organizationId ? platformApi.modules(organizationId) : Promise.resolve(null)),
     [organizationId],
   );
 
@@ -73,6 +101,104 @@ export function OrganizationDetailModal({
     setPeriodEnd('');
     setNote('');
   }, [organizationId, current?.plan.code, current?.status]);
+
+  // Seed the picker from the clinic's committed entitlement, and re-seed after a save (the save
+  // refetches, which lands here) so the checkboxes always show what the server actually holds
+  // rather than a draft that may have been clamped.
+  useEffect(() => {
+    if (!entitlement) return;
+    setDraftType(entitlement.type);
+    setDraftModules([...entitlement.enabled]);
+  }, [entitlement]);
+
+  const typeChanged = !!entitlement && draftType !== entitlement.type;
+  const modulesChanged = !!entitlement && !sameModules(draftModules, entitlement.enabled);
+  const entitlementDirty = typeChanged || modulesChanged;
+  const moduleNames = (modules: ModuleName[]) =>
+    MODULE_ORDER.filter((module) => modules.includes(module))
+      .map((module) => t(MODULE_LABEL[module]))
+      .join(', ');
+
+  /**
+   * What the operator is about to do, spelled out rather than softened. A type change re-applies
+   * that type's preset *over* the current module set, so the honest description is the set the
+   * clinic is left with — which for Custom (whose preset is empty), untouched, means every
+   * optional module switched off, not merely "the preset re-applied".
+   */
+  const typeChangeMessage = entitlement
+    ? [
+        t(
+          "Changing this clinic from {from} to {to} re-applies {to}'s module preset over the modules it has now — the preset replaces them, it is not added to them.",
+          { from: t(ORGANIZATION_TYPE_LABEL[entitlement.type]), to: t(ORGANIZATION_TYPE_LABEL[draftType]) },
+        ),
+        draftModules.length === 0
+          ? t(
+              'Nothing is left ticked, so every optional module will be switched off and this clinic keeps core access only until you tick modules back on and save again.',
+            )
+          : t('It will be left with: {kept}.', { kept: moduleNames(draftModules) }),
+        draftModules.length > 0 && entitlement.enabled.some((module) => !draftModules.includes(module))
+          ? t('It loses: {lost}.', {
+              lost: moduleNames(entitlement.enabled.filter((module) => !draftModules.includes(module))),
+            })
+          : '',
+        t(
+          'Everyone at this clinic loses or gains the matching screens, whatever their role — those already signed in within a minute, as each server picks the change up.',
+        ),
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : '';
+
+  /**
+   * Writes the draft back in the one order these two endpoints allow: the type PUT re-applies that
+   * type's preset over the module set, so sending the modules first would have the preset overwrite
+   * the operator's ticks. Each PUT answers with the clinic's committed entitlement, and the module
+   * PUT is skipped when that answer already matches the draft — so this never depends on the
+   * frontend's copy of the preset agreeing with the backend's, and never writes a second audit
+   * entry for a no-op.
+   *
+   * The two writes are separate transactions: between them a clinic whose ticks diverge from the
+   * new type's preset is briefly on that bare preset. Harmless for an entitlement read (worst case
+   * a user is refused a screen for a moment and has it back within the minute), but it is why the
+   * type is never sent on its own when the operator has diverged.
+   *
+   * Rethrows after the toast so {@link ConfirmDialog} stays open instead of closing as though it
+   * had worked — the same contract `LisAnalyzerPanel`'s key rotation uses.
+   */
+  const saveEntitlement = async () => {
+    if (!organizationId || !entitlement) return;
+    setBusy(true);
+    try {
+      let committed = entitlement;
+      if (draftType !== committed.type) {
+        committed = await platformApi.setOrganizationType(organizationId, draftType);
+      }
+      if (!sameModules(draftModules, committed.enabled)) {
+        committed = await platformApi.setModules(organizationId, draftModules);
+      }
+      toast.success(t('Modules saved — every server picks the change up within a minute'));
+      refetchEntitlement();
+      refetch();
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Action failed'));
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** The no-confirmation path. The rejection is already reported above; swallowed here only so a
+   * module-only save does not leave an unhandled rejection behind. */
+  const saveEntitlementDirectly = () => {
+    void saveEntitlement().catch(() => undefined);
+  };
+
+  const resetEntitlementDraft = () => {
+    if (!entitlement) return;
+    setDraftType(entitlement.type);
+    setDraftModules([...entitlement.enabled]);
+  };
 
   const act = async (fn: () => Promise<unknown>, msg: string) => {
     setBusy(true);
@@ -117,134 +243,183 @@ export function OrganizationDetailModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={org?.name ?? t('Clinic')} description={org ? `/${org.slug}` : undefined} size="lg">
-      {loading && !org ? (
-        <LoadingState label={t('Loading clinic…')} />
-      ) : error ? (
-        <ErrorState message={error} onRetry={refetch} />
-      ) : org ? (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={ORG_STATUS_TONE[org.status]}>{ORG_STATUS_LABEL[org.status]}</Badge>
-              {current && (
-                <Badge tone={SUBSCRIPTION_STATUS_TONE[current.status]}>
-                  {current.plan.name} · {SUBSCRIPTION_STATUS_LABEL[current.status]}
-                </Badge>
+    <>
+      <Modal open={open} onClose={onClose} title={org?.name ?? t('Clinic')} description={org ? `/${org.slug}` : undefined} size="lg">
+        {loading && !org ? (
+          <LoadingState label={t('Loading clinic…')} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={refetch} />
+        ) : org ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={ORG_STATUS_TONE[org.status]}>{ORG_STATUS_LABEL[org.status]}</Badge>
+                {current && (
+                  <Badge tone={SUBSCRIPTION_STATUS_TONE[current.status]}>
+                    {current.plan.name} · {SUBSCRIPTION_STATUS_LABEL[current.status]}
+                  </Badge>
+                )}
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  navigate(`/app/platform/billing?orgId=${org.id}`);
+                }}
+              >
+                <Receipt className="h-3.5 w-3.5" aria-hidden />
+                {t('View billing')}
+              </Button>
+            </div>
+
+            <div className="grid gap-2 text-sm sm:grid-cols-2">
+              <Row label={t('Contact')} value={org.contactName} />
+              <Row label={t('Email')} value={org.contactEmail} />
+              <Row label={t('Phone')} value={org.contactPhone} />
+              <Row label={t('City')} value={org.city} />
+              <Row label={t('PAN')} value={org.pan} />
+              <Row label={t('Onboarded')} value={dt(org.createdAt)} />
+            </div>
+            {org.notes && <p className="rounded-md bg-surface-muted p-3 text-sm text-muted">{org.notes}</p>}
+
+            {current && !current.currentPeriodEnd && (
+              <Alert tone="warning">
+                {t(
+                  "This clinic's billing period has never been started — no subscription invoice will ever be issued until one is. Onboarding via the admin dashboard deliberately leaves this open-ended (for negotiated/sales-assisted signups); set a period end below, or use the quick action.",
+                )}
+                <div className="mt-2">
+                  <Button size="sm" disabled={busy} onClick={startBillingToday}>
+                    {t('Start billing today')}
+                  </Button>
+                </div>
+              </Alert>
+            )}
+
+            <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+              <span className="w-full text-label uppercase text-muted">{t('Clinic status')}</span>
+              {ORG_STATUSES.map((s) => (
+                <Button
+                  key={s}
+                  size="sm"
+                  variant={s === org.status ? 'primary' : 'secondary'}
+                  disabled={busy || s === org.status}
+                  onClick={() => act(() => platformApi.changeStatus(org.id, s), t('Clinic marked {status}', { status: t(ORG_STATUS_LABEL[s]) }))}
+                >
+                  {t(ORG_STATUS_LABEL[s])}
+                </Button>
+              ))}
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-4">
+              <span className="text-label uppercase text-muted">{t('Clinic type & modules')}</span>
+              {entitlementError ? (
+                <ErrorState message={entitlementError} onRetry={refetchEntitlement} />
+              ) : !entitlement ? (
+                <LoadingState label={t('Loading modules…')} />
+              ) : (
+                <>
+                  <ModulePicker
+                    type={draftType}
+                    value={draftModules}
+                    onTypeChange={setDraftType}
+                    onChange={setDraftModules}
+                  />
+                  <p className="text-xs text-muted">
+                    {t(
+                      'Switching a module off takes that part of the app away from every user at this clinic, whatever their role — a role still granting its permissions stops working there. Anyone already signed in keeps their current access for up to a minute while each server picks the change up.',
+                    )}
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="secondary" disabled={busy || !entitlementDirty} onClick={resetEntitlementDraft}>
+                      {t('Reset')}
+                    </Button>
+                    <Button
+                      disabled={busy || !entitlementDirty}
+                      onClick={() => (typeChanged ? setConfirmTypeChange(true) : saveEntitlementDirectly())}
+                    >
+                      {t('Save modules')}
+                    </Button>
+                  </div>
+                </>
               )}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                onClose();
-                navigate(`/app/platform/billing?orgId=${org.id}`);
-              }}
-            >
-              <Receipt className="h-3.5 w-3.5" aria-hidden />
-              {t('View billing')}
-            </Button>
-          </div>
 
-          <div className="grid gap-2 text-sm sm:grid-cols-2">
-            <Row label={t('Contact')} value={org.contactName} />
-            <Row label={t('Email')} value={org.contactEmail} />
-            <Row label={t('Phone')} value={org.contactPhone} />
-            <Row label={t('City')} value={org.city} />
-            <Row label={t('PAN')} value={org.pan} />
-            <Row label={t('Onboarded')} value={dt(org.createdAt)} />
-          </div>
-          {org.notes && <p className="rounded-md bg-surface-muted p-3 text-sm text-muted">{org.notes}</p>}
-
-          {current && !current.currentPeriodEnd && (
-            <Alert tone="warning">
-              {t(
-                "This clinic's billing period has never been started — no subscription invoice will ever be issued until one is. Onboarding via the admin dashboard deliberately leaves this open-ended (for negotiated/sales-assisted signups); set a period end below, or use the quick action.",
-              )}
-              <div className="mt-2">
-                <Button size="sm" disabled={busy} onClick={startBillingToday}>
-                  {t('Start billing today')}
+            <div className="space-y-3 border-t border-border pt-4">
+              <span className="text-label uppercase text-muted">{t('Change subscription')}</span>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  label={t('Plan')}
+                  value={planCode || current?.plan.code || ''}
+                  onChange={(e) => setPlanCode(e.target.value)}
+                  options={plans.map((p) => ({ value: p.code, label: `${p.name} — NPR ${p.priceMonthly}/mo` }))}
+                />
+                <Select
+                  label={t('Status')}
+                  value={subStatus}
+                  onChange={(e) => setSubStatus(e.target.value as SubscriptionStatus)}
+                  options={SUB_STATUSES.map((s) => ({ value: s, label: t(SUBSCRIPTION_STATUS_LABEL[s]) }))}
+                />
+                <Input
+                  label={t('Current billing period ends')}
+                  type="date"
+                  value={periodEnd}
+                  onChange={(e) => setPeriodEnd(e.target.value)}
+                />
+              </div>
+              <p className="text-xs text-muted">
+                {current?.currentPeriodEnd
+                  ? t('Currently billed through {date}. Leave blank to keep it unchanged.', { date: dt(current.currentPeriodEnd) })
+                  : t('No billing period is set — this clinic will never be auto-invoiced until one is.')}
+              </p>
+              <Textarea label={t('Note')} value={note} onChange={(e) => setNote(e.target.value)} />
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="danger"
+                  disabled={busy || !current}
+                  onClick={() => act(() => platformApi.cancelSubscription(org.id, note || 'Cancelled by platform admin'), t('Subscription cancelled'))}
+                >
+                  {t('Cancel subscription')}
+                </Button>
+                <Button disabled={busy} onClick={applySubscriptionChange}>
+                  {t('Apply')}
                 </Button>
               </div>
-            </Alert>
-          )}
+            </div>
 
-          <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-            <span className="w-full text-label uppercase text-muted">{t('Clinic status')}</span>
-            {ORG_STATUSES.map((s) => (
-              <Button
-                key={s}
-                size="sm"
-                variant={s === org.status ? 'primary' : 'secondary'}
-                disabled={busy || s === org.status}
-                onClick={() => act(() => platformApi.changeStatus(org.id, s), t('Clinic marked {status}', { status: t(ORG_STATUS_LABEL[s]) }))}
-              >
-                {t(ORG_STATUS_LABEL[s])}
-              </Button>
-            ))}
+            {org.subscriptionHistory.length > 0 && (
+              <div className="border-t border-border pt-4">
+                <span className="text-label uppercase text-muted">{t('History')}</span>
+                <ul className="mt-2 divide-y divide-border text-sm">
+                  {org.subscriptionHistory.map((s) => (
+                    <li key={s.id} className="flex items-center justify-between py-2">
+                      <span>
+                        {s.plan.name} · {dt(s.startedAt)}
+                        {s.currentPeriodEnd ? ` → ${dt(s.currentPeriodEnd)}` : ''}
+                      </span>
+                      <Badge tone={SUBSCRIPTION_STATUS_TONE[s.status]}>{t(SUBSCRIPTION_STATUS_LABEL[s.status])}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
+        ) : null}
+      </Modal>
 
-          <div className="space-y-3 border-t border-border pt-4">
-            <span className="text-label uppercase text-muted">{t('Change subscription')}</span>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select
-                label={t('Plan')}
-                value={planCode || current?.plan.code || ''}
-                onChange={(e) => setPlanCode(e.target.value)}
-                options={plans.map((p) => ({ value: p.code, label: `${p.name} — NPR ${p.priceMonthly}/mo` }))}
-              />
-              <Select
-                label={t('Status')}
-                value={subStatus}
-                onChange={(e) => setSubStatus(e.target.value as SubscriptionStatus)}
-                options={SUB_STATUSES.map((s) => ({ value: s, label: t(SUBSCRIPTION_STATUS_LABEL[s]) }))}
-              />
-              <Input
-                label={t('Current billing period ends')}
-                type="date"
-                value={periodEnd}
-                onChange={(e) => setPeriodEnd(e.target.value)}
-              />
-            </div>
-            <p className="text-xs text-muted">
-              {current?.currentPeriodEnd
-                ? t('Currently billed through {date}. Leave blank to keep it unchanged.', { date: dt(current.currentPeriodEnd) })
-                : t('No billing period is set — this clinic will never be auto-invoiced until one is.')}
-            </p>
-            <Textarea label={t('Note')} value={note} onChange={(e) => setNote(e.target.value)} />
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="danger"
-                disabled={busy || !current}
-                onClick={() => act(() => platformApi.cancelSubscription(org.id, note || 'Cancelled by platform admin'), t('Subscription cancelled'))}
-              >
-                {t('Cancel subscription')}
-              </Button>
-              <Button disabled={busy} onClick={applySubscriptionChange}>
-                {t('Apply')}
-              </Button>
-            </div>
-          </div>
-
-          {org.subscriptionHistory.length > 0 && (
-            <div className="border-t border-border pt-4">
-              <span className="text-label uppercase text-muted">{t('History')}</span>
-              <ul className="mt-2 divide-y divide-border text-sm">
-                {org.subscriptionHistory.map((s) => (
-                  <li key={s.id} className="flex items-center justify-between py-2">
-                    <span>
-                      {s.plan.name} · {dt(s.startedAt)}
-                      {s.currentPeriodEnd ? ` → ${dt(s.currentPeriodEnd)}` : ''}
-                    </span>
-                    <Badge tone={SUBSCRIPTION_STATUS_TONE[s.status]}>{t(SUBSCRIPTION_STATUS_LABEL[s.status])}</Badge>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      ) : null}
-    </Modal>
+      {/* A sibling, not a child: two stacked Modals fight over the same focus trap (see Modal's
+          `confirmClose` note), and this is how the rest of the app nests a confirmation inside a
+          modal flow. */}
+      <ConfirmDialog
+        open={confirmTypeChange}
+        onClose={() => setConfirmTypeChange(false)}
+        onConfirm={saveEntitlement}
+        title={t('Change clinic type?')}
+        message={typeChangeMessage}
+        confirmLabel={t('Change type & save')}
+        tone="danger"
+      />
+    </>
   );
 }
 
