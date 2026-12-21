@@ -1096,126 +1096,174 @@ export function InventoryPage() {
         open={bomModalOpen}
         onClose={() => setBomModalOpen(false)}
         title="Map Lab Tests → Reagent Consumption (BOM)"
-        description="Select one or more lab tests for the same reagent. Automatically deducts usable FEFO reagent stock when each test result is verified."
-        size="md"
+        description="Select a reagent and assign one or more lab tests — usable FEFO stock is deducted automatically on verification."
+        size="lg"
         footer={
-          <>
-            <Button variant="ghost" onClick={() => setBomModalOpen(false)}>Cancel</Button>
-            <Button
-              loading={bomSaving}
-              onClick={async () => {
-                if (bomTestIds.length === 0 || !bomItemId) {
-                  toast.error('Select at least one Lab Test and a Reagent/Consumable');
-                  return;
-                }
-                setBomSaving(true);
-                try {
-                  for (const tid of bomTestIds) {
-                    await inventoryApi.upsertBom({
-                      labTestId: Number(tid),
-                      inventoryItemId: Number(bomItemId),
-                      quantityPerTest: Number(bomQty) || 1,
-                      autoDeductOnVerify: bomAutoDeduct,
-                      notes: bomNotes.trim() || undefined,
-                    });
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-xs text-muted">
+              {bomTestIds.length === 0
+                ? 'No tests selected yet'
+                : `${bomTestIds.length} test${bomTestIds.length === 1 ? '' : 's'} selected`}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" onClick={() => setBomModalOpen(false)}>Cancel</Button>
+              <Button
+                loading={bomSaving}
+                disabled={bomTestIds.length === 0 || !bomItemId}
+                onClick={async () => {
+                  if (bomTestIds.length === 0 || !bomItemId) {
+                    toast.error('Select at least one Lab Test and a Reagent/Consumable');
+                    return;
                   }
-                  toast.success(
-                    bomTestIds.length === 1
-                      ? 'Reagent BOM rule saved'
-                      : `Reagent BOM rule saved for ${bomTestIds.length} tests`,
-                  );
-                  setBomTestIds([]);
-                  setBomModalOpen(false);
-                  void loadBomAndCpt();
-                } catch (err) {
-                  toast.error(err instanceof ApiError ? err.message : 'Failed to save BOM');
-                } finally {
-                  setBomSaving(false);
-                }
-              }}
-            >
-              {bomTestIds.length > 1 ? `Save BOM Rules (${bomTestIds.length})` : 'Save BOM Rule'}
-            </Button>
-          </>
+                  setBomSaving(true);
+                  try {
+                    for (const tid of bomTestIds) {
+                      await inventoryApi.upsertBom({
+                        labTestId: Number(tid),
+                        inventoryItemId: Number(bomItemId),
+                        quantityPerTest: Number(bomQty) || 1,
+                        autoDeductOnVerify: bomAutoDeduct,
+                        notes: bomNotes.trim() || undefined,
+                      });
+                    }
+                    toast.success(
+                      bomTestIds.length === 1
+                        ? 'Reagent BOM rule saved'
+                        : `Reagent BOM rule saved for ${bomTestIds.length} tests`,
+                    );
+                    setBomTestIds([]);
+                    setBomModalOpen(false);
+                    void loadBomAndCpt();
+                  } catch (err) {
+                    toast.error(err instanceof ApiError ? err.message : 'Failed to save BOM');
+                  } finally {
+                    setBomSaving(false);
+                  }
+                }}
+              >
+                {bomTestIds.length > 1 ? `Save BOM Rules (${bomTestIds.length})` : 'Save BOM Rule'}
+              </Button>
+            </div>
+          </div>
         }
       >
-        <div className="space-y-3">
-          {(() => {
-            const deptNames = Array.from(
-              new Set(catalogTests.map((x) => x.departmentName).filter((d): d is string => Boolean(d))),
-            ).sort((a, b) => a.localeCompare(b));
-            const filteredTests = bomDeptFilter
-              ? catalogTests.filter((x) => x.departmentName === bomDeptFilter)
-              : catalogTests;
-            const remainingInFilter = filteredTests.filter((x) => !bomTestIds.includes(String(x.id)));
-            return (
-              <div className="space-y-2">
-                {deptNames.length > 0 && (
-                  <div className="flex items-end gap-2">
-                    <div className="flex-1">
-                      <label className="mb-1 block text-xs font-medium text-foreground">Filter by Department</label>
-                      <select
-                        value={bomDeptFilter}
-                        onChange={(e) => setBomDeptFilter(e.target.value)}
-                        className="w-full rounded-md border border-input bg-surface px-2.5 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
-                      >
-                        <option value="">All departments ({catalogTests.length})</option>
-                        {deptNames.map((d) => (
-                          <option key={d} value={d}>
-                            {d} ({catalogTests.filter((x) => x.departmentName === d).length})
-                          </option>
-                        ))}
-                      </select>
+        <div className="space-y-4">
+          {/* Section 1: Reagent & Consumption */}
+          <div className="rounded-lg border border-border bg-surface-muted/20 p-3.5 space-y-3">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+              1. Reagent / Consumable &amp; Usage
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[1fr,160px]">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-foreground">Reagent / Kit / Tube *</label>
+                <Combobox
+                  value={bomItemId}
+                  onChange={setBomItemId}
+                  placeholder="Search inventory item…"
+                  options={allItems.map((i) => ({ value: String(i.id), label: i.name, badge: i.code, description: `Unit: ${i.unit}` }))}
+                />
+              </div>
+              <Input label="Qty Per Test *" type="number" step="0.001" min="0.0001" value={bomQty} onChange={(e) => setBomQty(e.target.value)} />
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground">
+              <input type="checkbox" checked={bomAutoDeduct} onChange={(e) => setBomAutoDeduct(e.target.checked)} className="h-4 w-4 accent-primary" />
+              Auto-deduct from usable FEFO stock when test result is verified
+            </label>
+          </div>
+
+          {/* Section 2: Lab Tests (Department Filter + Multi-select) */}
+          <div className="rounded-lg border border-border bg-surface-muted/20 p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                2. Lab Tests Mapped to This Reagent
+              </div>
+              {bomTestIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setBomTestIds([])}
+                  className="text-xs font-medium text-danger hover:underline"
+                >
+                  Clear all ({bomTestIds.length})
+                </button>
+              )}
+            </div>
+            {(() => {
+              const deptNames = Array.from(
+                new Set(catalogTests.map((x) => x.departmentName).filter((d): d is string => Boolean(d))),
+              ).sort((a, b) => a.localeCompare(b));
+              const filteredTests = bomDeptFilter
+                ? catalogTests.filter((x) => x.departmentName === bomDeptFilter)
+                : catalogTests;
+              const remainingInFilter = filteredTests.filter((x) => !bomTestIds.includes(String(x.id)));
+              return (
+                <div className="space-y-2.5">
+                  {deptNames.length > 0 && (
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="min-w-[200px] flex-1">
+                        <label className="mb-1 block text-xs font-medium text-foreground">Filter by Department</label>
+                        <select
+                          value={bomDeptFilter}
+                          onChange={(e) => setBomDeptFilter(e.target.value)}
+                          className="w-full rounded-md border border-input bg-surface px-2.5 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
+                        >
+                          <option value="">All departments ({catalogTests.length})</option>
+                          {deptNames.map((d) => (
+                            <option key={d} value={d}>
+                              {d} ({catalogTests.filter((x) => x.departmentName === d).length})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {bomDeptFilter && remainingInFilter.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            setBomTestIds((prev) => [
+                              ...prev,
+                              ...remainingInFilter.map((x) => String(x.id)).filter((id) => !prev.includes(id)),
+                            ])
+                          }
+                        >
+                          + Add all in {bomDeptFilter} ({remainingInFilter.length})
+                        </Button>
+                      )}
                     </div>
-                    {bomDeptFilter && remainingInFilter.length > 0 && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() =>
-                          setBomTestIds((prev) => [
-                            ...prev,
-                            ...remainingInFilter.map((x) => String(x.id)).filter((id) => !prev.includes(id)),
-                          ])
-                        }
-                      >
-                        + Add all ({remainingInFilter.length})
-                      </Button>
-                    )}
+                  )}
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-foreground">
+                      Search &amp; Add Lab Tests *
+                    </label>
+                    <Combobox
+                      value=""
+                      onChange={(val) => {
+                        if (!val) return;
+                        setBomTestIds((prev) => (prev.includes(val) ? prev : [...prev, val]));
+                      }}
+                      placeholder={bomDeptFilter ? `Search tests in ${bomDeptFilter}…` : 'Search and add CBC, LFT, TSH…'}
+                      options={remainingInFilter.map((x) => ({
+                        value: String(x.id),
+                        label: x.name,
+                        badge: x.code,
+                        description: x.departmentName ?? undefined,
+                      }))}
+                    />
                   </div>
-                )}
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-foreground">
-                    Lab Tests * {bomTestIds.length > 0 && <span className="text-muted">({bomTestIds.length} selected)</span>}
-                  </label>
-                  <Combobox
-                    value=""
-                    onChange={(val) => {
-                      if (!val) return;
-                      setBomTestIds((prev) => (prev.includes(val) ? prev : [...prev, val]));
-                    }}
-                    placeholder={bomDeptFilter ? `Search tests in ${bomDeptFilter}…` : 'Search and add CBC, LFT, TSH…'}
-                    options={remainingInFilter.map((x) => ({
-                      value: String(x.id),
-                      label: x.name,
-                      badge: x.code,
-                      description: x.departmentName ?? undefined,
-                    }))}
-                  />
-                  {bomTestIds.length > 0 && (
-                    <div className="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                  {bomTestIds.length > 0 ? (
+                    <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-md border border-border bg-surface p-2">
                       {bomTestIds.map((tid) => {
                         const test = catalogTests.find((x) => String(x.id) === tid);
                         return (
                           <span
                             key={tid}
-                            className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground"
+                            className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-foreground"
                           >
                             <span>{test ? `${test.name} (${test.code})` : `#${tid}`}</span>
                             <button
                               type="button"
                               onClick={() => setBomTestIds((prev) => prev.filter((id) => id !== tid))}
-                              className="ml-0.5 rounded px-1 text-muted hover:bg-primary/20 hover:text-foreground"
+                              className="ml-0.5 rounded-full px-1 text-muted hover:bg-primary/20 hover:text-foreground"
                               aria-label="Remove test"
                             >
                               ×
@@ -1223,34 +1271,18 @@ export function InventoryPage() {
                           </span>
                         );
                       })}
-                      <button
-                        type="button"
-                        onClick={() => setBomTestIds([])}
-                        className="text-xs text-muted hover:text-danger hover:underline"
-                      >
-                        Clear all
-                      </button>
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-dashed border-border bg-surface px-3 py-2 text-center text-xs text-muted">
+                      Select a department and click <strong>+ Add all</strong>, or search individual tests above.
                     </div>
                   )}
                 </div>
-              </div>
-            );
-          })()}
-          <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">Reagent / Kit / Tube *</label>
-            <Combobox
-              value={bomItemId}
-              onChange={setBomItemId}
-              placeholder="Search inventory item…"
-              options={allItems.map((i) => ({ value: String(i.id), label: i.name, badge: i.code, description: `Unit: ${i.unit}` }))}
-            />
+              );
+            })()}
           </div>
-          <Input label="Quantity Consumed Per Test *" type="number" step="0.001" min="0.0001" value={bomQty} onChange={(e) => setBomQty(e.target.value)} />
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-            <input type="checkbox" checked={bomAutoDeduct} onChange={(e) => setBomAutoDeduct(e.target.checked)} className="h-4 w-4 accent-primary" />
-            Auto-deduct from usable FEFO stock when test result is verified
-          </label>
-          <Input label="Notes" value={bomNotes} onChange={(e) => setBomNotes(e.target.value)} />
+
+          <Input label="Notes (optional)" placeholder="e.g. Standard Biochemistry kit lot consumption" value={bomNotes} onChange={(e) => setBomNotes(e.target.value)} />
         </div>
       </Modal>
 
