@@ -15,6 +15,8 @@ import np.com.lims.communication.entity.SmsAutomationEvent;
 import np.com.lims.communication.entity.SmsAutomationRule;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
+import np.com.lims.platform.ModuleEntitlementService;
+import np.com.lims.platform.entity.ModuleName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -68,12 +70,14 @@ public class SmsReminderSweep {
     private final SchedulerLock schedulerLock;
     private final AppClock appClock;
     private final EntityManager entityManager;
+    private final ModuleEntitlementService moduleEntitlementService;
     private final SmsReminderSweep self;
 
     public SmsReminderSweep(SmsAutomationRuleRepository ruleRepository, AppointmentRepository appointmentRepository,
                             PatientFollowUpRepository followUpRepository, PatientRepository patientRepository,
                             SmsAutomationTriggerService triggerService, SchedulerLock schedulerLock, AppClock appClock,
-                            EntityManager entityManager, @Lazy SmsReminderSweep self) {
+                            EntityManager entityManager, ModuleEntitlementService moduleEntitlementService,
+                            @Lazy SmsReminderSweep self) {
         this.ruleRepository = ruleRepository;
         this.appointmentRepository = appointmentRepository;
         this.followUpRepository = followUpRepository;
@@ -82,6 +86,7 @@ public class SmsReminderSweep {
         this.schedulerLock = schedulerLock;
         this.appClock = appClock;
         this.entityManager = entityManager;
+        this.moduleEntitlementService = moduleEntitlementService;
         this.self = self;
     }
 
@@ -93,8 +98,36 @@ public class SmsReminderSweep {
         });
     }
 
+    /**
+     * Whether this clinic is still entitled to {@link ModuleName#COMMUNICATION}, asked once per
+     * clinic per run at the top of each loop below.
+     *
+     * <p><strong>Why a scheduled job needs its own guard.</strong> Entitlement is enforced where
+     * permissions are checked, and a cron thread authenticates nobody — it never builds an
+     * {@code AppUserDetails}, so no {@code @PreAuthorize} and no permission intersection ever
+     * sees it. Without this check a clinic that switched COMMUNICATION off keeps being texted
+     * and keeps being billed by the gateway for every message, which is the version a customer
+     * disputes an invoice over. That — spending the clinic's money — is the whole reason this job
+     * is gated while the token-authenticated portals and the LIS bridge deliberately are not:
+     * entitlement governs access, not retention, so a patient holding an SMS report link must not
+     * start failing because of an admin toggle, but nobody's retained access depends on this
+     * sweep continuing to send.
+     *
+     * <p>A clinic that fails this check is <em>skipped quietly</em> and the loop moves on; it is
+     * never an exception, which would be indistinguishable from a real failure and would stop the
+     * remaining clinics from being swept at all. Entitlement is cached per organization inside
+     * {@link ModuleEntitlementService}, so one call per clinic per run costs nothing.
+     */
+    public boolean shouldRunFor(Long organizationId) {
+        return moduleEntitlementService.resolve(organizationId).enabled().contains(ModuleName.COMMUNICATION);
+    }
+
     private void sweepAppointmentReminders() {
         for (Long orgId : ruleRepository.findEnabledOrganizationIds(SmsAutomationEvent.APPOINTMENT_REMINDER.name())) {
+            // Gated where the token portals deliberately are not: this sweep spends the clinic's money.
+            if (!shouldRunFor(orgId)) {
+                continue;
+            }
             TenantContext.set(orgId);
             try {
                 self.sweepAppointmentRemindersForOrg(orgId);
@@ -126,6 +159,10 @@ public class SmsReminderSweep {
 
     private void sweepFollowUps() {
         for (Long orgId : ruleRepository.findEnabledOrganizationIds(SmsAutomationEvent.FOLLOW_UP_DUE.name())) {
+            // Gated where the token portals deliberately are not: this sweep spends the clinic's money.
+            if (!shouldRunFor(orgId)) {
+                continue;
+            }
             TenantContext.set(orgId);
             try {
                 self.sweepFollowUpsForOrg(orgId);

@@ -11,6 +11,8 @@ import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.ipd.dto.IpdDtos.*;
 import np.com.lims.ipd.entity.*;
 import np.com.lims.ipd.repository.*;
+import np.com.lims.platform.ModuleEntitlementService;
+import np.com.lims.platform.entity.ModuleName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -74,6 +76,7 @@ public class IpdService {
     private final AuditService auditService;
     private final SchedulerLock schedulerLock;
     private final AppClock appClock;
+    private final ModuleEntitlementService moduleEntitlementService;
     /**
      * The transactional proxy of this bean, so the scheduled bed-charge run can open a fresh
      * {@code REQUIRES_NEW} transaction per organization — a direct {@code this.} call would bypass
@@ -99,6 +102,7 @@ public class IpdService {
                       AuditService auditService,
                       SchedulerLock schedulerLock,
                       AppClock appClock,
+                      ModuleEntitlementService moduleEntitlementService,
                       @Lazy IpdService self) {
         this.wardRepository = wardRepository;
         this.bedRepository = bedRepository;
@@ -116,6 +120,7 @@ public class IpdService {
         this.auditService = auditService;
         this.schedulerLock = schedulerLock;
         this.appClock = appClock;
+        this.moduleEntitlementService = moduleEntitlementService;
         this.self = self;
     }
 
@@ -795,11 +800,42 @@ public class IpdService {
         schedulerLock.runExclusive("ipd-bed-charges", Duration.ofMinutes(30), this::postBedChargesForAllOrganizations);
     }
 
+    /**
+     * Whether this clinic is still entitled to {@link ModuleName#IPD}, asked once per clinic at
+     * the top of the bed-charge loop.
+     *
+     * <p><strong>Why a scheduled job needs its own guard.</strong> Entitlement is enforced where
+     * permissions are checked, and this cron thread authenticates nobody — it never builds an
+     * {@code AppUserDetails}, so no {@code @PreAuthorize} and no permission intersection ever
+     * sees it. Without this check a clinic that switched IPD off keeps accruing a day's bed
+     * tariff on every admission at 00:05, every night, and finds the charges on its next
+     * invoice. That — spending the clinic's money — is the whole reason this run is gated while
+     * the token-authenticated portals and the LIS bridge deliberately are not: entitlement
+     * governs access, not retention, so a patient holding a report link or an analyzer mid-run
+     * must not start failing because of an admin toggle, whereas nothing anyone holds depends on
+     * tonight's bed charge being posted.
+     *
+     * <p>A clinic that fails this check is <em>skipped quietly</em> and the loop moves on to the
+     * next clinic; it is never an exception, which would be indistinguishable from a real posting
+     * failure. Already-posted charges are left alone — this stops the accrual, it does not
+     * reverse history. Entitlement is cached per organization inside
+     * {@link ModuleEntitlementService}, so one call per clinic per run costs nothing.
+     */
+    public boolean shouldPostBedChargesFor(Long organizationId) {
+        return moduleEntitlementService.resolve(organizationId).enabled().contains(ModuleName.IPD);
+    }
+
     private void postBedChargesForAllOrganizations() {
         List<Long> organizationIds = admissionRepository.findDistinctOrganizationIdsByStatus(STATUS_ADMITTED);
         int posted = 0;
+        int ran = 0;
         BigDecimal total = BigDecimal.ZERO;
         for (Long orgId : organizationIds) {
+            // Gated where the token portals deliberately are not: this run spends the clinic's money.
+            if (!shouldPostBedChargesFor(orgId)) {
+                continue;
+            }
+            ran++;
             TenantContext.set(orgId);
             try {
                 DailyBillingRunResponse run = self.postDailyBedChargesForOrganization(orgId);
@@ -813,7 +849,7 @@ public class IpdService {
         }
         if (posted > 0) {
             log.info("Midnight IPD bed tariff run posted {} bed charges totaling {} across {} organizations",
-                    posted, total, organizationIds.size());
+                    posted, total, ran);
         }
     }
 

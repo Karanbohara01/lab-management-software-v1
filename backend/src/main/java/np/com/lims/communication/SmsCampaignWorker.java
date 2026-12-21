@@ -11,6 +11,8 @@ import np.com.lims.communication.entity.SmsCampaignStatus;
 import np.com.lims.communication.entity.SmsMessage;
 import np.com.lims.communication.entity.SmsMessageStatus;
 import np.com.lims.communication.entity.SmsRecipientStatus;
+import np.com.lims.platform.ModuleEntitlementService;
+import np.com.lims.platform.entity.ModuleName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,6 +63,7 @@ public class SmsCampaignWorker {
     private final SmsMessageService messageService;
     private final AuditService auditService;
     private final EntityManager entityManager;
+    private final ModuleEntitlementService moduleEntitlementService;
     private final int batchSize;
     private final long sendDelayMs;
     private final Duration staleLeaseTimeout;
@@ -69,6 +72,7 @@ public class SmsCampaignWorker {
 
     public SmsCampaignWorker(SmsCampaignRepository campaignRepository, SmsCampaignRecipientRepository recipientRepository,
                              SmsMessageService messageService, AuditService auditService, EntityManager entityManager,
+                             ModuleEntitlementService moduleEntitlementService,
                              PlatformTransactionManager transactionManager,
                              @Value("${lims.sms.campaign.batch-size:50}") int batchSize,
                              @Value("${lims.sms.campaign.send-delay-ms:200}") long sendDelayMs,
@@ -78,6 +82,7 @@ public class SmsCampaignWorker {
         this.messageService = messageService;
         this.auditService = auditService;
         this.entityManager = entityManager;
+        this.moduleEntitlementService = moduleEntitlementService;
         this.batchSize = Math.max(1, batchSize);
         this.sendDelayMs = Math.max(0, sendDelayMs);
         this.staleLeaseTimeout = staleLeaseTimeout;
@@ -142,6 +147,30 @@ public class SmsCampaignWorker {
         }
     }
 
+    /**
+     * Whether this clinic is still entitled to {@link ModuleName#COMMUNICATION} — asked in
+     * {@link #tryClaim} before the campaign is claimed, so an un-entitled clinic's campaign is
+     * left exactly as it was found rather than parked in {@code PROCESSING} under this worker.
+     *
+     * <p><strong>Why a scheduled job needs its own guard.</strong> This worker authenticates
+     * nobody and builds no {@code AppUserDetails}, so no {@code @PreAuthorize} and no permission
+     * intersection ever sees it; without this check a clinic that switched COMMUNICATION off
+     * keeps having its campaigns sent and keeps being billed by the gateway for every recipient.
+     * That — spending the clinic's money — is the whole reason this job is gated while the
+     * token-authenticated portals and the LIS bridge deliberately are not: entitlement governs
+     * access, not retention, so a patient holding an SMS report link must not start failing
+     * because of an admin toggle, and no retained access depends on this worker sending more.
+     *
+     * <p>A clinic that fails this check is <em>skipped quietly</em>: {@link #claimNext} simply
+     * moves to the next candidate campaign — the next clinic's campaign still goes out on this
+     * same tick — and nothing is logged as a failure, because this is not one. Entitlement is
+     * cached per organization inside {@link ModuleEntitlementService}, so the check costs nothing
+     * per claim attempt.
+     */
+    public boolean shouldRunFor(Long organizationId) {
+        return moduleEntitlementService.resolve(organizationId).enabled().contains(ModuleName.COMMUNICATION);
+    }
+
     private Claim claimNext() {
         List<Long> candidateIds = campaignRepository.findClaimableIds(Instant.now(), Instant.now().minus(staleLeaseTimeout));
         for (Long id : candidateIds) {
@@ -164,6 +193,8 @@ public class SmsCampaignWorker {
         try {
             return transaction.execute(status -> campaignRepository.findById(id)
                     .filter(c -> !c.getStatus().isTerminal())
+                    // Gated where the token portals deliberately are not: this worker spends the clinic's money.
+                    .filter(c -> shouldRunFor(c.getOrganizationId()))
                     .filter(c -> c.getClaimedBy() == null || workerId.equals(c.getClaimedBy())
                             || c.getHeartbeatAt() == null || c.getHeartbeatAt().isBefore(staleBefore))
                     .map(c -> {
