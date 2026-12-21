@@ -67,7 +67,10 @@ export function OrganizationFormModal({
     formState: { errors, isSubmitting, isDirty },
   } = useForm<FormValues>({ resolver: zodResolver(createSchema) });
   const [organizationType, setOrganizationType] = useState<OrganizationType>(DEFAULT_ORGANIZATION_TYPE);
-  const [modules, setModules] = useState<ModuleName[]>(TYPE_MODULE_PRESET[DEFAULT_ORGANIZATION_TYPE]);
+  // Copied, never the shared TYPE_MODULE_PRESET array itself: `setModules` replaces the array
+  // rather than mutating it today, but seeding state with module-level shared state is one
+  // in-place edit away from rewriting the preset for every modal that opens afterwards.
+  const [modules, setModules] = useState<ModuleName[]>([...TYPE_MODULE_PRESET[DEFAULT_ORGANIZATION_TYPE]]);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +90,7 @@ export function OrganizationFormModal({
       adminPassword: '',
     });
     setOrganizationType(DEFAULT_ORGANIZATION_TYPE);
-    setModules(TYPE_MODULE_PRESET[DEFAULT_ORGANIZATION_TYPE]);
+    setModules([...TYPE_MODULE_PRESET[DEFAULT_ORGANIZATION_TYPE]]);
   }, [open, plans, reset]);
 
   const onSubmit = async (values: FormValues) => {

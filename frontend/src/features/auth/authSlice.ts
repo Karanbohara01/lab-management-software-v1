@@ -59,6 +59,20 @@ const authSlice = createSlice({
       state.status = 'unauthenticated';
       state.user = null;
     },
+    /**
+     * A freshly server-filtered copy of the signed-in user, as `/auth/refresh` answers with on
+     * token rotation. The permissions in it are the user's role permissions intersected with their
+     * clinic's enabled modules, so this is how a module a platform admin switched off reaches an
+     * already-open tab — `bootstrapAuth()` runs once at mount and would otherwise leave the sidebar
+     * advertising a module whose every click 403s until a full reload.
+     *
+     * Ignored unless a session is actually in place: a refresh that lands after `sessionExpired`
+     * (or after a logout) must not put a user back into a signed-out store.
+     */
+    userRefreshed(state, action: PayloadAction<CurrentUser>) {
+      if (state.status !== 'authenticated') return;
+      state.user = action.payload;
+    },
     clearLoginError(state) {
       state.loginError = null;
     },
@@ -97,5 +111,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { sessionExpired, clearLoginError } = authSlice.actions;
+export const { sessionExpired, clearLoginError, userRefreshed } = authSlice.actions;
 export default authSlice.reducer;

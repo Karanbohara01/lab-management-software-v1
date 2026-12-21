@@ -6,12 +6,30 @@ import axios, {
 import { ApiError, type ApiErrorBody } from '@/types/api';
 import { tokenStorage } from '@/features/auth/tokenStorage';
 import { ACTIVE_BRANCH_HEADER, getActiveBranchId } from '@/features/branches/activeBranch';
+import type { CurrentUser, TokenResponse } from '@/types/auth';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
 
 let onSessionExpired: (() => void) | null = null;
 export function registerSessionExpiredHandler(handler: () => void): void {
   onSessionExpired = handler;
+}
+
+let onUserRefreshed: ((user: CurrentUser) => void) | null = null;
+/**
+ * How the store hears about the user payload a token refresh answers with. Registered by `App`,
+ * the same indirection `registerSessionExpiredHandler` uses and for the same reason: this module
+ * sits underneath the store (the store's slices import it), so it cannot dispatch directly.
+ *
+ * Why it exists at all: the server filters a user's permissions by their clinic's enabled modules
+ * on every request, but the SPA's copy of that list was only ever read once, by `bootstrapAuth()`
+ * at mount. A module switched off therefore narrowed the server's answer immediately and left
+ * every already-open tab showing the module in the sidebar, every click 403ing, until a full
+ * reload. `/auth/refresh` returns the freshly filtered payload, so handing it over here is what
+ * makes the change actually reach a signed-in tab.
+ */
+export function registerUserRefreshedHandler(handler: (user: CurrentUser) => void): void {
+  onUserRefreshed = handler;
 }
 
 export const httpClient: AxiosInstance = axios.create({
@@ -38,11 +56,13 @@ let refreshPromise: Promise<string> | null = null;
 async function refreshAccessToken(): Promise<string> {
   const refreshToken = tokenStorage.getRefresh();
   if (!refreshToken) throw new Error('No refresh token');
-  const { data } = await axios.post<{ accessToken: string; refreshToken: string }>(
-    `${BASE_URL}/auth/refresh`,
-    { refreshToken },
-  );
+  const { data } = await axios.post<TokenResponse>(`${BASE_URL}/auth/refresh`, { refreshToken });
   tokenStorage.set(data.accessToken, data.refreshToken);
+  // Refresh answers with the same server-filtered payload `/auth/me` does — permissions already
+  // intersected with the clinic's enabled modules — so this is the one place a long-lived tab can
+  // learn that a module was switched off without being reloaded. Guarded because the handler is
+  // only registered once `App` has mounted, and because an older server may answer without a user.
+  if (data.user) onUserRefreshed?.(data.user);
   return data.accessToken;
 }
 

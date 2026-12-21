@@ -103,6 +103,30 @@ describe('OrganizationDetailModal — clinic type & modules', () => {
     expect(screen.queryByRole('button', { name: 'Change type & save' })).toBeNull();
   });
 
+  // Unticking everything lands on exactly the end state a type change to Custom produces — core
+  // access only — so the module path must not be the quiet way to do the loud thing.
+  it('asks before a module-only save that leaves nothing ticked', async () => {
+    vi.spyOn(platformApi, 'modules').mockResolvedValue(modulesOf('CUSTOM', ['PATHOLOGY']));
+    const setModules = vi.spyOn(platformApi, 'setModules').mockResolvedValue(modulesOf('CUSTOM', []));
+    const setType = vi.spyOn(platformApi, 'setOrganizationType');
+    renderModal();
+
+    // The clinic's last remaining module, switched off.
+    await userEvent.click(await screen.findByLabelText(MODULE_LABEL.PATHOLOGY));
+    await userEvent.click(saveButton());
+
+    // Nothing is written until the operator confirms — and it is NOT the type-change wording,
+    // because the type is untouched here.
+    expect(setModules).not.toHaveBeenCalled();
+    expect(screen.getByText(/core access only/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change type & save' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Switch everything off' }));
+
+    await waitFor(() => expect(setModules).toHaveBeenCalledWith(ORG.id, []));
+    expect(setType).not.toHaveBeenCalled();
+  });
+
   it('asks before a type change and says, for Custom, that every optional module will be switched off', async () => {
     const setType = vi.spyOn(platformApi, 'setOrganizationType').mockResolvedValue(modulesOf('CUSTOM', []));
     renderModal();

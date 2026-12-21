@@ -73,7 +73,13 @@ export function OrganizationDetailModal({
 
   const [draftType, setDraftType] = useState<OrganizationType>('PATHOLOGY_LAB');
   const [draftModules, setDraftModules] = useState<ModuleName[]>([]);
-  const [confirmTypeChange, setConfirmTypeChange] = useState(false);
+  /**
+   * Open for either destructive save: a type change (its preset overwrites the current ticks) or a
+   * module save that leaves nothing ticked. The second used to write straight through, even though
+   * it lands on exactly the same end state — core access only — that reaching it via type → Custom
+   * goes through this dialog for.
+   */
+  const [confirmSave, setConfirmSave] = useState(false);
   /** Held across the whole save INCLUDING the refetch that follows it — see `saveEntitlement`. */
   const [savingEntitlement, setSavingEntitlement] = useState(false);
 
@@ -128,6 +134,13 @@ export function OrganizationDetailModal({
   const typeChanged = !!entitlement && draftType !== entitlement.type;
   const modulesChanged = !!entitlement && !sameModules(draftModules, entitlement.enabled);
   const entitlementDirty = typeChanged || modulesChanged;
+  /**
+   * Unticking everything strips the clinic to core access — the identical end state a type change
+   * to Custom produces — so it earns the identical confirmation. Without this the module path is
+   * the quiet way to do the loud thing.
+   */
+  const clearsEveryModule = entitlementDirty && draftModules.length === 0;
+  const needsConfirmation = typeChanged || clearsEveryModule;
   const moduleNames = (modules: ModuleName[]) =>
     MODULE_ORDER.filter((module) => modules.includes(module))
       .map((module) => t(MODULE_LABEL[module]))
@@ -157,6 +170,26 @@ export function OrganizationDetailModal({
           : '',
         t(
           'Everyone at this clinic loses or gains the matching screens, whatever their role — those already signed in within a minute, as each server picks the change up.',
+        ),
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : '';
+
+  /**
+   * The same warning for the module-only route to core-access-only. The type is untouched here, so
+   * the message cannot talk about presets — but the consequence is word for word the one above.
+   */
+  const clearModulesMessage = entitlement
+    ? [
+        t(
+          'Unticking every module leaves this clinic with core access only — patients, users and settings. Every clinical, billing and reporting screen goes away for every user here, whatever their role.',
+        ),
+        entitlement.enabled.length > 0
+          ? t('It loses: {lost}.', { lost: moduleNames(entitlement.enabled) })
+          : '',
+        t(
+          'Nothing already captured is deleted — ticking a module back on restores the previous view. Those already signed in lose the screens within a minute, as each server picks the change up.',
         ),
       ]
         .filter(Boolean)
@@ -351,7 +384,7 @@ export function OrganizationDetailModal({
                   />
                   <p className="text-xs text-muted">
                     {t(
-                      'Switching a module off takes that part of the app away from every user at this clinic, whatever their role — a role still granting its permissions stops working there. Anyone already signed in keeps their current access for up to a minute while each server picks the change up.',
+                      'Switching a module off takes that part of the app away from every user at this clinic, whatever their role — a role still granting its permissions stops working there. Anyone already signed in keeps their current access for up to a minute while each server picks the change up. Their menu keeps listing the module until their session renews its token or they reload the page, but by then every click on it is already refused.',
                     )}
                   </p>
                   <div className="flex justify-end gap-2">
@@ -364,7 +397,7 @@ export function OrganizationDetailModal({
                     </Button>
                     <Button
                       disabled={busy || savingEntitlement || !entitlementDirty}
-                      onClick={() => (typeChanged ? setConfirmTypeChange(true) : saveEntitlementDirectly())}
+                      onClick={() => (needsConfirmation ? setConfirmSave(true) : saveEntitlementDirectly())}
                     >
                       {t('Save modules')}
                     </Button>
@@ -439,12 +472,12 @@ export function OrganizationDetailModal({
           `confirmClose` note), and this is how the rest of the app nests a confirmation inside a
           modal flow. */}
       <ConfirmDialog
-        open={confirmTypeChange}
-        onClose={() => setConfirmTypeChange(false)}
+        open={confirmSave}
+        onClose={() => setConfirmSave(false)}
         onConfirm={saveEntitlement}
-        title={t('Change clinic type?')}
-        message={typeChangeMessage}
-        confirmLabel={t('Change type & save')}
+        title={typeChanged ? t('Change clinic type?') : t('Switch every module off?')}
+        message={typeChanged ? typeChangeMessage : clearModulesMessage}
+        confirmLabel={typeChanged ? t('Change type & save') : t('Switch everything off')}
         tone="danger"
       />
     </>

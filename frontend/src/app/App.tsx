@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { RouterProvider } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { useAppDispatch } from '@/store/hooks';
-import { bootstrapAuth, sessionExpired } from '@/features/auth/authSlice';
-import { registerSessionExpiredHandler } from '@/api/client';
+import { bootstrapAuth, sessionExpired, userRefreshed } from '@/features/auth/authSlice';
+import { registerSessionExpiredHandler, registerUserRefreshedHandler } from '@/api/client';
 import { router } from '@/routes/router';
 
 export function App() {
@@ -14,6 +14,11 @@ export function App() {
       dispatch(sessionExpired());
       router.navigate('/login');
     });
+    // `bootstrapAuth()` below reads the server-filtered permission payload exactly once, at mount.
+    // A token refresh answers with that payload again, already re-filtered by the clinic's current
+    // modules, so taking it is what lets a module switched off by a platform admin reach a tab that
+    // has been open since before the change instead of waiting for a full reload.
+    registerUserRefreshedHandler((user) => dispatch(userRefreshed(user)));
     void dispatch(bootstrapAuth());
   }, [dispatch]);
 
