@@ -1,12 +1,17 @@
 package np.com.lims.platform;
 
 import np.com.lims.platform.entity.ModuleName;
+import np.com.lims.rbac.entity.Permission;
 import np.com.lims.rbac.entity.PermissionName;
+import np.com.lims.user.entity.User;
 
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * What one clinic is entitled to, as an immutable value: the set of <em>optional</em>
@@ -21,8 +26,8 @@ import java.util.Set;
  *
  * <p>This answers only "is this clinic entitled to the module this permission belongs to?". It is
  * one half of the gate: the user's own role permissions are the other, and the two are
- * intersected by the caller. An entitlement therefore never grants anything a role does not
- * already hold.
+ * intersected by {@link #effectivePermissions(User, ModuleEntitlement)}. An entitlement therefore
+ * never grants anything a role does not already hold.
  */
 public record ModuleEntitlement(Set<ModuleName> enabled) {
 
@@ -49,5 +54,41 @@ public record ModuleEntitlement(Set<ModuleName> enabled) {
     public boolean allows(PermissionName permission) {
         ModuleName module = ModuleName.of(permission);
         return module.isCore() || enabled.contains(module);
+    }
+
+    /**
+     * The permissions {@code user} ends up with once their role permissions are intersected with
+     * {@code entitlement} — the <strong>one</strong> computation shared by every
+     * permission-assembly site in the application: {@code AppUserDetails} (the Spring Security
+     * authority set behind every {@code @PreAuthorize}) and {@code CurrentUserResponse} (the SPA's
+     * own payload) both call this rather than each re-deriving the rule.
+     *
+     * <p>That matters for the bypass, not just {@link #allows}: a platform operator administers
+     * <em>other people's</em> clinics, so filtering them by their own clinic's modules would strip
+     * the console they need in order to fix it. The bypass is keyed on the user's own
+     * <strong>unfiltered</strong> role permissions — never the filtered result, which would be
+     * circular — and is a deliberate, documented exception, the only one. Putting the bypass here,
+     * next to {@link #allows}, is what keeps a future second bypass permission or a change of
+     * keying from landing in one call site and not the other: there is exactly one place that
+     * decides both "is this permission allowed" and "does this user skip that decision entirely".
+     *
+     * <p>Roles themselves are never filtered — callers assemble those separately from
+     * {@link User#getRoles()} — only permissions pass through here.
+     */
+    public static Stream<PermissionName> effectivePermissions(User user, ModuleEntitlement entitlement) {
+        Objects.requireNonNull(user, "user");
+        Objects.requireNonNull(entitlement, "entitlement");
+        Set<PermissionName> rolePermissions = rolePermissions(user);
+        boolean platformOperator = rolePermissions.contains(PermissionName.PLATFORM_MANAGE);
+        ModuleEntitlement effective = platformOperator ? ALL : entitlement;
+        return rolePermissions.stream().filter(effective::allows);
+    }
+
+    /** The user's permissions exactly as their roles grant them, before any module filtering. */
+    private static Set<PermissionName> rolePermissions(User user) {
+        return user.getRoles().stream()
+                .flatMap(r -> r.getPermissions().stream())
+                .map(Permission::getName)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 }
