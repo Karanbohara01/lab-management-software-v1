@@ -37,8 +37,11 @@ function dt(iso: string | null): string {
 const ORG_STATUSES: OrganizationStatus[] = ['TRIAL', 'ACTIVE', 'SUSPENDED', 'CANCELLED'];
 const SUB_STATUSES: SubscriptionStatus[] = ['TRIALING', 'ACTIVE', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'];
 
-/** Catalogue order, so a module list reads the same here as on the checkboxes above it. */
-const MODULE_ORDER = Object.keys(MODULE_LABEL) as ModuleName[];
+/** Catalogue order, so a module list reads the same here as on the checkboxes above it. `CORE` is
+ * filtered out the way `ModulePicker` does it: core is never a toggle and never part of a module
+ * list an operator reads, so it cannot appear here by construction rather than only because
+ * `enabled` happens never to contain it. */
+const MODULE_ORDER = (Object.keys(MODULE_LABEL) as ModuleName[]).filter((module) => module !== 'CORE');
 
 /** Set equality — neither side ever holds duplicates (the server returns a set; `ModulePicker`
  * only ever adds a module it had just shown unticked). */
@@ -71,6 +74,8 @@ export function OrganizationDetailModal({
   const [draftType, setDraftType] = useState<OrganizationType>('PATHOLOGY_LAB');
   const [draftModules, setDraftModules] = useState<ModuleName[]>([]);
   const [confirmTypeChange, setConfirmTypeChange] = useState(false);
+  /** Held across the whole save INCLUDING the refetch that follows it — see `saveEntitlement`. */
+  const [savingEntitlement, setSavingEntitlement] = useState(false);
 
   const { data: org, loading, error, refetch } = useQuery(
     () => (organizationId ? platformApi.organization(organizationId) : Promise.resolve(null)),
@@ -79,6 +84,7 @@ export function OrganizationDetailModal({
 
   const {
     data: entitlement,
+    loading: entitlementLoading,
     error: entitlementError,
     refetch: refetchEntitlement,
   } = useQuery(
@@ -110,6 +116,14 @@ export function OrganizationDetailModal({
     setDraftType(entitlement.type);
     setDraftModules([...entitlement.enabled]);
   }, [entitlement]);
+
+  // Release the save gate only once that refetch has SETTLED — resolved or failed. `useQuery` keeps
+  // serving the previous data while it reloads, so anything that clears the gate earlier (a
+  // `finally`, say) hands the operator a live Save button over a stale baseline. A failed refetch
+  // clears it too, or the section would be left permanently dead.
+  useEffect(() => {
+    if (!entitlementLoading) setSavingEntitlement(false);
+  }, [entitlementLoading]);
 
   const typeChanged = !!entitlement && draftType !== entitlement.type;
   const modulesChanged = !!entitlement && !sameModules(draftModules, entitlement.enabled);
@@ -160,7 +174,15 @@ export function OrganizationDetailModal({
    * The two writes are separate transactions: between them a clinic whose ticks diverge from the
    * new type's preset is briefly on that bare preset. Harmless for an entitlement read (worst case
    * a user is refused a screen for a moment and has it back within the minute), but it is why the
-   * type is never sent on its own when the operator has diverged.
+   * type is never sent on its own when the operator has diverged. A retry after the type landed but
+   * the modules failed re-sends the type PUT too, since `committed` still holds the pre-change
+   * entitlement — a second identical type change and audit entry, converging on the same state.
+   *
+   * `savingEntitlement` is deliberately NOT cleared in a `finally`: the refetch below is
+   * fire-and-forget and `useQuery` serves the previous entitlement until it lands, so clearing the
+   * gate here would re-enable Save for one round trip over a stale baseline — a second click would
+   * then re-PUT a type change that had already happened and duplicate its audit entry. The effect
+   * above clears it when the refetch settles.
    *
    * Rethrows after the toast so {@link ConfirmDialog} stays open instead of closing as though it
    * had worked — the same contract `LisAnalyzerPanel`'s key rotation uses.
@@ -168,13 +190,14 @@ export function OrganizationDetailModal({
   const saveEntitlement = async () => {
     if (!organizationId || !entitlement) return;
     setBusy(true);
+    setSavingEntitlement(true);
     try {
       let committed = entitlement;
       if (draftType !== committed.type) {
         committed = await platformApi.setOrganizationType(organizationId, draftType);
       }
       if (!sameModules(draftModules, committed.enabled)) {
-        committed = await platformApi.setModules(organizationId, draftModules);
+        await platformApi.setModules(organizationId, draftModules);
       }
       toast.success(t('Modules saved — every server picks the change up within a minute'));
       refetchEntitlement();
@@ -182,6 +205,7 @@ export function OrganizationDetailModal({
       onChanged();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Action failed'));
+      setSavingEntitlement(false);
       throw err;
     } finally {
       setBusy(false);
@@ -331,11 +355,15 @@ export function OrganizationDetailModal({
                     )}
                   </p>
                   <div className="flex justify-end gap-2">
-                    <Button variant="secondary" disabled={busy || !entitlementDirty} onClick={resetEntitlementDraft}>
+                    <Button
+                      variant="secondary"
+                      disabled={busy || savingEntitlement || !entitlementDirty}
+                      onClick={resetEntitlementDraft}
+                    >
                       {t('Reset')}
                     </Button>
                     <Button
-                      disabled={busy || !entitlementDirty}
+                      disabled={busy || savingEntitlement || !entitlementDirty}
                       onClick={() => (typeChanged ? setConfirmTypeChange(true) : saveEntitlementDirectly())}
                     >
                       {t('Save modules')}

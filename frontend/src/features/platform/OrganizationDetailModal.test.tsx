@@ -164,6 +164,45 @@ describe('OrganizationDetailModal — clinic type & modules', () => {
     expect(setModules).not.toHaveBeenCalled();
   });
 
+  it('keeps Save dead until the post-save refetch lands, so a type change cannot be submitted twice', async () => {
+    const setType = vi
+      .spyOn(platformApi, 'setOrganizationType')
+      .mockResolvedValue(modulesOf('PATHOLOGY_LAB', PATHOLOGY_LAB_PRESET));
+    // The refetch that follows the save is held open — that is the window in which `useQuery` is
+    // still serving the PREVIOUS entitlement, so `entitlementDirty` is still true.
+    let landRefetch: (committed: OrganizationModules) => void = () => undefined;
+    vi.spyOn(platformApi, 'modules')
+      .mockResolvedValueOnce(modulesOf('HOSPITAL', HOSPITAL_PRESET))
+      .mockImplementationOnce(
+        () =>
+          new Promise<OrganizationModules>((resolve) => {
+            landRefetch = resolve;
+          }),
+      );
+    renderModal();
+
+    fireEvent.change(await screen.findByLabelText('Clinic type'), { target: { value: 'PATHOLOGY_LAB' } });
+    await userEvent.click(saveButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Change type & save' }));
+    await waitFor(() => expect(setType).toHaveBeenCalledTimes(1));
+
+    // The write has committed but the refetch has not come back, so the picker is still showing the
+    // old entitlement as its baseline. Save must stay dead here: a second click would re-PUT the
+    // type, re-apply the preset, and write a duplicate ORGANIZATION_TYPE_CHANGE audit entry for a
+    // change that already happened — and re-open a confirmation describing it in the future tense.
+    expect(saveButton()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Change type & save' })).toBeNull();
+
+    landRefetch(modulesOf('PATHOLOGY_LAB', PATHOLOGY_LAB_PRESET));
+    await waitFor(() => expect(screen.getByLabelText(MODULE_LABEL.PHARMACY)).not.toBeChecked());
+    expect(setType).toHaveBeenCalledTimes(1);
+
+    // …and the gate lifts once it lands, rather than leaving the section permanently dead.
+    await userEvent.click(screen.getByLabelText(MODULE_LABEL.HR));
+    expect(saveButton()).toBeEnabled();
+  });
+
   it('reverts the draft to the saved entitlement when Reset is pressed', async () => {
     renderModal();
 
