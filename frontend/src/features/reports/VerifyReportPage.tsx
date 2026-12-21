@@ -70,6 +70,30 @@ export function VerifyReportPage() {
     [token]
   );
 
+  // Auto-load the full report document so patients scanning the QR code see their report immediately
+  useEffect(() => {
+    if (!token || !data?.valid || fullReport || documentLoading) return;
+    let cancelled = false;
+    setDocumentLoading(true);
+    reportsApi
+      .getDocumentByToken(token)
+      .then((doc) => {
+        if (!cancelled) {
+          setFullReport(doc);
+          setShowDocument(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setDocumentError(t('Unable to load full document details.'));
+      })
+      .finally(() => {
+        if (!cancelled) setDocumentLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, data?.valid]);
+
   // Trigger window.print() once fullReport is mounted inside PrintPortal (#report-print)
   useEffect(() => {
     if (!pendingPrint || !fullReport) return;

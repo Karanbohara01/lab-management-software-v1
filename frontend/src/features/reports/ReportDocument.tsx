@@ -150,7 +150,7 @@ function VerificationQr({ url }: { url: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    QRCode.toDataURL(url, { margin: 0, width: 88, errorCorrectionLevel: 'M' })
+    QRCode.toDataURL(url, { margin: 2, width: 160, errorCorrectionLevel: 'M' })
       .then((uri) => {
         if (!cancelled) setDataUri(uri);
       })
