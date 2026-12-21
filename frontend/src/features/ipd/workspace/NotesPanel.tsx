@@ -68,25 +68,25 @@ export function NotesPanel({ notes, onAdd }: NotesPanelProps) {
                   <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                     {t('(S) Subjective')}
                   </span>
-                  <p className="text-foreground whitespace-pre-line">{note.subjective || t('No complaints elicited.')}</p>
+                  <p className="text-foreground whitespace-pre-line">{note.subjective || t('Not recorded')}</p>
                 </div>
                 <div className="p-3 bg-surface-muted rounded-xl border border-border">
                   <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                     {t('(O) Objective')}
                   </span>
-                  <p className="text-foreground whitespace-pre-line">{note.objective || t('Examination unremarkable.')}</p>
+                  <p className="text-foreground whitespace-pre-line">{note.objective || t('Not recorded')}</p>
                 </div>
                 <div className="p-3 bg-surface-muted rounded-xl border border-border">
                   <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                     {t('(A) Assessment')}
                   </span>
-                  <p className="text-foreground whitespace-pre-line">{note.assessment || t('Progressing favorably.')}</p>
+                  <p className="text-foreground whitespace-pre-line">{note.assessment || t('Not recorded')}</p>
                 </div>
                 <div className="p-3 bg-teal-500/10 rounded-xl border border-teal-500/30">
                   <span className="text-[10px] uppercase font-black tracking-wider text-teal-700 dark:text-teal-300 block mb-1">
                     {t('(P) Plan')}
                   </span>
-                  <p className="text-foreground whitespace-pre-line font-medium">{note.plan || t('Continue management.')}</p>
+                  <p className="text-foreground whitespace-pre-line font-medium">{note.plan || t('Not recorded')}</p>
                 </div>
               </div>
             </div>

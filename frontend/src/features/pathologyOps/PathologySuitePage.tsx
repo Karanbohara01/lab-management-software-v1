@@ -116,7 +116,8 @@ export function PathologySuitePage() {
   const [hcAddress, setHcAddress] = useState('');
   const [hcDate, setHcDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [hcSlot, setHcSlot] = useState('07:00 - 09:00 AM');
-  const [hcTests, setHcTests] = useState('CBC, Fasting Blood Sugar, Lipid Profile');
+  // Blank: a home-collection booking must list the tests the patient actually asked for.
+  const [hcTests, setHcTests] = useState('');
   const [hcPhleb, setHcPhleb] = useState('');
   const [hcFee, setHcFee] = useState('300');
 
@@ -145,7 +146,9 @@ export function PathologySuitePage() {
   const [hpMicro, setHpMicro] = useState('');
   const [hpStains, setHpStains] = useState('H&E');
   const [hpImpression, setHpImpression] = useState('');
-  const [hpComment, setHpComment] = useState('Please correlate clinicoradiologically.');
+  // Blank: the clinical-correlation comment is the pathologist's, not the software's. The
+  // suggested wording is already offered as this field's placeholder.
+  const [hpComment, setHpComment] = useState('');
   const [hpPathologist, setHpPathologist] = useState('');
   const [hpQualification, setHpQualification] = useState('');
   const [hpCouncilNo, setHpCouncilNo] = useState('');
@@ -932,7 +935,7 @@ export function PathologySuitePage() {
               placeholder="Search & click a test to append…"
               options={testOptions}
             />
-            <Input label="Requested Tests *" value={hcTests} onChange={(e) => setHcTests(e.target.value)} />
+            <Input label="Requested Tests *" placeholder="e.g. CBC, Fasting Blood Sugar, Lipid Profile" value={hcTests} onChange={(e) => setHcTests(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Input label="Assigned Phlebotomist" value={hcPhleb} onChange={(e) => setHcPhleb(e.target.value)} />

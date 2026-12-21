@@ -12,6 +12,9 @@ import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useToast } from '@/components/ui/toast';
+import { EmptyState } from '@/components/ui/PageState';
+import { settingsApi, type ReportSignatory } from '@/features/settings/api';
+import { signatoryName as formatSignatoryName, councilRegistration } from '@/lib/signatory';
 import { radiologyApi } from './api';
 import type {
   RadiologyOrder,
@@ -24,11 +27,22 @@ import { RadiologyHeader } from './RadiologyHeader';
 import { RadiologyStudyViewer } from './RadiologyStudyViewer';
 import { RadiologyReportPrint } from './RadiologyReportPrint';
 
+/**
+ * Strips a courtesy/professional title so the signatory master and the logged-in user's name can be
+ * compared as the same person ("Dr. Om Prakash Jha" vs "Om Prakash Jha").
+ */
+function normalizeSignatoryName(value: string | null | undefined): string {
+  return (value ?? '')
+    .replace(/^\s*(dr|prof|assoc\.?\s*prof|asst\.?\s*prof|mr|mrs|ms|miss)\.?\s*/i, '')
+    .trim()
+    .toLowerCase();
+}
+
 export function RadiologyReportingPage() {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const canReport = hasPermission(PERMISSIONS.RADIOLOGY_REPORT) || hasPermission(PERMISSIONS.RADIOLOGY_VERIFY);
   const canVerify = hasPermission(PERMISSIONS.RADIOLOGY_VERIFY);
   const [searchParams] = useSearchParams();
@@ -40,21 +54,24 @@ export function RadiologyReportingPage() {
     orderIdParam ? parseInt(orderIdParam, 10) : null
   );
   const [study, setStudy] = useState<RadiologyStudy | null>(null);
+  const [studyLookupDone, setStudyLookupDone] = useState(false);
   const [report, setReport] = useState<RadiologyReport | null>(null);
   const [templates, setTemplates] = useState<RadiologyTemplate[]>([]);
+  const [signatories, setSignatories] = useState<ReportSignatory[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Form Fields
-  const [radiologistName, setRadiologistName] = useState(
-    'Dr. Subash Chandra Pokhrel (MD Radiodiagnosis)'
-  );
-  const [radiologistNmcNo, setRadiologistNmcNo] = useState('NMC-8419');
+  // Form Fields. The signing radiologist starts blank on purpose: a name and a Nepal Medical
+  // Council number are assertions about a real person, and this screen has no business inventing
+  // either. They are filled from the lab's configured report signatories (Settings → Report
+  // Signatories) or typed by whoever is actually reporting.
+  const [radiologistName, setRadiologistName] = useState('');
+  const [radiologistNmcNo, setRadiologistNmcNo] = useState('');
   const [clinicalHistory, setClinicalHistory] = useState('');
   const [technique, setTechnique] = useState('');
-  const [comparison, setComparison] = useState(t('No prior relevant imaging available for comparison.'));
+  const [comparison, setComparison] = useState('');
   const [findings, setFindings] = useState('');
   const [impression, setImpression] = useState('');
   const [recommendations, setRecommendations] = useState('');
@@ -68,12 +85,14 @@ export function RadiologyReportingPage() {
   useEffect(() => {
     async function init() {
       try {
-        const [ordersRes, tplsRes] = await Promise.all([
+        const [ordersRes, tplsRes, sigsRes] = await Promise.all([
           radiologyApi.orders.list({ size: 100 }),
           radiologyApi.templates.list(),
+          settingsApi.getReportSignatories().catch(() => [] as ReportSignatory[]),
         ]);
         setOrders(ordersRes.content || []);
         setTemplates(tplsRes || []);
+        setSignatories(sigsRes || []);
 
         if (!selectedOrderId && ordersRes.content && ordersRes.content.length > 0 && ordersRes.content[0]) {
           setSelectedOrderId(ordersRes.content[0].id);
@@ -90,48 +109,21 @@ export function RadiologyReportingPage() {
     if (!selectedOrderId) return;
     async function loadOrderStudyAndReport() {
       setLoading(true);
+      setStudyLookupDone(false);
       try {
         const currentOrder = orders.find((o) => o.id === selectedOrderId);
         if (currentOrder) {
           setClinicalHistory(currentOrder.clinicalIndication || '');
         }
 
-        // Fetch studies for order
+        // Fetch studies for order. If the order has no acquired study there is nothing to report
+        // on, and the reporting form stays shut: a radiologist must never dictate findings against
+        // an image this screen made up.
         const studiesRes = await radiologyApi.studies.list({ search: currentOrder?.orderNumber });
-        let matchedStudy: RadiologyStudy | null = null;
-        if (studiesRes.content && studiesRes.content.length > 0 && studiesRes.content[0]) {
-          matchedStudy = studiesRes.content[0];
-        } else {
-          // Fallback mock study so the radiologist always has an image to report!
-          const ordId = selectedOrderId ?? 1;
-          matchedStudy = {
-            id: 1,
-            orderId: ordId,
-            accessionNumber: `ACC-RAD-${ordId + 8800}`,
-            studyInstanceUid: '1.2.840.113619.2.55.3.8819',
-            modalityCode: currentOrder?.items[0]?.modalityCode || 'XRAY',
-            bodyPart: 'CHEST',
-            techniqueProtocol: 'Digital Radiography (PA View)',
-            kvp: '115 kVp',
-            mas: '3.2 mAs',
-            slicesCount: 1,
-            studyDate: currentOrder?.createdAt || new Date().toISOString(),
-            status: 'ACQUIRED',
-            patientName: currentOrder?.patientName || t('Demo Patient'),
-            patientMrn: currentOrder?.patientMrn || 'MRN-001',
-            patientAgeGender: currentOrder?.patientAgeGender || '40Y / M',
-            images: [
-              {
-                id: 1,
-                imageType: 'JPEG',
-                imageUrl:
-                  'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=80',
-                instanceNumber: 1,
-                seriesDescription: t('Chest PA Digital Radiograph'),
-              },
-            ],
-          };
-        }
+        const matchedStudy: RadiologyStudy | null =
+          studiesRes.content && studiesRes.content.length > 0 && studiesRes.content[0]
+            ? studiesRes.content[0]
+            : null;
         setStudy(matchedStudy);
 
         // Fetch existing report if any
@@ -163,15 +155,37 @@ export function RadiologyReportingPage() {
         setFindings('');
         setImpression('');
         setRecommendations('');
+        setComparison('');
       } catch (err) {
         console.error('Error fetching study or report:', err);
       } finally {
         setLoading(false);
+        setStudyLookupDone(true);
       }
     }
 
     loadOrderStudyAndReport();
   }, [selectedOrderId, orders]);
+
+  // The signing radiologist is drawn from the lab's configured report signatories (Settings →
+  // Report Signatories) when one of them is the user who is logged in. That is the only identity
+  // this screen can honestly assert; everything else is typed by the person reporting.
+  useEffect(() => {
+    if (report) return;
+    const me = normalizeSignatoryName(user?.fullName);
+    if (!me) return;
+    const mine = signatories.find((s) => normalizeSignatoryName(s.signatoryName) === me);
+    if (!mine) return;
+    setRadiologistName(formatSignatoryName(mine.signatoryName, mine.title) || '');
+    setRadiologistNmcNo(councilRegistration(mine.councilRegNo) || '');
+  }, [signatories, user, report]);
+
+  const applySignatory = (sigId: string) => {
+    const sig = signatories.find((s) => String(s.id) === sigId);
+    if (!sig) return;
+    setRadiologistName(formatSignatoryName(sig.signatoryName, sig.title) || '');
+    setRadiologistNmcNo(councilRegistration(sig.councilRegNo) || '');
+  };
 
   // Handle template selection
   const handleApplyTemplate = (tplId: string) => {
@@ -197,6 +211,10 @@ export function RadiologyReportingPage() {
     if (!selectedOrderId || !study) return;
     if (!findings.trim() || !impression.trim()) {
       alert(t('Please fill both Findings and Impression before saving.'));
+      return;
+    }
+    if (!radiologistName.trim()) {
+      toast.error(t('Enter the reporting radiologist before saving — the report is signed in their name.'));
       return;
     }
 
@@ -245,15 +263,17 @@ export function RadiologyReportingPage() {
   };
 
   const currentOrder = orders.find((o) => o.id === selectedOrderId);
+  /** The order was looked up and PACS holds no acquired study for it — nothing can be reported. */
+  const noStudyForOrder = Boolean(selectedOrderId) && studyLookupDone && !study;
   const printableReport: RadiologyReport | null =
-    report || (currentOrder && (findings.trim() || impression.trim()))
+    study && (report || (currentOrder && (findings.trim() || impression.trim())))
       ? {
           id: report?.id ?? 0,
           studyId: study?.id ?? report?.studyId ?? 0,
           orderId: currentOrder?.id ?? report?.orderId ?? 0,
           reportNumber: report?.reportNumber ?? `DRAFT-${currentOrder?.orderNumber || 'RAD'}`,
           radiologistId: report?.radiologistId,
-          radiologistName: radiologistName || report?.radiologistName || t('Consultant Radiologist'),
+          radiologistName: radiologistName || report?.radiologistName || '',
           radiologistNmcNo: radiologistNmcNo || report?.radiologistNmcNo,
           clinicalHistory: clinicalHistory || report?.clinicalHistory,
           technique: technique || report?.technique,
@@ -329,7 +349,7 @@ export function RadiologyReportingPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={saving || !canReport}
+              disabled={saving || !canReport || !study}
               title={canReport ? undefined : t('Requires RADIOLOGY_REPORT permission')}
               onClick={() => handleSaveReport('DRAFT')}
               className="px-3 py-1.5 bg-neutral-700 hover:bg-neutral-600 text-neutral-200 rounded-xl font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
@@ -339,7 +359,7 @@ export function RadiologyReportingPage() {
             </button>
             <button
               type="button"
-              disabled={saving || !canVerify}
+              disabled={saving || !canVerify || !study}
               title={canVerify ? undefined : t('Requires RADIOLOGY_VERIFY permission')}
               onClick={() => handleSaveReport('FINAL')}
               className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold shadow-md flex items-center gap-1.5 transition-colors disabled:opacity-50"
@@ -350,7 +370,8 @@ export function RadiologyReportingPage() {
             <button
               type="button"
               onClick={handlePrint}
-              className="px-3 py-1.5 bg-white text-neutral-900 hover:bg-neutral-200 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+              disabled={!study}
+              className="px-3 py-1.5 bg-white text-neutral-900 hover:bg-neutral-200 rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50"
             >
               <FaPrint />
               {t('Print Report')}
@@ -366,7 +387,40 @@ export function RadiologyReportingPage() {
           </div>
         )}
 
-        {/* Main Split-Pane Workspace */}
+        {/* No acquired study: the reporting form does not open. There is nothing to report on. */}
+        {!study ? (
+          !noStudyForOrder ? (
+            <div
+              data-print-hide
+              className="flex-1 min-h-0 flex items-center justify-center text-neutral-500 text-xs"
+            >
+              {t('Loading imaging study…')}
+            </div>
+          ) : (
+          <div
+            data-print-hide
+            data-testid="radiology-no-study"
+            className="flex-1 min-h-0 rounded-2xl border border-neutral-700 bg-surface overflow-y-auto"
+          >
+            <EmptyState
+              title={t('No images have been acquired for this study')}
+              message={t(
+                'This order has no acquired imaging study in PACS, so there is nothing to report on. Acquire the study from the radiology worklist first — a diagnostic report cannot be written against an image that does not exist.',
+              )}
+              action={
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/radiology')}
+                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold transition-colors"
+                >
+                  {t('Back to Worklist')}
+                </button>
+              }
+            />
+          </div>
+          )
+        ) : (
+        /* Main Split-Pane Workspace */
         <div data-print-hide className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
           {/* Left Pane: PACS DICOM Viewer (5 cols) */}
           <div className="lg:col-span-5 flex flex-col h-[76vh] bg-black rounded-2xl overflow-hidden border border-neutral-800 shadow-xl">
@@ -420,33 +474,57 @@ export function RadiologyReportingPage() {
             {/* Scrollable Form Body */}
             <div className="flex-1 p-5 overflow-y-auto space-y-4 text-xs font-sans">
               {/* Radiologist Info */}
-              <div className="grid grid-cols-2 gap-3 p-3 bg-neutral-900/60 rounded-xl border border-neutral-700/60">
-                <div>
-                  <label className="block text-neutral-400 font-semibold mb-1">
-                    {t('Reporting Radiologist')}
-                  </label>
-                  <input
-                    type="text"
-                    value={radiologistName}
-                    onChange={(e) => setRadiologistName(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-neutral-400 font-semibold mb-1">
-                    {t('NMC Registration #')}
-                  </label>
-                  <input
-                    type="text"
-                    value={radiologistNmcNo}
-                    onChange={(e) => setRadiologistNmcNo(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 font-mono focus:outline-none focus:border-cyan-500"
-                  />
+              <div className="p-3 bg-neutral-900/60 rounded-xl border border-neutral-700/60 space-y-3">
+                {signatories.length > 0 && (
+                  <div>
+                    <label className="block text-neutral-400 font-semibold mb-1">
+                      {t('Pick a configured report signatory')}
+                    </label>
+                    <select
+                      defaultValue=""
+                      onChange={(e) => applySignatory(e.target.value)}
+                      className="w-full px-3 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 focus:outline-none focus:border-cyan-500"
+                    >
+                      <option value="">{t('-- Select from Settings → Report Signatories --')}</option>
+                      {signatories.map((sig) => (
+                        <option key={sig.id} value={sig.id}>
+                          {[sig.signatoryName, sig.title, sig.councilRegNo].filter(Boolean).join(' — ')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-neutral-400 font-semibold mb-1">
+                      {t('Reporting Radiologist *')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={radiologistName}
+                      onChange={(e) => setRadiologistName(e.target.value)}
+                      placeholder={t('Name of the radiologist signing this report')}
+                      className="w-full px-3 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-neutral-400 font-semibold mb-1">
+                      {t('NMC Registration #')}
+                    </label>
+                    <input
+                      type="text"
+                      value={radiologistNmcNo}
+                      onChange={(e) => setRadiologistNmcNo(e.target.value)}
+                      placeholder={t('Council registration of the signing radiologist')}
+                      className="w-full px-3 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 font-mono focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
                 </div>
               </div>
 
               {/* Clinical Indication & Technique */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-neutral-300 font-bold mb-1">
                     {t('Clinical Indication / History')}
@@ -468,6 +546,18 @@ export function RadiologyReportingPage() {
                     value={technique}
                     onChange={(e) => setTechnique(e.target.value)}
                     placeholder={t('Scan protocol, views, slice thickness...')}
+                    className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-cyan-500 leading-normal"
+                  />
+                </div>
+                <div>
+                  <label className="block text-neutral-300 font-bold mb-1">
+                    {t('Comparison')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={comparison}
+                    onChange={(e) => setComparison(e.target.value)}
+                    placeholder={t('e.g. No prior relevant imaging available for comparison.')}
                     className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-cyan-500 leading-normal"
                   />
                 </div>
@@ -571,6 +661,7 @@ export function RadiologyReportingPage() {
             </div>
           </div>
         </div>
+        )}
       </main>
 
       {/* Hidden Printable Component triggered by window.print() */}

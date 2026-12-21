@@ -187,6 +187,7 @@ export function DischargePanel({
               <textarea
                 rows={3}
                 required
+                placeholder={t('e.g. Patient presented with …')}
                 value={form.clinicalSummary}
                 onChange={(e) => onChange({ ...form, clinicalSummary: e.target.value })}
                 className={IPD_TEXTAREA_CLASS}
@@ -197,6 +198,7 @@ export function DischargePanel({
               <textarea
                 rows={3}
                 required
+                placeholder={t('e.g. Admitted under … Managed with … Recovery course was …')}
                 value={form.hospitalCourse}
                 onChange={(e) => onChange({ ...form, hospitalCourse: e.target.value })}
                 className={IPD_TEXTAREA_CLASS}
@@ -210,6 +212,7 @@ export function DischargePanel({
               <input
                 type="text"
                 required
+                placeholder={t('e.g. Hemodynamically stable, afebrile, ambulatory, tolerating oral diet.')}
                 value={form.conditionAtDischarge}
                 onChange={(e) => onChange({ ...form, conditionAtDischarge: e.target.value })}
                 className={IPD_INPUT_CLASS}
@@ -243,6 +246,7 @@ export function DischargePanel({
               <label className="block font-bold text-foreground/90 mb-1">{t('Follow-up Instructions')}</label>
               <input
                 type="text"
+                placeholder={t('e.g. Review in OPD after 7 days with follow-up reports.')}
                 value={form.followUpInstructions || ''}
                 onChange={(e) => onChange({ ...form, followUpInstructions: e.target.value })}
                 className={IPD_INPUT_CLASS}
@@ -252,6 +256,7 @@ export function DischargePanel({
               <label className="block font-bold text-rose-600 mb-1">{t('Warning Signs')}</label>
               <input
                 type="text"
+                placeholder={t('e.g. High fever, worsening pain, breathlessness, bleeding')}
                 value={form.warningSigns || ''}
                 onChange={(e) => onChange({ ...form, warningSigns: e.target.value })}
                 className={IPD_INPUT_CLASS}

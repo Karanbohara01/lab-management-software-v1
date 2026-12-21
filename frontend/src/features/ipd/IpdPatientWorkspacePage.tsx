@@ -183,7 +183,9 @@ export function IpdPatientWorkspacePage() {
 
   const [profileForm, setProfileForm] = useState<ClinicalProfileRequest>({
     allergies: '',
-    dietOrder: 'Regular Diet',
+    // A diet order is a prescription. An unrecorded one stays unrecorded rather than defaulting
+    // to 'Regular Diet' — the patient may be nil by mouth.
+    dietOrder: '',
     codeStatus: 'FULL_CODE',
     insuranceProvider: '',
     insurancePolicyNo: '',
@@ -215,10 +217,13 @@ export function IpdPatientWorkspacePage() {
     clinicalSummary: '',
     hospitalCourse: '',
     proceduresPerformed: '',
-    conditionAtDischarge: 'Hemodynamically stable, afebrile, ambulatory, tolerating oral diet.',
+    // Blank on purpose — see IpdDischargePage. A pre-written condition at discharge, follow-up
+    // plan and set of red flags are clinical assertions about this patient that nobody has made
+    // yet; the suggested wording belongs in the placeholder, not in the saved summary.
+    conditionAtDischarge: '',
     dischargeMedications: '',
-    followUpInstructions: 'Review in OPD after 7 days with follow-up reports.',
-    warningSigns: 'Seek immediate emergency attention for high fever, severe pain, dyspnea, or bleeding.',
+    followUpInstructions: '',
+    warningSigns: '',
     verifiedByDoctor: currentUserName,
   });
 
@@ -263,7 +268,7 @@ export function IpdPatientWorkspacePage() {
       setDischargeSummary(summaryData);
       setProfileForm({
         allergies: admData.allergies || '',
-        dietOrder: admData.dietOrder || 'Regular Diet',
+        dietOrder: admData.dietOrder || '',
         codeStatus: admData.codeStatus || 'FULL_CODE',
         insuranceProvider: admData.insuranceProvider || '',
         insurancePolicyNo: admData.insurancePolicyNo || '',
@@ -277,7 +282,7 @@ export function IpdPatientWorkspacePage() {
           clinicalSummary: summaryData.clinicalSummary || '',
           hospitalCourse: summaryData.hospitalCourse || '',
           proceduresPerformed: summaryData.proceduresPerformed || '',
-          conditionAtDischarge: summaryData.conditionAtDischarge || 'Hemodynamically stable, afebrile, ambulatory.',
+          conditionAtDischarge: summaryData.conditionAtDischarge || '',
           dischargeMedications: summaryData.dischargeMedications || '',
           followUpInstructions: summaryData.followUpInstructions || '',
           warningSigns: summaryData.warningSigns || '',
@@ -287,8 +292,8 @@ export function IpdPatientWorkspacePage() {
         setSummaryForm((prev) => ({
           ...prev,
           finalDiagnosis: admData.admittingDiagnosis || '',
-          clinicalSummary: `Patient presented with ${admData.admittingDiagnosis || 'acute illness'}.`,
-          hospitalCourse: `Admitted under ${admData.attendingDoctorName || 'attending consultant'} in ${admData.wardName}. Managed with inpatient clinical care and monitoring.`,
+          clinicalSummary: '',
+          hospitalCourse: '',
           verifiedByDoctor: admData.attendingDoctorName || currentUserName,
         }));
       }

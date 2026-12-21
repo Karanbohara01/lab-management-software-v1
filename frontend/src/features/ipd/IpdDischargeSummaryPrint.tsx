@@ -139,7 +139,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
                 {t('Discharge Medications & Regimen')}
               </h4>
               <div className="whitespace-pre-line font-mono text-[11px] text-neutral-900 p-2 bg-white rounded border border-neutral-200">
-                {summary.dischargeMedications || t('Continue home medications as advised.')}
+                {summary.dischargeMedications || t('Not recorded')}
               </div>
             </div>
 
@@ -149,7 +149,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
                   {t('Condition at Discharge')}
                 </h4>
                 <p className="text-[11px] text-neutral-700">
-                  {summary.conditionAtDischarge || t('Hemodynamically stable, afebrile, ambulatory.')}
+                  {summary.conditionAtDischarge || t('Not recorded')}
                 </p>
                 {admission.dietOrder && (
                   <p className="text-[11px] text-neutral-700 mt-1">
@@ -163,10 +163,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
                   <FaTriangleExclamation /> {t('Warning Signs / Red Flags')}
                 </h4>
                 <p className="text-[11px] text-red-900 font-medium">
-                  {summary.warningSigns ||
-                    t(
-                      'Seek immediate emergency medical attention in case of high persistent fever, chest pain, sudden breathlessness, severe wound pain, or active bleeding.',
-                    )}
+                  {summary.warningSigns || t('Not recorded')}
                 </p>
               </div>
             </div>
@@ -177,7 +174,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
                   <FaCalendarCheck /> {t('Follow-up Instructions')}
                 </h4>
                 <p className="text-[11px] text-neutral-800">
-                  {summary.followUpInstructions || t('Review in OPD with laboratory reports.')}
+                  {summary.followUpInstructions || t('Not recorded')}
                 </p>
               </div>
               <div className="sm:text-right shrink-0">

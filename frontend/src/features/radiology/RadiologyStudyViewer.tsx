@@ -32,17 +32,9 @@ export function RadiologyStudyViewer({
   initialImageIndex = 0,
 }: RadiologyStudyViewerProps) {
   const t = useT();
-  const images = study.images && study.images.length > 0
-    ? study.images
-    : [
-        {
-          id: 0,
-          instanceNumber: 1,
-          imageUrl: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=80',
-          imageType: 'JPEG' as const,
-          seriesDescription: 'Standard PA View',
-        },
-      ];
+  // A study with no images shows nothing. It used to fall back to a stock internet photograph of a
+  // stranger's chest, which the viewer then presented as this patient's acquired image.
+  const images = study.images ?? [];
 
   const [currentIndex, setCurrentIndex] = useState(initialImageIndex);
   const [zoom, setZoom] = useState(1);
@@ -265,7 +257,7 @@ export function RadiologyStudyViewer({
         {/* DICOM Metadata Overlays (HUD) */}
         {/* Top-Left HUD */}
         <div className="absolute top-3 left-4 z-10 pointer-events-none text-xs font-mono text-cyan-400/90 leading-relaxed drop-shadow-md">
-          <div className="font-bold text-sm tracking-wide">{study.patientName || t('PATIENT DEMO')}</div>
+          <div className="font-bold text-sm tracking-wide">{study.patientName || t('N/A')}</div>
           <div className="text-[11px] text-neutral-400">MRN: {study.patientMrn || t('N/A')}</div>
           <div className="text-[11px] text-neutral-400">{study.patientAgeGender || t('Adult')}</div>
         </div>
@@ -312,6 +304,12 @@ export function RadiologyStudyViewer({
             />
           )}
         </div>
+
+        {images.length === 0 && (
+          <div className="z-10 px-6 text-center text-xs text-neutral-400">
+            {t('No images have been acquired for this study.')}
+          </div>
+        )}
       </div>
 
       {/* Filmstrip / Multi-slice Thumbnails */}

@@ -17,6 +17,7 @@ import {
   FaBedPulse,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { useToast } from '@/components/ui/toast';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -43,6 +44,7 @@ import { RadiologyStudyViewer } from './RadiologyStudyViewer';
 
 export function RadiologyQueuePage() {
   const t = useT();
+  const toast = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -94,13 +96,16 @@ export function RadiologyQueuePage() {
     radiationDoseDlp: string;
     imageUrl: string;
   }>({
-    technologistName: 'Bishal Thapa (Senior Radiographer)',
-    techniqueProtocol: 'Digital Radiography Standard Protocol',
-    kvp: '110 kVp',
-    mas: '3.2 mAs',
+    // Everything here is recorded against a real patient's study, so nothing is pre-filled. The
+    // radiographer's name, the exposure factors and the image URL used to arrive as invented
+    // values (a stock internet photograph among them), saved verbatim by whoever clicked save.
+    technologistName: '',
+    techniqueProtocol: '',
+    kvp: '',
+    mas: '',
     slicesCount: 1,
-    radiationDoseDlp: '0.05 mSv',
-    imageUrl: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=80',
+    radiationDoseDlp: '',
+    imageUrl: '',
   });
 
   // Load Initial Data
@@ -108,13 +113,9 @@ export function RadiologyQueuePage() {
     try {
       setLoading(true);
       const [statsData, ordersData, , procsData] = await Promise.all([
-        radiologyApi.stats().catch(() => ({
-          totalOrdersToday: 3,
-          pendingAcquisitions: 1,
-          pendingReports: 1,
-          verifiedToday: 1,
-          criticalAlertsCount: 0,
-        })),
+        // A failed stats call shows nothing, not invented counts. The old fallback reported three
+        // orders and a pending report that did not exist.
+        radiologyApi.stats().catch(() => null),
         radiologyApi.orders.list({
           status: selectedStatus === 'ALL' ? undefined : selectedStatus,
           urgency: selectedUrgency === 'ALL' ? undefined : selectedUrgency,
@@ -264,15 +265,19 @@ export function RadiologyQueuePage() {
       slicesCount: acquireData.slicesCount,
       radiationDoseDlp: acquireData.radiationDoseDlp,
       technologistName: acquireData.technologistName,
-      images: [
-        {
-          imageType: 'JPEG',
-          imageUrl: acquireData.imageUrl,
-          thumbnailUrl: acquireData.imageUrl,
-          instanceNumber: 1,
-          seriesDescription: `${firstItem?.procedureName || 'Exam'} Series 1`,
-        },
-      ],
+      // No URL, no image row: an acquisition with nothing attached is recorded as having no image
+      // rather than one pointing nowhere.
+      images: acquireData.imageUrl.trim()
+        ? [
+            {
+              imageType: 'JPEG',
+              imageUrl: acquireData.imageUrl.trim(),
+              thumbnailUrl: acquireData.imageUrl.trim(),
+              instanceNumber: 1,
+              seriesDescription: `${firstItem?.procedureName || 'Exam'} Series 1`,
+            },
+          ]
+        : [],
     };
 
     try {
@@ -609,37 +614,16 @@ export function RadiologyQueuePage() {
                                     if (studiesRes.content && studiesRes.content.length > 0) {
                                       setViewerStudy(studiesRes.content[0] || null);
                                     } else {
-                                      // Fallback mock study
-                                      setViewerStudy({
-                                        id: 1,
-                                        orderId: order.id,
-                                        accessionNumber: `ACC-${order.orderNumber.replace('RAD-', '')}`,
-                                        studyInstanceUid: '1.2.840.113619.2.55.3.8819',
-                                        modalityCode: order.items[0]?.modalityCode || 'XRAY',
-                                        bodyPart: 'CHEST',
-                                        techniqueProtocol: 'Digital Radiography (PA View)',
-                                        kvp: '115 kVp',
-                                        mas: '3.2 mAs',
-                                        slicesCount: 1,
-                                        studyDate: order.createdAt,
-                                        status: 'ACQUIRED',
-                                        patientName: order.patientName,
-                                        patientMrn: order.patientMrn,
-                                        patientAgeGender: order.patientAgeGender,
-                                        images: [
-                                          {
-                                            id: 1,
-                                            imageType: 'JPEG',
-                                            imageUrl:
-                                              'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=80',
-                                            instanceNumber: 1,
-                                            seriesDescription: 'Chest PA Digital Radiograph',
-                                          },
-                                        ],
-                                      });
+                                      // No study in PACS: say so. This used to open the viewer on a
+                                      // fabricated study — invented accession, exposure factors and a
+                                      // stock photograph — carrying this patient's name and MRN.
+                                      toast.error(
+                                        t('No acquired imaging study found in PACS for this order.'),
+                                      );
                                     }
                                   } catch (err) {
                                     console.error('Error fetching study:', err);
+                                    toast.error(t('Could not load the imaging study for this order.'));
                                   }
                                 }}
                                 className="px-2.5 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1 transition-colors"
@@ -933,21 +917,25 @@ export function RadiologyQueuePage() {
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <Input
                 label={t('Radiographer / Technologist')}
+                placeholder={t('Who performed the acquisition')}
                 value={acquireData.technologistName}
                 onChange={(e) => setAcquireData({ ...acquireData, technologistName: e.target.value })}
               />
               <Input
                 label={t('Technique / Protocol')}
+                placeholder={t('e.g. Digital Radiography (PA View)')}
                 value={acquireData.techniqueProtocol}
                 onChange={(e) => setAcquireData({ ...acquireData, techniqueProtocol: e.target.value })}
               />
               <Input
                 label={t('kVp')}
+                placeholder={t('As set on the modality')}
                 value={acquireData.kvp}
                 onChange={(e) => setAcquireData({ ...acquireData, kvp: e.target.value })}
               />
               <Input
                 label={t('mAs')}
+                placeholder={t('As set on the modality')}
                 value={acquireData.mas}
                 onChange={(e) => setAcquireData({ ...acquireData, mas: e.target.value })}
               />

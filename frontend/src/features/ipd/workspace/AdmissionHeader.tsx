@@ -221,7 +221,7 @@ export function ClinicalSafetyBanner({ admission, creditLimitExceeded }: Clinica
 
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border text-foreground font-medium">
           <FaUtensils className="text-teal-600 text-[11px]" />
-          {t('Diet:')} <strong>{admission.dietOrder || t('Regular Diet')}</strong>
+          {t('Diet:')} <strong>{admission.dietOrder || t('Not recorded')}</strong>
         </span>
       </div>
 

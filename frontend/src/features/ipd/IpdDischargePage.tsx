@@ -37,13 +37,17 @@ export function IpdDischargePage() {
     clinicalSummary: '',
     hospitalCourse: '',
     proceduresPerformed: '',
-    conditionAtDischarge: 'Hemodynamically stable, afebrile, ambulatory, tolerating oral diet.',
+    // Every clinical field starts empty. These used to open pre-written — "Hemodynamically stable,
+    // afebrile, ambulatory, tolerating oral diet", a seven-day OPD review, a course of supportive
+    // therapy with a satisfactory recovery — so a doctor who saved without rewriting signed
+    // statements about a patient that the software, not a clinician, had made. The suggested
+    // wording now lives in each field's placeholder, where it is visible but never saved.
+    conditionAtDischarge: '',
     labInvestigationsSummary: '',
     radiologySummary: '',
     dischargeMedications: '',
-    followUpInstructions: 'Review in OPD after 7 days with follow-up reports.',
-    warningSigns:
-      'Seek immediate emergency attention if high fever, worsening pain, shortness of breath, or bleeding occurs.',
+    followUpInstructions: '',
+    warningSigns: '',
     verifiedByDoctor: currentUserName,
   });
 
@@ -89,8 +93,7 @@ export function IpdDischargePage() {
             clinicalSummary: summary.clinicalSummary || '',
             hospitalCourse: summary.hospitalCourse || '',
             proceduresPerformed: summary.proceduresPerformed || '',
-            conditionAtDischarge:
-              summary.conditionAtDischarge || 'Hemodynamically stable, afebrile, ambulatory.',
+            conditionAtDischarge: summary.conditionAtDischarge || '',
             labInvestigationsSummary: summary.labInvestigationsSummary || '',
             radiologySummary: summary.radiologySummary || '',
             dischargeMedications: summary.dischargeMedications || '',
@@ -103,8 +106,8 @@ export function IpdDischargePage() {
             ...prev,
             dischargeType: 'PLANNED_RECOVERY',
             finalDiagnosis: detail.admittingDiagnosis || '',
-            clinicalSummary: `Patient presented with ${detail.admittingDiagnosis || 'acute illness'}.`,
-            hospitalCourse: `Admitted under ${detail.attendingDoctorName || 'attending consultant'} for ${detail.admittingDiagnosis || 'inpatient care'}. Managed with supportive therapy and regular monitoring. Recovery course was satisfactory.`,
+            clinicalSummary: '',
+            hospitalCourse: '',
             verifiedByDoctor: detail.attendingDoctorName || currentUserName,
           }));
         }
@@ -308,6 +311,7 @@ export function IpdDischargePage() {
                     <textarea
                       rows={3}
                       required
+                      placeholder={t('e.g. Patient presented with …')}
                       value={summaryForm.clinicalSummary}
                       onChange={(e) => setSummaryForm({ ...summaryForm, clinicalSummary: e.target.value })}
                       className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
@@ -319,6 +323,7 @@ export function IpdDischargePage() {
                     <textarea
                       rows={3}
                       required
+                      placeholder={t('e.g. Admitted under … Managed with … Recovery course was …')}
                       value={summaryForm.hospitalCourse}
                       onChange={(e) => setSummaryForm({ ...summaryForm, hospitalCourse: e.target.value })}
                       className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
@@ -332,6 +337,7 @@ export function IpdDischargePage() {
                     <input
                       type="text"
                       required
+                      placeholder={t('e.g. Hemodynamically stable, afebrile, ambulatory, tolerating oral diet.')}
                       value={summaryForm.conditionAtDischarge}
                       onChange={(e) => setSummaryForm({ ...summaryForm, conditionAtDischarge: e.target.value })}
                       className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
@@ -367,6 +373,7 @@ export function IpdDischargePage() {
                     <label className="block font-bold text-foreground/90 mb-1">{t('Follow-up Instructions')}</label>
                     <textarea
                       rows={2}
+                      placeholder={t('e.g. Review in OPD after 7 days with follow-up reports.')}
                       value={summaryForm.followUpInstructions || ''}
                       onChange={(e) => setSummaryForm({ ...summaryForm, followUpInstructions: e.target.value })}
                       className="w-full p-2 rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500"
@@ -377,6 +384,7 @@ export function IpdDischargePage() {
                     <label className="block font-bold text-red-700 mb-1">{t('Warning Signs (Emergency)')}</label>
                     <textarea
                       rows={2}
+                      placeholder={t('e.g. Seek immediate emergency attention if high fever, worsening pain, shortness of breath, or bleeding occurs.')}
                       value={summaryForm.warningSigns || ''}
                       onChange={(e) => setSummaryForm({ ...summaryForm, warningSigns: e.target.value })}
                       className="w-full p-2 rounded-lg border border-red-300 bg-rose-500/10"

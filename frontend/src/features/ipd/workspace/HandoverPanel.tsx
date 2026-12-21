@@ -66,13 +66,13 @@ export function HandoverPanel({ handovers, onLog }: HandoverPanelProps) {
                   <span className="text-[10px] uppercase font-black text-teal-700 dark:text-teal-300 block mb-1">
                     {t('(B) Background')}
                   </span>
-                  <p className="text-foreground whitespace-pre-line">{h.background || t('See admission record.')}</p>
+                  <p className="text-foreground whitespace-pre-line">{h.background || t('Not recorded')}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-surface-muted border border-border">
                   <span className="text-[10px] uppercase font-black text-teal-700 dark:text-teal-300 block mb-1">
                     {t('(A) Assessment')}
                   </span>
-                  <p className="text-foreground whitespace-pre-line">{h.assessment || t('Stable on current regimen.')}</p>
+                  <p className="text-foreground whitespace-pre-line">{h.assessment || t('Not recorded')}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30">
                   <span className="text-[10px] uppercase font-black text-teal-700 dark:text-teal-300 block mb-1">

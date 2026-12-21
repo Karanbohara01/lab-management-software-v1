@@ -151,7 +151,7 @@ export function RadiologyStudiesPage() {
                       </h3>
                       <div className="text-neutral-500 text-[11px]">
                         {st.patientMrn ? `MRN: ${st.patientMrn} • ` : ''}
-                        {st.bodyPart} ({st.techniqueProtocol || t('Standard View')})
+                        {st.bodyPart} ({st.techniqueProtocol || t('Protocol not recorded')})
                       </div>
                     </div>
 
