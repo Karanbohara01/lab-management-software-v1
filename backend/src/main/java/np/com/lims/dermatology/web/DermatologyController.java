@@ -126,7 +126,15 @@ public class DermatologyController {
 
     @PostMapping("/visits/{id}/issue-invoice")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_BILLING', 'PERM_DERMATOLOGY_WRITE', 'PERM_INVOICE_WRITE')")
+    // PERM_INVOICE_WRITE used to be accepted here as well, which made module entitlement a no-op on
+    // this endpoint: INVOICE_WRITE belongs to ModuleName.BILLING, and BILLING on with DERMATOLOGY off is
+    // exactly the PATHOLOGY_LAB preset — so a RECEPTIONIST or ACCOUNTANT at a clinic whose dermatology
+    // module is switched off could still invoice a pre-existing dermatology visit. Dropping it costs no
+    // real path: every role that holds INVOICE_WRITE and can reach dermatology at all also holds
+    // DERMATOLOGY_BILLING (ACCOUNTANT, RECEPTIONIST, LAB_ADMINISTRATOR, SUPER_ADMIN), and the one role
+    // that does not — PATHOLOGY_ADMIN — has no DERMATOLOGY_READ either, so it could never list a visit
+    // to invoice. PreAuthorizeModuleBoundaryTest keeps every disjunction inside one module.
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_BILLING', 'PERM_DERMATOLOGY_WRITE')")
     public VisitResponse issueVisitInvoice(@PathVariable Long id,
                                            @RequestBody(required = false) IssueDermInvoiceRequest req) {
         return service.issueVisitInvoice(id, req);
@@ -186,7 +194,15 @@ public class DermatologyController {
 
     @PostMapping("/sessions/{id}/issue-invoice")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_BILLING', 'PERM_DERMATOLOGY_WRITE', 'PERM_INVOICE_WRITE')")
+    // PERM_INVOICE_WRITE used to be accepted here as well, which made module entitlement a no-op on
+    // this endpoint: INVOICE_WRITE belongs to ModuleName.BILLING, and BILLING on with DERMATOLOGY off is
+    // exactly the PATHOLOGY_LAB preset — so a RECEPTIONIST or ACCOUNTANT at a clinic whose dermatology
+    // module is switched off could still invoice a pre-existing dermatology visit. Dropping it costs no
+    // real path: every role that holds INVOICE_WRITE and can reach dermatology at all also holds
+    // DERMATOLOGY_BILLING (ACCOUNTANT, RECEPTIONIST, LAB_ADMINISTRATOR, SUPER_ADMIN), and the one role
+    // that does not — PATHOLOGY_ADMIN — has no DERMATOLOGY_READ either, so it could never list a visit
+    // to invoice. PreAuthorizeModuleBoundaryTest keeps every disjunction inside one module.
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_BILLING', 'PERM_DERMATOLOGY_WRITE')")
     public SessionResponse issueSessionInvoice(@PathVariable Long id,
                                                @RequestBody(required = false) IssueDermInvoiceRequest req) {
         return service.issueSessionInvoice(id, req);

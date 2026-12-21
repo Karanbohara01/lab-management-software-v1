@@ -178,6 +178,18 @@ class ModuleEntitlementApiTest {
     // ----- rule 4: who may call any of this at all ------------------------
 
     /**
+     * The one expression a platform guard may be. Asserted by equality rather than by
+     * {@code contains("PERM_PLATFORM_MANAGE")}: a substring check passes for
+     * {@code hasAuthority('PERM_PLATFORM_MANAGE') or hasAuthority('PERM_SETTINGS_WRITE')}, which is
+     * a genuine relaxation handing a clinic's own admin the console — and
+     * {@code PreAuthorizeModuleBoundaryTest} would not catch it either, since
+     * {@code PLATFORM_MANAGE} and {@code SETTINGS_WRITE} are both {@code CORE}. Disjunctive
+     * {@code @PreAuthorize} is not hypothetical in this codebase: eight expressions spanned two
+     * modules when that test was written.
+     */
+    private static final String PLATFORM_GUARD = "hasAuthority('PERM_PLATFORM_MANAGE')";
+
+    /**
      * Rule 4 — all three endpoints are gated by {@code PlatformController}'s class-level
      * {@code PERM_PLATFORM_MANAGE}, so a clinic's own {@code SUPER_ADMIN} cannot grant their own
      * clinic a module they are not paying for. Held today by placement alone, which nothing was
@@ -190,7 +202,8 @@ class ModuleEntitlementApiTest {
     void everyModuleEndpointIsGatedByPlatformManage() throws NoSuchMethodException {
         PreAuthorize classLevel = PlatformController.class.getAnnotation(PreAuthorize.class);
         assertThat(classLevel).as("class-level @PreAuthorize").isNotNull();
-        assertThat(classLevel.value()).contains("PERM_PLATFORM_MANAGE");
+        assertThat(classLevel.value()).as("class-level @PreAuthorize on PlatformController")
+                .isEqualTo(PLATFORM_GUARD);
 
         // Still declared HERE, on the class that carries that annotation — not moved elsewhere.
         PlatformController.class.getDeclaredMethod("organizationModules", Long.class);
@@ -203,7 +216,9 @@ class ModuleEntitlementApiTest {
             PreAuthorize methodLevel = method.getAnnotation(PreAuthorize.class);
             if (methodLevel != null) {
                 assertThat(methodLevel.value()).as("method-level @PreAuthorize on %s, which overrides "
-                        + "the class-level one", method.getName()).contains("PERM_PLATFORM_MANAGE");
+                        + "the class-level one — it has to BE the platform guard, not merely mention "
+                        + "it, or an 'or' clause beside it silently widens who reaches the console",
+                        method.getName()).isEqualTo(PLATFORM_GUARD);
             }
         }
     }

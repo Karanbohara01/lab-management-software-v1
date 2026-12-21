@@ -117,7 +117,15 @@ public class DentalController {
 
     @PostMapping("/visits/{id}/issue-invoice")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE', 'PERM_INVOICE_WRITE')")
+    // PERM_INVOICE_WRITE used to be accepted here as well, which made module entitlement a no-op on
+    // this endpoint: INVOICE_WRITE belongs to ModuleName.BILLING, and BILLING on with DENTAL off is
+    // exactly the PATHOLOGY_LAB preset — so a RECEPTIONIST or ACCOUNTANT at a clinic whose dental
+    // module is switched off could still invoice a pre-existing dental visit. Dropping it costs no
+    // real path: every role that holds INVOICE_WRITE and can reach dental at all also holds
+    // DENTAL_BILLING (ACCOUNTANT, RECEPTIONIST, LAB_ADMINISTRATOR, SUPER_ADMIN), and the one role
+    // that does not — PATHOLOGY_ADMIN — has no DENTAL_READ either, so it could never list a visit
+    // to invoice. PreAuthorizeModuleBoundaryTest keeps every disjunction inside one module.
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE')")
     public VisitResponse issueVisitInvoice(@PathVariable Long id,
                                            @RequestBody(required = false) IssueDentalInvoiceRequest req) {
         return service.issueVisitInvoice(id, req);
@@ -177,7 +185,15 @@ public class DentalController {
 
     @PostMapping("/treatments/{id}/issue-invoice")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE', 'PERM_INVOICE_WRITE')")
+    // PERM_INVOICE_WRITE used to be accepted here as well, which made module entitlement a no-op on
+    // this endpoint: INVOICE_WRITE belongs to ModuleName.BILLING, and BILLING on with DENTAL off is
+    // exactly the PATHOLOGY_LAB preset — so a RECEPTIONIST or ACCOUNTANT at a clinic whose dental
+    // module is switched off could still invoice a pre-existing dental visit. Dropping it costs no
+    // real path: every role that holds INVOICE_WRITE and can reach dental at all also holds
+    // DENTAL_BILLING (ACCOUNTANT, RECEPTIONIST, LAB_ADMINISTRATOR, SUPER_ADMIN), and the one role
+    // that does not — PATHOLOGY_ADMIN — has no DENTAL_READ either, so it could never list a visit
+    // to invoice. PreAuthorizeModuleBoundaryTest keeps every disjunction inside one module.
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE')")
     public TreatmentResponse issueTreatmentInvoice(@PathVariable Long id,
                                                    @RequestBody(required = false) IssueDentalInvoiceRequest req) {
         return service.issueTreatmentInvoice(id, req);

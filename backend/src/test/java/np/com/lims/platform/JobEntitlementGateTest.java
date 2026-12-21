@@ -147,6 +147,35 @@ class JobEntitlementGateTest {
     }
 
     /**
+     * The campaign worker's own version of the containment the sweep and the bed-charge run have:
+     * {@code shouldRunFor} sits inside {@code tryClaim}, whose catch was
+     * {@code OptimisticLockingFailureException | TransactionException} only — so a
+     * {@code DataAccessException} from {@code resolve}'s cache-miss query was neither, escaped
+     * {@code tryClaim}, escaped {@code claimNext} and escaped {@code pump}, abandoning every
+     * remaining candidate on that tick. One clinic's database hiccup must cost that clinic's
+     * campaign, not every other clinic's.
+     */
+    @Test
+    void anEntitlementLookupThatThrowsDoesNotStopTheWorkerReachingTheNextCandidate() {
+        SmsCampaign unreadable = queuedCampaign(brokenEntitlementLookup(), false);
+        SmsCampaign allowed = queuedCampaign(orgWith(ModuleName.COMMUNICATION), false);
+
+        SmsCampaignRepository campaigns = mock(SmsCampaignRepository.class);
+        when(campaigns.findClaimableIds(any(), any())).thenReturn(List.of(11L, 12L));
+        when(campaigns.findById(11L)).thenReturn(Optional.of(unreadable));
+        when(campaigns.findById(12L)).thenReturn(Optional.of(allowed));
+        when(campaigns.saveAndFlush(allowed)).thenReturn(allowed);
+        SmsMessageService messages = mock(SmsMessageService.class);
+
+        campaignWorker(campaigns, messages).pump();
+
+        verify(campaigns, never()).saveAndFlush(unreadable);
+        // The point of the test: the candidate behind the broken one was still reached and claimed.
+        verify(campaigns).saveAndFlush(allowed);
+        verify(allowed).claim(anyString());
+    }
+
+    /**
      * A cancel already requested is claimed even with the module off: acknowledging it sends
      * nothing and bills nothing, and refusing the claim would strand the campaign in
      * {@code PROCESSING} forever, because {@code SmsCampaignController} is itself

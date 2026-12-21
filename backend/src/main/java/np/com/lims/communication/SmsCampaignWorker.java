@@ -16,6 +16,7 @@ import np.com.lims.platform.entity.ModuleName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -167,6 +168,12 @@ public class SmsCampaignWorker {
      * cached per organization inside {@link ModuleEntitlementService}, so the check costs nothing
      * per claim attempt.
      *
+     * <p>The same holds when this check <em>fails</em> rather than answering false: {@code resolve}
+     * queries {@code organization_module} on a cache miss, so it can throw, and {@link #tryClaim}
+     * catches {@code DataAccessException} for exactly that reason — one candidate is given up on,
+     * not the whole tick. That is {@code SmsReminderSweep}'s and {@code IpdService}'s "guard inside
+     * the per-clinic try" at this worker's own unit of containment.
+     *
      * <p><strong>One exception, in {@link #tryClaim} rather than here:</strong> a campaign whose
      * cancellation has already been requested is claimed even with the module off. The only work
      * on that path is {@code acknowledgeCancelled()} plus the claim release — it sends no message
@@ -221,6 +228,19 @@ public class SmsCampaignWorker {
                     })
                     .orElse(null));
         } catch (OptimisticLockingFailureException | TransactionException e) {
+            return null;
+        } catch (DataAccessException e) {
+            // The containment SmsReminderSweep and IpdService get from keeping their guard inside
+            // the per-clinic try, applied here at this worker's own unit of containment — one
+            // candidate campaign. shouldRunFor's resolve() queries organization_module on a cache
+            // miss or after its TTL, and a DataAccessException from that query is neither an
+            // OptimisticLockingFailureException nor a TransactionException: without this it escapes
+            // tryClaim, escapes claimNext, escapes pump, and abandons every remaining candidate on
+            // this tick — one clinic's database hiccup stopping every other clinic's campaign. The
+            // claim's own reads can land here too, which is the same answer they already got from
+            // the optimistic-lock catch above: leave this campaign for the next tick. Logged,
+            // unlike a lost race, because a failure to read is not a normal outcome.
+            log.warn("Could not claim SMS campaign {} on this tick: {}", id, e.toString());
             return null;
         }
     }

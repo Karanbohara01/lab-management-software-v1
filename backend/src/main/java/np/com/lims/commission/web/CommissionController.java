@@ -127,14 +127,24 @@ public class CommissionController {
         return service.bulkUpdateCatalogRates(request);
     }
 
+    // The four per-doctor rate endpoints below are reached from two places — the Commission screen
+    // and the commission block inside the doctor modal (DoctorFormModal.tsx) — and used to accept
+    // PERM_DOCTOR_WRITE as well, so that "can edit a doctor" implied "can edit that doctor's rates".
+    // That made entitlement a no-op here: DOCTOR_WRITE belongs to ModuleName.CORE, which
+    // ModuleEntitlement.allows permits unconditionally, so a clinic with COMMISSION unticked could
+    // still read and rewrite every doctor's commission rate while the sidebar entry was gone — a
+    // menu that is not there rather than a door that is locked. Gated on COMMISSION alone now; the
+    // doctor-modal path is unaffected because every role holding DOCTOR_WRITE (LAB_ADMINISTRATOR,
+    // PATHOLOGY_ADMIN, SUPER_ADMIN) also holds COMMISSION_READ and COMMISSION_MANAGE.
+    // PreAuthorizeModuleBoundaryTest keeps every disjunction in the codebase inside one module.
     @GetMapping("/doctors/{doctorId}/test-rates")
-    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_READ', 'PERM_DOCTOR_WRITE')")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_READ')")
     public List<DoctorTestRateRow> doctorTestRates(@PathVariable Long doctorId) {
         return service.listDoctorTestRates(doctorId);
     }
 
     @PutMapping("/doctors/{doctorId}/test-rates")
-    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_MANAGE', 'PERM_DOCTOR_WRITE')")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
     public DoctorTestRateRow upsertDoctorTestRate(@PathVariable Long doctorId,
                                                   @Valid @RequestBody DoctorTestRateRequest request) {
         return service.upsertDoctorTestRate(doctorId, request);
@@ -142,13 +152,13 @@ public class CommissionController {
 
     @DeleteMapping("/doctors/{doctorId}/test-rates/{labTestId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_MANAGE', 'PERM_DOCTOR_WRITE')")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
     public void deleteDoctorTestRate(@PathVariable Long doctorId, @PathVariable Long labTestId) {
         service.deleteDoctorTestRate(doctorId, labTestId);
     }
 
     @PutMapping("/doctors/{doctorId}/test-rates/bulk")
-    @PreAuthorize("hasAnyAuthority('PERM_COMMISSION_MANAGE', 'PERM_DOCTOR_WRITE')")
+    @PreAuthorize("hasAuthority('PERM_COMMISSION_MANAGE')")
     public List<DoctorTestRateRow> bulkUpdateDoctorTestRates(@PathVariable Long doctorId,
                                                              @Valid @RequestBody BulkCatalogRatesRequest request) {
         return service.bulkUpdateDoctorTestRates(doctorId, request);
