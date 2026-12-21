@@ -13,6 +13,7 @@ import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.messaging.gateway.EmailGateway;
+import np.com.lims.platform.ModuleEntitlementService;
 import np.com.lims.security.JwtService;
 import np.com.lims.security.TokenType;
 import np.com.lims.user.entity.User;
@@ -60,6 +61,7 @@ public class AuthService {
     private final RefreshTokenDenylist refreshTokenDenylist;
     private final EmailGateway emailGateway;
     private final AuditService auditService;
+    private final ModuleEntitlementService moduleEntitlementService;
     private final String publicUrl;
 
     public AuthService(JwtService jwtService,
@@ -71,6 +73,7 @@ public class AuthService {
                        RefreshTokenDenylist refreshTokenDenylist,
                        EmailGateway emailGateway,
                        AuditService auditService,
+                       ModuleEntitlementService moduleEntitlementService,
                        @Value("${lims.app.public-url}") String publicUrl) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
@@ -81,6 +84,7 @@ public class AuthService {
         this.refreshTokenDenylist = refreshTokenDenylist;
         this.emailGateway = emailGateway;
         this.auditService = auditService;
+        this.moduleEntitlementService = moduleEntitlementService;
         this.publicUrl = publicUrl;
     }
 
@@ -244,7 +248,7 @@ public class AuthService {
     @Transactional(readOnly = true)
     public CurrentUserResponse currentUser(Long userId) {
         return userRepository.findWithRolesById(userId)
-                .map(CurrentUserResponse::from)
+                .map(this::payloadFor)
                 .orElseThrow(() -> new ApiException(ErrorCode.AUTHENTICATION_REQUIRED, "Session is no longer valid"));
     }
 
@@ -337,12 +341,27 @@ public class AuthService {
         return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
+    /**
+     * Reached from both {@link #login} and {@link #refresh}, so the entitlement filter applied by
+     * {@link #payloadFor} covers a fresh sign-in and every token rotation alike — a refresh must
+     * not be the path that hands the SPA back an unfiltered permission array.
+     */
     private TokenResponse issueTokens(User user) {
         String subject = String.valueOf(user.getId());
         String access = jwtService.issueAccessToken(subject);
         String refresh = jwtService.issueRefreshToken(subject);
         return TokenResponse.bearer(access, refresh, jwtService.accessTokenTtlSeconds(),
-                CurrentUserResponse.from(user));
+                payloadFor(user));
+    }
+
+    /**
+     * The only place this service builds a {@link CurrentUserResponse}: the user's clinic's
+     * entitlement is resolved and handed to the factory, which intersects it with their role
+     * permissions. Mirrors {@code AppUserDetailsService.principalFor} — same resolve call, same
+     * per-organization cache, so this costs no query on the common path.
+     */
+    private CurrentUserResponse payloadFor(User user) {
+        return CurrentUserResponse.from(user, moduleEntitlementService.resolve(user.getOrganizationId()));
     }
 
     /**
