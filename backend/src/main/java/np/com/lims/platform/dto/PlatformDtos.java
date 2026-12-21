@@ -37,6 +37,60 @@ public final class PlatformDtos {
     public record UpdateRolePermissionsRequest(@NotNull List<String> permissionNames) {
     }
 
+    /**
+     * Everything {@code PlatformService.provision} needs that is identical on both onboarding
+     * paths — the clinic's own details, its plan, and its first admin login. Deliberately does
+     * <strong>not</strong> declare {@code organizationType()} or {@code modules()}: entitlement is
+     * the one thing the two paths must not share, so {@code provision} takes those as explicit
+     * parameters chosen by the caller rather than reading them off the request.
+     *
+     * <p>Sealed so the set of onboarding request types stays the two that exist here; a third one
+     * cannot be declared elsewhere and quietly inherit a provisioning path.
+     */
+    public sealed interface OrganizationProvisioningDetails
+            permits CreateOrganizationRequest, PublicSignupRequest {
+        String slug();
+
+        String name();
+
+        String contactName();
+
+        String contactEmail();
+
+        String contactPhone();
+
+        String city();
+
+        String notes();
+
+        String pan();
+
+        String planCode();
+
+        String adminUsername();
+
+        String adminEmail();
+
+        String adminFullName();
+
+        String adminPassword();
+    }
+
+    /**
+     * Platform-console onboarding, behind {@code PERM_PLATFORM_MANAGE}. This is the only request
+     * type that may name an entitlement, and it is never bound on a public path — see
+     * {@link PublicSignupRequest}.
+     *
+     * <p>{@code organizationType} is required: a new clinic's preset is a deliberate choice by the
+     * operator, never the {@code Organization} field default silently taking effect.
+     *
+     * <p>{@code modules} is optional and means "the operator ticked exactly these" — the console
+     * prefills the type's preset and leaves it editable, so a diverging set is the normal case.
+     * {@code null} (absent from the body) means "use the type's preset". An empty array is a
+     * different, equally legal answer: every optional module off. {@link ModuleName#CORE} in the
+     * set is rejected with the same conflict {@code PlatformService.setModules} raises, rather
+     * than silently dropped.
+     */
     public record CreateOrganizationRequest(
             @NotBlank @Size(max = 64) String slug,
             @NotBlank @Size(max = 160) String name,
@@ -51,8 +105,45 @@ public final class PlatformDtos {
             @NotBlank @Email @Size(max = 160) String adminEmail,
             @NotBlank @Size(max = 160) String adminFullName,
             /** Same policy and message as the reset-password flow — see {@link StrongPassword}. */
+            @StrongPassword String adminPassword,
+            @NotNull OrganizationType organizationType,
+            Set<ModuleName> modules
+    ) implements OrganizationProvisioningDetails {
+    }
+
+    /**
+     * Self-serve clinic signup, bound by {@code PublicSignupController} at the
+     * <strong>unauthenticated</strong> {@code POST /public/signup} ({@code SecurityConfig}'s
+     * {@code PUBLIC_ENDPOINTS}).
+     *
+     * <p><strong>This record exists so that entitlement cannot be requested anonymously.</strong>
+     * It is a copy of {@link CreateOrganizationRequest} minus {@code organizationType} and
+     * {@code modules}; a single shared record with an optional {@code modules} set would let an
+     * anonymous caller self-provision a clinic entitled to the entire product. The fields are
+     * absent rather than ignored on purpose: there is nothing here to bind, to log, or for a
+     * later change to start honouring by accident, and an extra {@code "modules"} key in the body
+     * is simply not a property of this type. {@code PlatformService.selfSignup} always provisions
+     * {@link OrganizationType#SELF_SIGNUP_DEFAULT} and that type's preset.
+     *
+     * <p>Keep it a separate record rather than a subset view of the other: the whole guarantee is
+     * that the two request shapes cannot drift back into one.
+     */
+    public record PublicSignupRequest(
+            @NotBlank @Size(max = 64) String slug,
+            @NotBlank @Size(max = 160) String name,
+            @Size(max = 160) String contactName,
+            @Email @Size(max = 160) String contactEmail,
+            @Size(max = 32) String contactPhone,
+            @Size(max = 120) String city,
+            @Size(max = 1000) String notes,
+            @Size(max = 20) String pan,
+            @NotBlank String planCode,
+            @NotBlank @Size(max = 64) String adminUsername,
+            @NotBlank @Email @Size(max = 160) String adminEmail,
+            @NotBlank @Size(max = 160) String adminFullName,
+            /** Same policy and message as the reset-password flow — see {@link StrongPassword}. */
             @StrongPassword String adminPassword
-    ) {
+    ) implements OrganizationProvisioningDetails {
     }
 
     public record UpdateOrganizationRequest(
@@ -139,13 +230,20 @@ public final class PlatformDtos {
         }
     }
 
+    /**
+     * {@code organizationType} is the clinic's assigned preset, reported here so that every
+     * onboarding response states what the clinic was actually provisioned as — including the
+     * public signup response, where the type is fixed by the server and the caller never named it.
+     * It is intent only; {@link OrganizationModulesDto#enabled()} is what gets enforced.
+     */
     public record OrganizationDetail(Long id, String slug, String name, String contactName, String contactEmail,
                                      String contactPhone, String city, String pan, OrganizationStatus status,
-                                     String notes, Instant createdAt, List<SubscriptionDto> subscriptionHistory) {
+                                     OrganizationType organizationType, String notes, Instant createdAt,
+                                     List<SubscriptionDto> subscriptionHistory) {
         public static OrganizationDetail from(Organization o, List<Subscription> history) {
             return new OrganizationDetail(o.getId(), o.getSlug(), o.getName(), o.getContactName(), o.getContactEmail(),
-                    o.getContactPhone(), o.getCity(), o.getPan(), o.getStatus(), o.getNotes(), o.getCreatedAt(),
-                    history.stream().map(SubscriptionDto::from).toList());
+                    o.getContactPhone(), o.getCity(), o.getPan(), o.getStatus(), o.getOrganizationType(),
+                    o.getNotes(), o.getCreatedAt(), history.stream().map(SubscriptionDto::from).toList());
         }
     }
 

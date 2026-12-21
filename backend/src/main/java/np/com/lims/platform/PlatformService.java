@@ -14,9 +14,11 @@ import np.com.lims.platform.dto.PlatformDtos.IntegrationAdoption;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationDetail;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationListItem;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationModulesDto;
+import np.com.lims.platform.dto.PlatformDtos.OrganizationProvisioningDetails;
 import np.com.lims.platform.dto.PlatformDtos.PlanDistributionPoint;
 import np.com.lims.platform.dto.PlatformDtos.PlanDto;
 import np.com.lims.platform.dto.PlatformDtos.PlatformSummary;
+import np.com.lims.platform.dto.PlatformDtos.PublicSignupRequest;
 import np.com.lims.platform.dto.PlatformDtos.RecentClinic;
 import np.com.lims.platform.dto.PlatformDtos.SignupPoint;
 import np.com.lims.platform.dto.PlatformDtos.SubscriptionDto;
@@ -292,11 +294,20 @@ public class PlatformService {
     /** How long a self-signed-up clinic's trial runs before its subscription needs a real plan. */
     private static final int SELF_SIGNUP_TRIAL_DAYS = 14;
 
+    /**
+     * Platform-console onboarding. The clinic's entitlement is exactly what the operator ticked
+     * ({@code request.modules()}) and, when the body carried no module set at all, the chosen
+     * type's preset. An empty set is honoured as "every optional module off", which is why this
+     * tests for {@code null} rather than for emptiness.
+     */
     @Transactional
     public OrganizationDetail create(CreateOrganizationRequest request) {
-        Provisioned p = provision(request, null);
+        OrganizationType type = Objects.requireNonNull(request.organizationType(), "organizationType");
+        Set<ModuleName> modules = request.modules() == null ? type.presetModules() : request.modules();
+        Provisioned p = provision(request, type, modules, null);
         auditService.record(MODULE, "ORGANIZATION_CREATE", "Organization", p.organization().getId(),
-                "Created clinic " + p.organization().getName() + " on plan " + p.plan().getName(), null,
+                "Created clinic " + p.organization().getName() + " on plan " + p.plan().getName()
+                        + " as " + type + " with modules " + sortedNames(p.modules()), null,
                 OrganizationDetail.from(p.organization(), List.of(p.subscription())));
         return get(p.organization().getId());
     }
@@ -314,11 +325,18 @@ public class PlatformService {
      * caller ({@link np.com.lims.platform.web.PublicSignupController}) records the audit entry in
      * a second, separate call after this transaction has committed, once the organization row is
      * durably there for the FK check to see immediately.
+     *
+     * <p><strong>The type and module set are fixed here, never taken from the caller.</strong>
+     * {@link PublicSignupRequest} carries neither field — see its javadoc — and this method always
+     * provisions {@link OrganizationType#SELF_SIGNUP_DEFAULT} with that type's preset. There is no
+     * overload of this method taking {@link CreateOrganizationRequest}: the whole point of the
+     * split is that the entitlement-bearing request type can never be bound on the anonymous path.
      */
     @Transactional
-    public OrganizationDetail selfSignup(CreateOrganizationRequest request) {
+    public OrganizationDetail selfSignup(PublicSignupRequest request) {
         Instant trialEnd = Instant.now().plus(SELF_SIGNUP_TRIAL_DAYS, java.time.temporal.ChronoUnit.DAYS);
-        Provisioned p = provision(request, trialEnd);
+        OrganizationType type = OrganizationType.SELF_SIGNUP_DEFAULT;
+        Provisioned p = provision(request, type, type.presetModules(), trialEnd);
         return get(p.organization().getId());
     }
 
@@ -343,10 +361,32 @@ public class PlatformService {
         }
     }
 
-    private record Provisioned(Organization organization, SubscriptionPlan plan, Subscription subscription) {
+    private record Provisioned(Organization organization, SubscriptionPlan plan, Subscription subscription,
+                               Set<ModuleName> modules) {
     }
 
-    private Provisioned provision(CreateOrganizationRequest request, Instant trialPeriodEnd) {
+    /**
+     * The one path that creates a clinic, for both {@link #create} and {@link #selfSignup}.
+     *
+     * <p>{@code type} and {@code modules} are parameters rather than fields read off
+     * {@code request}: {@link OrganizationProvisioningDetails} deliberately declares neither, so
+     * the entitlement a new clinic gets is always the caller's explicit decision and the
+     * anonymous path has nothing it could pass through. The type is set on the entity here on
+     * every path — never left to {@code Organization}'s field default, which exists only so that a
+     * path which forgets gets the narrowest preset rather than the whole product.
+     *
+     * <p>{@code modules} is validated before anything is written, so a rejected request leaves no
+     * organization behind, and the rows are written through
+     * {@link ModuleEntitlementService#replace} <em>inside this transaction</em> (it is
+     * {@code @Transactional} on the default {@code REQUIRED} propagation, so it joins rather than
+     * commits separately). A clinic therefore either exists with its full module set or does not
+     * exist: it is never left in the row-less state {@code ModuleEntitlementService} has to fail
+     * open on.
+     */
+    private Provisioned provision(OrganizationProvisioningDetails request, OrganizationType type,
+                                  Set<ModuleName> modules, Instant trialPeriodEnd) {
+        Objects.requireNonNull(type, "organizationType");
+        requireSettableModules(modules);
         String slug = request.slug().trim().toLowerCase();
         if (organizationRepository.existsBySlugIgnoreCase(slug)) {
             throw ApiException.conflict("A clinic with slug \"" + slug + "\" already exists");
@@ -361,7 +401,13 @@ public class PlatformService {
         org.update(request.name().trim(), trimToNull(request.contactName()), trimToNull(request.contactEmail()),
                 trimToNull(request.contactPhone()), trimToNull(request.city()), trimToNull(request.notes()),
                 trimToNull(request.pan()));
+        org.setOrganizationType(type);
         Organization saved = organizationRepository.save(org);
+        // Straight after the organization row and in the same transaction, so the clinic is never
+        // visible — to an authorization check or to its first admin logging in — without its
+        // entitlement. Rows for every optional module, on or off, also keep it out of the
+        // "never provisioned" state that resolve() has to fail open on.
+        moduleEntitlementService.replace(saved.getId(), modules);
 
         Subscription subscription = Subscription.start(saved, plan, SubscriptionStatus.TRIALING, trialPeriodEnd,
                 "Initial subscription on clinic creation");
@@ -384,7 +430,7 @@ public class PlatformService {
         adminUser.addRole(adminRole);
         userRepository.save(adminUser);
 
-        return new Provisioned(saved, plan, subscription);
+        return new Provisioned(saved, plan, subscription, modules);
     }
 
     /** Active plans only, for the public pricing/signup page — never expose a deactivated plan there. */
@@ -458,18 +504,8 @@ public class PlatformService {
      */
     @Transactional
     public void setModules(Long organizationId, Set<ModuleName> modules) {
-        Objects.requireNonNull(modules, "modules");
+        requireSettableModules(modules);
         Organization org = load(organizationId);
-        // A JSON array may legally carry a null element, which an EnumSet cannot hold — caught
-        // here so a malformed body is a 400 rather than an NPE out of replace(). Streamed rather
-        // than contains(null), which Set.of() answers with an NPE of its own.
-        if (modules.stream().anyMatch(Objects::isNull)) {
-            throw ApiException.badRequest("modules must not contain a null entry");
-        }
-        if (modules.contains(ModuleName.CORE)) {
-            throw ApiException.conflict("CORE is always on for every clinic and cannot be set through this API — "
-                    + "send only optional modules (" + sortedNames(ModuleName.optional()) + ")");
-        }
         List<String> before = sortedNames(moduleEntitlementService.resolve(organizationId).enabled());
         moduleEntitlementService.replace(organizationId, modules);
         auditService.record(MODULE, "ORGANIZATION_MODULES_UPDATE", "Organization", organizationId,
@@ -511,6 +547,33 @@ public class PlatformService {
 
     /** Audit before/after for a type change, which moves two things at once: the type and the modules. */
     private record TypeSnapshot(OrganizationType type, List<String> modules) {
+    }
+
+    /**
+     * The one gate on any caller-supplied module set, shared by {@link #setModules} and by
+     * onboarding ({@link #provision}) so both answer a bad set identically rather than drifting
+     * apart.
+     *
+     * <p>A JSON array may legally carry a null element, which an {@code EnumSet} cannot hold —
+     * caught here so a malformed body is a 400 rather than an NPE out of {@code replace()}.
+     * Streamed rather than {@code contains(null)}, which {@code Set.of()} answers with an NPE of
+     * its own.
+     *
+     * <p>{@link ModuleName#CORE} is <strong>rejected, not silently dropped</strong>:
+     * {@code replace} strips it anyway and no preset contains it, so core can never be switched
+     * off through any path; refusing outright is what stops a caller believing it ever did
+     * something. A conflict (409) rather than a validation error, because the request is
+     * well-formed — it asks for something that is never permitted.
+     */
+    private static void requireSettableModules(Set<ModuleName> modules) {
+        Objects.requireNonNull(modules, "modules");
+        if (modules.stream().anyMatch(Objects::isNull)) {
+            throw ApiException.badRequest("modules must not contain a null entry");
+        }
+        if (modules.contains(ModuleName.CORE)) {
+            throw ApiException.conflict("CORE is always on for every clinic and cannot be set through this API — "
+                    + "send only optional modules (" + sortedNames(ModuleName.optional()) + ")");
+        }
     }
 
     /** Stable, diffable audit rendering — a set's own iteration order is not something to store. */
