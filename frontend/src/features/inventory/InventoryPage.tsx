@@ -117,11 +117,12 @@ export function InventoryPage() {
   const [boms, setBoms] = useState<TestBom[]>([]);
   const [cptRows, setCptRows] = useState<CostPerTestRow[]>([]);
   const [bomModalOpen, setBomModalOpen] = useState(false);
-  const [bomTestId, setBomTestId] = useState('');
+  const [bomTestIds, setBomTestIds] = useState<string[]>([]);
   const [bomItemId, setBomItemId] = useState('');
   const [bomQty, setBomQty] = useState('1');
   const [bomAutoDeduct, setBomAutoDeduct] = useState(true);
   const [bomNotes, setBomNotes] = useState('');
+  const [bomSaving, setBomSaving] = useState(false);
   const [catalogTests, setCatalogTests] = useState<{ id: number; code: string; name: string }[]>([]);
   const [allItems, setAllItems] = useState<InventoryItemListItem[]>([]);
   const [bomImportOpen, setBomImportOpen] = useState(false);
@@ -165,10 +166,10 @@ export function InventoryPage() {
 
   const loadBomAndCpt = useCallback(async () => {
     try {
-      const [b, c, testsRes, itemsRes, shorts] = await Promise.all([
+      const [b, c, testsAll, itemsRes, shorts] = await Promise.all([
         inventoryApi.listBom(),
         inventoryApi.costPerTest(),
-        testCatalogApi.list({ activeOnly: true, page: 0, size: 300 }),
+        testCatalogApi.listAll({ activeOnly: true }),
         inventoryApi.list({ activeOnly: true, page: 0, size: 300 }),
         inventoryApi.listShortfalls(7),
       ]);
@@ -177,7 +178,7 @@ export function InventoryPage() {
       // Profiles are left out: ordering one expands it into member tests, and it is those that
       // get a result, so a recipe on the profile would never deduct. The server refuses them too.
       setCatalogTests(
-        testsRes.content
+        testsAll
           .filter((x) => x.type !== 'PROFILE')
           .map((x) => ({ id: x.id, code: x.code, name: x.name })),
       );
@@ -1093,48 +1094,96 @@ export function InventoryPage() {
       <Modal
         open={bomModalOpen}
         onClose={() => setBomModalOpen(false)}
-        title="Map Lab Test → Reagent Consumption (BOM)"
-        description="Automatically deducts usable FEFO reagent stock when this test result is verified."
+        title="Map Lab Tests → Reagent Consumption (BOM)"
+        description="Select one or more lab tests for the same reagent. Automatically deducts usable FEFO reagent stock when each test result is verified."
         size="md"
         footer={
           <>
             <Button variant="ghost" onClick={() => setBomModalOpen(false)}>Cancel</Button>
             <Button
+              loading={bomSaving}
               onClick={async () => {
-                if (!bomTestId || !bomItemId) {
-                  toast.error('Select both a Lab Test and a Reagent/Consumable');
+                if (bomTestIds.length === 0 || !bomItemId) {
+                  toast.error('Select at least one Lab Test and a Reagent/Consumable');
                   return;
                 }
+                setBomSaving(true);
                 try {
-                  await inventoryApi.upsertBom({
-                    labTestId: Number(bomTestId),
-                    inventoryItemId: Number(bomItemId),
-                    quantityPerTest: Number(bomQty) || 1,
-                    autoDeductOnVerify: bomAutoDeduct,
-                    notes: bomNotes.trim() || undefined,
-                  });
-                  toast.success('Reagent BOM rule saved');
+                  for (const tid of bomTestIds) {
+                    await inventoryApi.upsertBom({
+                      labTestId: Number(tid),
+                      inventoryItemId: Number(bomItemId),
+                      quantityPerTest: Number(bomQty) || 1,
+                      autoDeductOnVerify: bomAutoDeduct,
+                      notes: bomNotes.trim() || undefined,
+                    });
+                  }
+                  toast.success(
+                    bomTestIds.length === 1
+                      ? 'Reagent BOM rule saved'
+                      : `Reagent BOM rule saved for ${bomTestIds.length} tests`,
+                  );
+                  setBomTestIds([]);
                   setBomModalOpen(false);
                   void loadBomAndCpt();
                 } catch (err) {
                   toast.error(err instanceof ApiError ? err.message : 'Failed to save BOM');
+                } finally {
+                  setBomSaving(false);
                 }
               }}
             >
-              Save BOM Rule
+              {bomTestIds.length > 1 ? `Save BOM Rules (${bomTestIds.length})` : 'Save BOM Rule'}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">Lab Test *</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">
+              Lab Tests * {bomTestIds.length > 0 && <span className="text-muted">({bomTestIds.length} selected)</span>}
+            </label>
             <Combobox
-              value={bomTestId}
-              onChange={setBomTestId}
-              placeholder="Search CBC, LFT, TSH…"
-              options={catalogTests.map((x) => ({ value: String(x.id), label: x.name, badge: x.code }))}
+              value=""
+              onChange={(val) => {
+                if (!val) return;
+                setBomTestIds((prev) => (prev.includes(val) ? prev : [...prev, val]));
+              }}
+              placeholder="Search and add CBC, LFT, TSH…"
+              options={catalogTests
+                .filter((x) => !bomTestIds.includes(String(x.id)))
+                .map((x) => ({ value: String(x.id), label: x.name, badge: x.code }))}
             />
+            {bomTestIds.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {bomTestIds.map((tid) => {
+                  const test = catalogTests.find((x) => String(x.id) === tid);
+                  return (
+                    <span
+                      key={tid}
+                      className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground"
+                    >
+                      <span>{test ? `${test.name} (${test.code})` : `#${tid}`}</span>
+                      <button
+                        type="button"
+                        onClick={() => setBomTestIds((prev) => prev.filter((id) => id !== tid))}
+                        className="ml-0.5 rounded px-1 text-muted hover:bg-primary/20 hover:text-foreground"
+                        aria-label="Remove test"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setBomTestIds([])}
+                  className="text-xs text-muted hover:text-danger hover:underline"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">Reagent / Kit / Tube *</label>
