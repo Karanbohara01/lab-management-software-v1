@@ -434,7 +434,7 @@ public class PlatformService {
         return new OrganizationModulesDto(
                 org.getOrganizationType(),
                 moduleEntitlementService.resolve(organizationId).enabled(),
-                java.util.Collections.unmodifiableSet(ModuleName.optional()));
+                ModuleName.optional());
     }
 
     /**

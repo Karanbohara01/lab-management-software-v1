@@ -2,18 +2,22 @@ package np.com.lims.platform;
 
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.time.AppClock;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationModulesDto;
 import np.com.lims.platform.entity.ModuleName;
 import np.com.lims.platform.entity.Organization;
 import np.com.lims.platform.entity.OrganizationModule;
 import np.com.lims.platform.entity.OrganizationType;
+import np.com.lims.platform.web.PlatformController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.lang.reflect.Method;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -108,10 +112,17 @@ class ModuleEntitlementApiTest {
 
     // ----- the brief's three ---------------------------------------------
 
+    /**
+     * The error code is asserted, not just the exception type: the brief names
+     * {@code ApiException.conflict} as the security contract, and the very same method throws
+     * {@code badRequest} on the null-entry path below — so an assertion on {@code ApiException}
+     * alone could not tell a 409 from a 400.
+     */
     @Test
     void refusesToDisableACoreModule() {
         assertThatThrownBy(() -> service.setModules(ORG_ID, Set.of(ModuleName.CORE)))
-                .isInstanceOf(ApiException.class);
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).errorCode()).isEqualTo(ErrorCode.RESOURCE_CONFLICT));
     }
 
     @Test
@@ -135,7 +146,8 @@ class ModuleEntitlementApiTest {
         Set<ModuleName> before = service.modules(ORG_ID).enabled();
 
         assertThatThrownBy(() -> service.setModules(ORG_ID, Set.of(ModuleName.PATHOLOGY, ModuleName.CORE)))
-                .isInstanceOf(ApiException.class);
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).errorCode()).isEqualTo(ErrorCode.RESOURCE_CONFLICT));
 
         assertThat(service.modules(ORG_ID).enabled()).isEqualTo(before);
         verify(audit, never()).record(anyString(), eq("ORGANIZATION_MODULES_UPDATE"), anyString(), any(),
@@ -148,7 +160,8 @@ class ModuleEntitlementApiTest {
         Set<ModuleName> withNull = new LinkedHashSet<>(Arrays.asList(ModuleName.PATHOLOGY, null));
 
         assertThatThrownBy(() -> service.setModules(ORG_ID, withNull))
-                .isInstanceOf(ApiException.class);
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
 
         verify(organizationModuleRepository, never()).saveAll(any());
     }
@@ -159,6 +172,39 @@ class ModuleEntitlementApiTest {
             store.clear();
             service.setOrganizationType(ORG_ID, type);
             assertThat(service.modules(ORG_ID).enabled()).as(type.name()).doesNotContain(ModuleName.CORE);
+        }
+    }
+
+    // ----- rule 4: who may call any of this at all ------------------------
+
+    /**
+     * Rule 4 — all three endpoints are gated by {@code PlatformController}'s class-level
+     * {@code PERM_PLATFORM_MANAGE}, so a clinic's own {@code SUPER_ADMIN} cannot grant their own
+     * clinic a module they are not paying for. Held today by placement alone, which nothing was
+     * checking: a method-level {@code @PreAuthorize} REPLACES the class-level one in Spring
+     * Security, so one added without {@code PERM_PLATFORM_MANAGE} is a silent relaxation, and
+     * moving a handler to a controller that lacks the class annotation is the same hole by
+     * another route. Reflection only — no Spring context, so no DB.
+     */
+    @Test
+    void everyModuleEndpointIsGatedByPlatformManage() throws NoSuchMethodException {
+        PreAuthorize classLevel = PlatformController.class.getAnnotation(PreAuthorize.class);
+        assertThat(classLevel).as("class-level @PreAuthorize").isNotNull();
+        assertThat(classLevel.value()).contains("PERM_PLATFORM_MANAGE");
+
+        // Still declared HERE, on the class that carries that annotation — not moved elsewhere.
+        PlatformController.class.getDeclaredMethod("organizationModules", Long.class);
+        PlatformController.class.getDeclaredMethod("setOrganizationModules", Long.class,
+                np.com.lims.platform.dto.PlatformDtos.SetModulesRequest.class);
+        PlatformController.class.getDeclaredMethod("setOrganizationType", Long.class,
+                np.com.lims.platform.dto.PlatformDtos.SetOrganizationTypeRequest.class);
+
+        for (Method method : PlatformController.class.getDeclaredMethods()) {
+            PreAuthorize methodLevel = method.getAnnotation(PreAuthorize.class);
+            if (methodLevel != null) {
+                assertThat(methodLevel.value()).as("method-level @PreAuthorize on %s, which overrides "
+                        + "the class-level one", method.getName()).contains("PERM_PLATFORM_MANAGE");
+            }
         }
     }
 
