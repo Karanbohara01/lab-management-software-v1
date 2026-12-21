@@ -817,9 +817,14 @@ public class IpdService {
      *
      * <p>A clinic that fails this check is <em>skipped quietly</em> and the loop moves on to the
      * next clinic; it is never an exception, which would be indistinguishable from a real posting
-     * failure. Already-posted charges are left alone — this stops the accrual, it does not
-     * reverse history. Entitlement is cached per organization inside
-     * {@link ModuleEntitlementService}, so one call per clinic per run costs nothing.
+     * failure. The call itself sits <em>inside</em> the loop's per-clinic {@code try}, because
+     * {@code resolve} is not infallible — on a cache miss or after its TTL it queries
+     * {@code organization_module}, and a {@code DataAccessException} raised there would otherwise
+     * escape the loop and lose every clinic behind this one a night's bed charges, which is the
+     * exact failure mode this loop (see {@code self}'s javadoc) was built to contain.
+     * Already-posted charges are left alone — this stops the accrual, it does not reverse
+     * history. Entitlement is cached per organization inside {@link ModuleEntitlementService}, so
+     * one call per clinic per run costs nothing.
      */
     public boolean shouldPostBedChargesFor(Long organizationId) {
         return moduleEntitlementService.resolve(organizationId).enabled().contains(ModuleName.IPD);
@@ -831,13 +836,15 @@ public class IpdService {
         int ran = 0;
         BigDecimal total = BigDecimal.ZERO;
         for (Long orgId : organizationIds) {
-            // Gated where the token portals deliberately are not: this run spends the clinic's money.
-            if (!shouldPostBedChargesFor(orgId)) {
-                continue;
-            }
-            ran++;
-            TenantContext.set(orgId);
             try {
+                // Gated where the token portals deliberately are not: this run spends the clinic's money.
+                // Inside the try on purpose: resolve() queries on a cache miss, and a DataAccessException
+                // there must stay this clinic's problem, exactly like a failed posting would.
+                if (!shouldPostBedChargesFor(orgId)) {
+                    continue;
+                }
+                ran++;
+                TenantContext.set(orgId);
                 DailyBillingRunResponse run = self.postDailyBedChargesForOrganization(orgId);
                 posted += run.postedCount();
                 total = total.add(run.totalAmountPosted());

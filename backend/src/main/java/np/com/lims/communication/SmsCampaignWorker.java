@@ -166,6 +166,15 @@ public class SmsCampaignWorker {
      * same tick — and nothing is logged as a failure, because this is not one. Entitlement is
      * cached per organization inside {@link ModuleEntitlementService}, so the check costs nothing
      * per claim attempt.
+     *
+     * <p><strong>One exception, in {@link #tryClaim} rather than here:</strong> a campaign whose
+     * cancellation has already been requested is claimed even with the module off. The only work
+     * on that path is {@code acknowledgeCancelled()} plus the claim release — it sends no message
+     * and bills nothing — so blocking it would buy no protection and would instead strand the
+     * campaign in {@code PROCESSING} for good, since {@code SmsCampaignController} is itself
+     * {@code COMMUNICATION}-gated and the clinic could not clear it by hand. What a disabled
+     * module should do to work already in flight stays the open question the spec defers for the
+     * portals and the LIS bridge; this only avoids manufacturing a stuck row.
      */
     public boolean shouldRunFor(Long organizationId) {
         return moduleEntitlementService.resolve(organizationId).enabled().contains(ModuleName.COMMUNICATION);
@@ -194,7 +203,10 @@ public class SmsCampaignWorker {
             return transaction.execute(status -> campaignRepository.findById(id)
                     .filter(c -> !c.getStatus().isTerminal())
                     // Gated where the token portals deliberately are not: this worker spends the clinic's money.
-                    .filter(c -> shouldRunFor(c.getOrganizationId()))
+                    // A cancel already requested is let through regardless: acknowledging it sends nothing
+                    // and bills nothing, and refusing the claim would strand the row in PROCESSING forever
+                    // (the cancel endpoint is itself COMMUNICATION-gated, so nobody could clear it).
+                    .filter(c -> c.isCancelRequested() || shouldRunFor(c.getOrganizationId()))
                     .filter(c -> c.getClaimedBy() == null || workerId.equals(c.getClaimedBy())
                             || c.getHeartbeatAt() == null || c.getHeartbeatAt().isBefore(staleBefore))
                     .map(c -> {

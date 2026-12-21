@@ -115,8 +115,13 @@ public class SmsReminderSweep {
      *
      * <p>A clinic that fails this check is <em>skipped quietly</em> and the loop moves on; it is
      * never an exception, which would be indistinguishable from a real failure and would stop the
-     * remaining clinics from being swept at all. Entitlement is cached per organization inside
-     * {@link ModuleEntitlementService}, so one call per clinic per run costs nothing.
+     * remaining clinics from being swept at all. The call itself sits <em>inside</em> each loop's
+     * per-clinic {@code try}, because {@code resolve} is not infallible — on a cache miss or after
+     * its TTL it queries {@code organization_module}, and a {@code DataAccessException} raised
+     * there would otherwise escape the loop and abort the run for every clinic behind this one,
+     * which is the exact failure mode these loops were built to contain. Entitlement is cached per
+     * organization inside {@link ModuleEntitlementService}, so one call per clinic per run costs
+     * nothing.
      */
     public boolean shouldRunFor(Long organizationId) {
         return moduleEntitlementService.resolve(organizationId).enabled().contains(ModuleName.COMMUNICATION);
@@ -124,12 +129,14 @@ public class SmsReminderSweep {
 
     private void sweepAppointmentReminders() {
         for (Long orgId : ruleRepository.findEnabledOrganizationIds(SmsAutomationEvent.APPOINTMENT_REMINDER.name())) {
-            // Gated where the token portals deliberately are not: this sweep spends the clinic's money.
-            if (!shouldRunFor(orgId)) {
-                continue;
-            }
-            TenantContext.set(orgId);
             try {
+                // Gated where the token portals deliberately are not: this sweep spends the clinic's money.
+                // Inside the try on purpose: resolve() queries on a cache miss, and a DataAccessException
+                // there must stay this clinic's problem, exactly like a failure of the sweep itself.
+                if (!shouldRunFor(orgId)) {
+                    continue;
+                }
+                TenantContext.set(orgId);
                 self.sweepAppointmentRemindersForOrg(orgId);
             } catch (RuntimeException e) {
                 log.warn("Appointment reminder sweep failed for organization {}: {}", orgId, e.toString());
@@ -159,12 +166,14 @@ public class SmsReminderSweep {
 
     private void sweepFollowUps() {
         for (Long orgId : ruleRepository.findEnabledOrganizationIds(SmsAutomationEvent.FOLLOW_UP_DUE.name())) {
-            // Gated where the token portals deliberately are not: this sweep spends the clinic's money.
-            if (!shouldRunFor(orgId)) {
-                continue;
-            }
-            TenantContext.set(orgId);
             try {
+                // Gated where the token portals deliberately are not: this sweep spends the clinic's money.
+                // Inside the try on purpose: resolve() queries on a cache miss, and a DataAccessException
+                // there must stay this clinic's problem, exactly like a failure of the sweep itself.
+                if (!shouldRunFor(orgId)) {
+                    continue;
+                }
+                TenantContext.set(orgId);
                 self.sweepFollowUpsForOrg(orgId);
             } catch (RuntimeException e) {
                 log.warn("Follow-up reminder sweep failed for organization {}: {}", orgId, e.toString());

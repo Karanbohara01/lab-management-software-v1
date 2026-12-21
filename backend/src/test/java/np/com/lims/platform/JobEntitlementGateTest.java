@@ -1,5 +1,7 @@
 package np.com.lims.platform;
 
+import jakarta.persistence.EntityManager;
+import np.com.lims.common.audit.AuditService;
 import np.com.lims.communication.SmsAutomationRuleRepository;
 import np.com.lims.communication.SmsCampaignRecipientRepository;
 import np.com.lims.communication.SmsCampaignRepository;
@@ -13,7 +15,9 @@ import np.com.lims.ipd.dto.IpdDtos.DailyBillingRunResponse;
 import np.com.lims.ipd.repository.IpdAdmissionRepository;
 import np.com.lims.ipd.service.IpdService;
 import np.com.lims.platform.entity.ModuleName;
+import org.hibernate.Session;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
@@ -31,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -51,16 +56,19 @@ import static org.mockito.Mockito.when;
  * touch; that is deliberate, not laziness, because a {@code null} that is dereferenced fails the
  * test loudly instead of a mock quietly returning {@code null} and the assertion still passing.
  *
- * <p>Two shapes are asserted per job. The predicate (`shouldRunFor` / `shouldPostBedChargesFor`)
- * is the decision itself. The loop tests are the half that matters operationally: one
- * un-entitled clinic must be <em>skipped</em>, never allowed to abort the run for every other
- * clinic behind it in the list.
+ * <p>Three shapes are asserted per job. The predicate (`shouldRunFor` /
+ * `shouldPostBedChargesFor`) is the decision itself. The skip tests are the half that matters
+ * operationally: one un-entitled clinic must be <em>skipped</em>, never allowed to abort the run
+ * for every other clinic behind it in the list. The third shape covers the guard <em>failing</em>
+ * rather than returning false — {@code resolve} queries {@code organization_module} on a cache
+ * miss, so it can throw, and that must be contained per clinic exactly like any other failure.
  */
 class JobEntitlementGateTest {
 
     private static final AtomicLong ORG_IDS = new AtomicLong(1_000L);
 
     private final ModuleEntitlementService entitlements = mock(ModuleEntitlementService.class);
+    private final AuditService audits = mock(AuditService.class);
 
     // ------------------------------------------------------------- SmsReminderSweep
 
@@ -79,15 +87,26 @@ class JobEntitlementGateTest {
         Long off = orgWithout(ModuleName.COMMUNICATION);
         Long on = orgWith(ModuleName.COMMUNICATION);
 
-        SmsAutomationRuleRepository rules = mock(SmsAutomationRuleRepository.class);
-        when(rules.findEnabledOrganizationIds(anyString())).thenReturn(List.of(off, on));
-        SchedulerLock lock = runTaskImmediately();
-        SmsReminderSweep self = mock(SmsReminderSweep.class);
-
-        new SmsReminderSweep(rules, null, null, null, null, lock, null, null, entitlements, self).sweep();
+        SmsReminderSweep self = runSweepOver(off, on);
 
         verify(self, never()).sweepAppointmentRemindersForOrg(off);
         verify(self, never()).sweepFollowUpsForOrg(off);
+        verify(self).sweepAppointmentRemindersForOrg(on);
+        verify(self).sweepFollowUpsForOrg(on);
+    }
+
+    /**
+     * The guard sits inside the per-clinic {@code try}, so a {@code resolve} that throws (a cache
+     * miss hitting a database that is down) is this clinic's failure and not the whole run's.
+     */
+    @Test
+    void anEntitlementLookupThatThrowsDoesNotStopTheReminderSweepReachingTheNextClinic() {
+        Long broken = brokenEntitlementLookup();
+        Long on = orgWith(ModuleName.COMMUNICATION);
+
+        SmsReminderSweep self = runSweepOver(broken, on);
+
+        verify(self, never()).sweepAppointmentRemindersForOrg(broken);
         verify(self).sweepAppointmentRemindersForOrg(on);
         verify(self).sweepFollowUpsForOrg(on);
     }
@@ -106,20 +125,47 @@ class JobEntitlementGateTest {
 
     @Test
     void doesNotEvenClaimTheCampaignOfAClinicWithoutCommunication() {
-        Long off = orgWithout(ModuleName.COMMUNICATION);
-        SmsCampaign campaign = mock(SmsCampaign.class);
-        when(campaign.getOrganizationId()).thenReturn(off);
-        when(campaign.getStatus()).thenReturn(SmsCampaignStatus.QUEUED);
+        SmsCampaign blocked = queuedCampaign(orgWithout(ModuleName.COMMUNICATION), false);
+        SmsCampaign allowed = queuedCampaign(orgWith(ModuleName.COMMUNICATION), false);
 
         SmsCampaignRepository campaigns = mock(SmsCampaignRepository.class);
-        when(campaigns.findClaimableIds(any(), any())).thenReturn(List.of(7L));
-        when(campaigns.findById(7L)).thenReturn(Optional.of(campaign));
+        when(campaigns.findClaimableIds(any(), any())).thenReturn(List.of(7L, 8L));
+        when(campaigns.findById(7L)).thenReturn(Optional.of(blocked));
+        when(campaigns.findById(8L)).thenReturn(Optional.of(allowed));
+        when(campaigns.saveAndFlush(allowed)).thenReturn(allowed);
         SmsMessageService messages = mock(SmsMessageService.class);
 
         campaignWorker(campaigns, messages).pump();
 
         // Left QUEUED and unclaimed: nothing was saved, and no message was sent or billed.
-        verify(campaigns, never()).saveAndFlush(any());
+        verify(campaigns, never()).saveAndFlush(blocked);
+        verify(blocked, never()).claim(anyString());
+        // And the claim loop carried on to the next candidate rather than giving up on the tick.
+        verify(campaigns).saveAndFlush(allowed);
+        verify(allowed).claim(anyString());
+        verify(messages, never()).send(any());
+    }
+
+    /**
+     * A cancel already requested is claimed even with the module off: acknowledging it sends
+     * nothing and bills nothing, and refusing the claim would strand the campaign in
+     * {@code PROCESSING} forever, because {@code SmsCampaignController} is itself
+     * {@code COMMUNICATION}-gated and the clinic could not clear it by hand.
+     */
+    @Test
+    void acknowledgesACancelRequestEvenWhenCommunicationIsOff() {
+        SmsCampaign cancelling = queuedCampaign(orgWithout(ModuleName.COMMUNICATION), true);
+
+        SmsCampaignRepository campaigns = mock(SmsCampaignRepository.class);
+        when(campaigns.findClaimableIds(any(), any())).thenReturn(List.of(9L));
+        when(campaigns.findById(9L)).thenReturn(Optional.of(cancelling));
+        when(campaigns.saveAndFlush(cancelling)).thenReturn(cancelling);
+        SmsMessageService messages = mock(SmsMessageService.class);
+
+        campaignWorker(campaigns, messages).pump();
+
+        verify(cancelling).acknowledgeCancelled();
+        verify(campaigns).saveAndFlush(cancelling);
         verify(messages, never()).send(any());
     }
 
@@ -140,16 +186,52 @@ class JobEntitlementGateTest {
         Long off = orgWithout(ModuleName.IPD);
         Long on = orgWith(ModuleName.IPD);
 
+        IpdService self = runBedChargesOver(off, on);
+
+        verify(self, never()).postDailyBedChargesForOrganization(off);
+        verify(self).postDailyBedChargesForOrganization(on);
+    }
+
+    /** Same containment as the sweep: a failed lookup costs one clinic its run, not every clinic. */
+    @Test
+    void anEntitlementLookupThatThrowsDoesNotStopTheBedChargeRunReachingTheNextClinic() {
+        Long broken = brokenEntitlementLookup();
+        Long on = orgWith(ModuleName.IPD);
+
+        IpdService self = runBedChargesOver(broken, on);
+
+        verify(self, never()).postDailyBedChargesForOrganization(broken);
+        verify(self).postDailyBedChargesForOrganization(on);
+    }
+
+    // ------------------------------------------------------------------- job drivers
+
+    /** Runs the real {@code sweep()} over {@code orgIds}, returning the self-proxy it called into. */
+    private SmsReminderSweep runSweepOver(Long... orgIds) {
+        SmsAutomationRuleRepository rules = mock(SmsAutomationRuleRepository.class);
+        when(rules.findEnabledOrganizationIds(anyString())).thenReturn(List.of(orgIds));
+        SmsReminderSweep self = mock(SmsReminderSweep.class);
+
+        new SmsReminderSweep(rules, null, null, null, null, runTaskImmediately(), null, null, entitlements, self)
+                .sweep();
+
+        return self;
+    }
+
+    /**
+     * Runs the real {@code scheduledMidnightBedCharges()} over {@code orgIds}, returning the
+     * self-proxy it called into.
+     */
+    private IpdService runBedChargesOver(Long... orgIds) {
         IpdAdmissionRepository admissions = mock(IpdAdmissionRepository.class);
-        when(admissions.findDistinctOrganizationIdsByStatus(anyString())).thenReturn(List.of(off, on));
+        when(admissions.findDistinctOrganizationIdsByStatus(anyString())).thenReturn(List.of(orgIds));
         IpdService self = mock(IpdService.class);
         when(self.postDailyBedChargesForOrganization(anyLong()))
                 .thenReturn(new DailyBillingRunResponse(1, BigDecimal.TEN, LocalDate.of(2026, 12, 21)));
 
         ipdService(admissions, self).scheduledMidnightBedCharges();
 
-        verify(self, never()).postDailyBedChargesForOrganization(off);
-        verify(self).postDailyBedChargesForOrganization(on);
+        return self;
     }
 
     // ------------------------------------------------------------------------ setup
@@ -161,13 +243,25 @@ class JobEntitlementGateTest {
     private SmsCampaignWorker campaignWorker(SmsCampaignRepository campaigns, SmsMessageService messages) {
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        return new SmsCampaignWorker(campaigns, mock(SmsCampaignRecipientRepository.class), messages, null, null,
-                entitlements, transactionManager, 50, 0L, Duration.ofMinutes(5));
+        return new SmsCampaignWorker(campaigns, mock(SmsCampaignRecipientRepository.class), messages, audits,
+                tenantFilterableEntityManager(), entitlements, transactionManager, 50, 0L, Duration.ofMinutes(5));
     }
 
     private IpdService ipdService(IpdAdmissionRepository admissions, IpdService self) {
         return new IpdService(null, null, admissions, null, null, null, null, null, null, null, null, null, null,
                 null, runTaskImmediately(), null, entitlements, self);
+    }
+
+    /**
+     * An {@link EntityManager} whose session can have a filter enabled on it: every post-claim step
+     * of the worker goes through {@code TenantFilterSession.enable}, which unwraps a Hibernate
+     * {@link Session} and enables the tenant filter. {@code unwrap} is generic, so a deep stub on
+     * the EntityManager itself cannot fill it in — the session has to be handed over explicitly.
+     */
+    private static EntityManager tenantFilterableEntityManager() {
+        EntityManager entityManager = mock(EntityManager.class);
+        when(entityManager.unwrap(Session.class)).thenReturn(mock(Session.class, RETURNS_DEEP_STUBS));
+        return entityManager;
     }
 
     /** A {@link SchedulerLock} that always wins the lock and runs the task inline. */
@@ -180,6 +274,15 @@ class JobEntitlementGateTest {
         return lock;
     }
 
+    /** A claimable, not-yet-claimed campaign belonging to {@code organizationId}. */
+    private static SmsCampaign queuedCampaign(Long organizationId, boolean cancelRequested) {
+        SmsCampaign campaign = mock(SmsCampaign.class);
+        when(campaign.getOrganizationId()).thenReturn(organizationId);
+        when(campaign.getStatus()).thenReturn(SmsCampaignStatus.QUEUED);
+        when(campaign.isCancelRequested()).thenReturn(cancelRequested);
+        return campaign;
+    }
+
     /** A fresh organization id whose entitlement has {@code module} switched off. */
     private Long orgWithout(ModuleName module) {
         Set<ModuleName> enabled = EnumSet.copyOf(ModuleName.optional());
@@ -190,6 +293,14 @@ class JobEntitlementGateTest {
     /** A fresh organization id whose entitlement has {@code module} — and nothing else — on. */
     private Long orgWith(ModuleName module) {
         return stub(EnumSet.of(module));
+    }
+
+    /** A fresh organization id whose entitlement cannot be read at all — {@code resolve} throws. */
+    private Long brokenEntitlementLookup() {
+        Long organizationId = ORG_IDS.incrementAndGet();
+        when(entitlements.resolve(eq(organizationId)))
+                .thenThrow(new QueryTimeoutException("organization_module is unavailable"));
+        return organizationId;
     }
 
     private Long stub(Set<ModuleName> enabled) {
