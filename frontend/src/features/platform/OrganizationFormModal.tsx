@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -12,7 +12,13 @@ import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { useT } from '@/i18n';
 import { platformApi } from './api';
-import type { Plan } from './types';
+import { ModulePicker } from './ModulePicker';
+import { TYPE_MODULE_PRESET, type ModuleName, type OrganizationType, type Plan } from './types';
+
+/** Default type for console onboarding — the operator can change it before saving; public
+ * self-signup has its own fixed default (`OrganizationType.SELF_SIGNUP_DEFAULT`) and is untouched
+ * by this picker. */
+const DEFAULT_ORGANIZATION_TYPE: OrganizationType = 'PATHOLOGY_LAB';
 
 const createSchema = z.object({
   slug: z
@@ -60,6 +66,8 @@ export function OrganizationFormModal({
     setError,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<FormValues>({ resolver: zodResolver(createSchema) });
+  const [organizationType, setOrganizationType] = useState<OrganizationType>(DEFAULT_ORGANIZATION_TYPE);
+  const [modules, setModules] = useState<ModuleName[]>(TYPE_MODULE_PRESET[DEFAULT_ORGANIZATION_TYPE]);
 
   useEffect(() => {
     if (!open) return;
@@ -78,6 +86,8 @@ export function OrganizationFormModal({
       adminFullName: '',
       adminPassword: '',
     });
+    setOrganizationType(DEFAULT_ORGANIZATION_TYPE);
+    setModules(TYPE_MODULE_PRESET[DEFAULT_ORGANIZATION_TYPE]);
   }, [open, plans, reset]);
 
   const onSubmit = async (values: FormValues) => {
@@ -90,6 +100,8 @@ export function OrganizationFormModal({
         city: values.city || undefined,
         pan: values.pan || undefined,
         notes: values.notes || undefined,
+        organizationType,
+        modules,
       });
       toast.success(t('Clinic onboarded'));
       onSaved();
@@ -139,6 +151,11 @@ export function OrganizationFormModal({
             .map((p) => ({ value: p.code, label: `${p.name} — NPR ${p.priceMonthly}/mo` }))}
         />
         <Textarea label={t('Notes')} {...register('notes')} error={errors.notes?.message} />
+
+        <div className="border-t border-border pt-4">
+          <p className="mb-3 text-label uppercase text-muted">{t('Clinic type & modules')}</p>
+          <ModulePicker type={organizationType} value={modules} onTypeChange={setOrganizationType} onChange={setModules} />
+        </div>
 
         <div className="border-t border-border pt-4">
           <p className="mb-3 text-label uppercase text-muted">{t('First admin login')}</p>

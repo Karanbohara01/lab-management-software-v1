@@ -198,3 +198,23 @@ export const ORGANIZATION_TYPE_LABEL: Record<OrganizationType, string> = {
   POLYCLINIC: 'Polyclinic',
   CUSTOM: 'Custom',
 };
+
+/**
+ * Mirrors `OrganizationType.presetModules()` exactly
+ * (`backend/src/main/java/np/com/lims/platform/entity/OrganizationType.java`). This is only the
+ * *initial* selection shown the instant a type is picked — not an enforced set. An operator can
+ * tick or untick anything afterwards (see `ModulePicker`), and whatever is ticked at submit time
+ * is sent to the server as-is (never omitted so the server re-derives it), so this copy of the
+ * preset and the backend's own can never disagree with what actually gets saved.
+ */
+export const TYPE_MODULE_PRESET: Record<OrganizationType, ModuleName[]> = {
+  PATHOLOGY_LAB: ['PATHOLOGY', 'BILLING', 'ACCOUNTING', 'INVENTORY', 'COMMISSION', 'COMMUNICATION', 'APPOINTMENTS', 'HR'],
+  HOSPITAL: [
+    'PATHOLOGY', 'PHARMACY', 'RADIOLOGY', 'OPD', 'IPD', 'DENTAL', 'DERMATOLOGY',
+    'BILLING', 'ACCOUNTING', 'INVENTORY', 'HR', 'COMMISSION', 'COMMUNICATION', 'APPOINTMENTS',
+  ],
+  POLYCLINIC: ['PATHOLOGY', 'OPD', 'PHARMACY', 'BILLING', 'ACCOUNTING', 'INVENTORY', 'APPOINTMENTS', 'COMMUNICATION'],
+  // Deliberately empty — picking Custom switches every optional module off rather than keeping
+  // whatever was ticked before. ModulePicker makes that explicit in its own copy too.
+  CUSTOM: [],
+};
