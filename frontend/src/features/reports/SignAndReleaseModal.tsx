@@ -9,24 +9,27 @@ import { useToast } from '@/components/ui/toast';
 import { reportsApi } from './api';
 import type { ReportDetail, ReportSignatoryLine } from './types';
 import { useT } from '@/i18n';
+import { readScoped, writeScoped } from '@/lib/userScopedStorage';
 
+/**
+ * Base key for the remembered signing credentials; `userScopedStorage` appends the signed-in
+ * user's id.
+ *
+ * <p>Found alongside the sidebar-pin bleed and scoped for the same reason, but this one mattered
+ * more than a preference: the string is pre-filled into the credentials line of a report about to
+ * be signed. On a shared origin an unscoped key meant the previous pathologist's qualifications —
+ * from another clinic entirely — were waiting in the field for whoever signed next, one Enter away
+ * from being printed under someone else's name.
+ */
 const CRED_STORAGE_KEY = 'lims:signer_credentials';
 
 export function getSavedSignerCredentials(): string {
-  try {
-    return localStorage.getItem(CRED_STORAGE_KEY) ?? '';
-  } catch {
-    return '';
-  }
+  return readScoped(CRED_STORAGE_KEY, '') ?? '';
 }
 
 export function saveSignerCredentials(val: string) {
-  try {
-    if (val.trim()) {
-      localStorage.setItem(CRED_STORAGE_KEY, val.trim());
-    }
-  } catch {
-    /* ignore */
+  if (val.trim()) {
+    writeScoped(CRED_STORAGE_KEY, val.trim());
   }
 }
 

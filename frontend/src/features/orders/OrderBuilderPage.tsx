@@ -37,12 +37,21 @@ import { invoicesApi } from '@/features/billing/api';
 import type { PaymentMethod } from '@/features/billing/types';
 import type { TestListItem } from '@/features/catalog/types';
 import { useT } from '@/i18n';
+import { readScopedJson, writeScopedJson } from '@/lib/userScopedStorage';
 import { ordersApi } from './api';
 import type { DiscountType, OrderPricing, OrderPriority } from './types';
 import { PricingSummary } from './PricingSummary';
 import { SpecimenCollectionGuide } from './SpecimenCollectionGuide';
 import { OrderPrescriptionPicker } from './OrderPrescriptionPicker';
 import type { SpecimenType } from '@/features/catalog/types';
+
+/**
+ * Base key for the front-desk's last few referrers; `userScopedStorage` appends the signed-in
+ * user's id. Hoisted out of the component so the scoped base name is declared once, next to this
+ * note: every clinic here shares one browser origin, so an unscoped key handed the next account
+ * to sign in on a shared reception PC the previous lab's referrer shortlist.
+ */
+const RECENT_DOCTORS_KEY = 'lims:recent_referrers';
 
 /** Just the fields the order builder shows for the selected patient. */
 interface PickedPatient {
@@ -141,27 +150,17 @@ export function OrderBuilderPage() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [quickReferrerOpen, setQuickReferrerOpen] = useState(false);
   const [quickReferrerType, setQuickReferrerType] = useState<ReferrerType>('CLIENT');
-  const RECENT_DOCTORS_KEY = 'lims:recent_referrers';
-  const [recentDoctorIds, setRecentDoctorIds] = useState<number[]>(() => {
-    try {
-      const raw = localStorage.getItem('lims:recent_referrers');
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [recentDoctorIds, setRecentDoctorIds] = useState<number[]>(() =>
+    readScopedJson<number[]>(RECENT_DOCTORS_KEY, []),
+  );
 
   const recordRecentDoctor = (idStr: string) => {
     if (!idStr) return;
     const idNum = Number(idStr);
     if (!idNum) return;
-    try {
-      const updated = [idNum, ...recentDoctorIds.filter((id) => id !== idNum)].slice(0, 4);
-      localStorage.setItem(RECENT_DOCTORS_KEY, JSON.stringify(updated));
-      setRecentDoctorIds(updated);
-    } catch {
-      /* ignore */
-    }
+    const updated = [idNum, ...recentDoctorIds.filter((id) => id !== idNum)].slice(0, 4);
+    writeScopedJson(RECENT_DOCTORS_KEY, updated);
+    setRecentDoctorIds(updated);
   };
 
   const recentDoctors = useMemo(() => {

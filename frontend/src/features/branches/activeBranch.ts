@@ -8,8 +8,16 @@
  * <p>Sent on every request as a header, and the server decides what it means. Nothing here is a
  * security boundary: a user who edits this value can only ever reach branches they were already
  * entitled to.
+ *
+ * <p>Stored per signed-in user, not per browser: every clinic in this deployment is served from
+ * the same origin, so a bare localStorage key is shared by every account that signs in on the
+ * machine. Before this was scoped, the branch a user picked became the branch the *next* account
+ * started at. See `lib/userScopedStorage.ts`.
  */
 
+import { readScoped, removeScoped, writeScoped } from '@/lib/userScopedStorage';
+
+/** Base key; the signed-in user's id is appended by `userScopedStorage`. */
 const STORAGE_KEY = 'labos.activeBranchId';
 
 /** The header the backend reads. Must match ActiveBranch.HEADER on the server. */
@@ -19,29 +27,23 @@ export const ACTIVE_BRANCH_HEADER = 'X-Active-Branch';
  * Reads the stored selection. Returns null when nothing is chosen, which the server reads as
  * "every branch I may see" — the same scope the user had before choosing.
  *
- * <p>Wrapped because storage access itself throws in a private window or when site data is
- * blocked, and a thrown read here would take down every API call.
+ * <p>The helper swallows storage faults, because access itself throws in a private window or when
+ * site data is blocked and a thrown read here would take down every API call. It also reads as
+ * null before a user is known, which is correct: a request made while signing in has no branch to
+ * claim, and the header is simply left off.
  */
 export function getActiveBranchId(): number | null {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = Number(raw);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  } catch {
-    return null;
-  }
+  const raw = readScoped(STORAGE_KEY);
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 /** Stores the selection, or clears it when passed null ("all branches"). */
 export function setActiveBranchId(branchId: number | null): void {
-  try {
-    if (branchId == null) {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(STORAGE_KEY, String(branchId));
-    }
-  } catch {
-    // A viewer who cannot persist still gets a working session, just not a remembered branch.
+  if (branchId == null) {
+    removeScoped(STORAGE_KEY);
+  } else {
+    writeScoped(STORAGE_KEY, String(branchId));
   }
 }

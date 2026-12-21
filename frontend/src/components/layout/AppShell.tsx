@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { SPRING_SMOOTH, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
+import { readScoped, writeScoped } from '@/lib/userScopedStorage';
 import { SidebarContent } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -17,6 +18,8 @@ import { useToast } from '@/components/ui/toast';
 import { useNavigate } from 'react-router-dom';
 import { useT } from '@/i18n';
 
+// Base key only — `userScopedStorage` appends the signed-in user's id. See that module for why
+// one clinic's sidebar state was reaching another's on a shared origin.
 const COLLAPSE_KEY = 'lims.sidebar.collapsed';
 
 export function AppShell() {
@@ -49,13 +52,7 @@ export function AppShell() {
     [handleGlobalBarcode],
   );
   useBarcodeScanner(onGlobalBarcode);
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(COLLAPSE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [collapsed, setCollapsed] = useState(() => readScoped(COLLAPSE_KEY) === '1');
   const location = useLocation();
   const skipMotion = isTestEnv();
 
@@ -73,11 +70,7 @@ export function AppShell() {
   const toggleCollapsed = () => {
     setCollapsed((v) => {
       const next = !v;
-      try {
-        localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
-      } catch {
-        /* ignore */
-      }
+      writeScoped(COLLAPSE_KEY, next ? '1' : '0');
       return next;
     });
   };

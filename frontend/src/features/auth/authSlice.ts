@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/tool
 import { authApi } from '@/api/auth';
 import { ApiError } from '@/types/api';
 import type { CurrentUser, LoginRequest } from '@/types/auth';
+import { setStorageScope } from '@/lib/userScopedStorage';
 import { tokenStorage } from './tokenStorage';
 
 type AuthStatus = 'idle' | 'bootstrapping' | 'authenticated' | 'unauthenticated';
@@ -11,6 +12,24 @@ interface AuthState {
   user: CurrentUser | null;
   loginPending: boolean;
   loginError: string | null;
+}
+
+/**
+ * Points browser-local preferences at whoever is signed in, and at nothing once they are not.
+ *
+ * <p>Called from the reducers rather than from a component, because the scope has to be in place
+ * before anything reads a scoped key — the sidebar reads its pins in a `useState` initialiser the
+ * moment `status` flips to `authenticated`, which is this same tick. Doing it in an effect would
+ * leave the first render reading an unscoped fallback and then persisting it back under the wrong
+ * name. A side effect in a reducer is the precedent this slice already sets with
+ * `tokenStorage.clear()` on a failed bootstrap, and for the same reason: `state.user` is the one
+ * fact that decides it.
+ *
+ * <p>See `lib/userScopedStorage.ts` for why the user id, and not the organization id, is the
+ * discriminator.
+ */
+function scopeTo(user: CurrentUser | null): void {
+  setStorageScope(user?.id ?? null);
 }
 
 const initialState: AuthState = {
@@ -58,6 +77,7 @@ const authSlice = createSlice({
     sessionExpired(state) {
       state.status = 'unauthenticated';
       state.user = null;
+      scopeTo(null);
     },
     /**
      * A freshly server-filtered copy of the signed-in user, as `/auth/refresh` answers with on
@@ -72,6 +92,7 @@ const authSlice = createSlice({
     userRefreshed(state, action: PayloadAction<CurrentUser>) {
       if (state.status !== 'authenticated') return;
       state.user = action.payload;
+      scopeTo(action.payload);
     },
     clearLoginError(state) {
       state.loginError = null;
@@ -85,11 +106,13 @@ const authSlice = createSlice({
       .addCase(bootstrapAuth.fulfilled, (state, action: PayloadAction<CurrentUser | null>) => {
         state.user = action.payload;
         state.status = action.payload ? 'authenticated' : 'unauthenticated';
+        scopeTo(action.payload);
       })
       .addCase(bootstrapAuth.rejected, (state) => {
         tokenStorage.clear();
         state.status = 'unauthenticated';
         state.user = null;
+        scopeTo(null);
       })
       .addCase(login.pending, (state) => {
         state.loginPending = true;
@@ -99,6 +122,7 @@ const authSlice = createSlice({
         state.loginPending = false;
         state.user = action.payload;
         state.status = 'authenticated';
+        scopeTo(action.payload);
       })
       .addCase(login.rejected, (state, action) => {
         state.loginPending = false;
@@ -107,6 +131,7 @@ const authSlice = createSlice({
       .addCase(logout.fulfilled, (state) => {
         state.status = 'unauthenticated';
         state.user = null;
+        scopeTo(null);
       });
   },
 });

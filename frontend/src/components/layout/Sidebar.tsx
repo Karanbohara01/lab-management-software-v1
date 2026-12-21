@@ -5,6 +5,7 @@ import { ChevronDown, ChevronsLeft, ChevronsRight, Pin, PinOff, Search, X } from
 import { Tooltip } from '@/components/ui/Tooltip';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
+import { readScopedJson, writeScopedJson } from '@/lib/userScopedStorage';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
@@ -14,24 +15,19 @@ import { NAV_SECTIONS } from './navigation';
 import { SidebarBrand } from './SidebarBrand';
 import { inquiriesApi } from '@/features/inquiries/api';
 
+// Base keys only: `userScopedStorage` appends the signed-in user's id, because localStorage is
+// shared by every clinic served from this origin and these pins were showing up in other labs'
+// sidebars. Pre-namespace values under the bare keys are deleted, not adopted.
 const SECTION_COLLAPSE_KEY = 'lims.sidebar.collapsedSections';
 const PINNED_KEY = 'lims.sidebar.pinned';
 
 function readPinned(): string[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PINNED_KEY) ?? '[]');
-    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
+  const raw = readScopedJson<unknown>(PINNED_KEY, []);
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
 }
 
 function readCollapsedSections(): Record<string, boolean> {
-  try {
-    return JSON.parse(localStorage.getItem(SECTION_COLLAPSE_KEY) ?? '{}');
-  } catch {
-    return {};
-  }
+  return readScopedJson<Record<string, boolean>>(SECTION_COLLAPSE_KEY, {});
 }
 
 /** Splits a label around the first case-insensitive match of `query` so the caller can highlight it. */
@@ -132,11 +128,7 @@ export function SidebarContent({
   const togglePin = (to: string) => {
     setPinnedTos((prev) => {
       const next = prev.includes(to) ? prev.filter((p) => p !== to) : [...prev, to];
-      try {
-        localStorage.setItem(PINNED_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
+      writeScopedJson(PINNED_KEY, next);
       return next;
     });
   };
@@ -153,11 +145,7 @@ export function SidebarContent({
   const toggleSection = (heading: string) => {
     setCollapsedSections((prev) => {
       const next = { ...prev, [heading]: !prev[heading] };
-      try {
-        localStorage.setItem(SECTION_COLLAPSE_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
+      writeScopedJson(SECTION_COLLAPSE_KEY, next);
       return next;
     });
   };
