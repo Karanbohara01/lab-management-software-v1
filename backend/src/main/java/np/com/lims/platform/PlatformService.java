@@ -13,6 +13,7 @@ import np.com.lims.platform.dto.PlatformDtos.DashboardResponse;
 import np.com.lims.platform.dto.PlatformDtos.IntegrationAdoption;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationDetail;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationListItem;
+import np.com.lims.platform.dto.PlatformDtos.OrganizationModulesDto;
 import np.com.lims.platform.dto.PlatformDtos.PlanDistributionPoint;
 import np.com.lims.platform.dto.PlatformDtos.PlanDto;
 import np.com.lims.platform.dto.PlatformDtos.PlatformSummary;
@@ -23,8 +24,10 @@ import np.com.lims.platform.dto.PlatformDtos.UpcomingRenewal;
 import np.com.lims.platform.dto.PlatformDtos.UpdateOrganizationRequest;
 import np.com.lims.platform.dto.PlatformDtos.UpdateRolePermissionsRequest;
 import np.com.lims.platform.dto.PlatformDtos.UpsertPlanRequest;
+import np.com.lims.platform.entity.ModuleName;
 import np.com.lims.platform.entity.Organization;
 import np.com.lims.platform.entity.OrganizationStatus;
+import np.com.lims.platform.entity.OrganizationType;
 import np.com.lims.platform.entity.Subscription;
 import np.com.lims.platform.entity.SubscriptionPlan;
 import np.com.lims.platform.entity.SubscriptionStatus;
@@ -48,6 +51,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -77,6 +81,7 @@ public class PlatformService {
     private final PermissionRepository permissionRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
+    private final ModuleEntitlementService moduleEntitlementService;
     private final jakarta.persistence.EntityManager entityManager;
 
     public PlatformService(OrganizationRepository organizationRepository,
@@ -91,6 +96,7 @@ public class PlatformService {
                            PermissionRepository permissionRepository,
                            PasswordEncoder passwordEncoder,
                            AuditService auditService,
+                           ModuleEntitlementService moduleEntitlementService,
                            jakarta.persistence.EntityManager entityManager) {
         this.organizationRepository = organizationRepository;
         this.planRepository = planRepository;
@@ -104,6 +110,7 @@ public class PlatformService {
         this.permissionRepository = permissionRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
+        this.moduleEntitlementService = moduleEntitlementService;
         this.entityManager = entityManager;
     }
 
@@ -408,6 +415,107 @@ public class PlatformService {
         auditService.record(MODULE, "ORGANIZATION_STATUS_CHANGE", "Organization", id,
                 "Changed clinic " + org.getName() + " status " + before + " -> " + request.status(), null, null);
         return get(id);
+    }
+
+    // ===== module entitlement — the clinic's type and the modules it may reach ==============
+    // Enforcement lives in ModuleEntitlementService/ModuleEntitlement; these three are the only
+    // way a human changes what it enforces, and both mutators audit before/after and then evict.
+
+    /**
+     * What one clinic is entitled to: its assigned type, the optional modules currently on, and
+     * the catalogue a console may offer as toggles. {@code enabled} comes from
+     * {@link ModuleEntitlementService#resolve}, i.e. from the same answer every authorization
+     * check reads, rather than from a second read of the rows — so the console can never show an
+     * operator a set that differs from the one being enforced.
+     */
+    @Transactional(readOnly = true)
+    public OrganizationModulesDto modules(Long organizationId) {
+        Organization org = load(organizationId);
+        return new OrganizationModulesDto(
+                org.getOrganizationType(),
+                moduleEntitlementService.resolve(organizationId).enabled(),
+                java.util.Collections.unmodifiableSet(ModuleName.optional()));
+    }
+
+    /**
+     * Replaces the clinic's enabled set with exactly {@code modules}, leaving its
+     * {@link OrganizationType} untouched — a clinic diverging from its type is the normal case
+     * (see {@link OrganizationType}), so this deliberately does not re-type the clinic to
+     * {@code CUSTOM} or anything else.
+     *
+     * <p><strong>{@link ModuleName#CORE} is rejected, not silently dropped.</strong>
+     * {@code ModuleEntitlementService.replace} would strip it anyway and no preset contains it,
+     * so core cannot be switched off through any path; refusing the request outright is what
+     * stops a caller believing it ever did something. An empty set is legal and means every
+     * optional module off.
+     *
+     * <p><strong>This is not an instant toggle.</strong> The entitlement cache is evicted here,
+     * which makes the change immediate on THIS instance, but a deployment runs more than one and
+     * eviction does not cross JVMs: another instance can keep serving the previous entitlement
+     * until its own entry ages out, bounded by {@code ModuleEntitlementService}'s 60-second TTL.
+     * A user already signed in elsewhere may therefore keep — or lack — access for up to a
+     * minute. Tell operators that, rather than implying the change lands everywhere at once.
+     */
+    @Transactional
+    public void setModules(Long organizationId, Set<ModuleName> modules) {
+        Objects.requireNonNull(modules, "modules");
+        Organization org = load(organizationId);
+        // A JSON array may legally carry a null element, which an EnumSet cannot hold — caught
+        // here so a malformed body is a 400 rather than an NPE out of replace(). Streamed rather
+        // than contains(null), which Set.of() answers with an NPE of its own.
+        if (modules.stream().anyMatch(Objects::isNull)) {
+            throw ApiException.badRequest("modules must not contain a null entry");
+        }
+        if (modules.contains(ModuleName.CORE)) {
+            throw ApiException.conflict("CORE is always on for every clinic and cannot be set through this API — "
+                    + "send only optional modules (" + sortedNames(ModuleName.optional()) + ")");
+        }
+        List<String> before = sortedNames(moduleEntitlementService.resolve(organizationId).enabled());
+        moduleEntitlementService.replace(organizationId, modules);
+        auditService.record(MODULE, "ORGANIZATION_MODULES_UPDATE", "Organization", organizationId,
+                "Set enabled modules for clinic " + org.getName() + " to " + sortedNames(modules),
+                before, sortedNames(modules));
+        moduleEntitlementService.evict(organizationId);
+    }
+
+    /**
+     * Assigns a type and <strong>re-applies that type's preset over the module set</strong>,
+     * overwriting whatever the operator had diverged to — which is why the console confirms first
+     * and why the audit entry carries the previous module set as well as the previous type: the
+     * before/after is the only record of what the re-apply overwrote.
+     *
+     * <p>The preset can never switch {@link ModuleName#CORE} on or off: no
+     * {@link OrganizationType#presetModules()} contains it, and {@code replace} strips it
+     * regardless.
+     *
+     * <p>Same propagation caveat as {@link #setModules}: immediate on this instance, bounded by
+     * the 60-second TTL on every other one.
+     */
+    @Transactional
+    public void setOrganizationType(Long organizationId, OrganizationType type) {
+        Objects.requireNonNull(type, "type");
+        Organization org = load(organizationId);
+        OrganizationType previousType = org.getOrganizationType();
+        List<String> previousModules = sortedNames(moduleEntitlementService.resolve(organizationId).enabled());
+
+        org.setOrganizationType(type);
+        moduleEntitlementService.applyPreset(organizationId, type);
+
+        auditService.record(MODULE, "ORGANIZATION_TYPE_CHANGE", "Organization", organizationId,
+                "Changed clinic " + org.getName() + " type " + previousType + " -> " + type
+                        + ", re-applying that type's module preset",
+                new TypeSnapshot(previousType, previousModules),
+                new TypeSnapshot(type, sortedNames(type.presetModules())));
+        moduleEntitlementService.evict(organizationId);
+    }
+
+    /** Audit before/after for a type change, which moves two things at once: the type and the modules. */
+    private record TypeSnapshot(OrganizationType type, List<String> modules) {
+    }
+
+    /** Stable, diffable audit rendering — a set's own iteration order is not something to store. */
+    private static List<String> sortedNames(Set<ModuleName> modules) {
+        return modules.stream().map(Enum::name).sorted().toList();
     }
 
     // ===== subscriptions ============================================

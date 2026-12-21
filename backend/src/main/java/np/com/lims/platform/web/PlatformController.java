@@ -23,8 +23,11 @@ import np.com.lims.platform.dto.PlatformDtos.ChangeSubscriptionRequest;
 import np.com.lims.platform.dto.PlatformDtos.CreateOrganizationRequest;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationDetail;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationListItem;
+import np.com.lims.platform.dto.PlatformDtos.OrganizationModulesDto;
 import np.com.lims.platform.dto.PlatformDtos.PlanDto;
 import np.com.lims.platform.dto.PlatformDtos.PlatformSummary;
+import np.com.lims.platform.dto.PlatformDtos.SetModulesRequest;
+import np.com.lims.platform.dto.PlatformDtos.SetOrganizationTypeRequest;
 import np.com.lims.platform.dto.PlatformDtos.SubscriptionDto;
 import np.com.lims.platform.dto.PlatformDtos.UpdateOrganizationRequest;
 import np.com.lims.platform.dto.PlatformDtos.UpdateRolePermissionsRequest;
@@ -124,6 +127,45 @@ public class PlatformController {
     @PostMapping("/organizations/{id}/status")
     public OrganizationDetail changeStatus(@PathVariable Long id, @Valid @RequestBody ChangeOrganizationStatusRequest request) {
         return service.changeStatus(id, request);
+    }
+
+    // ===== module entitlement — what this clinic is allowed to reach at all =================
+    // All three sit under the class-level PERM_PLATFORM_MANAGE: a clinic's own SUPER_ADMIN must
+    // not be able to grant their clinic a module they are not paying for.
+
+    /** The clinic's type, the optional modules currently on, and the catalogue of togglable modules. */
+    @GetMapping("/organizations/{id}/modules")
+    public OrganizationModulesDto organizationModules(@PathVariable Long id) {
+        return service.modules(id);
+    }
+
+    /**
+     * Replaces the clinic's enabled module set; its type is left exactly as it was.
+     * {@code ModuleName.CORE} in the body is a 409, not a silent no-op.
+     *
+     * <p><strong>The response is this instance's committed state, not a guarantee that every node
+     * has caught up.</strong> Entitlement is cached per instance and eviction does not cross JVMs,
+     * so another instance can keep serving the previous entitlement until its entry ages out —
+     * bounded by {@code ModuleEntitlementService}'s 60-second TTL. A console built on this
+     * endpoint should say "within a minute", never "immediately".
+     */
+    @PutMapping("/organizations/{id}/modules")
+    public OrganizationModulesDto setOrganizationModules(@PathVariable Long id,
+                                                         @Valid @RequestBody SetModulesRequest request) {
+        service.setModules(id, request.modules());
+        return service.modules(id);
+    }
+
+    /**
+     * Changes the clinic's type and RE-APPLIES that type's module preset, overwriting whatever the
+     * operator had diverged to — confirm with the operator before calling it. Same up-to-60-second
+     * cross-instance propagation caveat as {@link #setOrganizationModules}.
+     */
+    @PutMapping("/organizations/{id}/type")
+    public OrganizationModulesDto setOrganizationType(@PathVariable Long id,
+                                                      @Valid @RequestBody SetOrganizationTypeRequest request) {
+        service.setOrganizationType(id, request.type());
+        return service.modules(id);
     }
 
     @PostMapping("/organizations/{id}/subscription")

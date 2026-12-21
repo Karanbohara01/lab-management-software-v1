@@ -6,8 +6,10 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import np.com.lims.platform.entity.ModuleName;
 import np.com.lims.platform.entity.Organization;
 import np.com.lims.platform.entity.OrganizationStatus;
+import np.com.lims.platform.entity.OrganizationType;
 import np.com.lims.platform.entity.Subscription;
 import np.com.lims.platform.entity.SubscriptionPlan;
 import np.com.lims.platform.entity.SubscriptionStatus;
@@ -16,6 +18,7 @@ import np.com.lims.security.StrongPassword;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 public final class PlatformDtos {
 
@@ -89,6 +92,25 @@ public final class PlatformDtos {
     public record CancelSubscriptionRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
+    /**
+     * Full replace, not merge: {@code modules} is the complete set of OPTIONAL modules that should
+     * end up switched on, and every optional module absent from it is switched off.
+     *
+     * <p>{@link ModuleName#CORE} is rejected rather than ignored — see
+     * {@code PlatformService#setModules}. An empty set is legal and means "optional modules all
+     * off" (core access remains, since core is never row-driven).
+     */
+    public record SetModulesRequest(@NotNull Set<ModuleName> modules) {
+    }
+
+    /**
+     * Changing the type RE-APPLIES that type's module preset over whatever the operator had
+     * diverged to, so the caller is expected to confirm first. Setting modules does the reverse:
+     * it never touches the type.
+     */
+    public record SetOrganizationTypeRequest(@NotNull OrganizationType type) {
+    }
+
     // ----- responses ------------------------------------------------
 
     public record PlanDto(Long id, String code, String name, BigDecimal priceMonthly, int maxUsers,
@@ -125,6 +147,24 @@ public final class PlatformDtos {
                     o.getContactPhone(), o.getCity(), o.getPan(), o.getStatus(), o.getNotes(), o.getCreatedAt(),
                     history.stream().map(SubscriptionDto::from).toList());
         }
+    }
+
+    /**
+     * One clinic's entitlement as the super admin console needs it: the {@code type} it was last
+     * assigned, the optional modules currently {@code enabled} for it, and the {@code catalogue}
+     * the console may offer as toggles.
+     *
+     * <p>{@code catalogue} is {@link ModuleName#optional()} — {@link ModuleName#CORE} is
+     * deliberately absent, because core is always on and is not something any caller may switch.
+     * A console rendering a checkbox per catalogue entry therefore cannot even draw a core
+     * toggle, which is the point.
+     *
+     * <p>{@code enabled} is the clinic's <em>effective</em> entitlement as every authorization
+     * check reads it, so a clinic that was never provisioned (no {@code organization_module} rows
+     * at all) reports every optional module as enabled — that is the documented fail-open, shown
+     * here as what it actually is rather than as an empty set the operator would misread.
+     */
+    public record OrganizationModulesDto(OrganizationType type, Set<ModuleName> enabled, Set<ModuleName> catalogue) {
     }
 
     public record PlatformSummary(long totalOrganizations, long trialOrganizations, long activeOrganizations,

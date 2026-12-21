@@ -139,6 +139,13 @@ public class ModuleEntitlementService {
      * Applies a type's preset over the clinic's module rows — every module in the preset on, every
      * other optional module off. Re-applying a type therefore overwrites whatever the operator had
      * diverged to, which is why callers treat it as a confirmed action.
+     *
+     * <p><strong>Invariant: this method must stay {@code @Transactional}.</strong> It reaches
+     * {@link #replace} by self-invocation, which does not pass through Spring's proxy, so
+     * {@code replace}'s own annotation is never applied on this path — the transaction that makes
+     * the rewrite atomic is the one opened here. Strip this annotation and {@code replace}'s
+     * {@code saveAll} silently degrades to per-save auto-commit: a half-applied preset on any
+     * failure, which no test would fail on.
      */
     @Transactional
     public void applyPreset(Long organizationId, OrganizationType type) {
