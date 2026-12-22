@@ -112,29 +112,43 @@ public class PathologyOpsController {
         return service.updatePartnerSettings(id, req);
     }
 
+    /**
+     * Commercial B2B data — negotiated prices and the receivables book — reads at
+     * {@code PERM_REPORTING_READ}, the same authority {@code /revenue/*} uses for the same class of
+     * data. It was {@code PERM_LAB_ORDER_READ}, which all nine seeded roles hold, so a sample
+     * collector or a referring doctor could pull every client's negotiated price list and the aged
+     * receivables book straight out of the API.
+     */
     @GetMapping("/partners/{id}/rates")
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
     public List<PartnerRateResponse> listPartnerRates(@PathVariable Long id) {
         return service.listPartnerRates(id);
     }
 
+    /**
+     * Rewriting a negotiated contract price is a commercial act, not order entry, so it needs a
+     * financial authority rather than {@code PERM_LAB_ORDER_WRITE} — which exists so a desk can
+     * key in a requisition.
+     */
     @PutMapping("/partners/{id}/rates")
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    @PreAuthorize("hasAuthority('PERM_PAYMENT_WRITE')")
     public PartnerRateResponse upsertPartnerRate(
             @PathVariable Long id,
             @Valid @RequestBody PartnerRateRequest req) {
         return service.upsertPartnerRate(id, req);
     }
 
+    /** Reverts a test to the partner's default discount — priced data, see {@link #upsertPartnerRate}. */
     @DeleteMapping("/partners/{id}/rates/{testId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    @PreAuthorize("hasAuthority('PERM_PAYMENT_WRITE')")
     public void deletePartnerRate(@PathVariable Long id, @PathVariable Long testId) {
         service.deletePartnerRate(id, testId);
     }
 
+    /** Commercial data — see the note on {@link #listPartnerRates}. */
     @GetMapping("/partners/{id}/ledger")
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
     public B2bStatementResponse getPartnerStatement(
             @PathVariable Long id,
             @RequestParam(required = false) java.time.LocalDate from,
@@ -147,27 +161,36 @@ public class PathologyOpsController {
      * that will actually be charged rather than the walk-in price.
      */
     @GetMapping("/partners/{id}/price-list")
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
     public List<PartnerCatalogItem> clientPriceList(@PathVariable Long id) {
         return clientRateService.priceCatalogueFor(id);
     }
 
     /** Who owes money and how late it is, worst first. Clients who are square are omitted. */
     @GetMapping("/partners/receivables")
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
     public List<np.com.lims.pathologyops.service.ClientLedgerService.Ageing> clientReceivables() {
         return clientLedgerService.ageingForAllClients();
     }
 
+    /** Commercial data — see the note on {@link #listPartnerRates}. */
     @GetMapping("/partners/{id}/receivables")
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_READ')")
+    @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
     public np.com.lims.pathologyops.service.ClientLedgerService.Ageing clientReceivable(@PathVariable Long id) {
         return clientLedgerService.ageingFor(id);
     }
 
+    /**
+     * Posts against a client's receivables ledger. {@code B2bPaymentRequest} accepts
+     * {@code PAYMENT | CREDIT_NOTE | ADJUSTMENT | CHARGE}: a PAYMENT settles invoices oldest-first,
+     * and a CREDIT_NOTE or ADJUSTMENT writes an arbitrary signed delta against what the client owes
+     * — an unapproved write-off by another name. {@code PERM_LAB_ORDER_WRITE} was therefore the
+     * wrong gate; every comparable path in the codebase requires a financial authority
+     * ({@code PERM_PAYMENT_WRITE}, {@code PERM_REFUND_APPROVE}, {@code PERM_ACCOUNTING_POST}).
+     */
     @PostMapping("/partners/{id}/payments")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('PERM_LAB_ORDER_WRITE')")
+    @PreAuthorize("hasAuthority('PERM_PAYMENT_WRITE')")
     public B2bLedgerEntryResponse recordPartnerPayment(
             @PathVariable Long id,
             @Valid @RequestBody B2bPaymentRequest req) {

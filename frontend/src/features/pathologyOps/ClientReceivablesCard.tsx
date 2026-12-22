@@ -9,6 +9,8 @@ import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { formatMoney } from '@/lib/money';
 import { useT } from '@/i18n';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { pathologyOpsApi } from './api';
 import type { ClientReceivable } from './types';
 
@@ -17,10 +19,17 @@ import type { ClientReceivable } from './types';
  *
  * Ordered worst-overdue first and showing only clients with something outstanding, so it reads as
  * a list of people to chase rather than a directory of accounts.
+ *
+ * <p>The ageing book reads at REPORTING_READ and settling reads at PAYMENT_WRITE, matching the API
+ * — {@code GET /pathology-ops/partners/receivables} was LAB_ORDER_READ, which all nine seeded roles
+ * hold, so this whole card used to render for a sample collector.
  */
 export function ClientReceivablesCard({ onSettled }: { onSettled?: () => Promise<void> | void }) {
   const t = useT();
   const toast = useToast();
+  const { hasPermission } = useAuth();
+  const canRead = hasPermission(PERMISSIONS.REPORTING_READ);
+  const canSettle = hasPermission(PERMISSIONS.PAYMENT_WRITE);
   const [rows, setRows] = useState<ClientReceivable[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -31,6 +40,11 @@ export function ClientReceivablesCard({ onSettled }: { onSettled?: () => Promise
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
+    if (!canRead) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       setRows(await pathologyOpsApi.listClientReceivables());
@@ -40,7 +54,7 @@ export function ClientReceivablesCard({ onSettled }: { onSettled?: () => Promise
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canRead]);
 
   useEffect(() => {
     void load();
@@ -96,6 +110,11 @@ export function ClientReceivablesCard({ onSettled }: { onSettled?: () => Promise
       setSaving(false);
     }
   };
+
+  // Nothing to show rather than an empty card with a Refresh button that 403s.
+  if (!canRead) {
+    return null;
+  }
 
   return (
     <Card className="xl:col-span-12">
@@ -268,7 +287,7 @@ export function ClientReceivablesCard({ onSettled }: { onSettled?: () => Promise
                       </div>
                     )}
 
-                    {settlingId === row.clientId ? (
+                    {!canSettle ? null : settlingId === row.clientId ? (
                       <div className="rounded-md border border-primary/30 bg-primary/5 p-2.5 space-y-2">
                         <p className="text-[11px] text-muted">
                           {t('Applied to the oldest invoices first; anything extra stays on their account.')}

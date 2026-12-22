@@ -43,6 +43,8 @@ import { formatMoney } from '@/lib/money';
 import { printThenClear } from '@/lib/print';
 import { ApiError } from '@/types/api';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { useFormDirty } from '@/hooks/useFormDirty';
 import { TableRowsSkeleton } from '@/components/ui/PageState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -121,6 +123,18 @@ export function B2bExchangePanel({
   onRefresh,
 }: B2bExchangePanelProps) {
   const toast = useToast();
+  const { hasPermission } = useAuth();
+
+  /**
+   * The B2B desk mixes operational work with commercial work, and the API stopped treating the two
+   * alike: negotiated prices, the ledger and the receivables book read at REPORTING_READ (what
+   * /revenue/* uses), while posting to the ledger or rewriting a contract price needs
+   * PAYMENT_WRITE. They were LAB_ORDER_READ/WRITE, which a sample collector and a receptionist
+   * respectively hold. Mirrored here so the screen does not offer a button that 403s — the server
+   * is the enforcement, this is just honesty about it.
+   */
+  const canReadCommercials = hasPermission(PERMISSIONS.REPORTING_READ);
+  const canPostFinancials = hasPermission(PERMISSIONS.PAYMENT_WRITE);
 
   /**
    * Runs a server action and reports BOTH outcomes.
@@ -374,6 +388,13 @@ export function B2bExchangePanel({
     setRateDiscountMode('INHERIT');
     setRateDiscountValue('');
     setRateTableSearch('');
+    // The PIN/credit half of this dialog is still LAB_ORDER_WRITE; only the rates half is
+    // commercial, so the dialog opens either way and simply has no Section B without the read.
+    if (!canReadCommercials) {
+      setPartnerRates([]);
+      setLoadingRates(false);
+      return;
+    }
     setLoadingRates(true);
     try {
       const rates = await pathologyOpsApi.listPartnerRates(p.id);
@@ -756,9 +777,11 @@ export function B2bExchangePanel({
                       </Button>
                     )}
 
-                    <Button size="sm" variant="secondary" onClick={() => openLedgerModal(p)}>
-                      <Receipt className="h-3 w-3" /> Ledger
-                    </Button>
+                    {canReadCommercials && (
+                      <Button size="sm" variant="secondary" onClick={() => openLedgerModal(p)}>
+                        <Receipt className="h-3 w-3" /> Ledger
+                      </Button>
+                    )}
                     <Button size="sm" variant="ghost" onClick={() => void openConfigModal(p)}>
                       <Settings2 className="h-3.5 w-3.5" /> Rates / PIN
                     </Button>
@@ -1197,7 +1220,8 @@ export function B2bExchangePanel({
               </div>
             </div>
 
-            {/* Section B: Custom Per-Test Contract Rates & B2B Discounts */}
+            {/* Section B: Custom Per-Test Contract Rates & B2B Discounts — commercial data. */}
+            {canReadCommercials && (
             <div className="space-y-3">
               <div>
                 <div className="text-xs font-bold uppercase text-foreground">
@@ -1208,6 +1232,7 @@ export function B2bExchangePanel({
                 </p>
               </div>
 
+              {canPostFinancials && (
               <div className="space-y-2 rounded-lg border border-border p-3 bg-surface">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
                   <div className="sm:col-span-5">
@@ -1300,6 +1325,7 @@ export function B2bExchangePanel({
                   </Button>
                 </div>
               </div>
+              )}
 
               {/* Saved overrides search bar */}
               {partnerRates.length > 0 && (
@@ -1442,6 +1468,7 @@ export function B2bExchangePanel({
                                   })
                                 }
                                 className="rounded p-1 text-muted hover:text-danger"
+                                hidden={!canPostFinancials}
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -1454,6 +1481,7 @@ export function B2bExchangePanel({
                 </table>
               </div>
             </div>
+            )}
           </div>
         )}
       </Modal>
@@ -1533,7 +1561,9 @@ export function B2bExchangePanel({
               )}
             </div>
 
-            {/* Record Settlement Payment (Auto-posts GL RECEIPT) */}
+            {/* Record Settlement Payment (Auto-posts GL RECEIPT) — PAYMENT_WRITE: a CREDIT_NOTE or
+                ADJUSTMENT here is an arbitrary signed delta against receivables. */}
+            {canPostFinancials && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
                 <Wallet className="h-4 w-4 text-emerald-600" /> Record B2B Settlement Payment / Credit Note (Auto-Posts to Accounting GL)
@@ -1597,6 +1627,7 @@ export function B2bExchangePanel({
                 </div>
               </div>
             </div>
+            )}
 
             {/* Ledger Entries Table */}
             <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
