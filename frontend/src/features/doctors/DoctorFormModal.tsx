@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Building2, Pencil, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import { Modal, ModalCancelButton, ModalSection } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
@@ -101,6 +102,9 @@ export function DoctorFormModal({
   const [clients, setClients] = useState<LabB2bPartner[]>([]);
   const [catalogTests, setCatalogTests] = useState<TestListItem[]>([]);
   const [doctorRates, setDoctorRates] = useState<DoctorTestRateRow[]>([]);
+  // The unlabelled trash icon on a negotiated per-test rate deleted it on one click. It changes
+  // what every future invoice pays this referrer, so it asks first.
+  const [deleteRateTarget, setDeleteRateTarget] = useState<DoctorTestRateRow | null>(null);
   const [loadingRates, setLoadingRates] = useState(false);
   const [rateTestId, setRateTestId] = useState('');
   const [rateCalcType, setRateCalcType] = useState<CommissionCalcType>('PERCENTAGE');
@@ -248,6 +252,9 @@ export function DoctorFormModal({
       toast.success(t('Removed test commission override'));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Unable to remove test commission rate'));
+      // Rethrown so ConfirmDialog stays open with the message instead of closing as though the
+      // override had gone.
+      throw err;
     }
   };
 
@@ -352,6 +359,7 @@ export function DoctorFormModal({
   });
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -675,7 +683,8 @@ export function DoctorFormModal({
                         <button
                           type="button"
                           title={t('Remove override')}
-                          onClick={() => void handleDeleteDoctorTestRate(r.labTestId)}
+                          aria-label={t('Remove override')}
+                          onClick={() => setDeleteRateTarget(r)}
                           className="rounded p-1 text-muted hover:text-danger"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden />
@@ -690,5 +699,33 @@ export function DoctorFormModal({
         </ModalSection>
       </form>
     </Modal>
+
+    {/* A sibling of the Modal, not a child: see OrganizationDetailModal — two stacked Modals
+        fight over the same focus trap. */}
+    <ConfirmDialog
+      open={!!deleteRateTarget}
+      onClose={() => setDeleteRateTarget(null)}
+      onConfirm={async () => {
+        if (deleteRateTarget) await handleDeleteDoctorTestRate(deleteRateTarget.labTestId);
+      }}
+      title={t('Remove this commission override?')}
+      message={
+        deleteRateTarget
+          ? t(
+              '{test} currently pays {rate}. Removing the override falls back to the Test Catalog default or this referrer’s overall percentage, which may be a different amount on every future invoice.',
+              {
+                test: `${deleteRateTarget.testCode ?? ''} ${deleteRateTarget.testName ?? ''}`.trim(),
+                rate:
+                  deleteRateTarget.calcType === 'FIXED_AMOUNT'
+                    ? `${formatMoney(deleteRateTarget.rateValue)} / test`
+                    : `${deleteRateTarget.rateValue}%`,
+              },
+            )
+          : ''
+      }
+      confirmLabel={t('Remove override')}
+      tone="danger"
+    />
+    </>
   );
 }

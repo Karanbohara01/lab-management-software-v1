@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingState, ErrorState, EmptyState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
@@ -232,6 +233,9 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
 
   // ---- Override Rule modal state ----
   const [modalOpen, setModalOpen] = useState(false);
+  // Deleting a negotiated rate is not recoverable from this screen and silently changes what
+  // every future invoice pays that doctor, so the unlabelled trash icon now asks first.
+  const [deleteTarget, setDeleteTarget] = useState<CommissionRuleRow | null>(null);
   const [editing, setEditing] = useState<CommissionRuleRow | null>(null);
   const [doctorId, setDoctorId] = useState('');
   const [scopeMode, setScopeMode] = useState<'department' | 'test'>('department');
@@ -370,6 +374,8 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
       rulesQ.refetch();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Unable to delete rule'));
+      // Rethrown so ConfirmDialog keeps the message up instead of closing as though it worked.
+      throw err;
     }
   };
 
@@ -705,7 +711,12 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
                               <Button variant="secondary" size="sm" onClick={() => openEdit(r)}>
                                 <Edit2 className="h-3.5 w-3.5" aria-hidden />
                               </Button>
-                              <Button variant="secondary" size="sm" onClick={() => removeRule(r)}>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                aria-label={t('Delete this commission rule')}
+                                onClick={() => setDeleteTarget(r)}
+                              >
                                 <Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden />
                               </Button>
                             </div>
@@ -850,6 +861,33 @@ export function CommissionRulesTab({ canManage }: { canManage: boolean }) {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (deleteTarget) await removeRule(deleteTarget);
+        }}
+        title={t('Delete this commission rule?')}
+        message={
+          deleteTarget
+            ? t(
+                '{doctor} · {target} · {rate}. Future invoices fall back to the next rule in the precedence order, which may pay a different amount. Commission already accrued on past invoices is not touched.',
+                {
+                  doctor: deleteTarget.doctorName ?? t('All Doctors (Org Default)'),
+                  target:
+                    deleteTarget.labTestName ?? deleteTarget.departmentName ?? t('All departments'),
+                  rate:
+                    deleteTarget.calcType === 'FIXED_AMOUNT'
+                      ? `${formatMoney(deleteTarget.rateValue)} / test`
+                      : `${deleteTarget.rateValue}%`,
+                },
+              )
+            : ''
+        }
+        confirmLabel={t('Delete rule')}
+        tone="danger"
+      />
     </div>
   );
 }

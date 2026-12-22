@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
@@ -131,6 +132,11 @@ export function InventoryPage() {
 
   // Tab 4: Requisitions
   const [requisitions, setRequisitions] = useState<InventoryRequisition[]>([]);
+  // Two destructive clicks that used to fire straight off an icon with no prompt and no `try`:
+  // deleting a reagent BOM rule (which stops the auto-deduction behind a test's stock and its
+  // cost-per-test line) and rejecting a department's requisition.
+  const [deleteBomTarget, setDeleteBomTarget] = useState<TestBom | null>(null);
+  const [rejectReqTarget, setRejectReqTarget] = useState<InventoryRequisition | null>(null);
   const [reqModalOpen, setReqModalOpen] = useState(false);
   const [reqItemId, setReqItemId] = useState('');
   const [reqDeptId, setReqDeptId] = useState('');
@@ -690,14 +696,13 @@ export function InventoryPage() {
                         {canWrite && (
                           <td className="px-3 py-2 text-right">
                             <button
-                              onClick={async () => {
-                                await inventoryApi.deleteBom(b.id);
-                                toast.success('BOM rule removed');
-                                void loadBomAndCpt();
-                              }}
+                              type="button"
+                              onClick={() => setDeleteBomTarget(b)}
+                              title={`Remove ${b.itemName} from ${b.testName}`}
+                              aria-label={`Remove ${b.itemName} from ${b.testName}`}
                               className="text-muted hover:text-danger"
                             >
-                              <Trash2 className="h-3.5 w-3.5 inline" />
+                              <Trash2 className="h-3.5 w-3.5 inline" aria-hidden />
                             </button>
                           </td>
                         )}
@@ -888,15 +893,7 @@ export function InventoryPage() {
                             >
                               Issue FEFO
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={async () => {
-                                await inventoryApi.rejectRequisition(r.id, 'Rejected by store');
-                                toast.success('Requisition rejected');
-                                void loadRequisitions();
-                              }}
-                            >
+                            <Button size="sm" variant="ghost" onClick={() => setRejectReqTarget(r)}>
                               Reject
                             </Button>
                           </>
@@ -1502,6 +1499,64 @@ export function InventoryPage() {
           <Input label="Audit Reason *" value={ccountReason} onChange={(e) => setCcountReason(e.target.value)} />
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={!!deleteBomTarget}
+        onClose={() => setDeleteBomTarget(null)}
+        onConfirm={async () => {
+          if (!deleteBomTarget) return;
+          try {
+            await inventoryApi.deleteBom(deleteBomTarget.id);
+            toast.success('BOM rule removed');
+            void loadBomAndCpt();
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Failed to remove the BOM rule');
+            // Rethrown so the dialog stays open with the message rather than closing as though the
+            // rule had gone. Without a `try` at all, a failed delete said nothing and the row just
+            // stayed put, which read as the click not having registered.
+            throw err;
+          }
+        }}
+        title="Remove this reagent rule?"
+        message={
+          deleteBomTarget
+            ? `${deleteBomTarget.itemName} (${deleteBomTarget.quantityPerTest} ${deleteBomTarget.unit} per test) will no longer be consumed by ${deleteBomTarget.testName}. ${
+                deleteBomTarget.autoDeductOnVerify
+                  ? 'Auto-deduction on verify stops for this reagent'
+                  : 'This reagent leaves the recipe'
+              }, and the test drops out of its cost-per-test and gross-margin figures.`
+            : ''
+        }
+        confirmLabel="Remove rule"
+        tone="danger"
+      />
+
+      <ConfirmDialog
+        open={!!rejectReqTarget}
+        onClose={() => setRejectReqTarget(null)}
+        onConfirm={async (note) => {
+          if (!rejectReqTarget) return;
+          try {
+            // The note used to be the hard-coded, uneditable string 'Rejected by store'; the API
+            // has always taken a real review note and the requesting department reads it.
+            await inventoryApi.rejectRequisition(rejectReqTarget.id, note || undefined);
+            toast.success(`Rejected ${rejectReqTarget.reqNumber}`);
+            void loadRequisitions();
+          } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : 'Failed to reject the requisition');
+            throw err;
+          }
+        }}
+        title="Reject this requisition?"
+        message={
+          rejectReqTarget
+            ? `${rejectReqTarget.reqNumber} — ${rejectReqTarget.requestedQty} ${rejectReqTarget.unit} of ${rejectReqTarget.itemName} for ${rejectReqTarget.departmentName ?? rejectReqTarget.branchName ?? 'the requester'}. They will have to raise a new requisition if the stock is still needed.`
+            : ''
+        }
+        confirmLabel="Reject requisition"
+        tone="danger"
+        reason="required"
+      />
     </>
   );
 }

@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { Modal } from '@/components/ui/Modal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import { ErrorState, LoadingState } from '@/components/ui/PageState';
 import { useToast } from '@/components/ui/toast';
@@ -146,6 +147,10 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
   const [eTo, setETo] = useState('');
   const [showNewExpense, setShowNewExpense] = useState(false);
   const [payExpenseTarget, setPayExpenseTarget] = useState<Expense | null>(null);
+  // Approving posts Input VAT, TDS and Accounts Payable to the General Ledger and cannot be taken
+  // back from this screen. It was the only unguarded click in the expense row — Pay opens a modal
+  // and Cancel Bill asks first — so it asks too.
+  const [approveExpenseTarget, setApproveExpenseTarget] = useState<Expense | null>(null);
   const [previewBill, setPreviewBill] = useState<Expense | null>(null);
 
   // CoA & Fiscal Year CRUD state
@@ -406,6 +411,9 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
       void loadCore();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to approve expense');
+      // Rethrown so ConfirmDialog stays open with the message instead of closing as though the
+      // posting had gone through.
+      throw err;
     }
   };
 
@@ -1047,7 +1055,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
                       {canPost && exp.status === 'DRAFT' && (
-                        <Button size="sm" variant="secondary" onClick={() => handleApproveExpense(exp.id)}>
+                        <Button size="sm" variant="secondary" onClick={() => setApproveExpenseTarget(exp)}>
                           Approve
                         </Button>
                       )}
@@ -1880,6 +1888,22 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
           void loadCore();
           if (tab === 'expenses') void loadExpenses();
         }}
+      />
+
+      <ConfirmDialog
+        open={!!approveExpenseTarget}
+        onClose={() => setApproveExpenseTarget(null)}
+        onConfirm={async () => {
+          if (approveExpenseTarget) await handleApproveExpense(approveExpenseTarget.id);
+        }}
+        title="Approve this vendor bill?"
+        message={
+          approveExpenseTarget
+            ? `${approveExpenseTarget.expenseNumber} — ${formatMoney(approveExpenseTarget.totalAmount)} to ${approveExpenseTarget.vendorName}. Approving posts Input VAT ${formatMoney(approveExpenseTarget.vatAmount)}, TDS ${formatMoney(approveExpenseTarget.tdsAmount)} and Accounts Payable to the General Ledger. Reversing it afterwards means cancelling the bill, which posts a reversing journal.`
+            : ''
+        }
+        confirmLabel="Approve & post"
+        tone="danger"
       />
 
       <ExpensePayModal
