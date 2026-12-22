@@ -113,6 +113,22 @@ export function VitalsPanel({ vitals, onRecord }: VitalsPanelProps) {
   );
 }
 
+/**
+ * An emptied numeric field reads back as `undefined` — "not recorded" — never as `0`.
+ *
+ * <p>`Number('')` is `0`, so a nurse who typed a temperature and then cleared the box was writing a
+ * real, recorded **0 °C / 0 bpm / 0 %**, which the server then scored as a genuine observation in
+ * NEWS2 rather than as a blank. The field could not be un-entered either: `value={form.x ?? ''}`
+ * can never see `undefined` again once a zero has been stored, so it redisplayed "0" forever.
+ *
+ * <p>A real zero stays a real zero — only an *empty* box becomes `undefined`. The request type has
+ * every vital optional, and `JSON.stringify` drops the `undefined` keys, so a cleared field is
+ * simply absent from the payload instead of being sent as a measured zero.
+ */
+function numberOrUndefined(raw: string): number | undefined {
+  return raw === '' ? undefined : Number(raw);
+}
+
 /** The "Record Vitals & Fluid Intake/Output" dialog. */
 export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDialogProps<VitalSignRequest>) {
   const t = useT();
@@ -127,7 +143,7 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
               type="number"
               step="0.1"
               value={form.temperatureC ?? ''}
-              onChange={(e) => onChange({ ...form, temperatureC: Number(e.target.value) })}
+              onChange={(e) => onChange({ ...form, temperatureC: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -136,7 +152,7 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <input
               type="number"
               value={form.pulseBpm ?? ''}
-              onChange={(e) => onChange({ ...form, pulseBpm: Number(e.target.value) })}
+              onChange={(e) => onChange({ ...form, pulseBpm: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -145,7 +161,7 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <input
               type="number"
               value={form.spo2Percent ?? ''}
-              onChange={(e) => onChange({ ...form, spo2Percent: Number(e.target.value) })}
+              onChange={(e) => onChange({ ...form, spo2Percent: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -154,7 +170,7 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <input
               type="number"
               value={form.bpSystolic ?? ''}
-              onChange={(e) => onChange({ ...form, bpSystolic: Number(e.target.value) })}
+              onChange={(e) => onChange({ ...form, bpSystolic: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -163,7 +179,7 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <input
               type="number"
               value={form.bpDiastolic ?? ''}
-              onChange={(e) => onChange({ ...form, bpDiastolic: Number(e.target.value) })}
+              onChange={(e) => onChange({ ...form, bpDiastolic: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -172,7 +188,7 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <input
               type="number"
               value={form.respiratoryRate ?? ''}
-              onChange={(e) => onChange({ ...form, respiratoryRate: Number(e.target.value) })}
+              onChange={(e) => onChange({ ...form, respiratoryRate: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -182,8 +198,8 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <label className="block font-bold text-foreground/90 mb-1">{t('IV In (mL)')}</label>
             <input
               type="number"
-              value={form.ivIntakeMl ?? 0}
-              onChange={(e) => onChange({ ...form, ivIntakeMl: Number(e.target.value) })}
+              value={form.ivIntakeMl ?? ''}
+              onChange={(e) => onChange({ ...form, ivIntakeMl: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -191,8 +207,8 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <label className="block font-bold text-foreground/90 mb-1">{t('Oral In (mL)')}</label>
             <input
               type="number"
-              value={form.oralIntakeMl ?? 0}
-              onChange={(e) => onChange({ ...form, oralIntakeMl: Number(e.target.value) })}
+              value={form.oralIntakeMl ?? ''}
+              onChange={(e) => onChange({ ...form, oralIntakeMl: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -200,8 +216,8 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
             <label className="block font-bold text-foreground/90 mb-1">{t('Urine Out (mL)')}</label>
             <input
               type="number"
-              value={form.urineOutputMl ?? 0}
-              onChange={(e) => onChange({ ...form, urineOutputMl: Number(e.target.value) })}
+              value={form.urineOutputMl ?? ''}
+              onChange={(e) => onChange({ ...form, urineOutputMl: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
@@ -211,8 +227,8 @@ export function RecordVitalsDialog({ form, onChange, onSubmit, onClose }: FormDi
               type="number"
               min="3"
               max="15"
-              value={form.gcsScore ?? 15}
-              onChange={(e) => onChange({ ...form, gcsScore: Number(e.target.value) })}
+              value={form.gcsScore ?? ''}
+              onChange={(e) => onChange({ ...form, gcsScore: numberOrUndefined(e.target.value) })}
               className={IPD_INPUT_CLASS}
             />
           </div>
