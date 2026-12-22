@@ -115,6 +115,17 @@ export const ROLES = {
   DOCTOR: 'DOCTOR',
   SAMPLE_COLLECTION_STAFF: 'SAMPLE_COLLECTION_STAFF',
   PLATFORM_ADMIN: 'PLATFORM_ADMIN',
+
+  // Hospital roles (V165). The list above is a laboratory's — nursing, pharmacy and radiology had
+  // no role at all, so staffing a hospital meant handing ward staff LAB_ADMINISTRATOR or nothing.
+  // These mirror `RoleName` on the backend; `Role` is only a string union, so a missing entry here
+  // does not break anything at runtime, it just stops the compiler helping.
+  HOSPITAL_ADMINISTRATOR: 'HOSPITAL_ADMINISTRATOR',
+  NURSE: 'NURSE',
+  WARD_INCHARGE: 'WARD_INCHARGE',
+  PHARMACIST: 'PHARMACIST',
+  RADIOLOGIST: 'RADIOLOGIST',
+  RADIOLOGY_TECHNOLOGIST: 'RADIOLOGY_TECHNOLOGIST',
 } as const;
 
 export type Role = (typeof ROLES)[keyof typeof ROLES];
