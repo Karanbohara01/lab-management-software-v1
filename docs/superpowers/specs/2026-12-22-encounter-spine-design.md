@@ -101,8 +101,40 @@ Encounter numbers for backfilled rows are derived from the source row's existing
 - Whether `LAB_ONLY` encounters are created for existing lab orders in the backfill, or only for new ones. Proposal: only new ones — backfilling an encounter for every historical lab order would manufacture millions of rows for pathology clinics that gain nothing from them.
 - Exact index set beyond the two unique constraints; `(organization_id, patient_id, started_at)` is the obvious read path.
 
+## Status
+
+Delivered:
+
+- **V164** — the `encounter` table, `encounter_id` on eight tables, and the backfill, including
+  adoption of all three of V106's `ipd_admission_id` links. Unexecuted: no database was reachable.
+- **Java model** — `EncounterType`, `EncounterStatus`, `Encounter`, `EncounterRepository`,
+  `EncounterService`. 22 tests; the Kathmandu-timezone assertion is mutation-verified, which
+  mattered because this machine's default zone *is* Asia/Kathmandu and the test would otherwise
+  have passed against `systemDefault()` by accident.
+- **IPD wired** — admission opens an episode, `finalizeDischarge` closes it. Uses `openUnchecked`
+  rather than the strict `openFor`, because V164 backfills stale `ADMITTED` rows as OPEN episodes
+  and enforcing one-open-episode-per-type on day one would reject re-admission of any patient a
+  clinic never formally discharged.
+- **V165** — the hospital role vocabulary: `HOSPITAL_ADMINISTRATOR`, `NURSE`, `WARD_INCHARGE`,
+  `PHARMACIST`, `RADIOLOGIST`, `RADIOLOGY_TECHNOLOGIST`, with money and clinical sign-off kept out
+  of nursing and reporting kept out of radiography. `HospitalRoleVocabularyTest` also adds an
+  enum-versus-migration drift guard that did not previously exist.
+
 ## Follow-on, in order
 
-1. Coded diagnosis hanging off the encounter.
-2. Hospital role vocabulary + per-organization custom roles.
-3. Collapsing `opd_visit`/`dental_visit`/`derm_visit` into the encounter, one module at a time.
+1. **Wire the remaining departments** — OPD, dental and dermatology open and close episodes the way
+   IPD now does. Until then their backfilled encounters exist but stop being maintained, which is
+   the drift this design's anti-goals warn about.
+2. **`invoice.encounter_id` populated**, which is what makes a consolidated hospital bill a query.
+   The column exists; nothing sets it, because `invoice` had no `ipd_admission_id` for the backfill
+   to read.
+3. **Coded diagnosis** hanging off the encounter, replacing five unrelated free-text columns
+   (`admittingDiagnosis`, `finalDiagnosis`, two separate `diagnosis`, `provisional_diagnosis`).
+   This is where ICD-10, insurance claims and HMIS reporting become possible.
+4. **Per-organization custom roles.** V165 closed the vocabulary gap, but `role` is still global
+   reference data with no `organization_id`, so a hospital cannot define "Ward Nurse, 3rd Floor".
+5. **Foreign keys on the `encounter_id` columns**, in a maintenance window, once row counts are
+   known.
+6. **Collapse `opd_visit`/`dental_visit`/`derm_visit`** into the encounter, one module at a time.
+7. **Count patients holding more than one open episode of a type**, clean them up, then switch the
+   IPD caller from `openUnchecked` to `openFor`.
