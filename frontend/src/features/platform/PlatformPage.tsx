@@ -24,6 +24,7 @@ import { OrganizationFormModal } from './OrganizationFormModal';
 import { OrganizationDetailModal } from './OrganizationDetailModal';
 import { SignupsTrend } from './SignupsTrend';
 import { PlanDistributionCard } from './PlanDistributionCard';
+import { RevenueIntelligenceCard } from './RevenueIntelligenceCard';
 import { UpcomingRenewalsCard, RecentClinicsCard, IntegrationAdoptionCard } from './PlatformActivityCards';
 import {
   ORG_STATUS_LABEL,
@@ -162,6 +163,7 @@ export function PlatformPage() {
   const summaryQ = useQuery(() => platformApi.summary(), []);
   const dashboardQ = useQuery(() => platformApi.dashboard(), []);
   const opsHealthQ = useQuery(() => platformApi.opsHealth(), []);
+  const revenueQ = useQuery(() => platformApi.revenueIntelligence(), []);
   const plansQ = useQuery(() => platformApi.plans(), []);
   const orgsQ = useQuery(
     () =>
@@ -181,6 +183,7 @@ export function PlatformPage() {
     summaryQ.refetch();
     dashboardQ.refetch();
     opsHealthQ.refetch();
+    revenueQ.refetch();
     orgsQ.refetch();
   };
 
@@ -314,6 +317,8 @@ export function PlatformPage() {
         filter={filter}
         onFilterChange={(next) => set({ filter: next })}
       />
+
+      {revenueQ.data && <RevenueIntelligenceCard data={revenueQ.data} />}
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">

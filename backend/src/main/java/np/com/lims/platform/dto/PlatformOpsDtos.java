@@ -113,4 +113,94 @@ public final class PlatformOpsDtos {
             List<CrossTenantAuditItem> recentSecurityEvents
     ) {
     }
+
+    // ===== SaaS Revenue Intelligence =====
+
+    public record RevenueByTypeRow(
+            String organizationType,
+            long clinicCount,
+            long payingCount,
+            BigDecimal mrr
+    ) {
+    }
+
+    public record OverdueAgingSummary(
+            long overdueInvoiceCount,
+            BigDecimal totalOverdueAmount,
+            BigDecimal bucket0To30,
+            BigDecimal bucket31To60,
+            BigDecimal bucket61Plus
+    ) {
+    }
+
+    public record RevenueIntelligenceResponse(
+            BigDecimal mrr,
+            BigDecimal arr,
+            BigDecimal arpu,
+            long totalClinics,
+            long activePayingClinics,
+            long trialClinics,
+            int trialToPaidRatePercent,
+            List<RevenueByTypeRow> revenueByType,
+            OverdueAgingSummary overdueAging
+    ) {
+    }
+
+    // ===== Tenant Health Profile, Quotas, Onboarding & Users =====
+
+    public record OnboardingCheckItem(
+            String key,
+            String label,
+            boolean completed,
+            String detail
+    ) {
+    }
+
+    public record TenantUserRow(
+            Long id,
+            String username,
+            String fullName,
+            String email,
+            boolean active,
+            List<String> roles
+    ) {
+    }
+
+    public record TenantHealthProfile(
+            Long organizationId,
+            String organizationName,
+            long activeUsers,
+            Integer maxUsers,
+            long activeBranches,
+            Integer maxBranches,
+            long totalPatients,
+            long ordersLast30Days,
+            long totalInvoices,
+            int onboardingCompleted,
+            int onboardingTotal,
+            List<OnboardingCheckItem> onboardingChecklist,
+            List<TenantUserRow> users
+    ) {
+    }
+
+    // ===== Read-only Support Impersonation =====
+
+    public record SupportSessionRequest(
+            @jakarta.validation.constraints.NotBlank
+            @jakarta.validation.constraints.Size(max = 300)
+            String reason
+    ) {
+    }
+
+    public record SupportSessionResponse(
+            String accessToken,
+            long expiresInSeconds,
+            Long organizationId,
+            String organizationName,
+            Long actingAsUserId,
+            String actingAsUsername,
+            String impersonatedBy,
+            boolean readOnly
+    ) {
+    }
 }

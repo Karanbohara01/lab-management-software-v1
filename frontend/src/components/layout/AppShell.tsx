@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { X } from 'lucide-react';
+import { LogOut, Megaphone, ShieldAlert, X } from 'lucide-react';
 import { SPRING_SMOOTH, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
 import { readScoped, writeScoped } from '@/lib/userScopedStorage';
+import { supportSession } from '@/features/auth/supportSession';
+import { platformApi } from '@/features/platform/api';
+import type { PlatformAnnouncement } from '@/features/platform/types';
 import { SidebarContent } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -53,8 +56,27 @@ export function AppShell() {
   );
   useBarcodeScanner(onGlobalBarcode);
   const [collapsed, setCollapsed] = useState(() => readScoped(COLLAPSE_KEY) === '1');
+  const activeSupport = supportSession.get();
+  const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([]);
+  const [dismissedIds, setDismissedIds] = useState<number[]>([]);
   const location = useLocation();
   const skipMotion = isTestEnv();
+
+  useEffect(() => {
+    if (isTestEnv()) return;
+    let mounted = true;
+    platformApi
+      .activeAnnouncements()
+      .then((list) => {
+        if (mounted) setAnnouncements(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const visibleAnnouncements = announcements.filter((a) => !dismissedIds.includes(a.id));
 
   // Close the mobile drawer whenever the route changes.
   useEffect(() => setDrawerOpen(false), [location.pathname]);
@@ -126,6 +148,67 @@ export function AppShell() {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
+          {activeSupport && (
+            <div
+              data-print-hide
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/40 bg-warning/15 px-4 py-2 text-xs text-foreground print:hidden"
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <ShieldAlert className="h-4 w-4 text-warning" aria-hidden />
+                Read-Only Support Session · Viewing <strong>{activeSupport.organizationName}</strong> as{' '}
+                <code className="rounded bg-surface/80 px-1 py-0.5 font-mono">{activeSupport.actingAsUsername}</code>
+                <span className="text-muted">(write actions disabled)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => supportSession.exit(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-warning/50 bg-surface px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-surface-muted"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden />
+                Exit Support Session
+              </button>
+            </div>
+          )}
+          {visibleAnnouncements.map((a) => (
+            <div
+              key={a.id}
+              data-print-hide
+              className={cn(
+                'flex items-start justify-between gap-3 border-b px-4 py-2 text-xs print:hidden',
+                a.severity === 'CRITICAL'
+                  ? 'border-danger/30 bg-danger/10 text-foreground'
+                  : a.severity === 'WARNING'
+                    ? 'border-warning/30 bg-warning/10 text-foreground'
+                    : 'border-primary/20 bg-primary/5 text-foreground',
+              )}
+            >
+              <div className="flex items-start gap-2">
+                <Megaphone
+                  className={cn(
+                    'mt-0.5 h-3.5 w-3.5 shrink-0',
+                    a.severity === 'CRITICAL'
+                      ? 'text-danger'
+                      : a.severity === 'WARNING'
+                        ? 'text-warning'
+                        : 'text-primary',
+                  )}
+                  aria-hidden
+                />
+                <span>
+                  <strong className="font-semibold">{a.title}:</strong> {a.message}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedIds((prev) => [...prev, a.id])}
+                aria-label="Dismiss announcement"
+                className="rounded p-0.5 text-muted hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </div>
+          ))}
           <Topbar onOpenMenu={() => setDrawerOpen(true)} onOpenShortcuts={openShortcutsHelp} />
           <main id="main-content" className="flex-1 px-4 py-6 lg:px-8">
             <Breadcrumbs />

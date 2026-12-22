@@ -105,7 +105,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // and AppUserDetailsService.loadUserById's javadoc for why: usernames are only unique
             // WITHIN an organization, so an id is the only value guaranteed to resolve to exactly
             // one account on every request.
-            Long userId = Long.valueOf(jwtService.parseSubject(token, expectedType));
+            String subject;
+            boolean readOnlySession = false;
+            if (expectedType == TokenType.ACCESS) {
+                JwtService.AccessTokenInfo info = jwtService.parseAccess(token);
+                subject = info.subject();
+                readOnlySession = info.readOnly();
+            } else {
+                subject = jwtService.parseSubject(token, expectedType);
+            }
+
+            if (readOnlySession && !isReadOnlyMethod(request.getMethod())) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"code\":\"FORBIDDEN\",\"message\":\"Read-only support session: write operations are disabled.\"}");
+                return;
+            }
+
+            Long userId = Long.valueOf(subject);
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails user = userDetailsService.loadUserById(userId);
                 if (user.isEnabled()) {
@@ -124,6 +141,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static boolean isReadOnlyMethod(String method) {
+        return HttpMethod.GET.matches(method)
+                || HttpMethod.HEAD.matches(method)
+                || HttpMethod.OPTIONS.matches(method);
     }
 
     /** Whether {@code ?token=} is honoured for this request's path at all. */

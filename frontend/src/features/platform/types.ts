@@ -318,3 +318,87 @@ export interface SystemHealthResponse {
   recentBackups: BackupRunSummary[];
   recentSecurityEvents: CrossTenantAuditItem[];
 }
+
+export interface RevenueByTypeRow {
+  organizationType: OrganizationType;
+  clinicCount: number;
+  payingCount: number;
+  mrr: number;
+}
+
+export interface OverdueAgingSummary {
+  overdueInvoiceCount: number;
+  totalOverdueAmount: number;
+  bucket0To30: number;
+  bucket31To60: number;
+  bucket61Plus: number;
+}
+
+export interface RevenueIntelligenceResponse {
+  mrr: number;
+  arr: number;
+  arpu: number;
+  totalClinics: number;
+  activePayingClinics: number;
+  trialClinics: number;
+  trialToPaidRatePercent: number;
+  revenueByType: RevenueByTypeRow[];
+  overdueAging: OverdueAgingSummary;
+}
+
+export interface OnboardingCheckItem {
+  key: string;
+  label: string;
+  completed: boolean;
+  detail: string;
+}
+
+export interface TenantUserRow {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string | null;
+  active: boolean;
+  roles: string[];
+}
+
+export interface TenantHealthProfile {
+  organizationId: number;
+  organizationName: string;
+  activeUsers: number;
+  maxUsers: number | null;
+  activeBranches: number;
+  maxBranches: number | null;
+  totalPatients: number;
+  ordersLast30Days: number;
+  totalInvoices: number;
+  onboardingCompleted: number;
+  onboardingTotal: number;
+  onboardingChecklist: OnboardingCheckItem[];
+  users: TenantUserRow[];
+}
+
+export interface SupportSessionResponse {
+  accessToken: string;
+  expiresInSeconds: number;
+  organizationId: number;
+  organizationName: string;
+  actingAsUserId: number;
+  actingAsUsername: string;
+  impersonatedBy: string;
+  readOnly: boolean;
+}
+
+export interface PlatformAnnouncement {
+  id: number;
+  title: string;
+  message: string;
+  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  targetType: OrganizationType | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  active: boolean;
+  liveNow: boolean;
+  createdBy: string;
+  createdAt: string;
+}

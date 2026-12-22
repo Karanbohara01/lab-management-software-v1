@@ -20,6 +20,11 @@ import java.util.UUID;
 public class JwtService {
 
     private static final String CLAIM_TYPE = "typ";
+    private static final String CLAIM_READ_ONLY = "ro";
+    private static final String CLAIM_IMPERSONATED_BY = "imp";
+
+    /** Read-only support sessions expire automatically after 20 minutes and carry no refresh token. */
+    static final Duration SUPPORT_SESSION_TTL = Duration.ofMinutes(20);
 
     /**
      * Fixed rather than configurable: the token exists only to bridge the gap between a click and
@@ -46,6 +51,9 @@ public class JwtService {
      * @param expiresAt when the signature stops validating
      */
     public record ParsedToken(String subject, String jti, Instant issuedAt, Instant expiresAt) {
+    }
+
+    public record AccessTokenInfo(String subject, boolean readOnly, String impersonatedBy) {
     }
 
     private final JwtProperties properties;
@@ -79,6 +87,28 @@ public class JwtService {
         return issue(subject, TokenType.DOWNLOAD, DOWNLOAD_TOKEN_TTL.toSeconds(), null);
     }
 
+    /**
+     * Issues a short-lived, read-only ACCESS token for an audited platform-support session.
+     * {@link JwtAuthenticationFilter} rejects any non-read HTTP method carrying this token.
+     */
+    public String issueSupportAccessToken(String subject, String impersonatedBy) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .issuer(properties.issuer())
+                .subject(subject)
+                .claim(CLAIM_TYPE, TokenType.ACCESS.name())
+                .claim(CLAIM_READ_ONLY, true)
+                .claim(CLAIM_IMPERSONATED_BY, impersonatedBy)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(SUPPORT_SESSION_TTL.toSeconds())))
+                .signWith(key)
+                .compact();
+    }
+
+    public long supportSessionTtlSeconds() {
+        return SUPPORT_SESSION_TTL.toSeconds();
+    }
+
     public long accessTokenTtlSeconds() {
         return properties.accessTokenTtl().toSeconds();
     }
@@ -95,6 +125,28 @@ public class JwtService {
     /** Parses and validates a token, asserting the expected type. Throws {@link ApiException} on any failure. */
     public String parseSubject(String token, TokenType expectedType) {
         return parse(token, expectedType).subject();
+    }
+
+    /** Parses an ACCESS token and exposes support-session read-only/impersonator claims if present. */
+    public AccessTokenInfo parseAccess(String token) {
+        try {
+            Claims claims = Jwts.parser()
+                    .verifyWith(key)
+                    .requireIssuer(properties.issuer())
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+            if (!TokenType.ACCESS.name().equals(claims.get(CLAIM_TYPE, String.class))) {
+                throw new ApiException(ErrorCode.TOKEN_INVALID, "Unexpected token type");
+            }
+            boolean readOnly = Boolean.TRUE.equals(claims.get(CLAIM_READ_ONLY, Boolean.class));
+            String impersonatedBy = claims.get(CLAIM_IMPERSONATED_BY, String.class);
+            return new AccessTokenInfo(claims.getSubject(), readOnly, impersonatedBy);
+        } catch (ExpiredJwtException e) {
+            throw new ApiException(ErrorCode.TOKEN_EXPIRED, "Token has expired");
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new ApiException(ErrorCode.TOKEN_INVALID, "Token is invalid");
+        }
     }
 
     /**

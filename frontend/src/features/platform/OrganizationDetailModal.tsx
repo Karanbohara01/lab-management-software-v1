@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Receipt } from 'lucide-react';
+import { CheckCircle2, Circle, Eye, LogOut, Receipt, ShieldCheck } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +14,7 @@ import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
+import { supportSession } from '@/features/auth/supportSession';
 import { platformApi } from './api';
 import { ModulePicker } from './ModulePicker';
 import {
@@ -80,11 +81,23 @@ export function OrganizationDetailModal({
    * goes through this dialog for.
    */
   const [confirmSave, setConfirmSave] = useState(false);
+  const [supportDialogOpen, setSupportDialogOpen] = useState(false);
   /** Held across the whole save INCLUDING the refetch that follows it — see `saveEntitlement`. */
   const [savingEntitlement, setSavingEntitlement] = useState(false);
 
   const { data: org, loading, error, refetch } = useQuery(
     () => (organizationId ? platformApi.organization(organizationId) : Promise.resolve(null)),
+    [organizationId],
+  );
+
+  const {
+    data: healthProfile,
+    refetch: refetchHealth,
+  } = useQuery(
+    () =>
+      organizationId && typeof platformApi.tenantHealth === 'function'
+        ? platformApi.tenantHealth(organizationId).catch(() => null)
+        : Promise.resolve(null),
     [organizationId],
   );
 
@@ -464,9 +477,133 @@ export function OrganizationDetailModal({
                 </ul>
               </div>
             )}
+
+            {healthProfile && (
+              <div className="space-y-4 border-t border-border pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-label uppercase text-muted">
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden />
+                    Tenant Health, Quotas & Support Access
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setSupportDialogOpen(true)}
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden />
+                    Open Read-Only Support Session
+                  </Button>
+                </div>
+
+                {/* Quota Utilization */}
+                <div className="grid gap-2.5 sm:grid-cols-4 text-xs">
+                  <div className="rounded-md border border-border bg-surface-muted/40 p-2.5">
+                    <div className="text-muted">Active Users</div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {healthProfile.activeUsers}
+                      {healthProfile.maxUsers != null ? ` / ${healthProfile.maxUsers}` : ''}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-border bg-surface-muted/40 p-2.5">
+                    <div className="text-muted">Branches</div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {healthProfile.activeBranches}
+                      {healthProfile.maxBranches != null ? ` / ${healthProfile.maxBranches}` : ''}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-border bg-surface-muted/40 p-2.5">
+                    <div className="text-muted">Orders (30d)</div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {healthProfile.ordersLast30Days.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded-md border border-border bg-surface-muted/40 p-2.5">
+                    <div className="text-muted">Onboarding</div>
+                    <div className="mt-0.5 font-semibold tabular-nums text-foreground">
+                      {healthProfile.onboardingCompleted}/{healthProfile.onboardingTotal} checks
+                    </div>
+                  </div>
+                </div>
+
+                {/* Onboarding Readiness Checklist */}
+                <ul className="grid gap-1.5 sm:grid-cols-2 text-xs">
+                  {healthProfile.onboardingChecklist.map((item) => (
+                    <li key={item.key} className="flex items-start gap-2 rounded border border-border/70 bg-surface px-2.5 py-1.5">
+                      {item.completed ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
+                      ) : (
+                        <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+                      )}
+                      <div>
+                        <div className="font-medium text-foreground">{item.label}</div>
+                        <div className="text-[11px] text-muted">{item.detail}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Users & Emergency Session Revocation */}
+                {healthProfile.users.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-muted">
+                      Clinic Accounts ({healthProfile.users.length})
+                    </div>
+                    <div className="max-h-44 overflow-y-auto rounded-md border border-border">
+                      <table className="w-full text-left text-xs">
+                        <tbody className="divide-y divide-border/60">
+                          {healthProfile.users.map((u) => (
+                            <tr key={u.id}>
+                              <td className="px-3 py-1.5">
+                                <div className="font-medium text-foreground">{u.fullName || u.username}</div>
+                                <div className="font-mono text-[10px] text-muted">{u.username}</div>
+                              </td>
+                              <td className="px-3 py-1.5 text-[11px] text-muted">
+                                {u.roles.join(', ') || 'No role'}
+                              </td>
+                              <td className="px-3 py-1.5 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busy || !u.active}
+                                  onClick={() =>
+                                    act(async () => {
+                                      await platformApi.revokeUserSessions(org.id, u.id);
+                                      refetchHealth();
+                                    }, `Revoked all active sessions for ${u.username}`)
+                                  }
+                                >
+                                  <LogOut className="h-3 w-3" aria-hidden />
+                                  Revoke sessions
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : null}
       </Modal>
+
+      <ConfirmDialog
+        open={supportDialogOpen}
+        onClose={() => setSupportDialogOpen(false)}
+        onConfirm={async (reason) => {
+          if (!org || !reason?.trim()) return;
+          const res = await platformApi.startSupportSession(org.id, reason.trim());
+          supportSession.enter(res);
+        }}
+        title="Open Read-Only Support Session?"
+        message="You will view this clinic's workspace for up to 20 minutes with all write actions blocked at the API level. This access and your reason are permanently recorded in the audit log."
+        reason="required"
+        confirmLabel="Start Support Session"
+        tone="primary"
+      />
 
       {/* A sibling, not a child: two stacked Modals fight over the same focus trap (see Modal's
           `confirmClose` note), and this is how the rest of the app nests a confirmation inside a

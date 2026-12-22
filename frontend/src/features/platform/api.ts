@@ -9,11 +9,15 @@ import type {
   OrganizationStatus,
   OrganizationType,
   Plan,
+  PlatformAnnouncement,
   PlatformDashboard,
   PlatformSummary,
+  RevenueIntelligenceResponse,
   Subscription,
   SubscriptionStatus,
+  SupportSessionResponse,
   SystemHealthResponse,
+  TenantHealthProfile,
 } from './types';
 
 export interface PlatformRole {
@@ -139,6 +143,16 @@ export const platformApi = {
 
   // ===== System Health & Ops =====
   opsHealth: () => httpClient.get<SystemHealthResponse>('/platform/ops/health').then((r) => r.data),
+  revenueIntelligence: () =>
+    httpClient.get<RevenueIntelligenceResponse>('/platform/ops/revenue').then((r) => r.data),
+  tenantHealth: (id: number) =>
+    httpClient.get<TenantHealthProfile>(`/platform/ops/organizations/${id}/health`).then((r) => r.data),
+  revokeUserSessions: (orgId: number, userId: number) =>
+    httpClient.post(`/platform/ops/organizations/${orgId}/users/${userId}/revoke-sessions`).then(() => undefined),
+  startSupportSession: (orgId: number, reason: string) =>
+    httpClient
+      .post<SupportSessionResponse>(`/platform/ops/organizations/${orgId}/support-session`, { reason })
+      .then((r) => r.data),
   globalAudit: (params: {
     organizationId?: number;
     module?: string;
@@ -149,4 +163,20 @@ export const platformApi = {
   }) => httpClient.get<PageResponse<CrossTenantAuditItem>>('/platform/ops/audit', { params }).then((r) => r.data),
   runBillingSweep: () => httpClient.post<Record<string, unknown>>('/platform/billing/run-sweep').then((r) => r.data),
   runBackup: () => httpClient.post<Record<string, unknown>>('/backups/run').then((r) => r.data),
+
+  // ===== Announcements =====
+  activeAnnouncements: () => httpClient.get<PlatformAnnouncement[]>('/announcements/active').then((r) => r.data),
+  announcements: () => httpClient.get<PlatformAnnouncement[]>('/platform/announcements').then((r) => r.data),
+  createAnnouncement: (payload: {
+    title: string;
+    message: string;
+    severity: 'INFO' | 'WARNING' | 'CRITICAL';
+    targetType?: OrganizationType | null;
+    startsAt?: string | null;
+    endsAt?: string | null;
+  }) => httpClient.post<PlatformAnnouncement>('/platform/announcements', payload).then((r) => r.data),
+  toggleAnnouncement: (id: number) =>
+    httpClient.post<PlatformAnnouncement>(`/platform/announcements/${id}/toggle`).then((r) => r.data),
+  deleteAnnouncement: (id: number) =>
+    httpClient.delete(`/platform/announcements/${id}`).then(() => undefined),
 };

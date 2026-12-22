@@ -4,10 +4,17 @@ import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.HikariPoolMXBean;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
+import np.com.lims.auth.RefreshTokenDenylist;
 import np.com.lims.backup.BackupRunRepository;
 import np.com.lims.common.api.PageResponse;
+import np.com.lims.common.audit.AuditService;
+import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.web.CurrentUser;
 import np.com.lims.platform.dto.PlatformOpsDtos.*;
 import np.com.lims.platform.entity.Organization;
+import np.com.lims.platform.entity.OrganizationStatus;
+import np.com.lims.platform.entity.Subscription;
+import np.com.lims.security.JwtService;
 import org.springframework.core.env.Environment;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -49,18 +56,30 @@ public class PlatformOpsService {
     private final DataSource dataSource;
     private final Environment environment;
     private final OrganizationRepository organizationRepository;
+    private final SubscriptionRepository subscriptionRepository;
     private final BackupRunRepository backupRunRepository;
+    private final RefreshTokenDenylist refreshTokenDenylist;
+    private final JwtService jwtService;
+    private final AuditService auditService;
 
     public PlatformOpsService(EntityManager entityManager,
                               DataSource dataSource,
                               Environment environment,
                               OrganizationRepository organizationRepository,
-                              BackupRunRepository backupRunRepository) {
+                              SubscriptionRepository subscriptionRepository,
+                              BackupRunRepository backupRunRepository,
+                              RefreshTokenDenylist refreshTokenDenylist,
+                              JwtService jwtService,
+                              AuditService auditService) {
         this.entityManager = entityManager;
         this.dataSource = dataSource;
         this.environment = environment;
         this.organizationRepository = organizationRepository;
+        this.subscriptionRepository = subscriptionRepository;
         this.backupRunRepository = backupRunRepository;
+        this.refreshTokenDenylist = refreshTokenDenylist;
+        this.jwtService = jwtService;
+        this.auditService = auditService;
     }
 
     public SystemHealthResponse systemHealth() {
@@ -126,6 +145,272 @@ public class PlatformOpsService {
 
         int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
         return new PageResponse<>(items, page, size, total, totalPages, page == 0, page + 1 >= totalPages);
+    }
+
+    // ===== SaaS Revenue Intelligence =====
+
+    @SuppressWarnings("unchecked")
+    public RevenueIntelligenceResponse revenueIntelligence() {
+        List<Organization> allOrgs = organizationRepository.findAll();
+        BigDecimal totalMrr = BigDecimal.ZERO;
+        long activePaying = 0;
+        long trialCount = 0;
+        Map<String, long[]> typeCounts = new LinkedHashMap<>();
+        Map<String, BigDecimal> typeMrr = new LinkedHashMap<>();
+
+        for (Organization o : allOrgs) {
+            String typeKey = o.getOrganizationType() != null ? o.getOrganizationType().name() : "PATHOLOGY_LAB";
+            typeCounts.computeIfAbsent(typeKey, k -> new long[2])[0]++;
+            typeMrr.putIfAbsent(typeKey, BigDecimal.ZERO);
+
+            if (o.getStatus() == OrganizationStatus.TRIAL) {
+                trialCount++;
+            }
+            Subscription sub = subscriptionRepository.findFirstByOrganizationIdOrderByStartedAtDesc(o.getId()).orElse(null);
+            if (sub != null && sub.getStatus().isBillable() && sub.getPlan() != null) {
+                BigDecimal price = sub.getPlan().getPriceMonthly() != null ? sub.getPlan().getPriceMonthly() : BigDecimal.ZERO;
+                totalMrr = totalMrr.add(price);
+                activePaying++;
+                typeCounts.get(typeKey)[1]++;
+                typeMrr.merge(typeKey, price, BigDecimal::add);
+            }
+        }
+
+        BigDecimal arr = totalMrr.multiply(BigDecimal.valueOf(12));
+        BigDecimal arpu = activePaying > 0
+                ? totalMrr.divide(BigDecimal.valueOf(activePaying), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        long conversionDenom = activePaying + trialCount;
+        int trialToPaid = conversionDenom > 0
+                ? (int) Math.round((activePaying * 100.0) / conversionDenom)
+                : 0;
+
+        List<RevenueByTypeRow> byType = new ArrayList<>();
+        for (Map.Entry<String, long[]> entry : typeCounts.entrySet()) {
+            byType.add(new RevenueByTypeRow(
+                    entry.getKey(),
+                    entry.getValue()[0],
+                    entry.getValue()[1],
+                    typeMrr.getOrDefault(entry.getKey(), BigDecimal.ZERO)
+            ));
+        }
+
+        // Overdue subscription invoice aging
+        long overdueCount = 0;
+        BigDecimal overdueTotal = BigDecimal.ZERO;
+        BigDecimal b0_30 = BigDecimal.ZERO;
+        BigDecimal b31_60 = BigDecimal.ZERO;
+        BigDecimal b61Plus = BigDecimal.ZERO;
+        try {
+            Instant now = Instant.now();
+            List<Object[]> rows = entityManager.createNativeQuery(
+                    "SELECT total_amount, due_at FROM subscription_invoice " +
+                            "WHERE status IN ('PENDING', 'OVERDUE') AND due_at < :now")
+                    .setParameter("now", Timestamp.from(now))
+                    .getResultList();
+            for (Object[] r : rows) {
+                BigDecimal amt = r[0] != null ? new BigDecimal(r[0].toString()) : BigDecimal.ZERO;
+                Instant due = toInstant(r[1]);
+                long daysOverdue = due != null ? ChronoUnit.DAYS.between(due, now) : 0;
+                overdueCount++;
+                overdueTotal = overdueTotal.add(amt);
+                if (daysOverdue <= 30) {
+                    b0_30 = b0_30.add(amt);
+                } else if (daysOverdue <= 60) {
+                    b31_60 = b31_60.add(amt);
+                } else {
+                    b61Plus = b61Plus.add(amt);
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+
+        return new RevenueIntelligenceResponse(
+                totalMrr,
+                arr,
+                arpu,
+                allOrgs.size(),
+                activePaying,
+                trialCount,
+                trialToPaid,
+                byType,
+                new OverdueAgingSummary(overdueCount, overdueTotal, b0_30, b31_60, b61Plus)
+        );
+    }
+
+    // ===== Tenant Health Profile, Onboarding & Users =====
+
+    @SuppressWarnings("unchecked")
+    public TenantHealthProfile tenantHealthProfile(Long organizationId) {
+        Organization org = organizationRepository.findById(organizationId)
+                .orElseThrow(() -> ApiException.notFound("Organization", organizationId));
+        Subscription current = subscriptionRepository.findFirstByOrganizationIdOrderByStartedAtDesc(organizationId).orElse(null);
+        Integer maxUsers = current != null && current.getPlan() != null ? current.getPlan().getMaxUsers() : null;
+        Integer maxBranches = current != null && current.getPlan() != null ? current.getPlan().getMaxBranches() : null;
+
+        long activeUsers = scalarLong("SELECT COUNT(*) FROM app_user WHERE organization_id = :id AND active = 1", organizationId);
+        long activeBranches = scalarLong("SELECT COUNT(*) FROM branch WHERE organization_id = :id AND active = 1", organizationId);
+        long totalPatients = scalarLong("SELECT COUNT(*) FROM patient WHERE organization_id = :id", organizationId);
+        long totalInvoices = scalarLong("SELECT COUNT(*) FROM invoice WHERE organization_id = :id AND status <> 'CANCELLED'", organizationId);
+        long ordersLast30d = 0;
+        try {
+            Object v = entityManager.createNativeQuery(
+                            "SELECT COUNT(*) FROM lab_order WHERE organization_id = :id AND ordered_at >= :since")
+                    .setParameter("id", organizationId)
+                    .setParameter("since", Timestamp.from(Instant.now().minus(30, ChronoUnit.DAYS)))
+                    .getSingleResult();
+            if (v != null) ordersLast30d = ((Number) v).longValue();
+        } catch (RuntimeException ignored) {
+        }
+
+        long activeTests = scalarLong("SELECT COUNT(*) FROM lab_test WHERE organization_id = :id AND active = 1", organizationId);
+        long totalClinicalActivity = scalarLong("SELECT COUNT(*) FROM lab_order WHERE organization_id = :id", organizationId)
+                + scalarLong("SELECT COUNT(*) FROM opd_visit WHERE organization_id = :id", organizationId)
+                + scalarLong("SELECT COUNT(*) FROM ipd_admission WHERE organization_id = :id", organizationId);
+        long profileConfigured = scalarLong(
+                "SELECT COUNT(*) FROM laboratory_profile WHERE organization_id = :id AND (phone IS NOT NULL AND phone <> '' OR address IS NOT NULL AND address <> '')",
+                organizationId);
+        long integrationsConfigured = scalarLong("SELECT COUNT(*) FROM ird_credentials WHERE organization_id = :id AND ird_enabled = 1", organizationId)
+                + scalarLong("SELECT COUNT(*) FROM payment_credentials WHERE organization_id = :id AND (esewa_enabled = 1 OR khalti_enabled = 1)", organizationId)
+                + scalarLong("SELECT COUNT(*) FROM sms_credentials WHERE organization_id = :id AND sms_enabled = 1", organizationId)
+                + scalarLong("SELECT COUNT(*) FROM lab_analyzer WHERE organization_id = :id AND active = 1", organizationId);
+
+        List<OnboardingCheckItem> checklist = List.of(
+                new OnboardingCheckItem("profile", "Clinic profile & contact configured", profileConfigured > 0,
+                        profileConfigured > 0 ? "Letterhead & contact details saved" : "Pending profile setup"),
+                new OnboardingCheckItem("catalog", "Active test / service catalogue", activeTests > 0,
+                        activeTests + " active test(s)"),
+                new OnboardingCheckItem("team", "Staff accounts provisioned", activeUsers >= 2,
+                        activeUsers + " active user(s)"),
+                new OnboardingCheckItem("activity", "First clinical order or visit recorded", totalClinicalActivity > 0,
+                        totalClinicalActivity + " total episode(s)/order(s)"),
+                new OnboardingCheckItem("integrations", "IRD / Payment / SMS / LIS integration enabled", integrationsConfigured > 0,
+                        integrationsConfigured > 0 ? integrationsConfigured + " integration(s) active" : "None configured yet")
+        );
+        int completed = (int) checklist.stream().filter(OnboardingCheckItem::completed).count();
+
+        // Tenant users & roles (cross-tenant native query)
+        Map<Long, TenantUserRow> userMap = new LinkedHashMap<>();
+        try {
+            List<Object[]> uRows = entityManager.createNativeQuery(
+                    "SELECT u.id, u.username, u.full_name, u.email, u.active, r.name " +
+                            "FROM app_user u " +
+                            "LEFT JOIN user_role ur ON ur.user_id = u.id " +
+                            "LEFT JOIN role r ON r.id = ur.role_id " +
+                            "WHERE u.organization_id = :id ORDER BY u.active DESC, u.id ASC")
+                    .setParameter("id", organizationId)
+                    .getResultList();
+            for (Object[] r : uRows) {
+                Long uid = ((Number) r[0]).longValue();
+                String roleName = r[5] != null ? String.valueOf(r[5]) : null;
+                TenantUserRow existing = userMap.get(uid);
+                if (existing == null) {
+                    List<String> roles = new ArrayList<>();
+                    if (roleName != null) roles.add(roleName);
+                    userMap.put(uid, new TenantUserRow(
+                            uid,
+                            String.valueOf(r[1]),
+                            r[2] != null ? String.valueOf(r[2]) : "",
+                            r[3] != null ? String.valueOf(r[3]) : null,
+                            Boolean.TRUE.equals(r[4]) || (r[4] instanceof Number n && n.intValue() == 1),
+                            roles
+                    ));
+                } else if (roleName != null && !existing.roles().contains(roleName)) {
+                    existing.roles().add(roleName);
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+
+        return new TenantHealthProfile(
+                org.getId(),
+                org.getName(),
+                activeUsers,
+                maxUsers,
+                activeBranches,
+                maxBranches,
+                totalPatients,
+                ordersLast30d,
+                totalInvoices,
+                completed,
+                checklist.size(),
+                checklist,
+                new ArrayList<>(userMap.values())
+        );
+    }
+
+    @Transactional
+    public void revokeTenantUserSessions(Long organizationId, Long userId) {
+        Organization org = organizationRepository.findById(organizationId)
+                .orElseThrow(() -> ApiException.notFound("Organization", organizationId));
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery(
+                        "SELECT id, username FROM app_user WHERE id = :uid AND organization_id = :oid")
+                .setParameter("uid", userId)
+                .setParameter("oid", organizationId)
+                .getResultList();
+        if (rows.isEmpty()) {
+            throw ApiException.notFound("User in organization", userId);
+        }
+        String username = String.valueOf(rows.get(0)[1]);
+        refreshTokenDenylist.revokeAllForUser(userId);
+        auditService.record("PLATFORM", "FORCE_REVOKE_SESSIONS", "User", userId,
+                "Platform operator revoked all active refresh sessions for " + username
+                        + " (" + org.getName() + ")",
+                null, null);
+    }
+
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public SupportSessionResponse startReadOnlySupportSession(Long organizationId, String reason) {
+        Organization org = organizationRepository.findById(organizationId)
+                .orElseThrow(() -> ApiException.notFound("Organization", organizationId));
+
+        // Prefer an active clinic administrator so the operator can inspect all clinic modules cleanly.
+        List<Object[]> candidates = entityManager.createNativeQuery(
+                        "SELECT u.id, u.username, " +
+                                "CASE WHEN EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id " +
+                                "   WHERE ur.user_id = u.id AND r.name IN ('HOSPITAL_ADMINISTRATOR','LAB_ADMINISTRATOR','PATHOLOGY_ADMIN','SUPER_ADMIN')) " +
+                                "THEN 0 ELSE 1 END AS prio " +
+                                "FROM app_user u " +
+                                "WHERE u.organization_id = :oid AND u.active = 1 " +
+                                "ORDER BY prio ASC, u.id ASC LIMIT 1")
+                .setParameter("oid", organizationId)
+                .getResultList();
+
+        if (candidates.isEmpty()) {
+            throw ApiException.conflict("This clinic has no active user accounts to open a support session with.");
+        }
+
+        Long targetUserId = ((Number) candidates.get(0)[0]).longValue();
+        String targetUsername = String.valueOf(candidates.get(0)[1]);
+        String operator = CurrentUser.username() != null ? CurrentUser.username() : "platform-admin";
+        String token = jwtService.issueSupportAccessToken(String.valueOf(targetUserId), operator);
+
+        auditService.record("PLATFORM", "SUPPORT_SESSION_START", "Organization", organizationId,
+                "Operator " + operator + " opened read-only support session for " + org.getName()
+                        + " as " + targetUsername + " — reason: " + reason.trim(),
+                null, null);
+
+        return new SupportSessionResponse(
+                token,
+                jwtService.supportSessionTtlSeconds(),
+                org.getId(),
+                org.getName(),
+                targetUserId,
+                targetUsername,
+                operator,
+                true
+        );
+    }
+
+    private long scalarLong(String sql, Long orgId) {
+        try {
+            Object v = entityManager.createNativeQuery(sql).setParameter("id", orgId).getSingleResult();
+            return v == null ? 0L : ((Number) v).longValue();
+        } catch (RuntimeException ignored) {
+            return 0L;
+        }
     }
 
     private RuntimeTelemetry runtimeTelemetry() {

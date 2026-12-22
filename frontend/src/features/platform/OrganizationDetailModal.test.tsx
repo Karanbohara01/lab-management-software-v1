@@ -66,6 +66,7 @@ describe('OrganizationDetailModal — clinic type & modules', () => {
   beforeEach(() => {
     vi.spyOn(platformApi, 'organization').mockResolvedValue(ORG);
     vi.spyOn(platformApi, 'modules').mockResolvedValue(modulesOf('HOSPITAL', HOSPITAL_PRESET));
+    vi.spyOn(platformApi, 'tenantHealth').mockResolvedValue(null as never);
   });
   afterEach(() => {
     cleanup();
@@ -76,7 +77,9 @@ describe('OrganizationDetailModal — clinic type & modules', () => {
     vi.spyOn(platformApi, 'modules').mockResolvedValue(modulesOf('HOSPITAL', ['PATHOLOGY', 'PHARMACY', 'BILLING']));
     renderModal();
 
-    expect(await screen.findByLabelText('Clinic type')).toHaveValue('HOSPITAL');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Clinic type')).toHaveValue('HOSPITAL');
+    });
     expect(screen.getByLabelText(MODULE_LABEL.PHARMACY)).toBeChecked();
     expect(screen.getByLabelText(MODULE_LABEL.BILLING)).toBeChecked();
     expect(screen.getByLabelText(MODULE_LABEL.RADIOLOGY)).not.toBeChecked();

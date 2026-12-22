@@ -5,9 +5,11 @@ import {
   Cpu,
   Database,
   HardDrive,
+  Megaphone,
   Play,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -76,7 +78,14 @@ export function PlatformOpsPage() {
   const [auditModule, setAuditModule] = useState('');
   const [auditPage, setAuditPage] = useState(0);
 
+  const [annTitle, setAnnTitle] = useState('');
+  const [annMessage, setAnnMessage] = useState('');
+  const [annSeverity, setAnnSeverity] = useState<'INFO' | 'WARNING' | 'CRITICAL'>('INFO');
+  const [annTarget, setAnnTarget] = useState<string>('');
+  const [savingAnn, setSavingAnn] = useState(false);
+
   const healthQ = useQuery(() => platformApi.opsHealth(), []);
+  const announcementsQ = useQuery(() => platformApi.announcements(), []);
   const auditQ = useQuery(
     () =>
       platformApi.globalAudit({
@@ -111,6 +120,49 @@ export function PlatformOpsPage() {
       toast.error(err instanceof ApiError ? err.message : 'Billing sweep failed');
     } finally {
       setRunningSweep(false);
+    }
+  };
+
+  const handlePublishAnnouncement = async () => {
+    if (!annTitle.trim() || !annMessage.trim()) {
+      toast.error('Title and message are required');
+      return;
+    }
+    setSavingAnn(true);
+    try {
+      await platformApi.createAnnouncement({
+        title: annTitle.trim(),
+        message: annMessage.trim(),
+        severity: annSeverity,
+        targetType: (annTarget || null) as OrganizationType | null,
+      });
+      setAnnTitle('');
+      setAnnMessage('');
+      toast.success('Announcement published');
+      announcementsQ.refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to publish announcement');
+    } finally {
+      setSavingAnn(false);
+    }
+  };
+
+  const handleToggleAnnouncement = async (id: number) => {
+    try {
+      await platformApi.toggleAnnouncement(id);
+      announcementsQ.refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to update announcement');
+    }
+  };
+
+  const handleDeleteAnnouncement = async (id: number) => {
+    try {
+      await platformApi.deleteAnnouncement(id);
+      toast.success('Announcement removed');
+      announcementsQ.refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to delete announcement');
     }
   };
 
@@ -442,6 +494,103 @@ export function PlatformOpsPage() {
                     </tbody>
                   </table>
                 </div>
+              )}
+            </CardBody>
+          </Card>
+
+          {/* Platform-Wide Announcements & Maintenance Banners */}
+          <Card>
+            <CardHeader
+              title="Platform Announcements & Maintenance Banners"
+              description="Publish targeted in-app banners to all clinics or a specific facility type (shown live at the top of AppShell)."
+            />
+            <CardBody className="space-y-4">
+              <div className="grid gap-3 rounded-lg border border-border bg-surface-muted/30 p-3.5 sm:grid-cols-12">
+                <input
+                  type="text"
+                  placeholder="Banner title (e.g. Scheduled maintenance Sunday 2:00 AM)"
+                  value={annTitle}
+                  onChange={(e) => setAnnTitle(e.target.value)}
+                  className="h-9 rounded-md border border-input bg-surface px-3 text-xs text-foreground sm:col-span-5"
+                />
+                <select
+                  aria-label="Announcement severity"
+                  value={annSeverity}
+                  onChange={(e) => setAnnSeverity(e.target.value as 'INFO' | 'WARNING' | 'CRITICAL')}
+                  className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground sm:col-span-2"
+                >
+                  <option value="INFO">Info</option>
+                  <option value="WARNING">Warning</option>
+                  <option value="CRITICAL">Critical</option>
+                </select>
+                <select
+                  aria-label="Target facility type"
+                  value={annTarget}
+                  onChange={(e) => setAnnTarget(e.target.value)}
+                  className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground sm:col-span-3"
+                >
+                  <option value="">All clinics</option>
+                  <option value="PATHOLOGY_LAB">Pathology labs only</option>
+                  <option value="POLYCLINIC">Polyclinics only</option>
+                  <option value="HOSPITAL">Hospitals only</option>
+                  <option value="CUSTOM">Custom only</option>
+                </select>
+                <Button
+                  size="sm"
+                  onClick={handlePublishAnnouncement}
+                  loading={savingAnn}
+                  className="sm:col-span-2"
+                >
+                  <Megaphone className="h-3.5 w-3.5" aria-hidden />
+                  Publish
+                </Button>
+                <input
+                  type="text"
+                  placeholder="Banner message shown to users…"
+                  value={annMessage}
+                  onChange={(e) => setAnnMessage(e.target.value)}
+                  className="h-9 rounded-md border border-input bg-surface px-3 text-xs text-foreground sm:col-span-12"
+                />
+              </div>
+
+              {announcementsQ.data && announcementsQ.data.length > 0 && (
+                <ul className="divide-y divide-border rounded-lg border border-border text-xs">
+                  {announcementsQ.data.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            tone={a.severity === 'CRITICAL' ? 'danger' : a.severity === 'WARNING' ? 'warning' : 'info'}
+                            variant="subtle"
+                          >
+                            {a.severity}
+                          </Badge>
+                          <Badge tone={a.liveNow ? 'success' : 'neutral'} variant="subtle">
+                            {a.liveNow ? 'Live' : 'Paused'}
+                          </Badge>
+                          <span className="font-semibold text-foreground">{a.title}</span>
+                          <span className="text-[11px] text-muted">
+                            ({a.targetType ? ORGANIZATION_TYPE_LABEL[a.targetType] : 'All clinics'})
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-muted">{a.message}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button size="sm" variant="secondary" onClick={() => handleToggleAnnouncement(a.id)}>
+                          {a.active ? 'Pause' : 'Resume'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label="Delete announcement"
+                          onClick={() => handleDeleteAnnouncement(a.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               )}
             </CardBody>
           </Card>
