@@ -198,7 +198,7 @@ export function IpdAdmissionsPage() {
                 ) : error ? (
                   <tr>
                     <td colSpan={9} className="p-0">
-                      <ErrorState message={error} onRetry={loadData} />
+                      <ErrorState message={error} onRetry={() => void loadData()} />
                     </td>
                   </tr>
                 ) : admissions.length === 0 ? (

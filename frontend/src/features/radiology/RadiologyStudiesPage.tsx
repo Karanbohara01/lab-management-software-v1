@@ -102,7 +102,7 @@ export function RadiologyStudiesPage() {
           </div>
         ) : error ? (
           <div className="bg-white rounded-2xl border border-neutral-200">
-            <ErrorState message={error} onRetry={loadStudies} />
+            <ErrorState message={error} onRetry={() => void loadStudies()} />
           </div>
         ) : studies.length === 0 ? (
           <div className="p-16 text-center text-neutral-500 text-xs bg-white rounded-2xl border border-neutral-200">
