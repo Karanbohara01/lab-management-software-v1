@@ -87,6 +87,7 @@ class PartnerPortalClientOrdersTest {
     @Mock private SequenceService sequenceService;
     @Mock private AuditService auditService;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private np.com.lims.branch.BranchStamp branchStamp;
 
     private PathologyOpsService service;
 
@@ -100,7 +101,7 @@ class PartnerPortalClientOrdersTest {
                 testResultRepository, testResultService, labTestRepository, patientRepository,
                 labOrderRepository, labOrderService, invoiceRepository, reportRepository,
                 laboratoryProfileService, accountingBridgeService, entityManager,
-                sequenceService, auditService, new ObjectMapper(), passwordEncoder);
+                sequenceService, auditService, new ObjectMapper(), passwordEncoder, branchStamp);
 
         Session session = mock(Session.class);
         Filter filter = mock(Filter.class);

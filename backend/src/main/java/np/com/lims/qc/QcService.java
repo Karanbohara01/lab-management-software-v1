@@ -1,5 +1,6 @@
 package np.com.lims.qc;
 
+import np.com.lims.branch.BranchStamp;
 import np.com.lims.catalog.LabTestRepository;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.catalog.entity.TestParameter;
@@ -84,14 +85,17 @@ public class QcService {
     private final LabTestRepository testRepository;
     private final WestgardEvaluator westgard;
     private final AuditService auditService;
+    private final BranchStamp branchStamp;
 
     public QcService(QcMaterialRepository materialRepository, QcRunRepository runRepository,
-                     LabTestRepository testRepository, WestgardEvaluator westgard, AuditService auditService) {
+                     LabTestRepository testRepository, WestgardEvaluator westgard, AuditService auditService,
+                     BranchStamp branchStamp) {
         this.materialRepository = materialRepository;
         this.runRepository = runRepository;
         this.testRepository = testRepository;
         this.westgard = westgard;
         this.auditService = auditService;
+        this.branchStamp = branchStamp;
     }
 
     // ---- materials -----------------------------------------------------
@@ -178,7 +182,9 @@ public class QcService {
         QcRun built = QcRun.record(material, target.getParameter(), req.value(),
                 target.getTargetMean(), sd, z, evaluation.status(), rules, trim(req.analyzer()), trim(req.shift()),
                 np.com.lims.common.web.CurrentUser.username(), trim(req.comment()), groupId);
-        built.setBranchId(np.com.lims.common.web.ActiveBranch.current());
+        // Validated, not taken on trust: X-Active-Branch is a client header, and an unowned id
+        // stamped here mis-files the run out of its own lab's branch-scoped views. See BranchStamp.
+        built.setBranchId(branchStamp.current());
         QcRun run = runRepository.save(built);
 
         auditService.record(MODULE, "RUN", "QcRun", run.getId(),

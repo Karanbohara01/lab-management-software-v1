@@ -105,6 +105,7 @@ public class PathologyOpsService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final PasswordEncoder passwordEncoder;
+    private final np.com.lims.branch.BranchStamp branchStamp;
 
     public PathologyOpsService(
             LabAnalyzerRepository analyzerRepository,
@@ -133,7 +134,8 @@ public class PathologyOpsService {
             SequenceService sequenceService,
             AuditService auditService,
             ObjectMapper objectMapper,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            np.com.lims.branch.BranchStamp branchStamp) {
         this.analyzerRepository = analyzerRepository;
         this.analyzerMessageRepository = analyzerMessageRepository;
         this.b2bPartnerRepository = b2bPartnerRepository;
@@ -161,6 +163,7 @@ public class PathologyOpsService {
         this.auditService = auditService;
         this.objectMapper = objectMapper;
         this.passwordEncoder = passwordEncoder;
+        this.branchStamp = branchStamp;
     }
 
     // --- 1. Analyzers & LIS Bridge ---
@@ -2156,8 +2159,9 @@ public class PathologyOpsService {
         long seq = sequenceService.nextOrCreate(seqKey);
         LabHistopathReport r = new LabHistopathReport();
         // Stamp the branch at creation. A scoped listing is worthless if new cases arrive with no
-        // branch, since a null branch stays visible to everyone by policy.
-        r.setBranchId(np.com.lims.common.web.ActiveBranch.current());
+        // branch, since a null branch stays visible to everyone by policy. Through BranchStamp, so
+        // the X-Active-Branch header is validated as this tenant's own branch before it is written.
+        r.setBranchId(branchStamp.current());
         r.setCaseNumber("%s-%05d".formatted(prefix, seq));
         r.setReportCategory(category);
         applyHistopathFields(r, req);
