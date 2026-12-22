@@ -133,7 +133,11 @@ public class TestResultService {
 
     @Transactional(readOnly = true)
     public List<ListItem> forOrder(Long orderId) {
-        return resultRepository.findByOrderIdOrderByIdAsc(orderId).stream().map(ListItem::from).toList();
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        return resultRepository.findByOrderIdOrderByIdAsc(orderId).stream()
+                .filter(r -> effectiveBranchId == null || r.getOrder() == null || r.getOrder().getBranch() == null
+                        || effectiveBranchId.equals(r.getOrder().getBranch().getId()))
+                .map(ListItem::from).toList();
     }
 
     @Transactional(readOnly = true)
@@ -199,9 +203,11 @@ public class TestResultService {
         for (ResultStatus status : ResultStatus.values()) {
             counts.put(status.name(), 0L);
         }
-        resultRepository.countByStatus(departmentId).forEach(row -> counts.put(row.getStatus().name(), row.getCount()));
-        counts.put("OVERDUE", resultRepository.countOverdue(departmentId));
-        counts.put("CRITICAL_PENDING", resultRepository.countCriticalPending(departmentId));
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        resultRepository.countByStatus(departmentId, effectiveBranchId)
+                .forEach(row -> counts.put(row.getStatus().name(), row.getCount()));
+        counts.put("OVERDUE", resultRepository.countOverdue(departmentId, effectiveBranchId));
+        counts.put("CRITICAL_PENDING", resultRepository.countCriticalPending(departmentId, effectiveBranchId));
         return new Summary(counts);
     }
 

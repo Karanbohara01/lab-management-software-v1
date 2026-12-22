@@ -27,6 +27,14 @@ public interface IrdSubmissionRepository extends JpaRepository<IrdSubmission, Lo
 
     long countByStatus(IrdStatus status);
 
+    @Query("""
+            SELECT COUNT(s) FROM IrdSubmission s
+            LEFT JOIN s.invoice i LEFT JOIN i.order o
+            WHERE s.status = :status
+              AND (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
+            """)
+    long countByStatusAndBranch(@Param("status") IrdStatus status, @Param("branchId") Long branchId);
+
     /**
      * For the auto-retry sweep — deliberately NOT tenant-filtered (there is no request/tenant
      * context in a scheduled job), so the sweep itself must set {@code TenantContext} per row
@@ -37,18 +45,26 @@ public interface IrdSubmissionRepository extends JpaRepository<IrdSubmission, Lo
 
     @Query("""
             SELECT s FROM IrdSubmission s
+            LEFT JOIN s.invoice i LEFT JOIN i.order o
             WHERE (:status IS NULL OR s.status = :status)
+              AND (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
               AND (:search IS NULL
-                   OR LOWER(COALESCE(s.invoice.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(s.invoice.patient.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(s.invoice.patient.mrn) LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR LOWER(COALESCE(i.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(i.patient.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(i.patient.mrn) LIKE LOWER(CONCAT('%', :search, '%')))
             """)
     Page<IrdSubmission> search(@Param("status") IrdStatus status,
+                               @Param("branchId") Long branchId,
                                @Param("search") String search,
                                Pageable pageable);
 
-    @Query("SELECT s.status AS status, COUNT(s) AS count FROM IrdSubmission s GROUP BY s.status")
-    List<StatusCount> countByStatus();
+    @Query("""
+            SELECT s.status AS status, COUNT(s) AS count FROM IrdSubmission s
+            LEFT JOIN s.invoice i LEFT JOIN i.order o
+            WHERE (:branchId IS NULL OR o.branch.id = :branchId OR i.order IS NULL)
+            GROUP BY s.status
+            """)
+    List<StatusCount> countByStatus(@Param("branchId") Long branchId);
 
     interface StatusCount {
         IrdStatus getStatus();

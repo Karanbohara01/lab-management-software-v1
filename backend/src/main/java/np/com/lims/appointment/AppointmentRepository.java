@@ -44,6 +44,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     long countByScheduledAtBetween(Instant from, Instant to);
 
+    @Query("""
+            SELECT COUNT(a) FROM Appointment a
+            WHERE a.scheduledAt >= :from AND a.scheduledAt < :to
+              AND (:branchId IS NULL OR a.branch.id = :branchId)
+            """)
+    long countScheduledBetween(@Param("from") Instant from,
+                               @Param("to") Instant to,
+                               @Param("branchId") Long branchId);
+
     /** Appointments due within a window and not already settled — the reminder sweep's claim pool. */
     List<Appointment> findByStatusInAndScheduledAtBetweenAndReminderSentAtIsNull(
             List<AppointmentStatus> statuses, Instant from, Instant to);

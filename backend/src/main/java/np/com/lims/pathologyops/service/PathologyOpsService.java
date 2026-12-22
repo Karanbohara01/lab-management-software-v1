@@ -1428,7 +1428,8 @@ public class PathologyOpsService {
         if (digits != null && digits.length() < 7) digits = null;
 
         if (digits != null) {
-            List<Patient> candidates = patientRepository.findMatchPool(digits, null, null, PageRequest.of(0, 15));
+            List<Patient> candidates = patientRepository.findMatchPool(
+                    digits, null, null, np.com.lims.common.web.BranchScope.effective(null), PageRequest.of(0, 15));
             for (Patient c : candidates) {
                 if (c.isActive() && !c.isMerged() && cleanName.equalsIgnoreCase(c.getFullName())) {
                     return c;

@@ -57,10 +57,8 @@ public class RefundService {
 
     @Transactional(readOnly = true)
     public Page<RefundDto> list(RefundStatus status, Pageable pageable) {
-        Page<Refund> page = status == null
-                ? refundRepository.findAllByOrderByRequestedAtDesc(pageable)
-                : refundRepository.findByStatusOrderByRequestedAtDesc(status, pageable);
-        return page.map(RefundDto::from);
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        return refundRepository.search(status, effectiveBranchId, pageable).map(RefundDto::from);
     }
 
     @Transactional(readOnly = true)
@@ -72,6 +70,9 @@ public class RefundService {
     public RefundDto request(Long invoiceId, RefundRequest request) {
         Invoice invoice = invoiceRepository.findDetailedById(invoiceId)
                 .orElseThrow(() -> ApiException.notFound("Invoice", invoiceId));
+        np.com.lims.common.web.BranchScope.assertVisible(
+                invoice.getOrder() == null || invoice.getOrder().getBranch() == null
+                        ? null : invoice.getOrder().getBranch().getId(), "Invoice", invoiceId);
 
         Payment payment = null;
         if (request.paymentId() != null) {
@@ -120,7 +121,13 @@ public class RefundService {
     }
 
     private Refund load(Long id) {
-        return refundRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Refund", id));
+        Refund loaded = refundRepository.findDetailedById(id)
+                .orElseThrow(() -> ApiException.notFound("Refund", id));
+        Invoice inv = loaded.getInvoice();
+        np.com.lims.common.web.BranchScope.assertVisible(
+                inv == null || inv.getOrder() == null || inv.getOrder().getBranch() == null
+                        ? null : inv.getOrder().getBranch().getId(), "Refund", id);
+        return loaded;
     }
 
     private static String trimToNull(String value) {

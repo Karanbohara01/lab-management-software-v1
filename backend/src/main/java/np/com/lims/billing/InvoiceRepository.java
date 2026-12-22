@@ -31,6 +31,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("SELECT COALESCE(SUM((i.totalAmount - i.b2bDiscountAmount) - i.amountPaid + i.amountRefunded), 0) FROM Invoice i WHERE i.status = 'ISSUED'")
     java.math.BigDecimal totalOutstanding();
 
+    @Query("""
+            SELECT COALESCE(SUM((i.totalAmount - i.b2bDiscountAmount) - i.amountPaid + i.amountRefunded), 0)
+            FROM Invoice i LEFT JOIN i.order o
+            WHERE i.status = 'ISSUED'
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
+            """)
+    java.math.BigDecimal totalOutstandingByBranch(@Param("branchId") Long branchId);
+
     /**
      * A client's unpaid invoices, oldest first — the order a settlement is applied in, so the
      * longest-standing debt clears before a newer one.
@@ -65,21 +73,59 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             + "WHERE p.receivedAt >= :from")
     java.math.BigDecimal paymentsSince(@Param("from") java.time.Instant from);
 
+    @Query("""
+            SELECT COALESCE(SUM(p.amount), 0) FROM Invoice i LEFT JOIN i.order o JOIN i.payments p
+            WHERE p.receivedAt >= :from
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
+            """)
+    java.math.BigDecimal paymentsSinceByBranch(@Param("from") java.time.Instant from,
+                                               @Param("branchId") Long branchId);
+
     @Query("SELECT COALESCE(SUM(r.amount), 0) FROM Invoice i JOIN i.refunds r "
             + "WHERE r.status = 'APPROVED' AND r.decidedAt >= :from")
     java.math.BigDecimal refundsSince(@Param("from") java.time.Instant from);
 
+    @Query("""
+            SELECT COALESCE(SUM(r.amount), 0) FROM Invoice i LEFT JOIN i.order o JOIN i.refunds r
+            WHERE r.status = 'APPROVED' AND r.decidedAt >= :from
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
+            """)
+    java.math.BigDecimal refundsSinceByBranch(@Param("from") java.time.Instant from,
+                                              @Param("branchId") Long branchId);
+
     default java.math.BigDecimal revenueSince(java.time.Instant from) {
         return paymentsSince(from).subtract(refundsSince(from));
+    }
+
+    default java.math.BigDecimal revenueSince(java.time.Instant from, Long branchId) {
+        return paymentsSinceByBranch(from, branchId).subtract(refundsSinceByBranch(from, branchId));
     }
 
     @Query("SELECT CAST(p.receivedAt AS date), SUM(p.amount) FROM Invoice i JOIN i.payments p "
             + "WHERE p.receivedAt >= :from GROUP BY CAST(p.receivedAt AS date)")
     java.util.List<Object[]> dailyPaymentsSince(@Param("from") java.time.Instant from);
 
+    @Query("""
+            SELECT CAST(p.receivedAt AS date), SUM(p.amount) FROM Invoice i LEFT JOIN i.order o JOIN i.payments p
+            WHERE p.receivedAt >= :from
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
+            GROUP BY CAST(p.receivedAt AS date)
+            """)
+    java.util.List<Object[]> dailyPaymentsSinceByBranch(@Param("from") java.time.Instant from,
+                                                        @Param("branchId") Long branchId);
+
     @Query("SELECT CAST(r.decidedAt AS date), SUM(r.amount) FROM Invoice i JOIN i.refunds r "
             + "WHERE r.status = 'APPROVED' AND r.decidedAt >= :from GROUP BY CAST(r.decidedAt AS date)")
     java.util.List<Object[]> dailyRefundsSince(@Param("from") java.time.Instant from);
+
+    @Query("""
+            SELECT CAST(r.decidedAt AS date), SUM(r.amount) FROM Invoice i LEFT JOIN i.order o JOIN i.refunds r
+            WHERE r.status = 'APPROVED' AND r.decidedAt >= :from
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
+            GROUP BY CAST(r.decidedAt AS date)
+            """)
+    java.util.List<Object[]> dailyRefundsSinceByBranch(@Param("from") java.time.Instant from,
+                                                       @Param("branchId") Long branchId);
 
     /**
      * Per-day collections, net of refunds decided that day. A day on which more was refunded than
@@ -87,6 +133,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
      */
     default java.util.List<Object[]> dailyRevenue(java.time.Instant from) {
         return mergeDailyRevenue(dailyPaymentsSince(from), dailyRefundsSince(from));
+    }
+
+    default java.util.List<Object[]> dailyRevenue(java.time.Instant from, Long branchId) {
+        return mergeDailyRevenue(dailyPaymentsSinceByBranch(from, branchId),
+                dailyRefundsSinceByBranch(from, branchId));
     }
 
     /** Payments less refunds per day, keyed by the date each query already grouped by. */

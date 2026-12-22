@@ -3,6 +3,7 @@ package np.com.lims.dashboard;
 import np.com.lims.appointment.AppointmentRepository;
 import np.com.lims.billing.InvoiceRepository;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.web.BranchScope;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.inventory.InventoryItemService;
 import np.com.lims.ipd.repository.IpdAdmissionRepository;
@@ -133,6 +134,7 @@ public class DashboardController {
     public Summary summary() {
         var startOfToday = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant();
         var startOfTomorrow = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        Long effectiveBranchId = BranchScope.effective(null);
         long inventoryAlerts = inventoryItemService.summary().alerts().size();
 
         BigDecimal todayRevenue;
@@ -140,29 +142,29 @@ public class DashboardController {
         if (CurrentUser.doctorId() == null) {
             var hospitalToday = revenueService.hospitalSummary(
                     RevenuePeriod.of(RevenuePeriod.Preset.TODAY, RevenuePeriod.today()),
-                    null);
+                    effectiveBranchId);
             todayRevenue = hospitalToday.grandTotalCollected();
             outstandingBalance = hospitalToday.grandTotalOutstanding();
         } else {
-            todayRevenue = invoiceRepository.revenueSince(startOfToday);
-            outstandingBalance = invoiceRepository.totalOutstanding();
+            todayRevenue = invoiceRepository.revenueSince(startOfToday, effectiveBranchId);
+            outstandingBalance = invoiceRepository.totalOutstandingByBranch(effectiveBranchId);
         }
 
         return new Summary(
-                patientRepository.countByCreatedAtGreaterThanEqual(startOfToday),
-                orderRepository.countByOrderedAtGreaterThanEqual(startOfToday),
-                sampleRepository.countByStatus(SampleStatus.AWAITING_COLLECTION),
-                sampleRepository.countByStatus(SampleStatus.RECEIVED),
-                resultRepository.countByStatus(ResultStatus.PENDING),
-                resultRepository.countByStatus(ResultStatus.ENTERED),
-                resultRepository.countByStatus(ResultStatus.VERIFIED),
-                resultRepository.countByHasCriticalTrueAndStatusNot(ResultStatus.APPROVED),
-                reportRepository.countByGeneratedAtGreaterThanEqual(startOfToday),
+                patientRepository.countCreatedSince(startOfToday, effectiveBranchId),
+                orderRepository.countOrderedSince(startOfToday, effectiveBranchId),
+                sampleRepository.countByStatusAndBranch(SampleStatus.AWAITING_COLLECTION, effectiveBranchId),
+                sampleRepository.countByStatusAndBranch(SampleStatus.RECEIVED, effectiveBranchId),
+                resultRepository.countByStatusAndBranch(ResultStatus.PENDING, effectiveBranchId),
+                resultRepository.countByStatusAndBranch(ResultStatus.ENTERED, effectiveBranchId),
+                resultRepository.countByStatusAndBranch(ResultStatus.VERIFIED, effectiveBranchId),
+                resultRepository.countCriticalUnresolvedByBranch(ResultStatus.APPROVED, effectiveBranchId),
+                reportRepository.countGeneratedSince(startOfToday, effectiveBranchId),
                 todayRevenue,
                 outstandingBalance,
-                irdRepository.countByStatus(IrdStatus.FAILED),
+                irdRepository.countByStatusAndBranch(IrdStatus.FAILED, effectiveBranchId),
                 inventoryAlerts,
-                appointmentRepository.countByScheduledAtBetween(startOfToday, startOfTomorrow)
+                appointmentRepository.countScheduledBetween(startOfToday, startOfTomorrow, effectiveBranchId)
         );
     }
 
@@ -171,6 +173,7 @@ public class DashboardController {
     @Transactional(readOnly = true)
     public HospitalOverview hospitalOverview() {
         Long orgId = TenantContext.require();
+        Long effectiveBranchId = BranchScope.effective(null);
         long ipdActive = ipdAdmissionRepository.countByStatus("ADMITTED");
         long ipdOccupied = ipdBedRepository.countByStatus("OCCUPIED");
         long ipdTotalBeds = ipdBedRepository.count();
@@ -198,7 +201,7 @@ public class DashboardController {
         BigDecimal pharmDue = toBigDecimal(em.createNativeQuery(
                         "SELECT COALESCE(SUM(GREATEST(0, net_total - paid_amount)), 0) FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD'")
                 .setParameter("orgId", orgId).getSingleResult());
-        BigDecimal labDue = invoiceRepository.totalOutstanding();
+        BigDecimal labDue = invoiceRepository.totalOutstandingByBranch(effectiveBranchId);
         if (labDue == null) labDue = BigDecimal.ZERO;
 
         return new HospitalOverview(

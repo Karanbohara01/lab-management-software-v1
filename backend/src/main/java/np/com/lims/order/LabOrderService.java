@@ -97,8 +97,9 @@ public class LabOrderService {
     @Transactional(readOnly = true)
     public Page<ListItem> search(Long patientId, OrderStatus status, Long branchId, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        // A branch-restricted user's own scope always wins over whatever the client asked for.
-        Long effectiveBranchId = CurrentUser.branchId() != null ? CurrentUser.branchId() : branchId;
+        // A branch-restricted user's own scope always wins over whatever the client asked for;
+        // for HQ users, an active branch from the switcher scopes the list unless overridden.
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
         // A DOCTOR-role login only ever sees orders they personally referred — this is not
         // client-overridable, unlike branchId above which a client may legitimately narrow further.
         Long doctorId = CurrentUser.doctorId();
@@ -108,12 +109,16 @@ public class LabOrderService {
 
     @Transactional(readOnly = true)
     public List<ListItem> forPatient(Long patientId) {
-        return orderRepository.findByPatientIdOrderByOrderedAtDesc(patientId).stream().map(ListItem::from).toList();
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        return orderRepository.findByPatientIdOrderByOrderedAtDesc(patientId).stream()
+                .filter(o -> effectiveBranchId == null || o.getBranch() == null
+                        || effectiveBranchId.equals(o.getBranch().getId()))
+                .map(ListItem::from).toList();
     }
 
     @Transactional(readOnly = true)
     public np.com.lims.order.dto.OrderDtos.StatusSummary statusSummary(Long branchId) {
-        Long effectiveBranchId = CurrentUser.branchId() != null ? CurrentUser.branchId() : branchId;
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
         Long doctorId = CurrentUser.doctorId();
         long draft = 0, confirmed = 0, cancelled = 0;
         for (LabOrderRepository.StatusCount row : orderRepository.countByStatus(effectiveBranchId, doctorId)) {

@@ -473,7 +473,7 @@ public class RevenueService {
             throw new ApiException(ErrorCode.ACCESS_DENIED,
                     "Revenue reports cover the whole laboratory and are not available to a referring-doctor login");
         }
-        Long branchId = CurrentUser.branchId() != null ? CurrentUser.branchId() : requestedBranchId;
+        Long branchId = np.com.lims.common.web.BranchScope.effective(requestedBranchId);
         return new Scope(TenantContext.require(), branchId, range.start(), range.endExclusive());
     }
 

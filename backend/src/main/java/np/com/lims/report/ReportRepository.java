@@ -39,6 +39,13 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     long countByGeneratedAtGreaterThanEqual(java.time.Instant from);
 
     @Query("""
+            SELECT COUNT(r) FROM Report r
+            WHERE r.generatedAt >= :from
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
+            """)
+    long countGeneratedSince(@Param("from") java.time.Instant from, @Param("branchId") Long branchId);
+
+    @Query("""
             SELECT r FROM Report r
             WHERE (:status IS NULL OR r.status = :status)
               AND (:patientId IS NULL OR r.patient.id = :patientId)
@@ -60,9 +67,10 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             SELECT r.status AS status, COUNT(r) AS count
             FROM Report r
             WHERE (:doctorId IS NULL OR r.order.referringDoctor.id = :doctorId)
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
             GROUP BY r.status
             """)
-    List<StatusCount> countByStatus(@Param("doctorId") Long doctorId);
+    List<StatusCount> countByStatus(@Param("doctorId") Long doctorId, @Param("branchId") Long branchId);
 
     interface StatusCount {
         ReportStatus getStatus();

@@ -27,6 +27,13 @@ public interface SampleRepository extends JpaRepository<Sample, Long> {
 
     long countByStatus(SampleStatus status);
 
+    @Query("""
+            SELECT COUNT(s) FROM Sample s
+            WHERE s.status = :status
+              AND (:branchId IS NULL OR s.order.branch.id = :branchId)
+            """)
+    long countByStatusAndBranch(@Param("status") SampleStatus status, @Param("branchId") Long branchId);
+
     @EntityGraph(attributePaths = {"patient", "order"})
     List<Sample> findByOrderIdOrderByIdAsc(Long orderId);
 
@@ -54,8 +61,12 @@ public interface SampleRepository extends JpaRepository<Sample, Long> {
                         @Param("search") String search,
                         Pageable pageable);
 
-    @Query("SELECT s.status AS status, COUNT(s) AS count FROM Sample s GROUP BY s.status")
-    List<StatusCount> countByStatus();
+    @Query("""
+            SELECT s.status AS status, COUNT(s) AS count FROM Sample s
+            WHERE (:branchId IS NULL OR s.order.branch.id = :branchId)
+            GROUP BY s.status
+            """)
+    List<StatusCount> countByStatus(@Param("branchId") Long branchId);
 
     interface StatusCount {
         SampleStatus getStatus();

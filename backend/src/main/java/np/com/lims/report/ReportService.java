@@ -128,7 +128,8 @@ public class ReportService {
         for (ReportStatus status : ReportStatus.values()) {
             counts.put(status.name(), 0L);
         }
-        for (ReportRepository.StatusCount row : reportRepository.countByStatus(CurrentUser.doctorId())) {
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        for (ReportRepository.StatusCount row : reportRepository.countByStatus(CurrentUser.doctorId(), effectiveBranchId)) {
             counts.put(row.getStatus().name(), row.getCount());
             total += row.getCount();
         }

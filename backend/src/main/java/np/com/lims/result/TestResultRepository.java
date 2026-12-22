@@ -18,6 +18,13 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
 
     long countByStatus(ResultStatus status);
 
+    @Query("""
+            SELECT COUNT(r) FROM TestResult r
+            WHERE r.status = :status
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
+            """)
+    long countByStatusAndBranch(@Param("status") ResultStatus status, @Param("branchId") Long branchId);
+
     /**
      * Explicitly org-scoped, unlike {@link #countByStatus} — for callers outside an HTTP request
      * (the Hibernate tenant filter is only enabled per-request; see
@@ -27,13 +34,31 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
 
     long countByHasCriticalTrueAndStatusNot(ResultStatus status);
 
-    @Query("SELECT r.departmentName, COUNT(r) FROM TestResult r WHERE r.createdAt >= :from "
-            + "GROUP BY r.departmentName ORDER BY COUNT(r) DESC")
-    java.util.List<Object[]> countByDepartmentSince(@Param("from") java.time.Instant from);
+    @Query("""
+            SELECT COUNT(r) FROM TestResult r
+            WHERE r.hasCritical = TRUE AND r.status <> :status
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
+            """)
+    long countCriticalUnresolvedByBranch(@Param("status") ResultStatus status, @Param("branchId") Long branchId);
 
-    @Query("SELECT r.testName, COUNT(r) FROM TestResult r WHERE r.createdAt >= :from "
-            + "GROUP BY r.testName ORDER BY COUNT(r) DESC")
-    java.util.List<Object[]> topTestsSince(@Param("from") java.time.Instant from, Pageable pageable);
+    @Query("""
+            SELECT r.departmentName, COUNT(r) FROM TestResult r
+            WHERE r.createdAt >= :from
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
+            GROUP BY r.departmentName ORDER BY COUNT(r) DESC
+            """)
+    java.util.List<Object[]> countByDepartmentSince(@Param("from") java.time.Instant from,
+                                                    @Param("branchId") Long branchId);
+
+    @Query("""
+            SELECT r.testName, COUNT(r) FROM TestResult r
+            WHERE r.createdAt >= :from
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
+            GROUP BY r.testName ORDER BY COUNT(r) DESC
+            """)
+    java.util.List<Object[]> topTestsSince(@Param("from") java.time.Instant from,
+                                           @Param("branchId") Long branchId,
+                                           Pageable pageable);
 
     @EntityGraph(attributePaths = {"patient", "values", "sample", "order"})
     Optional<TestResult> findDetailedById(Long id);
@@ -79,24 +104,33 @@ public interface TestResultRepository extends JpaRepository<TestResult, Long> {
                             @Param("search") String search,
                             Pageable pageable);
 
-    @Query("SELECT r.status AS status, COUNT(r) AS count FROM TestResult r "
-            + "WHERE (:departmentId IS NULL OR r.departmentId = :departmentId) GROUP BY r.status")
-    List<StatusCount> countByStatus(@Param("departmentId") Long departmentId);
+    @Query("""
+            SELECT r.status AS status, COUNT(r) AS count FROM TestResult r
+            WHERE (:departmentId IS NULL OR r.departmentId = :departmentId)
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
+            GROUP BY r.status
+            """)
+    List<StatusCount> countByStatus(@Param("departmentId") Long departmentId,
+                                    @Param("branchId") Long branchId);
 
     @Query("""
             SELECT COUNT(r) FROM TestResult r
             WHERE r.status <> np.com.lims.result.entity.ResultStatus.APPROVED
               AND r.dueAt IS NOT NULL AND r.dueAt < CURRENT_TIMESTAMP
               AND (:departmentId IS NULL OR r.departmentId = :departmentId)
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
             """)
-    long countOverdue(@Param("departmentId") Long departmentId);
+    long countOverdue(@Param("departmentId") Long departmentId,
+                      @Param("branchId") Long branchId);
 
     @Query("""
             SELECT COUNT(r) FROM TestResult r
             WHERE r.criticalAckRequired = TRUE
               AND (:departmentId IS NULL OR r.departmentId = :departmentId)
+              AND (:branchId IS NULL OR r.order.branch.id = :branchId)
             """)
-    long countCriticalPending(@Param("departmentId") Long departmentId);
+    long countCriticalPending(@Param("departmentId") Long departmentId,
+                              @Param("branchId") Long branchId);
 
     /**
      * Every result past its TAT due time that hasn't reached a terminal (approved) state yet, for

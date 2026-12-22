@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import np.com.lims.branch.entity.Branch;
 import np.com.lims.common.audit.BaseEntity;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.doctor.entity.Doctor;
@@ -111,6 +112,10 @@ public class Patient extends BaseEntity {
 
     @Column(name = "registration_branch", length = 80)
     private String registrationBranch;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "branch_id")
+    private Branch branch;
 
     @Column(name = "external_mrn", length = 40)
     private String externalMrn;
@@ -543,6 +548,18 @@ public class Patient extends BaseEntity {
 
     public Doctor getReferringDoctor() {
         return referringDoctor;
+    }
+
+    public Branch getBranch() {
+        return branch;
+    }
+
+    public Long getBranchId() {
+        return branch == null ? null : branch.getId();
+    }
+
+    public void setBranch(Branch branch) {
+        this.branch = branch;
     }
 
     public String getNotes() {

@@ -78,6 +78,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** The org-scoped username-uniqueness check every call site except {@code AuthService.login} should use. */
     boolean existsByUsernameIgnoreCaseAndOrganizationId(String username, Long organizationId);
 
+    /** The org-scoped username lookup (safe inside or outside tenant-filtered requests). */
+    Optional<User> findByUsernameIgnoreCaseAndOrganizationId(String username, Long organizationId);
+
     /** The org-scoped email-uniqueness check every call site except {@code AuthService.login} should use. */
     boolean existsByEmailIgnoreCaseAndOrganizationId(String email, Long organizationId);
 

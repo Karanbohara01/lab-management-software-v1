@@ -1,6 +1,7 @@
 package np.com.lims.analytics;
 
 import np.com.lims.billing.InvoiceRepository;
+import np.com.lims.common.web.BranchScope;
 import np.com.lims.order.LabOrderRepository;
 import np.com.lims.result.TestResultRepository;
 import org.springframework.data.domain.PageRequest;
@@ -52,9 +53,10 @@ public class AnalyticsController {
         int window = Math.min(Math.max(days, 7), 180);
         LocalDate today = LocalDate.now();
         var from = today.minusDays(window - 1L).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        Long effectiveBranchId = BranchScope.effective(null);
 
         Map<String, BigDecimal> revenueByDate = new HashMap<>();
-        for (Object[] row : invoiceRepository.dailyRevenue(from)) {
+        for (Object[] row : invoiceRepository.dailyRevenue(from, effectiveBranchId)) {
             revenueByDate.put(String.valueOf(row[0]), toBigDecimal(row[1]));
         }
         List<Point> revenueByDay = new ArrayList<>();
@@ -65,9 +67,9 @@ public class AnalyticsController {
 
         return new Overview(window,
                 revenueByDay,
-                toPoints(resultRepository.countByDepartmentSince(from)),
-                toPoints(resultRepository.topTestsSince(from, PageRequest.of(0, 8))),
-                toPoints(orderRepository.topReferrersSince(from, PageRequest.of(0, 8))));
+                toPoints(resultRepository.countByDepartmentSince(from, effectiveBranchId)),
+                toPoints(resultRepository.topTestsSince(from, effectiveBranchId, PageRequest.of(0, 8))),
+                toPoints(orderRepository.topReferrersSince(from, effectiveBranchId, PageRequest.of(0, 8))));
     }
 
     private static List<Point> toPoints(List<Object[]> rows) {

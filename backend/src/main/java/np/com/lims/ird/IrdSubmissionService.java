@@ -185,7 +185,8 @@ public class IrdSubmissionService {
     @Transactional(readOnly = true)
     public Page<ListItem> search(IrdStatus status, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        return repository.search(status, normalized, pageable).map(ListItem::from);
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        return repository.search(status, effectiveBranchId, normalized, pageable).map(ListItem::from);
     }
 
     @Transactional(readOnly = true)
@@ -195,8 +196,10 @@ public class IrdSubmissionService {
 
     @Transactional(readOnly = true)
     public Detail getByInvoice(Long invoiceId) {
-        return Detail.from(repository.findByInvoiceId(invoiceId)
-                .orElseThrow(() -> ApiException.notFound("IRD submission for invoice", invoiceId)));
+        IrdSubmission submission = repository.findByInvoiceId(invoiceId)
+                .orElseThrow(() -> ApiException.notFound("IRD submission for invoice", invoiceId));
+        assertVisible(submission);
+        return Detail.from(submission);
     }
 
     @Transactional(readOnly = true)
@@ -205,7 +208,8 @@ public class IrdSubmissionService {
         for (IrdStatus status : IrdStatus.values()) {
             counts.put(status.name(), 0L);
         }
-        repository.countByStatus().forEach(row -> counts.put(row.getStatus().name(), row.getCount()));
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        repository.countByStatus(effectiveBranchId).forEach(row -> counts.put(row.getStatus().name(), row.getCount()));
         return new Summary(counts);
     }
 
@@ -283,7 +287,18 @@ public class IrdSubmissionService {
     }
 
     private IrdSubmission load(Long id) {
-        return repository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("IRD submission", id));
+        IrdSubmission loaded = repository.findDetailedById(id)
+                .orElseThrow(() -> ApiException.notFound("IRD submission", id));
+        assertVisible(loaded);
+        return loaded;
+    }
+
+    private static void assertVisible(IrdSubmission submission) {
+        Invoice inv = submission.getInvoice();
+        np.com.lims.common.web.BranchScope.assertVisible(
+                inv == null || inv.getOrder() == null || inv.getOrder().getBranch() == null
+                        ? null : inv.getOrder().getBranch().getId(),
+                "IRD submission", submission.getId());
     }
 
     private static String trimToNull(String value) {

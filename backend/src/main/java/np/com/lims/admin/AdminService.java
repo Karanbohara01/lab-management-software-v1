@@ -139,9 +139,10 @@ public class AdminService {
     @Transactional(readOnly = true)
     public Page<AuditListItem> searchAudit(String module, String actor, String entityType, String entityId,
                                            Instant from, Instant to, String search, Pageable pageable) {
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
         return auditLogRepository.search(
                 trimToNull(module), trimToNull(actor), trimToNull(entityType), trimToNull(entityId),
-                from, to, trimToNull(search), pageable).map(AuditListItem::from);
+                from, to, trimToNull(search), effectiveBranchId, pageable).map(AuditListItem::from);
     }
 
     /**
@@ -159,17 +160,28 @@ public class AdminService {
         // duplicated that clause (visible in the failing query's SQL log: "...desc,...desc").
         org.springframework.data.domain.Pageable page =
                 org.springframework.data.domain.PageRequest.of(0, EXPORT_LIMIT);
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
         return auditLogRepository.search(
                 trimToNull(module), trimToNull(actor), trimToNull(entityType), trimToNull(entityId),
-                from, to, trimToNull(search), page)
+                from, to, trimToNull(search), effectiveBranchId, page)
                 .map(AuditListItem::from).getContent();
     }
 
     @Transactional(readOnly = true)
     public AuditDetail auditDetail(Long id) {
-        return TenantGuard.owned(auditLogRepository.findById(id), AuditLog::getOrganizationId)
-                .map(AuditDetail::from)
+        AuditLog entry = TenantGuard.owned(auditLogRepository.findById(id), AuditLog::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Audit entry", id));
+        Long restrictedBranchId = CurrentUser.branchId();
+        if (restrictedBranchId != null) {
+            boolean sameBranchActor = userRepository.findByUsernameIgnoreCaseAndOrganizationId(
+                            entry.getActor(), entry.getOrganizationId())
+                    .map(u -> u.getHomeBranch() != null && restrictedBranchId.equals(u.getHomeBranch().getId()))
+                    .orElse(false);
+            if (!sameBranchActor) {
+                throw ApiException.notFound("Audit entry", id);
+            }
+        }
+        return AuditDetail.from(entry);
     }
 
     @Transactional(readOnly = true)

@@ -1,11 +1,15 @@
 package np.com.lims.patient;
 
+import np.com.lims.branch.BranchRepository;
+import np.com.lims.branch.BranchStamp;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.common.web.BranchScope;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.common.tenant.TenantGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import np.com.lims.communication.SmsAutomationTriggerService;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
@@ -54,6 +58,8 @@ public class PatientService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final SmsAutomationTriggerService smsAutomationTriggerService;
+    private final BranchStamp branchStamp;
+    private final BranchRepository branchRepository;
 
     public PatientService(PatientRepository patientRepository,
                           PatientIdentifierRepository identifierRepository,
@@ -61,12 +67,27 @@ public class PatientService {
                           SequenceService sequenceService,
                           AuditService auditService,
                           SmsAutomationTriggerService smsAutomationTriggerService) {
+        this(patientRepository, identifierRepository, doctorRepository, sequenceService,
+                auditService, smsAutomationTriggerService, null, null);
+    }
+
+    @Autowired
+    public PatientService(PatientRepository patientRepository,
+                          PatientIdentifierRepository identifierRepository,
+                          DoctorRepository doctorRepository,
+                          SequenceService sequenceService,
+                          AuditService auditService,
+                          SmsAutomationTriggerService smsAutomationTriggerService,
+                          BranchStamp branchStamp,
+                          BranchRepository branchRepository) {
         this.patientRepository = patientRepository;
         this.identifierRepository = identifierRepository;
         this.doctorRepository = doctorRepository;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.smsAutomationTriggerService = smsAutomationTriggerService;
+        this.branchStamp = branchStamp;
+        this.branchRepository = branchRepository;
     }
 
     private List<IdentifierDto> identifiersOf(Long patientId) {
@@ -99,7 +120,9 @@ public class PatientService {
     public Page<ListItem> search(String query, PatientCategory category, boolean activeOnly, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
         String digits = normalized == null ? "" : normalized.replaceAll("\\D", "");
-        return patientRepository.search(normalized, digits, activeOnly, category, canSeeConfidential(), pageable)
+        Long effectiveBranchId = BranchScope.effective(null);
+        return patientRepository.search(normalized, digits, activeOnly, category, canSeeConfidential(),
+                effectiveBranchId, pageable)
                 .map(ListItem::from);
     }
 
@@ -132,17 +155,33 @@ public class PatientService {
             return List.of();
         }
         boolean conf = canSeeConfidential();
+        Long effectiveBranchId = BranchScope.effective(null);
         return identifierRepository.findByTypeAndValueIgnoreCase(type, value.trim()).stream()
                 .map(PatientIdentifier::getPatient)
                 .filter(p -> p.getMergedIntoId() == null)
                 .filter(p -> conf || !p.isConfidential())
+                .filter(p -> isVisibleToCurrentBranch(p, effectiveBranchId))
                 .distinct()
                 .map(ListItem::from)
                 .toList();
     }
 
+    private boolean isVisibleToCurrentBranch(Patient p, Long effectiveBranchId) {
+        if (effectiveBranchId == null) {
+            return true;
+        }
+        if (p.getBranchId() == null || effectiveBranchId.equals(p.getBranchId())) {
+            return true;
+        }
+        return patientRepository.isVisibleToBranch(p.getId(), effectiveBranchId);
+    }
+
     private Patient loadReadable(Long id) {
         Patient p = load(id);
+        Long restrictedBranchId = CurrentUser.branchId();
+        if (restrictedBranchId != null && !isVisibleToCurrentBranch(p, restrictedBranchId)) {
+            throw ApiException.notFound("Patient", id);
+        }
         if (p.isConfidential() && !canSeeConfidential()) {
             throw new ApiException(ErrorCode.ACCESS_DENIED, "This patient record is restricted.");
         }
@@ -168,6 +207,7 @@ public class PatientService {
         String mrn = sequenceService.nextFormatted(MRN_SEQUENCE, "P", 6);
         Patient patient = Patient.register(mrn, request.fullName().trim(), request.gender());
         apply(patient, request);
+        stampCurrentBranch(patient);
         Patient saved = patientRepository.save(patient);
         replaceIdentifiers(saved, request.identifiersOrEmpty());
 
@@ -407,8 +447,9 @@ public class PatientService {
             return List.of();
         }
 
+        Long effectiveBranchId = BranchScope.effective(null);
         List<Patient> pool = patientRepository.findMatchPool(
-                phoneDigits, nameToken, request.dateOfBirth(), PageRequest.of(0, 60));
+                phoneDigits, nameToken, request.dateOfBirth(), effectiveBranchId, PageRequest.of(0, 60));
 
         Set<String> reqTokenSet = new HashSet<>(tokens);
         String reqNormalized = String.join(" ", tokens);
@@ -492,6 +533,16 @@ public class PatientService {
             return null;
         }
         return digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+    }
+
+    private void stampCurrentBranch(Patient patient) {
+        if (branchStamp == null || branchRepository == null) {
+            return;
+        }
+        Long branchId = branchStamp.current();
+        if (branchId != null) {
+            branchRepository.findById(branchId).ifPresent(patient::setBranch);
+        }
     }
 
     private Patient load(Long id) {

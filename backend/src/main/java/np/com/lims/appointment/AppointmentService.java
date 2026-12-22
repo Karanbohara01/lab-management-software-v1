@@ -79,7 +79,7 @@ public class AppointmentService {
     public Page<ListItem> search(Long patientId, AppointmentStatus status, Long branchId, Instant scheduledFrom,
                                  Instant scheduledTo, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        Long effectiveBranchId = CurrentUser.branchId() != null ? CurrentUser.branchId() : branchId;
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
         Long doctorId = CurrentUser.doctorId();
         return appointmentRepository.search(patientId, status, effectiveBranchId, doctorId, scheduledFrom,
                 scheduledTo, normalized, pageable).map(ListItem::from);
@@ -87,8 +87,12 @@ public class AppointmentService {
 
     @Transactional(readOnly = true)
     public List<ListItem> forPatient(Long patientId) {
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
         return appointmentRepository.findByPatientIdOrderByScheduledAtDesc(patientId)
-                .stream().map(ListItem::from).toList();
+                .stream()
+                .filter(a -> effectiveBranchId == null || a.getBranch() == null
+                        || effectiveBranchId.equals(a.getBranch().getId()))
+                .map(ListItem::from).toList();
     }
 
     @Transactional(readOnly = true)
@@ -246,8 +250,11 @@ public class AppointmentService {
     }
 
     private Appointment load(Long id) {
-        return appointmentRepository.findDetailedById(id)
+        Appointment loaded = appointmentRepository.findDetailedById(id)
                 .orElseThrow(() -> ApiException.notFound("Appointment", id));
+        np.com.lims.common.web.BranchScope.assertVisible(
+                loaded.getBranch() == null ? null : loaded.getBranch().getId(), "Appointment", id);
+        return loaded;
     }
 
     /**

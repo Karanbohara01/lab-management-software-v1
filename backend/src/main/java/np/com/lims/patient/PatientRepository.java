@@ -28,6 +28,27 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
     long countByCreatedAtGreaterThanEqual(java.time.Instant from);
 
     @Query("""
+            SELECT COUNT(p) FROM Patient p
+            WHERE p.createdAt >= :from
+              AND p.mergedIntoId IS NULL
+              AND (:branchId IS NULL
+                   OR p.branch.id = :branchId
+                   OR EXISTS (SELECT 1 FROM LabOrder o WHERE o.patient = p AND o.branch.id = :branchId))
+            """)
+    long countCreatedSince(@Param("from") java.time.Instant from,
+                           @Param("branchId") Long branchId);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(p) > 0 THEN TRUE ELSE FALSE END FROM Patient p
+            WHERE p.id = :patientId
+              AND (p.branch.id = :branchId
+                   OR EXISTS (SELECT 1 FROM LabOrder o WHERE o.patient = p AND o.branch.id = :branchId)
+                   OR EXISTS (SELECT 1 FROM Appointment a WHERE a.patient = p AND a.branch.id = :branchId))
+            """)
+    boolean isVisibleToBranch(@Param("patientId") Long patientId,
+                              @Param("branchId") Long branchId);
+
+    @Query("""
             SELECT p FROM Patient p
             WHERE (:search IS NULL
                    OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
@@ -39,6 +60,10 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
               AND (:activeOnly = FALSE OR p.active = TRUE)
               AND (:category IS NULL OR p.category = :category)
               AND (:includeConfidential = TRUE OR p.confidential = FALSE)
+              AND (:branchId IS NULL
+                   OR p.branch.id = :branchId
+                   OR EXISTS (SELECT 1 FROM LabOrder o WHERE o.patient = p AND o.branch.id = :branchId)
+                   OR EXISTS (SELECT 1 FROM Appointment a WHERE a.patient = p AND a.branch.id = :branchId))
               AND p.mergedIntoId IS NULL
             """)
     Page<Patient> search(@Param("search") String search,
@@ -46,6 +71,7 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
                          @Param("activeOnly") boolean activeOnly,
                          @Param("category") np.com.lims.patient.entity.PatientCategory category,
                          @Param("includeConfidential") boolean includeConfidential,
+                         @Param("branchId") Long branchId,
                          Pageable pageable);
 
     /**
@@ -54,13 +80,18 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
      */
     @Query("""
             SELECT p FROM Patient p
-            WHERE (:phoneDigits IS NOT NULL AND p.phoneDigits = :phoneDigits)
+            WHERE ((:phoneDigits IS NOT NULL AND p.phoneDigits = :phoneDigits)
                OR (:nameToken IS NOT NULL AND LOWER(p.fullName) LIKE :nameToken)
-               OR (:dob IS NOT NULL AND p.dateOfBirth = :dob)
+               OR (:dob IS NOT NULL AND p.dateOfBirth = :dob))
+              AND (:branchId IS NULL
+                   OR p.branch.id = :branchId
+                   OR EXISTS (SELECT 1 FROM LabOrder o WHERE o.patient = p AND o.branch.id = :branchId)
+                   OR EXISTS (SELECT 1 FROM Appointment a WHERE a.patient = p AND a.branch.id = :branchId))
             """)
     List<Patient> findMatchPool(@Param("phoneDigits") String phoneDigits,
                                 @Param("nameToken") String nameToken,
                                 @Param("dob") LocalDate dob,
+                                @Param("branchId") Long branchId,
                                 Pageable limit);
 
     /*

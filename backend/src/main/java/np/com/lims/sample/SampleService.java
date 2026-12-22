@@ -95,15 +95,18 @@ public class SampleService {
     public Page<ListItem> search(SampleStatus status, Long orderId, Long patientId, Long departmentId,
                                  Long branchId, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
-        Long effectiveBranchId = np.com.lims.common.web.CurrentUser.branchId() != null
-                ? np.com.lims.common.web.CurrentUser.branchId() : branchId;
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
         return sampleRepository.search(status, orderId, patientId, departmentId, effectiveBranchId, normalized, pageable)
                 .map(ListItem::from);
     }
 
     @Transactional(readOnly = true)
     public List<ListItem> forOrder(Long orderId) {
-        return sampleRepository.findByOrderIdOrderByIdAsc(orderId).stream().map(ListItem::from).toList();
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        return sampleRepository.findByOrderIdOrderByIdAsc(orderId).stream()
+                .filter(s -> effectiveBranchId == null || s.getOrder() == null || s.getOrder().getBranch() == null
+                        || effectiveBranchId.equals(s.getOrder().getBranch().getId()))
+                .map(ListItem::from).toList();
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +118,9 @@ public class SampleService {
     public Detail lookup(String code) {
         Sample sample = sampleRepository.findByBarcodeValueIgnoreCase(code.trim())
                 .orElseThrow(() -> ApiException.notFound("Sample", code));
+        np.com.lims.common.web.BranchScope.assertVisible(
+                sample.getOrder() == null || sample.getOrder().getBranch() == null
+                        ? null : sample.getOrder().getBranch().getId(), "Sample", sample.getId());
         return Detail.from(sample);
     }
 
@@ -124,7 +130,8 @@ public class SampleService {
         for (SampleStatus status : SampleStatus.values()) {
             counts.put(status.name(), 0L);
         }
-        sampleRepository.countByStatus().forEach(row -> counts.put(row.getStatus().name(), row.getCount()));
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(null);
+        sampleRepository.countByStatus(effectiveBranchId).forEach(row -> counts.put(row.getStatus().name(), row.getCount()));
         return new StatusSummary(counts);
     }
 

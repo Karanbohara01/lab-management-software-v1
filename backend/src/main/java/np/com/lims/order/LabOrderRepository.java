@@ -52,13 +52,22 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
 
     long countByOrderedAtGreaterThanEqual(java.time.Instant from);
 
-    @org.springframework.data.jpa.repository.Query("""
+    @Query("""
+            SELECT COUNT(o) FROM LabOrder o
+            WHERE o.orderedAt >= :from
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
+            """)
+    long countOrderedSince(@Param("from") java.time.Instant from, @Param("branchId") Long branchId);
+
+    @Query("""
             SELECT o.referringDoctor.fullName, COUNT(o)
             FROM LabOrder o
             WHERE o.referringDoctor IS NOT NULL AND o.orderedAt >= :from
+              AND (:branchId IS NULL OR o.branch.id = :branchId)
             GROUP BY o.referringDoctor.fullName ORDER BY COUNT(o) DESC
             """)
-    java.util.List<Object[]> topReferrersSince(@org.springframework.data.repository.query.Param("from") java.time.Instant from,
+    java.util.List<Object[]> topReferrersSince(@Param("from") java.time.Instant from,
+                                               @Param("branchId") Long branchId,
                                                org.springframework.data.domain.Pageable pageable);
 
     @Query("""

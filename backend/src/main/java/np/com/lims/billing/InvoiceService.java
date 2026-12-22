@@ -125,8 +125,12 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public Detail getByOrder(Long orderId) {
-        return detail(invoiceRepository.findByOrderId(orderId)
-                .orElseThrow(() -> ApiException.notFound("Invoice for order", orderId)));
+        Invoice loaded = invoiceRepository.findByOrderId(orderId)
+                .orElseThrow(() -> ApiException.notFound("Invoice for order", orderId));
+        np.com.lims.common.web.BranchScope.assertVisible(
+                loaded.getOrder() == null || loaded.getOrder().getBranch() == null
+                        ? null : loaded.getOrder().getBranch().getId(), "Invoice", loaded.getId());
+        return detail(loaded);
     }
 
     @Transactional

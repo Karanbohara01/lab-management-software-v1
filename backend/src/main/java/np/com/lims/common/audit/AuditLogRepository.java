@@ -25,6 +25,9 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
               AND (:from IS NULL OR a.createdAt >= :from)
               AND (:to IS NULL OR a.createdAt <= :to)
               AND (:search IS NULL OR LOWER(COALESCE(a.summary, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (:branchId IS NULL
+                   OR EXISTS (SELECT 1 FROM User u WHERE u.organizationId = a.organizationId
+                              AND u.username = a.actor AND u.homeBranch.id = :branchId))
             ORDER BY a.createdAt DESC
             """)
     Page<AuditLog> search(@Param("module") String module,
@@ -34,6 +37,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
                           @Param("from") Instant from,
                           @Param("to") Instant to,
                           @Param("search") String search,
+                          @Param("branchId") Long branchId,
                           Pageable pageable);
 
     @Query("SELECT DISTINCT a.module FROM AuditLog a ORDER BY a.module")
