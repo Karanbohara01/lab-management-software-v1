@@ -98,8 +98,11 @@ class SensitiveActionGuardTest {
                 Arguments.of(TestResultController.class, "logCriticalCallback",
                         "hasAuthority('PERM_RESULT_ENTER')",
                         "the medico-legal record that a critical value was phoned through"),
+                // Both branches are writes over the specimen: RECEIVE is the bench that takes it
+                // in, COLLECT the phlebotomist who drew it. SAMPLE_COLLECTION_STAFF holds only
+                // COLLECT, and it is the collector who witnesses what a custody note records.
                 Arguments.of(SampleController.class, "addNote",
-                        "hasAuthority('PERM_SAMPLE_RECEIVE')",
+                        "hasAnyAuthority('PERM_SAMPLE_COLLECT','PERM_SAMPLE_RECEIVE')",
                         "a sample's chain-of-custody note"));
     }
 

@@ -92,12 +92,19 @@ public class SampleController {
 
     /**
      * Appends to the sample's chain-of-custody notes. A write under {@code PERM_SAMPLE_READ} let
-     * anyone who could look up a sample add to its custody record, so it is {@code
-     * PERM_SAMPLE_RECEIVE} — the authority of the bench that physically takes the specimen in and
-     * is who a custody note is meant to come from.
+     * anyone who could look up a sample add to its custody record, so it takes a write authority
+     * over the specimen instead.
+     *
+     * <p>Both halves are deliberate. {@code PERM_SAMPLE_RECEIVE} is the bench that takes the
+     * specimen in; {@code PERM_SAMPLE_COLLECT} is the phlebotomist who drew it, and who records
+     * the facts only they witnessed — the patient was fasting, the draw took a second attempt,
+     * the tube was short. {@code SAMPLE_COLLECTION_STAFF} holds only {@code COLLECT}, so requiring
+     * {@code RECEIVE} alone locked the collector out of annotating their own sample. Neither
+     * branch weakens the guard: both are writes, and the read authority this closed over is
+     * {@code PERM_SAMPLE_READ}, which is in neither.
      */
     @PostMapping("/{id}/notes")
-    @PreAuthorize("hasAuthority('PERM_SAMPLE_RECEIVE')")
+    @PreAuthorize("hasAnyAuthority('PERM_SAMPLE_COLLECT','PERM_SAMPLE_RECEIVE')")
     public Detail addNote(@PathVariable Long id, @Valid @RequestBody NoteRequest request) {
         return service.addNote(id, request.note());
     }
