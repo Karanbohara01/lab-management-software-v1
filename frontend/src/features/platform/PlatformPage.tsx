@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { AlertTriangle, Download, Plus, Wifi, WifiOff } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Alert } from '@/components/ui/Alert';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Pagination } from '@/components/ui/Pagination';
@@ -11,6 +12,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
+import { useNavigateFrom } from '@/lib/navigation';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
 import { platformApi } from './api';
 import { FlatPlatformClinicsIcon } from './PlatformFlatIcons';
@@ -26,10 +28,12 @@ import { UpcomingRenewalsCard, RecentClinicsCard, IntegrationAdoptionCard } from
 import {
   ORG_STATUS_LABEL,
   ORG_STATUS_TONE,
+  ORGANIZATION_TYPE_LABEL,
   SUBSCRIPTION_STATUS_LABEL,
   SUBSCRIPTION_STATUS_TONE,
   type OrganizationListItem,
   type OrganizationStatus,
+  type OrganizationType,
 } from './types';
 
 const PAGE_SIZE = 20;
@@ -41,7 +45,59 @@ function coercePageSize(size: number): number {
 
 /** Newest clinic first: the one most likely to still need setting up. */
 const DEFAULT_SORT = 'createdAt,desc';
-const PARAMS = { q: '', filter: 'all', page: 1, sort: DEFAULT_SORT, size: PAGE_SIZE };
+const PARAMS = { q: '', filter: 'all', type: '', page: 1, sort: DEFAULT_SORT, size: PAGE_SIZE };
+
+const ORG_TYPES: readonly OrganizationType[] = ['PATHOLOGY_LAB', 'POLYCLINIC', 'HOSPITAL', 'CUSTOM'];
+
+function coerceOrgType(value: string): OrganizationType | undefined {
+  return (ORG_TYPES as readonly string[]).includes(value) ? (value as OrganizationType) : undefined;
+}
+
+function relativeActivity(iso: string | null): string {
+  if (!iso) return 'No activity';
+  const sec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (sec < 60) return 'Active now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
+}
+
+function exportClinicsCsv(rows: OrganizationListItem[]) {
+  const header = ['ID', 'Name', 'Slug', 'Type', 'City', 'Plan', 'Subscription', 'Status', 'Patients', 'Users', 'Orders30d', 'LastActive', 'FailedIRD', 'LISOnline'];
+  const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [
+    header.join(','),
+    ...rows.map((o) =>
+      [
+        o.id,
+        o.name,
+        o.slug,
+        o.organizationType ?? '',
+        o.city ?? '',
+        o.planName ?? '',
+        o.subscriptionStatus ?? '',
+        o.status,
+        o.patientCount,
+        o.userCount,
+        o.ordersLast30Days,
+        o.lastActivityAt ?? '',
+        o.failedIrdCount,
+        o.totalAnalyzers > 0 ? `${o.onlineAnalyzers}/${o.totalAnalyzers}` : '',
+      ]
+        .map(escape)
+        .join(','),
+    ),
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `clinics-export-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const FILTERS: readonly ClinicFilter[] = ['all', 'ACTIVE', 'TRIAL', 'SUSPENDED', 'pastDue'];
 
@@ -84,10 +140,12 @@ function dt(iso: string): string {
  */
 export function PlatformPage() {
   const t = useT();
+  const navigate = useNavigateFrom();
   const [searchParams, setSearchParams] = useSearchParams();
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const filter = coerceFilter(params.filter);
+  const orgType = coerceOrgType(params.type);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -103,28 +161,32 @@ export function PlatformPage() {
 
   const summaryQ = useQuery(() => platformApi.summary(), []);
   const dashboardQ = useQuery(() => platformApi.dashboard(), []);
+  const opsHealthQ = useQuery(() => platformApi.opsHealth(), []);
   const plansQ = useQuery(() => platformApi.plans(), []);
   const orgsQ = useQuery(
     () =>
       platformApi.organizations({
         query: params.q || undefined,
+        type: orgType,
         ...filterParams(filter),
         page: params.page - 1,
         size: coercePageSize(params.size),
         sort: params.sort || undefined,
       }),
-    [params.q, filter, params.page, params.sort, params.size],
-    { cacheKey: `platform-orgs:${params.q}:${filter}:${params.page}:${params.sort}:${params.size}` },
+    [params.q, filter, orgType, params.page, params.sort, params.size],
+    { cacheKey: `platform-orgs:${params.q}:${filter}:${orgType ?? ''}:${params.page}:${params.sort}:${params.size}` },
   );
 
   const refreshAll = () => {
     summaryQ.refetch();
     dashboardQ.refetch();
+    opsHealthQ.refetch();
     orgsQ.refetch();
   };
 
   const summary = summaryQ.data;
   const dashboard = dashboardQ.data;
+  const primaryDisk = opsHealthQ.data?.disks[0];
   const endingTrials = dashboard ? trialsEndingSoon(dashboard.upcomingRenewals) : [];
 
   const columns: Column<OrganizationListItem>[] = [
@@ -133,22 +195,58 @@ export function PlatformPage() {
       header: t('Clinic'),
       sortKey: 'name',
       cell: (o) => (
-        <span className="flex flex-col">
-          <span className="font-medium text-foreground">{o.name}</span>
-          <span className="font-mono text-[11px] text-muted sm:hidden">{o.slug}</span>
+        <span className="flex flex-col gap-0.5">
+          <span className="flex items-center gap-1.5">
+            <span className="font-medium text-foreground">{o.name}</span>
+            {o.organizationType && (
+              <Badge tone={o.organizationType === 'HOSPITAL' ? 'info' : 'neutral'} variant="subtle">
+                {ORGANIZATION_TYPE_LABEL[o.organizationType]}
+              </Badge>
+            )}
+          </span>
+          <span className="font-mono text-[11px] text-muted">{o.slug}{o.city ? ` · ${o.city}` : ''}</span>
         </span>
       ),
     },
-    { key: 'slug', header: t('Slug'), sortKey: 'slug', cell: (o) => <span className="font-mono text-xs">{o.slug}</span>, hideOnMobile: true },
-    { key: 'city', header: t('City'), sortKey: 'city', cell: (o) => o.city ?? '—', hideOnMobile: true },
     { key: 'plan', header: t('Plan'), cell: (o) => o.planName ?? '—' },
     {
       key: 'usage',
-      header: t('Usage'),
+      header: t('Usage & 30d'),
       cell: (o) => (
-        <span className="text-xs tabular-nums text-muted">
-          {t('{count} patients · {users} users', { count: o.patientCount.toLocaleString(), users: o.userCount.toLocaleString() })}
-        </span>
+        <div className="text-xs tabular-nums">
+          <div className="text-foreground">
+            {t('{count} patients · {users} users', { count: o.patientCount.toLocaleString(), users: o.userCount.toLocaleString() })}
+          </div>
+          <div className="text-[11px] text-muted">
+            {o.ordersLast30Days.toLocaleString()} orders (30d) · {relativeActivity(o.lastActivityAt)}
+          </div>
+        </div>
+      ),
+      hideOnMobile: true,
+    },
+    {
+      key: 'health',
+      header: t('Health'),
+      cell: (o) => (
+        <div className="flex flex-wrap items-center gap-1">
+          {o.totalAnalyzers > 0 && (
+            <Badge tone={o.onlineAnalyzers === o.totalAnalyzers ? 'success' : 'warning'} variant="subtle">
+              <span className="inline-flex items-center gap-1">
+                {o.onlineAnalyzers === o.totalAnalyzers ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                LIS {o.onlineAnalyzers}/{o.totalAnalyzers}
+              </span>
+            </Badge>
+          )}
+          {o.failedIrdCount > 0 && (
+            <Badge tone="danger" variant="subtle">
+              <span className="inline-flex items-center gap-1">
+                <AlertTriangle className="h-3 w-3" />
+                {o.failedIrdCount} IRD
+              </span>
+            </Badge>
+          )}
+          {o.totalAnalyzers === 0 && o.failedIrdCount === 0 && <span className="text-xs text-muted">—</span>}
+        </div>
       ),
       hideOnMobile: true,
     },
@@ -185,6 +283,22 @@ export function PlatformPage() {
         }
       />
 
+      {primaryDisk && primaryDisk.status !== 'OK' && (
+        <div className="mb-4">
+          <Alert
+            tone={primaryDisk.status === 'CRITICAL' ? 'danger' : 'warning'}
+            title={`Server disk at ${primaryDisk.usedPercent}% (${primaryDisk.freeGb} GB free)`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>Free space is running low on {primaryDisk.path}. Review table sizes and backup retention in System Health.</span>
+              <Button size="sm" variant="secondary" onClick={() => navigate('/app/platform/ops')}>
+                Open System Health
+              </Button>
+            </div>
+          </Alert>
+        </div>
+      )}
+
       {summary && (
         <AttentionStrip
           pastDueCount={summary.pastDueSubscriptions}
@@ -216,8 +330,33 @@ export function PlatformPage() {
               )}
             </div>
           </div>
-          <div className="sm:w-64">
-            <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search clinics…')} />
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by clinic type"
+              value={orgType ?? ''}
+              onChange={(e) => set({ type: e.target.value, page: 1 })}
+              className="h-9 rounded-md border border-input bg-surface px-2.5 text-xs text-foreground"
+            >
+              <option value="">All facility types</option>
+              {ORG_TYPES.map((tp) => (
+                <option key={tp} value={tp}>
+                  {ORGANIZATION_TYPE_LABEL[tp]}
+                </option>
+              ))}
+            </select>
+            <div className="sm:w-64">
+              <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search clinics…')} />
+            </div>
+            {orgsQ.data && orgsQ.data.content.length > 0 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => exportClinicsCsv(orgsQ.data!.content)}
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                CSV
+              </Button>
+            )}
           </div>
         </div>
         {orgsQ.loading && !orgsQ.data ? (

@@ -126,22 +126,79 @@ public class PlatformService {
      * codebase must stay entity-level precisely so the filter DOES apply; this is the one
      * deliberate, narrow exception, restricted to the platform module only.
      */
+    private static final class TenantHealthSignals {
+        long patients;
+        long users;
+        long ordersLast30Days;
+        Instant lastActivityAt;
+        long failedIrdCount;
+        int onlineAnalyzers;
+        int totalAnalyzers;
+    }
+
     @SuppressWarnings("unchecked")
-    private Map<Long, long[]> usageCounts() {
-        Map<Long, long[]> counts = new java.util.HashMap<>();
+    private Map<Long, TenantHealthSignals> tenantHealthSignals() {
+        Map<Long, TenantHealthSignals> map = new java.util.HashMap<>();
         List<Object[]> patientRows = entityManager
                 .createNativeQuery("SELECT organization_id, COUNT(*) FROM patient GROUP BY organization_id")
                 .getResultList();
         for (Object[] row : patientRows) {
-            counts.computeIfAbsent(((Number) row[0]).longValue(), k -> new long[2])[0] = ((Number) row[1]).longValue();
+            map.computeIfAbsent(((Number) row[0]).longValue(), k -> new TenantHealthSignals()).patients = ((Number) row[1]).longValue();
         }
         List<Object[]> userRows = entityManager
                 .createNativeQuery("SELECT organization_id, COUNT(*) FROM app_user GROUP BY organization_id")
                 .getResultList();
         for (Object[] row : userRows) {
-            counts.computeIfAbsent(((Number) row[0]).longValue(), k -> new long[2])[1] = ((Number) row[1]).longValue();
+            map.computeIfAbsent(((Number) row[0]).longValue(), k -> new TenantHealthSignals()).users = ((Number) row[1]).longValue();
         }
-        return counts;
+        Instant thirtyDaysAgo = Instant.now().minus(30, java.time.temporal.ChronoUnit.DAYS);
+        try {
+            List<Object[]> orderRows = entityManager
+                    .createNativeQuery("SELECT organization_id, COUNT(*) FROM lab_order WHERE ordered_at >= :since GROUP BY organization_id")
+                    .setParameter("since", java.sql.Timestamp.from(thirtyDaysAgo))
+                    .getResultList();
+            for (Object[] row : orderRows) {
+                map.computeIfAbsent(((Number) row[0]).longValue(), k -> new TenantHealthSignals()).ordersLast30Days = ((Number) row[1]).longValue();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            List<Object[]> activityRows = entityManager
+                    .createNativeQuery("SELECT organization_id, MAX(created_at) FROM audit_log WHERE organization_id IS NOT NULL GROUP BY organization_id")
+                    .getResultList();
+            for (Object[] row : activityRows) {
+                Object ts = row[1];
+                Instant at = ts instanceof Instant i ? i
+                        : ts instanceof java.sql.Timestamp t ? t.toInstant()
+                        : ts instanceof java.time.LocalDateTime ldt ? ldt.toInstant(java.time.ZoneOffset.UTC)
+                        : null;
+                map.computeIfAbsent(((Number) row[0]).longValue(), k -> new TenantHealthSignals()).lastActivityAt = at;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            List<Object[]> irdRows = entityManager
+                    .createNativeQuery("SELECT organization_id, COUNT(*) FROM ird_submission WHERE status = 'FAILED' OR credit_note_status = 'FAILED' GROUP BY organization_id")
+                    .getResultList();
+            for (Object[] row : irdRows) {
+                map.computeIfAbsent(((Number) row[0]).longValue(), k -> new TenantHealthSignals()).failedIrdCount = ((Number) row[1]).longValue();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            Instant cutoff = Instant.now().minus(15, java.time.temporal.ChronoUnit.MINUTES);
+            List<Object[]> analyzerRows = entityManager
+                    .createNativeQuery("SELECT organization_id, COUNT(*), SUM(CASE WHEN last_seen_at >= :cutoff THEN 1 ELSE 0 END) FROM lab_analyzer WHERE active = 1 GROUP BY organization_id")
+                    .setParameter("cutoff", java.sql.Timestamp.from(cutoff))
+                    .getResultList();
+            for (Object[] row : analyzerRows) {
+                TenantHealthSignals s = map.computeIfAbsent(((Number) row[0]).longValue(), k -> new TenantHealthSignals());
+                s.totalAnalyzers = ((Number) row[1]).intValue();
+                s.onlineAnalyzers = row[2] != null ? ((Number) row[2]).intValue() : 0;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return map;
     }
 
     /**
@@ -276,11 +333,25 @@ public class PlatformService {
 
     @Transactional(readOnly = true)
     public Page<OrganizationListItem> search(String query, OrganizationStatus status, boolean pastDue, Pageable pageable) {
-        Map<Long, long[]> usage = usageCounts();
-        return organizationRepository.search(trimToNull(query), status, pastDue, pageable)
+        return search(query, status, null, pastDue, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrganizationListItem> search(String query, OrganizationStatus status, OrganizationType type, boolean pastDue, Pageable pageable) {
+        Map<Long, TenantHealthSignals> signals = tenantHealthSignals();
+        return organizationRepository.search(trimToNull(query), status, type, pastDue, pageable)
                 .map(o -> {
-                    long[] counts = usage.getOrDefault(o.getId(), new long[2]);
-                    return OrganizationListItem.from(o, currentSubscription(o.getId()), counts[0], counts[1]);
+                    TenantHealthSignals s = signals.get(o.getId());
+                    return OrganizationListItem.from(
+                            o,
+                            currentSubscription(o.getId()),
+                            s == null ? 0L : s.patients,
+                            s == null ? 0L : s.users,
+                            s == null ? 0L : s.ordersLast30Days,
+                            s == null ? null : s.lastActivityAt,
+                            s == null ? 0L : s.failedIrdCount,
+                            s == null ? 0 : s.onlineAnalyzers,
+                            s == null ? 0 : s.totalAnalyzers);
                 });
     }
 

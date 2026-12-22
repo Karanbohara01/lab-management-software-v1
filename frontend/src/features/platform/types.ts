@@ -55,11 +55,17 @@ export interface OrganizationListItem {
   contactEmail: string | null;
   city: string | null;
   status: OrganizationStatus;
+  organizationType: OrganizationType | null;
   planName: string | null;
   subscriptionStatus: SubscriptionStatus | null;
   createdAt: string;
   patientCount: number;
   userCount: number;
+  ordersLast30Days: number;
+  lastActivityAt: string | null;
+  failedIrdCount: number;
+  onlineAnalyzers: number;
+  totalAnalyzers: number;
 }
 
 export interface OrganizationDetail {
@@ -218,3 +224,97 @@ export const TYPE_MODULE_PRESET: Record<OrganizationType, ModuleName[]> = {
   // whatever was ticked before. ModulePicker makes that explicit in its own copy too.
   CUSTOM: [],
 };
+
+// ===== System Health & Ops telemetry =====
+
+export interface DiskTelemetry {
+  path: string;
+  totalGb: number;
+  usedGb: number;
+  freeGb: number;
+  usedPercent: number;
+  status: 'OK' | 'WARNING' | 'CRITICAL';
+}
+
+export interface RuntimeTelemetry {
+  jvmHeapUsedMb: number;
+  jvmHeapMaxMb: number;
+  jvmHeapUsagePercent: number;
+  availableProcessors: number;
+  uptimeSeconds: number;
+  javaVersion: string;
+  activeProfiles: string[];
+}
+
+export interface TableSizeRow {
+  tableName: string;
+  rowCount: number;
+  dataMb: number;
+  indexMb: number;
+  totalMb: number;
+}
+
+export interface DatabaseTelemetry {
+  databaseVersion: string;
+  totalDatabaseMb: number;
+  activeConnections: number;
+  hikariActive: number | null;
+  hikariIdle: number | null;
+  hikariMax: number | null;
+  largestTables: TableSizeRow[];
+}
+
+export interface AnalyzerPulse {
+  id: number;
+  organizationId: number;
+  organizationName: string;
+  code: string;
+  name: string;
+  protocol: string;
+  lastSeenAt: string | null;
+  online: boolean;
+}
+
+export interface IrdPlatformHealth {
+  submittedCount: number;
+  pendingCount: number;
+  failedCount: number;
+  creditNoteNeededCount: number;
+  creditNoteFailedCount: number;
+}
+
+export interface BackupRunSummary {
+  id: number;
+  startedAt: string;
+  finishedAt: string | null;
+  status: string;
+  sizeBytes: number | null;
+  triggeredBy: string | null;
+  errorMessage: string | null;
+}
+
+export interface CrossTenantAuditItem {
+  id: number;
+  organizationId: number | null;
+  organizationName: string;
+  actor: string;
+  module: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  summary: string | null;
+  ipAddress: string | null;
+  createdAt: string | null;
+}
+
+export interface SystemHealthResponse {
+  capturedAt: string;
+  runtime: RuntimeTelemetry;
+  disks: DiskTelemetry[];
+  database: DatabaseTelemetry;
+  organizationsByType: Record<string, number>;
+  analyzers: AnalyzerPulse[];
+  irdHealth: IrdPlatformHealth;
+  recentBackups: BackupRunSummary[];
+  recentSecurityEvents: CrossTenantAuditItem[];
+}

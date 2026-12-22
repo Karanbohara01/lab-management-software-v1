@@ -1,6 +1,7 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
 import type {
+  CrossTenantAuditItem,
   ModuleName,
   OrganizationDetail,
   OrganizationListItem,
@@ -12,6 +13,7 @@ import type {
   PlatformSummary,
   Subscription,
   SubscriptionStatus,
+  SystemHealthResponse,
 } from './types';
 
 export interface PlatformRole {
@@ -69,6 +71,8 @@ export const platformApi = {
     query?: string;
     /** Clinic status; omit for every status. */
     status?: OrganizationStatus;
+    /** Clinic type preset; omit for every type. */
+    type?: OrganizationType;
     /** Only clinics whose current subscription is past due — cuts across clinic status. */
     pastDue?: boolean;
     page?: number;
@@ -132,4 +136,17 @@ export const platformApi = {
     httpClient
       .put<PlatformRole>(`/platform/roles/${roleId}/permissions`, { permissionNames })
       .then((r) => r.data),
+
+  // ===== System Health & Ops =====
+  opsHealth: () => httpClient.get<SystemHealthResponse>('/platform/ops/health').then((r) => r.data),
+  globalAudit: (params: {
+    organizationId?: number;
+    module?: string;
+    action?: string;
+    query?: string;
+    page?: number;
+    size?: number;
+  }) => httpClient.get<PageResponse<CrossTenantAuditItem>>('/platform/ops/audit', { params }).then((r) => r.data),
+  runBillingSweep: () => httpClient.post<Record<string, unknown>>('/platform/billing/run-sweep').then((r) => r.data),
+  runBackup: () => httpClient.post<Record<string, unknown>>('/backups/run').then((r) => r.data),
 };

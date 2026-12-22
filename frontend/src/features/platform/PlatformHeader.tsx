@@ -18,6 +18,7 @@ import {
 
 export type PlatformTabKey =
   | 'clinics'
+  | 'ops'
   | 'plans'
   | 'catalog'
   | 'billing'
@@ -41,6 +42,7 @@ interface PlatformDestination {
  */
 const DESTINATIONS: PlatformDestination[] = [
   { key: 'clinics', label: 'Clinics', hint: 'Tenants & MRR', to: '/app/platform', icon: FlatPlatformClinicsIcon },
+  { key: 'ops', label: 'System Health', hint: 'Disk, LIS & Audit', to: '/app/platform/ops', icon: FlatPlatformCrownIcon },
   { key: 'billing', label: 'Billing & IRD', hint: 'Subscriptions', to: '/app/platform/billing', icon: FlatPlatformBillingIcon },
   { key: 'inquiries', label: 'Clinic Inquiries', hint: 'Support desk', to: '/app/platform/inquiries', icon: FlatPlatformInquiriesIcon },
   { key: 'plans', label: 'Plans', hint: 'Pricing tiers', to: '/app/platform/plans', icon: FlatPlatformPlansIcon },

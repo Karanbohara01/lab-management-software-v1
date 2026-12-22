@@ -19,6 +19,7 @@ import np.com.lims.platform.dto.PlatformBillingDtos.MarkManualRequest;
 import np.com.lims.platform.dto.PlatformDtos.CancelSubscriptionRequest;
 import np.com.lims.platform.dto.PlatformDtos.ChangeOrganizationStatusRequest;
 import np.com.lims.platform.entity.OrganizationStatus;
+import np.com.lims.platform.entity.OrganizationType;
 import np.com.lims.platform.dto.PlatformDtos.ChangeSubscriptionRequest;
 import np.com.lims.platform.dto.PlatformDtos.CreateOrganizationRequest;
 import np.com.lims.platform.dto.PlatformDtos.OrganizationDetail;
@@ -103,9 +104,10 @@ public class PlatformController {
     public PageResponse<OrganizationListItem> organizations(
             @RequestParam(required = false) String query,
             @RequestParam(required = false) OrganizationStatus status,
+            @RequestParam(required = false) OrganizationType type,
             @RequestParam(defaultValue = "false") boolean pastDue,
             @PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.from(service.search(query, status, pastDue, pageable));
+        return PageResponse.from(service.search(query, status, type, pastDue, pageable));
     }
 
     @GetMapping("/organizations/{id}")

@@ -221,12 +221,19 @@ public final class PlatformDtos {
     }
 
     public record OrganizationListItem(Long id, String slug, String name, String contactEmail, String city,
-                                       OrganizationStatus status, String planName, SubscriptionStatus subscriptionStatus,
-                                       Instant createdAt, long patientCount, long userCount) {
-        public static OrganizationListItem from(Organization o, Subscription current, long patientCount, long userCount) {
+                                       OrganizationStatus status, OrganizationType organizationType,
+                                       String planName, SubscriptionStatus subscriptionStatus,
+                                       Instant createdAt, long patientCount, long userCount,
+                                       long ordersLast30Days, Instant lastActivityAt,
+                                       long failedIrdCount, int onlineAnalyzers, int totalAnalyzers) {
+        public static OrganizationListItem from(Organization o, Subscription current, long patientCount, long userCount,
+                                                long ordersLast30Days, Instant lastActivityAt,
+                                                long failedIrdCount, int onlineAnalyzers, int totalAnalyzers) {
             return new OrganizationListItem(o.getId(), o.getSlug(), o.getName(), o.getContactEmail(), o.getCity(),
-                    o.getStatus(), current == null ? null : current.getPlan().getName(),
-                    current == null ? null : current.getStatus(), o.getCreatedAt(), patientCount, userCount);
+                    o.getStatus(), o.getOrganizationType(),
+                    current == null ? null : current.getPlan().getName(),
+                    current == null ? null : current.getStatus(), o.getCreatedAt(), patientCount, userCount,
+                    ordersLast30Days, lastActivityAt, failedIrdCount, onlineAnalyzers, totalAnalyzers);
         }
     }
 

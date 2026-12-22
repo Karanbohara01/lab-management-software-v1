@@ -2,6 +2,7 @@ package np.com.lims.platform;
 
 import np.com.lims.platform.entity.Organization;
 import np.com.lims.platform.entity.OrganizationStatus;
+import np.com.lims.platform.entity.OrganizationType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -35,6 +36,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
                OR LOWER(o.slug) LIKE LOWER(CONCAT('%', :q, '%'))
                OR LOWER(o.contactEmail) LIKE LOWER(CONCAT('%', :q, '%')))
               AND (:status IS NULL OR o.status = :status)
+              AND (:type IS NULL OR o.organizationType = :type)
               AND (:pastDue = FALSE OR EXISTS (
                     SELECT 1 FROM Subscription s
                     WHERE s.organization.id = o.id
@@ -45,6 +47,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
             """)
     Page<Organization> search(@Param("q") String query,
                               @Param("status") OrganizationStatus status,
+                              @Param("type") OrganizationType type,
                               @Param("pastDue") boolean pastDue,
                               Pageable pageable);
 }
