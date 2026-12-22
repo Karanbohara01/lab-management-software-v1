@@ -1,5 +1,6 @@
 package np.com.lims.auth;
 
+import np.com.lims.auth.dto.ChangePasswordRequest;
 import np.com.lims.auth.dto.CurrentUserResponse;
 import np.com.lims.auth.dto.DownloadTokenResponse;
 import np.com.lims.auth.dto.ForgotPasswordRequest;
@@ -294,6 +295,50 @@ public class AuthService {
 
         withTenant(user.getOrganizationId(), () -> auditService.record(MODULE, "PASSWORD_RESET_REQUESTED", "User",
                 user.getId(), "Password reset requested for " + user.getUsername(), null, null));
+    }
+
+    /**
+     * Changes the signed-in user's own password. Until this existed a user could not rotate their
+     * own credential at all: the only route was {@code forgot-password}, which depends on outbound
+     * email reaching them, or asking an administrator to reset it — so "I think someone saw my
+     * password" meant either waiting on SMTP or telling a colleague. It also left every account
+     * created by an operator sitting on the initial password that operator chose, with no way for
+     * its owner to replace it.
+     *
+     * <p>The current password is verified even though the caller already holds a valid access
+     * token. The token proves the request comes from a live session; it does not prove the sender
+     * knows the password. Without the check, anyone who got hold of a token — an unlocked laptop,
+     * a leaked download URL — could lock the real owner out by setting a password of their own.
+     *
+     * <p>Revokes every refresh token the account holds, exactly as {@link #resetPassword} does and
+     * for the same reason: a password change is the remedy for a suspected compromise, so it has to
+     * end the other party's sessions rather than merely stop them starting a new one. That includes
+     * the caller's own refresh token, so the client must re-login or hold the access token it has
+     * until it expires — the honest cost of making the change mean something. Already-issued access
+     * tokens still run out their remaining TTL; see {@link #resetPassword} for why that is a
+     * deliberate trade and not an oversight.
+     */
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(ErrorCode.AUTHENTICATION_REQUIRED, "Session is no longer valid"));
+
+        // findById does not go through the Hibernate tenant filter, so this would normally need
+        // TenantGuard. It does not here: userId is read from the verified token's subject, never
+        // from the request body, so a caller can only ever name their own account.
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "Your current password is incorrect.");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                    "The new password must be different from your current one.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        refreshTokenDenylist.revokeAllForUser(user.getId());
+
+        auditService.record(MODULE, "PASSWORD_CHANGED", "User", user.getId(),
+                "Password changed by " + user.getUsername(), null, null);
     }
 
     /**

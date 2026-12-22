@@ -158,6 +158,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 new Rule(HttpMethod.POST, "/auth/refresh", false,
                         new RateLimiter(30, Duration.ofMinutes(5), Duration.ofMinutes(5)),
                         "Too many session refreshes from this address. Try again shortly."),
+                // Authenticated, but a wrong currentPassword is still an online guessing oracle:
+                // someone holding a stolen token can test passwords to learn one worth reusing
+                // elsewhere. Generous because the key is the client IP and a whole clinic sits
+                // behind one NAT address — the same reason LOGIN_LIMIT is what it is — while a
+                // brute force needs thousands of tries, not twenty.
+                new Rule(HttpMethod.POST, "/auth/change-password", false,
+                        new RateLimiter(20, Duration.ofMinutes(15), Duration.ofMinutes(15)),
+                        "Too many password-change attempts from this address. Try again shortly."),
                 new Rule(HttpMethod.POST, "/public/signup", false,
                         new RateLimiter(5, Duration.ofHours(1), Duration.ofHours(1)),
                         "Too many signup attempts from this address. Try again in an hour."),

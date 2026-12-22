@@ -2,6 +2,7 @@ package np.com.lims.auth.web;
 
 import jakarta.validation.Valid;
 import np.com.lims.auth.AuthService;
+import np.com.lims.auth.dto.ChangePasswordRequest;
 import np.com.lims.auth.dto.CurrentUserResponse;
 import np.com.lims.auth.dto.DownloadTokenResponse;
 import np.com.lims.auth.dto.ForgotPasswordRequest;
@@ -74,6 +75,22 @@ public class AuthController {
     @PostMapping("/download-token")
     public DownloadTokenResponse downloadToken(@AuthenticationPrincipal AppUserDetails principal) {
         return authService.downloadToken(principal.getUserId());
+    }
+
+    /**
+     * Changes the caller's own password. Authenticated, unlike {@code forgot-password} and
+     * {@code reset-password} — the account is identified by the token's subject, never by anything
+     * in the body, so this cannot be pointed at another user. Returns 204; the body carries the
+     * current password as proof of knowledge, see {@code AuthService.changePassword}.
+     *
+     * <p>Every refresh token for the account is revoked, the caller's included, so clients must
+     * treat a 204 here as the end of their refresh chain.
+     */
+    @PostMapping("/change-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@AuthenticationPrincipal AppUserDetails principal,
+                               @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(principal.getUserId(), request);
     }
 
     /**
