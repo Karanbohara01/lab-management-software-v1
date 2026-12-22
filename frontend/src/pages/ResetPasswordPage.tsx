@@ -12,12 +12,13 @@ import { ApiError } from '@/types/api';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
+import { passwordPolicy } from '@/features/auth/passwordPolicy';
 import { BackLink } from '@/components/BackLink';
 import { BrandMark } from '@/components/brand/BrandMark';
 
 const schema = z
   .object({
-    newPassword: z.string().min(8, 'At least 8 characters'),
+    newPassword: passwordPolicy,
     confirmPassword: z.string().min(1, 'Confirm your new password'),
   })
   .refine((v) => v.newPassword === v.confirmPassword, {

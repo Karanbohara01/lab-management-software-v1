@@ -31,3 +31,9 @@ export interface ResetPasswordRequest {
   token: string;
   newPassword: string;
 }
+
+export interface ChangePasswordRequest {
+  /** Proof the sender knows the password, not merely that they hold a live session. */
+  currentPassword: string;
+  newPassword: string;
+}

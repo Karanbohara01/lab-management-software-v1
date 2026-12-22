@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useNavigateFrom } from '@/lib/navigation';
-import { ChevronDown, ClipboardPlus, Keyboard, LogOut, Menu, Moon, Plus, Sun, SunMoon, UserPlus, UserRound } from 'lucide-react';
+import { ChevronDown, ClipboardPlus, Keyboard, KeyRound, LogOut, Menu, Moon, Plus, Sun, SunMoon, UserPlus, UserRound } from 'lucide-react';
 import { useAppDispatch } from '@/store/hooks';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { logout } from '@/features/auth/authSlice';
+import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { Button } from '@/components/ui/Button';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
@@ -118,6 +119,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   const { user, hasPermission } = useAuth();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
 
   const canCreateOrder = !isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
@@ -252,6 +254,19 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
                 variant="ghost"
                 size="sm"
                 className="w-full justify-start"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setChangePasswordOpen(true);
+                }}
+                role="menuitem"
+              >
+                <KeyRound className="h-4 w-4" aria-hidden />
+                {t('Change password')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
                 onClick={() => dispatch(logout())}
                 role="menuitem"
               >
@@ -262,6 +277,15 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
           </>
         )}
       </div>
+
+      <ChangePasswordDialog
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onSignOut={() => {
+          setChangePasswordOpen(false);
+          dispatch(logout());
+        }}
+      />
     </header>
   );
 }
