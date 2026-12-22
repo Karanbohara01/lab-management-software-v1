@@ -51,6 +51,12 @@ const LEGACY_KEYS = [
   'labos.activeBranchId',
   'lims:recent_referrers',
   'lims:signer_credentials',
+  'lims:express_checkout_pref',
+  'lims:quick_register_pref',
+  'labos.report.pageLayout',
+  'lims_thermal_label_preset',
+  'lims_thermal_label_custom_w',
+  'lims_thermal_label_custom_h',
 ];
 
 /**

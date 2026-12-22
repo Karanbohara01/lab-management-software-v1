@@ -56,8 +56,8 @@ const page = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(refundsApi.list).mockResolvedValue(page as never);
-  vi.mocked(refundsApi.approve).mockResolvedValue(REFUND as never);
-  vi.mocked(refundsApi.reject).mockResolvedValue(REFUND as never);
+  vi.mocked(refundsApi.approve).mockResolvedValue(REFUND);
+  vi.mocked(refundsApi.reject).mockResolvedValue(REFUND);
 });
 
 async function openQueue() {

@@ -6,21 +6,27 @@ import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { BarcodeLabel, THERMAL_LABEL_PRESETS, type LabelPreset } from './BarcodeLabel';
 import { useT } from '@/i18n';
+import { readScoped, writeScoped } from '@/lib/userScopedStorage';
 
+/**
+ * Base keys; `userScopedStorage` appends the signed-in user's id.
+ *
+ * <p>Label stock is chosen per person, not per machine: phlebotomy and the reception desk print
+ * to different printers from the same browser profile, and a global key meant whoever set a
+ * custom 38x19 last decided what everyone else's next sheet came out as.
+ */
 const STORAGE_PRESET_KEY = 'lims_thermal_label_preset';
 const STORAGE_CUSTOM_W_KEY = 'lims_thermal_label_custom_w';
 const STORAGE_CUSTOM_H_KEY = 'lims_thermal_label_custom_h';
 
 function readStoredPreset(): LabelPreset {
-  if (typeof window === 'undefined') return '50x25';
-  const saved = window.localStorage.getItem(STORAGE_PRESET_KEY) as LabelPreset | null;
+  const saved = readScoped(STORAGE_PRESET_KEY) as LabelPreset | null;
   if (saved && THERMAL_LABEL_PRESETS.some((p) => p.value === saved)) return saved;
   return '50x25';
 }
 
 function readStoredDim(key: string, fallback: string): string {
-  if (typeof window === 'undefined') return fallback;
-  return window.localStorage.getItem(key) || fallback;
+  return readScoped(key) || fallback;
 }
 
 export interface BatchLabelItem {
@@ -83,17 +89,17 @@ export function ThermalLabelModal({
 
   const handlePresetChange = (next: LabelPreset) => {
     setPreset(next);
-    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_PRESET_KEY, next);
+    writeScoped(STORAGE_PRESET_KEY, next);
   };
 
   const handleCustomWidthChange = (val: string) => {
     setCustomWidth(val);
-    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_CUSTOM_W_KEY, val);
+    writeScoped(STORAGE_CUSTOM_W_KEY, val);
   };
 
   const handleCustomHeightChange = (val: string) => {
     setCustomHeight(val);
-    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_CUSTOM_H_KEY, val);
+    writeScoped(STORAGE_CUSTOM_H_KEY, val);
   };
   const items: BatchLabelItem[] =
     batchLabels && batchLabels.length > 0

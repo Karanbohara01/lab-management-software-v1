@@ -22,17 +22,18 @@ import { SignAndReleaseModal } from './SignAndReleaseModal';
 import { PathologyHeader } from '@/features/pathology/PathologyHeader';
 import { PathologyJourneyBar, PathologyPageMotion } from '@/features/pathology/PathologyUi';
 import { useT } from '@/i18n';
+import { readScoped, writeScoped } from '@/lib/userScopedStorage';
 
+/** Base key; `userScopedStorage` appends the signed-in user's id. */
 const PAGE_LAYOUT_KEY = 'labos.report.pageLayout';
 
-/** Storage can throw outright in a private window or with site data blocked, so never assume. */
+/**
+ * How this pathologist prefers reports laid out. Per user, not per browser: on a shared bench
+ * terminal a global key meant one person's one-test-per-page choice silently became everyone's.
+ * `readScoped` swallows the throw a private window or blocked site data produces.
+ */
 function readStoredPageLayout(): ReportPageLayout {
-  try {
-    const stored = window.localStorage.getItem(PAGE_LAYOUT_KEY);
-    return stored === 'TEST_PER_PAGE' ? 'TEST_PER_PAGE' : 'CONTINUOUS';
-  } catch {
-    return 'CONTINUOUS';
-  }
+  return readScoped(PAGE_LAYOUT_KEY) === 'TEST_PER_PAGE' ? 'TEST_PER_PAGE' : 'CONTINUOUS';
 }
 
 export function ReportViewPage() {
@@ -76,11 +77,8 @@ export function ReportViewPage() {
 
   const changePageLayout = (next: ReportPageLayout) => {
     setPageLayout(next);
-    try {
-      window.localStorage.setItem(PAGE_LAYOUT_KEY, next);
-    } catch {
-      // A per-browser convenience; losing it is not worth failing the page over.
-    }
+    // A per-user convenience; `writeScoped` is a no-op when storage is unavailable.
+    writeScoped(PAGE_LAYOUT_KEY, next);
   };
 
   return (

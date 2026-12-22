@@ -23,6 +23,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useScrollToTopOnError } from '@/hooks/useScrollToTopOnError';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { readScoped, writeScoped } from '@/lib/userScopedStorage';
 import { useBackTarget, useNavigateFrom } from '@/lib/navigation';
 import { ApiError } from '@/types/api';
 import { doctorsApi } from '@/features/doctors/api';
@@ -203,21 +204,13 @@ export function RegisterPatientPage() {
   const existing = useQuery(() => (isEdit ? patientsApi.get(Number(id)) : Promise.resolve(null)), [id]);
   const doctors = useQuery(() => doctorsApi.list({ activeOnly: true, size: 300 }), []);
 
+  // Scoped to the signed-in user: two people sharing a reception PC each keep their own
+  // quick-register setting instead of overwriting one global key.
   const QUICK_PREF_KEY = 'lims:quick_register_pref';
-  const [quick, setQuick] = useState(() => {
-    try {
-      return localStorage.getItem(QUICK_PREF_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [quick, setQuick] = useState(() => readScoped(QUICK_PREF_KEY) === '1');
   const toggleQuick = (checked: boolean) => {
     setQuick(checked);
-    try {
-      localStorage.setItem(QUICK_PREF_KEY, checked ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
+    writeScoped(QUICK_PREF_KEY, checked ? '1' : '0');
   };
   const submitIntentRef = useRef<'detail' | 'order'>('detail');
   const [candidates, setCandidates] = useState<MatchCandidate[]>([]);

@@ -32,7 +32,7 @@ const BASE: VitalSignRequest = {
 function field(labelText: string): HTMLInputElement {
   const input = screen.getByText(labelText).parentElement?.querySelector('input');
   if (!input) throw new Error(`No input found under the "${labelText}" label`);
-  return input as HTMLInputElement;
+  return input;
 }
 
 /** Stands in for the workstation page, which owns the form state and feeds it back as `value`. */

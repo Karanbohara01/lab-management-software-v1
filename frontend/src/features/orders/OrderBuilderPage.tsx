@@ -13,6 +13,7 @@ import { LoadingState } from '@/components/ui/PageState';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useScrollToTopOnError } from '@/hooks/useScrollToTopOnError';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { readScoped, writeScoped } from '@/lib/userScopedStorage';
 import { useBackTarget, useNavigateFrom } from '@/lib/navigation';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
@@ -123,16 +124,13 @@ export function OrderBuilderPage() {
   // Quick-add popular tests/profiles strip
   const [popularTests, setPopularTests] = useState<TestListItem[]>([]);
 
-  // Express Front-Desk Billing Checkout state
+  // Express Front-Desk Billing Checkout state. `userScopedStorage` appends the signed-in user's
+  // id: on a shared reception PC this used to be one global key, so the receptionist who works
+  // with express checkout off handed it off to whoever signed in next.
   const EXPRESS_BILL_KEY = 'lims:express_checkout_pref';
-  const [expressCheckout, setExpressCheckout] = useState(() => {
-    try {
-      const saved = localStorage.getItem(EXPRESS_BILL_KEY);
-      return saved === null ? true : saved === '1';
-    } catch {
-      return true;
-    }
-  });
+  const [expressCheckout, setExpressCheckout] = useState(
+    () => readScoped(EXPRESS_BILL_KEY) !== '0',
+  );
   const [settleMode, setSettleMode] = useState<'FULL' | 'PARTIAL' | 'UNPAID'>('FULL');
   const [payMethod, setPayMethod] = useState<PaymentMethod>('CASH');
   const [partialAmount, setPartialAmount] = useState('');
@@ -140,11 +138,7 @@ export function OrderBuilderPage() {
 
   const toggleExpressCheckout = (checked: boolean) => {
     setExpressCheckout(checked);
-    try {
-      localStorage.setItem(EXPRESS_BILL_KEY, checked ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
+    writeScoped(EXPRESS_BILL_KEY, checked ? '1' : '0');
   };
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
