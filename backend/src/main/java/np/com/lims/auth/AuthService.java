@@ -179,6 +179,9 @@ public class AuthService {
      * A denylisted {@code jti} is rejected as {@code TOKEN_INVALID} — indistinguishable from a
      * forged or tampered token on purpose, so a replay reveals nothing about why it failed.
      *
+     * <p>Also rejects a token that predates a password change on the account — the same
+     * {@code TOKEN_INVALID}, for the same reason.
+     *
      * <p>Not {@code readOnly}: the denylist write is part of this transaction, so a failure to
      * record the rotation also withholds the new pair rather than leaving two live tokens.
      */
@@ -189,6 +192,11 @@ public class AuthService {
             throw new ApiException(ErrorCode.TOKEN_INVALID, "Token is invalid");
         }
         Long userId = parseUserId(parsed.subject());
+        // A password change revokes every token issued before it; see
+        // RefreshTokenDenylist.revokeAllForUser for why this is a cutoff and not a jti.
+        if (refreshTokenDenylist.isRevokedForUser(userId, parsed.issuedAt())) {
+            throw new ApiException(ErrorCode.TOKEN_INVALID, "Token is invalid");
+        }
         User user = userRepository.findWithRolesById(userId)
                 .orElseThrow(() -> new ApiException(ErrorCode.TOKEN_INVALID, "Token is invalid"));
         if (!user.isEnabled()) {
@@ -288,6 +296,17 @@ public class AuthService {
                 user.getId(), "Password reset requested for " + user.getUsername(), null, null));
     }
 
+    /**
+     * Redeems an emailed reset link. Besides setting the new hash this <b>revokes every refresh
+     * token the account already holds</b> ({@link RefreshTokenDenylist#revokeAllForUser}) — a
+     * password reset is the remedy for "my account was compromised", so it has to end the
+     * attacker's sessions, not just stop them starting a new one.
+     *
+     * <p>Access tokens already issued still run out their remaining 30 minutes: they are a pure
+     * signature check by design (no per-request database read), and the refresh chain is the part
+     * that would otherwise have lasted a week. Disabling the account is still the instant remedy;
+     * {@code User.isEnabled} is checked on every request.
+     */
     @Transactional
     public void resetPassword(ResetPasswordRequest request) {
         PasswordResetToken token = resetTokenRepository.findByTokenHash(hash(request.token()))
@@ -296,6 +315,10 @@ public class AuthService {
 
         User user = token.getUser();
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        // The whole point of a reset is to evict whoever had the old password. Without this, every
+        // refresh token issued before the reset stayed valid for its remaining seven days and could
+        // be rotated indefinitely.
+        refreshTokenDenylist.revokeAllForUser(user.getId());
 
         Instant now = Instant.now();
         token.markUsed(now);

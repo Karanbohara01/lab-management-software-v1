@@ -1,5 +1,6 @@
 package np.com.lims.auth;
 
+import np.com.lims.security.JwtProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,14 @@ import java.util.Objects;
 /**
  * The set of refresh-token ids ({@code jti} claims) that must no longer be honoured — the
  * {@code refresh_token_denylist} table from migration V120.
+ *
+ * <p>The table holds two shapes of row. Most are one revoked token: a real {@code jti}, written by
+ * {@link #revoke} and read by {@link #isRevoked}. The other is one per-user cutoff row written by
+ * {@link #revokeAllForUser} when a password changes, under a synthetic key
+ * ({@link #allTokensKey}) and read by {@link #isRevokedForUser} — the only way to revoke tokens
+ * whose ids were never presented to us. Neither query can see the other's rows: a real
+ * {@code jti} is a UUID and the synthetic key is not, and {@link #isRevokedForUser} additionally
+ * requires {@code reason = 'PASSWORD_CHANGE'}.
  *
  * <p>Why a denylist and not a sessions table: an access token on an ordinary request stays a pure
  * signature check with no database round trip; only {@code POST /auth/refresh} and
@@ -39,7 +48,13 @@ public class RefreshTokenDenylist {
         /** Superseded by the new pair a successful {@code POST /auth/refresh} issued. */
         ROTATION,
         /** The user signed out ({@code POST /auth/logout}). Never honoured again. */
-        LOGOUT
+        LOGOUT,
+        /**
+         * The user's password changed, so every refresh token issued before that moment is dead.
+         * Unlike the other two this does not denylist one {@code jti} — see
+         * {@link #revokeAllForUser}.
+         */
+        PASSWORD_CHANGE
     }
 
     /**
@@ -78,10 +93,29 @@ public class RefreshTokenDenylist {
 
     private static final String PURGE_EXPIRED = "DELETE FROM refresh_token_denylist WHERE expires_at < UTC_TIMESTAMP(6)";
 
-    private final JdbcTemplate jdbc;
+    /**
+     * The revoke-all marker: one row per user whose {@code revoked_at} is the cutoff every refresh
+     * token issued earlier falls behind. {@code ON DUPLICATE KEY UPDATE} rather than
+     * {@code INSERT IGNORE} because a second password change must move the cutoff forward, not be
+     * ignored as "already revoked".
+     */
+    private static final String REVOKE_ALL_FOR_USER = """
+            INSERT INTO refresh_token_denylist (jti, user_id, reason, expires_at, revoked_at)
+            VALUES (?, ?, 'PASSWORD_CHANGE', ?, UTC_TIMESTAMP(6))
+            ON DUPLICATE KEY UPDATE expires_at = VALUES(expires_at), revoked_at = UTC_TIMESTAMP(6)
+            """;
 
-    public RefreshTokenDenylist(JdbcTemplate jdbc) {
+    private static final String IS_REVOKED_FOR_USER = """
+            SELECT COUNT(*) FROM refresh_token_denylist
+            WHERE jti = ? AND reason = 'PASSWORD_CHANGE' AND revoked_at > ?
+            """;
+
+    private final JdbcTemplate jdbc;
+    private final Duration refreshTokenTtl;
+
+    public RefreshTokenDenylist(JdbcTemplate jdbc, JwtProperties jwtProperties) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc");
+        this.refreshTokenTtl = Objects.requireNonNull(jwtProperties, "jwtProperties").refreshTokenTtl();
     }
 
     /**
@@ -120,6 +154,66 @@ public class RefreshTokenDenylist {
         if (inserted == 0 && reason == Reason.LOGOUT) {
             jdbc.update(ESCALATE_TO_LOGOUT, jti);
         }
+    }
+
+    /**
+     * Revokes every refresh token {@code userId} currently holds, by recording a cutoff instant
+     * rather than a {@code jti}.
+     *
+     * <p>Why a cutoff and not a list: this is a deny<em>list</em>, not a sessions table — a live
+     * refresh token's {@code jti} is known only to its holder until they present it, so
+     * "revoke everything outstanding" cannot be written as rows per token. The marker row is keyed
+     * by {@link #allTokensKey(Long)} (a synthetic {@code jti} that can never collide with a real
+     * UUID), and {@link #isRevokedForUser} rejects any token whose {@code iat} predates it. That
+     * keeps the ordinary request path exactly as it was — one more cheap indexed read on
+     * {@code /auth/refresh} only, nothing on an access token.
+     *
+     * <p>The row's {@code expires_at} is the refresh-token TTL from now, so
+     * {@link RefreshTokenDenylistPurgeJob} removes it at precisely the moment the last token it
+     * could have been shadowing would have expired by itself.
+     *
+     * <p>Called by both password-reset paths ({@code AuthService.resetPassword} for the emailed
+     * link, {@code AdminService.resetPassword} for an admin resetting someone's password).
+     * Without it a reset left every refresh token issued beforehand valid for its full seven days
+     * and rotatable indefinitely — which is to say the one remedy offered for "my account was
+     * compromised" did not evict the attacker.
+     */
+    @Transactional
+    public void revokeAllForUser(Long userId) {
+        Objects.requireNonNull(userId, "userId");
+        LocalDateTime expiresAt = LocalDateTime.ofInstant(Instant.now().plus(refreshTokenTtl), ZoneOffset.UTC);
+        jdbc.update(REVOKE_ALL_FOR_USER, allTokensKey(userId), userId, expiresAt);
+    }
+
+    /**
+     * Whether a refresh token issued at {@code issuedAt} falls behind {@code userId}'s revoke-all
+     * cutoff. A {@code null} {@code issuedAt} (a token carrying no {@code iat}, which nothing we
+     * mint does) counts as older than any cutoff: refusing it is the safe direction, and its holder
+     * can simply log in again.
+     *
+     * <p>{@code iat} has second precision while the cutoff has microsecond, so a token issued in
+     * the same second as the reset is treated as pre-reset. Erring that way costs one extra login
+     * in a sub-second race and never leaves a pre-reset token alive.
+     */
+    @Transactional(readOnly = true)
+    public boolean isRevokedForUser(Long userId, Instant issuedAt) {
+        if (userId == null) {
+            return false;
+        }
+        Instant effective = issuedAt == null ? Instant.EPOCH : issuedAt;
+        Integer count = jdbc.queryForObject(IS_REVOKED_FOR_USER, Integer.class, allTokensKey(userId),
+                LocalDateTime.ofInstant(effective, ZoneOffset.UTC));
+        return count != null && count > 0;
+    }
+
+    /**
+     * The synthetic {@code jti} of a user's revoke-all marker. Deliberately not UUID-shaped — a
+     * real {@code jti} is a 36-character UUID, so no minted token can ever hash to this key, and
+     * the {@code CHAR(36)} primary key gives the upsert its uniqueness for free without a schema
+     * change.
+     */
+    static String allTokensKey(Long userId) {
+        return "all-before:" + userId;
     }
 
     /** Deletes rows whose token has expired on its own. Returns how many were removed. */

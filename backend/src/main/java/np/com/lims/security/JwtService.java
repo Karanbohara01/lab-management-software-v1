@@ -38,9 +38,14 @@ public class JwtService {
      * @param jti       the token's unique id; present on REFRESH tokens, {@code null} on tokens
      *                  issued before V120 added it (those are still accepted until they expire,
      *                  seven days at most, and simply cannot be individually revoked)
+     * @param issuedAt  the {@code iat} claim — what {@code RefreshTokenDenylist.isRevokedForUser}
+     *                  compares against a password-change cutoff, since a revoke-all cannot name
+     *                  individual {@code jti}s it has never seen. {@code null} only for a token
+     *                  signed with our key by something other than {@link JwtService}; callers
+     *                  treat that as "older than any cutoff".
      * @param expiresAt when the signature stops validating
      */
-    public record ParsedToken(String subject, String jti, Instant expiresAt) {
+    public record ParsedToken(String subject, String jti, Instant issuedAt, Instant expiresAt) {
     }
 
     private final JwtProperties properties;
@@ -78,6 +83,11 @@ public class JwtService {
         return properties.accessTokenTtl().toSeconds();
     }
 
+    /** How long a refresh token lives — the horizon a revoke-all-for-user marker has to outlast. */
+    public Duration refreshTokenTtl() {
+        return properties.refreshTokenTtl();
+    }
+
     public Duration downloadTokenTtl() {
         return DOWNLOAD_TOKEN_TTL;
     }
@@ -104,7 +114,10 @@ public class JwtService {
                 throw new ApiException(ErrorCode.TOKEN_INVALID, "Unexpected token type");
             }
             Date exp = claims.getExpiration();
-            return new ParsedToken(claims.getSubject(), claims.getId(), exp == null ? null : exp.toInstant());
+            Date iat = claims.getIssuedAt();
+            return new ParsedToken(claims.getSubject(), claims.getId(),
+                    iat == null ? null : iat.toInstant(),
+                    exp == null ? null : exp.toInstant());
         } catch (ExpiredJwtException e) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED, "Token has expired");
         } catch (JwtException | IllegalArgumentException e) {

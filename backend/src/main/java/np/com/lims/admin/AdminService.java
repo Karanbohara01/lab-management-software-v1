@@ -10,6 +10,7 @@ import np.com.lims.admin.dto.AdminDtos.SystemStatusResponse;
 import np.com.lims.admin.dto.AdminDtos.UpdateUserRequest;
 import np.com.lims.admin.dto.AdminDtos.UserDetail;
 import np.com.lims.admin.dto.AdminDtos.UserListItem;
+import np.com.lims.auth.RefreshTokenDenylist;
 import np.com.lims.backup.BackupRunRepository;
 import np.com.lims.backup.entity.BackupRun;
 import np.com.lims.catalog.LabTestRepository;
@@ -70,6 +71,7 @@ public class AdminService {
     private final SmsGateway smsGateway;
     private final WhatsAppGateway whatsAppGateway;
     private final PlanLimitService planLimitService;
+    private final RefreshTokenDenylist refreshTokenDenylist;
 
     public AdminService(AuditLogRepository auditLogRepository,
                         UserRepository userRepository,
@@ -86,7 +88,8 @@ public class AdminService {
                         OnlinePaymentService onlinePaymentService,
                         SmsGateway smsGateway,
                         WhatsAppGateway whatsAppGateway,
-                        PlanLimitService planLimitService) {
+                        PlanLimitService planLimitService,
+                        RefreshTokenDenylist refreshTokenDenylist) {
         this.auditLogRepository = auditLogRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -103,6 +106,7 @@ public class AdminService {
         this.smsGateway = smsGateway;
         this.whatsAppGateway = whatsAppGateway;
         this.planLimitService = planLimitService;
+        this.refreshTokenDenylist = refreshTokenDenylist;
     }
 
     // ===== super-admin control center ===========================
@@ -255,11 +259,22 @@ public class AdminService {
         return UserDetail.from(user);
     }
 
+    /**
+     * Sets a new password on someone else's account and <b>revokes every refresh token that account
+     * already holds</b>. An admin resetting a password is usually doing it <em>because</em> the
+     * account is suspected compromised or the person has left, so leaving the existing sessions
+     * rotatable for another seven days defeated the action; {@code setUserEnabled(false)} was the
+     * only control that actually took effect immediately.
+     *
+     * <p>The new password must satisfy the same {@code @StrongPassword} policy as a self-serve
+     * reset — see {@code AdminDtos.ResetPasswordRequest}.
+     */
     @Transactional
     public void resetPassword(Long id, ResetPasswordRequest request) {
         User user = loadUser(id);
         assertCanManageUser(user);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        refreshTokenDenylist.revokeAllForUser(user.getId());
         auditService.record(MODULE, "USER_PASSWORD_RESET", "User", id,
                 "Reset password for user " + user.getUsername(), null, null);
     }

@@ -117,7 +117,7 @@ class AuthServicePermissionPayloadTest {
     void refreshFiltersPermissionsByTheClinicsEntitlement() {
         User user = userIn(ORG_ID, PermissionName.PHARMACY_READ, PermissionName.PATIENT_READ);
         JwtService.ParsedToken parsed = new JwtService.ParsedToken(
-                String.valueOf(USER_ID), "jti-123", Instant.now().plusSeconds(600));
+                String.valueOf(USER_ID), "jti-123", Instant.now(), Instant.now().plusSeconds(600));
         when(jwtService.parse("presented-refresh-token", TokenType.REFRESH)).thenReturn(parsed);
         when(refreshTokenDenylist.isRevoked("jti-123")).thenReturn(false);
         when(userRepository.findWithRolesById(USER_ID)).thenReturn(Optional.of(user));
