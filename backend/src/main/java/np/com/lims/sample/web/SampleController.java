@@ -90,8 +90,14 @@ public class SampleController {
         return service.recollect(id, request == null ? null : request.note());
     }
 
+    /**
+     * Appends to the sample's chain-of-custody notes. A write under {@code PERM_SAMPLE_READ} let
+     * anyone who could look up a sample add to its custody record, so it is {@code
+     * PERM_SAMPLE_RECEIVE} — the authority of the bench that physically takes the specimen in and
+     * is who a custody note is meant to come from.
+     */
     @PostMapping("/{id}/notes")
-    @PreAuthorize("hasAuthority('PERM_SAMPLE_READ')")
+    @PreAuthorize("hasAuthority('PERM_SAMPLE_RECEIVE')")
     public Detail addNote(@PathVariable Long id, @Valid @RequestBody NoteRequest request) {
         return service.addNote(id, request.note());
     }

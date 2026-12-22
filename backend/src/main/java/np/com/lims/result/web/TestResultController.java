@@ -104,9 +104,18 @@ public class TestResultController {
         return service.amend(id, request);
     }
 
-    /** Record a read-back notification of a critical value to the treating clinician / ward. */
+    /**
+     * Record a read-back notification of a critical value to the treating clinician / ward.
+     *
+     * <p>Needs {@code PERM_RESULT_ENTER}, not {@code PERM_RESULT_READ}. The row this writes is
+     * medico-legal evidence that a critical result was phoned through, naming who was told, when,
+     * and what they read back; under a read authority anyone who could merely view the result
+     * could manufacture that record. Note that <em>waiving</em> the same obligation below has
+     * always (correctly) needed {@code PERM_RESULT_APPROVE} — discharging it should not have been
+     * the cheaper of the two.
+     */
     @PostMapping("/{id}/critical-callback")
-    @PreAuthorize("hasAuthority('PERM_RESULT_READ')")
+    @PreAuthorize("hasAuthority('PERM_RESULT_ENTER')")
     public Detail logCriticalCallback(@PathVariable Long id, @Valid @RequestBody CriticalCallbackRequest request) {
         return service.logCriticalCallback(id, request);
     }
