@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { RadiologyReportingPage } from './RadiologyReportingPage';
 import { radiologyApi } from './api';
 import { settingsApi } from '@/features/settings/api';
@@ -69,12 +69,16 @@ const ACQUIRED_STUDY = {
   images: [{ id: 5, imageType: 'JPEG', imageUrl: '/pacs/31/1.jpg', instanceNumber: 1 }],
 };
 
+/**
+ * A data router, not `MemoryRouter`: the page now guards a half-dictated report with
+ * `useUnsavedChanges`, and react-router's `useBlocker` only exists inside a data router.
+ */
 function renderPage() {
-  return render(
-    <MemoryRouter initialEntries={['/app/radiology/reporting?orderId=7']}>
-      <RadiologyReportingPage />
-    </MemoryRouter>,
+  const router = createMemoryRouter(
+    [{ path: '/app/radiology/reporting', element: <RadiologyReportingPage /> }],
+    { initialEntries: ['/app/radiology/reporting?orderId=7'] },
   );
+  return render(<RouterProvider router={router} />);
 }
 
 describe('RadiologyReportingPage', () => {

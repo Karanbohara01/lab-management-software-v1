@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
+import { useIsDirty, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { pharmacyApi } from '@/features/pharmacy/api';
 import { testCatalogApi } from '@/features/catalog/api';
 import { radiologyApi } from '@/features/radiology/api';
@@ -28,6 +29,7 @@ import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { useT, tOpts, type Opt } from '@/i18n';
 import { opdApi } from './api';
+import type { OpdVisitDetail } from './types';
 import { OpdHeader } from './OpdHeader';
 import { OpdPrescriptionPrint } from './OpdPrescriptionPrint';
 import {
@@ -97,6 +99,25 @@ const ORDER_TYPE_LABELS: Record<string, string> = {
   IPD_ADMISSION: 'IPD Admission',
 };
 
+/** The eleven SOAP fields as the server currently holds them, falling back to the visit's own. */
+function soapFromServer(detail: OpdVisitDetail | undefined) {
+  const c = detail?.consultation;
+  return {
+    chiefComplaint: c?.chiefComplaint ?? detail?.visit.chiefComplaint ?? '',
+    hpi: c?.historyOfPresentIllness ?? '',
+    pmh: c?.pastMedicalHistory ?? '',
+    exam: c?.physicalExamination ?? '',
+    provisionalDx: c?.provisionalDiagnosis ?? '',
+    finalDx: c?.finalDiagnosis ?? '',
+    icd10Code: c?.icd10Code ?? '',
+    clinicalPlan: c?.clinicalPlan ?? '',
+    dietAdvice: c?.dietAndLifestyleAdvice ?? '',
+    followUpDate: c?.followUpDate ?? detail?.visit.followUpDate ?? '',
+    followUpNotes: c?.followUpNotes ?? '',
+    referredToDept: c?.referredToDepartment ?? '',
+  };
+}
+
 interface DraftRxRow {
   item: PharmacyItem;
   dosage: string;
@@ -138,20 +159,60 @@ export function OpdConsultationPage() {
 
   useEffect(() => {
     if (!detail) return;
-    const c = detail.consultation;
-    setChiefComplaint(c?.chiefComplaint ?? detail.visit.chiefComplaint ?? '');
-    setHpi(c?.historyOfPresentIllness ?? '');
-    setPmh(c?.pastMedicalHistory ?? '');
-    setExam(c?.physicalExamination ?? '');
-    setProvisionalDx(c?.provisionalDiagnosis ?? '');
-    setFinalDx(c?.finalDiagnosis ?? '');
-    setIcd10Code(c?.icd10Code ?? '');
-    setClinicalPlan(c?.clinicalPlan ?? '');
-    setDietAdvice(c?.dietAndLifestyleAdvice ?? '');
-    setFollowUpDate(c?.followUpDate ?? detail.visit.followUpDate ?? '');
-    setFollowUpNotes(c?.followUpNotes ?? '');
-    setReferredToDept(c?.referredToDepartment ?? '');
+    const saved = soapFromServer(detail);
+    setChiefComplaint(saved.chiefComplaint);
+    setHpi(saved.hpi);
+    setPmh(saved.pmh);
+    setExam(saved.exam);
+    setProvisionalDx(saved.provisionalDx);
+    setFinalDx(saved.finalDx);
+    setIcd10Code(saved.icd10Code);
+    setClinicalPlan(saved.clinicalPlan);
+    setDietAdvice(saved.dietAdvice);
+    setFollowUpDate(saved.followUpDate);
+    setFollowUpNotes(saved.followUpNotes);
+    setReferredToDept(saved.referredToDept);
   }, [detail]);
+
+  /**
+   * The doctor's highest-traffic screen: eleven free-text SOAP fields, typed over a whole
+   * consultation, that used to vanish without a word on any route change — Back to the queue, a
+   * patient link, the triage screen. Compared against the same prefill the effect above applies,
+   * so a field edited and put back reports clean and a save followed by `refetch()` clears it.
+   */
+  const soapDraft = useMemo(
+    () => ({
+      chiefComplaint,
+      hpi,
+      pmh,
+      exam,
+      provisionalDx,
+      finalDx,
+      icd10Code,
+      clinicalPlan,
+      dietAdvice,
+      followUpDate,
+      followUpNotes,
+      referredToDept,
+    }),
+    [
+      chiefComplaint,
+      hpi,
+      pmh,
+      exam,
+      provisionalDx,
+      finalDx,
+      icd10Code,
+      clinicalPlan,
+      dietAdvice,
+      followUpDate,
+      followUpNotes,
+      referredToDept,
+    ],
+  );
+  const soapSaved = useMemo(() => soapFromServer(detail), [detail]);
+  const soapDirty = useIsDirty(soapDraft, soapSaved);
+  const { allowNextNavigation, dialog: unsavedDialog } = useUnsavedChanges(soapDirty);
 
   // 2. E-Prescription State
   const [medSearch, setMedSearch] = useState('');
@@ -414,6 +475,9 @@ export function OpdConsultationPage() {
       toast.success(t('Patient admitted to IPD ({ref})', { ref: link.targetReference }));
       refetch();
       if (link.targetId) {
+        // Deliberate post-admission navigation: the notes are still as the server has them, and
+        // `refetch()` has not landed yet, so the blocker would otherwise challenge an intended move.
+        allowNextNavigation();
         navigate(`/app/ipd/patient/${link.targetId}`);
       }
     } catch (err) {
@@ -1300,6 +1364,7 @@ export function OpdConsultationPage() {
         open={printOpen}
         onClose={() => setPrintOpen(false)}
       />
+      {unsavedDialog}
     </OpdPageMotion>
   );
 }

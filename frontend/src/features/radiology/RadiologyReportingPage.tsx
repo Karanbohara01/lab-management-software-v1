@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   FaFloppyDisk,
@@ -13,6 +13,8 @@ import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useToast } from '@/components/ui/toast';
 import { EmptyState } from '@/components/ui/PageState';
+import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
+import { useIsDirty, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { settingsApi, type ReportSignatory } from '@/features/settings/api';
 import { signatoryName as formatSignatoryName, councilRegistration } from '@/lib/signatory';
 import { radiologyApi } from './api';
@@ -36,6 +38,26 @@ function normalizeSignatoryName(value: string | null | undefined): string {
     .replace(/^\s*(dr|prof|assoc\.?\s*prof|asst\.?\s*prof|mr|mrs|ms|miss)\.?\s*/i, '')
     .trim()
     .toLowerCase();
+}
+
+/**
+ * The dictated part of a radiology report - what is actually lost when the form is reloaded.
+ *
+ * <p>The signing radiologist's name and council number are deliberately not in here. They persist
+ * across orders on purpose (one radiologist reports a batch of studies) and are auto-filled from
+ * the lab's configured signatories, so counting them as unsaved work would arm the leave-page
+ * warning on a form nobody has typed into.
+ */
+interface ReportDraft {
+  clinicalHistory: string;
+  technique: string;
+  comparison: string;
+  findings: string;
+  impression: string;
+  recommendations: string;
+  biRadsScore: string;
+  isCritical: boolean;
+  criticalNotifiedTo: string;
 }
 
 export function RadiologyReportingPage() {
@@ -81,6 +103,58 @@ export function RadiologyReportingPage() {
 
   const printComponentRef = useRef<HTMLDivElement>(null);
 
+  /**
+   * A radiologist's dictation used to be lost two ways: on any route change (Back to Worklist, the
+   * header), and - without navigating at all - whenever this page reloaded the form from the
+   * server, which it did on every pass of the init effect because `orders` gets a new array
+   * identity each time. Both are now guarded on a dirty check.
+   */
+  const draft = useMemo<ReportDraft>(
+    () => ({
+      clinicalHistory,
+      technique,
+      comparison,
+      findings,
+      impression,
+      recommendations,
+      biRadsScore,
+      isCritical,
+      criticalNotifiedTo,
+    }),
+    [
+      clinicalHistory,
+      technique,
+      comparison,
+      findings,
+      impression,
+      recommendations,
+      biRadsScore,
+      isCritical,
+      criticalNotifiedTo,
+    ],
+  );
+  /** The draft as the server last gave it to us, or as a freshly selected order starts out. */
+  const [savedDraft, setSavedDraft] = useState<ReportDraft | null>(null);
+  const reportDirty = useIsDirty(draft, savedDraft);
+  // No `allowNextNavigation()`: every navigation off this page is a deliberate "Back to Worklist",
+  // which is exactly what should be challenged while a report is half-dictated.
+  const { dialog: unsavedDialog } = useUnsavedChanges(reportDirty);
+  /** The order whose report is currently on screen, and whether it is safe to replace it. */
+  const loadedOrderIdRef = useRef<number | null>(null);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = reportDirty;
+  /** An order the radiologist asked to switch to while the open report still has unsaved text. */
+  const [pendingOrderId, setPendingOrderId] = useState<number | null>(null);
+
+  const requestSelectOrder = (id: number) => {
+    if (id === selectedOrderId) return;
+    if (reportDirty) {
+      setPendingOrderId(id);
+      return;
+    }
+    setSelectedOrderId(id);
+  };
+
   // Load orders and templates on mount
   useEffect(() => {
     async function init() {
@@ -107,6 +181,10 @@ export function RadiologyReportingPage() {
   // When selected order changes, load study and existing report
   useEffect(() => {
     if (!selectedOrderId) return;
+    // Re-running for the order already on screen must not overwrite text being dictated. A first
+    // load, or a genuine change of order, still goes ahead - a fresh form is never dirty, and a
+    // change of order is itself gated by `requestSelectOrder`.
+    if (loadedOrderIdRef.current === selectedOrderId && dirtyRef.current) return;
     async function loadOrderStudyAndReport() {
       setLoading(true);
       setStudyLookupDone(false);
@@ -131,18 +209,31 @@ export function RadiologyReportingPage() {
           try {
             const rep = await radiologyApi.reports.byStudy(matchedStudy.id);
             if (rep) {
+              const loaded: ReportDraft = {
+                clinicalHistory: rep.clinicalHistory || '',
+                technique: rep.technique || '',
+                comparison: rep.comparison || '',
+                findings: rep.findings || '',
+                impression: rep.impression || '',
+                recommendations: rep.recommendations || '',
+                biRadsScore: rep.biRadsScore || '',
+                isCritical: rep.isCritical || false,
+                criticalNotifiedTo: rep.criticalNotifiedTo || '',
+              };
               setReport(rep);
               setRadiologistName(rep.radiologistName);
               setRadiologistNmcNo(rep.radiologistNmcNo || '');
-              setClinicalHistory(rep.clinicalHistory || '');
-              setTechnique(rep.technique || '');
-              setComparison(rep.comparison || '');
-              setFindings(rep.findings || '');
-              setImpression(rep.impression || '');
-              setRecommendations(rep.recommendations || '');
-              setBiRadsScore(rep.biRadsScore || '');
-              setIsCritical(rep.isCritical || false);
-              setCriticalNotifiedTo(rep.criticalNotifiedTo || '');
+              setClinicalHistory(loaded.clinicalHistory);
+              setTechnique(loaded.technique);
+              setComparison(loaded.comparison);
+              setFindings(loaded.findings);
+              setImpression(loaded.impression);
+              setRecommendations(loaded.recommendations);
+              setBiRadsScore(loaded.biRadsScore);
+              setIsCritical(loaded.isCritical);
+              setCriticalNotifiedTo(loaded.criticalNotifiedTo);
+              setSavedDraft(loaded);
+              loadedOrderIdRef.current = selectedOrderId;
               return;
             }
           } catch {
@@ -150,12 +241,32 @@ export function RadiologyReportingPage() {
           }
         }
 
-        // Reset report fields to default template if available
+        // No report yet for this order: start from a genuinely blank form. Technique, BI-RADS and
+        // the critical-notification fields used to be left alone here, so the previous patient's
+        // technique line and critical contact carried over onto the next study's fresh report.
+        const fresh: ReportDraft = {
+          clinicalHistory: currentOrder?.clinicalIndication || '',
+          technique: '',
+          comparison: '',
+          findings: '',
+          impression: '',
+          recommendations: '',
+          biRadsScore: '',
+          isCritical: false,
+          criticalNotifiedTo: '',
+        };
         setReport(null);
-        setFindings('');
-        setImpression('');
-        setRecommendations('');
-        setComparison('');
+        setClinicalHistory(fresh.clinicalHistory);
+        setTechnique(fresh.technique);
+        setComparison(fresh.comparison);
+        setFindings(fresh.findings);
+        setImpression(fresh.impression);
+        setRecommendations(fresh.recommendations);
+        setBiRadsScore(fresh.biRadsScore);
+        setIsCritical(fresh.isCritical);
+        setCriticalNotifiedTo(fresh.criticalNotifiedTo);
+        setSavedDraft(fresh);
+        loadedOrderIdRef.current = selectedOrderId;
       } catch (err) {
         console.error('Error fetching study or report:', err);
       } finally {
@@ -240,6 +351,8 @@ export function RadiologyReportingPage() {
 
       const saved = await radiologyApi.reports.save(payload);
       setReport(saved);
+      // On screen is now what the server holds, so the leave-page warning stands down.
+      setSavedDraft(draft);
       setSuccessMessage(
         status === 'FINAL'
           ? t('Diagnostic Report Verified & Signed Off Successfully!')
@@ -314,7 +427,7 @@ export function RadiologyReportingPage() {
               <span className="font-semibold text-neutral-400">{t('Order')}:</span>
               <select
                 value={selectedOrderId || ''}
-                onChange={(e) => setSelectedOrderId(parseInt(e.target.value, 10))}
+                onChange={(e) => requestSelectOrder(parseInt(e.target.value, 10))}
                 className="px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-200 font-medium focus:outline-none focus:border-cyan-500"
               >
                 {orders.map((o) => (
@@ -663,6 +776,16 @@ export function RadiologyReportingPage() {
         </div>
         )}
       </main>
+
+      <UnsavedChangesDialog
+        open={pendingOrderId !== null}
+        onStay={() => setPendingOrderId(null)}
+        onDiscard={() => {
+          setSelectedOrderId(pendingOrderId);
+          setPendingOrderId(null);
+        }}
+      />
+      {unsavedDialog}
 
       {/* Hidden Printable Component triggered by window.print() */}
       {printableReport && (

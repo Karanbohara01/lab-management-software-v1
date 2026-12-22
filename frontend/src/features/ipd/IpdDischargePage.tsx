@@ -4,6 +4,8 @@ import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { UnsavedChangesDialog } from '@/components/UnsavedChangesDialog';
+import { useIsDirty, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { ipdApi } from './api';
 import { IpdHeader } from './IpdHeader';
 import { IpdDischargeSummaryPrint } from './IpdDischargeSummaryPrint';
@@ -29,6 +31,10 @@ export function IpdDischargePage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isFinalizeDialogOpen, setIsFinalizeDialogOpen] = useState(false);
+  // A patient the doctor asked to switch to while the open summary still has unsaved edits. The
+  // left-hand queue used to overwrite the form from the server the instant another name was
+  // clicked, with no warning — a whole dictated discharge summary gone on one misclick.
+  const [pendingAdmissionId, setPendingAdmissionId] = useState<number | null>(null);
 
   const [summaryForm, setSummaryForm] = useState<DischargeSummaryRequest>({
     dischargeType: 'PLANNED_RECOVERY',
@@ -50,6 +56,26 @@ export function IpdDischargePage() {
     warningSigns: '',
     verifiedByDoctor: currentUserName,
   });
+  /**
+   * The summary exactly as it was last loaded from (or written to) the server. `useIsDirty`
+   * compares by value against this, so a field edited and put back reports clean, and a successful
+   * save clears the warning without a reload.
+   */
+  const [savedForm, setSavedForm] = useState<DischargeSummaryRequest | null>(null);
+  const summaryDirty = useIsDirty(summaryForm, savedForm);
+  // No `allowNextNavigation()` anywhere: this page never navigates away itself — finalizing
+  // reloads the queue in place, by which time the form matches the server again.
+  const { dialog: unsavedDialog } = useUnsavedChanges(summaryDirty);
+
+  /** Switches patient, but never over unsaved clinical text. */
+  const requestSelectAdmission = (id: number) => {
+    if (id === selectedAdmissionId) return;
+    if (summaryDirty) {
+      setPendingAdmissionId(id);
+      return;
+    }
+    setSelectedAdmissionId(id);
+  };
 
   const loadInitial = async () => {
     try {
@@ -86,7 +112,7 @@ export function IpdDischargePage() {
         setAdmissionDetail(detail);
         setDischargeSummary(summary);
         if (summary) {
-          setSummaryForm({
+          const loaded: DischargeSummaryRequest = {
             dischargeType: summary.dischargeType || 'PLANNED_RECOVERY',
             finalDiagnosis: summary.finalDiagnosis || detail.admittingDiagnosis || '',
             icd10Code: summary.icd10Code || '',
@@ -100,16 +126,23 @@ export function IpdDischargePage() {
             followUpInstructions: summary.followUpInstructions || '',
             warningSigns: summary.warningSigns || '',
             verifiedByDoctor: summary.verifiedByDoctor || detail.attendingDoctorName || currentUserName,
-          });
+          };
+          setSummaryForm(loaded);
+          setSavedForm(loaded);
         } else {
-          setSummaryForm((prev) => ({
-            ...prev,
-            dischargeType: 'PLANNED_RECOVERY',
-            finalDiagnosis: detail.admittingDiagnosis || '',
-            clinicalSummary: '',
-            hospitalCourse: '',
-            verifiedByDoctor: detail.attendingDoctorName || currentUserName,
-          }));
+          setSummaryForm((prev) => {
+            const fresh: DischargeSummaryRequest = {
+              ...prev,
+              dischargeType: 'PLANNED_RECOVERY',
+              finalDiagnosis: detail.admittingDiagnosis || '',
+              clinicalSummary: '',
+              hospitalCourse: '',
+              verifiedByDoctor: detail.attendingDoctorName || currentUserName,
+            };
+            // Nothing is on the server yet, so this prefill *is* the clean baseline.
+            setSavedForm(fresh);
+            return fresh;
+          });
         }
       })
       .catch(console.error)
@@ -122,6 +155,8 @@ export function IpdDischargePage() {
     try {
       const saved = await ipdApi.discharge.saveSummary(selectedAdmissionId, summaryForm);
       setDischargeSummary(saved);
+      // What is on screen is now what the server holds, so the form is no longer dirty.
+      setSavedForm(summaryForm);
       toast.success('Discharge summary saved.');
     } catch (err) {
       console.error(err);
@@ -170,7 +205,7 @@ export function IpdDischargePage() {
                 return (
                   <button
                     key={adm.id}
-                    onClick={() => setSelectedAdmissionId(adm.id)}
+                    onClick={() => requestSelectAdmission(adm.id)}
                     className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-teal-500/15 border-teal-500 shadow-xs'
@@ -446,6 +481,16 @@ export function IpdDischargePage() {
         confirmLabel={t('Finalize Discharge')}
         tone="primary"
       />
+
+      <UnsavedChangesDialog
+        open={pendingAdmissionId !== null}
+        onStay={() => setPendingAdmissionId(null)}
+        onDiscard={() => {
+          setSelectedAdmissionId(pendingAdmissionId);
+          setPendingAdmissionId(null);
+        }}
+      />
+      {unsavedDialog}
 
       {isPrintModalOpen && (
         <IpdDischargeSummaryPrint
