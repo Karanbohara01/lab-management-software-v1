@@ -76,9 +76,33 @@ public class PatientController {
         return service.view(id);
     }
 
-    /** Staff-facing: get (generating on first request) this patient's self-service portal link, to share manually. */
+    /**
+     * Staff-facing: get (generating on first request) this patient's self-service portal link, to
+     * share manually.
+     *
+     * <h2>Minting this token is a delegation of report access, so it is gated as one</h2>
+     * The token this returns is a bearer credential for the patient's <em>entire</em> released
+     * report history and every non-draft invoice. {@code PERM_PATIENT_READ} alone was the wrong
+     * gate for that: every seeded role holds it, so a {@code SAMPLE_COLLECTION_STAFF} who holds
+     * neither {@code PERM_REPORT_READ} nor {@code PERM_INVOICE_READ} could mint a link that reads
+     * both and hand it to anybody. {@code PERM_REPORT_READ} is therefore required as well — an
+     * {@code and}, so the caller must already be allowed to see what the token exposes.
+     *
+     * <p>Two scopes the token deliberately does not carry, and callers must understand that
+     * issuing it is a conscious act of delegation rather than a lookup:
+     * <ul>
+     *   <li>{@code ReportService.guardDoctorScope} confines a {@code DOCTOR} to their own
+     *       referrals; the portal applies no such filter.</li>
+     *   <li>{@code BranchScope.assertVisible} confines a branch-restricted user to their branch;
+     *       the portal applies no such filter either.</li>
+     * </ul>
+     * Neither is a bug in the portal and neither should be "fixed" there: the portal's audience is
+     * the patient, who is not a doctor of their own case and belongs to no branch, and narrowing it
+     * would leave the patient unable to see their own results. The gate belongs here, on the act of
+     * handing the credential out.
+     */
     @GetMapping("/{id}/portal-link")
-    @PreAuthorize("hasAuthority('PERM_PATIENT_READ')")
+    @PreAuthorize("hasAuthority('PERM_PATIENT_READ') and hasAuthority('PERM_REPORT_READ')")
     public PortalLinkResponse portalLink(@PathVariable Long id) {
         return portalService.linkFor(id);
     }
@@ -86,10 +110,12 @@ public class PatientController {
     /**
      * Staff-facing: issue a fresh portal token, revoking every link previously shared for this
      * patient — for when a link went to the wrong number. Same authority as fetching the link:
-     * whoever may hand the credential out may also take it back.
+     * whoever may hand the credential out may also take it back, and rotating mints a new
+     * credential of exactly the same reach — see {@link #portalLink} for what that reach is and
+     * why it is not doctor- or branch-scoped.
      */
     @PostMapping("/{id}/portal-link/rotate")
-    @PreAuthorize("hasAuthority('PERM_PATIENT_READ')")
+    @PreAuthorize("hasAuthority('PERM_PATIENT_READ') and hasAuthority('PERM_REPORT_READ')")
     public PortalLinkResponse rotatePortalLink(@PathVariable Long id) {
         return portalService.rotatePortalToken(id);
     }
