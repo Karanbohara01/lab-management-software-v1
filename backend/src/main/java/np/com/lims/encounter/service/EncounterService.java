@@ -69,6 +69,43 @@ public class EncounterService {
                 start, attendingDoctorId, departmentId, branchId));
     }
 
+    /**
+     * Opens an episode <em>without</em> the one-open-episode-per-type check.
+     *
+     * <p>This exists for migration safety, not as a design preference. V164 backfills every
+     * {@code ipd_admission} whose status is ADMITTED or TRANSFERRED as an OPEN encounter — and in
+     * practice clinics leave admissions in ADMITTED long after the patient has gone home, because
+     * formally discharging in the system is the step that gets skipped. Enforcing the rule from
+     * day one would therefore reject the re-admission of any such patient, turning a latent data
+     * problem into a ward clerk who cannot admit someone standing in front of them. That is the
+     * "reads as tightening, lands as an outage" shape, and it is not worth the invariant.
+     *
+     * <p>The sequence to get there instead: attach encounters (this), then count patients holding
+     * more than one open episode of a type, clean those up, then switch the callers to
+     * {@link #openFor}. Until then the rule is available to new code that starts clean.
+     */
+    @Transactional
+    public Encounter openUnchecked(EncounterType type, Long patientId, Instant startedAt,
+                                   Long attendingDoctorId, Long departmentId, Long branchId) {
+        Instant start = startedAt == null ? Instant.now() : startedAt;
+        return repository.save(Encounter.open(nextEncounterNumber(type, start), type, patientId,
+                start, attendingDoctorId, departmentId, branchId));
+    }
+
+    /**
+     * Closes the episode an existing record points at, if it points at one. A no-op for a null id
+     * so a department can call this unconditionally without first checking whether its row
+     * predates V164 — the alternative is the same null check copied into every caller.
+     */
+    @Transactional
+    public void closeIfPresent(Long encounterId, Instant endedAt) {
+        if (encounterId == null) {
+            return;
+        }
+        TenantGuard.owned(repository.findById(encounterId), Encounter::getOrganizationId)
+                .ifPresent(encounter -> encounter.close(endedAt));
+    }
+
     @Transactional
     public Encounter close(Long encounterId, Instant endedAt) {
         Encounter encounter = require(encounterId);

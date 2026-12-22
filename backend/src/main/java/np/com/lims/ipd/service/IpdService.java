@@ -4,6 +4,8 @@ import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.sequence.SequenceService;
+import np.com.lims.encounter.entity.EncounterType;
+import np.com.lims.encounter.service.EncounterService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.time.AppClock;
@@ -72,6 +74,7 @@ public class IpdService {
     private final IpdDepositRepository depositRepository;
     private final IpdHandoverRepository handoverRepository;
     private final SequenceService sequenceService;
+    private final EncounterService encounterService;
     private final SmsAutomationTriggerService smsTriggerService;
     private final AuditService auditService;
     private final SchedulerLock schedulerLock;
@@ -98,6 +101,7 @@ public class IpdService {
                       IpdDepositRepository depositRepository,
                       IpdHandoverRepository handoverRepository,
                       SequenceService sequenceService,
+                      EncounterService encounterService,
                       SmsAutomationTriggerService smsTriggerService,
                       AuditService auditService,
                       SchedulerLock schedulerLock,
@@ -116,6 +120,7 @@ public class IpdService {
         this.depositRepository = depositRepository;
         this.handoverRepository = handoverRepository;
         this.sequenceService = sequenceService;
+        this.encounterService = encounterService;
         this.smsTriggerService = smsTriggerService;
         this.auditService = auditService;
         this.schedulerLock = schedulerLock;
@@ -261,6 +266,17 @@ public class IpdService {
         // over at 05:45 local and let the job double-bill admissions made between midnight and then.
         a.setLastBedChargeDate(today);
         a.setNotes(req.notes());
+
+        // The episode of care this admission belongs to. Opened before the admission is saved so
+        // the pointer is written in the same transaction — an admission with no encounter would be
+        // invisible to every cross-department read the spine exists to serve.
+        //
+        // openUnchecked, not openFor: see its javadoc. Enforcing one-open-IPD-episode-per-patient
+        // on day one would reject re-admission of any patient a clinic left in ADMITTED without
+        // formally discharging, which is common.
+        a.setEncounterId(encounterService.openUnchecked(EncounterType.IPD, req.patientId(),
+                a.getAdmissionDate(), req.attendingDoctorId(), req.departmentId(), null).getId());
+
         a = admissionRepository.save(a);
 
         bed.setStatus("OCCUPIED");
@@ -956,6 +972,10 @@ public class IpdService {
         a.setDischargeDate(Instant.now());
         a.setDischargeType(d.getDischargeType());
         admissionRepository.save(a);
+        // Closes the episode so "is this patient still an inpatient?" stops being a question only
+        // this module can answer. closeIfPresent tolerates a null for admissions written before
+        // V164 by an older deployment mid-rollout.
+        encounterService.closeIfPresent(a.getEncounterId(), a.getDischargeDate());
         IpdBed bed = a.getBed();
         if (bed != null) {
             bed.setStatus("CLEANING_MAINTENANCE");

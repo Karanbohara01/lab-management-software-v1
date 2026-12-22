@@ -51,6 +51,14 @@ public class IpdAdmission extends BaseEntity {
     @Column(length = 60)
     private String relationship;
 
+    /**
+     * The episode of care this admission is part of — see {@code Encounter}. Nullable: every row
+     * that predates V164 was backfilled, but the column has to tolerate an admission written by an
+     * older deployment mid-rollout.
+     */
+    @Column(name = "encounter_id")
+    private Long encounterId;
+
     @Column(name = "attending_doctor_id")
     private Long attendingDoctorId;
 
@@ -238,6 +246,10 @@ public class IpdAdmission extends BaseEntity {
     public Long getAttendingDoctorId() {
         return attendingDoctorId;
     }
+
+    public Long getEncounterId() { return encounterId; }
+
+    public void setEncounterId(Long encounterId) { this.encounterId = encounterId; }
 
     public void setAttendingDoctorId(Long attendingDoctorId) {
         this.attendingDoctorId = attendingDoctorId;

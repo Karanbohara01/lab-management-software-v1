@@ -277,8 +277,11 @@ class JobEntitlementGateTest {
     }
 
     private IpdService ipdService(IpdAdmissionRepository admissions, IpdService self) {
+        // One null per collaborator, positionally. encounterService (12th, after sequenceService)
+        // is among them: the bed-charge job this test drives never admits or discharges, so it is
+        // never dereferenced.
         return new IpdService(null, null, admissions, null, null, null, null, null, null, null, null, null, null,
-                null, runTaskImmediately(), null, entitlements, self);
+                null, null, runTaskImmediately(), null, entitlements, self);
     }
 
     /**
