@@ -141,7 +141,9 @@ lims:
     refresh-denylist-purge-cron: ${REFRESH_DENYLIST_PURGE_CRON:0 15 3 * * *}
   security:
     jwt:
-      # Override in application-local.yml / env for anything but throwaway local dev.
+      # Override in application-local.yml / env for anything but throwaway local dev. Any profile
+      # other than local/dev REFUSES TO START on this placeholder — see
+      # np.com.lims.security.DefaultSecretGuard; set JWT_SECRET (openssl rand -base64 48).
       secret: ${JWT_SECRET:change-me-dev-only-secret-change-me-dev-only-secret}
       access-token-ttl: ${JWT_ACCESS_TTL:PT30M}
       refresh-token-ttl: ${JWT_REFRESH_TTL:P7D}
@@ -149,7 +151,9 @@ lims:
     crypto:
       # Encrypts per-organization secrets at rest (payment gateway keys, etc — see
       # np.com.lims.common.crypto.CryptoService). Override for anything but throwaway local dev;
-      # changing this key makes every previously-encrypted value unreadable.
+      # changing this key makes every previously-encrypted value unreadable. Any profile other
+      # than local/dev REFUSES TO START on this placeholder — see
+      # np.com.lims.security.DefaultSecretGuard; set CRYPTO_KEY (openssl rand -base64 32).
       key: ${CRYPTO_KEY:change-me-dev-only-crypto-key-change-me-dev-only}
   cors:
     # Comma-separated origin patterns (Spring CorsConfiguration#setAllowedOriginPatterns).

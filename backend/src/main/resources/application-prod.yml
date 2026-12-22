@@ -2,6 +2,12 @@
 # Identical in intent to application-docker.yml: secrets and host-specific values come from the
 # environment via application.yml's ${...} placeholders; this file only switches off what must
 # never be on outside a developer's machine. Keep the two files in step.
+#
+# JWT_SECRET and CRYPTO_KEY must be set in the environment before this profile will start at all:
+# docker-compose.prod.yml guards the container path with ${JWT_SECRET:?}, and this bare-metal path
+# — which has no compose file to guard it — is covered by np.com.lims.security.DefaultSecretGuard,
+# which refuses to boot any non-local/dev profile that is still on application.yml's committed
+# placeholders. See docs/ENVIRONMENT.md.
 
 springdoc:
   api-docs:
