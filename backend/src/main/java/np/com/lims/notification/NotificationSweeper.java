@@ -1,7 +1,9 @@
 package np.com.lims.notification;
 
+import jakarta.persistence.EntityManager;
 import np.com.lims.common.scheduling.SchedulerLock;
 import np.com.lims.common.tenant.TenantContext;
+import np.com.lims.common.tenant.TenantFilterSession;
 import np.com.lims.common.time.AppClock;
 import np.com.lims.inventory.InventoryItemService;
 import np.com.lims.inventory.dto.InventoryDtos.ItemListItem;
@@ -56,6 +58,7 @@ public class NotificationSweeper {
     private final OrganizationRepository organizationRepository;
     private final SchedulerLock schedulerLock;
     private final AppClock appClock;
+    private final EntityManager entityManager;
     private final NotificationSweeper self;
 
     public NotificationSweeper(NotificationService notificationService,
@@ -64,6 +67,7 @@ public class NotificationSweeper {
                                OrganizationRepository organizationRepository,
                                SchedulerLock schedulerLock,
                                AppClock appClock,
+                               EntityManager entityManager,
                                @Lazy NotificationSweeper self) {
         this.notificationService = notificationService;
         this.inventoryItemService = inventoryItemService;
@@ -71,6 +75,7 @@ public class NotificationSweeper {
         this.organizationRepository = organizationRepository;
         this.schedulerLock = schedulerLock;
         this.appClock = appClock;
+        this.entityManager = entityManager;
         this.self = self;
     }
 
@@ -103,8 +108,29 @@ public class NotificationSweeper {
         }
     }
 
+    /**
+     * <h2>The tenant filter has to be turned on by hand here</h2>
+     * {@code REQUIRES_NEW} makes Spring suspend whatever {@code EntityManager} is around and open a
+     * fresh one, and {@code TenantFilterInterceptor} only ever enables {@code tenantFilter} on the
+     * request-bound session — so every read inside this transaction ran unfiltered even though
+     * {@link TenantContext} was set correctly by the caller. The fix is one line, exactly as
+     * {@code SmsBalanceSweep#sweepOrg} already does it.
+     *
+     * <p>What that cost, concretely: {@link NotificationService#publish} dedups with
+     * {@code existsByTypeAndReferenceAndCreatedAtAfter(...)}, which carries no organization
+     * predicate of its own and relied entirely on the filter. {@link #sweepResultBacklog}'s dedup
+     * reference is {@code "backlog:" + today} — byte-identical across every organization. So the
+     * first organization in iteration order got its "results awaiting verification" alert each day
+     * and every other clinic's was read as "already raised" and silently dropped. Same shape for
+     * {@link #sweepInventory} and {@link #sweepTatBreaches}, which only escaped because their
+     * references embed a row id: ids are per-tenant, so a collision there needs two clinics to
+     * share one, which the unfiltered {@code exists} would then have mistaken for a duplicate too.
+     * With the filter on, the dedup query sees only this organization's notifications and each
+     * clinic gets its own alert.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sweepOrg(Long orgId) {
+        TenantFilterSession.enable(entityManager);
         sweepInventory(orgId);
         sweepResultBacklog(orgId);
         sweepTatBreaches(orgId);
