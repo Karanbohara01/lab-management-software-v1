@@ -106,6 +106,9 @@ public class DermVisit extends BaseEntity {
     @Column(name = "invoice_number", length = 32)
     private String invoiceNumber;
 
+    @Column(name = "encounter_id")
+    private Long encounterId;
+
     @PrePersist
     private void assignTenant() {
         if (organizationId == null) {
@@ -347,5 +350,13 @@ public class DermVisit extends BaseEntity {
 
     public void setInvoiceNumber(String invoiceNumber) {
         this.invoiceNumber = invoiceNumber;
+    }
+
+    public Long getEncounterId() {
+        return encounterId;
+    }
+
+    public void setEncounterId(Long encounterId) {
+        this.encounterId = encounterId;
     }
 }

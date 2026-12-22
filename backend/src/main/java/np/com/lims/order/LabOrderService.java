@@ -144,6 +144,11 @@ public class LabOrderService {
 
     @Transactional
     public Detail create(SaveRequest request) {
+        return createForEncounter(request, null);
+    }
+
+    @Transactional
+    public Detail createForEncounter(SaveRequest request, Long encounterId) {
         Patient patient = patientRepository.findWithDoctorById(request.patientId())
                 .orElseThrow(() -> ApiException.notFound("Patient", request.patientId()));
         if (!patient.isActive()) {
@@ -158,6 +163,7 @@ public class LabOrderService {
         String number = sequenceService.nextFormatted(ORDER_SEQUENCE, "ORD", 6);
         LabOrder order = LabOrder.open(number, patient, doctor, branch, trimToNull(request.clinicalNotes()));
         order.setPrescriptionDocument(prescription);
+        order.setEncounterId(encounterId);
         order.applyPriority(request.priority());
         order.assignBillToClient(client == null ? null : client.getId(), client == null ? null : client.getName());
         addItems(order, request.items(), client);
@@ -340,7 +346,12 @@ public class LabOrderService {
         String desc = "Lab Order " + order.getOrderNumber() + (testNames.isEmpty() ? "" : ": " + testNames);
         if (desc.length() > 240) desc = desc.substring(0, 240);
         ipdService.postCrossDepartmentCharge(ipdAdmissionId, order.getPatient().getId(), "LAB_TEST", desc, order.getTotalAmount())
-                .ifPresent(order::setIpdAdmissionId);
+                .ifPresent(admId -> {
+                    order.setIpdAdmissionId(admId);
+                    if (order.getEncounterId() == null) {
+                        ipdService.encounterIdForAdmission(admId).ifPresent(order::setEncounterId);
+                    }
+                });
     }
 
     /**

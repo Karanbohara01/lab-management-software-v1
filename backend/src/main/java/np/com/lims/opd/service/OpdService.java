@@ -14,6 +14,8 @@ import np.com.lims.common.time.AppClock;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.encounter.entity.EncounterType;
+import np.com.lims.encounter.service.EncounterService;
 import np.com.lims.ipd.dto.IpdDtos;
 import np.com.lims.ipd.service.IpdService;
 import np.com.lims.opd.dto.OpdDtos.*;
@@ -87,6 +89,7 @@ public class OpdService {
     private final RadiologyService radiologyService;
     private final PharmacyPrescriptionService pharmacyPrescriptionService;
     private final IpdService ipdService;
+    private final EncounterService encounterService;
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
@@ -103,6 +106,7 @@ public class OpdService {
             RadiologyService radiologyService,
             PharmacyPrescriptionService pharmacyPrescriptionService,
             IpdService ipdService,
+            EncounterService encounterService,
             SequenceService sequenceService,
             AuditService auditService,
             AppClock appClock) {
@@ -117,6 +121,7 @@ public class OpdService {
         this.radiologyService = radiologyService;
         this.pharmacyPrescriptionService = pharmacyPrescriptionService;
         this.ipdService = ipdService;
+        this.encounterService = encounterService;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.appClock = appClock;
@@ -291,6 +296,8 @@ public class OpdService {
                     });
         }
 
+        visit.setEncounterId(encounterService.openUnchecked(
+                EncounterType.OPD, visit.getPatientId(), now, visit.getDoctorId(), null, null).getId());
         OpdVisit saved = visitRepository.save(visit);
         auditService.record(MODULE, "REGISTER", VISIT_ENTITY, saved.getId(),
                 "Registered OPD visit " + saved.getVisitNumber() + " (token " + saved.getTokenDisplay() + ") for "
@@ -317,6 +324,11 @@ public class OpdService {
             visit.setNotes(req.notes());
         }
         OpdVisit saved = visitRepository.save(visit);
+        if ("COMPLETED".equals(nextStatus) || "ADMITTED_TO_IPD".equals(nextStatus)) {
+            encounterService.closeIfPresent(saved.getEncounterId(), now);
+        } else if ("CANCELLED".equals(nextStatus)) {
+            encounterService.cancelIfPresent(saved.getEncounterId());
+        }
         // Closing the visit is the event clinicians and billing care about; every other status
         // move (called in, cancelled, ...) is still logged, under a generic action.
         String action = "COMPLETED".equals(nextStatus) ? "VISIT_CLOSE" : "STATUS_CHANGE";
@@ -440,6 +452,9 @@ public class OpdService {
             }
         }
         visitRepository.save(visit);
+        if (closing) {
+            encounterService.closeIfPresent(visit.getEncounterId(), now);
+        }
         OpdConsultationResponse response = toConsultationResponse(consultationRepository.save(consult));
         auditService.record(MODULE, "CONSULT_SAVE", VISIT_ENTITY, visitId,
                 (consultBefore == null ? "Consultation signed" : "Consultation updated") + " on OPD visit "
@@ -492,7 +507,7 @@ public class OpdService {
                 null
         );
 
-        OrderDtos.Detail created = labOrderService.create(orderReq);
+        OrderDtos.Detail created = labOrderService.createForEncounter(orderReq, visit.getEncounterId());
         String summary = created.items().stream().map(OrderDtos.ItemResponse::testName)
                 .collect(Collectors.joining(", "));
         OpdOrderLinkResponse link = saveOrderLink(visitId, "LAB", created.id(), created.orderNumber(), summary, visit.getDoctorName());
@@ -528,7 +543,7 @@ public class OpdService {
                 null
         );
 
-        RadiologyDtos.OrderResponse created = radiologyService.createOrder(radReq);
+        RadiologyDtos.OrderResponse created = radiologyService.createOrderForEncounter(radReq, visit.getEncounterId());
         String summary = req.items().stream().map(RadiologyItemInput::procedureName)
                 .collect(Collectors.joining(", "));
         OpdOrderLinkResponse link = saveOrderLink(visitId, "RADIOLOGY", created.id(), created.orderNumber(), summary, visit.getDoctorName());
@@ -576,7 +591,7 @@ public class OpdService {
                 rxItems
         );
 
-        PharmacyDtos.PrescriptionDto created = pharmacyPrescriptionService.createPrescription(rxReq);
+        PharmacyDtos.PrescriptionDto created = pharmacyPrescriptionService.createPrescriptionForEncounter(rxReq, visit.getEncounterId());
         String summary = created.items().stream()
                 .map(it -> it.itemName() + " (" + it.dosage() + ")")
                 .collect(Collectors.joining(", "));
@@ -635,6 +650,7 @@ public class OpdService {
         visit.setLinkedIpdAdmissionId(adm.id());
         visit.setCompletedAt(appClock.instant());
         OpdVisit saved = visitRepository.save(visit);
+        encounterService.closeIfPresent(saved.getEncounterId(), saved.getCompletedAt());
 
         String summary = adm.wardName() + " - Bed " + adm.bedNumber() + " (" + req.admittingDiagnosis() + ")";
         OpdOrderLinkResponse link = saveOrderLink(visitId, "IPD_ADMISSION", adm.id(), adm.admissionNumber(), summary, visit.getDoctorName());

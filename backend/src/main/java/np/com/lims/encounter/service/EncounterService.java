@@ -106,6 +106,21 @@ public class EncounterService {
                 .ifPresent(encounter -> encounter.close(endedAt));
     }
 
+    /**
+     * Cancels the episode an existing record points at, if it points at an open one.
+     * Tolerates null (rows predating V164) and ignores an already-closed episode so a late
+     * department cancellation never throws unexpectedly.
+     */
+    @Transactional
+    public void cancelIfPresent(Long encounterId) {
+        if (encounterId == null) {
+            return;
+        }
+        TenantGuard.owned(repository.findById(encounterId), Encounter::getOrganizationId)
+                .filter(Encounter::isOpen)
+                .ifPresent(Encounter::cancel);
+    }
+
     @Transactional
     public Encounter close(Long encounterId, Instant endedAt) {
         Encounter encounter = require(encounterId);

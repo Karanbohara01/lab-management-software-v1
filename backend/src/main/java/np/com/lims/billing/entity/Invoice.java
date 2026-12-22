@@ -50,6 +50,9 @@ public class Invoice extends BaseEntity {
     @Column(name = "source_reference", length = 64)
     private String sourceReference;
 
+    @Column(name = "encounter_id")
+    private Long encounterId;
+
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "patient_id", nullable = false, updatable = false)
     private Patient patient;
@@ -175,6 +178,7 @@ public class Invoice extends BaseEntity {
         invoice.sourceModule = "LAB";
         invoice.sourceReference = order.getOrderNumber();
         invoice.patient = order.getPatient();
+        invoice.encounterId = order.getEncounterId();
         invoice.billToPartnerId = order.getBillToPartnerId();
         invoice.billToClientName = order.getBillToClientName();
         invoice.b2bDiscountAmount = order.totalB2bDiscount();
@@ -530,5 +534,13 @@ public class Invoice extends BaseEntity {
 
     public List<Refund> getRefunds() {
         return refunds;
+    }
+
+    public Long getEncounterId() {
+        return encounterId;
+    }
+
+    public void setEncounterId(Long encounterId) {
+        this.encounterId = encounterId;
     }
 }

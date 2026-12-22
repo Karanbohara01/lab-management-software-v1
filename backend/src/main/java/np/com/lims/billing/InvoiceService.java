@@ -208,8 +208,26 @@ public class InvoiceService {
                                                    String notes,
                                                    BigDecimal alreadyPaidAmount,
                                                    PaymentMethod paymentMethod) {
+        return createAndIssueDepartmentInvoice(patient, sourceModule, sourceReference, lines,
+                discountType, discountValue, taxRate, buyerPan, notes, alreadyPaidAmount, paymentMethod, null);
+    }
+
+    @Transactional
+    public Invoice createAndIssueDepartmentInvoice(Patient patient,
+                                                   String sourceModule,
+                                                   String sourceReference,
+                                                   List<Invoice.LineInput> lines,
+                                                   DiscountType discountType,
+                                                   BigDecimal discountValue,
+                                                   BigDecimal taxRate,
+                                                   String buyerPan,
+                                                   String notes,
+                                                   BigDecimal alreadyPaidAmount,
+                                                   PaymentMethod paymentMethod,
+                                                   Long encounterId) {
         String fiscalYear = np.com.lims.common.calendar.BikramSambatCalendar.currentFiscalYear(appClock.instant());
         Invoice invoice = Invoice.openForDepartment(patient, fiscalYear, sourceModule, sourceReference, lines);
+        invoice.setEncounterId(encounterId);
         BigDecimal effectiveTaxRate = taxRate != null
                 ? taxRate
                 : laboratoryProfileService.require().getDefaultTaxRate();

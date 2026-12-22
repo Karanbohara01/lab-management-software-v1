@@ -33,6 +33,7 @@ import { PatientPharmacyTab } from './PatientPharmacyTab';
 import { PatientAppointmentsTab } from './PatientAppointmentsTab';
 import { PatientCommunicationTab } from './PatientCommunicationTab';
 import { PatientDocumentsTab } from './PatientDocumentsTab';
+import { PatientEncountersTab } from '@/features/encounters/PatientEncountersTab';
 import { ipdApi } from '@/features/ipd/api';
 import { formatMoney } from '@/lib/money';
 import { formatAddress, formatDate, formatDateTime, formatGender, formatPreciseAge } from './format';
@@ -49,6 +50,7 @@ import {
 
 type Tab =
   | 'overview'
+  | 'encounters'
   | 'opd'
   | 'dermatology'
   | 'dental'
@@ -64,6 +66,7 @@ type Tab =
   | 'communication';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'encounters', label: 'Encounters & Episodes' },
   { id: 'opd', label: 'Outpatient (OPD)' },
   { id: 'dermatology', label: 'Dermatology & Laser' },
   { id: 'dental', label: 'Dental & Oral Surgery' },
@@ -120,6 +123,8 @@ export function PatientDetailPage() {
 
   const visibleTabs = TABS.filter((tb) => {
     switch (tb.id) {
+      case 'encounters':
+        return hasOpd || hasIpd || hasDental || hasDermatology;
       case 'opd':
         return hasOpd;
       case 'dermatology':
@@ -509,6 +514,9 @@ export function PatientDetailPage() {
         </div>
       )}
 
+      {tab === 'encounters' && (hasOpd || hasIpd || hasDental || hasDermatology) && (
+        <PatientEncountersTab patientId={patient.id} />
+      )}
       {tab === 'opd' && hasOpd && <PatientOpdTab patientId={patient.id} />}
       {tab === 'dermatology' && hasDermatology && <PatientDermatologyTab patientId={patient.id} />}
       {tab === 'dental' && hasDental && <PatientDentalTab patientId={patient.id} />}

@@ -113,6 +113,9 @@ public class OpdVisit extends BaseEntity {
     @Column(name = "linked_ipd_admission_id")
     private Long linkedIpdAdmissionId;
 
+    @Column(name = "encounter_id")
+    private Long encounterId;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 
@@ -218,6 +221,9 @@ public class OpdVisit extends BaseEntity {
 
     public Long getLinkedIpdAdmissionId() { return linkedIpdAdmissionId; }
     public void setLinkedIpdAdmissionId(Long linkedIpdAdmissionId) { this.linkedIpdAdmissionId = linkedIpdAdmissionId; }
+
+    public Long getEncounterId() { return encounterId; }
+    public void setEncounterId(Long encounterId) { this.encounterId = encounterId; }
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }

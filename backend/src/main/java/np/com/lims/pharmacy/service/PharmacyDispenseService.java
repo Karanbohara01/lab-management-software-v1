@@ -312,6 +312,7 @@ public class PharmacyDispenseService {
                     netTotal);
             if (postedAdmId.isPresent()) {
                 sale.setIpdAdmissionId(postedAdmId.get());
+                ipdService.encounterIdForAdmission(postedAdmId.get()).ifPresent(sale::setEncounterId);
                 sale.setPaymentMethod("IPD_FOLIO");
                 sale.setPaidAmount(BigDecimal.ZERO);
                 sale.setChangeAmount(BigDecimal.ZERO);

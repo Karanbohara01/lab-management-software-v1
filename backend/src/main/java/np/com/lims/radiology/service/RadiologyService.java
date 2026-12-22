@@ -159,9 +159,14 @@ public class RadiologyService {
     }
 
     public OrderResponse createOrder(OrderCreateRequest req) {
+        return createOrderForEncounter(req, null);
+    }
+
+    public OrderResponse createOrderForEncounter(OrderCreateRequest req, Long encounterId) {
         RadiologyOrder order = new RadiologyOrder();
         String year = String.valueOf(appClock.today().getYear());
         order.setOrderNumber(sequenceService.nextOrCreateFormatted(ORDER_SEQUENCE_PREFIX + year, "RAD-" + year + "-%05d"));
+        order.setEncounterId(encounterId);
 
         order.setPatientId(req.patientId());
         order.setPatientName(req.patientName());
@@ -206,6 +211,9 @@ public class RadiologyService {
                     req.ipdAdmissionId(), req.patientId(), "RADIOLOGY_SCAN", desc, total);
             if (postedAdmissionId.isPresent()) {
                 order.setIpdAdmissionId(postedAdmissionId.get());
+                if (order.getEncounterId() == null) {
+                    ipdService.encounterIdForAdmission(postedAdmissionId.get()).ifPresent(order::setEncounterId);
+                }
                 order.setPaymentStatus("BILLED_TO_IPD");
                 order.setPaymentMethod("IPD_FOLIO");
             }

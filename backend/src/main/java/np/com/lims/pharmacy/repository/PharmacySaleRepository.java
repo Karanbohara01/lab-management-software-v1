@@ -21,6 +21,8 @@ public interface PharmacySaleRepository extends JpaRepository<PharmacySale, Long
 
     List<PharmacySale> findByPatientIdOrderByCreatedAtDesc(Long patientId);
 
+    List<PharmacySale> findByEncounterIdOrderByCreatedAtDesc(Long encounterId);
+
     @Query("SELECT s FROM PharmacySale s WHERE " +
            "(:search IS NULL OR LOWER(s.invoiceNumber) LIKE LOWER(CONCAT('%', :search, '%')) " +
            "OR LOWER(s.customerName) LIKE LOWER(CONCAT('%', :search, '%')) " +

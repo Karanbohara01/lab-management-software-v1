@@ -30,6 +30,8 @@ import np.com.lims.dermatology.storage.DermPhotoRecordStore;
 import np.com.lims.dermatology.storage.DermPhotoStorageService;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.encounter.entity.EncounterType;
+import np.com.lims.encounter.service.EncounterService;
 import np.com.lims.inventory.InventoryItemService;
 import np.com.lims.inventory.dto.InventoryDtos;
 import np.com.lims.order.LabOrderService;
@@ -93,6 +95,7 @@ public class DermatologyService {
     private final DermPhotoRecordStore photoRecordStore;
     private final PatientFollowUpService patientFollowUpService;
     private final InventoryItemService inventoryItemService;
+    private final EncounterService encounterService;
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
@@ -112,6 +115,7 @@ public class DermatologyService {
             DermPhotoRecordStore photoRecordStore,
             PatientFollowUpService patientFollowUpService,
             InventoryItemService inventoryItemService,
+            EncounterService encounterService,
             SequenceService sequenceService,
             AuditService auditService,
             AppClock appClock) {
@@ -129,6 +133,7 @@ public class DermatologyService {
         this.photoRecordStore = photoRecordStore;
         this.patientFollowUpService = patientFollowUpService;
         this.inventoryItemService = inventoryItemService;
+        this.encounterService = encounterService;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.appClock = appClock;
@@ -343,6 +348,8 @@ public class DermatologyService {
             visit.setPaymentStatus("UNPAID");
         }
 
+        visit.setEncounterId(encounterService.openUnchecked(
+                EncounterType.DERMATOLOGY, visit.getPatientId(), appClock.instant(), visit.getDoctorId(), null, null).getId());
         DermVisit saved = visitRepository.save(visit);
         VisitResponse response = toVisitResponse(saved);
         auditService.record(MODULE, "VISIT_CREATE", "DermVisit", saved.getId(),
@@ -359,7 +366,9 @@ public class DermatologyService {
         }
         String previous = visit.getStatus();
         visit.setStatus(status.trim().toUpperCase());
-        VisitResponse response = toVisitResponse(visitRepository.save(visit));
+        DermVisit saved = visitRepository.save(visit);
+        syncVisitEncounterStatus(saved);
+        VisitResponse response = toVisitResponse(saved);
         auditService.record(MODULE, "VISIT_STATUS", "DermVisit", id,
                 "Visit " + visit.getVisitNumber() + " status " + previous + " → " + visit.getStatus(),
                 Map.of("status", previous), Map.of("status", visit.getStatus()));
@@ -390,6 +399,7 @@ public class DermatologyService {
             visit.setStatus("IN_CONSULTATION");
         }
         DermVisit saved = visitRepository.save(visit);
+        syncVisitEncounterStatus(saved);
 
         if (req.followUpDate() != null
                 && !req.followUpDate().isBefore(appClock.today())
@@ -463,7 +473,8 @@ public class DermatologyService {
                 req != null ? req.buyerPan() : null,
                 req != null ? req.notes() : null,
                 visit.getPaidAmount(),
-                mapPaymentMethod(visit.getPaymentMethod()));
+                mapPaymentMethod(visit.getPaymentMethod()),
+                visit.getEncounterId());
 
         visit.setInvoiceId(invoice.getId());
         visit.setInvoiceNumber(invoice.getInvoiceNumber());
@@ -784,6 +795,10 @@ public class DermatologyService {
         String lineName = truncate(s.getProcedureName() + areaSuffix, 160);
         Invoice.LineInput line = new Invoice.LineInput(lineCode, lineName, s.getFeeAmount(), 1, s.getDiscountAmount());
 
+        Long sessionEncounterId = s.getVisitId() == null ? null
+                : TenantGuard.owned(visitRepository.findById(s.getVisitId()), DermVisit::getOrganizationId)
+                        .map(DermVisit::getEncounterId).orElse(null);
+
         Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
                 patient,
                 "DERMATOLOGY",
@@ -795,7 +810,8 @@ public class DermatologyService {
                 req != null ? req.buyerPan() : null,
                 req != null ? req.notes() : null,
                 s.getPaidAmount(),
-                mapPaymentMethod(s.getPaymentMethod()));
+                mapPaymentMethod(s.getPaymentMethod()),
+                sessionEncounterId);
 
         s.setInvoiceId(invoice.getId());
         s.setInvoiceNumber(invoice.getInvoiceNumber());
@@ -963,7 +979,7 @@ public class DermatologyService {
                 rxItems
         );
 
-        PharmacyDtos.PrescriptionDto created = pharmacyPrescriptionService.createPrescription(rxReq);
+        PharmacyDtos.PrescriptionDto created = pharmacyPrescriptionService.createPrescriptionForEncounter(rxReq, visit.getEncounterId());
         String summary = created.items().stream()
                 .map(it -> it.itemName() + " (" + it.dosage() + ")")
                 .collect(Collectors.joining(", "));
@@ -1021,7 +1037,7 @@ public class DermatologyService {
                 null
         );
 
-        OrderDtos.Detail created = labOrderService.create(orderReq);
+        OrderDtos.Detail created = labOrderService.createForEncounter(orderReq, visit.getEncounterId());
         String summary = created.items().stream()
                 .map(OrderDtos.ItemResponse::testName)
                 .collect(Collectors.joining(", "));
@@ -1059,6 +1075,14 @@ public class DermatologyService {
     }
 
     // ================= HELPERS =================
+
+    private void syncVisitEncounterStatus(DermVisit visit) {
+        if ("COMPLETED".equals(visit.getStatus())) {
+            encounterService.closeIfPresent(visit.getEncounterId(), appClock.instant());
+        } else if ("CANCELLED".equals(visit.getStatus())) {
+            encounterService.cancelIfPresent(visit.getEncounterId());
+        }
+    }
 
     private DermVisit requireVisit(Long id) {
         return TenantGuard.owned(visitRepository.findById(id), DermVisit::getOrganizationId)

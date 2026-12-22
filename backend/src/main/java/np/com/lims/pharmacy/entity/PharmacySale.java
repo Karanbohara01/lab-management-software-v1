@@ -97,6 +97,9 @@ public class PharmacySale extends BaseEntity {
     @Column(name = "ipd_admission_id")
     private Long ipdAdmissionId;
 
+    @Column(name = "encounter_id")
+    private Long encounterId;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 
@@ -311,5 +314,13 @@ public class PharmacySale extends BaseEntity {
 
     public void setIpdAdmissionId(Long ipdAdmissionId) {
         this.ipdAdmissionId = ipdAdmissionId;
+    }
+
+    public Long getEncounterId() {
+        return encounterId;
+    }
+
+    public void setEncounterId(Long encounterId) {
+        this.encounterId = encounterId;
     }
 }

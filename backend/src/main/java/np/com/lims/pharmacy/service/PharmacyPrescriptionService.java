@@ -87,6 +87,11 @@ public class PharmacyPrescriptionService {
 
     @Transactional
     public PrescriptionDto createPrescription(CreatePrescriptionRequest req) {
+        return createPrescriptionForEncounter(req, null);
+    }
+
+    @Transactional
+    public PrescriptionDto createPrescriptionForEncounter(CreatePrescriptionRequest req, Long encounterId) {
         Long tenantId = TenantContext.require();
 
         // A prescription number is looked up by pharmacists and printed on the narcotic register,
@@ -97,6 +102,7 @@ public class PharmacyPrescriptionService {
         PharmacyPrescription prescription = new PharmacyPrescription();
         prescription.setOrganizationId(tenantId);
         prescription.setPrescriptionNumber(prescriptionNumber);
+        prescription.setEncounterId(encounterId);
         prescription.setPatientId(req.patientId());
         prescription.setPatientName(req.patientName());
         prescription.setPatientMrn(req.patientMrn());

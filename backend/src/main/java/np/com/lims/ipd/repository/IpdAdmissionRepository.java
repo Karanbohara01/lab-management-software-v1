@@ -18,6 +18,8 @@ public interface IpdAdmissionRepository extends JpaRepository<IpdAdmission, Long
     List<IpdAdmission> findByWard_IdAndStatus(Long wardId, String status);
     List<IpdAdmission> findByPatientIdOrderByAdmissionDateDesc(Long patientId);
 
+    Optional<IpdAdmission> findFirstByEncounterId(Long encounterId);
+
     @Query("SELECT a FROM IpdAdmission a WHERE " +
            "(:status IS NULL OR a.status = :status) AND " +
            "(:wardId IS NULL OR a.ward.id = :wardId) AND " +

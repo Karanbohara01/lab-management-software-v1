@@ -21,6 +21,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     java.util.List<Invoice> findByOrderIdIn(java.util.Collection<Long> orderIds);
 
+    java.util.List<Invoice> findByEncounterIdOrderByCreatedAtDesc(Long encounterId);
+
     boolean existsByOrderId(Long orderId);
 
     /** Patient portal: everything except drafts (a patient has no business seeing an unissued draft). */

@@ -44,6 +44,9 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
 
     List<LabOrder> findByPatientIdOrderByOrderedAtDesc(Long patientId);
 
+    @EntityGraph(attributePaths = {"items"})
+    List<LabOrder> findByEncounterIdOrderByOrderedAtDesc(Long encounterId);
+
     @EntityGraph(attributePaths = {"patient", "items"})
     List<LabOrder> findByBillToPartnerIdOrderByOrderedAtDesc(Long billToPartnerId);
 

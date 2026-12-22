@@ -25,6 +25,9 @@ import np.com.lims.dermatology.storage.DermPhotoRecordStore;
 import np.com.lims.dermatology.storage.DermPhotoStorageProperties;
 import np.com.lims.dermatology.storage.DermPhotoStorageService;
 import np.com.lims.doctor.DoctorRepository;
+import np.com.lims.encounter.entity.Encounter;
+import np.com.lims.encounter.entity.EncounterType;
+import np.com.lims.encounter.service.EncounterService;
 import np.com.lims.inventory.InventoryItemService;
 import np.com.lims.inventory.dto.InventoryDtos;
 import np.com.lims.order.entity.DiscountType;
@@ -169,9 +172,11 @@ class DermatologyServiceTest {
                                                            List<Invoice.LineInput> lines, DiscountType discountType,
                                                            BigDecimal discountValue, BigDecimal taxRate,
                                                            String buyerPan, String notes,
-                                                           BigDecimal alreadyPaidAmount, PaymentMethod paymentMethod) {
+                                                           BigDecimal alreadyPaidAmount, PaymentMethod paymentMethod,
+                                                           Long encounterId) {
                 int seq = invoiceSeq.incrementAndGet();
                 Invoice inv = Invoice.openForDepartment(p, "2082/83", sourceModule, sourceReference, lines);
+                inv.setEncounterId(encounterId);
                 BigDecimal sub = lines.stream().map(l -> l.unitPrice().multiply(BigDecimal.valueOf(l.quantity()))
                         .subtract(l.lineDiscount() == null ? BigDecimal.ZERO : l.lineDiscount()))
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -218,6 +223,26 @@ class DermatologyServiceTest {
             }
         };
 
+        AtomicInteger encounterSeq = new AtomicInteger(900);
+        EncounterService encounterStub = new EncounterService(null, null) {
+            @Override
+            public Encounter openUnchecked(EncounterType type, Long patientId, java.time.Instant startedAt,
+                                           Long attendingDoctorId, Long departmentId, Long branchId) {
+                int id = encounterSeq.incrementAndGet();
+                Encounter e = Encounter.open("EDRM-2026-" + id, type, patientId, startedAt, attendingDoctorId, departmentId, branchId);
+                ReflectionTestUtils.setField(e, "id", (long) id);
+                return e;
+            }
+
+            @Override
+            public void closeIfPresent(Long encounterId, java.time.Instant endedAt) {
+            }
+
+            @Override
+            public void cancelIfPresent(Long encounterId) {
+            }
+        };
+
         service = new DermatologyService(
                 catalogRepo,
                 visitRepo,
@@ -233,6 +258,7 @@ class DermatologyServiceTest {
                 new DermPhotoRecordStore(null),
                 followUpStub,
                 inventoryStub,
+                encounterStub,
                 sequenceStub,
                 auditStub,
                 new AppClock("Asia/Kathmandu")

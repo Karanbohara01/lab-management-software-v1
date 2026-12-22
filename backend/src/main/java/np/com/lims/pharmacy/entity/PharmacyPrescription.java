@@ -24,6 +24,9 @@ public class PharmacyPrescription extends BaseEntity {
     @Column(name = "patient_id")
     private Long patientId;
 
+    @Column(name = "encounter_id")
+    private Long encounterId;
+
     @Column(name = "patient_name", nullable = false, length = 160)
     private String patientName;
 
@@ -187,6 +190,14 @@ public class PharmacyPrescription extends BaseEntity {
 
     public void setItems(List<PharmacyPrescriptionItem> items) {
         this.items = items;
+    }
+
+    public Long getEncounterId() {
+        return encounterId;
+    }
+
+    public void setEncounterId(Long encounterId) {
+        this.encounterId = encounterId;
     }
 
     public void addItem(PharmacyPrescriptionItem item) {

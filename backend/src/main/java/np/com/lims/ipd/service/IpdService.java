@@ -587,6 +587,16 @@ public class IpdService {
         return Optional.of(target.getId());
     }
 
+    /** Returns the encounter id linked to an IPD admission, if present. */
+    @Transactional(readOnly = true)
+    public Optional<Long> encounterIdForAdmission(Long admissionId) {
+        if (admissionId == null) {
+            return Optional.empty();
+        }
+        return TenantGuard.owned(admissionRepository.findById(admissionId), IpdAdmission::getOrganizationId)
+                .map(IpdAdmission::getEncounterId);
+    }
+
     /**
      * The single place a folio line is created (manual, cross-department and the midnight bed job
      * all come through here). The charge takes its organization from the admission it belongs to,

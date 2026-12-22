@@ -43,4 +43,6 @@ public interface OpdVisitRepository extends JpaRepository<OpdVisit, Long> {
     List<OpdVisit> findByVisitDate(LocalDate visitDate);
 
     List<OpdVisit> findByPatientIdOrderByVisitDateDescIdDesc(Long patientId);
+
+    java.util.Optional<OpdVisit> findFirstByEncounterId(Long encounterId);
 }

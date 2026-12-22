@@ -26,6 +26,8 @@ import np.com.lims.dental.repository.DentalTreatmentSessionRepository;
 import np.com.lims.dental.repository.DentalVisitRepository;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
+import np.com.lims.encounter.entity.EncounterType;
+import np.com.lims.encounter.service.EncounterService;
 import np.com.lims.inventory.InventoryItemService;
 import np.com.lims.inventory.dto.InventoryDtos;
 import np.com.lims.order.LabOrderService;
@@ -65,6 +67,7 @@ public class DentalService {
     private final InvoiceService invoiceService;
     private final PatientFollowUpService patientFollowUpService;
     private final InventoryItemService inventoryItemService;
+    private final EncounterService encounterService;
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
@@ -81,6 +84,7 @@ public class DentalService {
             InvoiceService invoiceService,
             PatientFollowUpService patientFollowUpService,
             InventoryItemService inventoryItemService,
+            EncounterService encounterService,
             SequenceService sequenceService,
             AuditService auditService,
             AppClock appClock) {
@@ -95,6 +99,7 @@ public class DentalService {
         this.invoiceService = invoiceService;
         this.patientFollowUpService = patientFollowUpService;
         this.inventoryItemService = inventoryItemService;
+        this.encounterService = encounterService;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.appClock = appClock;
@@ -305,6 +310,8 @@ public class DentalService {
             visit.setPaymentStatus("UNPAID");
         }
 
+        visit.setEncounterId(encounterService.openUnchecked(
+                EncounterType.DENTAL, visit.getPatientId(), appClock.instant(), visit.getDoctorId(), null, null).getId());
         DentalVisit saved = visitRepository.save(visit);
         auditService.record(MODULE, "VISIT_CREATE", "DentalVisit", saved.getId(),
                 "Checked in dental visit " + saved.getVisitNumber() + " for " + saved.getPatientName()
@@ -321,6 +328,7 @@ public class DentalService {
         String previous = visit.getStatus();
         visit.setStatus(status.trim().toUpperCase());
         DentalVisit saved = visitRepository.save(visit);
+        syncVisitEncounterStatus(saved);
         auditService.record(MODULE, "VISIT_STATUS", "DentalVisit", id,
                 "Visit " + saved.getVisitNumber() + " status " + previous + " → " + saved.getStatus(),
                 Map.of("status", previous), Map.of("status", saved.getStatus()));
@@ -349,6 +357,7 @@ public class DentalService {
             visit.setStatus("IN_CONSULTATION");
         }
         DentalVisit saved = visitRepository.save(visit);
+        syncVisitEncounterStatus(saved);
 
         if (req.followUpDate() != null
                 && !req.followUpDate().isBefore(appClock.today())
@@ -421,7 +430,8 @@ public class DentalService {
                 req != null ? req.buyerPan() : null,
                 req != null ? req.notes() : null,
                 visit.getPaidAmount(),
-                mapPaymentMethod(visit.getPaymentMethod()));
+                mapPaymentMethod(visit.getPaymentMethod()),
+                visit.getEncounterId());
 
         visit.setInvoiceId(invoice.getId());
         visit.setInvoiceNumber(invoice.getInvoiceNumber());
@@ -755,6 +765,10 @@ public class DentalService {
         String lineName = truncate(s.getProcedureName() + toothSuffix, 160);
         Invoice.LineInput line = new Invoice.LineInput(lineCode, lineName, s.getFeeAmount(), 1, s.getDiscountAmount());
 
+        Long sessionEncounterId = s.getVisitId() == null ? null
+                : TenantGuard.owned(visitRepository.findById(s.getVisitId()), DentalVisit::getOrganizationId)
+                        .map(DentalVisit::getEncounterId).orElse(null);
+
         Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
                 patient,
                 "DENTAL",
@@ -766,7 +780,8 @@ public class DentalService {
                 req != null ? req.buyerPan() : null,
                 req != null ? req.notes() : null,
                 s.getPaidAmount(),
-                mapPaymentMethod(s.getPaymentMethod()));
+                mapPaymentMethod(s.getPaymentMethod()),
+                sessionEncounterId);
 
         s.setInvoiceId(invoice.getId());
         s.setInvoiceNumber(invoice.getInvoiceNumber());
@@ -806,7 +821,7 @@ public class DentalService {
                 rxItems
         );
 
-        PharmacyDtos.PrescriptionDto created = pharmacyPrescriptionService.createPrescription(rxReq);
+        PharmacyDtos.PrescriptionDto created = pharmacyPrescriptionService.createPrescriptionForEncounter(rxReq, visit.getEncounterId());
         String summary = created.items().stream()
                 .map(it -> it.itemName() + " (" + it.dosage() + ")")
                 .collect(Collectors.joining(", "));
@@ -862,7 +877,7 @@ public class DentalService {
                 false,
                 null
         );
-        OrderDtos.Detail created = labOrderService.create(orderReq);
+        OrderDtos.Detail created = labOrderService.createForEncounter(orderReq, visit.getEncounterId());
         String summary = created.items().stream()
                 .map(OrderDtos.ItemResponse::testName)
                 .collect(Collectors.joining(", "));
@@ -908,6 +923,14 @@ public class DentalService {
     }
 
     // ================= HELPERS =================
+
+    private void syncVisitEncounterStatus(DentalVisit visit) {
+        if ("COMPLETED".equals(visit.getStatus())) {
+            encounterService.closeIfPresent(visit.getEncounterId(), appClock.instant());
+        } else if ("CANCELLED".equals(visit.getStatus())) {
+            encounterService.cancelIfPresent(visit.getEncounterId());
+        }
+    }
 
     private DentalVisit requireVisit(Long id) {
         return TenantGuard.owned(visitRepository.findById(id), DentalVisit::getOrganizationId)

@@ -18,6 +18,8 @@ public interface DermVisitRepository extends JpaRepository<DermVisit, Long> {
 
     List<DermVisit> findByPatientIdOrderByVisitDateDescIdDesc(Long patientId);
 
+    java.util.Optional<DermVisit> findFirstByEncounterId(Long encounterId);
+
     @Query("SELECT v FROM DermVisit v WHERE " +
            "(:visitDate IS NULL OR v.visitDate = :visitDate) AND " +
            "(:status IS NULL OR :status = '' OR v.status = :status) AND " +
