@@ -19,6 +19,7 @@ import { FcStatistics } from 'react-icons/fc';
 import { PharmacyReceiptPrint } from './PharmacyReceiptPrint';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
+import { ErrorState } from '@/components/ui/PageState';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -63,7 +64,9 @@ export function PharmacySalesPage() {
   };
 
   // Load Sales Data
-  const { data: salesPage, loading, refetch } = useQuery(
+  // `error` was dropped here, so a failed sales fetch rendered "No pharmacy sales found" — a
+  // clean till rather than a broken one.
+  const { data: salesPage, loading, error, refetch } = useQuery(
     () => pharmacyApi.dispense.listSales({ size: 50 }),
     []
   );
@@ -180,6 +183,12 @@ export function PharmacySalesPage() {
             <tbody className="divide-y divide-border">
               {loading && !salesPage ? (
                 <PharmacyTableSkeleton columns={9} rows={6} />
+              ) : error ? (
+                <tr>
+                  <td colSpan={9} className="p-0">
+                    <ErrorState message={error} onRetry={refetch} />
+                  </td>
+                </tr>
               ) : filteredSales.length === 0 ? (
                 <tr>
                   <td colSpan={9}>

@@ -1,7 +1,7 @@
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
-import { EmptyState } from '@/components/ui/PageState';
+import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { formatMoney } from '@/lib/money';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -12,8 +12,11 @@ import { Stethoscope } from 'lucide-react';
 
 export function PatientOpdTab({ patientId }: { patientId: number }) {
   const navigate = useNavigateFrom();
-  const { data, loading } = useQuery(
-    () => opdApi.visits.byPatient(patientId).catch(() => [] as OpdVisit[]),
+  // The swallowing `.catch` that used to sit on the fetcher hid every failure from `useQuery`,
+  // so a backend hiccup looked exactly like a patient with no OPD history. Let the rejection
+  // through and say so instead.
+  const { data, loading, error, refetch } = useQuery(
+    () => opdApi.visits.byPatient(patientId),
     [patientId],
   );
 
@@ -101,10 +104,18 @@ export function PatientOpdTab({ patientId }: { patientId: number }) {
         rowKey={(v) => v.id}
         loading={loading && !data}
         emptyState={
-          <EmptyState
-            title="No OPD visits recorded"
-            message="Register an outpatient consultation from here or the OPD Queue Desk."
-          />
+          error ? (
+            <ErrorState
+              title="Could not load OPD visits"
+              message={error}
+              onRetry={refetch}
+            />
+          ) : (
+            <EmptyState
+              title="No OPD visits recorded"
+              message="Register an outpatient consultation from here or the OPD Queue Desk."
+            />
+          )
         }
       />
     </Card>

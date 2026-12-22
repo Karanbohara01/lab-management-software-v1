@@ -8,6 +8,8 @@ import {
   FaClock,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { ErrorState } from '@/components/ui/PageState';
+import { ApiError } from '@/types/api';
 import { ipdApi } from './api';
 import { IpdHeader } from './IpdHeader';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
@@ -21,6 +23,9 @@ export function IpdAdmissionsPage() {
   const [stats, setStats] = useState<IpdStats | null>(null);
   const [wards, setWards] = useState<IpdWard[]>([]);
   const [loading, setLoading] = useState(true);
+  // A failed roster fetch used to log to the console and leave "No admissions found matching
+  // criteria." on screen — a backend hiccup reading as an empty ward.
+  const [error, setError] = useState<string | undefined>(undefined);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -35,6 +40,7 @@ export function IpdAdmissionsPage() {
   const loadData = async () => {
     try {
       setLoading(true);
+      setError(undefined);
       const [statsData, wardsData, admPage] = await Promise.all([
         ipdApi.stats(),
         ipdApi.wards.list(),
@@ -51,7 +57,7 @@ export function IpdAdmissionsPage() {
       setAdmissions(admPage.content);
       setTotalPages(admPage.totalPages || 1);
     } catch (err) {
-      console.error('Failed to load admissions:', err);
+      setError(err instanceof ApiError ? err.message : t('Could not load the admissions roster.'));
     } finally {
       setLoading(false);
     }
@@ -187,6 +193,12 @@ export function IpdAdmissionsPage() {
                     <td colSpan={9} className="py-12 text-center text-muted-foreground">
                       <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                       {t('Loading admissions roster...')}
+                    </td>
+                  </tr>
+                ) : error ? (
+                  <tr>
+                    <td colSpan={9} className="p-0">
+                      <ErrorState message={error} onRetry={loadData} />
                     </td>
                   </tr>
                 ) : admissions.length === 0 ? (

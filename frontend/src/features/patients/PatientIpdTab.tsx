@@ -2,7 +2,7 @@ import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
-import { EmptyState } from '@/components/ui/PageState';
+import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { formatMoney } from '@/lib/money';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -12,8 +12,10 @@ import type { IpdAdmission } from '@/features/ipd/types';
 
 export function PatientIpdTab({ patientId }: { patientId: number }) {
   const navigate = useNavigateFrom();
-  const { data, loading } = useQuery(
-    () => ipdApi.admissions.byPatient(patientId).catch(() => [] as IpdAdmission[]),
+  // See PatientOpdTab: the fetcher's own swallowing `.catch` hid every failure from `useQuery`,
+  // so an unreachable backend read as "this patient has never been admitted".
+  const { data, loading, error, refetch } = useQuery(
+    () => ipdApi.admissions.byPatient(patientId),
     [patientId],
   );
 
@@ -96,10 +98,18 @@ export function PatientIpdTab({ patientId }: { patientId: number }) {
         rowKey={(a) => a.id}
         loading={loading && !data}
         emptyState={
-          <EmptyState
-            title="No IPD admissions"
-            message="When this patient is admitted to a ward/bed, their inpatient stays will appear here."
-          />
+          error ? (
+            <ErrorState
+              title="Could not load IPD admissions"
+              message={error}
+              onRetry={refetch}
+            />
+          ) : (
+            <EmptyState
+              title="No IPD admissions"
+              message="When this patient is admitted to a ward/bed, their inpatient stays will appear here."
+            />
+          )
         }
         rowHref={(a) => `/app/ipd/patient/${a.id}`}
         onRowClick={(a) => navigate(`/app/ipd/patient/${a.id}`)}

@@ -1,6 +1,6 @@
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { LoadingState } from '@/components/ui/PageState';
+import { ErrorState, LoadingState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { formatMoney } from '@/lib/money';
 import { paymentGatewaysApi } from '@/features/payments/api';
@@ -29,10 +29,31 @@ const STATUS_TONE: Record<VatRefundReportStatus, 'success' | 'danger' | 'warning
  */
 export function InvoiceVatRefundCard({ invoiceId }: { invoiceId: number }) {
   const t = useT();
-  const { data, loading } = useQuery(() => paymentGatewaysApi.listForInvoice(invoiceId), [invoiceId]);
+  const { data, loading, error, refetch } = useQuery(
+    () => paymentGatewaysApi.listForInvoice(invoiceId),
+    [invoiceId],
+  );
   const verified = (data ?? []).filter((p) => p.status === 'VERIFIED');
 
   if (loading && !data) return <LoadingState />;
+  // A failed read used to fall straight through to `verified.length === 0` and return null, so the
+  // card simply vanished — indistinguishable from a cash-only invoice, on the only screen that
+  // shows whether the दफा ६(त) refund report actually reached the provider. "Unknown" has to look
+  // different from "none".
+  if (error && !data) {
+    return (
+      <Card data-print-hide>
+        <CardHeader title={t('VAT refund reporting')} />
+        <CardBody>
+          <ErrorState
+            title={t('Could not load VAT refund reporting')}
+            message={error}
+            onRetry={refetch}
+          />
+        </CardBody>
+      </Card>
+    );
+  }
   if (verified.length === 0) return null;
 
   return (

@@ -6,7 +6,7 @@ import { PERMISSIONS } from '@/features/auth/permissions';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { EmptyState, LoadingState } from '@/components/ui/PageState';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/PageState';
 import { formatMoney } from '@/lib/money';
 import { useT } from '@/i18n';
 import { dentalApi } from './api';
@@ -16,12 +16,18 @@ export function PatientDentalTab({ patientId }: { patientId: number }) {
   const { hasPermission } = useAuth();
   const canRead = hasPermission(PERMISSIONS.DENTAL_READ);
 
-  const { data: visits, loading } = useQuery(
+  // `error` was dropped from both reads, so a failed fetch rendered "No dental visits recorded"
+  // — a patient's whole dental history reading as never having existed.
+  const { data: visits, loading, error, refetch } = useQuery(
     () => (canRead ? dentalApi.visits.byPatient(patientId) : Promise.resolve([])),
     [patientId, canRead],
   );
 
-  const { data: treatmentsPage } = useQuery(
+  const {
+    data: treatmentsPage,
+    error: treatmentsError,
+    refetch: refetchTreatments,
+  } = useQuery(
     () => (canRead ? dentalApi.treatments.list({ patientId, size: 50 }) : Promise.resolve(null)),
     [patientId, canRead],
   );
@@ -54,7 +60,9 @@ export function PatientDentalTab({ patientId }: { patientId: number }) {
           }
         />
         <CardBody>
-          {!visits || visits.length === 0 ? (
+          {error ? (
+            <ErrorState title={t('Could not load dental visits')} message={error} onRetry={refetch} />
+          ) : !visits || visits.length === 0 ? (
             <EmptyState title={t('No dental visits recorded')} message={t('Check in a dental consultation from the Dental Desk.')} />
           ) : (
             <div className="divide-y divide-border">
@@ -85,7 +93,13 @@ export function PatientDentalTab({ patientId }: { patientId: number }) {
       <Card>
         <CardHeader title={t('Treatments, Ortho & Implant Sessions')} />
         <CardBody>
-          {!treatmentsPage || treatmentsPage.content.length === 0 ? (
+          {treatmentsError ? (
+            <ErrorState
+              title={t('Could not load dental treatments')}
+              message={treatmentsError}
+              onRetry={refetchTreatments}
+            />
+          ) : !treatmentsPage || treatmentsPage.content.length === 0 ? (
             <p className="text-sm text-muted">{t('No dental procedures or ortho/implant packages recorded yet.')}</p>
           ) : (
             <div className="divide-y divide-border">

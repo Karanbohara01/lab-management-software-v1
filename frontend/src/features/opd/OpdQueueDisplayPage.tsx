@@ -3,6 +3,7 @@ import { Maximize2, Minimize2, RefreshCw } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { Button } from '@/components/ui/Button';
+import { ErrorState } from '@/components/ui/PageState';
 import { isTestEnv } from '@/components/ui/motion';
 import { useT } from '@/i18n';
 import { opdApi } from './api';
@@ -23,7 +24,11 @@ import {
 
 export function OpdQueueDisplayPage() {
   const t = useT();
-  const { data: queue = [], loading, refetch } = useQuery(() => opdApi.visits.queue(), []);
+  // The waiting-room board polls every 15s; `error` was dropped, so an API outage left the whole
+  // hall reading "No active tokens in consultation right now" with no sign anything was wrong.
+  // The board is only replaced when there is nothing to show — a failed poll over a drawn queue
+  // keeps the last good queue up rather than blanking the screen patients are watching.
+  const { data: queue = [], loading, error, refetch } = useQuery(() => opdApi.visits.queue(), []);
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString());
   const [fullscreen, setFullscreen] = useState(false);
   const skipMotion = isTestEnv();
@@ -100,6 +105,14 @@ export function OpdQueueDisplayPage() {
       {loading && queue.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
           <OpdPulseLoader label={t('Connecting to OPD Queue Display...')} />
+        </div>
+      ) : error && queue.length === 0 ? (
+        <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
+          <ErrorState
+            title={t('Queue display is offline')}
+            message={error}
+            onRetry={refetch}
+          />
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

@@ -10,6 +10,8 @@ import {
   FaXmark,
 } from 'react-icons/fa6';
 import { useT } from '@/i18n';
+import { ErrorState } from '@/components/ui/PageState';
+import { ApiError } from '@/types/api';
 import { radiologyApi } from './api';
 import type { RadiologyStudy } from './types';
 import { RadiologyHeader } from './RadiologyHeader';
@@ -21,12 +23,16 @@ export function RadiologyStudiesPage() {
 
   const [studies, setStudies] = useState<RadiologyStudy[]>([]);
   const [loading, setLoading] = useState(true);
+  // A PACS outage used to log to the console and render "No imaging studies found." — the one
+  // message that tells a technologist there is nothing to report on.
+  const [error, setError] = useState<string | undefined>(undefined);
   const [search, setSearch] = useState('');
   const [modality, setModality] = useState('ALL');
   const [selectedViewerStudy, setSelectedViewerStudy] = useState<RadiologyStudy | null>(null);
 
   const loadStudies = async () => {
     setLoading(true);
+    setError(undefined);
     try {
       const res = await radiologyApi.studies.list({
         modalityCode: modality === 'ALL' ? undefined : modality,
@@ -35,7 +41,7 @@ export function RadiologyStudiesPage() {
       });
       setStudies(res.content || []);
     } catch (err) {
-      console.error('Failed to load studies:', err);
+      setError(err instanceof ApiError ? err.message : t('Could not load imaging studies.'));
     } finally {
       setLoading(false);
     }
@@ -93,6 +99,10 @@ export function RadiologyStudiesPage() {
           <div className="p-16 text-center text-neutral-500 text-xs bg-white rounded-2xl border border-neutral-200">
             <FaRotate className="animate-spin text-lg mx-auto mb-2 text-cyan-600" />
             {t('Loading PACS studies & DICOM series...')}
+          </div>
+        ) : error ? (
+          <div className="bg-white rounded-2xl border border-neutral-200">
+            <ErrorState message={error} onRetry={loadStudies} />
           </div>
         ) : studies.length === 0 ? (
           <div className="p-16 text-center text-neutral-500 text-xs bg-white rounded-2xl border border-neutral-200">

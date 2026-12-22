@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { AlertTriangle, ArrowRight } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
+import { ErrorState } from '@/components/ui/PageState';
 import { doctorsApi } from '@/features/doctors/api';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/toast';
@@ -42,7 +43,9 @@ export function OpdDoctorDeskPage() {
   const toast = useToast();
   const skipMotion = isTestEnv();
 
-  const { data: queue = [], loading, refetch } = useQuery(() => opdApi.visits.queue(), []);
+  // `error` was dropped, so a failed queue fetch told the doctor "No patients in this doctor
+  // queue" — the one answer that means "go home", on the screen they trust for who is waiting.
+  const { data: queue = [], loading, error, refetch } = useQuery(() => opdApi.visits.queue(), []);
   const { data: doctorsPage } = useQuery(() => doctorsApi.list({ activeOnly: true, size: 100 }), []);
   const doctors = doctorsPage?.content ?? [];
 
@@ -185,6 +188,14 @@ export function OpdDoctorDeskPage() {
 
       {loading && queue.length === 0 ? (
         <OpdCardGridSkeleton count={6} />
+      ) : error && queue.length === 0 ? (
+        <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
+          <ErrorState
+            title={t('Could not load the patient queue')}
+            message={error}
+            onRetry={refetch}
+          />
+        </div>
       ) : displayed.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
           <OpdEmptyState
