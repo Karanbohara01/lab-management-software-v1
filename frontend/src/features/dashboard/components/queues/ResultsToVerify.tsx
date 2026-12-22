@@ -6,6 +6,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { ApiError } from '@/types/api';
 import { resultsApi } from '@/features/results/api';
 import { verifyWithPrompts } from '@/features/results/overrides';
+import { useOverrideReason } from '@/features/results/useOverrideReason';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -20,14 +21,20 @@ export function ResultsToVerify() {
   const t = useT();
   const [busyId, setBusyId] = useState<number | null>(null);
   const { data, loading, error, refetch } = useQuery(() => resultsApi.list({ status: 'ENTERED', size: 8 }), []);
+  // Asks for an override reason in a real dialog; this used to be a `window.prompt`.
+  const overridePrompt = useOverrideReason();
 
   const verify = async (id: number) => {
     setBusyId(id);
     try {
-      const outcome = await verifyWithPrompts(id, {
-        incomplete: t('Enter a documented reason to verify this result as partial:'),
-        other: t('Enter a documented reason to verify it yourself:'),
-      });
+      const outcome = await verifyWithPrompts(
+        id,
+        {
+          incomplete: t('Give a documented reason for verifying it as partial.'),
+          other: t('Give a documented reason for verifying it yourself.'),
+        },
+        overridePrompt.ask,
+      );
       if (outcome.ok) {
         toast.success(outcome.overridden ? t('Result verified with override') : t('Result verified'));
         refetch();
@@ -77,6 +84,7 @@ export function ResultsToVerify() {
           </li>
         ))}
       </ul>
+      {overridePrompt.dialog}
     </QueueShell>
   );
 }

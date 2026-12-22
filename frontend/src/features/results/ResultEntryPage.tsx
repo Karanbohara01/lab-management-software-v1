@@ -36,6 +36,7 @@ import { useT, LOCALE_TAG, getLocale } from '@/i18n';
 import { formatGender } from '@/features/patients/format';
 import { resultsApi } from './api';
 import { approveWithPrompts, verifyWithPrompts } from './overrides';
+import { useOverrideReason } from './useOverrideReason';
 import {
   RESULT_STATUS_LABEL,
   RESULT_STATUS_TONE,
@@ -103,6 +104,12 @@ export function ResultEntryPage() {
   const [callbackOpen, setCallbackOpen] = useState(false);
   const [prescriptionModalOpen, setPrescriptionModalOpen] = useState(false);
   const [incompleteAction, setIncompleteAction] = useState<'verify' | 'approve' | null>(null);
+  // Asks for a verify/approve override reason in a real dialog; this used to be a `window.prompt`,
+  // which Chrome stops answering once "prevent this page from creating additional dialogs" is
+  // ticked — after which Verify, the most-repeated action in the app, did nothing at all.
+  // `onAsk` closes the incomplete-panel challenge first: two stacked Modals fight over one focus
+  // trap, so only one of the two is ever open.
+  const overridePrompt = useOverrideReason({ onAsk: () => setIncompleteAction(null) });
 
   // The unsaved-changes baseline this page compares against — set from the same values the form
   // is prefilled from, right below, so a freshly loaded/reloaded result never reports as dirty.
@@ -259,10 +266,14 @@ export function ResultEntryPage() {
       });
 
       if (options?.alsoVerify && savedRes.status === 'ENTERED') {
-        const outcome = await verifyWithPrompts(result.id, {
-          incomplete: t('Enter a documented reason to verify this result as partial:'),
-          other: t('Enter a documented reason to verify it yourself:'),
-        });
+        const outcome = await verifyWithPrompts(
+          result.id,
+          {
+            incomplete: t('Give a documented reason for verifying it as partial.'),
+            other: t('Give a documented reason for verifying it yourself.'),
+          },
+          overridePrompt.ask,
+        );
         if (outcome.ok) {
           toast.success(outcome.overridden ? t('Saved & verified with override') : t('Results saved & verified'));
         } else {
@@ -515,9 +526,10 @@ export function ResultEntryPage() {
       const outcome = await verifyWithPrompts(
         result.id,
         {
-          incomplete: t('Enter a documented reason to verify this result as partial:'),
-          other: t('Enter a documented reason to verify it yourself:'),
+          incomplete: t('Give a documented reason for verifying it as partial.'),
+          other: t('Give a documented reason for verifying it yourself.'),
         },
+        overridePrompt.ask,
         initial,
       );
       if (outcome.ok) {
@@ -540,9 +552,10 @@ export function ResultEntryPage() {
       const outcome = await approveWithPrompts(
         result.id,
         {
-          incomplete: t('Enter a documented reason to approve this result as partial:'),
-          other: t('Enter a documented reason to approve despite the QC failure:'),
+          incomplete: t('Give a documented reason for approving it as partial.'),
+          other: t('Give a documented reason for approving it despite the QC failure.'),
         },
+        overridePrompt.ask,
         initial,
       );
       if (outcome.ok) {
@@ -1471,8 +1484,10 @@ export function ResultEntryPage() {
             incompleteAction === 'approve'
               ? await runApprove({ incompleteOverrideReason: reason })
               : await runVerify({ incompleteOverrideReason: reason });
-          // A declined/failed secondary prompt (self-verify, QC override) already toasted why —
-          // throwing here keeps this dialog open instead of closing as though it had gone through.
+          // A failed secondary override (self-verify, QC) already toasted why — throwing here keeps
+          // this dialog open instead of closing as though it had gone through. If the person was
+          // asked a second question and declined it, `onAsk` has already taken this dialog down,
+          // which is the right outcome: they cancelled, deliberately, in a dialog of their own.
           if (!ok) throw new Error(t('Not completed — see the notification, then try again.'));
         }}
         title={incompleteAction === 'approve' ? t('Approve an incomplete result?') : t('Verify an incomplete result?')}
@@ -1484,6 +1499,7 @@ export function ResultEntryPage() {
         tone="danger"
         reason="required"
       />
+      {overridePrompt.dialog}
       <CriticalCallbackModal
         open={callbackOpen}
         onClose={() => setCallbackOpen(false)}

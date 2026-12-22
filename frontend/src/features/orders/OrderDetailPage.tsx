@@ -26,6 +26,7 @@ import { ThermalLabelModal } from '@/features/samples/ThermalLabelModal';
 import { SPECIMEN_LABELS } from '@/features/catalog/types';
 import { resultsApi } from '@/features/results/api';
 import { approveWithPrompts, verifyWithPrompts } from '@/features/results/overrides';
+import { useOverrideReason } from '@/features/results/useOverrideReason';
 import { reportsApi } from '@/features/reports/api';
 import type { ReportDetail } from '@/features/reports/types';
 import { DeliverReportModal } from '@/features/reports/DeliverReportModal';
@@ -84,6 +85,8 @@ export function OrderDetailPage() {
   const [prescriptionModalOpen, setPrescriptionModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyRow, setBusyRow] = useState<number | null>(null);
+  // Asks for a verify/approve override reason in a real dialog; this used to be a `window.prompt`.
+  const overridePrompt = useOverrideReason();
   const [invoiceRefreshKey, setInvoiceRefreshKey] = useState(0);
   // Single-sample modals (from individual row buttons)
   const [collectRun, setCollectRun] = useState<SampleListItem[]>([]);
@@ -209,10 +212,14 @@ export function OrderDetailPage() {
   const rowVerify = async (rid: number) => {
     setBusyRow(rid);
     try {
-      const outcome = await verifyWithPrompts(rid, {
-        incomplete: t('Enter a documented reason to verify this result as partial:'),
-        other: t('Enter a documented reason to verify it yourself:'),
-      });
+      const outcome = await verifyWithPrompts(
+        rid,
+        {
+          incomplete: t('Give a documented reason for verifying it as partial.'),
+          other: t('Give a documented reason for verifying it yourself.'),
+        },
+        overridePrompt.ask,
+      );
       if (outcome.ok) {
         toast.success(outcome.overridden ? t('Result verified with override') : t('Result verified'));
         reload();
@@ -227,10 +234,14 @@ export function OrderDetailPage() {
   const rowApprove = async (rid: number) => {
     setBusyRow(rid);
     try {
-      const outcome = await approveWithPrompts(rid, {
-        incomplete: t('Enter a documented reason to approve this result as partial:'),
-        other: t('Enter a documented reason to approve despite the QC failure:'),
-      });
+      const outcome = await approveWithPrompts(
+        rid,
+        {
+          incomplete: t('Give a documented reason for approving it as partial.'),
+          other: t('Give a documented reason for approving it despite the QC failure.'),
+        },
+        overridePrompt.ask,
+      );
       if (outcome.ok) {
         toast.success(outcome.overridden ? t('Result approved with override') : t('Result approved'));
         reload();
@@ -700,6 +711,7 @@ export function OrderDetailPage() {
           onClose={() => setPrescriptionModalOpen(false)}
         />
       )}
+      {overridePrompt.dialog}
     </>
   );
 }

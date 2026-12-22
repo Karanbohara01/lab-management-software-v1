@@ -6,6 +6,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { ApiError } from '@/types/api';
 import { resultsApi } from '@/features/results/api';
 import { approveWithPrompts } from '@/features/results/overrides';
+import { useOverrideReason } from '@/features/results/useOverrideReason';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -20,14 +21,20 @@ export function ResultsToAuthorize() {
   const t = useT();
   const [busyId, setBusyId] = useState<number | null>(null);
   const { data, loading, error, refetch } = useQuery(() => resultsApi.list({ status: 'VERIFIED', size: 8 }), []);
+  // Asks for an override reason in a real dialog; this used to be a `window.prompt`.
+  const overridePrompt = useOverrideReason();
 
   const approve = async (id: number) => {
     setBusyId(id);
     try {
-      const outcome = await approveWithPrompts(id, {
-        incomplete: t('Enter a documented reason to approve this result as partial:'),
-        other: t('Enter a documented reason to approve despite the QC failure:'),
-      });
+      const outcome = await approveWithPrompts(
+        id,
+        {
+          incomplete: t('Give a documented reason for approving it as partial.'),
+          other: t('Give a documented reason for approving it despite the QC failure.'),
+        },
+        overridePrompt.ask,
+      );
       if (outcome.ok) {
         toast.success(outcome.overridden ? t('Result approved with override') : t('Result approved'));
         refetch();
@@ -77,6 +84,7 @@ export function ResultsToAuthorize() {
           </li>
         ))}
       </ul>
+      {overridePrompt.dialog}
     </QueueShell>
   );
 }

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { ApiError } from '@/types/api';
 import { refundsApi } from '@/features/billing/api';
+import type { RefundEntry } from '@/features/billing/types';
 import { formatMoney } from '@/lib/money';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
@@ -18,14 +20,18 @@ export function RefundsToApprove() {
   const toast = useToast();
   const t = useT();
   const [busyId, setBusyId] = useState<number | null>(null);
+  // The segregated second-person approval for money leaving the till was a `window.prompt`:
+  // pressing Enter on the empty note approved the refund outright, with nothing on screen saying
+  // how much was going out or to whom. RefundsPage has always done this properly — same dialogs,
+  // same wording, so the two screens cannot disagree about what approving a refund asks for.
+  const [approveTarget, setApproveTarget] = useState<RefundEntry | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<RefundEntry | null>(null);
   const { data, loading, error, refetch } = useQuery(
     () => refundsApi.list({ status: 'REQUESTED', size: 8 }),
     [],
   );
 
-  const decide = async (id: number, approve: boolean) => {
-    const note = window.prompt(approve ? t('Approval note (optional):') : t('Reason for rejecting this refund:'), '');
-    if (note === null || (!approve && !note.trim())) return;
+  const decide = async (id: number, approve: boolean, note: string) => {
     setBusyId(id);
     try {
       if (approve) await refundsApi.approve(id, note.trim() || undefined);
@@ -34,6 +40,9 @@ export function RefundsToApprove() {
       refetch();
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : t('Action failed'));
+      // Rethrown so the dialog stays open with the message rather than closing as though the money
+      // had moved.
+      throw e;
     } finally {
       setBusyId(null);
     }
@@ -68,10 +77,10 @@ export function RefundsToApprove() {
             </button>
             {hasPermission(PERMISSIONS.REFUND_APPROVE) && (
               <>
-                <Button size="sm" variant="secondary" loading={busyId === r.id} onClick={() => decide(r.id, false)}>
+                <Button size="sm" variant="secondary" loading={busyId === r.id} onClick={() => setRejectTarget(r)}>
                   {t('Reject')}
                 </Button>
-                <Button size="sm" loading={busyId === r.id} onClick={() => decide(r.id, true)}>
+                <Button size="sm" loading={busyId === r.id} onClick={() => setApproveTarget(r)}>
                   {t('Approve')}
                 </Button>
               </>
@@ -79,6 +88,39 @@ export function RefundsToApprove() {
           </li>
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={!!approveTarget}
+        onClose={() => setApproveTarget(null)}
+        onConfirm={async (note) => {
+          if (approveTarget) await decide(approveTarget.id, true, note);
+        }}
+        title={t('Approve this refund?')}
+        message={
+          approveTarget
+            ? t('{amount} will be refunded to {patient} against {invoice}. An approved refund cannot be undone.', {
+                amount: formatMoney(approveTarget.amount),
+                patient: approveTarget.patientName,
+                invoice: approveTarget.invoiceNumber ?? '—',
+              })
+            : ''
+        }
+        confirmLabel={t('Approve refund')}
+        reason="optional"
+      />
+
+      <ConfirmDialog
+        open={!!rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={async (note) => {
+          if (rejectTarget) await decide(rejectTarget.id, false, note);
+        }}
+        title={t('Reject refund request?')}
+        message={t('The requester will need to raise a new request if a refund is still required.')}
+        confirmLabel={t('Reject')}
+        tone="danger"
+        reason="required"
+      />
     </QueueShell>
   );
 }
