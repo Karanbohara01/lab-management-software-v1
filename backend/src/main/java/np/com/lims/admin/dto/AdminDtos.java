@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import np.com.lims.common.audit.AuditLog;
+import np.com.lims.security.StrongPassword;
 import np.com.lims.rbac.entity.Permission;
 import np.com.lims.rbac.entity.Role;
 import np.com.lims.user.entity.User;
@@ -58,7 +59,14 @@ public final class AdminDtos {
             Long homeBranchId,
             /** Required (and enforced) when roleNames includes DOCTOR — the referring physician this login represents. */
             Long doctorId,
-            @NotBlank @Size(min = 8, max = 100) String password
+            /**
+             * The one password policy, same as self-serve signup and the reset-link flow — see
+             * {@link StrongPassword}. Staff accounts are created only through this endpoint and
+             * {@code POST /platform/organizations}, so until this annotation replaced a bare
+             * {@code @Size(min = 8)} most real passwords in the system were governed by the weaker
+             * rule and {@code "aaaaaaaa"} was accepted.
+             */
+            @StrongPassword String password
     ) {
     }
 
@@ -72,7 +80,8 @@ public final class AdminDtos {
     ) {
     }
 
-    public record ResetPasswordRequest(@NotBlank @Size(min = 8, max = 100) String newPassword) {
+    /** An admin resetting someone else's password answers to the same {@link StrongPassword} policy the user's own reset link does. */
+    public record ResetPasswordRequest(@StrongPassword String newPassword) {
     }
 
     public record UserListItem(Long id, String username, String fullName, String email, List<String> roles,

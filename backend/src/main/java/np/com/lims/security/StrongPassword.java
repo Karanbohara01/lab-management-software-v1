@@ -14,11 +14,21 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * The one password policy, applied wherever a person chooses a password: self-serve clinic
- * signup ({@code PlatformDtos.CreateOrganizationRequest.adminPassword}) and the reset-link flow
- * ({@code ResetPasswordRequest.newPassword}). A composed constraint rather than a copied
- * {@code @Size}/{@code @Pattern} pair so the two forms can never drift apart again — they had:
- * signup and reset each said "8 characters", and neither required anything but length.
+ * The one password policy, applied wherever a password is set — whether the person choosing it is
+ * the account's owner or an administrator:
+ * <ul>
+ *   <li>self-serve clinic signup ({@code PlatformDtos.CreateOrganizationRequest.adminPassword})
+ *       and the platform's own user creation;</li>
+ *   <li>the reset-link flow ({@code auth.dto.ResetPasswordRequest.newPassword});</li>
+ *   <li><b>both admin paths</b> — {@code AdminDtos.CreateUserRequest.password} and
+ *       {@code AdminDtos.ResetPasswordRequest.newPassword}. Staff accounts are created
+ *       <em>exclusively</em> through those two, so for as long as they carried a bare
+ *       {@code @NotBlank @Size(min = 8, max = 100)} instead of this annotation, most real passwords
+ *       in the system were governed by the weaker rule and {@code "aaaaaaaa"} was accepted.</li>
+ * </ul>
+ * A composed constraint rather than a copied {@code @Size}/{@code @Pattern} pair so the forms can
+ * never drift apart again — they had: signup and reset each said "8 characters", and neither
+ * required anything but length.
  *
  * <p>Policy: 10 to 100 characters, at least one letter and at least one digit. Length is what
  * actually resists guessing; the letter+digit rule is the minimum that stops "1234567890" and
