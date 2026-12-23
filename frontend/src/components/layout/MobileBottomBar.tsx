@@ -1,0 +1,61 @@
+import { Link, useLocation } from 'react-router-dom';
+import { ClipboardList, FlaskConical, LayoutDashboard, Search, Users } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
+import { useT } from '@/i18n';
+
+/**
+ * Compact mobile-only bottom quick-action dock (`sm:hidden`) for phlebotomists, home-collection
+ * staff, and ward nurses working on phones or small tablets.
+ */
+export function MobileBottomBar() {
+  const t = useT();
+  const { pathname } = useLocation();
+  const { hasPermission } = useAuth();
+  const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
+
+  if (isPlatformOperator) return null;
+
+  const links = [
+    { to: '/app', label: t('Home'), icon: LayoutDashboard, exact: true, allowed: true },
+    { to: '/app/patients', label: t('Patients'), icon: Users, exact: false, allowed: hasPermission(PERMISSIONS.PATIENT_READ) },
+    { to: '/app/samples', label: t('Samples'), icon: FlaskConical, exact: false, allowed: hasPermission(PERMISSIONS.SAMPLE_READ) },
+    { to: '/app/orders', label: t('Orders'), icon: ClipboardList, exact: false, allowed: hasPermission(PERMISSIONS.LAB_ORDER_READ) },
+  ].filter((item) => item.allowed);
+
+  return (
+    <nav
+      data-print-hide
+      aria-label={t('Mobile quick navigation')}
+      className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-surface/95 px-2 py-1.5 backdrop-blur-md sm:hidden print:hidden"
+    >
+      {links.map((item) => {
+        const active = item.exact ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              'flex min-w-[3.5rem] flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium transition-colors',
+              active ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new CustomEvent('lims:open-command-palette'))}
+        className="flex min-w-[3.5rem] flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <Search className="h-4 w-4" aria-hidden />
+        <span>{t('Search')}</span>
+      </button>
+    </nav>
+  );
+}

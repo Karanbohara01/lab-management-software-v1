@@ -352,8 +352,42 @@ export function PatientDetailPage() {
         </div>
       )}
 
-      <div className="mb-4 rounded-xl border border-border bg-surface px-3 pt-1 shadow-card">
-        <Tabs tabs={tabs} value={tab} onChange={(id) => set({ tab: id })} className="border-b-0" />
+      <div className="sticky top-14 z-10 mb-4 overflow-hidden rounded-xl border border-border bg-surface/95 shadow-card backdrop-blur-md" data-print-hide>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-muted/35 px-4 py-2 text-xs">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="truncate font-semibold text-foreground">
+              {patient.salutation ? `${patient.salutation} ` : ''}
+              {patient.fullName}
+            </span>
+            <span className="font-mono text-[11px] font-semibold text-primary">{patient.mrn}</span>
+            <span className="text-muted">
+              {formatGender(patient.gender)}
+              {patient.ageYears != null ? ` · ${patient.ageYears}y` : ''}
+            </span>
+            {patient.bloodGroup && patient.bloodGroup !== 'UNKNOWN' && (
+              <span className="rounded bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                {patient.bloodGroup.replace('_POSITIVE', '+').replace('_NEGATIVE', '−')}
+              </span>
+            )}
+            {patient.phone && <span className="hidden text-muted sm:inline">· {patient.phone}</span>}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {totalIpdDue > 0 && (
+              <Badge tone="danger" variant="subtle">
+                {t('Due')}: {formatMoney(totalIpdDue)}
+              </Badge>
+            )}
+            {canOrder && !merged && (
+              <Button size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => navigate(`/app/orders/new?patientId=${patient.id}`)}>
+                <FilePlus2 className="h-3.5 w-3.5" aria-hidden />
+                {t('New order')}
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="px-3 pt-0.5">
+          <Tabs tabs={tabs} value={tab} onChange={(id) => set({ tab: id })} className="border-b-0" />
+        </div>
       </div>
 
       {tab === 'overview' && (

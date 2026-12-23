@@ -26,10 +26,12 @@ export interface ShortcutEntry {
 }
 
 export const GENERAL_SHORTCUTS: ShortcutEntry[] = [
-  { keys: ['Mod', 'K'], description: 'Jump to search (patients, orders, samples)' },
+  { keys: ['Mod', 'K'], description: 'Open command palette (search, pages, actions)' },
   { keys: ['/'], description: 'Filter the sidebar menu' },
+  { keys: ['j', 'k'], description: 'Move selection down / up in tables' },
+  { keys: ['↵'], description: 'Open selected table row' },
   { keys: ['?'], description: 'Show this shortcuts list' },
-  { keys: ['Esc'], description: 'Close a dialog, dropdown, or menu' },
+  { keys: ['Esc'], description: 'Close a dialog, drawer, or menu' },
 ];
 
 /**
@@ -47,5 +49,7 @@ export const RESULT_ENTRY_SHORTCUTS: ShortcutEntry[] = [
   { keys: ['−'], description: 'Set Negative / Non-reactive on a qualitative parameter' },
   { keys: ['P'], description: 'Set Positive / Reactive (same as +)' },
   { keys: ['N'], description: 'Set Negative / Non-reactive (same as −)' },
+  { keys: ['Mod', 'S'], description: 'Save the whole result from anywhere on the page' },
   { keys: ['Mod', '↵'], description: 'Save the whole result' },
+  { keys: ['Mod', '⇧', '↵'], description: 'Save and jump to next pending test on the order' },
 ];

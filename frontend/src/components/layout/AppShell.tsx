@@ -14,6 +14,7 @@ import { Breadcrumbs } from './Breadcrumbs';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PageTitleProvider } from './PageTitleContext';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+import { MobileBottomBar } from './MobileBottomBar';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { samplesApi } from '@/features/samples/api';
@@ -210,7 +211,7 @@ export function AppShell() {
             </div>
           ))}
           <Topbar onOpenMenu={() => setDrawerOpen(true)} onOpenShortcuts={openShortcutsHelp} />
-          <main id="main-content" className="flex-1 px-4 py-4 lg:px-6 lg:py-5">
+          <main id="main-content" className="flex-1 px-4 pb-20 pt-4 sm:pb-5 lg:px-6 lg:py-5">
             <Breadcrumbs />
             {/* Inside main, so a page that throws during render takes only the page with it — the
                 sidebar and topbar stay up and the user can navigate somewhere that works, instead
@@ -233,6 +234,7 @@ export function AppShell() {
           </main>
         </div>
 
+        <MobileBottomBar />
         <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
         {/* Back returns to where the list was scrolled; a new page starts at the top. */}
         <ScrollRestoration />

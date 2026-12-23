@@ -509,6 +509,38 @@ export function ResultEntryPage() {
     }
   };
 
+  const saveShortcutRef = useRef<{
+    save: (opts?: { nextId?: number; alsoVerify?: boolean }) => Promise<void>;
+    editable: boolean;
+    saving: boolean;
+    nextPendingId?: number;
+  }>({ save, editable, saving });
+  saveShortcutRef.current = {
+    save,
+    editable,
+    saving,
+    nextPendingId: (siblingsQ.data?.content ?? []).find((s) => s.id !== result?.id && s.status === 'PENDING')?.id,
+  };
+
+  // Global Mod+S to save results (preventing the browser's Save Page dialog) and Mod+Shift+Enter
+  // to save and jump straight to the next pending test on the same order.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const cur = saveShortcutRef.current;
+      if (!cur.editable || cur.saving) return;
+      if (e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void cur.save();
+      } else if (e.shiftKey && e.key === 'Enter') {
+        e.preventDefault();
+        void cur.save({ nextId: cur.nextPendingId });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   if (loading && !result) return <LoadingState label={t('Loading result…')} />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
   if (!result) return null;
@@ -656,33 +688,57 @@ export function ResultEntryPage() {
         <PathologyJourneyBar mode="result" status={result.status} variant="full" />
       </div>
 
-      {/* Identity banner — guards against entering results against the wrong patient/sample */}
-      <div className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">
+      {/* Sticky identity & quick-save bar — keeps patient, sample, test, and save status visible while scrolling long panels */}
+      <div className="sticky top-14 z-10 mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary/30 bg-surface/95 px-4 py-2.5 shadow-sm backdrop-blur-md">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className="font-semibold text-foreground">{result.patientName}</span>
-          <span className="mx-2 font-mono text-xs text-muted">{result.patientMrn}</span>
-          <span className="text-muted">
+          <span className="font-mono text-xs font-semibold text-primary">{result.patientMrn}</span>
+          <span className="text-xs text-muted">
             {t(formatGender(result.patientGender as never))}
             {result.patientAgeYears != null ? ` · ${t('{age}y', { age: result.patientAgeYears })}` : ''}
           </span>
-          <span className="mx-2 text-muted">·</span>
-          <LinkFrom to={`/app/samples/${result.sampleId}`} className="font-mono text-xs text-muted hover:underline">
+          <span className="text-muted">·</span>
+          <LinkFrom to={`/app/samples/${result.sampleId}`} className="font-mono text-xs text-muted hover:text-primary hover:underline">
             {result.accessionNumber}
           </LinkFrom>
-        </p>
-        {result.prescription && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={() => setPrescriptionModalOpen(true)}
-            title={result.prescription.title}
-          >
-            <FileText className="h-3.5 w-3.5 text-primary" />
-            <span>{t('View Prescription')}</span>
-          </Button>
-        )}
+          <span className="hidden text-muted sm:inline">·</span>
+          <span className="hidden truncate text-xs font-medium text-foreground sm:inline">{result.testName}</span>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {isDirty && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
+              <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />
+              {t('Unsaved')}
+            </span>
+          )}
+          {result.prescription && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => setPrescriptionModalOpen(true)}
+              title={result.prescription.title}
+            >
+              <FileText className="h-3.5 w-3.5 text-primary" />
+              <span>{t('View Prescription')}</span>
+            </Button>
+          )}
+          {editable && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 text-xs"
+              loading={saving}
+              onClick={() => void save()}
+              title="Ctrl+S"
+            >
+              {t('Save')}
+              <kbd className="ml-1 hidden rounded bg-white/15 px-1 py-px text-[10px] font-normal sm:inline">Ctrl+S</kbd>
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Order Sibling Test Switcher — instant switching across all tests in the same order */}
