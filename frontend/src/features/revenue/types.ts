@@ -138,6 +138,38 @@ export interface LabHeader {
   printLetterhead: boolean;
 }
 
+export interface DoctorCommissionRow {
+  doctorId: number;
+  doctorName: string;
+  earnedInPeriod: number;
+  paidInPeriod: number;
+  tdsWithheldInPeriod: number;
+  netDisbursedInPeriod: number;
+  allTimePayable: number;
+}
+
+export interface ProfitabilitySummary {
+  netRevenue: number;
+  reagentCogs: number;
+  pharmacyCogs: number;
+  doctorCommissionEarned: number;
+  doctorCommissionPaid: number;
+  doctorCommissionTds: number;
+  doctorCommissionNetPaid: number;
+  doctorCommissionPayableAllTime: number;
+  totalDirectCosts: number;
+  grossProfit: number;
+  grossMarginPct: number | null;
+  operatingExpenses: number;
+  operatingExpensesPaid: number;
+  payrollCost: number;
+  payrollNetPaid: number;
+  netOperatingProfit: number;
+  netMarginPct: number | null;
+  netCashAfterOutflows: number;
+  topDoctorCommissions: DoctorCommissionRow[];
+}
+
 export interface RevenueSummary {
   period: RevenuePeriod;
   billing: BillingSummary;
@@ -146,6 +178,7 @@ export interface RevenueSummary {
   netCollected: number;
   cancelled: CancelledSummary;
   outstanding: OutstandingSummary;
+  profitability?: ProfitabilitySummary;
   previous: Comparison;
   lab: LabHeader;
   generatedAt: string;

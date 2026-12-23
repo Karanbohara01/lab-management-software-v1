@@ -282,6 +282,88 @@ export function RevenueReportDocument({
           </p>
         </Section>
 
+        {/* ---------- Profitability, Gross Margin & Doctor Commissions ---------- */}
+        {summary.profitability && (
+          <Section
+            title={t('Profitability, Gross Margin & Doctor Commissions')}
+            subtitle={t(
+              'Accrual P&L tying VAT-exclusive net revenue to Reagent/Pharmacy COGS, referring doctor commissions (earned & paid), operating expenses, and payroll.',
+            )}
+          >
+            <div className="grid gap-x-8 sm:grid-cols-2">
+              <div>
+                <p className="mb-1 text-[8px] font-bold uppercase tracking-wide text-gray-600">
+                  {t('Gross & Net Profit Margins')}
+                </p>
+                <Line label={t('Net earned revenue (ex-VAT & B2B discount)')} value={formatAmount(summary.profitability.netRevenue)} />
+                <Line label={t('Less reagent BOM COGS')} value={formatAmount(summary.profitability.reagentCogs)} />
+                {summary.profitability.pharmacyCogs > 0 && (
+                  <Line label={t('Less pharmacy batch COGS')} value={formatAmount(summary.profitability.pharmacyCogs)} />
+                )}
+                <Line label={t('Less doctor commission earned')} value={formatAmount(summary.profitability.doctorCommissionEarned)} />
+                <Line
+                  label={`${t('Gross profit')} (${summary.profitability.grossMarginPct != null ? `${summary.profitability.grossMarginPct.toFixed(1)}%` : '—'})`}
+                  value={formatAmount(summary.profitability.grossProfit)}
+                  strong
+                  rule
+                />
+                <Line label={t('Less operating expenses (approved)')} value={formatAmount(summary.profitability.operatingExpenses)} />
+                <Line label={t('Less staff payroll cost')} value={formatAmount(summary.profitability.payrollCost)} />
+                <Line
+                  label={`${t('Net operating profit')} (${summary.profitability.netMarginPct != null ? `${summary.profitability.netMarginPct.toFixed(1)}%` : '—'})`}
+                  value={formatAmount(summary.profitability.netOperatingProfit)}
+                  strong
+                  rule
+                />
+              </div>
+              <div>
+                <p className="mb-1 text-[8px] font-bold uppercase tracking-wide text-gray-600">
+                  {t('Doctor Payouts & Cash Retained')}
+                </p>
+                <Line label={t('Doctor commission paid (gross)')} value={formatAmount(summary.profitability.doctorCommissionPaid)} />
+                <Line label={t('TDS withheld (IRD Sec 88)')} value={formatAmount(summary.profitability.doctorCommissionTds)} />
+                <Line label={t('Net cash paid to doctors')} value={formatAmount(summary.profitability.doctorCommissionNetPaid)} />
+                <Line label={t('All-time doctor commission payable')} value={formatAmount(summary.profitability.doctorCommissionPayableAllTime)} />
+                <Line label={t('Operating expenses paid')} value={formatAmount(summary.profitability.operatingExpensesPaid)} />
+                <Line label={t('Staff payroll paid (net)')} value={formatAmount(summary.profitability.payrollNetPaid)} />
+                <Line label={t('Net cash retained after outflows')} value={formatAmount(summary.profitability.netCashAfterOutflows)} strong rule />
+              </div>
+            </div>
+
+            {summary.profitability.topDoctorCommissions.length > 0 && (
+              <div className="mt-3">
+                <p className="mb-1 text-[8px] font-bold uppercase tracking-wide text-gray-600">
+                  {t('Doctor Commission Summary')}
+                </p>
+                <Table>
+                  <thead>
+                    <tr>
+                      <th className={TH}>{t('Referring doctor')}</th>
+                      <th className={THR}>{t('Earned (period)')}</th>
+                      <th className={THR}>{t('Paid gross')}</th>
+                      <th className={THR}>{t('TDS')}</th>
+                      <th className={THR}>{t('Net cash paid')}</th>
+                      <th className={THR}>{t('All-time payable')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.profitability.topDoctorCommissions.map((row) => (
+                      <tr key={row.doctorId}>
+                        <td className={`${TD} font-medium`}>{row.doctorName}</td>
+                        <td className={TDR}>{formatAmount(row.earnedInPeriod)}</td>
+                        <td className={TDR}>{formatAmount(row.paidInPeriod)}</td>
+                        <td className={TDR}>{formatAmount(row.tdsWithheldInPeriod)}</td>
+                        <td className={TDR}>{formatAmount(row.netDisbursedInPeriod)}</td>
+                        <td className={`${TDR} font-medium`}>{formatAmount(row.allTimePayable)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            )}
+          </Section>
+        )}
+
         {/* ---------- D. Payment method breakdown ---------- */}
         <Section title={t('B. Collections by payment method')} subtitle={t('Reconcile these against the till, the bank and the gateway statements.')}>
           <Table>

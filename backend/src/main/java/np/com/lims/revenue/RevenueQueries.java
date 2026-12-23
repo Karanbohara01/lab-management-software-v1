@@ -691,6 +691,200 @@ public class RevenueQueries {
         };
     }
 
+    // ----- profitability: COGS, doctor commissions, operating expenses & payroll ----------------
+
+    /** Reagent BOM cost consumed in the period (branch-scoped via test_result -> order/patient). */
+    public BigDecimal reagentCogs(Scope s) {
+        Object val = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(c.cost_amount), 0)"
+                        + " FROM inventory_test_consumption c"
+                        + " LEFT JOIN test_result tr ON tr.id = c.test_result_id"
+                        + " LEFT JOIN lab_order o ON o.id = tr.lab_order_id"
+                        + " LEFT JOIN patient pt ON pt.id = tr.patient_id"
+                        + " WHERE c.organization_id = :orgId"
+                        + " AND c.status IN ('ISSUED', 'PARTIAL')"
+                        + " AND c.consumed_at >= :from AND c.consumed_at < :to"
+                        + " AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)")
+                .setParameter("orgId", s.orgId())
+                .setParameter("branchId", s.branchId())
+                .setParameter("from", MYSQL_UTC.format(s.from()))
+                .setParameter("to", MYSQL_UTC.format(s.to()))
+                .getSingleResult();
+        return money(val);
+    }
+
+    /** Pharmacy batch cost of goods sold in the period (net of returned units, excluding IPD transfers). */
+    public BigDecimal pharmacyCogs(Scope s) {
+        Object val = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, psi.units_deducted - psi.returned_units) * pb.effective_cost_per_unit), 0)"
+                        + " FROM pharmacy_sale_item psi"
+                        + " JOIN pharmacy_sale ps ON ps.id = psi.sale_id"
+                        + " JOIN pharmacy_batch pb ON pb.id = psi.batch_id"
+                        + " LEFT JOIN patient pt ON pt.id = ps.patient_id"
+                        + " WHERE ps.organization_id = :orgId"
+                        + " AND ps.status <> 'BILLED_TO_IPD'"
+                        + " AND ps.created_at >= :from AND ps.created_at < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
+                .setParameter("orgId", s.orgId())
+                .setParameter("branchId", s.branchId())
+                .setParameter("from", MYSQL_UTC.format(s.from()))
+                .setParameter("to", MYSQL_UTC.format(s.to()))
+                .getSingleResult();
+        return money(val);
+    }
+
+    /** Net referring-doctor commission earned in the period (excludes OPENING_BALANCE, includes clawbacks). */
+    public BigDecimal doctorCommissionEarned(Scope s) {
+        Object val = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(ce.commission_amount), 0)"
+                        + " FROM commission_entry ce"
+                        + " LEFT JOIN invoice i ON i.id = ce.invoice_id"
+                        + " LEFT JOIN lab_order o ON o.id = COALESCE(ce.order_id, i.lab_order_id)"
+                        + " LEFT JOIN patient pt ON pt.id = i.patient_id"
+                        + " WHERE ce.organization_id = :orgId"
+                        + " AND ce.entry_type <> 'OPENING_BALANCE'"
+                        + " AND ce.earned_at >= :from AND ce.earned_at < :to"
+                        + " AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)")
+                .setParameter("orgId", s.orgId())
+                .setParameter("branchId", s.branchId())
+                .setParameter("from", MYSQL_UTC.format(s.from()))
+                .setParameter("to", MYSQL_UTC.format(s.to()))
+                .getSingleResult();
+        return money(val);
+    }
+
+    /**
+     * Doctor commission payouts recorded in the period.
+     *
+     * @return (grossPaid, tdsWithheld, netCashDisbursed)
+     */
+    public Object[] doctorCommissionPaid(Scope s) {
+        return (Object[]) em.createNativeQuery(
+                        "SELECT COALESCE(SUM(cp.amount), 0), COALESCE(SUM(cp.tds_amount), 0), COALESCE(SUM(cp.net_paid_amount), 0)"
+                        + " FROM commission_payout cp"
+                        + " WHERE cp.organization_id = :orgId"
+                        + " AND cp.paid_at >= :from AND cp.paid_at < :to")
+                .setParameter("orgId", s.orgId())
+                .setParameter("from", MYSQL_UTC.format(s.from()))
+                .setParameter("to", MYSQL_UTC.format(s.to()))
+                .getSingleResult();
+    }
+
+    /** Total unpaid doctor commission balance across all doctors as of now. */
+    public BigDecimal doctorCommissionPayableAllTime(Long orgId) {
+        Object earned = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(commission_amount), 0) FROM commission_entry WHERE organization_id = :orgId")
+                .setParameter("orgId", orgId)
+                .getSingleResult();
+        Object paid = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(amount), 0) FROM commission_payout WHERE organization_id = :orgId")
+                .setParameter("orgId", orgId)
+                .getSingleResult();
+        BigDecimal balance = money(earned).subtract(money(paid));
+        return balance.compareTo(BigDecimal.ZERO) > 0 ? balance : BigDecimal.ZERO.setScale(2);
+    }
+
+    /**
+     * Top doctors by commission activity in the period (earned or paid), plus each doctor's all-time unpaid payable.
+     *
+     * @return rows of (doctorId, doctorName, earnedInPeriod, paidInPeriod, tdsInPeriod, netPaidInPeriod, allTimePayable)
+     */
+    @SuppressWarnings("unchecked")
+    public List<Object[]> topDoctorCommissions(Scope s, int limit) {
+        String sql = """
+                SELECT d.id, d.full_name,
+                       COALESCE(ep.earned_period, 0) AS earned_period,
+                       COALESCE(pp.paid_period, 0) AS paid_period,
+                       COALESCE(pp.tds_period, 0) AS tds_period,
+                       COALESCE(pp.net_period, 0) AS net_period,
+                       GREATEST(0, COALESCE(ea.earned_all, 0) - COALESCE(pa.paid_all, 0)) AS payable_all
+                FROM doctor d
+                LEFT JOIN (
+                    SELECT ce.doctor_id, SUM(ce.commission_amount) AS earned_period
+                      FROM commission_entry ce
+                      LEFT JOIN invoice i ON i.id = ce.invoice_id
+                      LEFT JOIN lab_order o ON o.id = COALESCE(ce.order_id, i.lab_order_id)
+                      LEFT JOIN patient pt ON pt.id = i.patient_id
+                     WHERE ce.organization_id = :orgId
+                       AND ce.entry_type <> 'OPENING_BALANCE'
+                       AND ce.earned_at >= :fromUtc AND ce.earned_at < :toUtc
+                       AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)
+                     GROUP BY ce.doctor_id
+                ) ep ON ep.doctor_id = d.id
+                LEFT JOIN (
+                    SELECT cp.doctor_id, SUM(cp.amount) AS paid_period,
+                           SUM(cp.tds_amount) AS tds_period, SUM(cp.net_paid_amount) AS net_period
+                      FROM commission_payout cp
+                     WHERE cp.organization_id = :orgId
+                       AND cp.paid_at >= :fromUtc AND cp.paid_at < :toUtc
+                     GROUP BY cp.doctor_id
+                ) pp ON pp.doctor_id = d.id
+                LEFT JOIN (
+                    SELECT doctor_id, SUM(commission_amount) AS earned_all
+                      FROM commission_entry
+                     WHERE organization_id = :orgId
+                     GROUP BY doctor_id
+                ) ea ON ea.doctor_id = d.id
+                LEFT JOIN (
+                    SELECT doctor_id, SUM(amount) AS paid_all
+                      FROM commission_payout
+                     WHERE organization_id = :orgId
+                     GROUP BY doctor_id
+                ) pa ON pa.doctor_id = d.id
+                WHERE d.organization_id = :orgId
+                  AND (COALESCE(ep.earned_period, 0) <> 0 OR COALESCE(pp.paid_period, 0) <> 0
+                       OR GREATEST(0, COALESCE(ea.earned_all, 0) - COALESCE(pa.paid_all, 0)) > 0)
+                ORDER BY GREATEST(COALESCE(ep.earned_period, 0), COALESCE(pp.paid_period, 0)) DESC,
+                         payable_all DESC, d.full_name ASC
+                """;
+        return em.createNativeQuery(sql)
+                .setParameter("orgId", s.orgId())
+                .setParameter("branchId", s.branchId())
+                .setParameter("fromUtc", MYSQL_UTC.format(s.from()))
+                .setParameter("toUtc", MYSQL_UTC.format(s.to()))
+                .setMaxResults(limit)
+                .getResultList();
+    }
+
+    /**
+     * Operating expenses booked in Accounting during the inclusive local date range.
+     *
+     * @return (accruedExpenseNetOfRecoverableVat, cashPaid)
+     */
+    public Object[] operatingExpenses(Long orgId, LocalDate fromDate, LocalDate toDate) {
+        return (Object[]) em.createNativeQuery(
+                        "SELECT COALESCE(SUM(CASE WHEN e.vat_recoverable THEN e.subtotal ELSE e.total_amount END), 0),"
+                        + " COALESCE(SUM(e.paid_amount), 0)"
+                        + " FROM acc_expense e"
+                        + " WHERE e.organization_id = :orgId"
+                        + " AND e.status IN ('APPROVED', 'PARTIALLY_PAID', 'PAID')"
+                        + " AND e.expense_date >= :fromDate AND e.expense_date <= :toDate")
+                .setParameter("orgId", orgId)
+                .setParameter("fromDate", fromDate)
+                .setParameter("toDate", toDate)
+                .getSingleResult();
+    }
+
+    /**
+     * Approved & paid HR payroll runs in the period.
+     *
+     * @return (totalEmployerPayrollCost, netCashDisbursed)
+     */
+    public Object[] payrollCosts(Scope s) {
+        return (Object[]) em.createNativeQuery(
+                        "SELECT COALESCE(SUM(pr.total_gross + pr.total_bonus + pr.total_ssf_employer + pr.total_pf_employer), 0),"
+                        + " COALESCE(SUM(CASE WHEN pr.status = 'PAID' THEN pr.total_net_pay ELSE 0 END), 0)"
+                        + " FROM hr_payroll_run pr"
+                        + " WHERE pr.organization_id = :orgId"
+                        + " AND pr.status IN ('APPROVED', 'PAID')"
+                        + " AND COALESCE(pr.paid_at, pr.approved_at) >= :from"
+                        + " AND COALESCE(pr.paid_at, pr.approved_at) < :to")
+                .setParameter("orgId", s.orgId())
+                .setParameter("from", MYSQL_UTC.format(s.from()))
+                .setParameter("to", MYSQL_UTC.format(s.to()))
+                .getSingleResult();
+    }
+
     // ----- helpers -----------------------------------------------------------------------------
 
     private static <Q extends Query> Q bind(Q q, Scope s) {

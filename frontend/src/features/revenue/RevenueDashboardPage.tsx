@@ -18,6 +18,7 @@ import { useRevenueWindow } from './useRevenueWindow';
 import { REVENUE_PRESET_LABEL, type Granularity } from './types';
 import { RevenueFilters } from './components/RevenueFilters';
 import { RevenueKpis } from './components/RevenueKpis';
+import { ProfitabilityPanel } from './components/ProfitabilityPanel';
 import { BilledVsCollectedChart } from './components/BilledVsCollectedChart';
 import { PaymentMethodPanel } from './components/PaymentMethodPanel';
 import { BreakdownPanels } from './components/BreakdownPanels';
@@ -283,6 +284,14 @@ export function RevenueDashboardPage() {
           )}
 
           <RevenueKpis summary={summary.data} />
+
+          {summary.data.profitability && (
+            <ProfitabilityPanel
+              profitability={summary.data.profitability}
+              netCollected={summary.data.netCollected}
+              branchScoped={window.branchId != null}
+            />
+          )}
 
           {summary.data.cancelled.issuedThenCancelledCount > 0 && (
             <Alert tone="info">

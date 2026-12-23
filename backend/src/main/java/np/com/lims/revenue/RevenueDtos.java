@@ -140,6 +140,46 @@ public final class RevenueDtos {
         }
     }
 
+    /** Per-doctor commission summary for the selected period plus current unpaid balance. */
+    public record DoctorCommissionRow(
+            Long doctorId,
+            String doctorName,
+            BigDecimal earnedInPeriod,
+            BigDecimal paidInPeriod,
+            BigDecimal tdsWithheldInPeriod,
+            BigDecimal netDisbursedInPeriod,
+            BigDecimal allTimePayable
+    ) {
+    }
+
+    /**
+     * Period profitability & margin analysis tying revenue to real ledger costs:
+     * Reagent BOM COGS, Pharmacy COGS, Referring Doctor Commissions (accrued & paid with TDS),
+     * Accounting Operating Expenses, and HR Payroll.
+     */
+    public record ProfitabilitySummary(
+            BigDecimal netRevenue,
+            BigDecimal reagentCogs,
+            BigDecimal pharmacyCogs,
+            BigDecimal doctorCommissionEarned,
+            BigDecimal doctorCommissionPaid,
+            BigDecimal doctorCommissionTds,
+            BigDecimal doctorCommissionNetPaid,
+            BigDecimal doctorCommissionPayableAllTime,
+            BigDecimal totalDirectCosts,
+            BigDecimal grossProfit,
+            BigDecimal grossMarginPct,
+            BigDecimal operatingExpenses,
+            BigDecimal operatingExpensesPaid,
+            BigDecimal payrollCost,
+            BigDecimal payrollNetPaid,
+            BigDecimal netOperatingProfit,
+            BigDecimal netMarginPct,
+            BigDecimal netCashAfterOutflows,
+            List<DoctorCommissionRow> topDoctorCommissions
+    ) {
+    }
+
     public record Summary(
             Period period,
             BillingSummary billing,
@@ -148,6 +188,7 @@ public final class RevenueDtos {
             BigDecimal netCollected,
             CancelledSummary cancelled,
             OutstandingSummary outstanding,
+            ProfitabilitySummary profitability,
             Comparison previous,
             LabHeader lab,
             Instant generatedAt,

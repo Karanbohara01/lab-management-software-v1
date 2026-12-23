@@ -22,6 +22,7 @@ import np.com.lims.revenue.RevenueDtos.CashierTotal;
 import np.com.lims.revenue.RevenueDtos.CollectionSummary;
 import np.com.lims.revenue.RevenueDtos.Comparison;
 import np.com.lims.revenue.RevenueDtos.DepartmentRevenue;
+import np.com.lims.revenue.RevenueDtos.DoctorCommissionRow;
 import np.com.lims.revenue.RevenueDtos.Granularity;
 import np.com.lims.revenue.RevenueDtos.GroupRow;
 import np.com.lims.revenue.RevenueDtos.HospitalRevenueSummary;
@@ -35,6 +36,7 @@ import np.com.lims.revenue.RevenueDtos.PatientOutstandingRow;
 import np.com.lims.revenue.RevenueDtos.PayerRow;
 import np.com.lims.revenue.RevenueDtos.PaymentRow;
 import np.com.lims.revenue.RevenueDtos.Period;
+import np.com.lims.revenue.RevenueDtos.ProfitabilitySummary;
 import np.com.lims.revenue.RevenueDtos.ReferrerRow;
 import np.com.lims.revenue.RevenueDtos.RefundRow;
 import np.com.lims.revenue.RevenueDtos.RefundSummary;
@@ -114,20 +116,101 @@ public class RevenueService {
                 new AgingBucket("91_PLUS", "90+ days", 91, null, count(agingRow[6]), money(agingRow[7]))
         );
 
+        BigDecimal netCollected = collections.grossCollected().subtract(refunds.amount());
+        ProfitabilitySummary profitability = profitability(scope, range, billing, netCollected);
+
         return new Summary(
                 Period.from(range),
                 billing,
                 collections,
                 refunds,
-                collections.grossCollected().subtract(refunds.amount()),
+                netCollected,
                 new CancelledSummary(count(cancelled[0]), money(cancelled[1]),
                         count(voidedLater[0]), money(voidedLater[1]),
                         billing.totalBilled().add(money(voidedLater[1]))),
                 new OutstandingSummary(money(open[0]), count(open[1]), aging),
+                profitability,
                 comparison(range.previous(), scope.branchId()),
                 LabHeader.from(laboratoryProfileService.require()),
                 Instant.now(),
                 CurrentUser.username());
+    }
+
+    private ProfitabilitySummary profitability(Scope scope, Range range, BillingSummary billing, BigDecimal netCollected) {
+        // Net earned revenue excludes VAT (held for IRD) and B2B wholesale discounts.
+        BigDecimal netRevenue = billing.taxableAmount().subtract(billing.b2bDiscounts());
+        if (netRevenue.compareTo(BigDecimal.ZERO) < 0) {
+            netRevenue = BigDecimal.ZERO.setScale(2);
+        }
+
+        BigDecimal reagentCogs = queries.reagentCogs(scope);
+        BigDecimal pharmacyCogs = queries.pharmacyCogs(scope);
+        BigDecimal commissionEarned = queries.doctorCommissionEarned(scope);
+        Object[] commPaidRow = queries.doctorCommissionPaid(scope);
+        BigDecimal commissionPaid = money(commPaidRow[0]);
+        BigDecimal commissionTds = money(commPaidRow[1]);
+        BigDecimal commissionNetPaid = money(commPaidRow[2]);
+        BigDecimal commissionPayableAllTime = queries.doctorCommissionPayableAllTime(scope.orgId());
+
+        Object[] expRow = queries.operatingExpenses(scope.orgId(), range.from(), range.to());
+        BigDecimal operatingExpenses = money(expRow[0]);
+        BigDecimal operatingExpensesPaid = money(expRow[1]);
+
+        Object[] payrollRow = queries.payrollCosts(scope);
+        BigDecimal payrollCost = money(payrollRow[0]);
+        BigDecimal payrollNetPaid = money(payrollRow[1]);
+
+        BigDecimal totalDirectCosts = reagentCogs.add(pharmacyCogs).add(commissionEarned);
+        BigDecimal grossProfit = netRevenue.subtract(totalDirectCosts);
+        BigDecimal grossMarginPct = pct(grossProfit, netRevenue);
+
+        BigDecimal netOperatingProfit = grossProfit.subtract(operatingExpenses).subtract(payrollCost);
+        BigDecimal netMarginPct = pct(netOperatingProfit, netRevenue);
+
+        BigDecimal netCashAfterOutflows = netCollected
+                .subtract(commissionNetPaid)
+                .subtract(operatingExpensesPaid)
+                .subtract(payrollNetPaid);
+
+        List<DoctorCommissionRow> topDoctors = queries.topDoctorCommissions(scope, 15).stream()
+                .map(r -> new DoctorCommissionRow(
+                        ((Number) r[0]).longValue(),
+                        (String) r[1],
+                        money(r[2]),
+                        money(r[3]),
+                        money(r[4]),
+                        money(r[5]),
+                        money(r[6])))
+                .toList();
+
+        return new ProfitabilitySummary(
+                netRevenue,
+                reagentCogs,
+                pharmacyCogs,
+                commissionEarned,
+                commissionPaid,
+                commissionTds,
+                commissionNetPaid,
+                commissionPayableAllTime,
+                totalDirectCosts,
+                grossProfit,
+                grossMarginPct,
+                operatingExpenses,
+                operatingExpensesPaid,
+                payrollCost,
+                payrollNetPaid,
+                netOperatingProfit,
+                netMarginPct,
+                netCashAfterOutflows,
+                topDoctors);
+    }
+
+    private static BigDecimal pct(BigDecimal part, BigDecimal whole) {
+        if (whole == null || whole.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        return part.multiply(BigDecimal.valueOf(100))
+                .divide(whole, 1, java.math.RoundingMode.HALF_UP);
     }
 
     private BillingSummary billing(Scope scope) {
