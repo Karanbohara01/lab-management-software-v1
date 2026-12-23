@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/cn';
+import { useTableDensity } from '@/hooks/useTableDensity';
 import { Skeleton } from './Skeleton';
 
 export interface Column<T> {
@@ -94,6 +95,7 @@ export function DataTable<T>({
   sort,
   onSortChange,
 }: DataTableProps<T>) {
+  const { isCompact } = useTableDensity();
   const interactive = !loading && (!!onRowClick || !!rowHref);
   const activeSort = parseSort(sort);
   const sortable = !!onSortChange;
@@ -147,7 +149,7 @@ export function DataTable<T>({
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border bg-surface-muted/55 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <tr className="border-b border-border bg-surface-muted/70 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
               {columns.map((col) => {
                 const canSort = sortable && !!col.sortKey;
                 const isActive = canSort && activeSort?.key === col.sortKey;
@@ -160,7 +162,8 @@ export function DataTable<T>({
                       isActive ? (activeDesc ? 'descending' : 'ascending') : canSort ? 'none' : undefined
                     }
                     className={cn(
-                      'px-4 py-3',
+                      'sticky top-0 z-[1] bg-surface-muted/95 backdrop-blur-sm',
+                      isCompact ? 'px-3 py-2' : 'px-4 py-3',
                       col.numeric && 'text-right',
                       col.hideOnMobile && 'hidden lg:table-cell',
                       col.className,
@@ -234,7 +237,8 @@ export function DataTable<T>({
                     <td
                       key={col.key}
                       className={cn(
-                        'px-4 py-3 text-foreground',
+                        isCompact ? 'px-3 py-2 text-[13px]' : 'px-4 py-3',
+                        'text-foreground',
                         col.numeric && 'text-right tabular-nums',
                         col.hideOnMobile && 'hidden lg:table-cell',
                         col.className,

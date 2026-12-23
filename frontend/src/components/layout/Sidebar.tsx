@@ -169,8 +169,8 @@ export function SidebarContent({
     <div className="flex h-full flex-col bg-surface/95 backdrop-blur-sm">
       <div
         className={cn(
-          'flex h-16 shrink-0 items-center gap-2.5 border-b border-border',
-          collapsed ? 'justify-center px-2' : 'px-5',
+          'flex h-14 shrink-0 items-center gap-2.5 border-b border-border',
+          collapsed ? 'justify-center px-2' : 'px-4',
         )}
       >
         <SidebarBrand collapsed={collapsed} />

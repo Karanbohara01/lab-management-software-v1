@@ -1,6 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { BackLink } from '@/components/BackLink';
@@ -191,91 +190,74 @@ export function SectionWorkspaceHeader({
   const HeroIcon = activeStep?.icon ?? cfg.icon;
 
   return (
-    <div className={cn('mb-5 space-y-2.5', className)} data-print-hide>
+    <div className={cn('mb-4 space-y-2', className)} data-print-hide>
       {back && (
         <BackLink to={back.href} className="mb-1">
           {t('Back to {label}', { label: back.label })}
         </BackLink>
       )}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-gradient-to-r from-surface via-surface to-surface-muted/35 p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <motion.div
-            whileHover={skipMotion ? undefined : { rotate: [-5, 5, 0], scale: 1.08 }}
-            transition={{ duration: 0.35 }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10 ring-1 ring-rose-500/10"
-          >
-            <HeroIcon className="h-7 w-7" />
-          </motion.div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-500" aria-hidden="true" />
-                {t(cfg.badge)}
-              </span>
-              <h1 className="text-heading-2 tracking-tight text-foreground">{title}</h1>
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+        <div className="flex flex-col gap-3 border-b border-border/80 bg-surface-muted/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
+              <HeroIcon className="h-6 w-6" />
             </div>
-            {description && <p className="mt-1 text-caption text-muted">{description}</p>}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+                  {t(cfg.badge)}
+                </span>
+                <h1 className="truncate text-base font-bold tracking-tight text-foreground sm:text-lg">{title}</h1>
+              </div>
+              {description && <p className="mt-0.5 truncate text-xs text-muted">{description}</p>}
+            </div>
           </div>
+
+          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </div>
 
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-
-      {visibleSteps.length > 1 && (
-        <nav
-          aria-label={t(cfg.badge)}
-          className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-surface px-3 py-2 shadow-card [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-        >
-          {visibleSteps.map((s, i) => {
-            const Icon = s.icon;
-            const isCurrent = s.key === active;
-            return (
-              <div key={s.key} className="flex shrink-0 items-center gap-1.5">
-                <motion.button
+        {visibleSteps.length > 1 && (
+          <nav
+            aria-label={t(cfg.badge)}
+            className="flex items-center gap-1 overflow-x-auto bg-surface px-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+          >
+            {visibleSteps.map((s) => {
+              const Icon = s.icon;
+              const isCurrent = s.key === active;
+              return (
+                <button
+                  key={s.key}
                   type="button"
                   onClick={() => navigate(s.to)}
-                  whileHover={skipMotion ? undefined : { y: -2 }}
-                  whileTap={skipMotion ? undefined : { scale: 0.97 }}
-                  transition={SPRING_SNAPPY}
                   aria-current={isCurrent ? 'page' : undefined}
+                  title={t(s.hint)}
                   className={cn(
-                    'group flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors',
+                    'group relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs transition-colors',
                     isCurrent
-                      ? 'border-rose-500/40 bg-rose-500/10 shadow-sm'
-                      : 'border-border/70 bg-surface hover:border-rose-500/35 hover:bg-rose-500/5',
+                      ? 'bg-primary/[0.06] font-semibold text-primary'
+                      : 'font-medium text-muted-foreground hover:bg-surface-muted/50 hover:text-foreground',
                   )}
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center transition-transform duration-200 group-hover:scale-110">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="leading-tight">
-                    <span
-                      className={cn(
-                        'block whitespace-nowrap text-[11px] font-bold',
-                        isCurrent ? 'text-rose-700 dark:text-rose-300' : 'text-foreground',
-                      )}
-                    >
-                      {i + 1}. {t(s.label)}
-                    </span>
-                    <span className="hidden whitespace-nowrap text-[10px] text-muted md:block">{t(s.hint)}</span>
-                  </span>
-                </motion.button>
-                {i < visibleSteps.length - 1 && (
-                  <motion.span
-                    aria-hidden="true"
-                    animate={skipMotion ? undefined : { x: [0, 3, 0] }}
-                    transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut', delay: i * 0.16 }}
-                    className="inline-flex shrink-0 text-rose-400"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </motion.span>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-      )}
+                  <Icon className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
+                  <span>{t(s.label)}</span>
+                  {isCurrent &&
+                    (skipMotion ? (
+                      <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-primary" />
+                    ) : (
+                      <motion.span
+                        layoutId={`workspace-tab-${section}`}
+                        transition={SPRING_SNAPPY}
+                        className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-primary"
+                      />
+                    ))}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+      </div>
     </div>
   );
 }

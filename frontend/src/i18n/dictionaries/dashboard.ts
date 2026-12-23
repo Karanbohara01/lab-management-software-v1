@@ -24,6 +24,13 @@ export const dashboard: Dictionary = {
   '{count} Pending Rx': '{count} Rx बाँकी',
   '{count} total dispensed bills': 'जम्मा {count} वितरण बिल',
   'Hospital-Wide Dues': 'अस्पतालभरिको बाँकी रकम',
+  'Branch Dues': 'शाखाको बाँकी रकम',
+  'Operational overview for {branch}.': '{branch} शाखाको आजको सञ्चालन विवरण।',
+  'Clinical desks idle today': 'आज निष्क्रिय क्लिनिकल डेस्कहरू',
+  'Expand cards': 'कार्डहरू देखाउनुहोस्',
+  'Compact idle desks': 'निष्क्रिय डेस्क संक्षिप्त गर्नुहोस्',
+  OPD: 'OPD',
+  IPD: 'IPD',
   'Lab · IPD · Radiology · Pharmacy': 'ल्याब · IPD · रेडियोलोजी · फार्मेसी',
 
   // ---- hospital-wide patient journey ribbon (components/HospitalCareFlow) -----------------

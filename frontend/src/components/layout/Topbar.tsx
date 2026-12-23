@@ -1,8 +1,30 @@
 import { useState } from 'react';
 import { useNavigateFrom } from '@/lib/navigation';
-import { ChevronDown, ClipboardPlus, Keyboard, KeyRound, LogOut, Menu, Moon, Plus, Sun, SunMoon, UserPlus, UserRound } from 'lucide-react';
+import {
+  CalendarPlus,
+  ChevronDown,
+  ClipboardPlus,
+  Keyboard,
+  KeyRound,
+  LogOut,
+  Menu,
+  Moon,
+  Pill,
+  Plus,
+  Rows2,
+  Rows3,
+  ScanLine,
+  Smile,
+  Sparkles,
+  Stethoscope,
+  Sun,
+  SunMoon,
+  UserPlus,
+  UserRound,
+} from 'lucide-react';
 import { useAppDispatch } from '@/store/hooks';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { logout } from '@/features/auth/authSlice';
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
@@ -11,12 +33,70 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { BranchSwitcher } from '@/features/branches/BranchSwitcher';
 import { useTheme, type ThemePreference } from '@/hooks/useTheme';
+import { useTableDensity } from '@/hooks/useTableDensity';
 import { useT, useLocale, LOCALES } from '@/i18n';
 import { CommandSearch } from './CommandSearch';
 
 const THEME_ORDER: ThemePreference[] = ['light', 'dark', 'system'];
 const THEME_ICON: Record<ThemePreference, typeof Sun> = { light: Sun, dark: Moon, system: SunMoon };
 const THEME_LABEL: Record<ThemePreference, string> = { light: 'Light', dark: 'Dark', system: 'System' };
+
+const ROLE_PRIORITY = [
+  'PLATFORM_ADMIN',
+  'SUPER_ADMIN',
+  'HOSPITAL_ADMINISTRATOR',
+  'LAB_ADMINISTRATOR',
+  'PATHOLOGY_ADMIN',
+  'PATHOLOGIST',
+  'DOCTOR',
+  'RADIOLOGIST',
+  'PHARMACIST',
+  'ACCOUNTANT',
+  'WARD_INCHARGE',
+  'NURSE',
+  'LAB_TECHNICIAN',
+  'RADIOLOGY_TECHNOLOGIST',
+  'RECEPTIONIST',
+  'SAMPLE_COLLECTION_STAFF',
+];
+
+function primaryRoleInfo(roles: string[] | undefined): { primary: string; extra: number; all: string[] } {
+  if (!roles || roles.length === 0) return { primary: '', extra: 0, all: [] };
+  const sorted = [...roles].sort((a, b) => {
+    const ia = ROLE_PRIORITY.indexOf(a);
+    const ib = ROLE_PRIORITY.indexOf(b);
+    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+  });
+  return {
+    primary: formatRoleLabel(sorted[0]!),
+    extra: Math.max(0, sorted.length - 1),
+    all: sorted.map(formatRoleLabel),
+  };
+}
+
+function DensityToggle() {
+  const t = useT();
+  const { isCompact, toggle } = useTableDensity();
+  const Icon = isCompact ? Rows3 : Rows2;
+  return (
+    <Tooltip
+      content={t(
+        isCompact
+          ? 'Table density: Compact (click for Comfortable)'
+          : 'Table density: Comfortable (click for Compact)',
+      )}
+    >
+      <button
+        type="button"
+        onClick={toggle}
+        className="hidden h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface hover:text-foreground md:inline-flex"
+        aria-label={t(isCompact ? 'Switch to comfortable table density' : 'Switch to compact table density')}
+      >
+        <Icon className="h-4 w-4" aria-hidden />
+      </button>
+    </Tooltip>
+  );
+}
 
 function getInitials(name?: string | null): string {
   if (!name) return '';
@@ -117,6 +197,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   // The create forms record where they were opened from, so Cancel and the back link return there.
   const navigateFrom = useNavigateFrom();
   const { user, hasPermission } = useAuth();
+  const modules = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const [menuOpen, setMenuOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
@@ -124,9 +205,23 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
 
   const canCreateOrder = !isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
   const canCreatePatient = !isPlatformOperator && hasPermission(PERMISSIONS.PATIENT_WRITE);
+  const canBookAppointment = !isPlatformOperator && hasPermission(PERMISSIONS.APPOINTMENT_WRITE);
+
+  const quickCreates = [
+    canCreateOrder && { label: t('New lab order'), sub: t('Requisition & billing'), to: '/app/orders/new', icon: ClipboardPlus },
+    canCreatePatient && { label: t('Register patient'), sub: t('Create MRN profile'), to: '/app/patients/new', icon: UserPlus },
+    canBookAppointment && { label: t('Book appointment'), sub: t('Scheduled visit'), to: '/app/appointments', icon: CalendarPlus },
+    !isPlatformOperator && modules.hasOpd && { label: t('OPD check-in'), sub: t('Token & queue'), to: '/app/opd', icon: Stethoscope },
+    !isPlatformOperator && modules.hasDermatology && { label: t('Dermatology visit'), sub: t('Consult & laser'), to: '/app/dermatology', icon: Sparkles },
+    !isPlatformOperator && modules.hasDental && { label: t('Dental consultation'), sub: t('Odontogram & care'), to: '/app/dental', icon: Smile },
+    !isPlatformOperator && modules.hasRadiology && { label: t('Radiology order'), sub: t('Imaging worklist'), to: '/app/radiology', icon: ScanLine },
+    !isPlatformOperator && modules.hasPharmacy && { label: t('Pharmacy POS'), sub: t('Counter dispense'), to: '/app/pharmacy/pos', icon: Pill },
+  ].filter((x): x is { label: string; sub: string; to: string; icon: typeof ClipboardPlus } => Boolean(x));
+
+  const roleInfo = primaryRoleInfo(user?.roles);
 
   return (
-    <header data-print-hide className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border/80 bg-surface/85 px-4 shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] backdrop-blur-md lg:px-6 print:hidden">
+    <header data-print-hide className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-border/80 bg-surface/90 px-4 shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] backdrop-blur-md lg:px-6 print:hidden">
       <button
         type="button"
         onClick={onOpenMenu}
@@ -136,57 +231,52 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
         <Menu className="h-5 w-5" aria-hidden />
       </button>
 
-      <div className="hidden flex-1 sm:block">
+      <div className="min-w-0 flex-1">
         <CommandSearch />
       </div>
-      <div className="flex-1 sm:hidden" />
 
       {isPlatformOperator ? (
         <Button size="sm" onClick={() => navigateFrom('/app/platform?new=1')}>
           <Plus className="h-4 w-4" aria-hidden />
           <span className="hidden sm:inline">{t('Onboard clinic')}</span>
         </Button>
-      ) : (canCreateOrder || canCreatePatient) && (
-        <div className="relative">
+      ) : quickCreates.length > 0 && (
+        <div className="relative shrink-0">
           <Button size="sm" onClick={() => setCreateOpen((v) => !v)} aria-haspopup="menu" aria-expanded={createOpen}>
             <Plus className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">{t('New')}</span>
+            <ChevronDown className="hidden h-3.5 w-3.5 opacity-80 sm:inline" aria-hidden />
           </Button>
           {createOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setCreateOpen(false)} aria-hidden />
               <div
                 role="menu"
-                className="absolute right-0 z-20 mt-2 w-52 rounded-md border border-border bg-surface p-1 shadow-popover"
+                className="absolute right-0 z-20 mt-2 w-60 rounded-xl border border-border bg-surface p-1.5 shadow-popover"
               >
-                {canCreateOrder && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setCreateOpen(false);
-                      navigateFrom('/app/orders/new');
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-foreground hover:bg-surface-muted"
-                  >
-                    <ClipboardPlus className="h-4 w-4 text-muted" aria-hidden />
-                    {t('New lab order')}
-                  </button>
-                )}
-                {canCreatePatient && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setCreateOpen(false);
-                      navigateFrom('/app/patients/new');
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-foreground hover:bg-surface-muted"
-                  >
-                    <UserPlus className="h-4 w-4 text-muted" aria-hidden />
-                    {t('Register patient')}
-                  </button>
-                )}
+                {quickCreates.map((item) => {
+                  const ItemIcon = item.icon;
+                  return (
+                    <button
+                      key={item.to + item.label}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setCreateOpen(false);
+                        navigateFrom(item.to);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-surface-muted"
+                    >
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                        <ItemIcon className="h-3.5 w-3.5" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-semibold text-foreground">{item.label}</span>
+                        <span className="block truncate text-[11px] text-muted">{item.sub}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}
@@ -205,6 +295,10 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
           </button>
         </Tooltip>
 
+        <span className="hidden h-3.5 w-px bg-border/70 md:inline-block" aria-hidden />
+
+        <DensityToggle />
+
         <span className="h-3.5 w-px bg-border/70" aria-hidden />
 
         <LanguageToggle />
@@ -218,24 +312,31 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
 
       <NotificationBell />
 
-      <div className="relative">
+      <div className="relative shrink-0">
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          className="flex items-center gap-2.5 rounded-lg border border-transparent px-2 py-1 text-sm transition-all hover:border-border/80 hover:bg-surface-muted/60"
+          className="flex items-center gap-2 rounded-lg border border-transparent px-1.5 py-1 text-sm transition-all hover:border-border/80 hover:bg-surface-muted/60"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/20">
             {getInitials(user?.fullName) || <UserRound className="h-4 w-4" aria-hidden />}
           </span>
-          <span className="hidden text-left leading-tight sm:block">
-            <span className="block text-[13px] font-semibold text-foreground">{user?.fullName}</span>
-            <span className="block text-[11px] font-medium text-muted">
-              {user?.roles.map(formatRoleLabel).join(', ')}
-            </span>
+          <span className="hidden max-w-[11rem] text-left leading-tight sm:block">
+            <span className="block truncate text-[13px] font-semibold text-foreground">{user?.fullName}</span>
+            {roleInfo.primary && (
+              <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
+                <span className="truncate">{roleInfo.primary}</span>
+                {roleInfo.extra > 0 && (
+                  <span className="shrink-0 rounded bg-surface-muted px-1 py-px text-[10px] font-semibold text-muted-foreground">
+                    +{roleInfo.extra}
+                  </span>
+                )}
+              </span>
+            )}
           </span>
-          <ChevronDown className="hidden h-3.5 w-3.5 text-muted sm:block" aria-hidden />
+          <ChevronDown className="hidden h-3.5 w-3.5 shrink-0 text-muted sm:block" aria-hidden />
         </button>
 
         {menuOpen && (
@@ -243,11 +344,28 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
             <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden />
             <div
               role="menu"
-              className="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-border/80 bg-surface p-1.5 shadow-popover"
+              className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-border/80 bg-surface p-1.5 shadow-popover"
             >
               <div className="px-3 py-2 text-sm">
-                <p className="font-medium text-foreground">{user?.fullName}</p>
-                <p className="text-xs text-muted">{user?.email}</p>
+                <p className="truncate font-semibold text-foreground">{user?.fullName}</p>
+                <p className="truncate text-xs text-muted">{user?.email}</p>
+                {user?.homeBranchName && (
+                  <p className="mt-1 truncate text-[11px] font-medium text-primary">
+                    {t('Branch')}: {user.homeBranchName}
+                  </p>
+                )}
+                {roleInfo.all.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {roleInfo.all.map((role) => (
+                      <span
+                        key={role}
+                        className="rounded-md border border-border/80 bg-surface-muted/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                      >
+                        {role}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="my-1 h-px bg-border" />
               <Button

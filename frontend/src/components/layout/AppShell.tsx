@@ -210,7 +210,7 @@ export function AppShell() {
             </div>
           ))}
           <Topbar onOpenMenu={() => setDrawerOpen(true)} onOpenShortcuts={openShortcutsHelp} />
-          <main id="main-content" className="flex-1 px-4 py-6 lg:px-8">
+          <main id="main-content" className="flex-1 px-4 py-4 lg:px-6 lg:py-5">
             <Breadcrumbs />
             {/* Inside main, so a page that throws during render takes only the page with it — the
                 sidebar and topbar stay up and the user can navigate somewhere that works, instead

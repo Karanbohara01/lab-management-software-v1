@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Building2, Check, ChevronDown } from 'lucide-react';
+import { Building2, Check, ChevronDown, Lock } from 'lucide-react';
+import { Tooltip } from '@/components/ui/Tooltip';
+import { cn } from '@/lib/cn';
 import { useAuth } from '@/features/auth/useAuth';
 import { useT } from '@/i18n';
 import { branchesApi, type Branch } from './api';
@@ -45,8 +47,26 @@ export function BranchSwitcher() {
     };
   }, [restricted]);
 
-  // Staff pinned to a branch, and single-branch labs, get no control at all.
-  if (restricted || branches.length < 2) return null;
+  // Staff pinned to a branch see a subtle read-only scope pill so they always know which branch
+  // their dashboard, worklists, and new records are isolated to.
+  if (restricted) {
+    if (!user?.homeBranchName) return null;
+    return (
+      <Tooltip content={t('Scoped to branch: {branch}', { branch: user.homeBranchName })}>
+        <div
+          className="hidden items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.06] px-2.5 py-1.5 text-xs font-medium text-primary md:inline-flex"
+          aria-label={t('Active branch: {branch}', { branch: user.homeBranchName })}
+        >
+          <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="max-w-[11rem] truncate">{user.homeBranchName}</span>
+          <Lock className="h-3 w-3 shrink-0 opacity-65" aria-hidden />
+        </div>
+      </Tooltip>
+    );
+  }
+
+  // Single-branch labs get no switcher control at all.
+  if (branches.length < 2) return null;
 
   const active = branches.find((b) => b.id === activeId) ?? null;
 
@@ -65,12 +85,17 @@ export function BranchSwitcher() {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-lg border border-border/80 px-2.5 py-1.5 text-sm transition-colors hover:bg-surface-muted/60"
+        className={cn(
+          'flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+          active
+            ? 'border-primary/30 bg-primary/[0.07] text-primary hover:bg-primary/[0.11]'
+            : 'border-border/80 bg-surface text-foreground hover:bg-surface-muted/60',
+        )}
         title={t('Branch you are working at')}
       >
-        <Building2 className="h-4 w-4 text-muted" aria-hidden />
-        <span className="max-w-[10rem] truncate">{active ? active.name : t('All branches')}</span>
-        <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden />
+        <Building2 className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary' : 'text-muted')} aria-hidden />
+        <span className="max-w-[9.5rem] truncate">{active ? active.name : t('All branches')}</span>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
       </button>
 
       {open && (

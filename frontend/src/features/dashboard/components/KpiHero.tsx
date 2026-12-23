@@ -132,8 +132,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
         </div>
         {summary.todayPatients > 0 && (
           <span className="relative ml-auto flex h-2.5 w-2.5 shrink-0" aria-hidden>
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-70" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary/85 ring-4 ring-primary/15" />
           </span>
         )}
       </motion.button>

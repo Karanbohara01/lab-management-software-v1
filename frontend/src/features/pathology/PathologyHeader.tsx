@@ -116,8 +116,8 @@ export function PathologyHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-            <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" aria-hidden="true" />
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.06] px-2.5 py-1 text-[11px] font-semibold text-primary">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
             <span>{t('Pre · Analytical · Post')}</span>
           </span>
           {rightSlot}

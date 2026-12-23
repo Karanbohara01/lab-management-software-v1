@@ -139,10 +139,10 @@ export function HospitalCareFlow({
   return (
     <div
       data-print-hide
-      className="mb-5 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-surface px-3 py-2.5 shadow-card [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+      className="mb-4 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-surface px-3 py-2 shadow-card [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
       aria-label={t('Hospital care flow')}
     >
-      <span className="hidden shrink-0 rounded-md border border-rose-500/20 bg-rose-500/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-600 xl:inline-flex">
+      <span className="hidden shrink-0 rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-primary xl:inline-flex">
         {t('Care flow')}
       </span>
       {steps.map((s, i) => {
@@ -152,25 +152,21 @@ export function HospitalCareFlow({
             <motion.button
               type="button"
               onClick={() => navigate(s.to)}
-              whileHover={skipMotion ? undefined : { y: -2 }}
-              whileTap={skipMotion ? undefined : { scale: 0.97 }}
+              whileHover={skipMotion ? undefined : { y: -1 }}
+              whileTap={skipMotion ? undefined : { scale: 0.98 }}
               transition={SPRING_SNAPPY}
-              className="group flex items-center gap-2 rounded-lg border border-border/80 bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-rose-500/40 hover:bg-rose-500/5"
+              className="group flex items-center gap-2 rounded-lg border border-border/80 bg-surface px-2.5 py-1.5 text-left transition-colors hover:border-primary/35 hover:bg-primary/[0.04]"
             >
-              <motion.span
-                whileHover={skipMotion ? undefined : { rotate: [-4, 4, 0], scale: 1.1 }}
-                transition={{ duration: 0.35 }}
-                className="flex h-7 w-7 shrink-0 items-center justify-center"
-              >
-                <Icon className="h-6 w-6" />
-              </motion.span>
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center transition-transform duration-150 group-hover:scale-105">
+                <Icon className="h-5 w-5" />
+              </span>
               <span className="leading-tight">
                 <span className="flex items-center gap-1.5">
-                  <span className="whitespace-nowrap text-[11px] font-bold text-foreground">
+                  <span className="whitespace-nowrap text-[11px] font-semibold text-foreground">
                     {i + 1}. {t(s.title)}
                   </span>
                   {s.count !== undefined && s.count > 0 && (
-                    <span className="rounded-full bg-rose-500 px-1.5 text-[9px] font-extrabold tabular-nums text-white">
+                    <span className="rounded-full bg-primary px-1.5 text-[9px] font-bold tabular-nums text-primary-foreground">
                       {s.count}
                     </span>
                   )}
@@ -179,14 +175,9 @@ export function HospitalCareFlow({
               </span>
             </motion.button>
             {i < steps.length - 1 && (
-              <motion.span
-                aria-hidden="true"
-                animate={skipMotion ? undefined : { x: [0, 3, 0] }}
-                transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut', delay: i * 0.2 }}
-                className={cn('inline-flex shrink-0 text-rose-400')}
-              >
+              <span aria-hidden="true" className={cn('inline-flex shrink-0 text-muted/60')}>
                 <ChevronRight className="h-3.5 w-3.5" />
-              </motion.span>
+              </span>
             )}
           </div>
         );
