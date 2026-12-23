@@ -17,11 +17,11 @@ export function Blogs() {
       </Reveal>
 
       <Reveal delay={60}>
-        <div className="mt-10">
-          <PostGrid posts={latestPosts(3)} />
+        <div className="mt-7 sm:mt-10">
+          <PostGrid posts={latestPosts(3)} mobileCarousel />
         </div>
-        <div className="mt-8 flex justify-center">
-          <LinkButton to="/blog" variant="secondary" size="lg">
+        <div className="mt-6 flex justify-center sm:mt-8">
+          <LinkButton to="/blog" variant="secondary" size="lg" className="w-full rounded-2xl sm:w-auto sm:rounded-lg">
             View all articles
             <ArrowRight className="h-4 w-4" aria-hidden />
           </LinkButton>

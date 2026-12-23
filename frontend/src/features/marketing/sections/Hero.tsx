@@ -34,7 +34,7 @@ export function Hero() {
   const textureRef = useHeroParallax<HTMLDivElement>(0.06, 18);
 
   return (
-    <section className="relative overflow-hidden pb-10 pt-28 sm:pb-12 sm:pt-32">
+    <section className="relative overflow-hidden pb-8 pt-20 sm:pb-12 sm:pt-28 lg:pt-32">
       <div
         ref={glowRef}
         aria-hidden
@@ -46,50 +46,56 @@ export function Hero() {
         className="pointer-events-none absolute inset-0 opacity-[0.35] [mask-image:radial-gradient(60%_50%_at_70%_25%,black,transparent)]"
         style={{ backgroundImage: SCIENCE_TEXTURE }}
       />
-      <div className="mx-auto grid max-w-page items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
+      <div className="mx-auto grid max-w-page items-center gap-8 px-4 sm:gap-12 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
         <div className="min-w-0">
           <Reveal trigger="mount" delay={0}>
             <Eyebrow>Hospital & Diagnostic Operating System</Eyebrow>
           </Reveal>
           <Reveal trigger="mount" delay={60}>
-            <h1 className="mt-5 max-w-[18ch] text-balance text-display-1 font-bold text-foreground">
+            <h1 className="mt-4 max-w-[18ch] text-balance text-display-1 font-bold text-foreground sm:mt-5">
               The operating system for modern hospitals & labs.
             </h1>
           </Reveal>
           <Reveal trigger="mount" delay={120}>
-            <p className="mt-5 max-w-xl text-pretty text-lead text-muted">
+            <p className="mt-4 max-w-xl text-pretty text-lead text-muted sm:mt-5">
               Unify Outpatient (OPD), Pathology LIMS, Radiology &amp; PACS, Inpatient (IPD),
               Pharmacy POS, and IRD e-Billing in one connected platform.
             </p>
           </Reveal>
           <Reveal trigger="mount" delay={180}>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <RequestDemoButton />
-              <AnchorButton href="#product" variant="secondary" size="lg">
+            <div className="mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:gap-3">
+              <RequestDemoButton className="w-full rounded-2xl sm:w-auto sm:rounded-lg" />
+              <AnchorButton
+                href="#product"
+                variant="secondary"
+                size="lg"
+                className="w-full rounded-2xl sm:w-auto sm:rounded-lg"
+              >
                 Explore Platform
               </AnchorButton>
             </div>
           </Reveal>
           <Reveal trigger="mount" delay={220}>
-            <p className="mt-6 text-caption text-muted">
+            <p className="mt-5 text-caption text-muted sm:mt-6">
               Built for multispecialty hospitals, polyclinics, diagnostic centers, and pathology labs across Nepal.
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            {/* Horizontal swipeable module chip rail on mobile; wraps cleanly on tablet/desktop */}
+            <div className="mobile-scroll-rail -mx-4 mt-3 flex flex-nowrap items-center gap-2 overflow-x-auto px-4 pb-1 snap-x sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
               {HERO_SUITE_PILLS.map(({ label, Icon }) => (
                 <a
                   key={label}
-                  href="#features"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/90 px-2.5 py-1 text-xs font-semibold text-foreground shadow-sm transition-colors hover:border-rose-400/50 hover:bg-rose-500/5"
+                  href="#product"
+                  className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full border border-border/80 bg-surface/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition-all active:scale-95 hover:border-rose-400/50 hover:bg-rose-500/5 sm:px-2.5 sm:py-1"
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{label}</span>
                 </a>
               ))}
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-muted">
+            <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-xs font-medium text-muted sm:flex sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1.5">
               {HERO_TRUST_POINTS.map((point) => (
                 <span key={point} className="inline-flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
                   <span>{point}</span>
                 </span>
               ))}

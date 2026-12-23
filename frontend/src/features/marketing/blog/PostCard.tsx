@@ -66,7 +66,18 @@ export function PostRow({ post }: { post: Post }) {
   );
 }
 
-export function PostGrid({ posts }: { posts: Post[] }) {
+export function PostGrid({ posts, mobileCarousel = false }: { posts: Post[]; mobileCarousel?: boolean }) {
+  if (mobileCarousel) {
+    return (
+      <ul className="mobile-scroll-rail -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
+        {posts.map((post) => (
+          <li key={post.slug} className="w-[82vw] max-w-[320px] shrink-0 snap-center sm:w-auto sm:max-w-none">
+            <PostCard post={post} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {posts.map((post) => (

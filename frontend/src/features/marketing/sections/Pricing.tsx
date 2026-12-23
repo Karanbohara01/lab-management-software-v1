@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { ArrowRight, Star } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { signupApi, type PublicPlan } from '@/features/signup/api';
@@ -44,6 +44,8 @@ const FALLBACK_LOOK = LOOKS.Professional!;
 
 export function Pricing() {
   const [livePlans, setLivePlans] = useState<Record<string, PublicPlan>>({});
+  const [activeIdx, setActiveIdx] = useState(0);
+  const carouselRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -63,6 +65,34 @@ export function Pricing() {
     };
   }, []);
 
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el || el.children.length === 0) return;
+    const center = el.scrollLeft + el.clientWidth / 2;
+    let closest = 0;
+    let bestDist = Infinity;
+    Array.from(el.children).forEach((child, idx) => {
+      const node = child as HTMLElement;
+      const dist = Math.abs(node.offsetLeft + node.offsetWidth / 2 - center);
+      if (dist < bestDist) {
+        bestDist = dist;
+        closest = idx;
+      }
+    });
+    setActiveIdx(closest);
+  };
+
+  const scrollToPlan = (idx: number) => {
+    const el = carouselRef.current;
+    const card = el?.children[idx] as HTMLElement | undefined;
+    if (!el || !card || typeof el.scrollTo !== 'function') return;
+    el.scrollTo({
+      left: card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2,
+      behavior: 'smooth',
+    });
+    setActiveIdx(idx);
+  };
+
   return (
     <Section id="pricing" className="bg-surface">
       <Reveal>
@@ -74,17 +104,49 @@ export function Pricing() {
         />
       </Reveal>
 
-      <div className="mt-12 grid gap-6 lg:grid-cols-3">
+      {/* Mobile app segmented tier switcher */}
+      <div className="mx-auto mt-6 flex max-w-sm items-center rounded-2xl border border-border bg-surface-muted/70 p-1 lg:hidden">
+        {PLANS.map((plan, idx) => (
+          <button
+            key={plan.name}
+            type="button"
+            onClick={() => scrollToPlan(idx)}
+            className={cn(
+              'flex-1 rounded-xl px-2.5 py-2 text-xs font-semibold transition-all active:scale-95',
+              activeIdx === idx
+                ? 'bg-surface text-primary shadow-sm'
+                : 'text-muted hover:text-foreground',
+            )}
+          >
+            {plan.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Mobile: swipeable paywall cards; Desktop: 3-column grid */}
+      <div
+        ref={carouselRef}
+        onScroll={handleCarouselScroll}
+        className="mobile-scroll-rail -mx-4 mt-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 pt-2 lg:mx-0 lg:mt-12 lg:grid lg:grid-cols-3 lg:gap-6 lg:overflow-visible lg:px-0 lg:pb-0 lg:pt-0"
+      >
         {PLANS.map((plan, i) => {
           const look = LOOKS[plan.name] ?? FALLBACK_LOOK;
           const Icon = look.icon;
           const live = livePlans[plan.name.toUpperCase()];
           return (
-            // The highlighted card is lifted: its negative top margin makes it grow upward, so all three end on the same line.
-            <Reveal key={plan.name} delay={staggerDelay(i, 70)} as="div" className={cn(plan.highlighted && 'lg:-mt-4')}>
+            // The highlighted card is lifted on desktop: its negative top margin makes it grow upward, so all three end on the same line.
+            <Reveal
+              key={plan.name}
+              delay={staggerDelay(i, 70)}
+              as="div"
+              className={cn(
+                'w-[86vw] max-w-[360px] shrink-0 snap-center lg:w-full lg:max-w-none',
+                plan.highlighted && 'lg:-mt-4',
+              )}
+            >
               <div
                 className={cn(
-                  'relative flex h-full flex-col rounded-3xl border bg-surface p-6 sm:p-7',
+                  'relative flex h-full flex-col rounded-3xl border bg-surface p-5 sm:p-7',
                   plan.highlighted
                     ? 'border-2 border-primary bg-gradient-to-b from-primary/[0.06] to-surface shadow-[0_0_0_4px_hsl(var(--primary)/0.08),0_24px_48px_-24px_hsl(var(--primary)/0.5)]'
                     : 'border-border shadow-[0_10px_30px_-18px_rgb(15_23_42/0.28)]',
@@ -106,7 +168,7 @@ export function Pricing() {
                 {plan.highlighted && (
                   <span
                     className={cn(
-                      'mb-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-primary-foreground',
+                      'mb-3.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-primary-foreground sm:mb-4',
                       TYPE.label,
                     )}
                   >
@@ -115,17 +177,17 @@ export function Pricing() {
                   </span>
                 )}
 
-                <div className="flex items-center gap-4 xl:min-h-[4.25rem] xl:pr-24 2xl:min-h-0 2xl:pr-28">
-                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-500/10">
-                    <Icon className="h-9 w-9" />
+                <div className="flex items-center gap-3.5 sm:gap-4 xl:min-h-[4.25rem] xl:pr-24 2xl:min-h-0 2xl:pr-28">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-500/10 sm:h-14 sm:w-14">
+                    <Icon className="h-7 w-7 sm:h-9 sm:w-9" />
                   </span>
                   <div className="min-w-0">
                     <h3 className={TYPE.h3}>{plan.name}</h3>
-                    <p className={cn('mt-1.5', TYPE.bodySm)}>{plan.audience}</p>
+                    <p className={cn('mt-1 sm:mt-1.5', TYPE.bodySm)}>{plan.audience}</p>
                   </div>
                 </div>
 
-                <p className="mt-7 flex items-baseline gap-1.5 text-price tabular-nums text-foreground">
+                <p className="mt-5 flex items-baseline gap-1.5 text-price tabular-nums text-foreground sm:mt-7">
                   {live && live.priceMonthly > 0 ? (
                     <>
                       <span>NPR {live.priceMonthly.toLocaleString()}</span>
@@ -137,7 +199,7 @@ export function Pricing() {
                 </p>
                 <p className={cn('mt-1', TYPE.bodySm)}>{plan.tagline}</p>
 
-                <ul className="mt-5 flex-1 space-y-3">
+                <ul className="mt-5 flex-1 space-y-2.5 sm:space-y-3">
                   {plan.features.map((f) => (
                     <CheckBullet key={f} tileClassName={look.tile}>
                       {f}
@@ -149,7 +211,7 @@ export function Pricing() {
                   to={`/signup?plan=${plan.name.toUpperCase()}`}
                   variant={plan.highlighted ? 'primary' : 'secondary'}
                   size="lg"
-                  className={cn('mt-8 w-full', !plan.highlighted && look.outline)}
+                  className={cn('mt-6 w-full rounded-2xl sm:mt-8 sm:rounded-lg', !plan.highlighted && look.outline)}
                 >
                   Start free trial
                   <ArrowRight className="h-4 w-4" aria-hidden />

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, ChevronRight } from 'lucide-react';
@@ -218,12 +218,24 @@ const METRIC_TONE = {
 export function HospitalSuiteShowcase() {
   const { hash } = useLocation();
   const [active, setActive] = useState<SuiteTabKey>('opd');
+  const tablistRef = useRef<HTMLDivElement>(null);
   const skipMotion = isTestEnv();
 
   useEffect(() => {
     const mapped = HASH_TO_TAB[hash];
     if (mapped) setActive(mapped);
   }, [hash]);
+
+  // Keep the active pill smoothly centered in the horizontal mobile tab ribbon
+  useEffect(() => {
+    const list = tablistRef.current;
+    const btn = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!list || !btn || typeof list.scrollTo !== 'function') return;
+    list.scrollTo({
+      left: btn.offsetLeft - (list.clientWidth - btn.offsetWidth) / 2,
+      behavior: skipMotion ? 'auto' : 'smooth',
+    });
+  }, [active, skipMotion]);
 
   const tab = TABS.find((t) => t.key === active) ?? TABS[0]!;
   const ActiveIcon = tab.icon;
@@ -251,25 +263,26 @@ export function HospitalSuiteShowcase() {
 
       {/* Interactive 6-step Care Flow Tab Ribbon */}
       <div
+        ref={tablistRef}
         role="tablist"
         aria-label="Hospital and laboratory modules"
-        className="mt-10 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-border bg-surface-muted/50 p-2 shadow-card [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        className="mobile-scroll-rail -mx-4 mt-7 flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto border-y border-border/80 bg-surface-muted/60 px-4 py-2 sm:mx-0 sm:mt-10 sm:rounded-2xl sm:border sm:p-2 sm:shadow-card"
       >
         {TABS.map((item, i) => {
           const Icon = item.icon;
           const isCurrent = item.key === active;
           return (
-            <div key={item.key} className="flex shrink-0 items-center gap-1.5">
+            <div key={item.key} className="flex shrink-0 snap-center items-center gap-1.5">
               <motion.button
                 type="button"
                 role="tab"
                 aria-selected={isCurrent}
                 onClick={() => setActive(item.key)}
                 whileHover={skipMotion ? undefined : { y: -2 }}
-                whileTap={skipMotion ? undefined : { scale: 0.98 }}
+                whileTap={skipMotion ? undefined : { scale: 0.97 }}
                 transition={SPRING_SNAPPY}
                 className={cn(
-                  'group flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
+                  'group flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors sm:gap-2.5',
                   isCurrent
                     ? 'border-rose-500/45 bg-surface shadow-sm'
                     : 'border-transparent bg-transparent hover:border-border hover:bg-surface/80',
@@ -277,11 +290,11 @@ export function HospitalSuiteShowcase() {
               >
                 <span
                   className={cn(
-                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-transform duration-200 group-hover:scale-110',
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-transform duration-200 group-hover:scale-110 sm:h-8 sm:w-8',
                     isCurrent ? 'border-rose-500/25 bg-rose-500/10' : 'border-border/70 bg-surface',
                   )}
                 >
-                  <Icon className="h-5 w-5" />
+                  <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
                 <span className="leading-tight">
                   <span
@@ -300,7 +313,7 @@ export function HospitalSuiteShowcase() {
                   aria-hidden="true"
                   animate={skipMotion ? undefined : { x: [0, 3, 0] }}
                   transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut', delay: i * 0.18 }}
-                  className="inline-flex shrink-0 text-rose-400"
+                  className="hidden shrink-0 text-rose-400 sm:inline-flex"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </motion.span>
@@ -311,7 +324,7 @@ export function HospitalSuiteShowcase() {
       </div>
 
       {/* Tabbed Showcase Body */}
-      <div className="mt-8 rounded-3xl border border-border bg-surface p-6 shadow-[0_18px_48px_-24px_rgb(15_23_42/0.28)] sm:p-8">
+      <div className="mt-5 rounded-2xl border border-border bg-surface p-4 shadow-[0_18px_48px_-24px_rgb(15_23_42/0.28)] sm:mt-8 sm:rounded-3xl sm:p-8">
         <AnimatePresence mode="wait">
           <motion.div
             key={tab.key}
@@ -320,19 +333,19 @@ export function HospitalSuiteShowcase() {
             animate={{ opacity: 1, y: 0 }}
             exit={skipMotion ? undefined : { opacity: 0, y: -8 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-12"
+            className="grid items-center gap-7 sm:gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-12"
           >
             {/* Copy column */}
-            <div>
+            <div className="min-w-0">
               <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/20 bg-rose-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-rose-700">
                 <ActiveIcon className="h-4 w-4" />
                 <span>{tab.badge}</span>
               </div>
 
-              <h3 className="mt-4 text-balance text-display-2 text-foreground">{tab.headline}</h3>
-              <p className="mt-3 text-pretty text-body-lg text-muted">{tab.lead}</p>
+              <h3 className="mt-3.5 text-balance text-display-2 text-foreground sm:mt-4">{tab.headline}</h3>
+              <p className="mt-2.5 text-pretty text-body text-muted sm:mt-3 sm:text-body-lg">{tab.lead}</p>
 
-              <ul className="mt-6 space-y-2.5">
+              <ul className="mt-5 space-y-2.5 sm:mt-6">
                 {tab.bullets.map((b) => (
                   <CheckBullet key={b} tileClassName="bg-rose-500/10 text-rose-600">
                     {b}
@@ -340,59 +353,61 @@ export function HospitalSuiteShowcase() {
                 ))}
               </ul>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <LinkButton to="/signup" size="lg">
+              <div className="mt-6 flex flex-col items-stretch gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                <LinkButton to="/signup" size="lg" className="w-full rounded-2xl sm:w-auto sm:rounded-lg">
                   Start 14-day free trial
                   <ArrowRight className="h-4 w-4" aria-hidden />
                 </LinkButton>
-                <span className="text-xs font-medium text-muted">No credit card required · Ready in minutes</span>
+                <span className="text-center text-xs font-medium text-muted sm:text-left">
+                  No credit card required · Ready in minutes
+                </span>
               </div>
             </div>
 
             {/* Interactive Module Preview Card */}
-            <div className="rounded-2xl border border-border bg-surface-muted/40 p-5 shadow-card">
-              <div className="flex items-center justify-between gap-3 border-b border-border pb-3.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10">
-                    <ActiveIcon className="h-5 w-5" />
+            <div className="min-w-0 rounded-2xl border border-border bg-surface-muted/40 p-3.5 shadow-card sm:p-5">
+              <div className="flex items-center justify-between gap-2 border-b border-border pb-3 sm:gap-3 sm:pb-3.5">
+                <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10 sm:h-9 sm:w-9">
+                    <ActiveIcon className="h-4 w-4 sm:h-5 sm:w-5" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-foreground">{tab.previewTitle}</p>
-                    <p className="truncate text-xs text-muted">{tab.previewSubtitle}</p>
+                    <p className="truncate text-xs font-bold text-foreground sm:text-sm">{tab.previewTitle}</p>
+                    <p className="truncate text-[11px] text-muted sm:text-xs">{tab.previewSubtitle}</p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 sm:gap-1.5 sm:px-2.5 sm:text-[11px]">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
-                  Live Workspace
+                  Live
                 </span>
               </div>
 
-              <div className="mt-4 grid grid-cols-3 gap-2.5">
+              <div className="mt-3.5 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-2.5">
                 {tab.metrics.map((m) => (
                   <div
                     key={m.label}
                     className={cn(
-                      'rounded-xl border px-3 py-2.5',
+                      'min-w-0 rounded-xl border px-2 py-2 sm:px-3 sm:py-2.5',
                       METRIC_TONE[m.tone ?? 'sky'],
                     )}
                   >
-                    <p className="text-[11px] font-medium opacity-85">{m.label}</p>
-                    <p className="mt-0.5 text-lg font-extrabold tabular-nums">{m.value}</p>
+                    <p className="truncate text-[10px] font-medium opacity-85 sm:text-[11px]">{m.label}</p>
+                    <p className="mt-0.5 truncate text-sm font-extrabold tabular-nums sm:text-lg">{m.value}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-4 space-y-2.5">
+              <div className="mt-3.5 space-y-2 sm:mt-4 sm:space-y-2.5">
                 {tab.rows.map((r) => (
                   <div
                     key={r.primary}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-surface px-3.5 py-2.5 shadow-sm"
+                    className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-xl border border-border/80 bg-surface px-3 py-2.5 shadow-sm sm:flex-nowrap sm:gap-3 sm:px-3.5"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-semibold text-foreground">{r.primary}</p>
                       <p className="mt-0.5 truncate text-[11px] text-muted">{r.secondary}</p>
                     </div>
-                    <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold', r.pillTone)}>
+                    <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold sm:px-2.5', r.pillTone)}>
                       {r.pill}
                     </span>
                   </div>

@@ -21,7 +21,7 @@ export const AUTOPLAY_DELAY_MS = 1500;
 /** The video is 16:9 and the tile is not, so the sides are cropped — keep the monitor in view. */
 const VIDEO_FOCUS = '60% 50%';
 
-const TILE = 'rounded-3xl border-0 shadow-[0_18px_44px_-18px_rgb(15_23_42/0.35)]';
+const TILE = 'rounded-2xl sm:rounded-3xl border-0 shadow-[0_18px_44px_-18px_rgb(15_23_42/0.35)]';
 
 /**
  * The video slot: shows the poster with a play button, then starts the video on its own after a

@@ -50,15 +50,15 @@ export function Problem() {
         </div>
 
         <Reveal delay={120}>
-          <ul className="space-y-3.5">
+          <ul className="space-y-2.5 sm:space-y-3.5">
             {PAIN_POINTS.map(({ text, icon: Icon }) => (
               <li
                 key={text}
-                className="flex items-center gap-4 rounded-2xl bg-surface px-4 py-3.5 shadow-[0_6px_20px_-10px_rgb(15_23_42/0.22)]"
+                className="flex items-center gap-3 rounded-2xl bg-surface px-3.5 py-3 shadow-[0_6px_20px_-10px_rgb(15_23_42/0.22)] sm:gap-4 sm:px-4 sm:py-3.5"
               >
-                <Icon className="h-12 w-12 shrink-0" aria-hidden />
-                <span className="flex-1 text-body font-medium text-foreground">{text}</span>
-                <X className="h-5 w-5 shrink-0 text-red-500" aria-hidden />
+                <Icon className="h-9 w-9 shrink-0 sm:h-12 sm:w-12" aria-hidden />
+                <span className="flex-1 text-body-sm font-medium text-foreground sm:text-body">{text}</span>
+                <X className="h-4 w-4 shrink-0 text-red-500 sm:h-5 sm:w-5" aria-hidden />
               </li>
             ))}
           </ul>
@@ -66,13 +66,13 @@ export function Problem() {
       </div>
 
       <Reveal delay={120}>
-        <div className="mt-12 grid gap-6 md:grid-cols-[1fr_auto_1fr] md:items-center">
-          <div className="rounded-xl border border-border bg-surface p-5">
+        <div className="mt-8 grid gap-4 sm:mt-12 sm:gap-6 md:grid-cols-[1fr_auto_1fr] md:items-center">
+          <div className="rounded-2xl border border-border bg-surface p-4 sm:rounded-xl sm:p-5">
             <p className={cn(TYPE.label, 'text-muted')}>Traditional workflow</p>
             <ul className="mt-3 space-y-2">
               {TRADITIONAL_WORKFLOW.map((s) => (
                 <li key={s} className="flex items-center gap-2 text-body-sm text-muted">
-                  <span className="h-1.5 w-1.5 rounded-full bg-slate-300" aria-hidden />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" aria-hidden />
                   {s}
                 </li>
               ))}
@@ -80,12 +80,12 @@ export function Problem() {
           </div>
 
           <div className="flex justify-center">
-            <span className="flex h-10 w-10 rotate-90 items-center justify-center rounded-full bg-primary/10 text-primary md:rotate-0">
-              <ArrowRight className="h-5 w-5" aria-hidden />
+            <span className="flex h-9 w-9 rotate-90 items-center justify-center rounded-full bg-primary/10 text-primary sm:h-10 sm:w-10 md:rotate-0">
+              <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
             </span>
           </div>
 
-          <div className="rounded-xl border border-primary/30 bg-primary/[0.04] p-5">
+          <div className="rounded-2xl border border-primary/30 bg-primary/[0.04] p-4 sm:rounded-xl sm:p-5">
             <p className={cn(TYPE.label, 'text-primary')}>Connected workflow</p>
             <ul className="mt-3 space-y-2">
               {CONNECTED_WORKFLOW.map((s) => (

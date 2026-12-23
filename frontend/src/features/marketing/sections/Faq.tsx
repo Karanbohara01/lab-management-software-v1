@@ -41,7 +41,7 @@ export function Faq() {
           </Reveal>
 
           <Reveal delay={80}>
-            <ul className="mt-8 space-y-4">
+            <ul className="mt-6 space-y-3 sm:mt-8 sm:space-y-4">
               {visible.map((faq, i) => {
                 const isOpen = open === i;
                 return (
@@ -56,7 +56,7 @@ export function Faq() {
                         aria-controls={`faq-panel-${i}`}
                         id={`faq-trigger-${i}`}
                         onClick={() => setOpen(isOpen ? null : i)}
-                        className="flex w-full items-center justify-between gap-4 rounded-2xl px-6 py-5 text-left text-body-lg font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-4 text-left text-body font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-4 sm:px-6 sm:py-5 sm:text-body-lg"
                       >
                         {faq.q}
                         <span
@@ -94,7 +94,7 @@ export function Faq() {
                         aria-labelledby={`faq-trigger-${i}`}
                         aria-hidden={!isOpen}
                         className={cn(
-                          'overflow-hidden px-6 pb-5 text-pretty text-body-sm text-muted transition-opacity duration-200 ease-premium motion-reduce:transition-none',
+                          'overflow-hidden px-4 pb-4 text-pretty text-body-sm text-muted transition-opacity duration-200 ease-premium motion-reduce:transition-none sm:px-6 sm:pb-5',
                           isOpen ? 'opacity-100' : 'opacity-0',
                         )}
                       >
@@ -112,7 +112,11 @@ export function Faq() {
                 type="button"
                 aria-expanded={expanded}
                 onClick={toggleExpanded}
-                className={buttonClasses({ variant: 'secondary', size: 'lg', className: 'mt-6' })}
+                className={buttonClasses({
+                  variant: 'secondary',
+                  size: 'lg',
+                  className: 'mt-5 w-full rounded-2xl sm:mt-6 sm:w-auto sm:rounded-lg',
+                })}
               >
                 {expanded ? 'Show Less' : `Load More (${hiddenCount})`}
               </button>

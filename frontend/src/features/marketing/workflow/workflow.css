@@ -212,18 +212,25 @@
   /* Eleven steps can't wrap tidily on a phone (it became six ragged rows), so the track becomes a
      single swipeable row that snaps to steps; the widget keeps the active one centred in it. The
      mask fades the cut-off ends so it reads as a track that continues, not a clipped layout. */
+  .lw .lw-head { margin-bottom: 24px; }
   .lw .lw-steps {
     flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scroll-snap-type: x proximity;
-    margin: 0 -16px 24px; padding: 2px 24px 10px; scrollbar-width: none;
+    margin: 0 -16px 20px; padding: 2px 24px 8px; scrollbar-width: none;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent);
     mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent);
   }
   .lw .lw-steps::-webkit-scrollbar { display: none; }
   .lw .lw-step-wrap { flex: none; scroll-snap-align: center; }
-  .lw .lw-step { font-size: 13.5px; height: 38px; }
-  .lw .lw-stage { grid-template-columns: 1fr; padding: 20px; border-radius: 16px; }
-  .lw .lw-scene { height: 260px; }
-  .lw .lw-title { font-size: 22px; }
+  .lw .lw-step { font-size: 13.5px; height: 40px; }
+  .lw .lw-stage { grid-template-columns: 1fr; gap: 18px; padding: 16px; border-radius: 18px; }
+  .lw .lw-scene { height: 235px; }
+  .lw .lw-card { width: 96%; padding: 14px; }
+  .lw .lw-title { font-size: 20px; }
+  .lw .lw-desc { font-size: 0.9375rem; margin-bottom: 16px; }
+  .lw .lw-controls { width: 100%; }
+  .lw .lw-controls button { height: 44px; border-radius: 12px; }
+  .lw .lw-controls .lw-icon-btn { width: 44px; }
+  .lw .lw-controls .lw-play { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lw *, .lw *::before, .lw *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }

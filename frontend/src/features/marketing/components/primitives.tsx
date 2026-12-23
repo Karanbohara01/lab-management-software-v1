@@ -18,7 +18,7 @@ export function Section({
   container?: boolean;
 }) {
   return (
-    <section id={id} className={cn('scroll-mt-20 py-16 sm:py-24', className)}>
+    <section id={id} className={cn('scroll-mt-16 py-11 sm:scroll-mt-20 sm:py-16 lg:py-24', className)}>
       {container ? <div className="mx-auto w-full max-w-page px-4 sm:px-6 lg:px-8">{children}</div> : children}
     </section>
   );
@@ -61,10 +61,10 @@ export function SectionHeading({
   return (
     <div className={cn(large ? 'max-w-3xl' : 'max-w-2xl', align === 'center' && 'mx-auto text-center', className)}>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <h2 className={cn('text-balance text-foreground', large ? 'text-display-2' : 'text-display-3', eyebrow && 'mt-4')}>
+      <h2 className={cn('text-balance text-foreground', large ? 'text-display-2' : 'text-display-3', eyebrow && 'mt-3 sm:mt-4')}>
         {title}
       </h2>
-      {lead && <p className="mt-5 text-pretty text-lead text-muted">{lead}</p>}
+      {lead && <p className="mt-3.5 text-pretty text-lead text-muted sm:mt-5">{lead}</p>}
     </div>
   );
 }

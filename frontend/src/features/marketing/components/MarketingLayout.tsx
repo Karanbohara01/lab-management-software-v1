@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 import { useScrollToHash } from '../useScrollToHash';
 import { MarketingNav } from './MarketingNav';
 import { MarketingFooter } from './MarketingFooter';
+import { MobileLandingBar } from './MobileLandingBar';
 import { PhotoBackdrop } from './PhotoBackdrop';
 import { WhatsAppButton } from './WhatsAppButton';
 import './marketingType.css';
@@ -43,6 +44,8 @@ export function MarketingLayout({ children, photoBackdrop = false }: { children:
       <MarketingFooter />
 
       <WhatsAppButton />
+
+      <MobileLandingBar />
     </div>
   );
 }

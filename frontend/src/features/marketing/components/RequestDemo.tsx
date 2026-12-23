@@ -18,7 +18,7 @@ const OPTION =
  * It portals to document.body (outside the marketing layout), which is fine for type: the
  * semantic text tokens are plain utilities and the page font is set on <body>.
  */
-function DemoDialog({ onClose }: { onClose: () => void }) {
+export function DemoDialog({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -58,16 +58,19 @@ function DemoDialog({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
-      <div className="absolute inset-0 animate-fade-in bg-foreground/40" onClick={onClose} aria-hidden />
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+      <div className="absolute inset-0 animate-fade-in bg-foreground/45 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative z-10 w-full max-w-lg animate-fade-in rounded-3xl bg-surface p-6 shadow-popover focus:outline-none sm:p-8"
+        className="relative z-10 w-full max-w-lg animate-fade-in rounded-t-3xl rounded-b-none bg-surface px-5 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] shadow-popover focus:outline-none sm:rounded-3xl sm:p-8"
       >
+        {/* Native bottom-sheet grab handle on mobile */}
+        <div className="mx-auto mb-4 h-1.5 w-11 rounded-full bg-border sm:hidden" aria-hidden />
+
         <button
           type="button"
           onClick={onClose}
@@ -84,7 +87,7 @@ function DemoDialog({ onClose }: { onClose: () => void }) {
           Choose whichever suits you — either one gets you to our team.
         </p>
 
-        <div className="mt-6 grid gap-3">
+        <div className="mt-5 grid gap-3 sm:mt-6">
           <a
             href={DEMO_WHATSAPP_HREF}
             target="_blank"
@@ -92,7 +95,7 @@ function DemoDialog({ onClose }: { onClose: () => void }) {
             data-autofocus
             // Close after the browser has followed the link, not while it is being followed.
             onClick={() => window.setTimeout(onClose, 0)}
-            className={OPTION}
+            className={cn(OPTION, 'active:scale-[0.98]')}
           >
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#25D366]/10">
               <WhatsAppIcon className="h-6 w-6 text-[#25D366]" />
@@ -109,7 +112,7 @@ function DemoDialog({ onClose }: { onClose: () => void }) {
             />
           </a>
 
-          <Link to="/signup" className={OPTION}>
+          <Link to="/signup" onClick={onClose} className={cn(OPTION, 'active:scale-[0.98]')}>
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10">
               <ClipboardList className="h-6 w-6 text-primary" aria-hidden />
             </span>

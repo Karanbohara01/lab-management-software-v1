@@ -95,13 +95,13 @@ function Logo() {
   return (
     <Link
       to="/"
-      className="group flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2.5"
       aria-label={`${PRODUCT_NAME} home`}
     >
       <div className="transition-transform duration-200 group-hover:scale-105">
-        <BrandMark className="h-9" />
+        <BrandMark className="h-8 sm:h-9" />
       </div>
-      <BrandWordmark className="h-6" />
+      <BrandWordmark className="h-5 sm:h-6" />
     </Link>
   );
 }
@@ -192,7 +192,7 @@ export function MarketingNav() {
         </div>
       </div>
 
-      <nav className="relative mx-auto flex h-16 max-w-page items-center justify-between px-4 sm:px-6 lg:px-8" aria-label="Main">
+      <nav className="relative mx-auto flex h-14 max-w-page items-center justify-between px-4 sm:h-16 sm:px-6 lg:px-8" aria-label="Main">
         <Logo />
 
         <ul className="hidden items-center gap-1 self-stretch xl:flex">
@@ -231,21 +231,30 @@ export function MarketingNav() {
           </LinkButton>
         </div>
 
-        <button
-          type="button"
-          className="rounded-md p-2 text-foreground hover:bg-surface-muted xl:hidden"
-          aria-label="Open menu"
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-        >
-          <Menu className="h-6 w-6" aria-hidden />
-        </button>
+        <div className="flex items-center gap-2 xl:hidden">
+          <Link
+            to="/signup"
+            className="inline-flex h-9 items-center gap-1 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-sm transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+          >
+            <span>Try free</span>
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+          <button
+            type="button"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/70 bg-surface text-foreground transition-colors hover:bg-surface-muted active:scale-95"
+            aria-label="Open menu"
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+          >
+            <Menu className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
       </nav>
 
-      {/* Mobile drawer */}
+      {/* Mobile app drawer */}
       <div className={cn('fixed inset-0 z-50 xl:hidden', open ? 'pointer-events-auto' : 'pointer-events-none')}>
         <div
-          className={cn('absolute inset-0 bg-foreground/40 transition-opacity', open ? 'opacity-100' : 'opacity-0')}
+          className={cn('absolute inset-0 bg-foreground/45 backdrop-blur-[2px] transition-opacity', open ? 'opacity-100' : 'opacity-0')}
           onClick={() => setOpen(false)}
           aria-hidden
         />
@@ -254,22 +263,54 @@ export function MarketingNav() {
           aria-modal="true"
           aria-label="Menu"
           className={cn(
-            'absolute right-0 top-0 flex h-full w-[86%] max-w-sm flex-col bg-surface shadow-popover transition-transform duration-200',
+            'absolute right-0 top-0 flex h-full w-[88%] max-w-sm flex-col rounded-l-3xl bg-surface shadow-popover transition-transform duration-200',
             open ? 'translate-x-0' : 'translate-x-full',
           )}
         >
-          <div className="flex h-16 items-center justify-between border-b border-border px-4">
+          <div className="flex h-16 items-center justify-between border-b border-border/80 px-5">
             <Logo />
             <button
               type="button"
-              className="rounded-md p-2 text-foreground hover:bg-surface-muted"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-muted text-foreground transition-transform active:scale-95"
               aria-label="Close menu"
               onClick={() => setOpen(false)}
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
-          <nav className="flex-1 overflow-y-auto p-4" aria-label="Mobile">
+
+          <nav className="flex-1 overflow-y-auto px-4 py-4" aria-label="Mobile">
+            {/* Quick-contact app tiles */}
+            <div className="mb-4 grid grid-cols-2 gap-2.5">
+              <a
+                href={CONTACT_WHATSAPP.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2.5 rounded-2xl border border-[#25D366]/25 bg-[#25D366]/[0.07] p-3 text-left transition-transform active:scale-[0.98]"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface shadow-sm">
+                  <WhatsAppIcon className="h-5 w-5 text-[#25D366]" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold text-foreground">WhatsApp</span>
+                  <span className="block truncate text-[11px] text-muted">Instant chat</span>
+                </span>
+              </a>
+              <a
+                href={CONTACT_PHONE.href}
+                className="flex items-center gap-2.5 rounded-2xl border border-primary/20 bg-primary/[0.05] p-3 text-left transition-transform active:scale-[0.98]"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface shadow-sm">
+                  <Phone className="h-4 w-4 text-primary" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold text-foreground">Call Team</span>
+                  <span className="block truncate text-[11px] text-muted">Sales &amp; demo</span>
+                </span>
+              </a>
+            </div>
+
+            <p className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-muted">Explore Platform</p>
             <ul className="space-y-1">
               {NAV_ITEMS.map((item) => (
                 <li key={item.href}>
@@ -278,40 +319,29 @@ export function MarketingNav() {
                     onClick={() => setOpen(false)}
                     aria-current={pathname === item.href ? 'page' : undefined}
                     className={cn(
-                      'block rounded-md px-3 py-3 text-body-lg font-medium text-foreground hover:bg-surface-muted',
-                      pathname === item.href && 'bg-surface-muted',
+                      'flex items-center justify-between rounded-xl px-3.5 py-3 text-body font-medium text-foreground transition-colors active:bg-surface-muted hover:bg-surface-muted',
+                      pathname === item.href && 'bg-primary/10 font-semibold text-primary',
                     )}
                   >
-                    {item.label}
+                    <span>{item.label}</span>
+                    <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
                   </Link>
                 </li>
               ))}
             </ul>
           </nav>
-          <div className="space-y-2 border-t border-border p-4">
-            <div className="pb-2">
-              <a
-                href={CONTACT_WHATSAPP.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 rounded-md px-3 py-3 text-body font-medium text-foreground hover:bg-surface-muted"
-              >
-                <WhatsAppIcon className="h-5 w-5 text-[#25D366]" />
-                {CONTACT_WHATSAPP.display}
-              </a>
-              <a
-                href={CONTACT_PHONE.href}
-                className="flex items-center gap-3 rounded-md px-3 py-3 text-body font-medium text-foreground hover:bg-surface-muted"
-              >
-                <Phone className="h-5 w-5" aria-hidden />
-                {CONTACT_PHONE.display}
-              </a>
-            </div>
-            <LinkButton to="/login" variant="secondary" size="lg" className="w-full rounded-full font-medium">
-              Sign in
-            </LinkButton>
-            <LinkButton to="/signup" variant="primary" size="lg" className="w-full rounded-full font-semibold shadow-sm">
+
+          <div className="space-y-2.5 border-t border-border/80 bg-surface-muted/40 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+            <LinkButton
+              to="/signup"
+              variant="primary"
+              size="lg"
+              className="w-full rounded-2xl font-semibold shadow-sm"
+            >
               Start free trial
+            </LinkButton>
+            <LinkButton to="/login" variant="secondary" size="lg" className="w-full rounded-2xl font-medium">
+              Sign in to workspace
             </LinkButton>
           </div>
         </div>
