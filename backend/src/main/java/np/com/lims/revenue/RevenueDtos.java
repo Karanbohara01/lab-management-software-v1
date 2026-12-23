@@ -42,6 +42,7 @@ public final class RevenueDtos {
             BigDecimal grossCharges,
             BigDecimal lineDiscounts,
             BigDecimal invoiceDiscounts,
+            BigDecimal b2bDiscounts,
             BigDecimal totalDiscounts,
             BigDecimal subtotal,
             BigDecimal taxableAmount,
@@ -59,6 +60,10 @@ public final class RevenueDtos {
     public record CashierTotal(String receivedBy, long transactions, BigDecimal amount) {
     }
 
+    /** Per-cashier × tender cell for shift closing and till handover reconciliation. */
+    public record CashierMethodTotal(String receivedBy, PaymentMethod method, long transactions, BigDecimal amount) {
+    }
+
     /**
      * What was COLLECTED: every payment received in the period (by {@code receivedAt}), whatever
      * later happened to it — a reversal is reported as a refund on its own date, never by hiding
@@ -71,7 +76,8 @@ public final class RevenueDtos {
             BigDecimal cashAndBank,
             BigDecimal onAccount,
             List<MethodTotal> byMethod,
-            List<CashierTotal> byCashier
+            List<CashierTotal> byCashier,
+            List<CashierMethodTotal> byCashierMethod
     ) {
     }
 
@@ -97,8 +103,19 @@ public final class RevenueDtos {
     ) {
     }
 
+    /** Receivables aging bucket (e.g. 0–30d, 31–60d, 61–90d, 90+d) over all open invoices. */
+    public record AgingBucket(
+            String key,
+            String label,
+            int minDays,
+            Integer maxDays,
+            long invoiceCount,
+            BigDecimal amount
+    ) {
+    }
+
     /** Every issued invoice still carrying a balance, as of now — a point-in-time figure, not a period one. */
-    public record OutstandingSummary(BigDecimal amount, long invoiceCount) {
+    public record OutstandingSummary(BigDecimal amount, long invoiceCount, List<AgingBucket> aging) {
     }
 
     /** The headline figures of a window, for period-over-period comparison. */

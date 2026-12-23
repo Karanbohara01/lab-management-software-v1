@@ -1,4 +1,5 @@
-import { Building2, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Sparkles, Smile, Info, Printer } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Building2, Clock, FlaskConical, Stethoscope, BedDouble, Pill, Scan, Sparkles, Smile, Info, Printer } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -9,17 +10,18 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { branchesApi } from '@/features/branches/api';
+import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/money';
 import { LinkFrom } from '@/lib/navigation';
 import { revenueApi } from './api';
 import { useRevenueWindow } from './useRevenueWindow';
-import { REVENUE_PRESET_LABEL } from './types';
+import { REVENUE_PRESET_LABEL, type Granularity } from './types';
 import { RevenueFilters } from './components/RevenueFilters';
 import { RevenueKpis } from './components/RevenueKpis';
 import { BilledVsCollectedChart } from './components/BilledVsCollectedChart';
 import { PaymentMethodPanel } from './components/PaymentMethodPanel';
 import { BreakdownPanels } from './components/BreakdownPanels';
-import { TransactionRegisters } from './components/TransactionRegisters';
+import { TransactionRegisters, type AgingFilterKey } from './components/TransactionRegisters';
 import { formatDateRange } from '@/components/ui/DateRangePicker';
 import { useT } from '@/i18n';
 
@@ -27,6 +29,13 @@ import { useT } from '@/i18n';
 function periodLabel(from: string, to: string): string {
   return formatDateRange({ from, to }) ?? `${from} – ${to}`;
 }
+
+const AGING_STYLES: Record<string, { border: string; badge: string }> = {
+  '0_30': { border: 'border-emerald-200 dark:border-emerald-900/50 hover:border-emerald-400', badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' },
+  '31_60': { border: 'border-amber-200 dark:border-amber-900/50 hover:border-amber-400', badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' },
+  '61_90': { border: 'border-orange-200 dark:border-orange-900/50 hover:border-orange-400', badge: 'bg-orange-500/10 text-orange-700 dark:text-orange-400' },
+  '91_PLUS': { border: 'border-rose-200 dark:border-rose-900/50 hover:border-rose-400', badge: 'bg-rose-500/10 text-rose-700 dark:text-rose-400' },
+};
 
 /**
  * Revenue management: what the laboratory billed, what it collected, and what it is still owed —
@@ -41,6 +50,14 @@ export function RevenueDashboardPage() {
   const window = useRevenueWindow();
   const key = JSON.stringify(window.query);
 
+  const [granularity, setGranularity] = useState<Granularity | undefined>(undefined);
+  const [agingJump, setAgingJump] = useState<{ key: AgingFilterKey; seq: number } | null>(null);
+
+  // Reset chart granularity to server default whenever the reporting window changes.
+  useEffect(() => {
+    setGranularity(undefined);
+  }, [key]);
+
   const branches = useQuery(() => branchesApi.list(true), [], { cacheKey: 'revenue:branches' });
   const summary = useQuery(() => revenueApi.summary(window.query), [key], { cacheKey: `revenue-summary:${key}` });
   const hospitalSummary = useQuery(
@@ -48,11 +65,102 @@ export function RevenueDashboardPage() {
     [key, hasAnyHospitalModule],
     { cacheKey: hasAnyHospitalModule ? `hospital-revenue:${key}` : undefined },
   );
-  const trend = useQuery(() => revenueApi.trend(window.query), [key], { cacheKey: `revenue-trend:${key}` });
+  const trend = useQuery(
+    () => revenueApi.trend(window.query, granularity),
+    [key, granularity],
+    { cacheKey: `revenue-trend:${key}:${granularity ?? 'auto'}` },
+  );
   const breakdown = useQuery(() => revenueApi.breakdown(window.query), [key], { cacheKey: `revenue-breakdown:${key}` });
 
   const period = summary.data?.period;
   const label = period ? periodLabel(period.from, period.to) : null;
+  const activeGranularity = granularity ?? trend.data?.granularity ?? 'DAY';
+
+  // Build enabled hospital department cards so Grand Hospital Total ALWAYS reconciles exactly to visible cards.
+  const enabledDepartments = hospitalSummary.data
+    ? [
+        {
+          key: 'pathology',
+          title: t('Pathology / Lab'),
+          icon: FlaskConical,
+          tone: 'text-violet-600 dark:text-violet-400',
+          data: hospitalSummary.data.pathology,
+        },
+        ...(hasOpd && hospitalSummary.data.opd
+          ? [
+              {
+                key: 'opd',
+                title: t('Outpatient (OPD)'),
+                icon: Stethoscope,
+                tone: 'text-rose-600 dark:text-rose-400',
+                data: hospitalSummary.data.opd,
+              },
+            ]
+          : []),
+        ...(hasIpd
+          ? [
+              {
+                key: 'ipd',
+                title: t('IPD Admissions'),
+                icon: BedDouble,
+                tone: 'text-indigo-600 dark:text-indigo-400',
+                data: hospitalSummary.data.ipd,
+              },
+            ]
+          : []),
+        ...(hasPharmacy
+          ? [
+              {
+                key: 'pharmacy',
+                title: t('Pharmacy POS'),
+                icon: Pill,
+                tone: 'text-emerald-600 dark:text-emerald-400',
+                data: hospitalSummary.data.pharmacy,
+              },
+            ]
+          : []),
+        ...(hasRadiology
+          ? [
+              {
+                key: 'radiology',
+                title: t('Radiology'),
+                icon: Scan,
+                tone: 'text-cyan-600 dark:text-cyan-400',
+                data: hospitalSummary.data.radiology,
+              },
+            ]
+          : []),
+        ...(hasDermatology && hospitalSummary.data.dermatology
+          ? [
+              {
+                key: 'dermatology',
+                title: t('Dermatology'),
+                icon: Sparkles,
+                tone: 'text-pink-600 dark:text-pink-400',
+                data: hospitalSummary.data.dermatology,
+              },
+            ]
+          : []),
+        ...(hasDental && hospitalSummary.data.dental
+          ? [
+              {
+                key: 'dental',
+                title: t('Dental & Oral Surgery'),
+                icon: Smile,
+                tone: 'text-sky-600 dark:text-sky-400',
+                data: hospitalSummary.data.dental,
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const grandBilled = enabledDepartments.reduce((acc, d) => acc + d.data.billed, 0);
+  const grandCollected = enabledDepartments.reduce((acc, d) => acc + d.data.collected, 0);
+  const grandOutstanding = enabledDepartments.reduce((acc, d) => acc + d.data.outstanding, 0);
+
+  const agingBuckets = summary.data?.outstanding.aging ?? [];
+  const hasAgingDues = (summary.data?.outstanding.amount ?? 0) > 0 && agingBuckets.length > 0;
 
   return (
     <>
@@ -96,11 +204,11 @@ export function RevenueDashboardPage() {
         <ErrorState message={summary.error} onRetry={summary.refetch} />
       ) : summary.data ? (
         <div className="grid min-w-0 gap-4">
-          {hasAnyHospitalModule && hospitalSummary.data && (
+          {hasAnyHospitalModule && enabledDepartments.length > 0 && (
             <Card className="min-w-0">
               <CardHeader
                 title={t('Unified Hospital Revenue Rollup')}
-                description={t('Cross-department billed, collected, and outstanding totals across enabled departments.')}
+                description={t('Period billed & paid across enabled departments; due figures reflect all-time open balances.')}
                 action={
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
                     <Building2 className="h-3.5 w-3.5" aria-hidden />
@@ -110,81 +218,7 @@ export function RevenueDashboardPage() {
               />
               <CardBody>
                 <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-                  {[
-                    {
-                      key: 'pathology',
-                      title: t('Pathology / Lab'),
-                      icon: FlaskConical,
-                      tone: 'text-violet-600 dark:text-violet-400',
-                      data: hospitalSummary.data.pathology,
-                    },
-                    ...(hasOpd && hospitalSummary.data.opd
-                      ? [
-                          {
-                            key: 'opd',
-                            title: t('Outpatient (OPD)'),
-                            icon: Stethoscope,
-                            tone: 'text-rose-600 dark:text-rose-400',
-                            data: hospitalSummary.data.opd,
-                          },
-                        ]
-                      : []),
-                    ...(hasIpd
-                      ? [
-                          {
-                            key: 'ipd',
-                            title: t('IPD Admissions'),
-                            icon: BedDouble,
-                            tone: 'text-indigo-600 dark:text-indigo-400',
-                            data: hospitalSummary.data.ipd,
-                          },
-                        ]
-                      : []),
-                    ...(hasPharmacy
-                      ? [
-                          {
-                            key: 'pharmacy',
-                            title: t('Pharmacy POS'),
-                            icon: Pill,
-                            tone: 'text-emerald-600 dark:text-emerald-400',
-                            data: hospitalSummary.data.pharmacy,
-                          },
-                        ]
-                      : []),
-                    ...(hasRadiology
-                      ? [
-                          {
-                            key: 'radiology',
-                            title: t('Radiology'),
-                            icon: Scan,
-                            tone: 'text-cyan-600 dark:text-cyan-400',
-                            data: hospitalSummary.data.radiology,
-                          },
-                        ]
-                      : []),
-                    ...(hasDermatology && hospitalSummary.data.dermatology
-                      ? [
-                          {
-                            key: 'dermatology',
-                            title: t('Dermatology'),
-                            icon: Sparkles,
-                            tone: 'text-pink-600 dark:text-pink-400',
-                            data: hospitalSummary.data.dermatology,
-                          },
-                        ]
-                      : []),
-                    ...(hasDental && hospitalSummary.data.dental
-                      ? [
-                          {
-                            key: 'dental',
-                            title: t('Dental & Oral Surgery'),
-                            icon: Smile,
-                            tone: 'text-sky-600 dark:text-sky-400',
-                            data: hospitalSummary.data.dental,
-                          },
-                        ]
-                      : []),
-                  ].map((dept) => {
+                  {enabledDepartments.map((dept) => {
                     const Icon = dept.icon;
                     return (
                       <div
@@ -214,7 +248,7 @@ export function RevenueDashboardPage() {
                                 : 'whitespace-nowrap text-muted'
                             }
                           >
-                            {t('Due')}: {formatMoney(dept.data.outstanding)}
+                            {t('All-time due')}: {formatMoney(dept.data.outstanding)}
                           </span>
                         </div>
                       </div>
@@ -226,20 +260,20 @@ export function RevenueDashboardPage() {
                       <span>{t('Grand Hospital Total')}</span>
                     </div>
                     <div className="text-xl font-black tracking-tight text-indigo-950 dark:text-indigo-100 tabular-nums">
-                      {formatMoney(hospitalSummary.data.grandTotalBilled)}
+                      {formatMoney(grandBilled)}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-indigo-200/70 pt-2 text-[11px] font-semibold dark:border-indigo-800/50 tabular-nums">
                       <span className="whitespace-nowrap text-emerald-700 dark:text-emerald-400">
-                        {t('Paid')}: {formatMoney(hospitalSummary.data.grandTotalCollected)}
+                        {t('Paid')}: {formatMoney(grandCollected)}
                       </span>
                       <span
                         className={
-                          hospitalSummary.data.grandTotalOutstanding > 0
+                          grandOutstanding > 0
                             ? 'whitespace-nowrap text-rose-600 dark:text-rose-400'
                             : 'whitespace-nowrap text-muted'
                         }
                       >
-                        {t('Due')}: {formatMoney(hospitalSummary.data.grandTotalOutstanding)}
+                        {t('All-time due')}: {formatMoney(grandOutstanding)}
                       </span>
                     </div>
                   </div>
@@ -269,19 +303,41 @@ export function RevenueDashboardPage() {
             <Card className="min-w-0">
               <CardHeader
                 title={t('Billed against collected')}
-                description={t('Bars are what was invoiced; the line is cash received. They are not meant to match.')}
+                description={t('Bars are what was invoiced; the line is cash received. Click any daily bar to drill in.')}
+                action={
+                  <div className="inline-flex rounded-md border border-border bg-surface-muted/40 p-0.5 text-xs">
+                    {(['DAY', 'WEEK', 'MONTH'] as Granularity[]).map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setGranularity(g)}
+                        className={cn(
+                          'rounded px-2.5 py-1 font-medium transition-colors',
+                          activeGranularity === g
+                            ? 'bg-surface text-primary shadow-sm'
+                            : 'text-muted hover:text-foreground',
+                        )}
+                      >
+                        {t(g === 'DAY' ? 'Day' : g === 'WEEK' ? 'Week' : 'Month')}
+                      </button>
+                    ))}
+                  </div>
+                }
               />
               {trend.loading && !trend.data ? (
                 <LoadingState />
               ) : trend.error ? (
                 <ErrorState message={trend.error} onRetry={trend.refetch} />
               ) : trend.data ? (
-                <BilledVsCollectedChart trend={trend.data} />
+                <BilledVsCollectedChart
+                  trend={trend.data}
+                  onSelectDay={(day) => window.setRange({ from: day, to: day })}
+                />
               ) : null}
             </Card>
 
             <Card className="min-w-0">
-              <CardHeader title={t('Cash reconciliation')} description={t('What came in, by tender and by who took it.')} />
+              <CardHeader title={t('Cash reconciliation')} description={t('What came in, by tender, cashier, and shift drawer.')} />
               <PaymentMethodPanel collections={summary.data.collections} />
             </Card>
           </div>
@@ -295,6 +351,9 @@ export function RevenueDashboardPage() {
               {[
                 ['Gross test charges', summary.data.billing.grossCharges, 'Every billed line at its full price, before any discount.'],
                 ['Less discounts', summary.data.billing.totalDiscounts, 'Per-line plus whole-invoice discounts.'],
+                ...((summary.data.billing.b2bDiscounts ?? 0) > 0
+                  ? [['B2B wholesale discounts', summary.data.billing.b2bDiscounts!, 'Contract partner discount deducted from payable receivables.']]
+                  : []),
                 ['Net of discounts (subtotal)', summary.data.billing.subtotal, 'What the invoice lines came to.'],
                 ['Taxable amount', summary.data.billing.taxableAmount, 'The VAT-exclusive base the laboratory earns on.'],
                 ['VAT', summary.data.billing.taxAmount, 'Collected on the government’s behalf, not laboratory income.'],
@@ -302,7 +361,7 @@ export function RevenueDashboardPage() {
                 ['Collected in period', summary.data.collections.grossCollected, 'All payments taken during the period.'],
                 ['Less refunds approved', summary.data.refunds.amount, 'Refunds approved during the period.'],
                 ['Net collections', summary.data.netCollected, 'What the laboratory actually kept this period.'],
-                ['Outstanding on these invoices', summary.data.billing.outstanding, 'Still unpaid, as things stand today.'],
+                ['Outstanding on these invoices', summary.data.billing.outstanding, 'Still unpaid (net of B2B wholesale discounts), as things stand today.'],
               ].map(([name, value, hint]) => (
                 <div key={name as string} className="flex items-baseline justify-between gap-4 border-b border-border/60 pb-1.5">
                   <dt className="min-w-0">
@@ -329,6 +388,53 @@ export function RevenueDashboardPage() {
             </p>
           </Card>
 
+          {hasAgingDues && (
+            <Card className="min-w-0">
+              <CardHeader
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-primary" aria-hidden />
+                    {t('Receivables Aging (All-Time Open Invoices)')}
+                  </span>
+                }
+                description={t('Click any aging bucket to filter the Outstanding register below.')}
+              />
+              <CardBody>
+                <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+                  {agingBuckets.map((bucket) => {
+                    const style = AGING_STYLES[bucket.key] ?? AGING_STYLES['0_30']!;
+                    return (
+                      <button
+                        key={bucket.key}
+                        type="button"
+                        onClick={() => {
+                          setAgingJump({ key: bucket.key as AgingFilterKey, seq: Date.now() });
+                          document.getElementById('revenue-registers')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className={cn(
+                          'flex flex-col justify-between rounded-xl border bg-surface p-3.5 text-left transition-colors',
+                          style.border,
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', style.badge)}>
+                            {t(bucket.label)}
+                          </span>
+                          <span className="text-xs text-muted tabular-nums">
+                            {t(bucket.invoiceCount === 1 ? '{count} inv' : '{count} invs', { count: bucket.invoiceCount })}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-lg font-bold tabular-nums text-foreground">
+                          {formatMoney(bucket.amount)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </CardBody>
+            </Card>
+          )}
+
           {breakdown.loading && !breakdown.data ? (
             <LoadingState />
           ) : breakdown.error ? (
@@ -340,6 +446,8 @@ export function RevenueDashboardPage() {
           <TransactionRegisters
             window={window.query}
             windowLabel={period ? `${period.from}_${period.to}` : 'period'}
+            summary={summary.data}
+            agingJump={agingJump}
           />
         </div>
       ) : null}

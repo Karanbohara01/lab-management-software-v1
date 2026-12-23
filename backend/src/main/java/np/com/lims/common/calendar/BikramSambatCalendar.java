@@ -206,6 +206,35 @@ public final class BikramSambatCalendar {
         }
     }
 
+    /** Number of days in the given Bikram Sambat month (1..12). */
+    public static int daysInMonth(int bsYear, int bsMonth) {
+        if (bsMonth < 1 || bsMonth > 12) {
+            throw new IllegalArgumentException("BS month must be 1-12, got " + bsMonth);
+        }
+        return monthsFor(bsYear)[bsMonth - 1];
+    }
+
+    /** Converts a Bikram Sambat date back to Gregorian (AD) using the same lookup table. */
+    public static LocalDate toAd(int bsYear, int bsMonth, int bsDay) {
+        int maxDay = daysInMonth(bsYear, bsMonth);
+        if (bsDay < 1 || bsDay > maxDay) {
+            throw new IllegalArgumentException(
+                    "BS day " + bsDay + " out of range 1-" + maxDay + " for " + bsYear + "-" + bsMonth);
+        }
+        long days = 0;
+        for (int y = BS_YEAR_ZERO; y < bsYear; y++) {
+            for (int len : monthsFor(y)) {
+                days += len;
+            }
+        }
+        int[] months = monthsFor(bsYear);
+        for (int m = 0; m < bsMonth - 1; m++) {
+            days += months[m];
+        }
+        days += (bsDay - 1);
+        return EPOCH.plusDays(days);
+    }
+
     private static int[] monthsFor(int year) {
         if (year < MIN_YEAR || year > MAX_YEAR) {
             throw new IllegalArgumentException(

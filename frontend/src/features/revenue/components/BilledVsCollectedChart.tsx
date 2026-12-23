@@ -22,7 +22,14 @@ function bucketLabel(iso: string, granularity: RevenueTrend['granularity']): str
 
 const GRANULARITY_UNIT: Record<RevenueTrend['granularity'], string> = { DAY: 'day', WEEK: 'week', MONTH: 'month' };
 
-export function BilledVsCollectedChart({ trend }: { trend: RevenueTrend }) {
+export function BilledVsCollectedChart({
+  trend,
+  onSelectDay,
+}: {
+  trend: RevenueTrend;
+  /** When viewing daily bars, clicking a bar drills down into that exact day. */
+  onSelectDay?: (isoDate: string) => void;
+}) {
   const t = useT();
   const skipMotion = isTestEnv();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -104,6 +111,14 @@ export function BilledVsCollectedChart({ trend }: { trend: RevenueTrend }) {
               <span className="tabular-nums text-muted">
                 {t('Collected')} <strong className="font-semibold text-primary">{formatMoney(hovered.collected)}</strong>
               </span>
+              {hovered.refunded > 0 && (
+                <span className="tabular-nums text-muted">
+                  {t('Refunded')} <strong className="font-semibold text-danger">{formatMoney(hovered.refunded)}</strong>
+                </span>
+              )}
+              {trend.granularity === 'DAY' && onSelectDay && (
+                <span className="text-[10px] font-medium text-primary/80">· {t('Click bar to inspect day')}</span>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -149,7 +164,16 @@ export function BilledVsCollectedChart({ trend }: { trend: RevenueTrend }) {
             const targetH = Math.max(0, baseline - targetY);
             const isHovered = hoverIdx === i;
             return (
-              <g key={c.bucket} onMouseEnter={() => setHoverIdx(i)} className="cursor-pointer">
+              <g
+                key={c.bucket}
+                onMouseEnter={() => setHoverIdx(i)}
+                onClick={() => {
+                  if (trend.granularity === 'DAY' && onSelectDay) {
+                    onSelectDay(c.bucket);
+                  }
+                }}
+                className="cursor-pointer"
+              >
                 <rect
                   x={c.x - slot / 2}
                   y={padTop}

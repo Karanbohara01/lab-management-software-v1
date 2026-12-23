@@ -8,6 +8,7 @@ import np.com.lims.billing.entity.PaymentMethod;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -18,23 +19,20 @@ import java.util.Map;
 
 /**
  * Every revenue aggregate, as JPQL rooted at {@code Invoice} (or {@code Refund}) — the two
- * tenant-filtered entities — plus one native query for the day-by-day trend.
+ * tenant-filtered entities — plus native queries for day-by-day trends, aging buckets, and
+ * cross-department hospital rollups.
  *
  * <p>Three rules keep these honest, and every query here follows all three:
  * <ol>
- *   <li><b>Explicit tenant predicate.</b> The request-scoped Hibernate {@code tenantFilter} would
- *       scope these on its own, but a {@code WHERE i.organizationId = :orgId} is written into every
- *       statement anyway — so the figures are right even when no filter is enabled (a job, a test),
- *       and so {@code payment} and {@code invoice_item}, which carry no organization column, are
- *       only ever reached through their invoice.</li>
+ *   <li><b>Explicit tenant &amp; branch predicates.</b> Every query filters by {@code organizationId}
+ *       explicitly and resolves branch via {@code COALESCE(order.branch, patient.branch)} so both
+ *       lab and non-lab invoices respect branch isolation.</li>
  *   <li><b>One date column per fact.</b> Billing uses {@code issuedAt}, collections
- *       {@code receivedAt}, refunds {@code decidedAt}, cancellations {@code cancelledAt}. Nothing is
- *       ever cut by {@code createdAt}.</li>
- *   <li><b>No money from the {@code reversed} flag.</b> A partial refund marks its whole payment
- *       reversed, and a refund raised without naming a payment marks nothing — so that flag can
- *       neither add nor subtract correctly. Payments are summed in full; approved refunds are
- *       subtracted on their own date. Over any invoice's lifetime that is exactly
- *       {@code amountPaid - amountRefunded}, the invoice's own definition of net paid.</li>
+ *       {@code receivedAt}, refunds {@code decidedAt}, cancellations {@code cancelledAt}.</li>
+ *   <li><b>No money from the {@code reversed} flag &amp; true B2B payable balances.</b> Payments are
+ *       summed in full, approved refunds are subtracted on their own date, and open balances use
+ *       {@code payable = totalAmount - b2bDiscountAmount} so settled B2B invoices never show
+ *       phantom dues.</li>
  * </ol>
  */
 @Repository
@@ -44,7 +42,12 @@ public class RevenueQueries {
     public record Scope(Long orgId, Long branchId, Instant from, Instant to) {
     }
 
-    private static final String BRANCH = " AND (:branchId IS NULL OR o.branch.id = :branchId) ";
+    /** Joins order branch and patient branch so both lab and non-lab invoices scope cleanly by branch. */
+    private static final String INV_BRANCH_JOINS =
+            " LEFT JOIN i.order o LEFT JOIN o.branch ob JOIN i.patient pt LEFT JOIN pt.branch pb ";
+
+    private static final String BRANCH =
+            " AND (:branchId IS NULL OR COALESCE(ob.id, pb.id) = :branchId) ";
 
     private static final String ISSUED_IN_RANGE = " i.organizationId = :orgId AND i.status = 'ISSUED'"
             + " AND i.issuedAt >= :from AND i.issuedAt < :to" + BRANCH;
@@ -55,11 +58,13 @@ public class RevenueQueries {
     private static final String REFUNDED_IN_RANGE = " r.organizationId = :orgId AND r.status = 'APPROVED'"
             + " AND r.decidedAt >= :from AND r.decidedAt < :to" + BRANCH;
 
+    /** True payable amount after B2B wholesale discount (matches Invoice.payableAmount()). */
+    private static final String PAYABLE = "(i.totalAmount - i.b2bDiscountAmount)";
     private static final String NET_PAID = "(i.amountPaid - i.amountRefunded)";
-    private static final String BALANCE = "(i.totalAmount - i.amountPaid + i.amountRefunded)";
+    private static final String BALANCE = "(" + PAYABLE + " - i.amountPaid + i.amountRefunded)";
     /** An invoice's open balance, or zero when it is paid up (or overpaid). */
-    private static final String OUTSTANDING = "CASE WHEN i.totalAmount > " + NET_PAID + " THEN " + BALANCE + " ELSE 0 END";
-    private static final String HAS_BALANCE = "i.totalAmount > " + NET_PAID;
+    private static final String OUTSTANDING = "CASE WHEN " + PAYABLE + " > " + NET_PAID + " THEN " + BALANCE + " ELSE 0 END";
+    private static final String HAS_BALANCE = PAYABLE + " > " + NET_PAID;
 
     /** A line's pro-rata share of what its invoice has actually been paid. */
     private static final String LINE_COLLECTED = "CASE WHEN i.subtotal > 0 THEN ii.lineTotal * " + NET_PAID + " / i.subtotal ELSE 0 END";
@@ -77,28 +82,29 @@ public class RevenueQueries {
 
     /**
      * @return count, subtotal, invoiceDiscount, taxable, tax, total, netPaidToDate, outstanding,
-     *         outstandingInvoiceCount
+     *         outstandingInvoiceCount, b2bDiscounts
      */
     public Object[] billingTotals(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(i),"
                 + " COALESCE(SUM(i.subtotal), 0), COALESCE(SUM(i.discountAmount), 0),"
                 + " COALESCE(SUM(i.taxableAmount), 0), COALESCE(SUM(i.taxAmount), 0), COALESCE(SUM(i.totalAmount), 0),"
                 + " COALESCE(SUM(" + NET_PAID + "), 0), COALESCE(SUM(" + OUTSTANDING + "), 0),"
-                + " COALESCE(SUM(CASE WHEN " + HAS_BALANCE + " THEN 1 ELSE 0 END), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o WHERE" + ISSUED_IN_RANGE, Object[].class), s));
+                + " COALESCE(SUM(CASE WHEN " + HAS_BALANCE + " THEN 1 ELSE 0 END), 0),"
+                + " COALESCE(SUM(i.b2bDiscountAmount), 0)"
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE" + ISSUED_IN_RANGE, Object[].class), s));
     }
 
     /** @return grossCharges (unit price x quantity), lineDiscounts, testsOrdered (sum of quantity), itemCount */
     public Object[] itemTotals(Scope s) {
         return single(bind(em.createQuery("SELECT COALESCE(SUM(ii.unitPrice * ii.quantity), 0),"
                 + " COALESCE(SUM(ii.lineDiscount), 0), COALESCE(SUM(ii.quantity), 0), COUNT(ii)"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.items ii WHERE" + ISSUED_IN_RANGE, Object[].class), s));
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.items ii WHERE" + ISSUED_IN_RANGE, Object[].class), s));
     }
 
     /** @return count, totalAmount — invoices cancelled in the window, by cancelledAt */
     public Object[] cancelledTotals(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(i), COALESCE(SUM(i.totalAmount), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o WHERE i.organizationId = :orgId AND i.status = 'CANCELLED'"
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.organizationId = :orgId AND i.status = 'CANCELLED'"
                 + " AND i.cancelledAt >= :from AND i.cancelledAt < :to" + BRANCH, Object[].class), s));
     }
 
@@ -106,17 +112,11 @@ public class RevenueQueries {
      * Invoices ISSUED in the window that have since been cancelled — the bridge between what the
      * period was billed at the time and what it reports now.
      *
-     * <p>Cancelling mutates the invoice's status in place and keeps its amounts, so the billed
-     * total (which excludes cancelled invoices, as a sale that was voided is not a sale) quietly
-     * falls when an old invoice is voided later. Reporting this figure alongside it makes a
-     * re-run of a closed period self-explaining instead of simply disagreeing with the printout
-     * filed at the time: billed-as-issued = totalBilled + this.
-     *
      * @return count, totalAmount
      */
     public Object[] issuedThenCancelled(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(i), COALESCE(SUM(i.totalAmount), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o WHERE i.organizationId = :orgId AND i.status = 'CANCELLED'"
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.organizationId = :orgId AND i.status = 'CANCELLED'"
                 + " AND i.issuedAt >= :from AND i.issuedAt < :to" + BRANCH, Object[].class), s));
     }
 
@@ -124,10 +124,42 @@ public class RevenueQueries {
     public Object[] allTimeOutstanding(Long orgId, Long branchId) {
         TypedQuery<Object[]> q = em.createQuery("SELECT COALESCE(SUM(" + OUTSTANDING + "), 0),"
                 + " COALESCE(SUM(CASE WHEN " + HAS_BALANCE + " THEN 1 ELSE 0 END), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o WHERE i.organizationId = :orgId AND i.status = 'ISSUED'" + BRANCH, Object[].class);
+                + " FROM Invoice i" + INV_BRANCH_JOINS
+                + "WHERE i.organizationId = :orgId AND i.status = 'ISSUED'" + BRANCH, Object[].class);
         q.setParameter("orgId", orgId);
         q.setParameter("branchId", branchId);
         return single(q);
+    }
+
+    /**
+     * Receivables aging buckets across every currently unpaid issued invoice (as of now).
+     *
+     * @return single row of (c0_30, a0_30, c31_60, a31_60, c61_90, a61_90, c91p, a91p)
+     */
+    public Object[] outstandingAging(Long orgId, Long branchId) {
+        String payable = "(i.total_amount - i.b2b_discount_amount)";
+        String netPaid = "(i.amount_paid - i.amount_refunded)";
+        String bal = "(" + payable + " - " + netPaid + ")";
+        String age = "TIMESTAMPDIFF(DAY, i.issued_at, UTC_TIMESTAMP())";
+        String sql = "SELECT"
+                + " COALESCE(SUM(CASE WHEN " + age + " <= 30 THEN 1 ELSE 0 END), 0),"
+                + " COALESCE(SUM(CASE WHEN " + age + " <= 30 THEN " + bal + " ELSE 0 END), 0),"
+                + " COALESCE(SUM(CASE WHEN " + age + " BETWEEN 31 AND 60 THEN 1 ELSE 0 END), 0),"
+                + " COALESCE(SUM(CASE WHEN " + age + " BETWEEN 31 AND 60 THEN " + bal + " ELSE 0 END), 0),"
+                + " COALESCE(SUM(CASE WHEN " + age + " BETWEEN 61 AND 90 THEN 1 ELSE 0 END), 0),"
+                + " COALESCE(SUM(CASE WHEN " + age + " BETWEEN 61 AND 90 THEN " + bal + " ELSE 0 END), 0),"
+                + " COALESCE(SUM(CASE WHEN " + age + " > 90 THEN 1 ELSE 0 END), 0),"
+                + " COALESCE(SUM(CASE WHEN " + age + " > 90 THEN " + bal + " ELSE 0 END), 0)"
+                + " FROM invoice i"
+                + " LEFT JOIN lab_order o ON o.id = i.lab_order_id"
+                + " LEFT JOIN patient pt ON pt.id = i.patient_id"
+                + " WHERE i.organization_id = :orgId AND i.status = 'ISSUED'"
+                + " AND " + payable + " > " + netPaid
+                + " AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)";
+        Query q = em.createNativeQuery(sql);
+        q.setParameter("orgId", orgId);
+        q.setParameter("branchId", branchId);
+        return (Object[]) q.getSingleResult();
     }
 
     // ----- collections (cash: by receivedAt) ----------------------------------------------
@@ -135,21 +167,29 @@ public class RevenueQueries {
     /** @return paymentCount, grossCollected */
     public Object[] collectionTotals(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(p), COALESCE(SUM(p.amount), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.payments p WHERE" + PAID_IN_RANGE, Object[].class), s));
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE, Object[].class), s));
     }
 
     /** @return rows of (method, count, amount) */
     public List<Object[]> collectionsByMethod(Scope s) {
         return bind(em.createQuery("SELECT p.method, COUNT(p), SUM(p.amount)"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.payments p WHERE" + PAID_IN_RANGE
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE
                 + " GROUP BY p.method ORDER BY SUM(p.amount) DESC", Object[].class), s).getResultList();
     }
 
     /** @return rows of (receivedBy, count, amount) */
     public List<Object[]> collectionsByCashier(Scope s) {
         return bind(em.createQuery("SELECT p.receivedBy, COUNT(p), SUM(p.amount)"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.payments p WHERE" + PAID_IN_RANGE
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE
                 + " GROUP BY p.receivedBy ORDER BY SUM(p.amount) DESC", Object[].class), s).getResultList();
+    }
+
+    /** @return rows of (receivedBy, method, count, amount) for shift handover reconciliation */
+    public List<Object[]> collectionsByCashierAndMethod(Scope s) {
+        return bind(em.createQuery("SELECT p.receivedBy, p.method, COUNT(p), SUM(p.amount)"
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE
+                + " GROUP BY p.receivedBy, p.method ORDER BY p.receivedBy ASC, SUM(p.amount) DESC", Object[].class), s)
+                .getResultList();
     }
 
     // ----- refunds (by decidedAt, APPROVED only) ---------------------------------------------
@@ -157,15 +197,13 @@ public class RevenueQueries {
     /** @return count, amount */
     public Object[] refundTotals(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(r), COALESCE(SUM(r.amount), 0)"
-                + " FROM Refund r JOIN r.invoice i LEFT JOIN i.order o WHERE" + REFUNDED_IN_RANGE, Object[].class), s));
+                + " FROM Refund r JOIN r.invoice i" + INV_BRANCH_JOINS + "WHERE" + REFUNDED_IN_RANGE, Object[].class), s));
     }
 
     // ----- breakdowns (over invoices issued in the window) -----------------------------------
 
     /**
-     * One row per billed test code. Catalog metadata (current name, type, department, category)
-     * is attached by a left join on the tenant's catalogue — a code that has since vanished still
-     * reports under its snapshotted name, with no department or category.
+     * One row per billed test code.
      *
      * @return rows of (code, snapshotName, catalogName, type, departmentName, category,
      *         timesOrdered, invoices, gross, lineDiscount, netBilled, collectedAllocated,
@@ -176,7 +214,7 @@ public class RevenueQueries {
                 + " SUM(ii.quantity), COUNT(DISTINCT i.id),"
                 + " SUM(ii.unitPrice * ii.quantity), SUM(ii.lineDiscount), SUM(ii.lineTotal),"
                 + " SUM(" + LINE_COLLECTED + "), SUM(" + LINE_OUTSTANDING + ")"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.items ii"
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.items ii"
                 + " LEFT JOIN LabTest t ON t.organizationId = i.organizationId AND t.code = ii.testCode"
                 + " LEFT JOIN t.department d"
                 + " WHERE" + ISSUED_IN_RANGE
@@ -188,7 +226,7 @@ public class RevenueQueries {
     public List<Object[]> byPatientCategory(Scope s) {
         return bind(em.createQuery("SELECT pt.category, COUNT(i), SUM(i.totalAmount), SUM(i.discountAmount),"
                 + " SUM(" + NET_PAID + "), SUM(" + OUTSTANDING + ")"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.patient pt WHERE" + ISSUED_IN_RANGE
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE" + ISSUED_IN_RANGE
                 + " GROUP BY pt.category ORDER BY SUM(i.totalAmount) DESC", Object[].class), s).getResultList();
     }
 
@@ -196,7 +234,7 @@ public class RevenueQueries {
     public List<Object[]> byPayer(Scope s) {
         return bind(em.createQuery("SELECT pt.payer.type, pt.payer.name, COUNT(i), SUM(i.totalAmount),"
                 + " SUM(" + NET_PAID + "), SUM(" + OUTSTANDING + ")"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.patient pt WHERE" + ISSUED_IN_RANGE
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE" + ISSUED_IN_RANGE
                 + " GROUP BY pt.payer.type, pt.payer.name ORDER BY SUM(i.totalAmount) DESC", Object[].class), s)
                 .getResultList();
     }
@@ -205,7 +243,8 @@ public class RevenueQueries {
     public List<Object[]> byReferrer(Scope s, int limit) {
         return bind(em.createQuery("SELECT doc.id, doc.fullName, COUNT(i), SUM(i.totalAmount),"
                 + " SUM(" + NET_PAID + "), SUM(" + OUTSTANDING + ")"
-                + " FROM Invoice i JOIN i.order o JOIN o.referringDoctor doc WHERE" + ISSUED_IN_RANGE
+                + " FROM Invoice i JOIN i.order o LEFT JOIN o.branch ob JOIN i.patient pt LEFT JOIN pt.branch pb"
+                + " JOIN o.referringDoctor doc WHERE" + ISSUED_IN_RANGE
                 + " GROUP BY doc.id, doc.fullName ORDER BY SUM(i.totalAmount) DESC", Object[].class), s)
                 .setMaxResults(limit).getResultList();
     }
@@ -214,13 +253,13 @@ public class RevenueQueries {
     public Object[] unreferred(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(i), COALESCE(SUM(i.totalAmount), 0),"
                 + " COALESCE(SUM(" + NET_PAID + "), 0), COALESCE(SUM(" + OUTSTANDING + "), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o WHERE" + ISSUED_IN_RANGE + " AND (o IS NULL OR o.referringDoctor IS NULL)", Object[].class), s));
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE" + ISSUED_IN_RANGE + " AND (o IS NULL OR o.referringDoctor IS NULL)", Object[].class), s));
     }
 
     /** @return rows of (patientId, mrn, fullName, confidential, invoices, outstanding), largest first */
     public List<Object[]> topOutstandingPatients(Scope s, int limit) {
         return bind(em.createQuery("SELECT pt.id, pt.mrn, pt.fullName, pt.confidential, COUNT(i), SUM(" + BALANCE + ")"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.patient pt WHERE" + ISSUED_IN_RANGE + " AND " + HAS_BALANCE
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE" + ISSUED_IN_RANGE + " AND " + HAS_BALANCE
                 + " GROUP BY pt.id, pt.mrn, pt.fullName, pt.confidential ORDER BY SUM(" + BALANCE + ") DESC", Object[].class), s)
                 .setMaxResults(limit).getResultList();
     }
@@ -228,10 +267,7 @@ public class RevenueQueries {
     // ----- trend ------------------------------------------------------------------------------
 
     /**
-     * Billed, collected and refunded per LOCAL day. Native, because grouping by the laboratory's
-     * day means shifting UTC timestamps by the zone offset before truncating, which JPQL cannot
-     * express; the tenant predicate is therefore written out on every branch. The bounds are
-     * passed as UTC date-time literals so no driver-side zone conversion can touch them.
+     * Billed, collected and refunded per LOCAL day.
      *
      * @return rows of (java.sql.Date bucket, billed, collected, refunded)
      */
@@ -240,22 +276,30 @@ public class RevenueQueries {
                 SELECT b.bucket, COALESCE(SUM(b.billed), 0), COALESCE(SUM(b.collected), 0), COALESCE(SUM(b.refunded), 0)
                 FROM (
                     SELECT DATE(CONVERT_TZ(i.issued_at, '+00:00', :tz)) AS bucket, i.total_amount AS billed, 0 AS collected, 0 AS refunded
-                      FROM invoice i LEFT JOIN lab_order o ON o.id = i.lab_order_id
+                      FROM invoice i
+                      LEFT JOIN lab_order o ON o.id = i.lab_order_id
+                      LEFT JOIN patient pt ON pt.id = i.patient_id
                      WHERE i.organization_id = :orgId AND i.status = 'ISSUED'
                        AND i.issued_at >= :fromUtc AND i.issued_at < :toUtc
-                       AND (:branchId IS NULL OR o.branch_id = :branchId)
+                       AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)
                     UNION ALL
                     SELECT DATE(CONVERT_TZ(p.received_at, '+00:00', :tz)), 0, p.amount, 0
-                      FROM payment p JOIN invoice i ON i.id = p.invoice_id LEFT JOIN lab_order o ON o.id = i.lab_order_id
+                      FROM payment p
+                      JOIN invoice i ON i.id = p.invoice_id
+                      LEFT JOIN lab_order o ON o.id = i.lab_order_id
+                      LEFT JOIN patient pt ON pt.id = i.patient_id
                      WHERE i.organization_id = :orgId
                        AND p.received_at >= :fromUtc AND p.received_at < :toUtc
-                       AND (:branchId IS NULL OR o.branch_id = :branchId)
+                       AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)
                     UNION ALL
                     SELECT DATE(CONVERT_TZ(r.decided_at, '+00:00', :tz)), 0, 0, r.amount
-                      FROM refund r JOIN invoice i ON i.id = r.invoice_id LEFT JOIN lab_order o ON o.id = i.lab_order_id
+                      FROM refund r
+                      JOIN invoice i ON i.id = r.invoice_id
+                      LEFT JOIN lab_order o ON o.id = i.lab_order_id
+                      LEFT JOIN patient pt ON pt.id = i.patient_id
                      WHERE r.organization_id = :orgId AND r.status = 'APPROVED'
                        AND r.decided_at >= :fromUtc AND r.decided_at < :toUtc
-                       AND (:branchId IS NULL OR o.branch_id = :branchId)
+                       AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)
                 ) b
                 GROUP BY b.bucket
                 ORDER BY b.bucket
@@ -286,12 +330,12 @@ public class RevenueQueries {
                                    int page, int size) {
         String where = PAID_IN_RANGE
                 + (method != null ? " AND p.method = :method" : "")
-                + (receivedBy != null ? " AND p.receivedBy = :receivedBy" : "");
+                + (receivedBy != null ? " AND LOWER(p.receivedBy) LIKE LOWER(CONCAT('%', :receivedBy, '%'))" : "");
         TypedQuery<Object[]> rows = em.createQuery("SELECT p, i.id, i.invoiceNumber, i.status,"
                 + " pt.id, pt.mrn, pt.fullName, pt.confidential"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.payments p JOIN i.patient pt WHERE" + where
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + where
                 + " ORDER BY " + orderBy + ", p.id DESC", Object[].class);
-        TypedQuery<Long> count = em.createQuery("SELECT COUNT(p) FROM Invoice i LEFT JOIN i.order o JOIN i.payments p WHERE" + where, Long.class);
+        TypedQuery<Long> count = em.createQuery("SELECT COUNT(p) FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + where, Long.class);
         for (Query q : List.of(rows, count)) {
             bind(q, s);
             if (method != null) {
@@ -322,9 +366,9 @@ public class RevenueQueries {
     public Page<Object[]> refunds(Scope s, String orderBy, int page, int size) {
         TypedQuery<Object[]> rows = bind(em.createQuery("SELECT r, i.id, i.invoiceNumber,"
                 + " pt.id, pt.mrn, pt.fullName, pt.confidential, pay.method"
-                + " FROM Refund r JOIN r.invoice i LEFT JOIN i.order o JOIN i.patient pt LEFT JOIN r.payment pay WHERE" + REFUNDED_IN_RANGE
+                + " FROM Refund r JOIN r.invoice i" + INV_BRANCH_JOINS + "LEFT JOIN r.payment pay WHERE" + REFUNDED_IN_RANGE
                 + " ORDER BY " + orderBy + ", r.id DESC", Object[].class), s);
-        TypedQuery<Long> count = bind(em.createQuery("SELECT COUNT(r) FROM Refund r JOIN r.invoice i LEFT JOIN i.order o WHERE"
+        TypedQuery<Long> count = bind(em.createQuery("SELECT COUNT(r) FROM Refund r JOIN r.invoice i" + INV_BRANCH_JOINS + "WHERE"
                 + REFUNDED_IN_RANGE, Long.class), s);
         return new Page<>(rows.setFirstResult(page * size).setMaxResults(size).getResultList(), count.getSingleResult());
     }
@@ -335,18 +379,27 @@ public class RevenueQueries {
 
     /**
      * @param inPeriod restrict to invoices issued in the window (otherwise every open invoice)
+     * @param minDays  optional lower aging bound (inclusive, e.g. 31)
+     * @param maxDays  optional upper aging bound (inclusive, e.g. 60)
      * @return rows of (invoiceId, invoiceNumber, issuedAt, patientId, mrn, fullName, confidential,
      *         payerType, payerName, totalAmount, netPaid, balance)
      */
-    public Page<Object[]> outstanding(Scope s, boolean inPeriod, String orderBy, int page, int size) {
+    public Page<Object[]> outstanding(Scope s, boolean inPeriod, Integer minDays, Integer maxDays,
+                                      String orderBy, int page, int size) {
+        Instant now = Instant.now();
+        Instant issuedOnOrBefore = (minDays != null && minDays > 0) ? now.minus(Duration.ofDays(minDays)) : null;
+        Instant issuedAfter = (maxDays != null && maxDays >= 0) ? now.minus(Duration.ofDays(maxDays + 1L)) : null;
+
         String where = " i.organizationId = :orgId AND i.status = 'ISSUED' AND " + HAS_BALANCE + BRANCH
-                + (inPeriod ? " AND i.issuedAt >= :from AND i.issuedAt < :to" : "");
+                + (inPeriod ? " AND i.issuedAt >= :from AND i.issuedAt < :to" : "")
+                + (issuedOnOrBefore != null ? " AND i.issuedAt <= :issuedOnOrBefore" : "")
+                + (issuedAfter != null ? " AND i.issuedAt > :issuedAfter" : "");
         TypedQuery<Object[]> rows = em.createQuery("SELECT i.id, i.invoiceNumber, i.issuedAt,"
                 + " pt.id, pt.mrn, pt.fullName, pt.confidential, pt.payer.type, pt.payer.name,"
                 + " i.totalAmount, " + NET_PAID + ", " + BALANCE
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.patient pt WHERE" + where
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE" + where
                 + " ORDER BY " + orderBy + ", i.id DESC", Object[].class);
-        TypedQuery<Long> count = em.createQuery("SELECT COUNT(i) FROM Invoice i LEFT JOIN i.order o JOIN i.patient pt WHERE" + where, Long.class);
+        TypedQuery<Long> count = em.createQuery("SELECT COUNT(i) FROM Invoice i" + INV_BRANCH_JOINS + "WHERE" + where, Long.class);
         for (Query q : List.of(rows, count)) {
             q.setParameter("orgId", s.orgId());
             q.setParameter("branchId", s.branchId());
@@ -354,102 +407,144 @@ public class RevenueQueries {
                 q.setParameter("from", s.from());
                 q.setParameter("to", s.to());
             }
+            if (issuedOnOrBefore != null) {
+                q.setParameter("issuedOnOrBefore", issuedOnOrBefore);
+            }
+            if (issuedAfter != null) {
+                q.setParameter("issuedAfter", issuedAfter);
+            }
         }
         return new Page<>(rows.setFirstResult(page * size).setMaxResults(size).getResultList(), count.getSingleResult());
     }
 
-    // ----- cross-department hospital rollup -----------------------------------------------------
+    // ----- cross-department hospital rollup (all branch-scoped via patient.branch_id) -----------
 
-    public Object[] ipdRollup(Long orgId, Instant from, Instant to) {
+    public Object[] ipdRollup(Long orgId, Long branchId, Instant from, Instant to) {
         Object billed = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(total_amount), 0) FROM ipd_charge " +
-                        "WHERE organization_id = :orgId AND is_voided = FALSE " +
-                        "AND charge_date >= :from AND charge_date < :to")
+                        "SELECT COALESCE(SUM(c.total_amount), 0) FROM ipd_charge c " +
+                        "JOIN ipd_admission a ON a.id = c.admission_id " +
+                        "LEFT JOIN patient pt ON pt.id = a.patient_id " +
+                        "WHERE c.organization_id = :orgId AND c.is_voided = FALSE " +
+                        "AND c.charge_date >= :from AND c.charge_date < :to " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", MYSQL_UTC.format(from))
                 .setParameter("to", MYSQL_UTC.format(to))
                 .getSingleResult();
         Object[] dep = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM ipd_deposit " +
-                        "WHERE organization_id = :orgId " +
-                        "AND received_at >= :from AND received_at < :to")
+                        "SELECT COUNT(*), COALESCE(SUM(d.amount), 0) FROM ipd_deposit d " +
+                        "JOIN ipd_admission a ON a.id = d.admission_id " +
+                        "LEFT JOIN patient pt ON pt.id = a.patient_id " +
+                        "WHERE d.organization_id = :orgId " +
+                        "AND d.received_at >= :from AND d.received_at < :to " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", MYSQL_UTC.format(from))
                 .setParameter("to", MYSQL_UTC.format(to))
                 .getSingleResult();
         Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, running_charges_total - discount_amount - total_deposits_paid)), 0) " +
-                        "FROM ipd_admission WHERE organization_id = :orgId")
+                        "SELECT COALESCE(SUM(GREATEST(0, a.running_charges_total - a.discount_amount - a.total_deposits_paid)), 0) " +
+                        "FROM ipd_admission a " +
+                        "LEFT JOIN patient pt ON pt.id = a.patient_id " +
+                        "WHERE a.organization_id = :orgId " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         return new Object[]{dep[0], billed, dep[1], outstanding};
     }
 
-    public Object[] pharmacyRollup(Long orgId, Instant from, Instant to) {
+    public Object[] pharmacyRollup(Long orgId, Long branchId, Instant from, Instant to) {
         Object[] period = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(net_total), 0), COALESCE(SUM(LEAST(paid_amount, net_total)), 0) " +
-                        "FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD' " +
-                        "AND created_at >= :from AND created_at < :to")
+                        "SELECT COUNT(*), COALESCE(SUM(s.net_total), 0), COALESCE(SUM(LEAST(s.paid_amount, s.net_total)), 0) " +
+                        "FROM pharmacy_sale s " +
+                        "LEFT JOIN patient pt ON pt.id = s.patient_id " +
+                        "WHERE s.organization_id = :orgId AND s.status <> 'BILLED_TO_IPD' " +
+                        "AND s.created_at >= :from AND s.created_at < :to " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", MYSQL_UTC.format(from))
                 .setParameter("to", MYSQL_UTC.format(to))
                 .getSingleResult();
         Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, net_total - paid_amount)), 0) " +
-                        "FROM pharmacy_sale WHERE organization_id = :orgId AND status <> 'BILLED_TO_IPD'")
+                        "SELECT COALESCE(SUM(GREATEST(0, s.net_total - s.paid_amount)), 0) " +
+                        "FROM pharmacy_sale s " +
+                        "LEFT JOIN patient pt ON pt.id = s.patient_id " +
+                        "WHERE s.organization_id = :orgId AND s.status <> 'BILLED_TO_IPD' " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         return new Object[]{period[0], period[1], period[2], outstanding};
     }
 
-    public Object[] radiologyRollup(Long orgId, Instant from, Instant to) {
+    public Object[] radiologyRollup(Long orgId, Long branchId, Instant from, Instant to) {
         Object[] period = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(total_amount), 0), COALESCE(SUM(LEAST(paid_amount, total_amount)), 0) " +
-                        "FROM radiology_order WHERE organization_id = :orgId " +
-                        "AND status <> 'CANCELLED' AND payment_status <> 'BILLED_TO_IPD' " +
-                        "AND created_at >= :from AND created_at < :to")
+                        "SELECT COUNT(*), COALESCE(SUM(r.total_amount), 0), COALESCE(SUM(LEAST(r.paid_amount, r.total_amount)), 0) " +
+                        "FROM radiology_order r " +
+                        "LEFT JOIN patient pt ON pt.id = r.patient_id " +
+                        "WHERE r.organization_id = :orgId " +
+                        "AND r.status <> 'CANCELLED' AND r.payment_status <> 'BILLED_TO_IPD' " +
+                        "AND r.created_at >= :from AND r.created_at < :to " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", MYSQL_UTC.format(from))
                 .setParameter("to", MYSQL_UTC.format(to))
                 .getSingleResult();
         Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, total_amount - paid_amount)), 0) " +
-                        "FROM radiology_order WHERE organization_id = :orgId " +
-                        "AND status <> 'CANCELLED' AND payment_status <> 'BILLED_TO_IPD'")
+                        "SELECT COALESCE(SUM(GREATEST(0, r.total_amount - r.paid_amount)), 0) " +
+                        "FROM radiology_order r " +
+                        "LEFT JOIN patient pt ON pt.id = r.patient_id " +
+                        "WHERE r.organization_id = :orgId " +
+                        "AND r.status <> 'CANCELLED' AND r.payment_status <> 'BILLED_TO_IPD' " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         return new Object[]{period[0], period[1], period[2], outstanding};
     }
 
-    public Object[] opdRollup(Long orgId, Instant from, Instant to) {
+    public Object[] opdRollup(Long orgId, Long branchId, Instant from, Instant to) {
         Object[] period = (Object[]) em.createNativeQuery(
-                        "SELECT COUNT(*), COALESCE(SUM(net_fee), 0), COALESCE(SUM(LEAST(paid_amount, net_fee)), 0) " +
-                        "FROM opd_visit WHERE organization_id = :orgId AND status <> 'CANCELLED' " +
-                        "AND checked_in_at >= :from AND checked_in_at < :to")
+                        "SELECT COUNT(*), COALESCE(SUM(v.net_fee), 0), COALESCE(SUM(LEAST(v.paid_amount, v.net_fee)), 0) " +
+                        "FROM opd_visit v " +
+                        "LEFT JOIN patient pt ON pt.id = v.patient_id " +
+                        "WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED' " +
+                        "AND v.checked_in_at >= :from AND v.checked_in_at < :to " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", MYSQL_UTC.format(from))
                 .setParameter("to", MYSQL_UTC.format(to))
                 .getSingleResult();
         Object outstanding = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, net_fee - paid_amount)), 0) " +
-                        "FROM opd_visit WHERE organization_id = :orgId AND status <> 'CANCELLED'")
+                        "SELECT COALESCE(SUM(GREATEST(0, v.net_fee - v.paid_amount)), 0) " +
+                        "FROM opd_visit v " +
+                        "LEFT JOIN patient pt ON pt.id = v.patient_id " +
+                        "WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED' " +
+                        "AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         return new Object[]{period[0], period[1], period[2], outstanding};
     }
 
     public Object[] labOnlyRollup(Scope s) {
         Object[] inv = single(bind(em.createQuery("SELECT COUNT(i), COALESCE(SUM(i.totalAmount), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o WHERE i.sourceModule = 'LAB' AND" + ISSUED_IN_RANGE,
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.sourceModule = 'LAB' AND" + ISSUED_IN_RANGE,
                 Object[].class), s));
         Object[] paid = single(bind(em.createQuery("SELECT COUNT(p), COALESCE(SUM(p.amount), 0)"
-                + " FROM Invoice i LEFT JOIN i.order o JOIN i.payments p WHERE i.sourceModule = 'LAB' AND" + PAID_IN_RANGE,
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE i.sourceModule = 'LAB' AND" + PAID_IN_RANGE,
                 Object[].class), s));
         Object[] refunded = single(bind(em.createQuery("SELECT COUNT(r), COALESCE(SUM(r.amount), 0)"
-                + " FROM Refund r JOIN r.invoice i LEFT JOIN i.order o WHERE i.sourceModule = 'LAB' AND" + REFUNDED_IN_RANGE,
+                + " FROM Refund r JOIN r.invoice i" + INV_BRANCH_JOINS + "WHERE i.sourceModule = 'LAB' AND" + REFUNDED_IN_RANGE,
                 Object[].class), s));
         TypedQuery<Object[]> openQ = em.createQuery("SELECT COALESCE(SUM(" + OUTSTANDING + "), 0), COUNT(i)"
-                + " FROM Invoice i LEFT JOIN i.order o WHERE i.organizationId = :orgId AND i.status = 'ISSUED'"
+                + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.organizationId = :orgId AND i.status = 'ISSUED'"
                 + " AND i.sourceModule = 'LAB'" + BRANCH, Object[].class);
         openQ.setParameter("orgId", s.orgId());
         openQ.setParameter("branchId", s.branchId());
@@ -458,19 +553,23 @@ public class RevenueQueries {
         return new Object[]{inv[0], inv[1], netCollected, open[0]};
     }
 
-    public Object[] dermatologyRollup(Long orgId, Instant from, Instant to) {
+    public Object[] dermatologyRollup(Long orgId, Long branchId, Instant from, Instant to) {
         String fromStr = MYSQL_UTC.format(from);
         String toStr = MYSQL_UTC.format(to);
         Object[] visitsPeriod = (Object[]) em.createNativeQuery(
                         "SELECT COUNT(*),"
                         + " COALESCE(SUM(COALESCE(inv.total_amount, v.consultation_fee)), 0),"
                         + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(v.paid_amount, v.consultation_fee))), 0)"
-                        + " FROM derm_visit v LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " FROM derm_visit v"
+                        + " LEFT JOIN patient pt ON pt.id = v.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = v.invoice_id"
                         + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
                         + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
                         + " AND COALESCE(inv.issued_at, v.created_at) >= :from"
-                        + " AND COALESCE(inv.issued_at, v.created_at) < :to")
+                        + " AND COALESCE(inv.issued_at, v.created_at) < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", fromStr)
                 .setParameter("to", toStr)
                 .getSingleResult();
@@ -478,30 +577,42 @@ public class RevenueQueries {
                         "SELECT COUNT(*),"
                         + " COALESCE(SUM(COALESCE(inv.total_amount, GREATEST(0, s.fee_amount - s.discount_amount))), 0),"
                         + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(s.paid_amount, GREATEST(0, s.fee_amount - s.discount_amount)))), 0)"
-                        + " FROM derm_procedure_session s LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " FROM derm_procedure_session s"
+                        + " LEFT JOIN patient pt ON pt.id = s.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = s.invoice_id"
                         + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
                         + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
                         + " AND COALESCE(inv.issued_at, s.created_at) >= :from"
-                        + " AND COALESCE(inv.issued_at, s.created_at) < :to")
+                        + " AND COALESCE(inv.issued_at, s.created_at) < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", fromStr)
                 .setParameter("to", toStr)
                 .getSingleResult();
         Object visitsDue = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount, v.consultation_fee)"
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount - inv.b2b_discount_amount, v.consultation_fee)"
                         + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), v.paid_amount))), 0)"
-                        + " FROM derm_visit v LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " FROM derm_visit v"
+                        + " LEFT JOIN patient pt ON pt.id = v.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = v.invoice_id"
                         + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
-                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')")
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         Object sessionsDue = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount, GREATEST(0, s.fee_amount - s.discount_amount))"
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount - inv.b2b_discount_amount, GREATEST(0, s.fee_amount - s.discount_amount))"
                         + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), s.paid_amount))), 0)"
-                        + " FROM derm_procedure_session s LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " FROM derm_procedure_session s"
+                        + " LEFT JOIN patient pt ON pt.id = s.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = s.invoice_id"
                         + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
-                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')")
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         return new Object[]{
                 count(visitsPeriod[0]) + count(sessionsPeriod[0]),
@@ -511,19 +622,23 @@ public class RevenueQueries {
         };
     }
 
-    public Object[] dentalRollup(Long orgId, Instant from, Instant to) {
+    public Object[] dentalRollup(Long orgId, Long branchId, Instant from, Instant to) {
         String fromStr = MYSQL_UTC.format(from);
         String toStr = MYSQL_UTC.format(to);
         Object[] visitsPeriod = (Object[]) em.createNativeQuery(
                         "SELECT COUNT(*),"
                         + " COALESCE(SUM(COALESCE(inv.total_amount, v.consultation_fee)), 0),"
                         + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(v.paid_amount, v.consultation_fee))), 0)"
-                        + " FROM dental_visit v LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " FROM dental_visit v"
+                        + " LEFT JOIN patient pt ON pt.id = v.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = v.invoice_id"
                         + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
                         + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
                         + " AND COALESCE(inv.issued_at, v.created_at) >= :from"
-                        + " AND COALESCE(inv.issued_at, v.created_at) < :to")
+                        + " AND COALESCE(inv.issued_at, v.created_at) < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", fromStr)
                 .setParameter("to", toStr)
                 .getSingleResult();
@@ -531,30 +646,42 @@ public class RevenueQueries {
                         "SELECT COUNT(*),"
                         + " COALESCE(SUM(COALESCE(inv.total_amount, GREATEST(0, s.fee_amount - s.discount_amount))), 0),"
                         + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(s.paid_amount, GREATEST(0, s.fee_amount - s.discount_amount)))), 0)"
-                        + " FROM dental_treatment_session s LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " FROM dental_treatment_session s"
+                        + " LEFT JOIN patient pt ON pt.id = s.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = s.invoice_id"
                         + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
                         + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
                         + " AND COALESCE(inv.issued_at, s.created_at) >= :from"
-                        + " AND COALESCE(inv.issued_at, s.created_at) < :to")
+                        + " AND COALESCE(inv.issued_at, s.created_at) < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .setParameter("from", fromStr)
                 .setParameter("to", toStr)
                 .getSingleResult();
         Object visitsDue = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount, v.consultation_fee)"
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount - inv.b2b_discount_amount, v.consultation_fee)"
                         + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), v.paid_amount))), 0)"
-                        + " FROM dental_visit v LEFT JOIN invoice inv ON inv.id = v.invoice_id"
+                        + " FROM dental_visit v"
+                        + " LEFT JOIN patient pt ON pt.id = v.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = v.invoice_id"
                         + " WHERE v.organization_id = :orgId AND v.status <> 'CANCELLED'"
-                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')")
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         Object sessionsDue = em.createNativeQuery(
-                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount, GREATEST(0, s.fee_amount - s.discount_amount))"
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount - inv.b2b_discount_amount, GREATEST(0, s.fee_amount - s.discount_amount))"
                         + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), s.paid_amount))), 0)"
-                        + " FROM dental_treatment_session s LEFT JOIN invoice inv ON inv.id = s.invoice_id"
+                        + " FROM dental_treatment_session s"
+                        + " LEFT JOIN patient pt ON pt.id = s.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = s.invoice_id"
                         + " WHERE s.organization_id = :orgId AND s.status <> 'CANCELLED'"
-                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')")
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
                 .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
                 .getSingleResult();
         return new Object[]{
                 count(visitsPeriod[0]) + count(sessionsPeriod[0]),

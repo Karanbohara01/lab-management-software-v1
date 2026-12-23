@@ -13,9 +13,11 @@ import np.com.lims.common.web.CurrentUser;
 import np.com.lims.patient.PatientPrivacy;
 import np.com.lims.patient.entity.PatientCategory;
 import np.com.lims.patient.entity.PayerType;
+import np.com.lims.revenue.RevenueDtos.AgingBucket;
 import np.com.lims.revenue.RevenueDtos.BillingSummary;
 import np.com.lims.revenue.RevenueDtos.Breakdown;
 import np.com.lims.revenue.RevenueDtos.CancelledSummary;
+import np.com.lims.revenue.RevenueDtos.CashierMethodTotal;
 import np.com.lims.revenue.RevenueDtos.CashierTotal;
 import np.com.lims.revenue.RevenueDtos.CollectionSummary;
 import np.com.lims.revenue.RevenueDtos.Comparison;
@@ -104,6 +106,13 @@ public class RevenueService {
         Object[] cancelled = queries.cancelledTotals(scope);
         Object[] voidedLater = queries.issuedThenCancelled(scope);
         Object[] open = queries.allTimeOutstanding(scope.orgId(), scope.branchId());
+        Object[] agingRow = queries.outstandingAging(scope.orgId(), scope.branchId());
+        List<AgingBucket> aging = List.of(
+                new AgingBucket("0_30", "0–30 days", 0, 30, count(agingRow[0]), money(agingRow[1])),
+                new AgingBucket("31_60", "31–60 days", 31, 60, count(agingRow[2]), money(agingRow[3])),
+                new AgingBucket("61_90", "61–90 days", 61, 90, count(agingRow[4]), money(agingRow[5])),
+                new AgingBucket("91_PLUS", "90+ days", 91, null, count(agingRow[6]), money(agingRow[7]))
+        );
 
         return new Summary(
                 Period.from(range),
@@ -114,7 +123,7 @@ public class RevenueService {
                 new CancelledSummary(count(cancelled[0]), money(cancelled[1]),
                         count(voidedLater[0]), money(voidedLater[1]),
                         billing.totalBilled().add(money(voidedLater[1]))),
-                new OutstandingSummary(money(open[0]), count(open[1])),
+                new OutstandingSummary(money(open[0]), count(open[1]), aging),
                 comparison(range.previous(), scope.branchId()),
                 LabHeader.from(laboratoryProfileService.require()),
                 Instant.now(),
@@ -126,9 +135,10 @@ public class RevenueService {
         Object[] items = queries.itemTotals(scope);
         BigDecimal lineDiscounts = money(items[1]);
         BigDecimal invoiceDiscounts = money(inv[2]);
+        BigDecimal b2bDiscounts = money(inv[9]);
         return new BillingSummary(
                 count(inv[0]), count(items[3]), count(items[2]),
-                money(items[0]), lineDiscounts, invoiceDiscounts, lineDiscounts.add(invoiceDiscounts),
+                money(items[0]), lineDiscounts, invoiceDiscounts, b2bDiscounts, lineDiscounts.add(invoiceDiscounts),
                 money(inv[1]), money(inv[3]), money(inv[4]), money(inv[5]),
                 money(inv[6]), money(inv[7]), count(inv[8]));
     }
@@ -139,10 +149,13 @@ public class RevenueService {
                 .map(r -> new MethodTotal((PaymentMethod) r[0], count(r[1]), money(r[2]))).toList();
         List<CashierTotal> byCashier = queries.collectionsByCashier(scope).stream()
                 .map(r -> new CashierTotal((String) r[0], count(r[1]), money(r[2]))).toList();
+        List<CashierMethodTotal> byCashierMethod = queries.collectionsByCashierAndMethod(scope).stream()
+                .map(r -> new CashierMethodTotal((String) r[0], (PaymentMethod) r[1], count(r[2]), money(r[3]))).toList();
         BigDecimal onAccount = byMethod.stream().filter(m -> m.method() == PaymentMethod.CREDIT)
                 .map(MethodTotal::amount).reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
         BigDecimal gross = money(total[1]);
-        return new CollectionSummary(count(total[0]), gross, gross.subtract(onAccount), onAccount, byMethod, byCashier);
+        return new CollectionSummary(count(total[0]), gross, gross.subtract(onAccount), onAccount,
+                byMethod, byCashier, byCashierMethod);
     }
 
     private RefundSummary refunds(Scope scope) {
@@ -336,10 +349,16 @@ public class RevenueService {
     @Transactional(readOnly = true)
     public PageResponse<OutstandingRow> outstanding(Range range, Long branchId, OutstandingScope outstandingScope,
             int page, int size, String sort, boolean descending) {
+        return outstanding(range, branchId, outstandingScope, null, null, page, size, sort, descending);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OutstandingRow> outstanding(Range range, Long branchId, OutstandingScope outstandingScope,
+            Integer minDays, Integer maxDays, int page, int size, String sort, boolean descending) {
         Scope scope = scope(range, branchId);
         String orderBy = orderBy(RevenueQueries.OUTSTANDING_SORTS, sort, "balance", descending);
         RevenueQueries.Page<Object[]> p = queries.outstanding(scope, outstandingScope == OutstandingScope.PERIOD,
-                orderBy, page, clamp(size));
+                minDays, maxDays, orderBy, page, clamp(size));
         return pageOf(outstandingRows(p.rows()), page, clamp(size), p.total());
     }
 
@@ -349,9 +368,12 @@ public class RevenueService {
             Instant issuedAt = (Instant) r[2];
             BigDecimal total = money(r[9]);
             BigDecimal netPaid = money(r[10]);
+            BigDecimal balance = money(r[11]);
+            // Derive status against true payable amount (netPaid + balance) so B2B discounts stay consistent.
+            BigDecimal payable = netPaid.add(balance);
             return new OutstandingRow((Long) r[0], (String) r[1], issuedAt,
                     (Long) r[3], (String) r[4], PatientPrivacy.displayName((String) r[5], Boolean.TRUE.equals(r[6])),
-                    (PayerType) r[7], (String) r[8], total, netPaid, money(r[11]), PaymentStatus.of(total, netPaid),
+                    (PayerType) r[7], (String) r[8], total, netPaid, balance, PaymentStatus.of(payable, netPaid),
                     issuedAt == null ? 0 : Duration.between(issuedAt, now).toDays());
         }).toList();
     }
@@ -386,27 +408,27 @@ public class RevenueService {
                 money(labRow[2]),
                 money(labRow[3]));
 
-        Object[] ipdRow = queries.ipdRollup(scope.orgId(), scope.from(), scope.to());
+        Object[] ipdRow = queries.ipdRollup(scope.orgId(), scope.branchId(), scope.from(), scope.to());
         DepartmentRevenue ipd = new DepartmentRevenue(
                 "IPD", count(ipdRow[0]), money(ipdRow[1]), money(ipdRow[2]), money(ipdRow[3]));
 
-        Object[] pharmRow = queries.pharmacyRollup(scope.orgId(), scope.from(), scope.to());
+        Object[] pharmRow = queries.pharmacyRollup(scope.orgId(), scope.branchId(), scope.from(), scope.to());
         DepartmentRevenue pharmacy = new DepartmentRevenue(
                 "PHARMACY", count(pharmRow[0]), money(pharmRow[1]), money(pharmRow[2]), money(pharmRow[3]));
 
-        Object[] radRow = queries.radiologyRollup(scope.orgId(), scope.from(), scope.to());
+        Object[] radRow = queries.radiologyRollup(scope.orgId(), scope.branchId(), scope.from(), scope.to());
         DepartmentRevenue radiology = new DepartmentRevenue(
                 "RADIOLOGY", count(radRow[0]), money(radRow[1]), money(radRow[2]), money(radRow[3]));
 
-        Object[] opdRow = queries.opdRollup(scope.orgId(), scope.from(), scope.to());
+        Object[] opdRow = queries.opdRollup(scope.orgId(), scope.branchId(), scope.from(), scope.to());
         DepartmentRevenue opd = new DepartmentRevenue(
                 "OPD", count(opdRow[0]), money(opdRow[1]), money(opdRow[2]), money(opdRow[3]));
 
-        Object[] dermRow = queries.dermatologyRollup(scope.orgId(), scope.from(), scope.to());
+        Object[] dermRow = queries.dermatologyRollup(scope.orgId(), scope.branchId(), scope.from(), scope.to());
         DepartmentRevenue dermatology = new DepartmentRevenue(
                 "DERMATOLOGY", count(dermRow[0]), money(dermRow[1]), money(dermRow[2]), money(dermRow[3]));
 
-        Object[] dentalRow = queries.dentalRollup(scope.orgId(), scope.from(), scope.to());
+        Object[] dentalRow = queries.dentalRollup(scope.orgId(), scope.branchId(), scope.from(), scope.to());
         DepartmentRevenue dental = new DepartmentRevenue(
                 "DENTAL", count(dentalRow[0]), money(dentalRow[1]), money(dentalRow[2]), money(dentalRow[3]));
 
@@ -433,7 +455,7 @@ public class RevenueService {
                 orderBy(RevenueQueries.PAYMENT_SORTS, "receivedAt", "receivedAt", false), 0, REGISTER_LIMIT);
         RevenueQueries.Page<Object[]> refunds = queries.refunds(scope,
                 orderBy(RevenueQueries.REFUND_SORTS, "decidedAt", "decidedAt", false), 0, REGISTER_LIMIT);
-        RevenueQueries.Page<Object[]> open = queries.outstanding(scope, true,
+        RevenueQueries.Page<Object[]> open = queries.outstanding(scope, true, null, null,
                 orderBy(RevenueQueries.OUTSTANDING_SORTS, "issuedAt", "issuedAt", false), 0, REGISTER_LIMIT);
 
         return new Report(summary, breakdown, trend,

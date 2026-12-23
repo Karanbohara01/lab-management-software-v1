@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Download } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, FileSpreadsheet } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -11,8 +11,10 @@ import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { useQuery } from '@/hooks/useQuery';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useToast } from '@/components/ui/toast';
+import { cn } from '@/lib/cn';
 import { formatAmount } from '@/lib/money';
-import { exportCsv } from '@/lib/exportData';
+import { exportCsv, exportExcel } from '@/lib/exportData';
 import type { PaymentMethod } from '@/features/billing/types';
 import { getLocale, LOCALE_TAG, useT } from '@/i18n';
 import { revenueApi, type RevenueWindow } from '../api';
@@ -22,10 +24,51 @@ import {
   type OutstandingScope,
   type PaymentRow,
   type RefundRow,
+  type RevenueSummary,
 } from '../types';
 
 const PAGE_SIZE = 25;
+const EXPORT_BATCH_SIZE = 200;
+const EXPORT_MAX_ROWS = 2000;
 const METHODS: PaymentMethod[] = ['CASH', 'CARD', 'BANK_TRANSFER', 'DIGITAL_WALLET', 'CHEQUE', 'CREDIT'];
+
+export type AgingFilterKey = 'ALL' | '0_30' | '31_60' | '61_90' | '91_PLUS';
+
+const AGING_BOUNDS: Record<AgingFilterKey, { label: string; minDays?: number; maxDays?: number | null }> = {
+  ALL: { label: 'All ages' },
+  '0_30': { label: '0–30d', minDays: 0, maxDays: 30 },
+  '31_60': { label: '31–60d', minDays: 31, maxDays: 60 },
+  '61_90': { label: '61–90d', minDays: 61, maxDays: 90 },
+  '91_PLUS': { label: '90+d', minDays: 91, maxDays: null },
+};
+
+const PAYMENT_SORT_OPTIONS = [
+  { value: 'receivedAt:desc', label: 'Newest first' },
+  { value: 'receivedAt:asc', label: 'Oldest first' },
+  { value: 'amount:desc', label: 'Amount: high → low' },
+  { value: 'amount:asc', label: 'Amount: low → high' },
+  { value: 'receivedBy:asc', label: 'Cashier A → Z' },
+];
+
+const REFUND_SORT_OPTIONS = [
+  { value: 'decidedAt:desc', label: 'Newest first' },
+  { value: 'decidedAt:asc', label: 'Oldest first' },
+  { value: 'amount:desc', label: 'Amount: high → low' },
+  { value: 'amount:asc', label: 'Amount: low → high' },
+];
+
+const OUTSTANDING_SORT_OPTIONS = [
+  { value: 'balance:desc', label: 'Largest due first' },
+  { value: 'issuedAt:asc', label: 'Oldest unpaid first' },
+  { value: 'issuedAt:desc', label: 'Newest unpaid first' },
+  { value: 'total:desc', label: 'Invoice total: high → low' },
+  { value: 'patient:asc', label: 'Patient A → Z' },
+];
+
+function parseSort(encoded: string): { sort: string; dir: 'asc' | 'desc' } {
+  const [sort = 'receivedAt', dir = 'desc'] = encoded.split(':');
+  return { sort, dir: dir === 'asc' ? 'asc' : 'desc' };
+}
 
 function dt(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString(LOCALE_TAG[getLocale()], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
@@ -39,17 +82,42 @@ type RegisterTab = 'payments' | 'refunds' | 'outstanding';
 
 /**
  * The transaction-level detail behind the figures: every receipt, every approved refund and every
- * open balance. Paged and sorted on the server, so the figures stay the server's and a large
- * period never ships a whole table to the browser.
+ * open balance. Lazily queries ONLY the active tab, supports server-side sorting, receivables
+ * aging filters, and full-period CSV/Excel exports.
  */
-export function TransactionRegisters({ window, windowLabel }: { window: RevenueWindow; windowLabel: string }) {
+export function TransactionRegisters({
+  window,
+  windowLabel,
+  summary,
+  agingJump,
+}: {
+  window: RevenueWindow;
+  windowLabel: string;
+  summary?: RevenueSummary;
+  /** Bumped when the user clicks an aging bucket card above to jump straight into Outstanding. */
+  agingJump?: { key: AgingFilterKey; seq: number } | null;
+}) {
   const t = useT();
+  const toast = useToast();
   const [tab, setTab] = useState<RegisterTab>('payments');
   const [page, setPage] = useState(0);
   const [method, setMethod] = useState<PaymentMethod | ''>('');
   const [cashier, setCashier] = useState('');
   const [scope, setScope] = useState<OutstandingScope>('PERIOD');
+  const [agingKey, setAgingKey] = useState<AgingFilterKey>('ALL');
+  const [paymentSort, setPaymentSort] = useState('receivedAt:desc');
+  const [refundSort, setRefundSort] = useState('decidedAt:desc');
+  const [outstandingSort, setOutstandingSort] = useState('balance:desc');
+  const [exporting, setExporting] = useState(false);
   const debouncedCashier = useDebouncedValue(cashier, 300);
+
+  useEffect(() => {
+    if (!agingJump) return;
+    setTab('outstanding');
+    setScope('ALL');
+    setAgingKey(agingJump.key);
+    setPage(0);
+  }, [agingJump]);
 
   const key = JSON.stringify(window);
   const reset = <T,>(fn: (v: T) => void) => (v: T) => {
@@ -57,20 +125,55 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
     setPage(0);
   };
 
+  const pSort = parseSort(paymentSort);
+  const rSort = parseSort(refundSort);
+  const oSort = parseSort(outstandingSort);
+  const agingBounds = AGING_BOUNDS[agingKey];
+
+  // Only fetch the currently active tab — eliminates 2 unnecessary API calls per filter/page change.
   const payments = useQuery(
-    () => revenueApi.payments(window, { page, size: PAGE_SIZE, method, receivedBy: debouncedCashier }),
-    [key, page, method, debouncedCashier, tab],
-    { cacheKey: `revenue-payments:${key}:${page}:${method}:${debouncedCashier}` },
+    () =>
+      tab === 'payments'
+        ? revenueApi.payments(window, {
+            page,
+            size: PAGE_SIZE,
+            method,
+            receivedBy: debouncedCashier,
+            sort: pSort.sort,
+            dir: pSort.dir,
+          })
+        : Promise.resolve(null),
+    [key, page, method, debouncedCashier, paymentSort, tab === 'payments'],
+    { cacheKey: tab === 'payments' ? `revenue-payments:${key}:${page}:${method}:${debouncedCashier}:${paymentSort}` : undefined },
   );
   const refunds = useQuery(
-    () => revenueApi.refunds(window, { page, size: PAGE_SIZE }),
-    [key, page, tab],
-    { cacheKey: `revenue-refunds:${key}:${page}` },
+    () =>
+      tab === 'refunds'
+        ? revenueApi.refunds(window, { page, size: PAGE_SIZE, sort: rSort.sort, dir: rSort.dir })
+        : Promise.resolve(null),
+    [key, page, refundSort, tab === 'refunds'],
+    { cacheKey: tab === 'refunds' ? `revenue-refunds:${key}:${page}:${refundSort}` : undefined },
   );
   const outstanding = useQuery(
-    () => revenueApi.outstanding(window, { page, size: PAGE_SIZE, scope }),
-    [key, page, scope, tab],
-    { cacheKey: `revenue-outstanding:${key}:${page}:${scope}` },
+    () =>
+      tab === 'outstanding'
+        ? revenueApi.outstanding(window, {
+            page,
+            size: PAGE_SIZE,
+            scope,
+            minDays: agingBounds.minDays,
+            maxDays: agingBounds.maxDays,
+            sort: oSort.sort,
+            dir: oSort.dir,
+          })
+        : Promise.resolve(null),
+    [key, page, scope, agingKey, outstandingSort, tab === 'outstanding'],
+    {
+      cacheKey:
+        tab === 'outstanding'
+          ? `revenue-outstanding:${key}:${page}:${scope}:${agingKey}:${outstandingSort}`
+          : undefined,
+    },
   );
 
   const paymentColumns: Column<PaymentRow>[] = [
@@ -130,7 +233,7 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
     { key: 'payer', header: t('Payer'), cell: (r) => r.payerName ?? <span className="text-muted">{t('Self')}</span>, hideOnMobile: true },
     { key: 'total', header: t('Invoice total'), cell: (r) => formatAmount(r.totalAmount), className: 'text-right tabular-nums', hideOnMobile: true },
     { key: 'paid', header: t('Paid'), cell: (r) => formatAmount(r.netPaid), className: 'text-right tabular-nums', hideOnMobile: true },
-    { key: 'balance', header: t('Balance'), cell: (r) => formatAmount(r.balance), className: 'text-right tabular-nums' },
+    { key: 'balance', header: t('Balance'), cell: (r) => formatAmount(r.balance), className: 'text-right tabular-nums font-medium' },
     {
       key: 'status',
       header: t('Status'),
@@ -139,7 +242,18 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
           <Badge tone={r.paymentStatus === 'PARTIAL' ? 'warning' : 'neutral'}>
             {t(r.paymentStatus === 'PARTIAL' ? 'Part paid' : 'Unpaid')}
           </Badge>
-          <span className="text-xs text-muted">{t('{days}d', { days: r.daysOutstanding })}</span>
+          <span
+            className={cn(
+              'text-xs tabular-nums',
+              r.daysOutstanding > 90
+                ? 'font-semibold text-danger'
+                : r.daysOutstanding > 60
+                  ? 'font-medium text-warning'
+                  : 'text-muted',
+            )}
+          >
+            {t('{days}d', { days: r.daysOutstanding })}
+          </span>
         </span>
       ),
     },
@@ -148,11 +262,35 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
   const active =
     tab === 'payments' ? payments : tab === 'refunds' ? refunds : outstanding;
 
-  const exportCurrent = () => {
-    if (tab === 'payments' && payments.data) {
-      exportCsv(
-        payments.data.content as unknown as Record<string, unknown>[],
-        [
+  const fetchAllForExport = async <T,>(
+    loader: (p: number) => Promise<{ content: T[]; totalPages: number }>,
+  ): Promise<T[]> => {
+    const out: T[] = [];
+    let p = 0;
+    while (out.length < EXPORT_MAX_ROWS) {
+      const res = await loader(p);
+      out.push(...res.content);
+      p += 1;
+      if (p >= res.totalPages || res.content.length === 0) break;
+    }
+    return out.slice(0, EXPORT_MAX_ROWS);
+  };
+
+  const handleExport = async (format: 'csv' | 'excel') => {
+    setExporting(true);
+    try {
+      if (tab === 'payments') {
+        const rows = await fetchAllForExport((p) =>
+          revenueApi.payments(window, {
+            page: p,
+            size: EXPORT_BATCH_SIZE,
+            method,
+            receivedBy: debouncedCashier,
+            sort: pSort.sort,
+            dir: pSort.dir,
+          }),
+        );
+        const cols = [
           { key: 'id', header: t('Receipt') },
           { key: 'receivedAt', header: t('Received at') },
           { key: 'invoiceNumber', header: t('Invoice') },
@@ -163,13 +301,17 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
           { key: 'receivedBy', header: t('Received by') },
           { key: 'amount', header: t('Amount') },
           { key: 'refundedAmount', header: t('Refunded') },
-        ],
-        `revenue-payments-${windowLabel}.csv`,
-      );
-    } else if (tab === 'refunds' && refunds.data) {
-      exportCsv(
-        refunds.data.content as unknown as Record<string, unknown>[],
-        [
+        ];
+        if (format === 'excel') {
+          exportExcel(rows as unknown as Record<string, unknown>[], cols, 'Payments', `revenue-payments-${windowLabel}.xls`);
+        } else {
+          exportCsv(rows as unknown as Record<string, unknown>[], cols, `revenue-payments-${windowLabel}.csv`);
+        }
+      } else if (tab === 'refunds') {
+        const rows = await fetchAllForExport((p) =>
+          revenueApi.refunds(window, { page: p, size: EXPORT_BATCH_SIZE, sort: rSort.sort, dir: rSort.dir }),
+        );
+        const cols = [
           { key: 'decidedAt', header: t('Approved at') },
           { key: 'invoiceNumber', header: t('Invoice') },
           { key: 'patientName', header: t('Patient') },
@@ -177,13 +319,25 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
           { key: 'reason', header: t('Reason') },
           { key: 'requestedBy', header: t('Requested by') },
           { key: 'decidedBy', header: t('Approved by') },
-        ],
-        `revenue-refunds-${windowLabel}.csv`,
-      );
-    } else if (tab === 'outstanding' && outstanding.data) {
-      exportCsv(
-        outstanding.data.content as unknown as Record<string, unknown>[],
-        [
+        ];
+        if (format === 'excel') {
+          exportExcel(rows as unknown as Record<string, unknown>[], cols, 'Refunds', `revenue-refunds-${windowLabel}.xls`);
+        } else {
+          exportCsv(rows as unknown as Record<string, unknown>[], cols, `revenue-refunds-${windowLabel}.csv`);
+        }
+      } else {
+        const rows = await fetchAllForExport((p) =>
+          revenueApi.outstanding(window, {
+            page: p,
+            size: EXPORT_BATCH_SIZE,
+            scope,
+            minDays: agingBounds.minDays,
+            maxDays: agingBounds.maxDays,
+            sort: oSort.sort,
+            dir: oSort.dir,
+          }),
+        );
+        const cols = [
           { key: 'invoiceNumber', header: t('Invoice') },
           { key: 'issuedAt', header: t('Issued at') },
           { key: 'patientMrn', header: t('Patient ID') },
@@ -193,14 +347,29 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
           { key: 'netPaid', header: t('Paid') },
           { key: 'balance', header: t('Balance') },
           { key: 'daysOutstanding', header: t('Days outstanding') },
-        ],
-        `revenue-outstanding-${windowLabel}.csv`,
-      );
+        ];
+        if (format === 'excel') {
+          exportExcel(rows as unknown as Record<string, unknown>[], cols, 'Outstanding', `revenue-outstanding-${windowLabel}.xls`);
+        } else {
+          exportCsv(rows as unknown as Record<string, unknown>[], cols, `revenue-outstanding-${windowLabel}.csv`);
+        }
+      }
+      toast.success(t('Exported full filtered register'));
+    } catch {
+      toast.error(t('Unable to export register'));
+    } finally {
+      setExporting(false);
     }
   };
 
+  const paymentsCount = payments.data?.totalElements ?? summary?.collections.paymentCount;
+  const refundsCount = refunds.data?.totalElements ?? summary?.refunds.count;
+  const outstandingCount =
+    outstanding.data?.totalElements ??
+    (scope === 'ALL' ? summary?.outstanding.invoiceCount : summary?.billing.outstandingInvoiceCount);
+
   return (
-    <Card className="min-w-0">
+    <Card id="revenue-registers" className="min-w-0 scroll-mt-20">
       <div className="flex flex-col gap-3 border-b border-border px-4 pt-3 sm:flex-row sm:items-end sm:justify-between">
         <Tabs
           className="border-b-0"
@@ -210,15 +379,33 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
             setPage(0);
           }}
           tabs={[
-            { id: 'payments', label: `${t('Payments')}${payments.data ? ` (${payments.data.totalElements})` : ''}` },
-            { id: 'refunds', label: `${t('Refunds')}${refunds.data ? ` (${refunds.data.totalElements})` : ''}` },
-            { id: 'outstanding', label: `${t('Outstanding')}${outstanding.data ? ` (${outstanding.data.totalElements})` : ''}` },
+            { id: 'payments', label: `${t('Payments')}${paymentsCount != null ? ` (${paymentsCount})` : ''}` },
+            { id: 'refunds', label: `${t('Refunds')}${refundsCount != null ? ` (${refundsCount})` : ''}` },
+            { id: 'outstanding', label: `${t('Outstanding')}${outstandingCount != null ? ` (${outstandingCount})` : ''}` },
           ]}
         />
-        <Button variant="secondary" size="sm" className="mb-3" onClick={exportCurrent} disabled={!active.data || active.data.content.length === 0}>
-          <Download className="h-4 w-4" aria-hidden />
-          {t('Export page')}
-        </Button>
+        <div className="mb-3 flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={exporting}
+            onClick={() => void handleExport('csv')}
+            disabled={!active.data || active.data.content.length === 0}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden />
+            {t('Export CSV')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={exporting}
+            onClick={() => void handleExport('excel')}
+            disabled={!active.data || active.data.content.length === 0}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden />
+            {t('Excel')}
+          </Button>
+        </div>
       </div>
 
       {tab === 'payments' && (
@@ -238,7 +425,28 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
             <SearchInput
               value={cashier}
               onChange={(e) => reset(setCashier)(e.target.value)}
-              placeholder={t('Filter by who received it')}
+              placeholder={t('Search cashier username…')}
+            />
+          </div>
+          <div className="w-48 sm:ml-auto">
+            <Select
+              aria-label={t('Sort payments')}
+              value={paymentSort}
+              onChange={(e) => reset(setPaymentSort)(e.target.value)}
+              options={PAYMENT_SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
+            />
+          </div>
+        </div>
+      )}
+
+      {tab === 'refunds' && (
+        <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border p-4">
+          <div className="w-48">
+            <Select
+              aria-label={t('Sort refunds')}
+              value={refundSort}
+              onChange={(e) => reset(setRefundSort)(e.target.value)}
+              options={REFUND_SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
             />
           </div>
         </div>
@@ -246,7 +454,7 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
 
       {tab === 'outstanding' && (
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="w-64">
+          <div className="w-60">
             <Select
               aria-label={t('Which unpaid invoices to list')}
               value={scope}
@@ -255,6 +463,38 @@ export function TransactionRegisters({ window, windowLabel }: { window: RevenueW
                 { value: 'PERIOD', label: t('Issued in this period') },
                 { value: 'ALL', label: t('Every unpaid invoice, all time') },
               ]}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(Object.keys(AGING_BOUNDS) as AgingFilterKey[]).map((k) => {
+              const isSelected = agingKey === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setAgingKey(k);
+                    if (k !== 'ALL') setScope('ALL');
+                    setPage(0);
+                  }}
+                  className={cn(
+                    'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                    isSelected
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border text-muted hover:bg-surface-muted hover:text-foreground',
+                  )}
+                >
+                  {t(AGING_BOUNDS[k].label)}
+                </button>
+              );
+            })}
+          </div>
+          <div className="w-52 sm:ml-auto">
+            <Select
+              aria-label={t('Sort unpaid invoices')}
+              value={outstandingSort}
+              onChange={(e) => reset(setOutstandingSort)(e.target.value)}
+              options={OUTSTANDING_SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
             />
           </div>
         </div>

@@ -63,9 +63,19 @@ export const revenueApi = {
       .get<PageResponse<RefundRow>>('/revenue/refunds', { params: { ...windowParams(w), ...q } })
       .then((r) => r.data),
 
-  outstanding: (w: RevenueWindow, q: RegisterQuery & { scope?: OutstandingScope }) =>
+  outstanding: (
+    w: RevenueWindow,
+    q: RegisterQuery & { scope?: OutstandingScope; minDays?: number; maxDays?: number | null },
+  ) =>
     httpClient
-      .get<PageResponse<OutstandingRow>>('/revenue/outstanding', { params: { ...windowParams(w), ...q } })
+      .get<PageResponse<OutstandingRow>>('/revenue/outstanding', {
+        params: {
+          ...windowParams(w),
+          ...q,
+          minDays: q.minDays ?? undefined,
+          maxDays: q.maxDays ?? undefined,
+        },
+      })
       .then((r) => r.data),
 
   /** Cross-department financial rollup across Pathology, IPD, Pharmacy, and Radiology. */

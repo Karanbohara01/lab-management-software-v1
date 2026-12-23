@@ -81,6 +81,27 @@ class RevenuePeriodTest {
     }
 
     @Test
+    void nepaliBsMonthAndFiscalYearPresetsResolveAccurately() {
+        // 2026-11-04 AD = 2083-07-18 BS (Kartik 18, 2083)
+        Range thisBs = RevenuePeriod.of(Preset.THIS_BS_MONTH, WED);
+        assertThat(thisBs.to()).isEqualTo(WED);
+        assertThat(np.com.lims.common.calendar.BikramSambatCalendar.toBs(thisBs.from()).day()).isEqualTo(1);
+        assertThat(np.com.lims.common.calendar.BikramSambatCalendar.toBs(thisBs.from()).month())
+                .isEqualTo(np.com.lims.common.calendar.BikramSambatCalendar.toBs(WED).month());
+
+        Range lastBs = RevenuePeriod.of(Preset.LAST_BS_MONTH, WED);
+        assertThat(lastBs.to()).isEqualTo(thisBs.from().minusDays(1));
+        assertThat(np.com.lims.common.calendar.BikramSambatCalendar.toBs(lastBs.from()).day()).isEqualTo(1);
+
+        // Fiscal year starts on Shrawan 1 (BS month 4, day 1)
+        Range fy = RevenuePeriod.of(Preset.THIS_FISCAL_YEAR, WED);
+        var fyStartBs = np.com.lims.common.calendar.BikramSambatCalendar.toBs(fy.from());
+        assertThat(fyStartBs.month()).isEqualTo(4);
+        assertThat(fyStartBs.day()).isEqualTo(1);
+        assertThat(fy.to()).isEqualTo(WED);
+    }
+
+    @Test
     void rejectsHalfAndInvertedAndOversizedRanges() {
         assertThatThrownBy(() -> RevenuePeriod.resolve(null, LocalDate.of(2026, 1, 1), null))
                 .isInstanceOf(ApiException.class);

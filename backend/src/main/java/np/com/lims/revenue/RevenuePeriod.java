@@ -1,5 +1,7 @@
 package np.com.lims.revenue;
 
+import np.com.lims.common.calendar.BikramSambatCalendar;
+import np.com.lims.common.calendar.BsDate;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
 
@@ -39,7 +41,9 @@ public final class RevenuePeriod {
     }
 
     public enum Preset {
-        TODAY, YESTERDAY, LAST_7_DAYS, LAST_30_DAYS, THIS_WEEK, LAST_WEEK, THIS_MONTH, LAST_MONTH, THIS_YEAR
+        TODAY, YESTERDAY, LAST_7_DAYS, LAST_30_DAYS, THIS_WEEK, LAST_WEEK,
+        THIS_MONTH, LAST_MONTH, THIS_YEAR,
+        THIS_BS_MONTH, LAST_BS_MONTH, THIS_FISCAL_YEAR
     }
 
     /** Inclusive local-date bounds. */
@@ -111,6 +115,24 @@ public final class RevenuePeriod {
                 yield new Range(firstOfThisMonth.minusMonths(1), firstOfThisMonth.minusDays(1));
             }
             case THIS_YEAR -> new Range(today.withDayOfYear(1), today);
+            case THIS_BS_MONTH -> {
+                BsDate bs = BikramSambatCalendar.toBs(today);
+                yield new Range(BikramSambatCalendar.toAd(bs.year(), bs.month(), 1), today);
+            }
+            case LAST_BS_MONTH -> {
+                BsDate bs = BikramSambatCalendar.toBs(today);
+                int prevMonth = bs.month() == 1 ? 12 : bs.month() - 1;
+                int prevYear = bs.month() == 1 ? bs.year() - 1 : bs.year();
+                int lastDay = BikramSambatCalendar.daysInMonth(prevYear, prevMonth);
+                yield new Range(
+                        BikramSambatCalendar.toAd(prevYear, prevMonth, 1),
+                        BikramSambatCalendar.toAd(prevYear, prevMonth, lastDay));
+            }
+            case THIS_FISCAL_YEAR -> {
+                BsDate bs = BikramSambatCalendar.toBs(today);
+                int fyStartYear = bs.month() >= 4 ? bs.year() : bs.year() - 1;
+                yield new Range(BikramSambatCalendar.toAd(fyStartYear, 4, 1), today);
+            }
         };
     }
 

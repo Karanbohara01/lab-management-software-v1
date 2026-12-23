@@ -113,12 +113,14 @@ public class RevenueController {
                                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                                     @RequestParam(required = false) Long branchId,
                                                     @RequestParam(defaultValue = "PERIOD") OutstandingScope scope,
+                                                    @RequestParam(required = false) Integer minDays,
+                                                    @RequestParam(required = false) Integer maxDays,
                                                     @RequestParam(defaultValue = "0") int page,
                                                     @RequestParam(defaultValue = "20") int size,
                                                     @RequestParam(required = false) String sort,
                                                     @RequestParam(defaultValue = "desc") String dir) {
-        return service.outstanding(RevenuePeriod.resolve(preset, from, to), branchId, scope, Math.max(0, page), size,
-                sort, !"asc".equalsIgnoreCase(dir));
+        return service.outstanding(RevenuePeriod.resolve(preset, from, to), branchId, scope, minDays, maxDays,
+                Math.max(0, page), size, sort, !"asc".equalsIgnoreCase(dir));
     }
 
     /**

@@ -19,6 +19,9 @@ export type RevenuePreset =
   | 'LAST_WEEK'
   | 'THIS_MONTH'
   | 'LAST_MONTH'
+  | 'THIS_BS_MONTH'
+  | 'LAST_BS_MONTH'
+  | 'THIS_FISCAL_YEAR'
   | 'THIS_YEAR';
 
 export const REVENUE_PRESET_LABEL: Record<RevenuePreset, string> = {
@@ -30,6 +33,9 @@ export const REVENUE_PRESET_LABEL: Record<RevenuePreset, string> = {
   LAST_WEEK: 'Last week',
   THIS_MONTH: 'This month',
   LAST_MONTH: 'Last month',
+  THIS_BS_MONTH: 'This BS month',
+  LAST_BS_MONTH: 'Last BS month',
+  THIS_FISCAL_YEAR: 'This fiscal year',
   THIS_YEAR: 'This year',
 };
 
@@ -40,6 +46,7 @@ export interface BillingSummary {
   grossCharges: number;
   lineDiscounts: number;
   invoiceDiscounts: number;
+  b2bDiscounts?: number;
   totalDiscounts: number;
   subtotal: number;
   taxableAmount: number;
@@ -62,6 +69,13 @@ export interface CashierTotal {
   amount: number;
 }
 
+export interface CashierMethodTotal {
+  receivedBy: string;
+  method: PaymentMethod;
+  transactions: number;
+  amount: number;
+}
+
 export interface CollectionSummary {
   paymentCount: number;
   grossCollected: number;
@@ -69,6 +83,7 @@ export interface CollectionSummary {
   onAccount: number;
   byMethod: MethodTotal[];
   byCashier: CashierTotal[];
+  byCashierMethod?: CashierMethodTotal[];
 }
 
 export interface RefundSummary {
@@ -87,9 +102,19 @@ export interface CancelledSummary {
   billedAsIssued: number;
 }
 
+export interface AgingBucket {
+  key: string;
+  label: string;
+  minDays: number;
+  maxDays: number | null;
+  invoiceCount: number;
+  amount: number;
+}
+
 export interface OutstandingSummary {
   amount: number;
   invoiceCount: number;
+  aging?: AgingBucket[];
 }
 
 export interface Comparison {
