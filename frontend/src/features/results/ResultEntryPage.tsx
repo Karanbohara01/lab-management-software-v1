@@ -509,14 +509,19 @@ export function ResultEntryPage() {
     }
   };
 
+  const cultureSaveRef = useRef<(() => Promise<void>) | null>(null);
+  const [cultureDirty, setCultureDirty] = useState(false);
+
   const saveShortcutRef = useRef<{
     save: (opts?: { nextId?: number; alsoVerify?: boolean }) => Promise<void>;
+    isCulture: boolean;
     editable: boolean;
     saving: boolean;
     nextPendingId?: number;
-  }>({ save, editable, saving });
+  }>({ save, isCulture: false, editable, saving });
   saveShortcutRef.current = {
     save,
+    isCulture: result?.resultMode === 'CULTURE',
     editable,
     saving,
     nextPendingId: (siblingsQ.data?.content ?? []).find((s) => s.id !== result?.id && s.status === 'PENDING')?.id,
@@ -531,8 +536,12 @@ export function ResultEntryPage() {
       if (!cur.editable || cur.saving) return;
       if (e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void cur.save();
-      } else if (e.shiftKey && e.key === 'Enter') {
+        if (cur.isCulture) {
+          void cultureSaveRef.current?.();
+        } else {
+          void cur.save();
+        }
+      } else if (e.shiftKey && e.key === 'Enter' && !cur.isCulture) {
         e.preventDefault();
         void cur.save({ nextId: cur.nextPendingId });
       }
@@ -706,7 +715,7 @@ export function ResultEntryPage() {
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {isDirty && (
+          {(isDirty || cultureDirty) && (
             <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
               <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden />
               {t('Unsaved')}
@@ -731,7 +740,13 @@ export function ResultEntryPage() {
               size="sm"
               className="h-7 text-xs"
               loading={saving}
-              onClick={() => void save()}
+              onClick={() => {
+                if (result.resultMode === 'CULTURE') {
+                  void cultureSaveRef.current?.();
+                } else {
+                  void save();
+                }
+              }}
               title="Ctrl+S"
             >
               {t('Save')}
@@ -983,7 +998,13 @@ export function ResultEntryPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
           {result.resultMode === 'CULTURE' ? (
-            <CultureEntryForm result={result} editable={editable} onSaved={refetch} />
+            <CultureEntryForm
+              result={result}
+              editable={editable}
+              onSaved={refetch}
+              saveRef={cultureSaveRef}
+              onDirtyChange={setCultureDirty}
+            />
           ) : (
           <Card>
             <CardHeader

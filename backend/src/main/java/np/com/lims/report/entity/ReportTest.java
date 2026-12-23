@@ -56,6 +56,10 @@ public class ReportTest {
     @Column(name = "clinical_interpretation", columnDefinition = "TEXT")
     private String clinicalInterpretation;
 
+    /** Structured JSON snapshot of microbiology culture & sensitivity findings for clean table rendering. */
+    @Column(name = "culture_json", columnDefinition = "TEXT")
+    private String cultureJson;
+
     @Column(name = "strip_image_data_uri", columnDefinition = "MEDIUMTEXT")
     private String stripImageDataUri;
 
@@ -168,6 +172,14 @@ public class ReportTest {
 
     public String getClinicalInterpretation() {
         return clinicalInterpretation;
+    }
+
+    public String getCultureJson() {
+        return cultureJson;
+    }
+
+    public void setCultureJson(String cultureJson) {
+        this.cultureJson = cultureJson;
     }
 
     public String getStripImageDataUri() {

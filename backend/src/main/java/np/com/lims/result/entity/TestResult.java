@@ -108,6 +108,10 @@ public class TestResult extends BaseEntity {
     @Column(name = "culture_growth", length = 24)
     private CultureGrowth cultureGrowth;
 
+    /** Technician-authored culture finding / result statement printed in the Result column. */
+    @Column(name = "culture_result_text", length = 1000)
+    private String cultureResultText;
+
     @Column(name = "has_abnormal", nullable = false)
     private boolean hasAbnormal;
 
@@ -475,5 +479,13 @@ public class TestResult extends BaseEntity {
 
     public void setIncubationDate(LocalDate incubationDate) {
         this.incubationDate = incubationDate;
+    }
+
+    public String getCultureResultText() {
+        return cultureResultText;
+    }
+
+    public void setCultureResultText(String cultureResultText) {
+        this.cultureResultText = cultureResultText;
     }
 }

@@ -46,11 +46,13 @@ export interface CultureIsolate {
 export interface CultureBlock {
   growth: CultureGrowth;
   growthDescription: string;
+  resultText?: string | null;
   isolates: CultureIsolate[];
 }
 
 export interface CultureRequest {
   growth: CultureGrowth;
+  resultText?: string | null;
   comment?: string | null;
   isolates: Array<{
     organismName: string;

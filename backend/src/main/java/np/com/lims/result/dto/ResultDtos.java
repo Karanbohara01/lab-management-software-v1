@@ -122,9 +122,13 @@ public final class ResultDtos {
 
     public record CultureRequest(
             @NotNull CultureGrowth growth,
+            @Size(max = 1000) String resultText,
             @Size(max = 2000) String comment,
             @Valid List<IsolateInput> isolates
     ) {
+        public CultureRequest(CultureGrowth growth, String comment, List<IsolateInput> isolates) {
+            this(growth, null, comment, isolates);
+        }
     }
 
     public record SusceptibilityDto(
@@ -163,6 +167,7 @@ public final class ResultDtos {
     public record CultureDto(
             CultureGrowth growth,
             String growthDescription,
+            String resultText,
             List<IsolateDto> isolates
     ) {
         static CultureDto from(TestResult r) {
@@ -170,6 +175,7 @@ public final class ResultDtos {
                 return null;
             }
             return new CultureDto(r.getCultureGrowth(), r.getCultureGrowth().description(),
+                    r.getCultureResultText(),
                     r.getCultureIsolates().stream().map(IsolateDto::from).toList());
         }
     }

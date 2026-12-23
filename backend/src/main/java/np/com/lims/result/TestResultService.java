@@ -276,14 +276,15 @@ public class TestResultService {
         String actor = CurrentUser.username();
 
         result.applyCultureGrowth(request.growth());
+        result.setCultureResultText(trimToNull(request.resultText()));
         if (request.comment() != null) {
             result.setComment(trimToNull(request.comment()));
         }
 
         List<IsolateInput> isolates = request.isolates() == null ? List.of() : request.isolates();
-        if (request.growth() == CultureGrowth.GROWTH && isolates.isEmpty()) {
+        if (request.growth() == CultureGrowth.GROWTH && isolates.isEmpty() && trimToNull(request.resultText()) == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED,
-                    "Record at least one isolate, or set the outcome to no growth / normal flora / mixed flora.");
+                    "Write the culture result or record at least one isolate, or change the outcome to no growth / normal flora / mixed flora.");
         }
         if (request.growth() != CultureGrowth.GROWTH && !isolates.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED,

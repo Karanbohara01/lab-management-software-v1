@@ -46,6 +46,8 @@ public class ReportService {
 
     private static final String MODULE = "REPORT";
     private static final String REPORT_SEQUENCE = "REPORT_NUMBER";
+    private static final com.fasterxml.jackson.databind.ObjectMapper CULTURE_JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
 
     private final ReportRepository reportRepository;
     private final LabOrderRepository orderRepository;
@@ -300,14 +302,16 @@ public class ReportService {
 
         for (TestResult result : selected) {
             LabTest test = testsById.get(result.getTestId());
+            String cultureJson = buildCultureJson(result);
             ReportTest block = report.addTest(
                     result.getTestCode(), result.getTestName(), result.getDepartmentName(),
                     test == null ? null : test.getMethod(),
                     result.getSample().getSpecimenType().name(),
                     result.getSample().getAccessionNumber(),
                     result.getSample().getCollectedAt(), result.getSample().getReceivedAt(),
-                    blockComment(result), result.getVerifiedBy(), result.getApprovedBy(), result.getApprovedAt());
+                    blockComment(result, cultureJson != null), result.getVerifiedBy(), result.getApprovedBy(), result.getApprovedAt());
             block.setSourceResultId(result.getId());
+            block.setCultureJson(cultureJson);
             block.applyPresentation(
                     test == null ? "STANDARD" : test.getReportLayout(),
                     test == null ? null : test.getCutoffLegendJson(),
@@ -566,15 +570,17 @@ public class ReportService {
         return reportRepository.findDetailedById(id).orElseThrow(() -> ApiException.notFound("Report", id));
     }
 
-    /** Report block comment = culture findings (if any), then specimen-condition note, then the comment. */
-    private static String blockComment(TestResult result) {
+    /** Report block comment = specimen-condition note + technician comment (plus legacy culture narrative only when no structured snapshot). */
+    private static String blockComment(TestResult result, boolean hasStructuredCulture) {
         String condition = result.getSample() == null || result.getSample().getCondition() == null
                 ? "" : result.getSample().getCondition().summary();
         String comment = result.getComment() == null ? "" : result.getComment().trim();
         java.util.List<String> parts = new java.util.ArrayList<>();
-        String culture = cultureNarrative(result);
-        if (!culture.isBlank()) {
-            parts.add(culture);
+        if (!hasStructuredCulture) {
+            String culture = cultureNarrative(result);
+            if (!culture.isBlank()) {
+                parts.add(culture);
+            }
         }
         if (!condition.isBlank()) {
             parts.add("Specimen: " + condition + ".");
@@ -583,6 +589,71 @@ public class ReportService {
             parts.add(comment);
         }
         return parts.isEmpty() ? null : String.join("\n", parts);
+    }
+
+    /** Structured JSON snapshot of culture findings for clean table rendering on screen & PDF. */
+    private static String buildCultureJson(TestResult result) {
+        if (!result.isCulture() || result.getCultureGrowth() == null) {
+            return null;
+        }
+        String resultText = StringUtils.hasText(result.getCultureResultText())
+                ? result.getCultureResultText().trim()
+                : defaultCultureSummary(result);
+
+        java.util.List<java.util.Map<String, Object>> isolates = new java.util.ArrayList<>();
+        for (np.com.lims.result.entity.CultureIsolate iso : result.getCultureIsolates()) {
+            java.util.Map<String, Object> isoMap = new java.util.LinkedHashMap<>();
+            isoMap.put("sequenceNo", iso.getSequenceNo());
+            isoMap.put("organismName", iso.getOrganismName());
+            isoMap.put("colonyCount", iso.getColonyCount());
+            isoMap.put("significance", iso.getSignificance() == null ? null : iso.getSignificance().name());
+            isoMap.put("note", iso.getNote());
+            isoMap.put("sensitive", susceptibilityLabels(iso, np.com.lims.result.entity.Susceptibility.S));
+            isoMap.put("resistant", susceptibilityLabels(iso, np.com.lims.result.entity.Susceptibility.R));
+            isoMap.put("intermediate", susceptibilityLabels(iso, np.com.lims.result.entity.Susceptibility.I));
+            isoMap.put("sdd", susceptibilityLabels(iso, np.com.lims.result.entity.Susceptibility.SDD));
+            isolates.add(isoMap);
+        }
+
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("growth", result.getCultureGrowth().name());
+        payload.put("growthDescription", result.getCultureGrowth().description());
+        payload.put("resultText", resultText);
+        payload.put("isolates", isolates);
+        try {
+            return CULTURE_JSON.writeValueAsString(payload);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String defaultCultureSummary(TestResult result) {
+        if (result.getCultureGrowth() == np.com.lims.result.entity.CultureGrowth.GROWTH
+                && !result.getCultureIsolates().isEmpty()) {
+            return result.getCultureIsolates().stream()
+                    .map(iso -> StringUtils.hasText(iso.getColonyCount())
+                            ? iso.getOrganismName() + " isolated (" + iso.getColonyCount() + ")"
+                            : iso.getOrganismName() + " isolated")
+                    .collect(java.util.stream.Collectors.joining("; "));
+        }
+        return result.getCultureGrowth().description();
+    }
+
+    private static java.util.List<String> susceptibilityLabels(np.com.lims.result.entity.CultureIsolate iso,
+                                                               np.com.lims.result.entity.Susceptibility interpretation) {
+        return iso.getSusceptibilities().stream()
+                .filter(s -> s.getInterpretation() == interpretation)
+                .map(s -> {
+                    String name = s.getAntibioticName();
+                    if (StringUtils.hasText(s.getZoneMm())) {
+                        return name + " (" + s.getZoneMm().trim() + " mm)";
+                    }
+                    if (StringUtils.hasText(s.getMicValue())) {
+                        return name + " (MIC " + s.getMicValue().trim() + ")";
+                    }
+                    return name;
+                })
+                .toList();
     }
 
     /** Plain-text rendering of a culture & sensitivity result for the report block. */

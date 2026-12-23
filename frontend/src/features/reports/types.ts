@@ -43,6 +43,7 @@ export interface ReportTestBlock {
   reportLayout?: 'STANDARD' | 'SEMI_QUANT_PROFILE' | string | null;
   cutoffLegendJson?: string | null;
   clinicalInterpretation?: string | null;
+  cultureJson?: string | null;
   stripImageDataUri?: string | null;
   lotNumber?: string | null;
   incubationDate?: string | null;

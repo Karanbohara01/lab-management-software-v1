@@ -482,7 +482,9 @@ export function ReportDocument({
               </div>
             )}
 
-            {isNarrative ? (
+            {test.cultureJson ? (
+              <CultureResultBody report={report} test={test} />
+            ) : isNarrative ? (
               <NarrativeResultBody report={report} test={test} />
             ) : isSemiQuant ? (
               <SemiQuantResultTable report={report} test={test} cutoffs={cutoffs ?? DEFAULT_LINE_BLOT_CUTOFFS} />
@@ -694,6 +696,126 @@ function isImpression(name: string): boolean {
     n.startsWith('IMPRESSION ') ||
     n.startsWith('FINAL IMPRESSION') ||
     n.startsWith('DIAGNOSIS')
+  );
+}
+
+/**
+ * Structured Culture & Sensitivity block matching {@code cultureBody} in ReportPdfHtml.java:
+ * shows the technician-authored Result row in our standard brand header followed by a clean
+ * 3-column Sensitive / Resistant / Intermediate antibiotic table per isolate.
+ */
+function CultureResultBody({ report, test }: { report: ReportDetail; test: ReportTestBlock }) {
+  const t = useT();
+  let parsed: {
+    growth?: string;
+    resultText?: string;
+    isolates?: Array<{
+      sequenceNo?: number;
+      organismName?: string;
+      colonyCount?: string | null;
+      note?: string | null;
+      sensitive?: string[];
+      resistant?: string[];
+      intermediate?: string[];
+      sdd?: string[];
+    }>;
+  } | null = null;
+  try {
+    parsed = test.cultureJson ? JSON.parse(test.cultureJson) : null;
+  } catch {
+    parsed = null;
+  }
+  if (!parsed) return null;
+
+  const isSignificant = parsed.growth === 'GROWTH';
+  const resultText = parsed.resultText ?? '';
+  const isolates = parsed.isolates ?? [];
+
+  return (
+    <div className="mt-1.5 space-y-2.5">
+      <table className="w-full table-fixed border-collapse text-xs">
+        <colgroup>
+          <col className="w-[36%]" />
+          <col className="w-[64%]" />
+        </colgroup>
+        <thead>
+          <tr>
+            <td colSpan={2} className="pb-1 text-[9px] uppercase tracking-wide text-gray-400">
+              {report.patientName} · MRN {report.patientMrn} · {report.reportNumber}
+            </td>
+          </tr>
+          <tr className="border-y-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left text-[11px] uppercase tracking-wide">
+            <th scope="col" className="py-1.5 pl-2 text-[hsl(var(--brand-900))]">{t('Investigation')}</th>
+            <th scope="col" className="py-1.5 pr-2 text-[hsl(var(--brand-900))]">{t('Result')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="break-inside-avoid border-b border-gray-200">
+            <td className="py-2 pl-2 pr-3 align-top text-gray-900">{test.testName}</td>
+            <td
+              className={`py-2 pr-2 align-top whitespace-pre-wrap text-gray-900 ${
+                isSignificant ? 'font-semibold' : 'font-normal'
+              }`}
+            >
+              {resultText}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {isolates.map((iso, idx) => {
+        const sensitive = iso.sensitive ?? [];
+        const resistant = iso.resistant ?? [];
+        const intermediate = [
+          ...(iso.intermediate ?? []),
+          ...(iso.sdd ?? []).map((d) => `${d} (SDD)`),
+        ];
+        const maxRows = Math.max(sensitive.length, resistant.length, intermediate.length);
+        return (
+          <div key={iso.sequenceNo ?? idx} className="break-inside-avoid space-y-1">
+            {isolates.length > 1 && iso.organismName && (
+              <p className="text-[11px] font-semibold italic text-[hsl(var(--brand-900))]">
+                {iso.organismName}
+                {iso.colonyCount ? ` — ${iso.colonyCount}` : ''}
+              </p>
+            )}
+            {maxRows > 0 && (
+              <table className="w-full table-fixed border-collapse text-[11px]">
+                <thead>
+                  <tr className="border-t-2 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] text-left text-[hsl(var(--brand-900))]">
+                    <th scope="col" className="w-1/3 border border-gray-300 px-2.5 py-1.5 font-bold">
+                      {t('Sensitive Antibiotics')}
+                    </th>
+                    <th scope="col" className="w-1/3 border border-gray-300 px-2.5 py-1.5 font-bold">
+                      {t('Resistant Antibiotics')}
+                    </th>
+                    <th scope="col" className="w-1/3 border border-gray-300 px-2.5 py-1.5 font-bold">
+                      {t('Intermediate Antibiotics')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: maxRows }).map((_, ri) => (
+                    <tr key={ri}>
+                      <td className="border border-gray-300 px-2.5 py-1 align-top text-gray-900">
+                        {sensitive[ri] ?? ''}
+                      </td>
+                      <td className="border border-gray-300 px-2.5 py-1 align-top text-gray-900">
+                        {resistant[ri] ?? ''}
+                      </td>
+                      <td className="border border-gray-300 px-2.5 py-1 align-top text-gray-900">
+                        {intermediate[ri] ?? ''}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {iso.note && <p className="text-[10px] italic text-gray-600">{iso.note}</p>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

@@ -38,6 +38,9 @@ public final class ReportPdfHtml {
     /** {@code LabTest.reportLayout} value for a descriptive test printed as prose. */
     static final String NARRATIVE_LAYOUT = "NARRATIVE";
 
+    private static final com.fasterxml.jackson.databind.ObjectMapper CULTURE_JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
     private static final String ARROW_UP = "up";
     private static final String ARROW_DOWN = "down";
 
@@ -223,7 +226,9 @@ public final class ReportPdfHtml {
             h.append(times).append("</div>");
         }
 
-        if (NARRATIVE_LAYOUT.equalsIgnoreCase(test.reportLayout())) {
+        if (notBlank(test.cultureJson())) {
+            cultureBody(h, report, test);
+        } else if (NARRATIVE_LAYOUT.equalsIgnoreCase(test.reportLayout())) {
             narrativeBody(h, report, test);
         } else {
             resultTable(h, report, test);
@@ -245,6 +250,95 @@ public final class ReportPdfHtml {
         if (test.approvedAt() != null) h.append(" &#183; ").append(dt(test.approvedAt(), ctx.zone()));
         h.append("</div>");
         h.append("</div>");
+    }
+
+    /**
+     * Structured Culture & Sensitivity block: shows the written Result statement cleanly in the
+     * standard LIMS table header followed by a 3-column Sensitive / Resistant / Intermediate
+     * antibiotic table for each isolate with susceptibility results.
+     */
+    @SuppressWarnings("unchecked")
+    private static void cultureBody(StringBuilder h, Detail report, TestBlock test) {
+        Map<String, Object> parsed;
+        try {
+            parsed = CULTURE_JSON.readValue(test.cultureJson(), Map.class);
+        } catch (Exception e) {
+            resultTable(h, report, test);
+            return;
+        }
+        String growth = parsed.get("growth") == null ? "" : String.valueOf(parsed.get("growth"));
+        String resultText = parsed.get("resultText") == null ? "" : String.valueOf(parsed.get("resultText"));
+        boolean isSignificant = "GROWTH".equalsIgnoreCase(growth);
+
+        h.append("<table class=\"res\">");
+        h.append("<thead>");
+        h.append("<tr><td colspan=\"2\" class=\"res-ident\">")
+                .append(esc(report.patientName())).append(" &#183; MRN ").append(esc(report.patientMrn()))
+                .append(" &#183; ").append(esc(report.reportNumber())).append("</td></tr>");
+        h.append("<tr class=\"res-head\">")
+                .append("<th style=\"width:36%;\">INVESTIGATION</th>")
+                .append("<th style=\"width:64%;\">RESULT</th>")
+                .append("</tr>");
+        h.append("</thead><tbody>");
+        h.append("<tr>");
+        h.append("<td class=\"c-name\">").append(esc(test.testName())).append("</td>");
+        h.append("<td class=\"cult-res").append(isSignificant ? " b" : "").append("\">")
+                .append(esc(resultText)).append("</td>");
+        h.append("</tr></tbody></table>");
+
+        Object isoObj = parsed.get("isolates");
+        if (isoObj instanceof List<?> isolates && !isolates.isEmpty()) {
+            boolean multi = isolates.size() > 1;
+            for (Object item : isolates) {
+                if (!(item instanceof Map<?, ?> rawIso)) continue;
+                String orgName = rawIso.get("organismName") == null ? "" : String.valueOf(rawIso.get("organismName"));
+                String count = rawIso.get("colonyCount") == null ? "" : String.valueOf(rawIso.get("colonyCount"));
+                String note = rawIso.get("note") == null ? "" : String.valueOf(rawIso.get("note"));
+                List<String> sensitive = toStringList(rawIso.get("sensitive"));
+                List<String> resistant = toStringList(rawIso.get("resistant"));
+                List<String> intermediate = toStringList(rawIso.get("intermediate"));
+                List<String> sdd = toStringList(rawIso.get("sdd"));
+                if (!sdd.isEmpty()) {
+                    List<String> merged = new ArrayList<>(intermediate);
+                    for (String d : sdd) merged.add(d + " (SDD)");
+                    intermediate = merged;
+                }
+
+                if (multi && notBlank(orgName)) {
+                    h.append("<div class=\"cult-iso\">").append(esc(orgName));
+                    if (notBlank(count)) h.append(" &#8212; ").append(esc(count));
+                    h.append("</div>");
+                }
+                int maxRows = Math.max(sensitive.size(), Math.max(resistant.size(), intermediate.size()));
+                if (maxRows > 0) {
+                    h.append("<table class=\"cult-ab\"><thead><tr>")
+                            .append("<th>Sensitive Antibiotics</th>")
+                            .append("<th>Resistant Antibiotics</th>")
+                            .append("<th>Intermediate Antibiotics</th>")
+                            .append("</tr></thead><tbody>");
+                    for (int r = 0; r < maxRows; r++) {
+                        h.append("<tr>");
+                        h.append("<td>").append(r < sensitive.size() ? esc(sensitive.get(r)) : "").append("</td>");
+                        h.append("<td>").append(r < resistant.size() ? esc(resistant.get(r)) : "").append("</td>");
+                        h.append("<td>").append(r < intermediate.size() ? esc(intermediate.get(r)) : "").append("</td>");
+                        h.append("</tr>");
+                    }
+                    h.append("</tbody></table>");
+                }
+                if (notBlank(note)) {
+                    h.append("<div class=\"res-comment\">").append(esc(note)).append("</div>");
+                }
+            }
+        }
+    }
+
+    private static List<String> toStringList(Object obj) {
+        if (!(obj instanceof List<?> list)) return List.of();
+        List<String> out = new ArrayList<>(list.size());
+        for (Object o : list) {
+            if (o != null && notBlank(String.valueOf(o))) out.add(String.valueOf(o));
+        }
+        return out;
     }
 
     /**
@@ -769,6 +863,15 @@ public final class ReportPdfHtml {
                 .narr-text { vertical-align: top; padding: 1.6mm 0; font-size: 8pt; line-height: 1.45;
                              color: #111; white-space: pre-wrap; border-bottom: 0.2pt solid #eee; }
                 .narr-impression { font-weight: bold; }
+                .cult-res { padding: 1.6mm 1.5mm; font-size: 8.5pt; color: #111; white-space: pre-wrap; }
+                .cult-iso { margin-top: 2mm; font-size: 7.5pt; font-weight: bold; font-style: italic; color: #1e3a8a; }
+                .cult-ab { width: 100%; border-collapse: collapse; margin-top: 2mm; table-layout: fixed;
+                           page-break-inside: avoid; }
+                .cult-ab th { width: 33.33%; background-color: #eff6ff; color: #1e3a8a; font-size: 7.5pt;
+                              font-weight: bold; text-align: left; padding: 1.4mm 2mm;
+                              border: 0.5pt solid #cbd5e1; border-top: 1pt solid #1e3a8a; }
+                .cult-ab td { padding: 1.2mm 2mm; font-size: 7.8pt; color: #111;
+                              border: 0.5pt solid #cbd5e1; vertical-align: top; }
                 .interp { border: 0.5pt solid #bbb; margin-top: 2mm; page-break-inside: avoid; }
                 .interp-head { background-color: #f1f1f1; font-weight: bold; font-size: 7pt;
                                color: #1e3a8a; text-transform: uppercase; padding: 1mm 2mm; }

@@ -135,6 +135,7 @@ public final class ReportDtos {
             Long sourceResultId,
             String testCode, String testName, String departmentName, String method,
             String reportLayout, String cutoffLegendJson, String clinicalInterpretation,
+            String cultureJson,
             String stripImageDataUri, String lotNumber, LocalDate incubationDate,
             String specimen,
             String accessionNumber, Instant collectedAt, Instant receivedAt, String comment, String verifiedBy,
@@ -147,13 +148,14 @@ public final class ReportDtos {
                          String accessionNumber, Instant collectedAt, Instant receivedAt, String comment,
                          String verifiedBy, String approvedBy, Instant approvedAt, List<ParameterLine> parameters) {
             this(null, testCode, testName, departmentName, method, reportLayout, cutoffLegendJson,
-                    clinicalInterpretation, stripImageDataUri, lotNumber, incubationDate, specimen,
+                    clinicalInterpretation, null, stripImageDataUri, lotNumber, incubationDate, specimen,
                     accessionNumber, collectedAt, receivedAt, comment, verifiedBy, approvedBy, approvedAt, parameters);
         }
 
         static TestBlock from(ReportTest t) {
             return new TestBlock(t.getSourceResultId(), t.getTestCode(), t.getTestName(), t.getDepartmentName(), t.getMethod(),
                     t.getReportLayout(), t.getCutoffLegendJson(), t.getClinicalInterpretation(),
+                    t.getCultureJson(),
                     t.getStripImageDataUri(), t.getLotNumber(), t.getIncubationDate(),
                     t.getSpecimen(), t.getAccessionNumber(), t.getCollectedAt(), t.getReceivedAt(), t.getComment(),
                     t.getVerifiedBy(), t.getApprovedBy(), t.getApprovedAt(),
