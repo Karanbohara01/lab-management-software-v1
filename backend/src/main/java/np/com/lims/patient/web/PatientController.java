@@ -12,9 +12,12 @@ import np.com.lims.patient.dto.PatientDtos.MatchCandidate;
 import np.com.lims.patient.dto.PatientDtos.MatchRequest;
 import np.com.lims.patient.dto.PatientDtos.MergePreview;
 import np.com.lims.patient.dto.PatientDtos.MergeRequest;
+import np.com.lims.patient.dto.PatientDtos.Summary;
 import np.com.lims.patient.dto.PatientDtos.UpsertRequest;
+import np.com.lims.patient.entity.Gender;
 import np.com.lims.patient.entity.IdentifierType;
 import np.com.lims.patient.entity.PatientCategory;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -53,8 +56,22 @@ public class PatientController {
             @RequestParam(required = false) String query,
             @RequestParam(required = false) PatientCategory category,
             @RequestParam(defaultValue = "true") boolean activeOnly,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Gender gender,
+            @RequestParam(defaultValue = "false") boolean vipOnly,
+            @RequestParam(defaultValue = "false") boolean missingPhoneOnly,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) Long branchId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return PageResponse.from(service.search(query, category, activeOnly, pageable));
+        return PageResponse.from(service.searchFiltered(
+                query, category, activeOnly, status, gender, vipOnly, missingPhoneOnly, from, to, branchId, pageable));
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("hasAuthority('PERM_PATIENT_READ')")
+    public Summary summary(@RequestParam(required = false) Long branchId) {
+        return service.summary(branchId);
     }
 
     /** Real-time duplicate detection for the registration screen. */

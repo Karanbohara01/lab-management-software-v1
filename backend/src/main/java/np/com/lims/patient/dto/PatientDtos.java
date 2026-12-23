@@ -158,6 +158,21 @@ public final class PatientDtos {
         }
     }
 
+    public record Summary(
+            long total,
+            long active,
+            long inactive,
+            long deceased,
+            long registeredToday,
+            long registeredThisMonth,
+            long male,
+            long female,
+            long other,
+            long vip,
+            long withPhone
+    ) {
+    }
+
     public record ListItem(
             Long id,
             String mrn,
@@ -166,7 +181,10 @@ public final class PatientDtos {
             Gender gender,
             Integer ageYears,
             String phone,
+            String email,
             PatientCategory category,
+            PayerType payerType,
+            String branchName,
             String referringDoctorName,
             boolean vip,
             boolean confidential,
@@ -177,7 +195,9 @@ public final class PatientDtos {
     ) {
         public static ListItem from(Patient p) {
             return new ListItem(p.getId(), p.getMrn(), p.getSalutation(), p.getFullName(), p.getGender(),
-                    p.ageYears(), p.getPhone(), p.getCategory(),
+                    p.ageYears(), p.getPhone(), p.getEmail(), p.getCategory(),
+                    p.getPayer() == null ? PayerType.SELF : p.getPayer().getType(),
+                    p.getBranch() == null ? null : p.getBranch().getName(),
                     p.getReferringDoctor() == null ? null : p.getReferringDoctor().getFullName(),
                     p.isVip(), p.isConfidential(), p.isDeceased(), p.isActive(),
                     p.dataCompleteness(), p.getCreatedAt());

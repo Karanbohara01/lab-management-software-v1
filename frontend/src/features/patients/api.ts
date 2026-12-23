@@ -1,6 +1,7 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
 import type {
+  Gender,
   MatchCandidate,
   MatchQuery,
   MergePreview,
@@ -8,6 +9,7 @@ import type {
   PatientDetail,
   PatientDocument,
   PatientListItem,
+  PatientSummary,
   PatientUpsertPayload,
   UploadPatientDocumentRequest,
 } from './types';
@@ -16,6 +18,14 @@ export interface PatientQuery {
   query?: string;
   category?: PatientCategory;
   activeOnly?: boolean;
+  status?: 'ACTIVE' | 'INACTIVE' | 'DECEASED';
+  gender?: Gender;
+  vipOnly?: boolean;
+  missingPhoneOnly?: boolean;
+  from?: string;
+  to?: string;
+  branchId?: number;
+  sort?: string;
   page?: number;
   size?: number;
 }
@@ -40,6 +50,9 @@ async function mintDownloadToken(): Promise<string> {
 export const patientsApi = {
   list: (params: PatientQuery) =>
     httpClient.get<PageResponse<PatientListItem>>('/patients', { params }).then((r) => r.data),
+
+  summary: (branchId?: number) =>
+    httpClient.get<PatientSummary>('/patients/summary', { params: branchId ? { branchId } : undefined }).then((r) => r.data),
 
   get: (id: number) => httpClient.get<PatientDetail>(`/patients/${id}`).then((r) => r.data),
 

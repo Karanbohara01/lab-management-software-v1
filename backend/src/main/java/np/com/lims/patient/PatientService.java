@@ -19,9 +19,11 @@ import np.com.lims.patient.dto.PatientDtos.IdentifierDto;
 import np.com.lims.patient.dto.PatientDtos.ListItem;
 import np.com.lims.patient.dto.PatientDtos.MatchCandidate;
 import np.com.lims.patient.dto.PatientDtos.MatchRequest;
+import np.com.lims.patient.dto.PatientDtos.Summary;
 import np.com.lims.patient.dto.PatientDtos.UpsertRequest;
 import np.com.lims.patient.entity.Address;
 import np.com.lims.patient.entity.EmergencyContact;
+import np.com.lims.patient.entity.Gender;
 import np.com.lims.patient.entity.Patient;
 import np.com.lims.patient.entity.IdentifierType;
 import np.com.lims.patient.entity.PatientCategory;
@@ -116,6 +118,9 @@ public class PatientService {
         return CurrentUser.hasAuthority(CONFIDENTIAL_AUTH);
     }
 
+    private static final java.util.Set<String> SORTABLE = java.util.Set.of(
+            "createdAt", "fullName", "mrn", "dateOfBirth", "category", "gender");
+
     @Transactional(readOnly = true)
     public Page<ListItem> search(String query, PatientCategory category, boolean activeOnly, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
@@ -124,6 +129,49 @@ public class PatientService {
         return patientRepository.search(normalized, digits, activeOnly, category, canSeeConfidential(),
                 effectiveBranchId, pageable)
                 .map(ListItem::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ListItem> searchFiltered(String query, PatientCategory category, boolean activeOnly,
+                                         String status, Gender gender, boolean vipOnly,
+                                         boolean missingPhoneOnly, java.time.LocalDate registeredFrom,
+                                         java.time.LocalDate registeredTo, Long branchId, Pageable pageable) {
+        String normalized = StringUtils.hasText(query) ? query.trim() : null;
+        String digits = normalized == null ? "" : normalized.replaceAll("\\D", "");
+        String normalizedStatus = StringUtils.hasText(status) ? status.trim().toUpperCase() : null;
+        Long effectiveBranchId = BranchScope.effective(branchId);
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.time.Instant fromInstant = registeredFrom == null ? null : registeredFrom.atStartOfDay(zone).toInstant();
+        java.time.Instant toInstant = registeredTo == null ? null : registeredTo.plusDays(1).atStartOfDay(zone).toInstant();
+        return patientRepository.searchFiltered(
+                        normalized, digits, activeOnly, normalizedStatus, category, gender,
+                        vipOnly, missingPhoneOnly, fromInstant, toInstant,
+                        canSeeConfidential(), effectiveBranchId,
+                        np.com.lims.common.api.SortGuard.apply(pageable, SORTABLE))
+                .map(ListItem::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Summary summary(Long branchId) {
+        Long effectiveBranchId = BranchScope.effective(branchId);
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.time.LocalDate today = java.time.LocalDate.now(zone);
+        java.time.Instant startOfToday = today.atStartOfDay(zone).toInstant();
+        java.time.Instant startOfMonth = today.withDayOfMonth(1).atStartOfDay(zone).toInstant();
+        List<Object[]> rows = patientRepository.summarize(
+                startOfToday, startOfMonth, canSeeConfidential(), effectiveBranchId);
+        if (rows.isEmpty() || rows.get(0) == null) {
+            return new Summary(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+        Object[] r = rows.get(0);
+        return new Summary(
+                asLong(r[0]), asLong(r[1]), asLong(r[2]), asLong(r[3]),
+                asLong(r[4]), asLong(r[5]), asLong(r[6]), asLong(r[7]),
+                asLong(r[8]), asLong(r[9]), asLong(r[10]));
+    }
+
+    private static long asLong(Object val) {
+        return val == null ? 0L : ((Number) val).longValue();
     }
 
     /** Internal read — enforces confidential access but does not write a view-audit entry. */

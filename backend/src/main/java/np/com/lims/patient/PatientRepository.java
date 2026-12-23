@@ -74,6 +74,73 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
                          @Param("branchId") Long branchId,
                          Pageable pageable);
 
+    @EntityGraph(attributePaths = {"referringDoctor", "branch"})
+    @Query("""
+            SELECT p FROM Patient p
+            WHERE (:search IS NULL
+                   OR LOWER(p.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(p.mrn) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(p.externalMrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(p.email, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR p.phone LIKE CONCAT('%', :search, '%')
+                   OR (:digits <> '' AND COALESCE(p.phoneDigits, '') LIKE CONCAT('%', :digits, '%')))
+              AND (:activeOnly = FALSE OR p.active = TRUE)
+              AND (:status IS NULL
+                   OR (:status = 'ACTIVE' AND p.active = TRUE AND p.deceased = FALSE)
+                   OR (:status = 'INACTIVE' AND p.active = FALSE AND p.deceased = FALSE)
+                   OR (:status = 'DECEASED' AND p.deceased = TRUE))
+              AND (:category IS NULL OR p.category = :category)
+              AND (:gender IS NULL OR p.gender = :gender)
+              AND (:vipOnly = FALSE OR p.vip = TRUE)
+              AND (:missingPhoneOnly = FALSE OR p.phone IS NULL OR p.phone = '')
+              AND (:from IS NULL OR p.createdAt >= :from)
+              AND (:to IS NULL OR p.createdAt < :to)
+              AND (:includeConfidential = TRUE OR p.confidential = FALSE)
+              AND (:branchId IS NULL
+                   OR p.branch.id = :branchId
+                   OR EXISTS (SELECT 1 FROM LabOrder o WHERE o.patient = p AND o.branch.id = :branchId)
+                   OR EXISTS (SELECT 1 FROM Appointment a WHERE a.patient = p AND a.branch.id = :branchId))
+              AND p.mergedIntoId IS NULL
+            """)
+    Page<Patient> searchFiltered(@Param("search") String search,
+                                 @Param("digits") String digits,
+                                 @Param("activeOnly") boolean activeOnly,
+                                 @Param("status") String status,
+                                 @Param("category") np.com.lims.patient.entity.PatientCategory category,
+                                 @Param("gender") np.com.lims.patient.entity.Gender gender,
+                                 @Param("vipOnly") boolean vipOnly,
+                                 @Param("missingPhoneOnly") boolean missingPhoneOnly,
+                                 @Param("from") java.time.Instant from,
+                                 @Param("to") java.time.Instant to,
+                                 @Param("includeConfidential") boolean includeConfidential,
+                                 @Param("branchId") Long branchId,
+                                 Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(p),
+                   COALESCE(SUM(CASE WHEN p.active = TRUE AND p.deceased = FALSE THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.active = FALSE AND p.deceased = FALSE THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.deceased = TRUE THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.createdAt >= :startOfToday THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.createdAt >= :startOfMonth THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.gender = np.com.lims.patient.entity.Gender.MALE THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.gender = np.com.lims.patient.entity.Gender.FEMALE THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.gender = np.com.lims.patient.entity.Gender.OTHER THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.vip = TRUE THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN p.phone IS NOT NULL AND p.phone <> '' THEN 1 ELSE 0 END), 0)
+            FROM Patient p
+            WHERE p.mergedIntoId IS NULL
+              AND (:includeConfidential = TRUE OR p.confidential = FALSE)
+              AND (:branchId IS NULL
+                   OR p.branch.id = :branchId
+                   OR EXISTS (SELECT 1 FROM LabOrder o WHERE o.patient = p AND o.branch.id = :branchId)
+                   OR EXISTS (SELECT 1 FROM Appointment a WHERE a.patient = p AND a.branch.id = :branchId))
+            """)
+    List<Object[]> summarize(@Param("startOfToday") java.time.Instant startOfToday,
+                             @Param("startOfMonth") java.time.Instant startOfMonth,
+                             @Param("includeConfidential") boolean includeConfidential,
+                             @Param("branchId") Long branchId);
+
     /**
      * A loose candidate pool for duplicate detection — anything sharing the normalised phone,
      * the longest name token, or the exact date of birth. Final scoring is done in the service.

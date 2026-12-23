@@ -66,6 +66,20 @@ export interface Consent {
   research: boolean;
 }
 
+export interface PatientSummary {
+  total: number;
+  active: number;
+  inactive: number;
+  deceased: number;
+  registeredToday: number;
+  registeredThisMonth: number;
+  male: number;
+  female: number;
+  other: number;
+  vip: number;
+  withPhone: number;
+}
+
 export interface PatientListItem {
   id: number;
   mrn: string;
@@ -74,7 +88,10 @@ export interface PatientListItem {
   gender: Gender;
   ageYears: number | null;
   phone: string | null;
+  email?: string | null;
   category: PatientCategory;
+  payerType?: PayerType | null;
+  branchName?: string | null;
   referringDoctorName: string | null;
   vip: boolean;
   confidential: boolean;
