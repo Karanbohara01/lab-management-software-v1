@@ -9,6 +9,7 @@ import { Tabs } from '@/components/ui/Tabs';
 import { Select } from '@/components/ui/Select';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { ActiveFilterBar, type ActiveFilterChip } from '@/components/ui/ActiveFilterBar';
 import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
@@ -930,6 +931,32 @@ export function InvoicesPage() {
             {t('Outstanding only')}
           </label>
         </div>
+
+        <ActiveFilterBar
+          chips={[
+            ...(params.q
+              ? [{ key: 'q', label: t('Search'), value: params.q, onRemove: () => { setSearch(''); set({ q: '' }); } }]
+              : []),
+            ...(source === 'lab' && params.status
+              ? [{ key: 'status', label: t('Status'), value: t(params.status === 'DRAFT' ? 'Draft' : params.status === 'ISSUED' ? 'Issued' : 'Cancelled'), onRemove: () => set({ status: '' }) }]
+              : []),
+            ...(source === 'lab' && params.branchId
+              ? [{
+                  key: 'branchId',
+                  label: t('Branch'),
+                  value: branches.find((b) => String(b.id) === params.branchId)?.name ?? `#${params.branchId}`,
+                  onRemove: () => set({ branchId: '' }),
+                }]
+              : []),
+            ...(params.unpaidOnly
+              ? [{ key: 'unpaid', label: t('Balance'), value: t('Outstanding only'), onRemove: () => set({ unpaidOnly: false }) }]
+              : []),
+          ] as ActiveFilterChip[]}
+          onClearAll={() => {
+            setSearch('');
+            set({ q: '', status: '', branchId: '', unpaidOnly: false });
+          }}
+        />
 
         {source === 'lab' ? (
           loading && !data ? (

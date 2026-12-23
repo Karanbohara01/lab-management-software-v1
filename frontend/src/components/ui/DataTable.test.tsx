@@ -175,4 +175,38 @@ describe('DataTable', () => {
       expect(getByText('No records found')).toBeInTheDocument();
     });
   });
+
+  describe('keyboard row navigation', () => {
+    it('steps rows with j/k and activates with Enter', () => {
+      const onRowClick = vi.fn();
+      const { container } = render(
+        <BrowserRouter>
+          <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={onRowClick} />
+        </BrowserRouter>,
+      );
+
+      fireEvent.keyDown(window, { key: 'j' });
+      expect(container.querySelector('tr[data-row-idx="0"]')).toHaveAttribute('data-keyboard-active', 'true');
+
+      fireEvent.keyDown(window, { key: 'j' });
+      expect(container.querySelector('tr[data-row-idx="1"]')).toHaveAttribute('data-keyboard-active', 'true');
+
+      fireEvent.keyDown(window, { key: 'Enter' });
+      expect(onRowClick).toHaveBeenCalledWith(rows[1]);
+    });
+
+    it('does not hijack j/k while typing inside an input', () => {
+      const onRowClick = vi.fn();
+      const { container } = render(
+        <BrowserRouter>
+          <input aria-label="filter" />
+          <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} onRowClick={onRowClick} />
+        </BrowserRouter>,
+      );
+
+      const input = container.querySelector('input')!;
+      fireEvent.keyDown(input, { key: 'j' });
+      expect(container.querySelector('tr[data-keyboard-active="true"]')).toBeNull();
+    });
+  });
 });

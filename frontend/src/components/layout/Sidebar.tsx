@@ -14,6 +14,18 @@ import { handleChain, resolvePattern } from '@/routes/appRoutes';
 import { NAV_SECTIONS } from './navigation';
 import { SidebarBrand } from './SidebarBrand';
 import { inquiriesApi } from '@/features/inquiries/api';
+import { samplesApi } from '@/features/samples/api';
+import { resultsApi } from '@/features/results/api';
+import { opdApi } from '@/features/opd/api';
+
+/** Sections expanded by default on first visit; secondary modules start tidy until opened. */
+const DEFAULT_OPEN_SECTIONS = new Set(['Platform', 'Overview', 'Front desk', 'Laboratory', 'Finance & billing', 'Finance']);
+
+interface QueueBadge {
+  count: number;
+  tone: 'primary' | 'warning' | 'critical';
+  title?: string;
+}
 
 // Base keys only: `userScopedStorage` appends the signed-in user's id, because localStorage is
 // shared by every clinic served from this origin and these pins were showing up in other labs'
@@ -72,6 +84,7 @@ export function SidebarContent({
   const trimmedQuery = query.trim();
   const isSearching = trimmedQuery.length > 0;
   const [unreadInquiries, setUnreadInquiries] = useState<number>(0);
+  const [queueBadges, setQueueBadges] = useState<Record<string, QueueBadge>>({});
 
   useEffect(() => {
     let active = true;
@@ -92,11 +105,79 @@ export function SidebarContent({
     };
   }, [hasAnyPermission, isPlatformOperator, pathname]);
 
+  // Lightweight live queue badges for core operational desks (samples, results, OPD).
+  useEffect(() => {
+    if (isPlatformOperator || isTestEnv()) return;
+    let active = true;
+    const canSamples = hasPermission(PERMISSIONS.SAMPLE_READ);
+    const canResults = hasPermission(PERMISSIONS.RESULT_READ);
+    const canOpd = hasPermission(PERMISSIONS.OPD_READ);
+    if (!canSamples && !canResults && !canOpd) return;
+
+    const loadBadges = () => {
+      const next: Record<string, QueueBadge> = {};
+      const tasks: Promise<void>[] = [];
+      if (canSamples) {
+        tasks.push(
+          samplesApi
+            .summary()
+            .then((counts) => {
+              const awaiting = counts.AWAITING_COLLECTION ?? 0;
+              if (awaiting > 0) {
+                next['/app/samples'] = { count: awaiting, tone: 'warning', title: t('{count} awaiting collection', { count: awaiting }) };
+              }
+            })
+            .catch(() => {}),
+        );
+      }
+      if (canResults) {
+        tasks.push(
+          resultsApi
+            .summary()
+            .then((counts) => {
+              const critical = counts.CRITICAL_PENDING ?? 0;
+              const pending = (counts.PENDING ?? 0) + (counts.ENTERED ?? 0);
+              if (critical > 0) {
+                next['/app/results'] = { count: critical, tone: 'critical', title: t('{count} critical pending callback', { count: critical }) };
+              } else if (pending > 0) {
+                next['/app/results'] = { count: pending, tone: 'primary', title: t('{count} pending entry/verification', { count: pending }) };
+              }
+            })
+            .catch(() => {}),
+        );
+      }
+      if (canOpd) {
+        tasks.push(
+          opdApi
+            .stats()
+            .then((stats) => {
+              const waiting = (stats.waitingCount ?? 0) + (stats.vitalsDoneCount ?? 0);
+              if (waiting > 0) {
+                next['/app/opd'] = { count: waiting, tone: 'primary', title: t('{count} in OPD queue', { count: waiting }) };
+              }
+            })
+            .catch(() => {}),
+        );
+      }
+      Promise.all(tasks).then(() => {
+        if (active) setQueueBadges(next);
+      });
+    };
+
+    loadBadges();
+    const timer = window.setInterval(loadBadges, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [hasPermission, isPlatformOperator, pathname, t]);
+
   const visibleSections = useMemo(
     () =>
       NAV_SECTIONS.filter((section) => !isPlatformOperator || section.platformOnly)
         .map((section) => ({
           ...section,
+          rawHeading: section.heading,
           heading: t(section.heading),
           items: section.items
             .filter((item) => item.anyPermission.length === 0 || hasAnyPermission(item.anyPermission))
@@ -142,9 +223,9 @@ export function SidebarContent({
     return pinnedTos.map((to) => byTo.get(to)).filter((x): x is NonNullable<typeof x> => Boolean(x));
   }, [isSearching, pinnedTos, visibleSections]);
 
-  const toggleSection = (heading: string) => {
+  const toggleSection = (rawHeading: string, currentlyCollapsed: boolean) => {
     setCollapsedSections((prev) => {
-      const next = { ...prev, [heading]: !prev[heading] };
+      const next = { ...prev, [rawHeading]: !currentlyCollapsed };
       writeScopedJson(SECTION_COLLAPSE_KEY, next);
       return next;
     });
@@ -282,13 +363,17 @@ export function SidebarContent({
         )}
         {visibleSections.map((section) => {
           const items = section.items;
-          const isSectionCollapsed = !collapsed && !isSearching && collapsedSections[section.heading];
+          const containsActive = items.some((item) => isItemActive(item.to));
+          const storedPref = collapsedSections[section.rawHeading] ?? collapsedSections[section.heading];
+          const defaultCollapsed = !DEFAULT_OPEN_SECTIONS.has(section.rawHeading) && !containsActive;
+          const isSectionCollapsed =
+            !collapsed && !isSearching && (storedPref !== undefined ? storedPref : defaultCollapsed);
           return (
-            <div key={section.heading} className="mb-4">
+            <div key={section.rawHeading} className="mb-3.5">
               {!collapsed && (
                 <button
                   type="button"
-                  onClick={() => toggleSection(section.heading)}
+                  onClick={() => toggleSection(section.rawHeading, isSectionCollapsed)}
                   className="group flex w-full items-center justify-between gap-2 rounded-md px-3 pb-1.5 pt-1 text-left text-label uppercase text-muted hover:text-muted-foreground"
                 >
                   <span className="truncate">{section.heading}</span>
@@ -311,7 +396,10 @@ export function SidebarContent({
                     const isSupportItem = isPlatformOperator
                       ? item.to === '/app/platform/inquiries'
                       : item.to === '/app/support';
-                    const hasUnread = isSupportItem && unreadInquiries > 0;
+                    const queueBadge = queueBadges[item.to];
+                    const badgeCount = isSupportItem && unreadInquiries > 0 ? unreadInquiries : (queueBadge?.count ?? 0);
+                    const badgeTone = isSupportItem ? 'primary' : (queueBadge?.tone ?? 'primary');
+                    const hasBadge = badgeCount > 0;
                     const isPinned = pinnedTos.includes(item.to);
                     const linkNode = (
                       <Link
@@ -324,8 +412,8 @@ export function SidebarContent({
                         aria-disabled={item.upcoming || undefined}
                         aria-current={isActive ? 'page' : undefined}
                         className={cn(
-                          'group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-100',
-                          collapsed && 'justify-center px-0',
+                          'group relative flex items-center gap-3 rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-100',
+                          collapsed && 'justify-center px-0 py-2',
                           isActive
                             ? 'font-semibold text-primary'
                             : 'text-muted-foreground hover:bg-surface-muted/80 hover:text-foreground',
@@ -349,8 +437,17 @@ export function SidebarContent({
                           </>
                         )}
                         <item.icon className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110" aria-hidden />
-                        {collapsed && hasUnread && (
-                          <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-surface" />
+                        {collapsed && hasBadge && (
+                          <span
+                            className={cn(
+                              'absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-surface',
+                              badgeTone === 'critical'
+                                ? 'bg-critical'
+                                : badgeTone === 'warning'
+                                  ? 'bg-warning'
+                                  : 'bg-primary',
+                            )}
+                          />
                         )}
                         {!collapsed && (
                           <>
@@ -365,9 +462,19 @@ export function SidebarContent({
                                 item.label
                               )}
                             </span>
-                            {hasUnread && (
-                              <span className="relative z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground px-1">
-                                {unreadInquiries}
+                            {hasBadge && (
+                              <span
+                                title={queueBadge?.title}
+                                className={cn(
+                                  'relative z-10 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums',
+                                  badgeTone === 'critical'
+                                    ? 'bg-critical text-critical-foreground'
+                                    : badgeTone === 'warning'
+                                      ? 'bg-warning/15 text-warning ring-1 ring-warning/30'
+                                      : 'bg-primary/15 text-primary',
+                                )}
+                              >
+                                {badgeCount > 99 ? '99+' : badgeCount}
                               </span>
                             )}
                             {item.upcoming && (

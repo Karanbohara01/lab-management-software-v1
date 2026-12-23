@@ -1,5 +1,5 @@
-import type { MouseEvent, ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/cn';
 import { useTableDensity } from '@/hooks/useTableDensity';
 import { Skeleton } from './Skeleton';
@@ -61,6 +61,8 @@ interface DataTableProps<T> {
   sort?: SortValue;
   /** Called with the next sort value when a sortable header is activated. */
   onSortChange?: (sort: SortValue) => void;
+  /** Enable j/k/Enter keyboard row navigation when the table is interactive (default: true). */
+  keyboardNav?: boolean;
 }
 
 /** A click that the browser will handle itself (new tab/window) rather than the row handler. */
@@ -94,12 +96,59 @@ export function DataTable<T>({
   linkColumnKey,
   sort,
   onSortChange,
+  keyboardNav = true,
 }: DataTableProps<T>) {
   const { isCompact } = useTableDensity();
+  const navigate = useNavigate();
   const interactive = !loading && (!!onRowClick || !!rowHref);
+  const [focusedIndex, setFocusedIndex] = useState(-1);
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
   const activeSort = parseSort(sort);
   const sortable = !!onSortChange;
   const linkKey = linkColumnKey ?? columns[0]?.key;
+
+  // Reset keyboard row cursor whenever the row list refreshes (filter/page change).
+  useEffect(() => {
+    setFocusedIndex(-1);
+  }, [rows]);
+
+  // j / k to step through rows, Enter to open the highlighted row. Suppressed while typing or
+  // while a modal/drawer/command palette is open.
+  useEffect(() => {
+    if (!keyboardNav || !interactive || rows.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+
+      if (e.key === 'j') {
+        e.preventDefault();
+        setFocusedIndex((prev) => (prev < rows.length - 1 ? prev + 1 : 0));
+      } else if (e.key === 'k') {
+        e.preventDefault();
+        setFocusedIndex((prev) => (prev > 0 ? prev - 1 : rows.length - 1));
+      } else if (e.key === 'Enter' && focusedIndex >= 0 && focusedIndex < rows.length) {
+        const row = rows[focusedIndex]!;
+        e.preventDefault();
+        if (onRowClick) {
+          onRowClick(row);
+        } else if (rowHref) {
+          navigate(rowHref(row));
+        }
+      } else if (e.key === 'Escape' && focusedIndex >= 0) {
+        setFocusedIndex(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusedIndex, interactive, keyboardNav, navigate, onRowClick, rowHref, rows]);
+
+  useEffect(() => {
+    if (focusedIndex < 0) return;
+    const rowEl = tbodyRef.current?.querySelector<HTMLElement>(`tr[data-row-idx="${focusedIndex}"]`);
+    rowEl?.scrollIntoView?.({ block: 'nearest' });
+  }, [focusedIndex]);
 
   const rowProps = (row: T) => {
     if (!interactive) return {};
@@ -196,7 +245,7 @@ export function DataTable<T>({
               })}
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={tbodyRef}>
             {loading ? (
               Array.from({ length: loadingRows }).map((_, r) => (
                 <tr key={`skeleton-row-${r}`} className="border-b border-border last:border-0">
@@ -224,13 +273,21 @@ export function DataTable<T>({
                 </td>
               </tr>
             ) : (
-              rows.map((row) => (
+              rows.map((row, idx) => {
+                const isKeyboardActive = idx === focusedIndex;
+                return (
                 <tr
                   key={rowKey(row)}
+                  data-row-idx={idx}
+                  data-keyboard-active={isKeyboardActive ? 'true' : undefined}
                   {...rowProps(row)}
                   className={cn(
-                    'border-b border-border/80 last:border-0 transition-colors duration-100',
-                    interactive ? 'cursor-pointer hover:bg-primary/[0.04]' : 'hover:bg-surface-muted/35',
+                    'group border-b border-border/80 last:border-0 transition-colors duration-100',
+                    isKeyboardActive
+                      ? 'bg-primary/[0.08] ring-1 ring-inset ring-primary/35'
+                      : interactive
+                        ? 'cursor-pointer hover:bg-primary/[0.04]'
+                        : 'hover:bg-surface-muted/35',
                   )}
                 >
                   {columns.map((col) => (
@@ -248,7 +305,8 @@ export function DataTable<T>({
                     </td>
                   ))}
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

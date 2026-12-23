@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { ActiveFilterBar, type ActiveFilterChip } from '@/components/ui/ActiveFilterBar';
 import { Pagination } from '@/components/ui/Pagination';
 import { ErrorState, EmptyState } from '@/components/ui/PageState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -563,6 +564,39 @@ export function SamplesPage() {
             </div>
           )}
         </div>
+
+        <ActiveFilterBar
+          chips={[
+            ...(params.status
+              ? [{
+                  key: 'status',
+                  label: t('Status'),
+                  value: t(SAMPLE_STATUS_LABEL[params.status as SampleStatus] ?? params.status),
+                  onRemove: () => set({ status: '' }),
+                }]
+              : []),
+            ...(params.q
+              ? [{ key: 'q', label: t('Search'), value: params.q, onRemove: () => { setSearch(''); set({ q: '' }); } }]
+              : []),
+            ...(params.departmentId
+              ? [{
+                  key: 'departmentId',
+                  label: t('Department'),
+                  value: (departments.data ?? []).find((d) => String(d.id) === params.departmentId)?.name ?? `#${params.departmentId}`,
+                  onRemove: () => set({ departmentId: '' }),
+                }]
+              : []),
+            ...(params.branchId
+              ? [{
+                  key: 'branchId',
+                  label: t('Branch'),
+                  value: branches.find((b) => String(b.id) === params.branchId)?.name ?? `#${params.branchId}`,
+                  onRemove: () => set({ branchId: '' }),
+                }]
+              : []),
+          ] as ActiveFilterChip[]}
+          onClearAll={clearFilters}
+        />
 
         {error ? (
           <ErrorState message={error} onRetry={refetch} />

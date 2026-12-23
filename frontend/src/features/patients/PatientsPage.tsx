@@ -1,4 +1,5 @@
-import { Plus, ShieldAlert, Star, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, ClipboardPlus, Eye, Mail, MapPin, Phone, Plus, ShieldAlert, Star, Upload, User } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -6,17 +7,22 @@ import { Badge } from '@/components/ui/Badge';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Select } from '@/components/ui/Select';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { ActiveFilterBar, type ActiveFilterChip } from '@/components/ui/ActiveFilterBar';
+import { Drawer } from '@/components/ui/Drawer';
 import { Pagination } from '@/components/ui/Pagination';
-import { ErrorState, EmptyState } from '@/components/ui/PageState';
+import { ErrorState, EmptyState, LoadingState } from '@/components/ui/PageState';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
+import { ordersApi } from '@/features/orders/api';
+import { ORDER_STATUS_TONE } from '@/features/orders/types';
+import { formatMoney } from '@/lib/money';
 import { patientsApi } from './api';
 import type { PatientCategory, PatientListItem } from './types';
 import { PATIENT_CATEGORIES, categoryLabel, tOpts } from './constants';
-import { formatAge } from './format';
+import { formatAge, formatDate } from './format';
 import { useT } from '@/i18n';
 
 const PAGE_SIZE = 20;
@@ -29,9 +35,36 @@ export function PatientsPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.PATIENT_WRITE);
   const canImport = hasPermission(PERMISSIONS.PATIENT_IMPORT);
+  const canCreateOrder = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
+  const canReadOrders = hasPermission(PERMISSIONS.LAB_ORDER_READ);
 
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
+  const [peekPatientId, setPeekPatientId] = useState<number | null>(null);
+
+  const peekDetailQ = useQuery(
+    () => (peekPatientId != null ? patientsApi.get(peekPatientId) : Promise.resolve(null)),
+    [peekPatientId],
+  );
+  const peekOrdersQ = useQuery(
+    () =>
+      peekPatientId != null && canReadOrders
+        ? ordersApi
+            .list({ patientId: peekPatientId, size: 6 })
+            .then((r) => r.content)
+            .catch(() => [])
+        : Promise.resolve([]),
+    [peekPatientId, canReadOrders],
+  );
+
+  const activeChips: ActiveFilterChip[] = [
+    ...(params.q
+      ? [{ key: 'q', label: t('Search'), value: params.q, onRemove: () => { setSearch(''); set({ q: '' }); } }]
+      : []),
+    ...(params.category
+      ? [{ key: 'category', label: t('Category'), value: categoryLabel(params.category as PatientCategory), onRemove: () => set({ category: '' }) }]
+      : []),
+  ];
 
   const { data, loading, error, refetch } = useQuery(
     () =>
@@ -83,6 +116,22 @@ export function PatientsPage() {
           </Badge>
         ),
     },
+    {
+      key: 'peek',
+      header: '',
+      className: 'w-10 text-right',
+      cell: (p) => (
+        <button
+          type="button"
+          onClick={() => setPeekPatientId(p.id)}
+          title={t('Quick view')}
+          aria-label={t('Quick view {name}', { name: p.fullName })}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted opacity-60 transition-all hover:bg-primary/10 hover:text-primary group-hover:opacity-100 focus:opacity-100"
+        >
+          <Eye className="h-4 w-4" aria-hidden />
+        </button>
+      ),
+    },
   ];
 
   return (
@@ -128,6 +177,14 @@ export function PatientsPage() {
           />
         </div>
 
+        <ActiveFilterBar
+          chips={activeChips}
+          onClearAll={() => {
+            setSearch('');
+            set({ q: '', category: '' });
+          }}
+        />
+
         {error ? (
           <ErrorState message={error} onRetry={refetch} />
         ) : (
@@ -166,6 +223,168 @@ export function PatientsPage() {
           </>
         )}
       </Card>
+
+      <Drawer
+        open={peekPatientId != null}
+        onClose={() => setPeekPatientId(null)}
+        title={
+          peekDetailQ.data
+            ? `${peekDetailQ.data.salutation ? `${peekDetailQ.data.salutation} ` : ''}${peekDetailQ.data.fullName}`
+            : t('Patient summary')
+        }
+        subtitle={
+          peekDetailQ.data
+            ? `${peekDetailQ.data.mrn} · ${formatAge(peekDetailQ.data.ageYears)} · ${peekDetailQ.data.gender}`
+            : undefined
+        }
+        icon={<User className="h-4 w-4" aria-hidden />}
+        badge={
+          peekDetailQ.data ? (
+            <Badge tone={peekDetailQ.data.active ? 'success' : 'neutral'} variant="subtle">
+              {t(peekDetailQ.data.active ? 'Active' : 'Inactive')}
+            </Badge>
+          ) : undefined
+        }
+        footer={
+          peekPatientId != null && (
+            <>
+              {canCreateOrder && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const id = peekPatientId;
+                    setPeekPatientId(null);
+                    navigate(`/app/orders/new?patientId=${id}`);
+                  }}
+                >
+                  <ClipboardPlus className="h-4 w-4" aria-hidden />
+                  {t('New lab order')}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={() => {
+                  const id = peekPatientId;
+                  setPeekPatientId(null);
+                  navigate(`/app/patients/${id}`);
+                }}
+              >
+                {t('Open full profile')}
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </Button>
+            </>
+          )
+        }
+      >
+        {peekDetailQ.loading && !peekDetailQ.data ? (
+          <LoadingState label={t('Loading patient…')} />
+        ) : peekDetailQ.error ? (
+          <ErrorState message={peekDetailQ.error} onRetry={peekDetailQ.refetch} />
+        ) : peekDetailQ.data ? (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface-muted/35 p-3.5 text-xs">
+              <div>
+                <span className="block text-muted">{t('Category')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">
+                  {categoryLabel(peekDetailQ.data.category)}
+                </span>
+              </div>
+              <div>
+                <span className="block text-muted">{t('Payer')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">
+                  {peekDetailQ.data.payer?.name || peekDetailQ.data.payer?.type || 'SELF'}
+                </span>
+              </div>
+              <div>
+                <span className="block text-muted">{t('Referred by')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">
+                  {peekDetailQ.data.referringDoctorName ?? '—'}
+                </span>
+              </div>
+              <div>
+                <span className="block text-muted">{t('Registered')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">
+                  {formatDate(peekDetailQ.data.createdAt)}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{t('Contact')}</p>
+              <div className="space-y-1.5 rounded-xl border border-border p-3 text-xs">
+                <p className="flex items-center gap-2 text-foreground">
+                  <Phone className="h-3.5 w-3.5 text-muted" aria-hidden />
+                  <span>{peekDetailQ.data.phone ?? '—'}</span>
+                </p>
+                {peekDetailQ.data.email && (
+                  <p className="flex items-center gap-2 text-foreground">
+                    <Mail className="h-3.5 w-3.5 text-muted" aria-hidden />
+                    <span>{peekDetailQ.data.email}</span>
+                  </p>
+                )}
+                {(peekDetailQ.data.address?.city || peekDetailQ.data.address?.line) && (
+                  <p className="flex items-center gap-2 text-foreground">
+                    <MapPin className="h-3.5 w-3.5 text-muted" aria-hidden />
+                    <span>
+                      {[peekDetailQ.data.address?.line, peekDetailQ.data.address?.city, peekDetailQ.data.address?.district]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {canReadOrders && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    {t('Recent lab orders')} ({peekOrdersQ.data?.length ?? 0})
+                  </p>
+                </div>
+                {peekOrdersQ.loading ? (
+                  <LoadingState />
+                ) : !peekOrdersQ.data || peekOrdersQ.data.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-border p-3 text-xs text-muted">
+                    {t('No lab orders recorded yet.')}
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border rounded-xl border border-border">
+                    {peekOrdersQ.data.slice(0, 6).map((order) => (
+                      <li key={order.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPeekPatientId(null);
+                            navigate(`/app/orders/${order.id}`);
+                          }}
+                          className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-xs transition-colors hover:bg-surface-muted/50"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-mono font-semibold text-foreground">{order.orderNumber}</p>
+                            <p className="text-[11px] text-muted">
+                              {formatDate(order.orderedAt)} · {order.itemCount} {t('test(s)')}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="font-semibold tabular-nums text-foreground">
+                              {formatMoney(order.totalAmount)}
+                            </span>
+                            <Badge tone={ORDER_STATUS_TONE[order.status]} variant="subtle">
+                              {order.status}
+                            </Badge>
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </Drawer>
     </>
   );
 }

@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { ArrowRight, Eye, FileText, User } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Select';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { ActiveFilterBar, type ActiveFilterChip } from '@/components/ui/ActiveFilterBar';
+import { Drawer } from '@/components/ui/Drawer';
 import { Pagination } from '@/components/ui/Pagination';
-import { ErrorState, EmptyState } from '@/components/ui/PageState';
+import { ErrorState, EmptyState, LoadingState } from '@/components/ui/PageState';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -54,6 +56,29 @@ export function OrdersPage() {
   const { params, set } = useListParams(PARAMS);
   const [search, setSearch] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [peekOrderId, setPeekOrderId] = useState<number | null>(null);
+
+  const peekOrderQ = useQuery(
+    () => (peekOrderId != null ? ordersApi.get(peekOrderId) : Promise.resolve(null)),
+    [peekOrderId],
+  );
+
+  const activeChips: ActiveFilterChip[] = [
+    ...(params.q
+      ? [{ key: 'q', label: t('Search'), value: params.q, onRemove: () => { setSearch(''); set({ q: '' }); } }]
+      : []),
+    ...(params.status
+      ? [{ key: 'status', label: t('Status'), value: t(ORDER_STATUS_LABEL[params.status as OrderStatus] ?? params.status), onRemove: () => set({ status: '' }) }]
+      : []),
+    ...(params.branchId
+      ? [{
+          key: 'branchId',
+          label: t('Branch'),
+          value: branches.find((b) => String(b.id) === params.branchId)?.name ?? `#${params.branchId}`,
+          onRemove: () => set({ branchId: '' }),
+        }]
+      : []),
+  ];
 
   useEffect(() => {
     if (isHq) branchesApi.list(true).then(setBranches);
@@ -138,6 +163,22 @@ export function OrdersPage() {
     ...(isHq
       ? [{ key: 'branch', header: t('Branch'), cell: (o: OrderListItem) => o.branchName, hideOnMobile: true } as Column<OrderListItem>]
       : []),
+    {
+      key: 'peek',
+      header: '',
+      className: 'w-10 text-right',
+      cell: (o) => (
+        <button
+          type="button"
+          onClick={() => setPeekOrderId(o.id)}
+          title={t('Quick view')}
+          aria-label={t('Quick view {order}', { order: o.orderNumber })}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted opacity-60 transition-all hover:bg-primary/10 hover:text-primary group-hover:opacity-100 focus:opacity-100"
+        >
+          <Eye className="h-4 w-4" aria-hidden />
+        </button>
+      ),
+    },
   ];
 
   const totalCount = summary.data?.total ?? data?.totalElements ?? 0;
@@ -233,6 +274,14 @@ export function OrdersPage() {
           )}
         </div>
 
+        <ActiveFilterBar
+          chips={activeChips}
+          onClearAll={() => {
+            setSearch('');
+            set({ q: '', status: '', branchId: '' });
+          }}
+        />
+
         {error ? (
           <ErrorState message={error} onRetry={refetch} />
         ) : (
@@ -263,6 +312,125 @@ export function OrdersPage() {
           </>
         )}
       </Card>
+
+      <Drawer
+        open={peekOrderId != null}
+        onClose={() => setPeekOrderId(null)}
+        title={peekOrderQ.data ? peekOrderQ.data.orderNumber : t('Order summary')}
+        subtitle={
+          peekOrderQ.data
+            ? `${peekOrderQ.data.patientName} (${peekOrderQ.data.patientMrn}) · ${peekOrderQ.data.branchName}`
+            : undefined
+        }
+        icon={<FileText className="h-4 w-4" aria-hidden />}
+        badge={
+          peekOrderQ.data ? (
+            <Badge tone={ORDER_STATUS_TONE[peekOrderQ.data.status]} variant="subtle">
+              {t(ORDER_STATUS_LABEL[peekOrderQ.data.status])}
+            </Badge>
+          ) : undefined
+        }
+        footer={
+          peekOrderQ.data && (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const patientId = peekOrderQ.data!.patientId;
+                  setPeekOrderId(null);
+                  navigate(`/app/patients/${patientId}`);
+                }}
+              >
+                <User className="h-4 w-4" aria-hidden />
+                {t('Open patient')}
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const id = peekOrderQ.data!.id;
+                  setPeekOrderId(null);
+                  navigate(`/app/orders/${id}`);
+                }}
+              >
+                {t('Open full order')}
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </Button>
+            </>
+          )
+        }
+      >
+        {peekOrderQ.loading && !peekOrderQ.data ? (
+          <LoadingState label={t('Loading order…')} />
+        ) : peekOrderQ.error ? (
+          <ErrorState message={peekOrderQ.error} onRetry={peekOrderQ.refetch} />
+        ) : peekOrderQ.data ? (
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface-muted/35 p-3.5 text-xs">
+              <div>
+                <span className="block text-muted">{t('Ordered')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">
+                  {formatDate(peekOrderQ.data.orderedAt)}
+                </span>
+              </div>
+              <div>
+                <span className="block text-muted">{t('Priority')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">{peekOrderQ.data.priority}</span>
+              </div>
+              <div>
+                <span className="block text-muted">{t('Referring doctor')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">
+                  {peekOrderQ.data.referringDoctorName ?? '—'}
+                </span>
+              </div>
+              <div>
+                <span className="block text-muted">{t('Billed to')}</span>
+                <span className="mt-0.5 block font-semibold text-foreground">
+                  {peekOrderQ.data.billToClientName ?? t('Self-pay')}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                {t('Tests')} ({peekOrderQ.data.items.length})
+              </p>
+              <ul className="divide-y divide-border rounded-xl border border-border">
+                {peekOrderQ.data.items.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">{item.testName}</p>
+                      <p className="font-mono text-[11px] text-muted">
+                        {item.testCode} · {item.departmentName}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                      {formatMoney(item.lineTotal)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-1.5 rounded-xl border border-border bg-surface-muted/30 p-3.5 text-xs">
+              <div className="flex justify-between text-muted">
+                <span>{t('Subtotal')}</span>
+                <span className="tabular-nums">{formatMoney(peekOrderQ.data.pricing.subtotal)}</span>
+              </div>
+              {peekOrderQ.data.pricing.discountAmount > 0 && (
+                <div className="flex justify-between text-muted">
+                  <span>{t('Discount')}</span>
+                  <span className="tabular-nums">−{formatMoney(peekOrderQ.data.pricing.discountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold text-foreground">
+                <span>{t('Total')}</span>
+                <span className="tabular-nums">{formatMoney(peekOrderQ.data.pricing.totalAmount)}</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
     </PathologyPageMotion>
   );
 }
