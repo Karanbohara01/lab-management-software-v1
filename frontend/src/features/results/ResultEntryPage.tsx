@@ -1222,7 +1222,7 @@ export function ResultEntryPage() {
                                 onChange={(e) => setNotes((p) => ({ ...p, [v.parameterId]: e.target.value }))}
                                 onKeyDown={(e) => handleNoteKeyDown(e, v.parameterId)}
                                 aria-label={t('Note for {name}', { name: v.parameterName })}
-                                className="mt-1 block h-7 w-52 rounded border border-input bg-surface px-2 text-xs"
+                                className="mt-1 block h-7 w-full rounded border border-input bg-surface px-2 text-xs sm:w-52"
                               />
                             ) : (
                               <button

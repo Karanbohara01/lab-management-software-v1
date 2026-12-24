@@ -1420,7 +1420,7 @@ export function InventoryPage() {
               options={Object.entries(STORAGE_LABEL).map(([value, label]) => ({ value, label }))}
             />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="Min Limit (°C)" type="number" step="0.1" value={ccMin} onChange={(e) => setCcMin(e.target.value)} />
             <Input label="Max Limit (°C)" type="number" step="0.1" value={ccMax} onChange={(e) => setCcMax(e.target.value)} />
             <Input label="Recorded (°C) *" type="number" step="0.1" value={ccRecorded} onChange={(e) => setCcRecorded(e.target.value)} />

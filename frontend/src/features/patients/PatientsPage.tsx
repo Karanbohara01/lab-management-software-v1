@@ -533,18 +533,18 @@ export function PatientsPage() {
       />
 
       {/* Interactive Patient Registry KPI Strip */}
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <button
           type="button"
           onClick={clearAllFilters}
           className={cn(
-            'group flex items-start justify-between gap-2 rounded-xl border bg-surface p-3.5 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover',
+            'group flex min-w-0 items-start justify-between gap-2 rounded-xl border bg-surface p-3 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover sm:p-3.5',
             !hasFilters ? 'border-primary/40 ring-1 ring-primary/15' : 'border-border',
           )}
         >
           <div className="min-w-0">
-            <span className="block text-xs font-medium text-muted">{t('Total patients')}</span>
-            <p className="mt-1 text-2xl font-bold leading-none tabular-nums text-foreground">
+            <span className="block truncate text-xs font-medium text-muted">{t('Total patients')}</span>
+            <p className="mt-1 text-price tabular-nums text-foreground">
               {summaryQ.loading && !s ? <Skeleton className="h-7 w-16" /> : <AnimatedNumber value={s?.total ?? totalMatching} />}
             </p>
             <p className="mt-1.5 truncate text-[11px] text-muted">
@@ -553,7 +553,7 @@ export function PatientsPage() {
                 : t('All registered records')}
             </p>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">
             <Users className="h-4 w-4" aria-hidden />
           </span>
         </button>
@@ -562,20 +562,20 @@ export function PatientsPage() {
           type="button"
           onClick={() => set({ datePreset: params.datePreset === 'today' ? '' : 'today', from: '', to: '' })}
           className={cn(
-            'group flex items-start justify-between gap-2 rounded-xl border bg-surface p-3.5 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover',
+            'group flex min-w-0 items-start justify-between gap-2 rounded-xl border bg-surface p-3 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover sm:p-3.5',
             params.datePreset === 'today' ? 'border-primary/40 bg-primary/[0.03] ring-1 ring-primary/15' : 'border-border',
           )}
         >
           <div className="min-w-0">
-            <span className="block text-xs font-medium text-muted">{t('Registered today')}</span>
-            <p className="mt-1 text-2xl font-bold leading-none tabular-nums text-foreground">
+            <span className="block truncate text-xs font-medium text-muted">{t('Registered today')}</span>
+            <p className="mt-1 text-price tabular-nums text-foreground">
               {summaryQ.loading && !s ? <Skeleton className="h-7 w-12" /> : <AnimatedNumber value={s?.registeredToday ?? 0} />}
             </p>
             <p className="mt-1.5 truncate text-[11px] text-muted">
               {t('{count} this month', { count: s?.registeredThisMonth ?? 0 })}
             </p>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success sm:h-9 sm:w-9">
             <UserPlus className="h-4 w-4" aria-hidden />
           </span>
         </button>
@@ -584,13 +584,13 @@ export function PatientsPage() {
           type="button"
           onClick={() => set({ missingPhoneOnly: !params.missingPhoneOnly })}
           className={cn(
-            'group flex items-start justify-between gap-2 rounded-xl border bg-surface p-3.5 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover',
+            'group flex min-w-0 items-start justify-between gap-2 rounded-xl border bg-surface p-3 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover sm:p-3.5',
             params.missingPhoneOnly ? 'border-warning/50 bg-warning/[0.04] ring-1 ring-warning/20' : 'border-border',
           )}
         >
           <div className="min-w-0">
-            <span className="block text-xs font-medium text-muted">{t('Phone on file')}</span>
-            <p className="mt-1 text-2xl font-bold leading-none tabular-nums text-foreground">
+            <span className="block truncate text-xs font-medium text-muted">{t('Phone on file')}</span>
+            <p className="mt-1 text-price tabular-nums text-foreground">
               {summaryQ.loading && !s ? (
                 <Skeleton className="h-7 w-14" />
               ) : (
@@ -605,7 +605,7 @@ export function PatientsPage() {
                 : t('Every patient has a phone number')}
             </p>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning sm:h-9 sm:w-9">
             <Phone className="h-4 w-4" aria-hidden />
           </span>
         </button>
@@ -614,13 +614,13 @@ export function PatientsPage() {
           type="button"
           onClick={() => set({ vipOnly: !params.vipOnly })}
           className={cn(
-            'group flex items-start justify-between gap-2 rounded-xl border bg-surface p-3.5 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover',
+            'group flex min-w-0 items-start justify-between gap-2 rounded-xl border bg-surface p-3 text-left shadow-card transition-all hover:border-primary/40 hover:shadow-card-hover sm:p-3.5',
             params.vipOnly ? 'border-primary/40 bg-primary/[0.03] ring-1 ring-primary/15' : 'border-border',
           )}
         >
           <div className="min-w-0">
-            <span className="block text-xs font-medium text-muted">{t('VIP & priority')}</span>
-            <p className="mt-1 text-2xl font-bold leading-none tabular-nums text-foreground">
+            <span className="block truncate text-xs font-medium text-muted">{t('VIP & priority')}</span>
+            <p className="mt-1 text-price tabular-nums text-foreground">
               {summaryQ.loading && !s ? <Skeleton className="h-7 w-12" /> : <AnimatedNumber value={s?.vip ?? 0} />}
             </p>
             <p className="mt-1.5 truncate text-[11px] text-muted">
@@ -629,7 +629,7 @@ export function PatientsPage() {
                 : t('Click to filter VIP patients')}
             </p>
           </div>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 sm:h-9 sm:w-9">
             <Star className="h-4 w-4" aria-hidden />
           </span>
         </button>
@@ -714,83 +714,87 @@ export function PatientsPage() {
         </div>
 
         {/* Multi-facet Filter Toolbar */}
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3.5">
-          <div className="min-w-[14rem] flex-1 sm:max-w-xs">
+        <div className="grid grid-cols-1 gap-2.5 border-b border-border p-3.5 sm:flex sm:flex-wrap sm:items-center">
+          <div className="w-full sm:min-w-[14rem] sm:max-w-xs sm:flex-1">
             <SearchInput
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Search by name, MRN, phone or email')}
             />
           </div>
-          <Select
-            aria-label={t('Filter by category')}
-            className="w-40 sm:w-44"
-            options={[{ value: '', label: t('All categories') }, ...tOpts(PATIENT_CATEGORIES)]}
-            value={params.category}
-            onChange={(e) => set({ category: e.target.value })}
-          />
-          <Select
-            aria-label={t('Filter by gender')}
-            className="w-36"
-            options={[
-              { value: '', label: t('All genders') },
-              { value: 'MALE', label: t('Male') },
-              { value: 'FEMALE', label: t('Female') },
-              { value: 'OTHER', label: t('Other') },
-            ]}
-            value={params.gender}
-            onChange={(e) => set({ gender: e.target.value })}
-          />
-          <Select
-            aria-label={t('Filter by status')}
-            className="w-36"
-            options={[
-              { value: '', label: t('All statuses') },
-              { value: 'ACTIVE', label: t('Active') },
-              { value: 'INACTIVE', label: t('Inactive') },
-              { value: 'DECEASED', label: t('Deceased') },
-            ]}
-            value={params.status}
-            onChange={(e) => set({ status: e.target.value })}
-          />
-          {isHq && branches.length > 1 && (
+          <div className="grid grid-cols-2 gap-2 sm:contents">
             <Select
-              aria-label={t('Filter by branch')}
-              className="w-44"
-              options={[
-                { value: '', label: t('All branches') },
-                ...branches.map((b) => ({ value: String(b.id), label: b.name })),
-              ]}
-              value={params.branchId}
-              onChange={(e) => set({ branchId: e.target.value })}
+              aria-label={t('Filter by category')}
+              className="w-full sm:w-44"
+              options={[{ value: '', label: t('All categories') }, ...tOpts(PATIENT_CATEGORIES)]}
+              value={params.category}
+              onChange={(e) => set({ category: e.target.value })}
             />
-          )}
-          <button
-            type="button"
-            onClick={() => set({ vipOnly: !params.vipOnly })}
-            className={cn(
-              'inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors',
-              params.vipOnly
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                : 'border-input bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground',
+            <Select
+              aria-label={t('Filter by gender')}
+              className="w-full sm:w-36"
+              options={[
+                { value: '', label: t('All genders') },
+                { value: 'MALE', label: t('Male') },
+                { value: 'FEMALE', label: t('Female') },
+                { value: 'OTHER', label: t('Other') },
+              ]}
+              value={params.gender}
+              onChange={(e) => set({ gender: e.target.value })}
+            />
+            <Select
+              aria-label={t('Filter by status')}
+              className="w-full sm:w-36"
+              options={[
+                { value: '', label: t('All statuses') },
+                { value: 'ACTIVE', label: t('Active') },
+                { value: 'INACTIVE', label: t('Inactive') },
+                { value: 'DECEASED', label: t('Deceased') },
+              ]}
+              value={params.status}
+              onChange={(e) => set({ status: e.target.value })}
+            />
+            {isHq && branches.length > 1 && (
+              <Select
+                aria-label={t('Filter by branch')}
+                className="w-full sm:w-44"
+                options={[
+                  { value: '', label: t('All branches') },
+                  ...branches.map((b) => ({ value: String(b.id), label: b.name })),
+                ]}
+                value={params.branchId}
+                onChange={(e) => set({ branchId: e.target.value })}
+              />
             )}
-          >
-            <Star className={cn('h-3.5 w-3.5', params.vipOnly && 'fill-current')} aria-hidden />
-            {t('VIP')}
-          </button>
-          <button
-            type="button"
-            onClick={() => set({ missingPhoneOnly: !params.missingPhoneOnly })}
-            className={cn(
-              'inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors',
-              params.missingPhoneOnly
-                ? 'border-warning/50 bg-warning/10 text-warning'
-                : 'border-input bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground',
-            )}
-          >
-            <PhoneOff className="h-3.5 w-3.5" aria-hidden />
-            {t('No phone')}
-          </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:contents">
+            <button
+              type="button"
+              onClick={() => set({ vipOnly: !params.vipOnly })}
+              className={cn(
+                'inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors sm:flex-none',
+                params.vipOnly
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  : 'border-input bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground',
+              )}
+            >
+              <Star className={cn('h-3.5 w-3.5', params.vipOnly && 'fill-current')} aria-hidden />
+              {t('VIP')}
+            </button>
+            <button
+              type="button"
+              onClick={() => set({ missingPhoneOnly: !params.missingPhoneOnly })}
+              className={cn(
+                'inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors sm:flex-none',
+                params.missingPhoneOnly
+                  ? 'border-warning/50 bg-warning/10 text-warning'
+                  : 'border-input bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground',
+              )}
+            >
+              <PhoneOff className="h-3.5 w-3.5" aria-hidden />
+              {t('No phone')}
+            </button>
+          </div>
         </div>
 
         <ActiveFilterBar chips={activeChips} onClearAll={clearAllFilters} />

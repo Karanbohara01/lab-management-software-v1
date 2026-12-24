@@ -62,32 +62,30 @@ export default {
       fontSize: {
         // The app's dense scale (dashboard, forms) — also what the landing page's product
         // mock-ups use, since they imitate the app.
-        xs: ['0.75rem', { lineHeight: '1rem' }],
-        sm: ['0.8125rem', { lineHeight: '1.25rem' }],
+        xs: ['0.75rem', { lineHeight: '1.125rem' }],
+        sm: ['0.8125rem', { lineHeight: '1.3125rem' }],
         base: ['0.875rem', { lineHeight: '1.5rem' }],
-        lg: ['1rem', { lineHeight: '1.75rem' }],
-        xl: ['1.125rem', { lineHeight: '1.75rem' }],
-        '2xl': ['1.375rem', { lineHeight: '1.875rem' }],
-        '3xl': ['1.75rem', { lineHeight: '2.125rem' }],
+        lg: ['1rem', { lineHeight: '1.625rem', letterSpacing: '-0.008em' }],
+        xl: ['1.125rem', { lineHeight: '1.625rem', letterSpacing: '-0.012em' }],
+        '2xl': ['clamp(1.25rem, 1.12rem + 0.5vw, 1.4375rem)', { lineHeight: '1.3', letterSpacing: '-0.018em' }],
+        '3xl': ['clamp(1.5rem, 1.25rem + 0.9vw, 1.875rem)', { lineHeight: '1.2', letterSpacing: '-0.022em' }],
 
-        // Semantic type for the public marketing pages. Each token carries its own line-height,
-        // tracking and weight, so one class sets the whole treatment and the hierarchy can't drift
-        // per section. The display sizes are fluid (clamp) rather than stepped per breakpoint.
-        // Never use the `text-token/leading` modifier form on these — Tailwind drops the tracking
-        // and weight on that path; use `leading-*` if a one-off line-height is needed.
-        'display-1': ['clamp(2.5rem, 1.55rem + 3.2vw, 4rem)', { lineHeight: '1.05', letterSpacing: '-0.025em', fontWeight: '600' }],
-        'display-2': ['clamp(1.875rem, 1.3rem + 1.9vw, 2.75rem)', { lineHeight: '1.1', letterSpacing: '-0.02em', fontWeight: '600' }],
-        'display-3': ['clamp(1.625rem, 1.2rem + 1.4vw, 2.25rem)', { lineHeight: '1.15', letterSpacing: '-0.015em', fontWeight: '600' }],
-        'heading-2': ['1.5rem', { lineHeight: '1.3', letterSpacing: '-0.01em', fontWeight: '600' }],
-        'heading-3': ['1.25rem', { lineHeight: '1.35', letterSpacing: '0', fontWeight: '600' }],
-        'heading-4': ['1.0625rem', { lineHeight: '1.45', letterSpacing: '0', fontWeight: '600' }],
-        lead: ['clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem)', { lineHeight: '1.5' }],
-        'body-lg': ['1.0625rem', { lineHeight: '1.55' }],
-        body: ['1rem', { lineHeight: '1.5' }],
-        'body-sm': ['0.9375rem', { lineHeight: '1.5' }],
+        // Semantic type shared across the app and public pages. Each token carries its own
+        // fluid clamp(), line-height, tracking and weight so hierarchy stays crisp from 320px
+        // phones through 1920px monitors. Never use `text-token/leading` on these.
+        'display-1': ['clamp(2.25rem, 1.45rem + 3.2vw, 4rem)', { lineHeight: '1.05', letterSpacing: '-0.028em', fontWeight: '600' }],
+        'display-2': ['clamp(1.75rem, 1.25rem + 1.9vw, 2.75rem)', { lineHeight: '1.1', letterSpacing: '-0.022em', fontWeight: '600' }],
+        'display-3': ['clamp(1.5rem, 1.15rem + 1.4vw, 2.25rem)', { lineHeight: '1.15', letterSpacing: '-0.018em', fontWeight: '600' }],
+        'heading-2': ['clamp(1.25rem, 1.08rem + 0.65vw, 1.5625rem)', { lineHeight: '1.26', letterSpacing: '-0.018em', fontWeight: '600' }],
+        'heading-3': ['clamp(1.0625rem, 0.96rem + 0.4vw, 1.25rem)', { lineHeight: '1.32', letterSpacing: '-0.012em', fontWeight: '600' }],
+        'heading-4': ['clamp(0.9375rem, 0.89rem + 0.18vw, 1.0625rem)', { lineHeight: '1.4', letterSpacing: '-0.008em', fontWeight: '600' }],
+        lead: ['clamp(1.025rem, 0.96rem + 0.35vw, 1.25rem)', { lineHeight: '1.52' }],
+        'body-lg': ['clamp(0.975rem, 0.93rem + 0.2vw, 1.0625rem)', { lineHeight: '1.58' }],
+        body: ['clamp(0.9375rem, 0.91rem + 0.12vw, 1rem)', { lineHeight: '1.55' }],
+        'body-sm': ['0.875rem', { lineHeight: '1.5' }],
         caption: ['0.8125rem', { lineHeight: '1.45' }],
-        label: ['0.75rem', { lineHeight: '1.2', letterSpacing: '0.06em', fontWeight: '600' }],
-        price: ['1.75rem', { lineHeight: '1.1', letterSpacing: '-0.02em', fontWeight: '700' }],
+        label: ['0.71875rem', { lineHeight: '1.25', letterSpacing: '0.055em', fontWeight: '600' }],
+        price: ['clamp(1.25rem, 1.02rem + 0.85vw, 1.75rem)', { lineHeight: '1.12', letterSpacing: '-0.022em', fontWeight: '700' }],
         button: ['0.9375rem', { lineHeight: '1.25', letterSpacing: '-0.005em', fontWeight: '500' }],
         'button-lg': ['1rem', { lineHeight: '1.25', letterSpacing: '-0.005em', fontWeight: '500' }],
       },

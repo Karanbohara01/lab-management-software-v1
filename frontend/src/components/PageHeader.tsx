@@ -24,18 +24,18 @@ export function PageHeader({
   const t = useT();
   usePageTitle(title);
   return (
-    <div className="mb-6">
+    <div className="mb-4 sm:mb-6">
       {back && (
         <BackLink to={back.href} className="mb-2">
           {t('Back to {label}', { label: back.label })}
         </BackLink>
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-heading-2 text-foreground">{title}</h1>
           {description && <p className="mt-1 text-caption text-muted">{description}</p>}
         </div>
-        {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </div>
   );

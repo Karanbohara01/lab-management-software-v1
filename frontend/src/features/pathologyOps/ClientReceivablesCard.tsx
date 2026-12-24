@@ -135,15 +135,15 @@ export function ClientReceivablesCard({ onSettled }: { onSettled?: () => Promise
       />
       <CardBody className="space-y-3">
         {/* Totals first: the figures a desk reads before deciding who to call. */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {[
             { label: t('Outstanding'), value: totals.outstanding, tone: 'text-foreground' },
             { label: t('Overdue'), value: totals.overdue, tone: totals.overdue > 0 ? 'text-amber-600' : 'text-muted' },
             { label: t('60+ days'), value: totals.critical, tone: totals.critical > 0 ? 'text-danger' : 'text-muted' },
           ].map((tile) => (
-            <div key={tile.label} className="rounded-lg border border-border bg-surface-muted/30 px-3 py-2">
+            <div key={tile.label} className="min-w-0 rounded-lg border border-border bg-surface-muted/30 px-3 py-2">
               <div className="text-[11px] uppercase tracking-wide text-muted">{tile.label}</div>
-              <div className={`font-mono text-sm font-bold tabular-nums ${tile.tone}`}>
+              <div className={`truncate font-mono text-sm font-bold tabular-nums ${tile.tone}`}>
                 {formatMoney(tile.value)}
               </div>
             </div>

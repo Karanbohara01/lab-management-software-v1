@@ -90,18 +90,18 @@ export function ProfitabilityPanel({
         {/* Top 4 Executive Profitability Cards */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {/* 1. Gross Profit & Margin */}
-          <div className="flex flex-col justify-between rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+          <div className="flex min-w-0 flex-col justify-between rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 sm:p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20">
             <div className="flex items-start justify-between gap-2">
               <Tooltip content={t('Net revenue (ex-VAT & B2B discount) minus Reagent COGS, Pharmacy COGS, and Doctor Commissions accrued in this period.')}>
                 <span className="cursor-help text-xs font-semibold text-foreground underline decoration-dotted underline-offset-2">
                   {t('Gross profit')}
                 </span>
               </Tooltip>
-              <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums', marginTone(p.grossMarginPct))}>
+              <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums', marginTone(p.grossMarginPct))}>
                 {pctLabel(p.grossMarginPct)} {t('margin')}
               </span>
             </div>
-            <p className="mt-2 text-xl font-bold tracking-tight tabular-nums text-foreground">
+            <p className="mt-2 truncate text-price tabular-nums text-foreground" title={formatMoney(p.grossProfit)}>
               {formatMoney(p.grossProfit)}
             </p>
             <p className="mt-1.5 text-[11px] text-muted tabular-nums">
@@ -110,7 +110,7 @@ export function ProfitabilityPanel({
           </div>
 
           {/* 2. Doctor Commissions (Earned, Paid & Payable) */}
-          <div className="flex flex-col justify-between rounded-xl border border-border bg-surface-muted/30 p-4">
+          <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-surface-muted/30 p-3.5 sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <Tooltip content={t('Commissions accrued on referrals in this period vs payouts disbursed to referring doctors (including Section 88 TDS withheld).')}>
                 <span className="cursor-help inline-flex items-center gap-1.5 text-xs font-semibold text-foreground underline decoration-dotted underline-offset-2">
@@ -118,11 +118,11 @@ export function ProfitabilityPanel({
                   {t('Paid to doctors')}
                 </span>
               </Tooltip>
-              <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 tabular-nums">
+              <span className="shrink-0 rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 tabular-nums">
                 {t('Earned')}: {formatAmount(p.doctorCommissionEarned)}
               </span>
             </div>
-            <p className="mt-2 text-xl font-bold tracking-tight tabular-nums text-foreground">
+            <p className="mt-2 truncate text-price tabular-nums text-foreground" title={formatMoney(p.doctorCommissionPaid)}>
               {formatMoney(p.doctorCommissionPaid)}
             </p>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] tabular-nums">
@@ -137,7 +137,7 @@ export function ProfitabilityPanel({
           </div>
 
           {/* 3. Direct COGS & Operating Costs */}
-          <div className="flex flex-col justify-between rounded-xl border border-border bg-surface-muted/30 p-4">
+          <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-surface-muted/30 p-3.5 sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <Tooltip content={t('Reagent BOM consumption cost, Pharmacy batch COGS, approved Accounting operating expenses, and HR payroll cost for this period.')}>
                 <span className="cursor-help inline-flex items-center gap-1.5 text-xs font-semibold text-foreground underline decoration-dotted underline-offset-2">
@@ -145,11 +145,11 @@ export function ProfitabilityPanel({
                   {t('COGS & OpEx')}
                 </span>
               </Tooltip>
-              <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted border border-border tabular-nums">
+              <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted border border-border tabular-nums">
                 {t('COGS')}: {formatAmount(totalCogs)}
               </span>
             </div>
-            <p className="mt-2 text-xl font-bold tracking-tight tabular-nums text-foreground">
+            <p className="mt-2 truncate text-price tabular-nums text-foreground" title={formatMoney(totalCogs + totalOpex)}>
               {formatMoney(totalCogs + totalOpex)}
             </p>
             <p className="mt-1.5 text-[11px] text-muted tabular-nums">
@@ -158,7 +158,7 @@ export function ProfitabilityPanel({
           </div>
 
           {/* 4. Net Operating Profit & Cash Retained */}
-          <div className="flex flex-col justify-between rounded-xl border border-primary/35 bg-primary/[0.04] p-4">
+          <div className="flex min-w-0 flex-col justify-between rounded-xl border border-primary/35 bg-primary/[0.04] p-3.5 sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <Tooltip content={t('Gross profit less approved operating expenses and HR payroll. Cash retained below shows actual cash kept after doctor payouts, paid expenses, and paid payroll.')}>
                 <span className="cursor-help inline-flex items-center gap-1.5 text-xs font-semibold text-foreground underline decoration-dotted underline-offset-2">
@@ -166,13 +166,14 @@ export function ProfitabilityPanel({
                   {t('Net operating profit')}
                 </span>
               </Tooltip>
-              <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums', marginTone(p.netMarginPct))}>
+              <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums', marginTone(p.netMarginPct))}>
                 {pctLabel(p.netMarginPct)} {t('net')}
               </span>
             </div>
             <p
+              title={formatMoney(p.netOperatingProfit)}
               className={cn(
-                'mt-2 text-xl font-bold tracking-tight tabular-nums',
+                'mt-2 truncate text-price tabular-nums',
                 p.netOperatingProfit < 0 ? 'text-danger' : 'text-foreground',
               )}
             >
@@ -346,7 +347,7 @@ export function ProfitabilityPanel({
                 {t('Record payout →')}
               </LinkFrom>
             </div>
-            <div className="overflow-x-auto">
+            <div className="touch-scroll overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-border bg-surface-muted/30 text-left text-[11px] font-semibold text-muted">

@@ -864,7 +864,7 @@ export function B2bExchangePanel({
               </button>
             ))}
           </div>
-          <div className="w-56">
+          <div className="w-full sm:w-56">
             <Input
               placeholder="Search ref, barcode, order, patient…"
               value={searchQuery}
@@ -1104,15 +1104,15 @@ export function B2bExchangePanel({
             />
             <Input label="Code *" placeholder="HOSP-KMC" value={pCode} onChange={(e) => setPCode(e.target.value)} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label="Hospital / Partner Name *" value={pName} onChange={(e) => setPName(e.target.value)} />
             <Input label="Contact Person" value={pContact} onChange={(e) => setPContact(e.target.value)} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label="Phone" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
             <Input label="City" value={pCity} onChange={(e) => setPCity(e.target.value)} />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="B2B Discount %" type="number" value={pDiscount} onChange={(e) => setPDiscount(e.target.value)} />
             <Input label="Credit Limit (NPR)" type="number" value={pCredit} onChange={(e) => setPCredit(e.target.value)} />
             <Input

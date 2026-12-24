@@ -444,7 +444,7 @@ export function CommandSearch() {
         type="button"
         onClick={openPalette}
         aria-label={t('Global search')}
-        className="group flex h-9 w-full max-w-sm items-center gap-2.5 rounded-lg border border-input bg-surface-muted/55 px-3 text-left text-sm text-muted transition-all hover:border-primary/40 hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+        className="group flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border border-input bg-surface-muted/55 px-2.5 text-left text-sm text-muted transition-all hover:border-primary/40 hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring sm:gap-2.5 sm:px-3"
       >
         <Search className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-primary" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-xs sm:text-sm">
@@ -458,7 +458,7 @@ export function CommandSearch() {
       {open &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[10vh] sm:p-6 sm:pt-[12vh]">
+          <div className="fixed inset-0 z-50 flex items-start justify-center p-3 pt-[6vh] sm:p-6 sm:pt-[12vh]">
             <div
               className="fixed inset-0 bg-foreground/45 backdrop-blur-[2px] animate-fade-in"
               onClick={closePalette}
@@ -468,7 +468,7 @@ export function CommandSearch() {
               role="dialog"
               aria-modal="true"
               aria-label={t('Command palette')}
-              className="relative z-10 flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+              className="relative z-10 flex max-h-[84dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
             >
               {/* Search Header */}
               <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">

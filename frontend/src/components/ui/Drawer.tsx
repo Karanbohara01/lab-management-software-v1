@@ -65,7 +65,7 @@ export function Drawer({
   const panelContent = (
     <>
       <div className="h-1 w-full shrink-0 bg-gradient-to-r from-primary via-primary/80 to-sky-500/75" aria-hidden />
-      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-surface px-5 py-4">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
         <div className="flex min-w-0 items-start gap-3">
           {icon && (
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
@@ -74,7 +74,7 @@ export function Drawer({
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 id={titleId} className="truncate text-base font-semibold text-foreground">
+              <h2 id={titleId} className="line-clamp-2 text-heading-4 text-foreground sm:truncate">
                 {title}
               </h2>
               {badge}
@@ -86,16 +86,16 @@ export function Drawer({
           type="button"
           onClick={onClose}
           aria-label={t('Close')}
-          className="rounded-md p-1.5 text-muted transition-colors hover:bg-surface-muted hover:text-foreground"
+          className="shrink-0 rounded-md p-1.5 text-muted transition-colors hover:bg-surface-muted hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 sm:py-4">{children}</div>
 
       {footer && (
-        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-muted/40 px-5 py-3">
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-muted/40 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pb-3">
           {footer}
         </footer>
       )}

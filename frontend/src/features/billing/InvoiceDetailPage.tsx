@@ -443,7 +443,7 @@ export function InvoiceDetailPage() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 p-3">
             <div className="flex flex-wrap items-end gap-4">
-              <div className="w-60">
+              <div className="w-full sm:w-60">
                 <Select
                   label={t('Sample Collected At')}
                   value={sampleCollectedAt}

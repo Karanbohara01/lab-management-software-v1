@@ -409,8 +409,8 @@ export function TransactionRegisters({
       </div>
 
       {tab === 'payments' && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="w-52">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3.5 sm:gap-3 sm:p-4">
+          <div className="w-full sm:w-52">
             <Select
               aria-label={t('Filter by payment method')}
               value={method}
@@ -421,14 +421,14 @@ export function TransactionRegisters({
               ]}
             />
           </div>
-          <div className="w-56">
+          <div className="w-full sm:w-56">
             <SearchInput
               value={cashier}
               onChange={(e) => reset(setCashier)(e.target.value)}
               placeholder={t('Search cashier username…')}
             />
           </div>
-          <div className="w-48 sm:ml-auto">
+          <div className="w-full sm:ml-auto sm:w-48">
             <Select
               aria-label={t('Sort payments')}
               value={paymentSort}
@@ -440,8 +440,8 @@ export function TransactionRegisters({
       )}
 
       {tab === 'refunds' && (
-        <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border p-4">
-          <div className="w-48">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border p-3.5 sm:p-4">
+          <div className="w-full sm:w-48">
             <Select
               aria-label={t('Sort refunds')}
               value={refundSort}
@@ -453,8 +453,8 @@ export function TransactionRegisters({
       )}
 
       {tab === 'outstanding' && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="w-60">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3.5 sm:gap-3 sm:p-4">
+          <div className="w-full sm:w-60">
             <Select
               aria-label={t('Which unpaid invoices to list')}
               value={scope}
@@ -489,7 +489,7 @@ export function TransactionRegisters({
               );
             })}
           </div>
-          <div className="w-52 sm:ml-auto">
+          <div className="w-full sm:ml-auto sm:w-52">
             <Select
               aria-label={t('Sort unpaid invoices')}
               value={outstandingSort}

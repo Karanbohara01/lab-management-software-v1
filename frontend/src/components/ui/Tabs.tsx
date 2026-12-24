@@ -36,7 +36,10 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: Tab
   };
 
   return (
-    <div className={cn('flex gap-1 overflow-x-auto border-b border-border', className)} role="tablist">
+    <div
+      className={cn('no-scrollbar touch-scroll flex snap-x gap-1 overflow-x-auto border-b border-border', className)}
+      role="tablist"
+    >
       {tabs.map((t, i) => (
         <button
           key={t.id}
@@ -50,7 +53,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: Tab
           onClick={() => onChange(t.id)}
           onKeyDown={(e) => onKeyDown(e, i)}
           className={cn(
-            'whitespace-nowrap rounded-t-md border-b-2 px-4 py-2 text-sm transition-colors duration-150',
+            'min-h-[40px] shrink-0 snap-start whitespace-nowrap rounded-t-md border-b-2 px-3 py-2 text-sm transition-colors duration-150 sm:px-4',
             value === t.id
               ? 'border-primary font-semibold text-primary'
               : 'border-transparent font-medium text-muted hover:bg-surface-muted/60 hover:text-foreground',

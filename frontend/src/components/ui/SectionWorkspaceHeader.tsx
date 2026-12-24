@@ -198,20 +198,20 @@ export function SectionWorkspaceHeader({
       )}
 
       <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-        <div className="flex flex-col gap-3 border-b border-border/80 bg-surface-muted/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-              <HeroIcon className="h-6 w-6" />
+        <div className="flex flex-col gap-3 border-b border-border/80 bg-surface-muted/35 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 sm:h-10 sm:w-10">
+              <HeroIcon className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
                   <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
                   {t(cfg.badge)}
                 </span>
-                <h1 className="truncate text-base font-bold tracking-tight text-foreground sm:text-lg">{title}</h1>
+                <h1 className="text-heading-4 sm:text-heading-3 text-foreground">{title}</h1>
               </div>
-              {description && <p className="mt-0.5 truncate text-xs text-muted">{description}</p>}
+              {description && <p className="mt-0.5 line-clamp-2 text-caption text-muted sm:truncate">{description}</p>}
             </div>
           </div>
 
@@ -221,7 +221,7 @@ export function SectionWorkspaceHeader({
         {visibleSteps.length > 1 && (
           <nav
             aria-label={t(cfg.badge)}
-            className="flex items-center gap-1 overflow-x-auto bg-surface px-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+            className="no-scrollbar touch-scroll flex snap-x items-center gap-1 overflow-x-auto bg-surface px-2"
           >
             {visibleSteps.map((s) => {
               const Icon = s.icon;
@@ -234,7 +234,7 @@ export function SectionWorkspaceHeader({
                   aria-current={isCurrent ? 'page' : undefined}
                   title={t(s.hint)}
                   className={cn(
-                    'group relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs transition-colors',
+                    'group relative flex min-h-[40px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap px-3 py-2 text-xs transition-colors',
                     isCurrent
                       ? 'bg-primary/[0.06] font-semibold text-primary'
                       : 'font-medium text-muted-foreground hover:bg-surface-muted/50 hover:text-foreground',

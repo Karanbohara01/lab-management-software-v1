@@ -25,7 +25,7 @@ export function RevenueFilters({
     <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0">
         <p className="mb-2 text-label text-muted">{t('Reporting period')}</p>
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+        <div className="no-scrollbar touch-scroll -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1">
           {PRESETS.map((p) => {
             const active = window.preset === p;
             return (

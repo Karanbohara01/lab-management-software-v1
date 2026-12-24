@@ -198,10 +198,15 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   const navigateFrom = useNavigateFrom();
   const { user, hasPermission } = useAuth();
   const modules = useModuleAccess();
+  const { preference, setPreference } = useTheme();
+  const { locale, setLocale } = useLocale();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const [menuOpen, setMenuOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const MobileThemeIcon = THEME_ICON[preference];
+  const nextTheme = THEME_ORDER[(THEME_ORDER.indexOf(preference) + 1) % THEME_ORDER.length]!;
+  const nextLocale = locale === 'en' ? 'ne' : 'en';
 
   const canCreateOrder = !isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
   const canCreatePatient = !isPlatformOperator && hasPermission(PERMISSIONS.PATIENT_WRITE);
@@ -221,11 +226,11 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   const roleInfo = primaryRoleInfo(user?.roles);
 
   return (
-    <header data-print-hide className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-border/80 bg-surface/90 px-4 shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] backdrop-blur-md lg:px-6 print:hidden">
+    <header data-print-hide className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-border/80 bg-surface/90 px-2.5 shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] backdrop-blur-md sm:gap-2.5 sm:px-4 lg:px-6 print:hidden">
       <button
         type="button"
         onClick={onOpenMenu}
-        className="rounded-md p-2 text-muted-foreground hover:bg-surface-muted lg:hidden"
+        className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-surface-muted lg:hidden"
         aria-label={t('Open navigation menu')}
       >
         <Menu className="h-5 w-5" aria-hidden />
@@ -252,7 +257,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
               <div className="fixed inset-0 z-10" onClick={() => setCreateOpen(false)} aria-hidden />
               <div
                 role="menu"
-                className="absolute right-0 z-20 mt-2 w-60 rounded-xl border border-border bg-surface p-1.5 shadow-popover"
+                className="absolute right-0 z-20 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-surface p-1.5 shadow-popover"
               >
                 {quickCreates.map((item) => {
                   const ItemIcon = item.icon;
@@ -344,7 +349,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
             <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden />
             <div
               role="menu"
-              className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-border/80 bg-surface p-1.5 shadow-popover"
+              className="absolute right-0 z-20 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border/80 bg-surface p-1.5 shadow-popover"
             >
               <div className="px-3 py-2 text-sm">
                 <p className="truncate font-semibold text-foreground">{user?.fullName}</p>
@@ -367,7 +372,26 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
                   </div>
                 )}
               </div>
-              <div className="my-1 h-px bg-border" />
+              {/* Mobile-only quick appearance & language toggles (hidden in desktop toolbar on < sm) */}
+              <div className="my-1 grid grid-cols-2 gap-1.5 border-y border-border px-2 py-2 sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => setLocale(nextLocale)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-muted/50 px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface-muted"
+                >
+                  {locale === 'ne' ? <FlagNepal /> : <FlagUk />}
+                  <span>{locale === 'ne' ? 'नेपाली' : 'English'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreference(nextTheme)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-muted/50 px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface-muted"
+                >
+                  <MobileThemeIcon className="h-3.5 w-3.5" aria-hidden />
+                  <span>{t(THEME_LABEL[preference])}</span>
+                </button>
+              </div>
+              <div className="my-1 hidden h-px bg-border sm:block" />
               <Button
                 variant="ghost"
                 size="sm"

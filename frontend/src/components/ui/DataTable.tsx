@@ -195,7 +195,7 @@ export function DataTable<T>({
   return (
     <>
       {/* Desktop / tablet: real table inside a horizontal-scroll container */}
-      <div className="hidden overflow-x-auto sm:block">
+      <div className="touch-scroll hidden overflow-x-auto sm:block [scrollbar-width:thin]">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-surface-muted/70 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -334,13 +334,13 @@ export function DataTable<T>({
               {mobileCard ? (
                 mobileCard(row)
               ) : (
-                <dl className="space-y-1">
+                <dl className="space-y-1.5">
                   {columns.map((col) => (
-                    <div key={col.key} className="flex justify-between gap-3 text-sm">
-                      <dt className="text-muted">{col.header}</dt>
+                    <div key={col.key} className="flex items-baseline justify-between gap-3 text-sm">
+                      <dt className="shrink-0 text-xs font-medium text-muted">{col.header}</dt>
                       <dd
                         className={cn(
-                          'text-right text-foreground',
+                          'min-w-0 break-words text-right text-foreground',
                           col.numeric && 'tabular-nums',
                         )}
                       >

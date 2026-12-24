@@ -92,7 +92,21 @@ export function DateRangePicker({
   const generatedId = useId();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(undefined);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -143,55 +157,63 @@ export function DateRangePicker({
         </button>
 
         {open && (
-          <div
-            role="dialog"
-            aria-label="Choose a date range"
-            className={cn(
-              'absolute z-30 mt-1 rounded-md border border-border bg-surface p-3 shadow-card',
-              align === 'right' ? 'right-0' : 'left-0',
-            )}
-          >
-            <DayPicker
-              mode="range"
-              numberOfMonths={2}
-              selected={draft}
-              onSelect={setDraft}
-              defaultMonth={parse(value?.from) ?? new Date()}
-              disabled={maxDate ? { after: maxDate } : undefined}
-              showOutsideDays
-              classNames={DAY_PICKER_CLASSES}
+          <>
+            <div
+              className="fixed inset-0 z-30 bg-foreground/35 backdrop-blur-[1px] sm:hidden"
+              onClick={() => setOpen(false)}
+              aria-hidden
             />
-            <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2.5">
-              <p className="text-xs text-muted">
-                {draft?.from && !draft.to
-                  ? 'Now pick the last day'
-                  : complete
-                    ? formatDateRange({ from: format(draft!.from!), to: format(draft!.to!) })
-                    : 'Pick the first day'}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="rounded-md px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-surface-muted hover:text-foreground"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!complete}
-                  onClick={() => {
-                    if (!complete) return;
-                    onChange({ from: format(draft!.from!), to: format(draft!.to!) });
-                    setOpen(false);
-                  }}
-                  className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                >
-                  Apply
-                </button>
+            <div
+              role="dialog"
+              aria-label="Choose a date range"
+              className={cn(
+                'fixed inset-x-3 top-1/2 z-40 max-h-[86dvh] -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-popover',
+                'sm:absolute sm:inset-x-auto sm:top-auto sm:z-30 sm:mt-1 sm:max-h-none sm:translate-y-0 sm:overflow-visible sm:rounded-md sm:shadow-card',
+                align === 'right' ? 'sm:right-0' : 'sm:left-0',
+              )}
+            >
+              <DayPicker
+                mode="range"
+                numberOfMonths={isMobile ? 1 : 2}
+                selected={draft}
+                onSelect={setDraft}
+                defaultMonth={parse(value?.from) ?? new Date()}
+                disabled={maxDate ? { after: maxDate } : undefined}
+                showOutsideDays
+                classNames={DAY_PICKER_CLASSES}
+              />
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+                <p className="text-xs text-muted">
+                  {draft?.from && !draft.to
+                    ? 'Now pick the last day'
+                    : complete
+                      ? formatDateRange({ from: format(draft!.from!), to: format(draft!.to!) })
+                      : 'Pick the first day'}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-surface-muted hover:text-foreground"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!complete}
+                    onClick={() => {
+                      if (!complete) return;
+                      onChange({ from: format(draft!.from!), to: format(draft!.to!) });
+                      setOpen(false);
+                    }}
+                    className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    Apply
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          </>
         )}
       </div>
     </div>

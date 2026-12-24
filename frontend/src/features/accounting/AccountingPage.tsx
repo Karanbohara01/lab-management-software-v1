@@ -1268,7 +1268,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
 
             <div className="flex flex-wrap items-end gap-2">
               {reportTab === 'ledger' && (
-                <div className="w-60">
+                <div className="w-full sm:w-60">
                   <Combobox
                     size="sm"
                     value={ledgerAccountId}
@@ -1283,7 +1283,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                 </div>
               )}
               {reportTab === 'reconciliation' && (
-                <div className="w-60">
+                <div className="w-full sm:w-60">
                   <Combobox
                     size="sm"
                     value={reconAccountId}
@@ -1294,9 +1294,9 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                 </div>
               )}
               {reportTab !== 'balance-sheet' && reportTab !== 'aging' && (
-                <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 text-xs w-36" />
+                <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 w-full text-xs sm:w-36" />
               )}
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 text-xs w-36" />
+              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 w-full text-xs sm:w-36" />
 
               {reportTab !== 'reconciliation' && reportTab !== 'aging' && (
                 <Button

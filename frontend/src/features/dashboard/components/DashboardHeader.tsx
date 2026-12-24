@@ -58,8 +58,8 @@ export function DashboardHeader({
   });
 
   return (
-    <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="flex items-center gap-3">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex min-w-0 items-center gap-3">
         <motion.span
           whileHover={skipMotion ? undefined : { rotate: [-5, 5, 0], scale: 1.08 }}
           transition={{ duration: 0.4 }}
@@ -67,7 +67,7 @@ export function DashboardHeader({
         >
           <FlatDashPatientsIcon className="h-9 w-9" />
         </motion.span>
-        <div>
+        <div className="min-w-0">
           <h1 className="text-heading-2 text-foreground">
             {greeting()}
             {user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}.
@@ -78,7 +78,7 @@ export function DashboardHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         {range != null && onRangeChange && (
           <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
             {RANGES.map((r) => {

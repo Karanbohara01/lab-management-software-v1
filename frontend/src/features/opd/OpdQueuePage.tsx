@@ -288,7 +288,7 @@ export function OpdQueuePage() {
               </option>
             ))}
           </select>
-          <div className="w-56">
+          <div className="w-full sm:w-56">
             <Input
               leadingIcon={<Search className="h-3.5 w-3.5" aria-hidden />}
               placeholder={t('Search token, patient, MRN...')}

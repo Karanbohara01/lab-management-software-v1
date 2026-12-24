@@ -837,7 +837,7 @@ export function HrPage() {
                     placeholder="Search name, code, PAN, license…"
                     value={empSearch}
                     onChange={(e) => setEmpSearch(e.target.value)}
-                    className="h-8 w-52 text-xs"
+                    className="h-8 w-full text-xs sm:w-52"
                   />
                   <select
                     value={empDeptFilter}
@@ -1883,7 +1883,7 @@ export function HrPage() {
               options={SHIFT_OPTIONS}
             />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label="Check-In" type="time" value={attDetailCheckIn} onChange={(e) => setAttDetailCheckIn(e.target.value)} />
             <Input label="Check-Out" type="time" value={attDetailCheckOut} onChange={(e) => setAttDetailCheckOut(e.target.value)} />
             <Input label="Overtime Hours" type="number" min="0" step="0.5" value={attDetailOt} onChange={(e) => setAttDetailOt(e.target.value)} />

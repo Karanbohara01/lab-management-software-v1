@@ -109,12 +109,56 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-feature-settings: 'cv11', 'ss01', 'tnum';
     font-variant-numeric: tabular-nums;
+    font-optical-sizing: auto;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Devanagari vowel signs (matras) need slightly taller line-height and neutral tracking
+     so Nepali headings and table cells never clip or collide vertically. */
+  html[lang='ne'] body {
+    line-height: 1.65;
+  }
+  html[lang='ne'] h1,
+  html[lang='ne'] h2,
+  html[lang='ne'] h3,
+  html[lang='ne'] h4 {
+    line-height: 1.38;
+    letter-spacing: 0;
+  }
+
+  /* Instant, native-feeling touch response without 300ms double-tap delay or gray flash. */
+  button,
+  a,
+  [role='button'],
+  [role='tab'] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevent involuntary iOS Safari zoom when tapping form fields on phones (<640px).
+     Scoped to `screen` so printed documents keep their exact compact paper font sizing. */
+  @media screen and (max-width: 639px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+    textarea,
+    select {
+      font-size: max(16px, 1em);
+    }
   }
 
   .tabular-nums,
@@ -125,6 +169,20 @@
 
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .touch-scroll {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
 }
 

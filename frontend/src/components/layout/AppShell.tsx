@@ -133,7 +133,7 @@ export function AppShell() {
               role="dialog"
               aria-modal="true"
               aria-label={t('Navigation menu')}
-              className={cn('absolute inset-y-0 left-0 w-72 max-w-[80%] shadow-popover animate-slide-in-left')}
+              className={cn('absolute inset-y-0 left-0 w-[18.5rem] max-w-[86vw] shadow-popover animate-slide-in-left')}
             >
               <button
                 type="button"
@@ -211,7 +211,10 @@ export function AppShell() {
             </div>
           ))}
           <Topbar onOpenMenu={() => setDrawerOpen(true)} onOpenShortcuts={openShortcutsHelp} />
-          <main id="main-content" className="flex-1 px-4 pb-20 pt-4 sm:pb-5 lg:px-6 lg:py-5">
+          <main
+            id="main-content"
+            className="min-w-0 flex-1 px-3 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-4 sm:pb-6 sm:pt-4 lg:px-6 lg:py-5"
+          >
             <Breadcrumbs />
             {/* Inside main, so a page that throws during render takes only the page with it — the
                 sidebar and topbar stay up and the user can navigate somewhere that works, instead
@@ -226,6 +229,7 @@ export function AppShell() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={SPRING_SMOOTH}
+                  className="min-w-0"
                 >
                   <Outlet />
                 </motion.div>

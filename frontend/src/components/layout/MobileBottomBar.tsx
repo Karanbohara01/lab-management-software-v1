@@ -28,7 +28,7 @@ export function MobileBottomBar() {
     <nav
       data-print-hide
       aria-label={t('Mobile quick navigation')}
-      className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-surface/95 px-2 py-1.5 backdrop-blur-md sm:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-surface/95 px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:hidden print:hidden"
     >
       {links.map((item) => {
         const active = item.exact ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
@@ -39,21 +39,21 @@ export function MobileBottomBar() {
             to={item.to}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'flex min-w-[3.5rem] flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium transition-colors',
+              'flex min-h-[44px] min-w-[3.5rem] flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium leading-tight transition-colors',
               active ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            <Icon className="h-4 w-4" aria-hidden />
-            <span>{item.label}</span>
+            <Icon className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="truncate">{item.label}</span>
           </Link>
         );
       })}
       <button
         type="button"
         onClick={() => window.dispatchEvent(new CustomEvent('lims:open-command-palette'))}
-        className="flex min-w-[3.5rem] flex-col items-center gap-0.5 rounded-lg px-2 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+        className="flex min-h-[44px] min-w-[3.5rem] flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium leading-tight text-muted-foreground transition-colors hover:text-foreground"
       >
-        <Search className="h-4 w-4" aria-hidden />
+        <Search className="h-4 w-4 shrink-0" aria-hidden />
         <span>{t('Search')}</span>
       </button>
     </nav>

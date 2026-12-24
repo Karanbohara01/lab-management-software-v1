@@ -86,7 +86,7 @@ export function BranchSwitcher() {
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
-          'flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+          'flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors sm:gap-2 sm:px-2.5',
           active
             ? 'border-primary/30 bg-primary/[0.07] text-primary hover:bg-primary/[0.11]'
             : 'border-border/80 bg-surface text-foreground hover:bg-surface-muted/60',
@@ -94,7 +94,7 @@ export function BranchSwitcher() {
         title={t('Branch you are working at')}
       >
         <Building2 className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary' : 'text-muted')} aria-hidden />
-        <span className="max-w-[9.5rem] truncate">{active ? active.name : t('All branches')}</span>
+        <span className="max-w-[5.25rem] truncate sm:max-w-[9.5rem]">{active ? active.name : t('All branches')}</span>
         <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
       </button>
 
@@ -103,7 +103,7 @@ export function BranchSwitcher() {
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
           <ul
             role="listbox"
-            className="absolute right-0 z-40 mt-1 w-64 overflow-hidden rounded-lg border border-border bg-surface shadow-lg"
+            className="absolute right-0 z-40 mt-1 w-[min(16rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-border bg-surface shadow-lg"
           >
             <li>
               <button

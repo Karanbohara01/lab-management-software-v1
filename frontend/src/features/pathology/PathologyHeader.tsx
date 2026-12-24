@@ -95,27 +95,27 @@ export function PathologyHeader({
   ].filter((item) => item.anyPermission.length === 0 || hasAnyPermission(item.anyPermission));
 
   return (
-    <div className="mb-5 overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
-      <div className="flex flex-col justify-between gap-3 border-b border-border/80 bg-surface-muted/40 px-4 py-3 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="mb-4 overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:mb-5" data-print-hide>
+      <div className="flex flex-col justify-between gap-3 border-b border-border/80 bg-surface-muted/40 px-3.5 py-3 sm:flex-row sm:items-center sm:px-4">
+        <div className="flex min-w-0 items-start gap-3 sm:items-center">
           <motion.div
             whileHover={skipMotion ? undefined : { scale: 1.08, rotate: -4 }}
             transition={SPRING_SNAPPY}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-sm"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-sm sm:h-10 sm:w-10"
           >
-            <FlatMicroscopeIcon className="h-7 w-7" />
+            <FlatMicroscopeIcon className="h-6 w-6 sm:h-7 sm:w-7" />
           </motion.div>
           <div className="min-w-0">
-            <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg truncate">
+            <h1 className="text-heading-4 sm:text-heading-3 text-foreground">
               {t('Pathology & Clinical Laboratory')}
             </h1>
-            <p className="text-xs text-muted truncate">
+            <p className="line-clamp-2 text-caption text-muted sm:truncate">
               {t('Specimen tracking, analyzer QC, pathologist sign-off & clinical report delivery')}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/[0.06] px-2.5 py-1 text-[11px] font-semibold text-primary">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
             <span>{t('Pre · Analytical · Post')}</span>
@@ -127,7 +127,7 @@ export function PathologyHeader({
       {/* Animated Navigation Strip */}
       <nav
         aria-label={t('Laboratory sections')}
-        className="flex items-center gap-1 overflow-x-auto bg-surface px-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        className="no-scrollbar touch-scroll flex snap-x items-center gap-1 overflow-x-auto bg-surface px-2"
       >
         {navItems.map((item) => {
           const isActive = location.pathname.startsWith(item.to);
@@ -137,7 +137,7 @@ export function PathologyHeader({
               key={item.to}
               to={item.to}
               title={item.title}
-              className={`group relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs transition-colors ${
+              className={`group relative flex min-h-[42px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs transition-colors ${
                 isActive
                   ? 'bg-primary/5 font-semibold text-primary'
                   : 'font-medium text-muted-foreground hover:bg-surface-muted/50 hover:text-foreground'
