@@ -22,7 +22,7 @@ export function MarketingFooter() {
     <footer id="contact" className="scroll-mt-20 bg-surface-muted">
       {/* Echoes the logo's own navy-to-teal, so the footer reads as a deliberate close to the
           page rather than a plain gray band. */}
-      <div className="h-[3px] bg-gradient-to-r from-primary via-rose-500 to-success" aria-hidden />
+      <div className="h-[3px] bg-gradient-to-r from-primary via-primary/70 to-success" aria-hidden />
 
       {/* Extra bottom clearance on mobile stays cleanly above MobileLandingBar + safe area */}
       <div className="mx-auto max-w-page px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] pt-12 sm:px-6 sm:pt-16 md:pb-24 lg:px-8">
@@ -60,7 +60,7 @@ export function MarketingFooter() {
                 </a>
               </li>
               <li className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-rose-500" aria-hidden /> Kathmandu, Nepal
+                <MapPin className="h-4 w-4 text-primary" aria-hidden /> Kathmandu, Nepal
               </li>
             </ul>
           </div>

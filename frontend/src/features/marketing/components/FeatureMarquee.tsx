@@ -168,25 +168,44 @@ export function FeatureMarquee() {
             aria-hidden={copy > 0 || undefined}
             className="flex shrink-0 items-stretch gap-4 pr-4"
           >
-            {FEATURES.map((feature) => {
+            {FEATURES.map((feature, idx) => {
               const FlatIcon = feature.icon;
               return (
                 <li
                   key={`${copy}-${feature.title}`}
                   className={cn(
-                    'group flex w-[280px] shrink-0 flex-col rounded-xl border border-border bg-surface p-5 transition-shadow hover:shadow-card sm:w-[320px]',
+                    'group relative flex w-[280px] shrink-0 flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface/95 p-5 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.16)] backdrop-blur-sm transition-all duration-200 ease-premium sm:w-[320px] sm:p-6',
+                    'hover:-translate-y-1 hover:border-primary/30 hover:shadow-[0_18px_38px_-16px_rgba(10,72,127,0.22)]',
+                    'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
                     reduced && 'snap-start',
                   )}
                 >
-                  {FlatIcon ? (
-                    <span className="flex h-14 w-14 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10 transition-transform duration-200 group-hover:scale-105">
-                      <FlatIcon className="h-9 w-9" />
+                  {/* Subtle top brand hairline illuminated on hover */}
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-6 top-0 h-[2px] rounded-full bg-gradient-to-r from-primary/0 via-primary/65 to-success/0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                  />
+
+                  <div className="flex items-start justify-between gap-3">
+                    {FlatIcon ? (
+                      <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border/75 bg-gradient-to-br from-white via-slate-50 to-primary/[0.06] shadow-[0_2px_10px_-3px_rgba(15,23,42,0.1)] ring-1 ring-inset ring-white/80 transition-all duration-200 group-hover:scale-105 group-hover:border-primary/25 group-hover:shadow-[0_6px_16px_-4px_rgba(10,72,127,0.18)] sm:h-14 sm:w-14">
+                        <FlatIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                      </span>
+                    ) : (
+                      <FeatureIcon src={feature.image} className="h-12 w-12 sm:h-14 sm:w-14" imgClassName="h-9 w-9" />
+                    )}
+                    <span
+                      aria-hidden
+                      className="rounded-full bg-surface-muted/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-muted/75 transition-colors group-hover:bg-primary/10 group-hover:text-primary"
+                    >
+                      {String(idx + 1).padStart(2, '0')}
                     </span>
-                  ) : (
-                    <FeatureIcon src={feature.image} className="h-14 w-14" imgClassName="h-11 w-11" />
-                  )}
-                  <h3 className={cn('mt-4', TYPE.h4)}>{feature.title}</h3>
-                  <p className={cn('mt-1.5', TYPE.bodySm)}>{feature.description}</p>
+                  </div>
+
+                  <h3 className={cn('mt-4 font-display transition-colors group-hover:text-primary', TYPE.h4)}>
+                    {feature.title}
+                  </h3>
+                  <p className={cn('mt-1.5 leading-relaxed', TYPE.bodySm)}>{feature.description}</p>
                 </li>
               );
             })}
@@ -199,7 +218,7 @@ export function FeatureMarquee() {
           <button
             type="button"
             onClick={() => setPausedByUser((p) => !p)}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-caption font-medium text-muted transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/90 px-3 py-1 text-caption font-medium text-muted shadow-sm backdrop-blur-sm transition-colors hover:border-primary/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {pausedByUser ? <Play className="h-3.5 w-3.5" aria-hidden /> : <Pause className="h-3.5 w-3.5" aria-hidden />}
             {pausedByUser ? 'Play auto-scroll' : 'Pause auto-scroll'}

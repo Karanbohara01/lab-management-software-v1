@@ -284,14 +284,16 @@ export function HospitalSuiteShowcase() {
                 className={cn(
                   'group flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors sm:gap-2.5',
                   isCurrent
-                    ? 'border-rose-500/45 bg-surface shadow-sm'
+                    ? 'border-primary/35 bg-surface shadow-sm'
                     : 'border-transparent bg-transparent hover:border-border hover:bg-surface/80',
                 )}
               >
                 <span
                   className={cn(
                     'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-transform duration-200 group-hover:scale-110 sm:h-8 sm:w-8',
-                    isCurrent ? 'border-rose-500/25 bg-rose-500/10' : 'border-border/70 bg-surface',
+                    isCurrent
+                      ? 'border-primary/25 bg-gradient-to-br from-white to-primary/[0.08] shadow-sm'
+                      : 'border-border/70 bg-surface',
                   )}
                 >
                   <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -300,7 +302,7 @@ export function HospitalSuiteShowcase() {
                   <span
                     className={cn(
                       'block whitespace-nowrap text-xs font-bold',
-                      isCurrent ? 'text-rose-700' : 'text-foreground',
+                      isCurrent ? 'text-primary' : 'text-foreground',
                     )}
                   >
                     {i + 1}. {item.shortLabel}
@@ -313,7 +315,7 @@ export function HospitalSuiteShowcase() {
                   aria-hidden="true"
                   animate={skipMotion ? undefined : { x: [0, 3, 0] }}
                   transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut', delay: i * 0.18 }}
-                  className="hidden shrink-0 text-rose-400 sm:inline-flex"
+                  className="hidden shrink-0 text-primary/45 sm:inline-flex"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </motion.span>
@@ -337,7 +339,7 @@ export function HospitalSuiteShowcase() {
           >
             {/* Copy column */}
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/20 bg-rose-500/10 px-2.5 py-0.5 text-label uppercase text-rose-700 sm:gap-2 sm:px-3 sm:py-1">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.06] px-2.5 py-0.5 text-label uppercase text-primary sm:gap-2 sm:px-3 sm:py-1">
                 <ActiveIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 <span>{tab.badge}</span>
               </div>
@@ -347,7 +349,7 @@ export function HospitalSuiteShowcase() {
 
               <ul className="mt-5 space-y-2.5 sm:mt-6">
                 {tab.bullets.map((b) => (
-                  <CheckBullet key={b} tileClassName="bg-rose-500/10 text-rose-600">
+                  <CheckBullet key={b} tileClassName="bg-primary/10 text-primary">
                     {b}
                   </CheckBullet>
                 ))}
@@ -368,7 +370,7 @@ export function HospitalSuiteShowcase() {
             <div className="min-w-0 rounded-2xl border border-border bg-surface-muted/40 p-3.5 shadow-card sm:p-5">
               <div className="flex items-center justify-between gap-2 border-b border-border pb-3 sm:gap-3 sm:pb-3.5">
                 <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-rose-500/20 bg-rose-500/10 sm:h-9 sm:w-9">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-gradient-to-br from-white via-slate-50 to-primary/[0.06] shadow-sm sm:h-9 sm:w-9">
                     <ActiveIcon className="h-4 w-4 sm:h-5 sm:w-5" />
                   </span>
                   <div className="min-w-0">

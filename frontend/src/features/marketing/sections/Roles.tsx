@@ -74,8 +74,8 @@ export function Roles() {
               >
                 <div className="flex items-center gap-3.5 sm:gap-4">
                   {FlatIcon ? (
-                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-500/10 transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 sm:h-[5.5rem] sm:w-[5.5rem]">
-                      <FlatIcon className="h-10 w-10 sm:h-14 sm:w-14" />
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-border/75 bg-gradient-to-br from-white via-slate-50 to-primary/[0.07] shadow-[0_4px_14px_-6px_rgba(15,23,42,0.14)] ring-1 ring-inset ring-white/80 transition-all duration-200 group-hover:scale-105 group-hover:border-primary/30 motion-reduce:transition-none motion-reduce:group-hover:scale-100 sm:h-[5.25rem] sm:w-[5.25rem]">
+                      <FlatIcon className="h-10 w-10 sm:h-12 sm:w-12" />
                     </span>
                   ) : (
                     <img

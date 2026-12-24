@@ -35,8 +35,8 @@ const LOOKS: Record<string, PlanLook> = {
   },
   Enterprise: {
     icon: FlatPlatformClinicsIcon,
-    tile: 'bg-rose-500/10 text-rose-600',
-    outline: 'border-2 border-rose-300 text-rose-700 hover:bg-rose-50',
+    tile: 'bg-primary/10 text-primary',
+    outline: 'border-2 border-slate-300 text-foreground hover:border-primary/50 hover:bg-primary/5 hover:text-primary',
     art: { src: '/marketing/pricing/enterprise.webp', width: 98, height: 114 },
   },
 };
@@ -178,8 +178,8 @@ export function Pricing() {
                 )}
 
                 <div className="flex items-center gap-3.5 sm:gap-4 xl:min-h-[4.25rem] xl:pr-24 2xl:min-h-0 2xl:pr-28">
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-rose-500/20 bg-rose-500/10 sm:h-14 sm:w-14">
-                    <Icon className="h-7 w-7 sm:h-9 sm:w-9" />
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border/80 bg-gradient-to-br from-white via-slate-50 to-primary/[0.06] shadow-[0_4px_12px_-5px_rgba(15,23,42,0.12)] sm:h-14 sm:w-14">
+                    <Icon className="h-7 w-7 sm:h-8 sm:w-8" />
                   </span>
                   <div className="min-w-0">
                     <h3 className={TYPE.h3}>{plan.name}</h3>

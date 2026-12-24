@@ -85,7 +85,7 @@ export function Hero() {
                 <a
                   key={label}
                   href="#product"
-                  className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full border border-border/80 bg-surface/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition-all active:scale-95 hover:border-rose-400/50 hover:bg-rose-500/5 sm:px-2.5 sm:py-1"
+                  className="inline-flex shrink-0 snap-start items-center gap-1.5 rounded-full border border-border/80 bg-surface/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm transition-all active:scale-95 hover:border-primary/40 hover:bg-primary/[0.05] sm:px-2.5 sm:py-1"
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{label}</span>

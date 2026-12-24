@@ -89,7 +89,7 @@ export function FeaturesMenu({ item, linkClassName }: { item: NavItem; linkClass
                     className="group flex items-center gap-3 rounded-lg p-2 text-body-sm font-medium text-foreground transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {FlatIcon ? (
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/75 bg-gradient-to-br from-white via-slate-50 to-primary/[0.06] shadow-[0_1px_4px_rgba(15,23,42,0.06)] transition-colors group-hover:border-primary/30 group-hover:bg-primary/[0.07]">
                         <FlatIcon className="h-6 w-6" />
                       </span>
                     ) : (
