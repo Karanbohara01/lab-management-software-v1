@@ -13,6 +13,11 @@
   :where(.marketing-type) :is(.mock-ui, .mock-root) .text-lg { font-size: 1.0625rem; }
 }
 
+/* Pair Plus Jakarta Sans on display & section headings while keeping Inter on UI, prose & mockups */
+.marketing-type :is(h1, h2, h3, .text-display-1, .text-display-2, .text-display-3, .text-price) {
+  font-family: "Plus Jakarta Sans", Inter, "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+}
+
 /* Mobile-app ergonomics for public marketing pages */
 .marketing-type {
   overflow-x: clip;

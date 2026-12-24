@@ -68,7 +68,7 @@ export function DashboardHeader({
           <FlatDashPatientsIcon className="h-9 w-9" />
         </motion.span>
         <div className="min-w-0">
-          <h1 className="text-heading-2 text-foreground">
+          <h1 className="font-display text-heading-2 font-bold text-foreground">
             {greeting()}
             {user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}.
           </h1>

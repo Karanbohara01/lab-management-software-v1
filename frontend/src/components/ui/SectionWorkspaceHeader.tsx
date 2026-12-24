@@ -209,7 +209,7 @@ export function SectionWorkspaceHeader({
                   <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
                   {t(cfg.badge)}
                 </span>
-                <h1 className="text-heading-4 sm:text-heading-3 text-foreground">{title}</h1>
+                <h1 className="font-display text-heading-4 font-bold text-foreground sm:text-heading-3">{title}</h1>
               </div>
               {description && <p className="mt-0.5 line-clamp-2 text-caption text-muted sm:truncate">{description}</p>}
             </div>

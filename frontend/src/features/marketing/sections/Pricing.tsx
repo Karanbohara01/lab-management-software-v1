@@ -190,8 +190,11 @@ export function Pricing() {
                 <p className="mt-5 flex items-baseline gap-1.5 text-price tabular-nums text-foreground sm:mt-7">
                   {live && live.priceMonthly > 0 ? (
                     <>
-                      <span>NPR {live.priceMonthly.toLocaleString()}</span>
-                      <span className="text-sm font-medium text-muted">/ mo</span>
+                      <span className="inline-flex items-baseline gap-1">
+                        <span className="text-[0.65em] font-semibold tracking-normal text-muted">NPR</span>
+                        <span>{live.priceMonthly.toLocaleString()}</span>
+                      </span>
+                      <span className="text-caption font-medium text-muted">/ mo</span>
                     </>
                   ) : (
                     <span>Request pricing</span>

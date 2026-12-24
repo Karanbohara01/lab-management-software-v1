@@ -106,7 +106,7 @@ export function PathologyHeader({
             <FlatMicroscopeIcon className="h-6 w-6 sm:h-7 sm:w-7" />
           </motion.div>
           <div className="min-w-0">
-            <h1 className="text-heading-4 sm:text-heading-3 text-foreground">
+            <h1 className="font-display text-heading-4 font-bold text-foreground sm:text-heading-3">
               {t('Pathology & Clinical Laboratory')}
             </h1>
             <p className="line-clamp-2 text-caption text-muted sm:truncate">
