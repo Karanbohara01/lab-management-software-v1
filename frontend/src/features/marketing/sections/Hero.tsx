@@ -34,7 +34,7 @@ export function Hero() {
   const textureRef = useHeroParallax<HTMLDivElement>(0.06, 18);
 
   return (
-    <section className="relative overflow-hidden pb-8 pt-20 sm:pb-12 sm:pt-28 lg:pt-32">
+    <section className="relative overflow-hidden bg-gradient-to-b from-[#F4F8FC] via-surface to-surface pb-9 pt-20 sm:pb-14 sm:pt-28 lg:pt-32">
       <div
         ref={glowRef}
         aria-hidden

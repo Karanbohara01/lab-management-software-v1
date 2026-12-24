@@ -164,7 +164,7 @@ export function About() {
   const { status, leaders } = useLeadership();
 
   return (
-    <Section id="about">
+    <Section id="about" className="border-b border-border/60 bg-surface">
       <Reveal>
         <SectionHeading
           className="max-w-none" // run the full page width, like the navbar and the profiles below

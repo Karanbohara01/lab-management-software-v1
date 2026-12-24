@@ -39,7 +39,7 @@ export function Roles() {
   };
 
   return (
-    <Section>
+    <Section className="border-b border-border/60 bg-surface">
       <Reveal>
         <SectionHeading
           eyebrow="Role-based experience"
@@ -66,9 +66,9 @@ export function Roles() {
             >
               <div
                 className={cn(
-                  'group flex h-full flex-col justify-between rounded-2xl bg-surface p-4 shadow-[0_6px_20px_-10px_rgb(15_23_42/0.22)] sm:p-5',
-                  'transition-[transform,box-shadow] duration-200 ease-premium',
-                  'hover:-translate-y-1 hover:shadow-[0_14px_32px_-12px_rgb(15_23_42/0.28)]',
+                  'group flex h-full flex-col justify-between rounded-2xl border border-border/80 bg-surface p-4 shadow-[0_6px_22px_-12px_rgb(15_23_42/0.16)] sm:p-5',
+                  'transition-[transform,box-shadow,border-color] duration-200 ease-premium',
+                  'hover:-translate-y-1 hover:border-primary/30 hover:shadow-[0_14px_32px_-12px_rgb(15_23_42/0.22)]',
                   'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
                 )}
               >

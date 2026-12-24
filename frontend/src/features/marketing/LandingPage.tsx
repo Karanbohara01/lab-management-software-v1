@@ -1,6 +1,7 @@
 import { MarketingLayout } from './components/MarketingLayout';
 import { useSeo } from './useSeo';
 import { Hero } from './sections/Hero';
+import { TrustStrip } from './sections/TrustStrip';
 import { Problem } from './sections/Problem';
 import { Workflow } from './sections/Workflow';
 import { Features } from './sections/Features';
@@ -18,10 +19,11 @@ export function LandingPage() {
   return (
     <MarketingLayout photoBackdrop>
       <Hero />
-      <Problem />
+      <TrustStrip />
       <Features />
-      <Workflow />
+      <Problem />
       <HospitalSuiteShowcase />
+      <Workflow />
       <Roles />
       <Pricing />
       <About />

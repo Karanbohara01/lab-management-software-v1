@@ -241,7 +241,7 @@ export function HospitalSuiteShowcase() {
   const ActiveIcon = tab.icon;
 
   return (
-    <Section id="product" className="relative bg-surface">
+    <Section id="product" className="relative border-b border-border/60 bg-[#F7FAFC]">
       {/* Preserve anchor targets used by navigation, features mega-menu, and footer links */}
       <span id="samples" className="sr-only" aria-hidden />
       <span id="results" className="sr-only" aria-hidden />

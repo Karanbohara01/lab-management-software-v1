@@ -5,7 +5,7 @@ import { FeatureMarquee } from '../components/FeatureMarquee';
 /** The heading keeps the page's content width; the cards run edge to edge beneath it. */
 export function Features() {
   return (
-    <Section id="features" container={false}>
+    <Section id="features" container={false} className="border-b border-border/60 bg-[#F7FAFC]">
       <div className="mx-auto w-full max-w-page px-4 sm:px-6 lg:px-8">
         <Reveal>
           <SectionHeading

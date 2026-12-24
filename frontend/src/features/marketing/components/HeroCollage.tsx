@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Volume2, VolumeX } from 'lucide-react';
+import { CheckCircle2, Play, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { Photo } from './Photo';
@@ -118,26 +118,58 @@ function VideoTile({ className }: { className?: string }) {
 
 /**
  * Hero imagery: a video tile and a photo stacked on the left, one tall photo on the right.
- * The 4:3 frame is fixed, so the tiles keep their proportions at every width.
+ * The 4:3 frame is fixed, so the tiles keep their proportions at every width. On tablet/desktop,
+ * two subtle frosted-glass software micro-cards anchor the real-world clinical photography directly
+ * to the live LIMS platform (verified QR report dispatch + IRD e-Billing sync).
  */
 export function HeroCollage() {
   return (
-    <div className="grid aspect-[4/3] w-full grid-cols-2 grid-rows-2 gap-3 sm:gap-4">
-      <VideoTile className="col-start-1 row-start-1" />
-      <Photo
-        src={COLLAGE.photo1}
-        alt="Laboratory work in progress"
-        ratio="auto"
-        priority
-        className={cn('col-start-1 row-start-2 h-full', TILE)}
-      />
-      <Photo
-        src={COLLAGE.photo2}
-        alt="A scientist working at a laboratory microscope"
-        ratio="auto"
-        priority
-        className={cn('col-start-2 row-span-2 row-start-1 h-full', TILE)}
-      />
+    <div className="relative">
+      <div className="grid aspect-[4/3] w-full grid-cols-2 grid-rows-2 gap-3 sm:gap-4">
+        <VideoTile className="col-start-1 row-start-1" />
+        <Photo
+          src={COLLAGE.photo1}
+          alt="Laboratory work in progress"
+          ratio="auto"
+          priority
+          className={cn('col-start-1 row-start-2 h-full', TILE)}
+        />
+        <Photo
+          src={COLLAGE.photo2}
+          alt="A scientist working at a laboratory microscope"
+          ratio="auto"
+          priority
+          className={cn('col-start-2 row-span-2 row-start-1 h-full', TILE)}
+        />
+      </div>
+
+      {/* Floating software micro-card: top-right clinical report verification */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-2 top-4 hidden items-center gap-2.5 rounded-2xl border border-white/80 bg-white/92 px-3.5 py-2.5 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.28)] backdrop-blur-md sm:flex lg:-right-4"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-700">
+          <CheckCircle2 className="h-4 w-4" />
+        </span>
+        <div className="leading-tight">
+          <p className="font-display text-xs font-bold text-foreground">CBC Verified · QR Sent</p>
+          <p className="mt-0.5 font-mono text-[10px] font-medium text-muted">HL7 auto-sync · 0.8s</p>
+        </div>
+      </div>
+
+      {/* Floating software micro-card: bottom-left IRD billing & collections */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -left-2 bottom-4 hidden items-center gap-2.5 rounded-2xl border border-white/80 bg-white/92 px-3.5 py-2.5 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.28)] backdrop-blur-md sm:flex lg:-left-4"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <ShieldCheck className="h-4 w-4" />
+        </span>
+        <div className="leading-tight">
+          <p className="font-display text-xs font-bold text-foreground">IRD CBMS Accepted</p>
+          <p className="mt-0.5 font-mono text-[10px] font-semibold text-primary">NPR 1,24,500 · Today</p>
+        </div>
+      </div>
     </div>
   );
 }

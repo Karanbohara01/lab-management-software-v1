@@ -6,7 +6,7 @@ import { SCIENCE_TEXTURE } from '../components/Photo';
 
 export function FinalCta() {
   return (
-    <section className="py-10 sm:py-16 lg:py-24">
+    <section className="bg-surface py-10 sm:py-16 lg:py-24">
       <div className="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
         <Reveal>
           <div className="relative overflow-hidden rounded-3xl border border-primary/20 bg-primary/[0.04] px-5 py-10 text-center sm:px-12 sm:py-14">

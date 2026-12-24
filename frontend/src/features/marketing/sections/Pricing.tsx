@@ -94,7 +94,7 @@ export function Pricing() {
   };
 
   return (
-    <Section id="pricing" className="bg-surface">
+    <Section id="pricing" className="border-b border-border/60 bg-[#F7FAFC]">
       <Reveal>
         <SectionHeading
           eyebrow="Pricing"

@@ -30,7 +30,7 @@ export function Faq() {
   };
 
   return (
-    <Section id="faq">
+    <Section id="faq" className="bg-surface">
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-16">
         <div>
           <Reveal>

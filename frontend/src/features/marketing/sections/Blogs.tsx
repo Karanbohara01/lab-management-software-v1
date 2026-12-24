@@ -7,7 +7,7 @@ import { latestPosts } from '../blog/posts';
 /** The three newest posts, with a way into the full list. */
 export function Blogs() {
   return (
-    <Section id="blogs" className="bg-surface">
+    <Section id="blogs" className="border-b border-border/60 bg-[#F7FAFC]">
       <Reveal>
         <SectionHeading
           eyebrow="Blog"
