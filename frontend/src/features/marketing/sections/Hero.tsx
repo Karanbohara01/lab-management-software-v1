@@ -1,6 +1,10 @@
+import { useState } from 'react';
+import { FileText } from 'lucide-react';
 import { Reveal } from '../components/Reveal';
 import { AnchorButton, Eyebrow } from '../components/primitives';
 import { RequestDemoButton } from '../components/RequestDemo';
+import { SampleReportModal } from '../components/SampleReportModal';
+import { buttonClasses } from '../components/buttonStyles';
 import { SCIENCE_TEXTURE } from '../components/Photo';
 import { HeroCollage } from '../components/HeroCollage';
 import { useHeroParallax } from '../components/useHeroParallax';
@@ -32,6 +36,7 @@ const HERO_TRUST_POINTS = [
 export function Hero() {
   const glowRef = useHeroParallax<HTMLDivElement>(0.12, 36);
   const textureRef = useHeroParallax<HTMLDivElement>(0.06, 18);
+  const [sampleOpen, setSampleOpen] = useState(false);
 
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-[#F4F8FC] via-surface to-surface pb-9 pt-20 sm:pb-14 sm:pt-28 lg:pt-32">
@@ -63,7 +68,7 @@ export function Hero() {
             </p>
           </Reveal>
           <Reveal trigger="mount" delay={180}>
-            <div className="mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:gap-3">
+            <div className="mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               <RequestDemoButton className="w-full rounded-2xl sm:w-auto sm:rounded-lg" />
               <AnchorButton
                 href="#product"
@@ -73,6 +78,18 @@ export function Hero() {
               >
                 Explore Platform
               </AnchorButton>
+              <button
+                type="button"
+                onClick={() => setSampleOpen(true)}
+                className={buttonClasses({
+                  variant: 'ghost',
+                  size: 'md',
+                  className: 'w-full rounded-2xl text-primary hover:bg-primary/5 sm:w-auto sm:rounded-lg',
+                })}
+              >
+                <FileText className="h-4 w-4" aria-hidden />
+                Preview Sample Report
+              </button>
             </div>
           </Reveal>
           <Reveal trigger="mount" delay={220}>
@@ -107,6 +124,8 @@ export function Hero() {
           <HeroCollage />
         </Reveal>
       </div>
+
+      <SampleReportModal open={sampleOpen} onClose={() => setSampleOpen(false)} />
     </section>
   );
 }

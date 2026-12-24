@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { ArrowRight, Star } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Minus, Star } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { signupApi, type PublicPlan } from '@/features/signup/api';
 import { FlatDashLabIcon } from '@/features/dashboard/components/DashboardFlatIcons';
@@ -42,8 +42,44 @@ const LOOKS: Record<string, PlanLook> = {
 };
 const FALLBACK_LOOK = LOOKS.Professional!;
 
+interface CompareRow {
+  feature: string;
+  starter: boolean | string;
+  professional: boolean | string;
+  enterprise: boolean | string;
+}
+
+const COMPARE_ROWS: CompareRow[] = [
+  { feature: 'Pathology LIMS, Barcodes & QR PDF Reports', starter: true, professional: true, enterprise: true },
+  { feature: 'HL7 / ASTM Lab Analyzer LIS Bridge', starter: '1 analyzer', professional: 'Up to 4', enterprise: 'Unlimited' },
+  { feature: 'OPD Queue, Triage Vitals & Doctor EMR', starter: true, professional: true, enterprise: true },
+  { feature: 'WhatsApp / SMS Alerts & Bilingual Patient Portal', starter: true, professional: true, enterprise: true },
+  { feature: 'IRD CBMS e-Billing, Sales Book & Gross Margin P&L', starter: true, professional: true, enterprise: true },
+  { feature: 'Pharmacy POS, Doctor Rx Queue & Narcotics Register', starter: false, professional: true, enterprise: true },
+  { feature: 'Radiology Worklists, PACS & Structured Reporting', starter: false, professional: true, enterprise: true },
+  { feature: 'Inpatient (IPD) Wards, Bed Census & Discharge Billing', starter: false, professional: 'Add-on', enterprise: true },
+  { feature: 'Multi-Branch Cloud & HQ Consolidated Rollup', starter: '1 branch', professional: 'Up to 3', enterprise: 'Unlimited' },
+  { feature: 'Dedicated Onboarding, Data Migration & Priority SLA', starter: 'Email / Chat', professional: 'Priority Phone', enterprise: 'Dedicated 24/7' },
+];
+
+function CompareCell({ val }: { val: boolean | string }) {
+  if (val === true) {
+    return (
+      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-700">
+        <Check className="h-3.5 w-3.5" strokeWidth={2.75} aria-label="Included" />
+      </span>
+    );
+  }
+  if (val === false) {
+    return <Minus className="mx-auto h-4 w-4 text-muted/45" aria-label="Not included" />;
+  }
+  return <span className="text-xs font-semibold text-foreground">{val}</span>;
+}
+
 export function Pricing() {
   const [livePlans, setLivePlans] = useState<Record<string, PublicPlan>>({});
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [compareOpen, setCompareOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const carouselRef = useRef<HTMLDivElement>(null);
 
@@ -102,6 +138,52 @@ export function Pricing() {
           lead="Transparent tiers, no per-report fees. We'll scope the right modules with you during the demo."
           align="center"
         />
+
+        {/* Monthly / Annual billing switcher */}
+        <div className="mt-6 flex justify-center">
+          <div
+            role="group"
+            aria-label="Billing cycle"
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface p-1 shadow-sm"
+          >
+            <button
+              type="button"
+              aria-pressed={billingCycle === 'monthly'}
+              onClick={() => setBillingCycle('monthly')}
+              className={cn(
+                'rounded-full px-4 py-1.5 text-xs font-semibold transition-all',
+                billingCycle === 'monthly'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted hover:text-foreground',
+              )}
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              aria-pressed={billingCycle === 'annual'}
+              onClick={() => setBillingCycle('annual')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-all',
+                billingCycle === 'annual'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted hover:text-foreground',
+              )}
+            >
+              <span>Annual</span>
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                  billingCycle === 'annual'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-emerald-500/12 text-emerald-700',
+                )}
+              >
+                2 mo free
+              </span>
+            </button>
+          </div>
+        </div>
       </Reveal>
 
       {/* Mobile app segmented tier switcher */}
@@ -192,7 +274,12 @@ export function Pricing() {
                     <>
                       <span className="inline-flex items-baseline gap-1">
                         <span className="text-[0.65em] font-semibold tracking-normal text-muted">NPR</span>
-                        <span>{live.priceMonthly.toLocaleString()}</span>
+                        <span>
+                          {(billingCycle === 'annual'
+                            ? Math.round((live.priceMonthly * 10) / 12)
+                            : live.priceMonthly
+                          ).toLocaleString()}
+                        </span>
                       </span>
                       <span className="text-caption font-medium text-muted">/ mo</span>
                     </>
@@ -200,6 +287,12 @@ export function Pricing() {
                     <span>Request pricing</span>
                   )}
                 </p>
+                {live && live.priceMonthly > 0 && billingCycle === 'annual' && (
+                  <p className="mt-0.5 text-[11px] font-medium text-emerald-700 tabular-nums">
+                    Billed NPR {(live.priceMonthly * 10).toLocaleString()}/yr · Save NPR{' '}
+                    {(live.priceMonthly * 2).toLocaleString()}
+                  </p>
+                )}
                 <p className={cn('mt-1', TYPE.bodySm)}>{plan.tagline}</p>
 
                 <ul className="mt-5 flex-1 space-y-2.5 sm:space-y-3">
@@ -211,7 +304,7 @@ export function Pricing() {
                 </ul>
 
                 <LinkButton
-                  to={`/signup?plan=${plan.name.toUpperCase()}`}
+                  to={`/signup?plan=${plan.name.toUpperCase()}${billingCycle === 'annual' ? '&billing=ANNUAL' : ''}`}
                   variant={plan.highlighted ? 'primary' : 'secondary'}
                   size="lg"
                   className={cn('mt-6 w-full rounded-2xl sm:mt-8 sm:rounded-lg', !plan.highlighted && look.outline)}
@@ -223,6 +316,57 @@ export function Pricing() {
             </Reveal>
           );
         })}
+      </div>
+
+      {/* Expandable Plan Comparison Matrix */}
+      <div className="mt-8 sm:mt-10">
+        <div className="flex justify-center">
+          <button
+            type="button"
+            aria-expanded={compareOpen}
+            onClick={() => setCompareOpen((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground shadow-sm transition-colors hover:border-primary/35 hover:text-primary"
+          >
+            <span>{compareOpen ? 'Hide module comparison' : 'Compare all modules & plan limits'}</span>
+            <ChevronDown
+              className={cn('h-4 w-4 transition-transform duration-200', compareOpen && 'rotate-180')}
+              aria-hidden
+            />
+          </button>
+        </div>
+
+        {compareOpen && (
+          <div className="mt-5 overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+            <div className="touch-scroll overflow-x-auto">
+              <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
+                    <th className="px-4 py-3 sm:px-5">Module / Capability</th>
+                    <th className="px-3 py-3 text-center">Starter</th>
+                    <th className="bg-primary/[0.05] px-3 py-3 text-center text-primary">Professional</th>
+                    <th className="px-3 py-3 text-center">Enterprise</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {COMPARE_ROWS.map((row) => (
+                    <tr key={row.feature} className="hover:bg-surface-muted/25">
+                      <td className="px-4 py-3 font-medium text-foreground sm:px-5">{row.feature}</td>
+                      <td className="px-3 py-3 text-center">
+                        <CompareCell val={row.starter} />
+                      </td>
+                      <td className="bg-primary/[0.03] px-3 py-3 text-center">
+                        <CompareCell val={row.professional} />
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        <CompareCell val={row.enterprise} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </Section>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronRight, FileText } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import {
@@ -13,6 +13,8 @@ import {
   FlatDashRevenueIcon,
 } from '@/features/dashboard/components/DashboardFlatIcons';
 import { CheckBullet, LinkButton, Section, SectionHeading } from '../components/primitives';
+import { buttonClasses } from '../components/buttonStyles';
+import { SampleReportModal } from '../components/SampleReportModal';
 import { Reveal } from '../components/Reveal';
 
 export type SuiteTabKey = 'opd' | 'pathology' | 'radiology' | 'ipd' | 'pharmacy' | 'billing';
@@ -218,6 +220,7 @@ const METRIC_TONE = {
 export function HospitalSuiteShowcase() {
   const { hash } = useLocation();
   const [active, setActive] = useState<SuiteTabKey>('opd');
+  const [sampleOpen, setSampleOpen] = useState(false);
   const tablistRef = useRef<HTMLDivElement>(null);
   const skipMotion = isTestEnv();
 
@@ -360,9 +363,24 @@ export function HospitalSuiteShowcase() {
                   Start 14-day free trial
                   <ArrowRight className="h-4 w-4" aria-hidden />
                 </LinkButton>
-                <span className="text-center text-xs font-medium text-muted sm:text-left">
-                  No credit card required · Ready in minutes
-                </span>
+                {tab.key === 'pathology' ? (
+                  <button
+                    type="button"
+                    onClick={() => setSampleOpen(true)}
+                    className={buttonClasses({
+                      variant: 'secondary',
+                      size: 'lg',
+                      className: 'w-full rounded-2xl sm:w-auto sm:rounded-lg',
+                    })}
+                  >
+                    <FileText className="h-4 w-4 text-primary" aria-hidden />
+                    Preview Sample Report
+                  </button>
+                ) : (
+                  <span className="text-center text-xs font-medium text-muted sm:text-left">
+                    No credit card required · Ready in minutes
+                  </span>
+                )}
               </div>
             </div>
 
@@ -419,6 +437,8 @@ export function HospitalSuiteShowcase() {
           </motion.div>
         </AnimatePresence>
       </div>
+
+      <SampleReportModal open={sampleOpen} onClose={() => setSampleOpen(false)} />
     </Section>
   );
 }
