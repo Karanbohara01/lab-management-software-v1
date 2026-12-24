@@ -13,8 +13,8 @@ const VARIANTS: Record<NonNullable<ButtonStyleProps['variant']>, string> = {
 };
 // The `button` tokens carry the label's size, weight and tracking (see tailwind.config.js).
 const SIZES: Record<NonNullable<ButtonStyleProps['size']>, string> = {
-  md: 'h-10 px-4 text-button',
-  lg: 'h-12 px-6 text-button-lg',
+  md: 'h-9 px-3.5 text-button sm:h-10 sm:px-4',
+  lg: 'h-11 px-5 text-button-lg sm:h-12 sm:px-6',
 };
 
 /** The shared look of every marketing button — also usable on elements that aren't links (e.g. a dialog trigger). */

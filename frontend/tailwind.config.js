@@ -71,23 +71,24 @@ export default {
         '3xl': ['clamp(1.5rem, 1.25rem + 0.9vw, 1.875rem)', { lineHeight: '1.2', letterSpacing: '-0.022em' }],
 
         // Semantic type shared across the app and public pages. Each token carries its own
-        // fluid clamp(), line-height, tracking and weight so hierarchy stays crisp from 320px
-        // phones through 1920px monitors. Never use `text-token/leading` on these.
-        'display-1': ['clamp(2.25rem, 1.45rem + 3.2vw, 4rem)', { lineHeight: '1.05', letterSpacing: '-0.028em', fontWeight: '600' }],
-        'display-2': ['clamp(1.75rem, 1.25rem + 1.9vw, 2.75rem)', { lineHeight: '1.1', letterSpacing: '-0.022em', fontWeight: '600' }],
-        'display-3': ['clamp(1.5rem, 1.15rem + 1.4vw, 2.25rem)', { lineHeight: '1.15', letterSpacing: '-0.018em', fontWeight: '600' }],
-        'heading-2': ['clamp(1.25rem, 1.08rem + 0.65vw, 1.5625rem)', { lineHeight: '1.26', letterSpacing: '-0.018em', fontWeight: '600' }],
-        'heading-3': ['clamp(1.0625rem, 0.96rem + 0.4vw, 1.25rem)', { lineHeight: '1.32', letterSpacing: '-0.012em', fontWeight: '600' }],
-        'heading-4': ['clamp(0.9375rem, 0.89rem + 0.18vw, 1.0625rem)', { lineHeight: '1.4', letterSpacing: '-0.008em', fontWeight: '600' }],
-        lead: ['clamp(1.025rem, 0.96rem + 0.35vw, 1.25rem)', { lineHeight: '1.52' }],
-        'body-lg': ['clamp(0.975rem, 0.93rem + 0.2vw, 1.0625rem)', { lineHeight: '1.58' }],
-        body: ['clamp(0.9375rem, 0.91rem + 0.12vw, 1rem)', { lineHeight: '1.55' }],
-        'body-sm': ['0.875rem', { lineHeight: '1.5' }],
-        caption: ['0.8125rem', { lineHeight: '1.45' }],
-        label: ['0.71875rem', { lineHeight: '1.25', letterSpacing: '0.055em', fontWeight: '600' }],
-        price: ['clamp(1.25rem, 1.02rem + 0.85vw, 1.75rem)', { lineHeight: '1.12', letterSpacing: '-0.022em', fontWeight: '700' }],
-        button: ['0.9375rem', { lineHeight: '1.25', letterSpacing: '-0.005em', fontWeight: '500' }],
-        'button-lg': ['1rem', { lineHeight: '1.25', letterSpacing: '-0.005em', fontWeight: '500' }],
+        // fluid clamp(), line-height, tracking and weight so mobile screens (360-430px) stay
+        // crisp and well-proportioned while desktop scales up to full editorial hierarchy.
+        // Never use `text-token/leading` on these.
+        'display-1': ['clamp(1.625rem, 0.9rem + 3vw, 3.625rem)', { lineHeight: '1.1', letterSpacing: '-0.026em', fontWeight: '600' }],
+        'display-2': ['clamp(1.3125rem, 0.85rem + 1.85vw, 2.5rem)', { lineHeight: '1.16', letterSpacing: '-0.022em', fontWeight: '600' }],
+        'display-3': ['clamp(1.1875rem, 0.85rem + 1.35vw, 2.125rem)', { lineHeight: '1.2', letterSpacing: '-0.018em', fontWeight: '600' }],
+        'heading-2': ['clamp(1.125rem, 0.95rem + 0.55vw, 1.5rem)', { lineHeight: '1.28', letterSpacing: '-0.016em', fontWeight: '600' }],
+        'heading-3': ['clamp(1rem, 0.88rem + 0.36vw, 1.25rem)', { lineHeight: '1.34', letterSpacing: '-0.012em', fontWeight: '600' }],
+        'heading-4': ['clamp(0.90625rem, 0.84rem + 0.2vw, 1.0625rem)', { lineHeight: '1.4', letterSpacing: '-0.008em', fontWeight: '600' }],
+        lead: ['clamp(0.90625rem, 0.8rem + 0.35vw, 1.1875rem)', { lineHeight: '1.55' }],
+        'body-lg': ['clamp(0.875rem, 0.82rem + 0.18vw, 1.03125rem)', { lineHeight: '1.58' }],
+        body: ['clamp(0.84375rem, 0.8rem + 0.14vw, 0.96875rem)', { lineHeight: '1.55' }],
+        'body-sm': ['clamp(0.8125rem, 0.78rem + 0.08vw, 0.875rem)', { lineHeight: '1.5' }],
+        caption: ['clamp(0.75rem, 0.72rem + 0.08vw, 0.8125rem)', { lineHeight: '1.45' }],
+        label: ['clamp(0.65625rem, 0.63rem + 0.08vw, 0.75rem)', { lineHeight: '1.25', letterSpacing: '0.055em', fontWeight: '600' }],
+        price: ['clamp(1.1875rem, 0.92rem + 0.85vw, 1.75rem)', { lineHeight: '1.14', letterSpacing: '-0.022em', fontWeight: '700' }],
+        button: ['clamp(0.84375rem, 0.81rem + 0.1vw, 0.9375rem)', { lineHeight: '1.25', letterSpacing: '-0.005em', fontWeight: '500' }],
+        'button-lg': ['clamp(0.875rem, 0.83rem + 0.14vw, 1rem)', { lineHeight: '1.25', letterSpacing: '-0.005em', fontWeight: '500' }],
       },
       boxShadow: {
         card: '0 1px 2px 0 hsl(220 43% 11% / 0.04), 0 1px 4px 0 hsl(220 43% 11% / 0.05)',

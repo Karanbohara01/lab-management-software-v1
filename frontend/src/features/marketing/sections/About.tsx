@@ -133,11 +133,11 @@ function LeaderRow({ leader, flip }: { leader: Leader; flip: boolean }) {
         <Portrait leader={leader} reverse={flip} />
       </Reveal>
       <Reveal className={cn('min-w-0 text-center md:text-left', flip ? 'md:order-2' : 'md:order-1')}>
-        <h3 className="text-display-3 text-foreground">{leader.name}</h3>
-        <p className="mt-2 text-label uppercase text-primary">{leader.title}</p>
-        <span aria-hidden className="mx-auto mt-4 block h-1 w-12 rounded-full bg-success md:mx-0" />
+        <h3 className="text-heading-2 text-foreground md:text-display-3">{leader.name}</h3>
+        <p className="mt-1.5 text-label uppercase text-primary sm:mt-2">{leader.title}</p>
+        <span aria-hidden className="mx-auto mt-3.5 block h-1 w-12 rounded-full bg-success sm:mt-4 md:mx-0" />
         {leader.description && (
-          <p className="mt-4 whitespace-pre-line text-pretty text-body text-muted">{leader.description}</p>
+          <p className="mt-3.5 whitespace-pre-line text-pretty text-body text-muted sm:mt-4">{leader.description}</p>
         )}
       </Reveal>
     </article>

@@ -337,13 +337,13 @@ export function HospitalSuiteShowcase() {
           >
             {/* Copy column */}
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full border border-rose-500/20 bg-rose-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-rose-700">
-                <ActiveIcon className="h-4 w-4" />
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/20 bg-rose-500/10 px-2.5 py-0.5 text-label uppercase text-rose-700 sm:gap-2 sm:px-3 sm:py-1">
+                <ActiveIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 <span>{tab.badge}</span>
               </div>
 
-              <h3 className="mt-3.5 text-balance text-display-2 text-foreground sm:mt-4">{tab.headline}</h3>
-              <p className="mt-2.5 text-pretty text-body text-muted sm:mt-3 sm:text-body-lg">{tab.lead}</p>
+              <h3 className="mt-3 text-balance text-heading-2 text-foreground sm:mt-4 sm:text-display-3">{tab.headline}</h3>
+              <p className="mt-2 text-pretty text-body text-muted sm:mt-3 sm:text-body-lg">{tab.lead}</p>
 
               <ul className="mt-5 space-y-2.5 sm:mt-6">
                 {tab.bullets.map((b) => (

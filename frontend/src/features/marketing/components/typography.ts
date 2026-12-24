@@ -16,5 +16,5 @@ export const TYPE = {
   /** Small uppercase kicker — the Eyebrow's type without the pill. Add the colour at the call site. */
   label: 'text-label uppercase',
   /** A checklist bullet's text (see CheckBullet in primitives.tsx). */
-  bullet: 'text-body-lg font-medium text-foreground',
+  bullet: 'text-body-sm font-medium text-foreground sm:text-body',
 } as const;

@@ -52,21 +52,21 @@ export function BlogPostPage() {
 
   return (
     <MarketingLayout>
-      <div className="mx-auto w-full max-w-page px-4 pb-16 pt-32 sm:px-6 lg:px-8 lg:pt-40">
+      <div className="mx-auto w-full max-w-page px-4 pb-12 pt-24 sm:px-6 sm:pb-16 sm:pt-32 lg:px-8 lg:pt-40">
         <Link to="/blog" className={BACK_LINK}>
           <ArrowLeft className="h-4 w-4" aria-hidden />
           All articles
         </Link>
 
         <header>
-          <p className={cn('mt-8', TYPE.label, 'text-primary')}>{post.category}</p>
-          <h1 className="mt-4 max-w-4xl text-balance text-display-2 text-foreground">{post.title}</h1>
-          <p className={cn('mt-4', TYPE.caption)}>
+          <p className={cn('mt-6 sm:mt-8', TYPE.label, 'text-primary')}>{post.category}</p>
+          <h1 className="mt-2.5 max-w-4xl text-balance text-display-2 text-foreground sm:mt-4">{post.title}</h1>
+          <p className={cn('mt-3 sm:mt-4', TYPE.caption)}>
             {formatPostDate(post.date)} · {readingMinutes(post)} min read
           </p>
         </header>
 
-        <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] xl:gap-16">
+        <div className="mt-7 grid gap-10 sm:mt-10 sm:gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] xl:gap-16">
           <article className="min-w-0 max-w-[56rem]">
             <div className="flex h-48 items-center justify-center rounded-2xl bg-primary/5 sm:h-56">
               <img

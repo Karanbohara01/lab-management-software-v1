@@ -28,7 +28,7 @@ export function Eyebrow({ children }: { children: ReactNode }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-primary',
+        'inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-2.5 py-0.5 text-primary sm:px-3 sm:py-1',
         TYPE.label,
       )}
     >
@@ -61,10 +61,10 @@ export function SectionHeading({
   return (
     <div className={cn(large ? 'max-w-3xl' : 'max-w-2xl', align === 'center' && 'mx-auto text-center', className)}>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-      <h2 className={cn('text-balance text-foreground', large ? 'text-display-2' : 'text-display-3', eyebrow && 'mt-3 sm:mt-4')}>
+      <h2 className={cn('text-balance text-foreground', large ? 'text-display-2' : 'text-display-3', eyebrow && 'mt-2.5 sm:mt-4')}>
         {title}
       </h2>
-      {lead && <p className="mt-3.5 text-pretty text-lead text-muted sm:mt-5">{lead}</p>}
+      {lead && <p className="mt-2.5 text-pretty text-lead text-muted sm:mt-4">{lead}</p>}
     </div>
   );
 }
@@ -81,14 +81,14 @@ export function CheckBullet({
   tileClassName?: string;
 }) {
   return (
-    <li className={cn('flex items-start gap-3', TYPE.bullet, className)}>
+    <li className={cn('flex items-start gap-2.5 sm:gap-3', TYPE.bullet, className)}>
       <span
         className={cn(
-          'mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary',
+          'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary sm:h-6 sm:w-6',
           tileClassName,
         )}
       >
-        <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+        <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={3} aria-hidden />
       </span>
       {children}
     </li>

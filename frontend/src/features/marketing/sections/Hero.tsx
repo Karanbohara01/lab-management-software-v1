@@ -52,12 +52,12 @@ export function Hero() {
             <Eyebrow>Hospital & Diagnostic Operating System</Eyebrow>
           </Reveal>
           <Reveal trigger="mount" delay={60}>
-            <h1 className="mt-4 max-w-[18ch] text-balance text-display-1 font-bold text-foreground sm:mt-5">
+            <h1 className="mt-3 max-w-[19ch] text-balance text-display-1 font-bold text-foreground sm:mt-5 sm:max-w-[18ch]">
               The operating system for modern hospitals & labs.
             </h1>
           </Reveal>
           <Reveal trigger="mount" delay={120}>
-            <p className="mt-4 max-w-xl text-pretty text-lead text-muted sm:mt-5">
+            <p className="mt-3 max-w-xl text-pretty text-lead text-muted sm:mt-5">
               Unify Outpatient (OPD), Pathology LIMS, Radiology &amp; PACS, Inpatient (IPD),
               Pharmacy POS, and IRD e-Billing in one connected platform.
             </p>

@@ -221,16 +221,18 @@
   }
   .lw .lw-steps::-webkit-scrollbar { display: none; }
   .lw .lw-step-wrap { flex: none; scroll-snap-align: center; }
-  .lw .lw-step { font-size: 13.5px; height: 40px; }
-  .lw .lw-stage { grid-template-columns: 1fr; gap: 18px; padding: 16px; border-radius: 18px; }
-  .lw .lw-scene { height: 235px; }
-  .lw .lw-card { width: 96%; padding: 14px; }
-  .lw .lw-title { font-size: 20px; }
-  .lw .lw-desc { font-size: 0.9375rem; margin-bottom: 16px; }
+  .lw .lw-step { font-size: 12.5px; height: 36px; padding: 0 12px 0 7px; }
+  .lw .lw-stage { grid-template-columns: 1fr; gap: 16px; padding: 15px; border-radius: 18px; }
+  .lw .lw-scene { height: 225px; }
+  .lw .lw-card { width: 96%; padding: 13px; font-size: 12.5px; }
+  .lw .lw-kicker { font-size: 0.6875rem; }
+  .lw .lw-title { font-size: 1.0625rem; line-height: 1.3; margin: 6px 0 8px; }
+  .lw .lw-desc { font-size: 0.84375rem; line-height: 1.5; margin-bottom: 14px; }
   .lw .lw-controls { width: 100%; }
-  .lw .lw-controls button { height: 44px; border-radius: 12px; }
-  .lw .lw-controls .lw-icon-btn { width: 44px; }
+  .lw .lw-controls button { height: 40px; border-radius: 12px; font-size: 0.84375rem; }
+  .lw .lw-controls .lw-icon-btn { width: 40px; }
   .lw .lw-controls .lw-play { flex: 1; }
+  .lw .lw-next { font-size: 0.75rem; margin-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lw *, .lw *::before, .lw *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
