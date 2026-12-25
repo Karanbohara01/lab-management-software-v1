@@ -1,76 +1,116 @@
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, FileText } from 'lucide-react';
+import { ArrowRight, Check, FileText, Phone } from 'lucide-react';
 import { Reveal } from '../components/Reveal';
 import { LinkButton } from '../components/primitives';
 import { RequestDemoButton } from '../components/RequestDemo';
 import { SampleReportModal } from '../components/SampleReportModal';
-import { SCIENCE_TEXTURE } from '../components/Photo';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
+import { useWebsiteContacts } from '../contacts';
 
-const CTA_ASSURANCES = ['14-day free trial', 'Free data & test catalog import', 'Local Nepal onboarding team'];
+const ONBOARDING_POINTS = [
+  {
+    title: '14-day full-access trial',
+    detail: 'Try OPD, pathology, IPD, pharmacy, and IRD e-billing with no credit card required.',
+  },
+  {
+    title: 'Free catalog & data import',
+    detail: 'We import your existing test menu, reference ranges, and medicine formulary for you.',
+  },
+  {
+    title: 'Local Nepal onboarding team',
+    detail: 'Hands-on setup, staff training, and LIS analyzer configuration from Kathmandu.',
+  },
+];
 
 export function FinalCta() {
   const [sampleOpen, setSampleOpen] = useState(false);
+  const { phone, whatsapp } = useWebsiteContacts();
 
   return (
-    <section className="bg-surface py-10 sm:py-16 lg:py-24">
+    <section className="border-t border-border/80 bg-surface py-14 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
         <Reveal>
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#072C4F] via-[#0A487F] to-[#0B667C] px-5 py-10 text-center text-white shadow-[0_28px_60px_-24px_rgba(7,44,79,0.55)] sm:px-12 sm:py-16">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-teal-400/20 blur-3xl"
-            />
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-sky-400/15 blur-3xl"
-            />
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 opacity-[0.14] [mask-image:radial-gradient(80%_80%_at_50%_0%,black,transparent_78%)]"
-              style={{ backgroundImage: SCIENCE_TEXTURE }}
-            />
+          <div className="rounded-2xl border border-border bg-surface-muted/40 p-6 sm:p-10 lg:p-12">
+            <div className="grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-12">
+              {/* Left: Editorial headline & primary actions */}
+              <div className="lg:col-span-7">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+                  Get started
+                </p>
+                <h2 className="mt-3 font-display text-balance text-display-2 text-foreground">
+                  Ready to modernize your hospital or laboratory?
+                </h2>
+                <p className="mt-3.5 max-w-xl text-pretty text-lead text-muted">
+                  Unify OPD, pathology, radiology, IPD, pharmacy, billing, and IRD e-billing in one connected platform.
+                </p>
 
-            <div className="relative mx-auto max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-label uppercase text-white/90 backdrop-blur-sm">
-                Ready in Minutes
-              </span>
-              <h2 className="mt-4 font-display text-balance text-display-2 text-white">
-                Ready to modernize your hospital or laboratory?
-              </h2>
-              <p className="mt-3.5 text-pretty text-lead text-white/80 sm:mt-4">
-                Unify OPD, pathology, radiology, IPD, pharmacy, billing, and IRD e-billing in one connected platform.
-              </p>
+                <div className="mt-7 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                  <LinkButton
+                    to="/signup"
+                    variant="primary"
+                    size="lg"
+                    className="w-full rounded-xl shadow-sm sm:w-auto sm:rounded-lg"
+                  >
+                    Start 14-day free trial
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </LinkButton>
+                  <RequestDemoButton
+                    variant="secondary"
+                    size="lg"
+                    className="w-full rounded-xl sm:w-auto sm:rounded-lg"
+                  />
+                </div>
 
-              <div className="mt-7 flex flex-col justify-center gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-                <LinkButton
-                  to="/signup"
-                  size="lg"
-                  className="w-full rounded-2xl bg-white text-[#0A487F] shadow-lg hover:bg-slate-50 sm:w-auto sm:rounded-lg"
-                >
-                  Start 14-day free trial
-                  <ArrowRight className="h-4 w-4" aria-hidden />
-                </LinkButton>
-                <RequestDemoButton
-                  size="lg"
-                  className="w-full rounded-2xl border border-white/30 bg-white/10 text-white shadow-none backdrop-blur-sm hover:bg-white/20 sm:w-auto sm:rounded-lg"
-                />
-                <button
-                  type="button"
-                  onClick={() => setSampleOpen(true)}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl px-4 text-button font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white sm:h-12 sm:w-auto sm:rounded-lg"
-                >
-                  <FileText className="h-4 w-4" aria-hidden />
-                  Preview Sample Report
-                </button>
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    onClick={() => setSampleOpen(true)}
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary hover:underline cursor-pointer"
+                  >
+                    <FileText className="h-4 w-4 text-primary" aria-hidden />
+                    <span>Preview a verified sample lab report</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/15 pt-6 text-xs font-medium text-white/80">
-                {CTA_ASSURANCES.map((item) => (
-                  <span key={item} className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-teal-300" aria-hidden />
-                    <span>{item}</span>
-                  </span>
-                ))}
+              {/* Right: Structured onboarding assurances card */}
+              <div className="rounded-xl border border-border bg-surface p-5 shadow-card sm:p-6 lg:col-span-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Included with every onboarding
+                </p>
+                <ul className="mt-4 divide-y divide-border/70">
+                  {ONBOARDING_POINTS.map((item) => (
+                    <li key={item.title} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                        <Check className="h-3 w-3 stroke-[2.5]" aria-hidden />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-muted">{item.detail}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/80 pt-4 text-xs">
+                  <span className="font-medium text-muted-foreground">Prefer to talk first?</span>
+                  <a
+                    href={phone.href}
+                    className="inline-flex items-center gap-1.5 font-semibold text-foreground transition-colors hover:text-primary"
+                  >
+                    <Phone className="h-3.5 w-3.5 text-primary" aria-hidden />
+                    <span>{phone.display}</span>
+                  </a>
+                  <a
+                    href={whatsapp.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-foreground transition-colors hover:text-[#128C7E]"
+                  >
+                    <WhatsAppIcon className="h-3.5 w-3.5 text-[#25D366]" />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
               </div>
             </div>
           </div>

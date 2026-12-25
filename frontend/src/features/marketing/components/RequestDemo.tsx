@@ -134,7 +134,15 @@ export function DemoDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** "Request a Demo" — opens the choice between WhatsApp and the free-trial form. */
-export function RequestDemoButton({ size = 'lg', className }: { size?: 'md' | 'lg'; className?: string }) {
+export function RequestDemoButton({
+  variant = 'primary',
+  size = 'lg',
+  className,
+}: {
+  variant?: 'primary' | 'secondary' | 'ghost';
+  size?: 'md' | 'lg';
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []); // stable, so the dialog's effect doesn't re-run
 
@@ -144,7 +152,7 @@ export function RequestDemoButton({ size = 'lg', className }: { size?: 'md' | 'l
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className={buttonClasses({ size, className })}
+        className={buttonClasses({ variant, size, className })}
       >
         Request a Demo
         <ArrowRight className="h-4 w-4" aria-hidden />
