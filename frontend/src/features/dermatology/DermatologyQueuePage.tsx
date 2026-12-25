@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, FileCheck2, Plus, Printer, Search, Wallet } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Banknote, CreditCard, FileCheck2, Plus, Printer, QrCode, Search, Sparkles, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { patientsApi } from '@/features/patients/api';
+import { PatientPicker } from '@/features/patients/PatientPicker';
+import type { PatientListItem } from '@/features/patients/types';
 import { doctorsApi } from '@/features/doctors/api';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -60,6 +62,7 @@ export function DermatologyQueuePage() {
   const t = useT();
   usePageTitle(t('Dermatology & Aesthetics'));
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE);
@@ -71,8 +74,8 @@ export function DermatologyQueuePage() {
 
   // Register visit modal state
   const [registerOpen, setRegisterOpen] = useState(false);
-  const [patientQuery, setPatientQuery] = useState('');
-  const [selectedPatientId, setSelectedPatientId] = useState<string>('');
+  const [patientMode, setPatientMode] = useState<'REGISTERED' | 'WALKIN'>('REGISTERED');
+  const [selectedPatient, setSelectedPatient] = useState<{ id: number; fullName: string; mrn: string; phone?: string | null } | null>(null);
   const [walkInName, setWalkInName] = useState('');
   const [walkInPhone, setWalkInPhone] = useState('');
   const [doctorId, setDoctorId] = useState<string>('');
@@ -83,6 +86,22 @@ export function DermatologyQueuePage() {
   const [collectNow, setCollectNow] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [submitting, setSubmitting] = useState(false);
+
+  // Support `/app/dermatology?patientId=123` deep link from Appointments & Patient 360°
+  useEffect(() => {
+    const rawId = searchParams.get('patientId');
+    if (!rawId) return;
+    const pid = Number(rawId);
+    if (!Number.isFinite(pid) || pid <= 0) return;
+    patientsApi
+      .get(pid)
+      .then((p) => {
+        setPatientMode('REGISTERED');
+        setSelectedPatient({ id: p.id, fullName: p.fullName, mrn: p.mrn, phone: p.phone });
+        setRegisterOpen(true);
+      })
+      .finally(() => setSearchParams({}, { replace: true }));
+  }, [searchParams, setSearchParams]);
 
   // Fee collection modal state
   const [feeVisit, setFeeVisit] = useState<DermVisit | null>(null);
@@ -121,11 +140,6 @@ export function DermatologyQueuePage() {
     [visitDate, statusFilter, search],
   );
 
-  const { data: patients } = useQuery(
-    () => (registerOpen ? patientsApi.list({ query: patientQuery || undefined, activeOnly: true, size: 20 }) : Promise.resolve(null)),
-    [registerOpen, patientQuery],
-  );
-
   const { data: doctors } = useQuery(
     () => (registerOpen ? doctorsApi.list({ activeOnly: true, size: 100 }) : Promise.resolve(null)),
     [registerOpen],
@@ -133,7 +147,8 @@ export function DermatologyQueuePage() {
 
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPatientId && !walkInName.trim()) {
+    const useRegistered = patientMode === 'REGISTERED' && selectedPatient != null;
+    if (!useRegistered && !walkInName.trim()) {
       toast.error(t('Select a registered patient or enter a patient name'));
       return;
     }
@@ -144,9 +159,9 @@ export function DermatologyQueuePage() {
     setSubmitting(true);
     try {
       const created = await dermatologyApi.visits.create({
-        patientId: selectedPatientId ? Number(selectedPatientId) : null,
-        patientName: !selectedPatientId ? walkInName.trim() : undefined,
-        patientPhone: !selectedPatientId && walkInPhone.trim() ? walkInPhone.trim() : undefined,
+        patientId: useRegistered ? selectedPatient.id : null,
+        patientName: !useRegistered ? walkInName.trim() : undefined,
+        patientPhone: !useRegistered && walkInPhone.trim() ? walkInPhone.trim() : undefined,
         doctorId: Number(doctorId),
         visitType,
         fitzpatrickType: fitzpatrickType || undefined,
@@ -157,7 +172,7 @@ export function DermatologyQueuePage() {
       });
       toast.success(t('Dermatology visit registered ({number})', { number: created.visitNumber }));
       setRegisterOpen(false);
-      setSelectedPatientId('');
+      setSelectedPatient(null);
       setWalkInName('');
       setWalkInPhone('');
       setChiefComplaint('');
@@ -433,30 +448,86 @@ export function DermatologyQueuePage() {
       </Card>
 
       {/* Register Visit Modal */}
-      <Modal open={registerOpen} onClose={() => setRegisterOpen(false)} title={t('Register Dermatology Visit')} size="lg">
-        <form onSubmit={handleCreateVisit} className="space-y-4">
-          <div className="rounded-lg border border-border bg-surface-muted/40 p-3">
-            <Input
-              label={t('Search Registered Patient')}
-              placeholder={t('Name, MRN, or phone…')}
-              value={patientQuery}
-              onChange={(e) => setPatientQuery(e.target.value)}
-              className="mb-2"
-            />
-            <Select
-              label={t('Select Patient')}
-              value={selectedPatientId}
-              onChange={(e) => setSelectedPatientId(e.target.value)}
-              options={[
-                { value: '', label: t('-- Or enter walk-in details below --') },
-                ...(patients?.content ?? []).map((p) => ({
-                  value: String(p.id),
-                  label: `${p.fullName} (${p.mrn})${p.phone ? ` · ${p.phone}` : ''}`,
-                })),
-              ]}
-            />
-            {!selectedPatientId && (
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <Modal
+        open={registerOpen}
+        onClose={() => setRegisterOpen(false)}
+        title={t('Register Dermatology Visit')}
+        description={t('Select patient, assign dermatologist & skin phototype, and record fee.')}
+        icon={<Sparkles className="h-4 w-4 text-primary" aria-hidden />}
+        size="lg"
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-muted">{t('Consultation Fee')}</span>
+              <span className="rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-sm font-bold tabular-nums text-primary">
+                {formatMoney(Number(consultationFee) || 0)}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" onClick={() => setRegisterOpen(false)}>
+                {t('Cancel')}
+              </Button>
+              <Button type="submit" form="derm-register-form" loading={submitting}>
+                {t('Register Visit')}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <form id="derm-register-form" onSubmit={handleCreateVisit} className="space-y-4">
+          <div className="space-y-3 rounded-xl border border-border/80 bg-surface-muted/35 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                {t('1. Patient Selection')}
+              </span>
+              <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPatientMode('REGISTERED')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    patientMode === 'REGISTERED' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t('Registered (MRN)')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPatientMode('WALKIN')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    patientMode === 'WALKIN' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t('Quick Walk-In')}
+                </button>
+              </div>
+            </div>
+
+            {patientMode === 'REGISTERED' ? (
+              selectedPatient ? (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-surface px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-foreground">
+                      {selectedPatient.fullName}{' '}
+                      <span className="ml-1.5 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                        {selectedPatient.mrn}
+                      </span>
+                    </p>
+                    {selectedPatient.phone && <p className="text-xs text-muted">{selectedPatient.phone}</p>}
+                  </div>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setSelectedPatient(null)}>
+                    {t('Change')}
+                  </Button>
+                </div>
+              ) : (
+                <PatientPicker
+                  autoFocus
+                  onSelect={(p: PatientListItem) =>
+                    setSelectedPatient({ id: p.id, fullName: p.fullName, mrn: p.mrn, phone: p.phone })
+                  }
+                />
+              )
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Input
                   label={t('Walk-in Patient Name')}
                   value={walkInName}
@@ -524,37 +595,52 @@ export function DermatologyQueuePage() {
             placeholder="Melasma, cystic acne scars, androgenetic alopecia, unwanted facial hair..."
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
-            <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <input
-                type="checkbox"
-                checked={collectNow}
-                onChange={(e) => setCollectNow(e.target.checked)}
-                className="h-4 w-4 rounded border-input text-rose-600 focus:ring-rose-500"
-              />
-              {t('Collect consultation fee now')}
-            </label>
+          <div className="space-y-2.5 rounded-xl border border-border/80 bg-surface-muted/35 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                {t('Payment & Receipt')}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={collectNow}
+                onClick={() => setCollectNow((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-foreground"
+              >
+                <span className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${collectNow ? 'bg-primary' : 'bg-surface-muted border border-border'}`}>
+                  <span className={`inline-block h-3 w-3 rounded-full bg-white transition-transform ${collectNow ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+                </span>
+                {t('Collect consultation fee now')}
+              </button>
+            </div>
             {collectNow && (
-              <Select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                options={tOpts([
-                  { value: 'CASH', label: 'CASH' },
-                  { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
-                  { value: 'CARD', label: 'Card' },
-                ])}
-                className="w-44"
-              />
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { value: 'CASH', label: 'Cash', icon: Banknote },
+                  { value: 'QR_ESEWA', label: 'FonePay / QR', icon: QrCode },
+                  { value: 'CARD', label: 'Card', icon: CreditCard },
+                ].map((pm) => {
+                  const Icon = pm.icon;
+                  const active = paymentMethod === pm.value;
+                  return (
+                    <button
+                      key={pm.value}
+                      type="button"
+                      onClick={() => setPaymentMethod(pm.value)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all ${
+                        active
+                          ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/20'
+                          : 'border-border bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {t(pm.label)}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setRegisterOpen(false)}>
-              {t('Cancel')}
-            </Button>
-            <Button type="submit" loading={submitting}>
-              {t('Register Visit')}
-            </Button>
           </div>
         </form>
       </Modal>

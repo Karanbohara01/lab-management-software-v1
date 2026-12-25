@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/toast';
 import { isTestEnv } from '@/components/ui/motion';
 import { ApiError } from '@/types/api';
-import { useT, tOpts, type Opt } from '@/i18n';
+import { useT } from '@/i18n';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
 import {
@@ -39,10 +39,30 @@ import {
 } from './OpdUi';
 import type { OpdTriagePriority, OpdVisit } from './types';
 
-const TRIAGE_PRIORITY_OPTIONS: Opt<OpdTriagePriority>[] = [
-  { value: 'ROUTINE', label: 'Routine' },
-  { value: 'URGENT', label: 'Urgent' },
-  { value: 'EMERGENCY', label: 'Emergency (Immediate)' },
+const TRIAGE_ACUITY_PILLS: {
+  value: OpdTriagePriority;
+  label: string;
+  dot: string;
+  activeClass: string;
+}[] = [
+  {
+    value: 'ROUTINE',
+    label: 'Routine',
+    dot: 'bg-emerald-500',
+    activeClass: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20',
+  },
+  {
+    value: 'URGENT',
+    label: 'Urgent',
+    dot: 'bg-amber-500',
+    activeClass: 'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/20',
+  },
+  {
+    value: 'EMERGENCY',
+    label: 'Emergency',
+    dot: 'bg-rose-500',
+    activeClass: 'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/25',
+  },
 ];
 
 const PAIN_SCORE_LABELS = ['No Pain', 'Mild', 'Moderate', 'Severe'] as const;
@@ -52,6 +72,13 @@ function painScoreTier(n: number): typeof PAIN_SCORE_LABELS[number] {
   if (n >= 7) return 'Severe';
   if (n >= 4) return 'Moderate';
   return 'Mild';
+}
+
+function bmiCategory(bmi: number): { label: string; className: string } {
+  if (bmi < 18.5) return { label: 'Underweight', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' };
+  if (bmi < 25) return { label: 'Normal', className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' };
+  if (bmi < 30) return { label: 'Overweight', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' };
+  return { label: 'Obese', className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' };
 }
 
 export function OpdTriagePage() {
@@ -469,56 +496,119 @@ export function OpdTriagePage() {
                     />
                     <div className="rounded-lg border border-border bg-surface px-3 py-2">
                       <span className="block text-[10px] font-bold uppercase text-muted">{t('Calculated BMI')}</span>
-                      <span className="text-sm font-bold text-primary tabular-nums">
-                        {computedBmi ? t('{bmi} kg/m²', { bmi: computedBmi }) : '—'}
-                      </span>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <span className="text-sm font-bold text-primary tabular-nums">
+                          {computedBmi ? t('{bmi} kg/m²', { bmi: computedBmi }) : '—'}
+                        </span>
+                        {computedBmi && (() => {
+                          const cat = bmiCategory(Number(computedBmi));
+                          return (
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${cat.className}`}>
+                              {t(cat.label)}
+                            </span>
+                          );
+                        })()}
+                      </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Priority, Pain Score & Allergies */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-foreground">{t('Triage Acuity')}</label>
-                    <select
-                      value={triagePriority}
-                      onChange={(e) => setTriagePriority(e.target.value as OpdTriagePriority)}
-                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                    >
-                      {tOpts(TRIAGE_PRIORITY_OPTIONS).map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="mb-1.5 block text-xs font-semibold text-foreground">{t('Triage Acuity')}</label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {TRIAGE_ACUITY_PILLS.map((lvl) => {
+                        const active = triagePriority === lvl.value;
+                        return (
+                          <button
+                            key={lvl.value}
+                            type="button"
+                            onClick={() => setTriagePriority(lvl.value)}
+                            aria-pressed={active}
+                            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all ${
+                              active
+                                ? lvl.activeClass
+                                : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
+                            }`}
+                          >
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${lvl.dot}`} aria-hidden />
+                            {t(lvl.label)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
                   <div>
-                    <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                      <FlatPainGaugeIcon className="h-4 w-4" />
-                      {t('Pain Score (0–10)')}
-                    </label>
-                    <select
-                      value={painScore}
-                      onChange={(e) => setPainScore(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-                    >
-                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                        <option key={n} value={n}>
-                          {n} ({t(painScoreTier(n))})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                      <FlatAllergyShieldIcon className="h-4 w-4" />
-                      {t('Known Allergies')}
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <FlatAllergyShieldIcon className="h-4 w-4" />
+                        {t('Known Allergies')}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAllergies('NKDA')}
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                          allergies.trim().toUpperCase() === 'NKDA'
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            : 'border-border bg-surface-muted/50 text-muted-foreground hover:border-primary/40 hover:text-primary'
+                        }`}
+                      >
+                        {t('NKDA (None)')}
+                      </button>
+                    </div>
                     <Input
-                      placeholder={t('e.g., NKDA, Penicillin...')}
+                      placeholder={t('e.g., NKDA, Penicillin, Sulfa...')}
                       value={allergies}
                       onChange={(e) => setAllergies(e.target.value)}
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <FlatPainGaugeIcon className="h-4 w-4" />
+                      {t('Pain Score (0–10)')}
+                    </label>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        Number(painScore) >= 7
+                          ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                          : Number(painScore) >= 4
+                            ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                            : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {painScore}/10 · {t(painScoreTier(Number(painScore)))}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-11 gap-1">
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
+                      const active = Number(painScore) === n;
+                      const activeStyle =
+                        n >= 7
+                          ? 'border-rose-500 bg-rose-500 text-white'
+                          : n >= 4
+                            ? 'border-amber-500 bg-amber-500 text-white'
+                            : 'border-emerald-600 bg-emerald-600 text-white';
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setPainScore(String(n))}
+                          aria-pressed={active}
+                          className={`h-8 rounded-md border text-xs font-bold tabular-nums transition-all ${
+                            active
+                              ? activeStyle
+                              : 'border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                          }`}
+                        >
+                          {n}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

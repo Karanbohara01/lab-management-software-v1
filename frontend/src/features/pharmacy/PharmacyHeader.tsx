@@ -142,17 +142,13 @@ export function PharmacyHeader() {
       data-print-hide
     >
       {/* Top Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/35 px-4 py-2.5">
         <div className="flex items-center gap-3 min-w-0">
-          <motion.div
-            whileHover={skipMotion ? undefined : { scale: 1.06, rotate: -3 }}
-            transition={SPRING_SNAPPY}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-muted/60 shadow-sm"
-          >
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
             <FlatPharmacyBottleIcon className="h-6 w-6" />
-          </motion.div>
+          </div>
           <div className="min-w-0">
-            <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg truncate">
+            <h1 className="font-display text-base font-bold tracking-tight text-foreground sm:text-lg truncate">
               {t('Hospital Pharmacy & Dispensary')}
             </h1>
             <p className="text-xs text-muted truncate">

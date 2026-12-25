@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, FileCheck2, Plus, Printer, Search, Wallet } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Banknote, CreditCard, FileCheck2, Plus, Printer, QrCode, Search, Smile, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { patientsApi } from '@/features/patients/api';
+import { PatientPicker } from '@/features/patients/PatientPicker';
+import type { PatientListItem } from '@/features/patients/types';
 import { doctorsApi } from '@/features/doctors/api';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -49,6 +51,7 @@ export function DentalQueuePage() {
   const t = useT();
   usePageTitle(t('Dental & Oral Surgery'));
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.DENTAL_WRITE);
@@ -60,8 +63,8 @@ export function DentalQueuePage() {
 
   // Register visit modal
   const [registerOpen, setRegisterOpen] = useState(false);
-  const [patientQuery, setPatientQuery] = useState('');
-  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [patientMode, setPatientMode] = useState<'REGISTERED' | 'WALKIN'>('REGISTERED');
+  const [selectedPatient, setSelectedPatient] = useState<{ id: number; fullName: string; mrn: string; phone?: string | null } | null>(null);
   const [walkInName, setWalkInName] = useState('');
   const [walkInPhone, setWalkInPhone] = useState('');
   const [doctorId, setDoctorId] = useState('');
@@ -72,6 +75,22 @@ export function DentalQueuePage() {
   const [collectNow, setCollectNow] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [submitting, setSubmitting] = useState(false);
+
+  // Support `/app/dental?patientId=123` deep link from Appointments & Patient 360°
+  useEffect(() => {
+    const rawId = searchParams.get('patientId');
+    if (!rawId) return;
+    const pid = Number(rawId);
+    if (!Number.isFinite(pid) || pid <= 0) return;
+    patientsApi
+      .get(pid)
+      .then((p) => {
+        setPatientMode('REGISTERED');
+        setSelectedPatient({ id: p.id, fullName: p.fullName, mrn: p.mrn, phone: p.phone });
+        setRegisterOpen(true);
+      })
+      .finally(() => setSearchParams({}, { replace: true }));
+  }, [searchParams, setSearchParams]);
 
   // Fee collection & receipt
   const [feeVisit, setFeeVisit] = useState<DentalVisit | null>(null);
@@ -97,11 +116,6 @@ export function DentalQueuePage() {
     [visitDate, statusFilter, search],
   );
 
-  const { data: patientsPage } = useQuery(
-    () => (registerOpen ? patientsApi.list({ query: patientQuery || undefined, activeOnly: true, size: 20 }) : Promise.resolve(null)),
-    [registerOpen, patientQuery],
-  );
-
   const { data: doctorsPage } = useQuery(
     () => (registerOpen ? doctorsApi.list({ activeOnly: true, size: 50 }) : Promise.resolve(null)),
     [registerOpen],
@@ -122,16 +136,17 @@ export function DentalQueuePage() {
 
   const handleCreateVisit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPatientId && !walkInName.trim()) {
+    const useRegistered = patientMode === 'REGISTERED' && selectedPatient != null;
+    if (!useRegistered && !walkInName.trim()) {
       toast.error(t('Please select a patient or enter a walk-in patient name'));
       return;
     }
     setSubmitting(true);
     try {
       const created = await dentalApi.visits.create({
-        patientId: selectedPatientId ? Number(selectedPatientId) : null,
-        patientName: !selectedPatientId ? walkInName.trim() : undefined,
-        patientPhone: !selectedPatientId ? walkInPhone.trim() || undefined : undefined,
+        patientId: useRegistered ? selectedPatient.id : null,
+        patientName: !useRegistered ? walkInName.trim() : undefined,
+        patientPhone: !useRegistered ? walkInPhone.trim() || undefined : undefined,
         doctorId: doctorId ? Number(doctorId) : null,
         visitType,
         chiefComplaint: chiefComplaint.trim() || undefined,
@@ -142,7 +157,7 @@ export function DentalQueuePage() {
       });
       toast.success(t('Dental visit {num} registered', { num: created.visitNumber }));
       setRegisterOpen(false);
-      setSelectedPatientId('');
+      setSelectedPatient(null);
       setWalkInName('');
       setWalkInPhone('');
       setChiefComplaint('');
@@ -404,31 +419,87 @@ export function DentalQueuePage() {
       </Card>
 
       {/* Register Dental Visit Modal */}
-      <Modal open={registerOpen} onClose={() => setRegisterOpen(false)} title={t('Register Dental Visit')} size="lg">
-        <form onSubmit={handleCreateVisit} className="space-y-4">
-          <div className="rounded-lg border border-border bg-surface-muted/40 p-3">
-            <Input
-              label={t('Search Registered Patient')}
-              placeholder={t('Name, MRN, or phone…')}
-              value={patientQuery}
-              onChange={(e) => setPatientQuery(e.target.value)}
-              className="mb-2"
-            />
-            <Select
-              label={t('Select Patient')}
-              value={selectedPatientId}
-              onChange={(e) => setSelectedPatientId(e.target.value)}
-              options={[
-                { value: '', label: t('— Or register as Walk-in below —') },
-                ...(patientsPage?.content ?? []).map((p) => ({
-                  value: String(p.id),
-                  label: `${p.fullName} (${p.mrn}) · ${p.phone ?? ''}`,
-                })),
-              ]}
-            />
-            {!selectedPatientId && (
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Input label={t('Walk-in Patient Name')} value={walkInName} onChange={(e) => setWalkInName(e.target.value)} placeholder="e.g., Suman Karki" required={!selectedPatientId} />
+      <Modal
+        open={registerOpen}
+        onClose={() => setRegisterOpen(false)}
+        title={t('Register Dental Visit')}
+        description={t('Select patient, assign dental surgeon & alerts, and record consultation fee.')}
+        icon={<Smile className="h-4 w-4 text-primary" aria-hidden />}
+        size="lg"
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-muted">{t('Consultation Fee')}</span>
+              <span className="rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-sm font-bold tabular-nums text-primary">
+                {formatMoney(Number(consultationFee) || 0)}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" onClick={() => setRegisterOpen(false)}>
+                {t('Cancel')}
+              </Button>
+              <Button type="submit" form="dental-register-form" loading={submitting}>
+                {t('Check In Patient')}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <form id="dental-register-form" onSubmit={handleCreateVisit} className="space-y-4">
+          <div className="space-y-3 rounded-xl border border-border/80 bg-surface-muted/35 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                {t('1. Patient Selection')}
+              </span>
+              <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPatientMode('REGISTERED')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    patientMode === 'REGISTERED' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t('Registered (MRN)')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPatientMode('WALKIN')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    patientMode === 'WALKIN' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t('Quick Walk-In')}
+                </button>
+              </div>
+            </div>
+
+            {patientMode === 'REGISTERED' ? (
+              selectedPatient ? (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-surface px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-foreground">
+                      {selectedPatient.fullName}{' '}
+                      <span className="ml-1.5 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                        {selectedPatient.mrn}
+                      </span>
+                    </p>
+                    {selectedPatient.phone && <p className="text-xs text-muted">{selectedPatient.phone}</p>}
+                  </div>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setSelectedPatient(null)}>
+                    {t('Change')}
+                  </Button>
+                </div>
+              ) : (
+                <PatientPicker
+                  autoFocus
+                  onSelect={(p: PatientListItem) =>
+                    setSelectedPatient({ id: p.id, fullName: p.fullName, mrn: p.mrn, phone: p.phone })
+                  }
+                />
+              )
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label={t('Walk-in Patient Name')} value={walkInName} onChange={(e) => setWalkInName(e.target.value)} placeholder="e.g., Suman Karki" required={patientMode === 'WALKIN'} />
                 <Input label={t('Phone Number')} value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value)} placeholder="98XXXXXXXX" />
               </div>
             )}
@@ -474,7 +545,24 @@ export function DentalQueuePage() {
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3 rounded-xl border border-border/80 bg-surface-muted/35 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                {t('Payment & Receipt')}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={collectNow}
+                onClick={() => setCollectNow((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-foreground"
+              >
+                <span className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${collectNow ? 'bg-primary' : 'bg-surface-muted border border-border'}`}>
+                  <span className={`inline-block h-3 w-3 rounded-full bg-white transition-transform ${collectNow ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+                </span>
+                {t('Collect consultation fee now')}
+              </button>
+            </div>
             <Input
               label={t('Consultation Fee (NPR)')}
               type="number"
@@ -483,26 +571,34 @@ export function DentalQueuePage() {
               value={consultationFee}
               onChange={(e) => setConsultationFee(e.target.value)}
             />
-            <Select
-              label={t('Payment Method')}
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              options={tOpts([
-                { value: 'CASH', label: 'Cash' },
-                { value: 'QR_ESEWA', label: 'Fonepay / eSewa QR' },
-                { value: 'CARD', label: 'Card' },
-              ])}
-            />
-          </div>
-
-          <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <input type="checkbox" checked={collectNow} onChange={(e) => setCollectNow(e.target.checked)} className="h-4 w-4 rounded text-sky-600" />
-            {t('Collect consultation fee now')}
-          </label>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setRegisterOpen(false)}>{t('Cancel')}</Button>
-            <Button type="submit" loading={submitting}>{t('Check In Patient')}</Button>
+            {collectNow && (
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { value: 'CASH', label: 'Cash', icon: Banknote },
+                  { value: 'QR_ESEWA', label: 'FonePay / QR', icon: QrCode },
+                  { value: 'CARD', label: 'Card', icon: CreditCard },
+                ].map((pm) => {
+                  const Icon = pm.icon;
+                  const active = paymentMethod === pm.value;
+                  return (
+                    <button
+                      key={pm.value}
+                      type="button"
+                      onClick={() => setPaymentMethod(pm.value)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all ${
+                        active
+                          ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/20'
+                          : 'border-border bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {t(pm.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </form>
       </Modal>
