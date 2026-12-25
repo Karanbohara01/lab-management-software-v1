@@ -3,11 +3,15 @@ import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  Calculator,
   Camera,
   CheckCircle2,
+  Copy,
   FileText,
   FlaskConical,
+  History,
   Link2,
+  MessageCircle,
   Moon,
   Pill,
   Plus,
@@ -43,6 +47,9 @@ import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermPhotoCard } from './DermPhotoCard';
 import { DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
+import { DermScoringModal } from './DermScoringModal';
+import { buildWhatsAppSkincareMessage, buildWhatsAppUrl } from './dermScoring';
+import type { DermVisit } from './types';
 import {
   DERM_CLINICAL_TEMPLATES,
   DERM_LAB_BUNDLES,
@@ -60,7 +67,7 @@ import {
   type DermLabBundle,
 } from './dermPresets';
 
-type EmrTab = 'emr' | 'procedures' | 'photos' | 'rx';
+type EmrTab = 'emr' | 'procedures' | 'photos' | 'rx' | 'history';
 
 function isoDatePlusDays(days: number): string {
   const d = new Date();
@@ -92,6 +99,7 @@ export function DermatologyEmrPage() {
   const [tab, setTab] = useState<EmrTab>('emr');
   const [printSummaryOpen, setPrintSummaryOpen] = useState(false);
   const [printReceiptOpen, setPrintReceiptOpen] = useState(false);
+  const [scoringOpen, setScoringOpen] = useState(false);
   const [issuingVisitInvoice, setIssuingVisitInvoice] = useState(false);
 
   const { data: detail, loading, error, refetch } = useQuery(
@@ -165,6 +173,24 @@ export function DermatologyEmrPage() {
   const { data: fullLabCatalogPage } = useQuery(
     () => (tab === 'rx' ? testCatalogApi.list({ activeOnly: true, size: 300 }) : Promise.resolve(null)),
     [tab],
+  );
+
+  // Longitudinal patient history across visits (visits, all photos for baseline vs latest slider, all laser sessions)
+  const patientIdForHistory = detail?.visit.patientId ?? null;
+  const { data: patientAllVisits } = useQuery(
+    () => (patientIdForHistory ? dermatologyApi.visits.byPatient(patientIdForHistory).catch(() => []) : Promise.resolve([])),
+    [patientIdForHistory],
+  );
+  const { data: patientAllPhotos, refetch: refetchPatientPhotos } = useQuery(
+    () => (patientIdForHistory ? dermatologyApi.photos.list({ patientId: patientIdForHistory }).catch(() => []) : Promise.resolve([])),
+    [patientIdForHistory],
+  );
+  const { data: patientAllSessionsPage } = useQuery(
+    () =>
+      patientIdForHistory && tab === 'history'
+        ? dermatologyApi.sessions.list({ patientId: patientIdForHistory, size: 30 }).catch(() => null)
+        : Promise.resolve(null),
+    [patientIdForHistory, tab],
   );
 
   useEffect(() => {
@@ -329,6 +355,7 @@ export function DermatologyEmrPage() {
       setPhotoFile(null);
       setPhotoCaption('');
       refetch();
+      refetchPatientPhotos();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Upload failed'));
     } finally {
@@ -429,11 +456,54 @@ export function DermatologyEmrPage() {
     }
   };
 
-  // Comparison photos for this visit/patient
-  const chronologicalPhotos = [...photos].sort((a, b) => {
-    const cmp = (a.takenDate || '').localeCompare(b.takenDate || '');
-    return cmp !== 0 ? cmp : a.id - b.id;
-  });
+  // Longitudinal comparison photos: combines patient's full photo timeline (Visit #1 BEFORE vs Visit #4 AFTER!)
+  const mergedPatientPhotos = useMemo(() => {
+    const map = new Map<number, (typeof photos)[number]>();
+    for (const p of patientAllPhotos ?? []) map.set(p.id, p);
+    for (const p of photos) map.set(p.id, p);
+    return Array.from(map.values()).sort((a, b) => {
+      const cmp = (a.takenDate || '').localeCompare(b.takenDate || '');
+      return cmp !== 0 ? cmp : a.id - b.id;
+    });
+  }, [patientAllPhotos, photos]);
+
+  const priorVisits = useMemo(
+    () => (patientAllVisits ?? []).filter((v) => v.id !== visit.id),
+    [patientAllVisits, visit.id],
+  );
+
+  const copyFromPriorVisit = (prev: DermVisit) => {
+    if (prev.fitzpatrickType) setFitzpatrickType(prev.fitzpatrickType);
+    if (prev.skinType) setSkinType(prev.skinType);
+    if (prev.hairScalpType) setHairScalpType(prev.hairScalpType);
+    if (prev.lesionLocation) setLesionLocation(prev.lesionLocation);
+    if (prev.lesionMorphology) setLesionMorphology(prev.lesionMorphology);
+    if (prev.dermoscopyFindings) setDermoscopyFindings(prev.dermoscopyFindings);
+    if (prev.diagnosis) setDiagnosis(prev.diagnosis);
+    if (prev.treatmentPlan) setTreatmentPlan(prev.treatmentPlan);
+    if (prev.homeCareRegimen) {
+      setHomeCareRegimen(prev.homeCareRegimen);
+      setAmPm(parseAmPmRegimen(prev.homeCareRegimen));
+    }
+    if (prev.sunscreenAdvice) setSunscreenAdvice(prev.sunscreenAdvice);
+    setTab('emr');
+    toast.success(t('Copied clinical notes & AM/PM skincare from {num}', { num: prev.visitNumber }));
+  };
+
+  const handleShareWhatsApp = () => {
+    const draftVisit: DermVisit = {
+      ...visit,
+      diagnosis: diagnosis || visit.diagnosis,
+      treatmentPlan: treatmentPlan || visit.treatmentPlan,
+      homeCareRegimen: effectiveRegimen || visit.homeCareRegimen,
+      sunscreenAdvice: sunscreenAdvice || visit.sunscreenAdvice,
+      followUpDate: followUpDate || visit.followUpDate,
+    };
+    const msg = buildWhatsAppSkincareMessage(draftVisit);
+    window.open(buildWhatsAppUrl(visit.patientPhone, msg), '_blank', 'noopener,noreferrer');
+  };
+
+  const chronologicalPhotos = mergedPatientPhotos;
   const defaultBefore = chronologicalPhotos.find((p) => p.phase === 'BEFORE') ?? chronologicalPhotos[0];
   const defaultAfter =
     [...chronologicalPhotos].reverse().find((p) => (p.phase === 'AFTER' || p.phase === 'FOLLOW_UP') && p.id !== defaultBefore?.id) ??
@@ -453,6 +523,10 @@ export function DermatologyEmrPage() {
         description={`${visit.doctorName} · ${visit.patientMrn || 'WALK-IN'}${visit.patientAgeGender ? ` · ${visit.patientAgeGender}` : ''}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={handleShareWhatsApp} title={t('Send AM/PM skincare & follow-up plan via WhatsApp')}>
+              <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden />
+              {t('WhatsApp Regimen')}
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => setPrintReceiptOpen(true)}>
               <Printer className="h-4 w-4" aria-hidden />
               {t('Receipt')}
@@ -570,8 +644,9 @@ export function DermatologyEmrPage() {
               [
                 { id: 'emr', label: t('Skin & Hair EMR'), icon: FileText },
                 { id: 'procedures', label: `${t('Laser & Procedures')} (${sessions.length})`, icon: Sparkles },
-                { id: 'photos', label: `${t('Before / After Photos')} (${photos.length})`, icon: Upload },
+                { id: 'photos', label: `${t('Before / After Photos')} (${mergedPatientPhotos.length})`, icon: Upload },
                 { id: 'rx', label: `${t('Rx & Lab Orders')} (${prescriptions.length})`, icon: Pill },
+                { id: 'history', label: `${t('Prior History')} (${priorVisits.length})`, icon: History },
               ] as const
             ).map((tItem) => {
               const Icon = tItem.icon;
@@ -597,6 +672,35 @@ export function DermatologyEmrPage() {
 
       {tab === 'emr' && (
         <div className="space-y-4">
+          {/* Returning Patient Banner: 1-Click Copy Prior EMR */}
+          {canClinical && priorVisits.length > 0 && priorVisits[0] && (
+            <Card className="border-indigo-500/25 bg-indigo-500/[0.04] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden />
+                  <span className="font-semibold text-foreground">
+                    {t('Returning patient · Last visit {date} ({num})', {
+                      date: priorVisits[0].visitDate,
+                      num: priorVisits[0].visitNumber,
+                    })}
+                  </span>
+                  {priorVisits[0].diagnosis && (
+                    <Badge tone="info">{priorVisits[0].diagnosis}</Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => copyFromPriorVisit(priorVisits[0]!)}>
+                    <Copy className="h-3.5 w-3.5" aria-hidden />
+                    {t('Copy Prior EMR & Regimen')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setTab('history')}>
+                    {t('View All ({n})', { n: priorVisits.length })}
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          )}
+
           {/* 1-Click Dermatology Clinical Templates */}
           {canClinical && (
             <Card className="border-rose-500/20 bg-rose-500/[0.03] p-4">
@@ -763,13 +867,25 @@ export function DermatologyEmrPage() {
                 </div>
               </div>
 
-              <Textarea
-                label={t("Dermoscopy / Wood's Lamp / Trichoscopy Findings")}
-                value={dermoscopyFindings}
-                onChange={(e) => setDermoscopyFindings(e.target.value)}
-                rows={2}
-                placeholder="Accentuation under Wood's lamp indicating epidermal melasma; follicular miniaturization >20%..."
-              />
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-foreground">
+                    {t("Dermoscopy / Wood's Lamp / Trichoscopy Findings")}
+                  </label>
+                  {canClinical && (
+                    <Button type="button" size="sm" variant="secondary" onClick={() => setScoringOpen(true)}>
+                      <Calculator className="h-3.5 w-3.5 text-rose-600" aria-hidden />
+                      {t('GAGS / mMASI / Itch Score')}
+                    </Button>
+                  )}
+                </div>
+                <Textarea
+                  value={dermoscopyFindings}
+                  onChange={(e) => setDermoscopyFindings(e.target.value)}
+                  rows={2}
+                  placeholder="Accentuation under Wood's lamp indicating epidermal melasma; follicular miniaturization >20%..."
+                />
+              </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
@@ -1126,12 +1242,12 @@ export function DermatologyEmrPage() {
 
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
-              {photos.length === 0 ? (
+              {mergedPatientPhotos.length === 0 ? (
                 <Card className="col-span-2 p-6 text-center text-sm text-muted">
-                  {t('No clinical photos attached to this visit yet.')}
+                  {t('No clinical photos recorded for this patient yet.')}
                 </Card>
               ) : (
-                photos.map((p) => <DermPhotoCard key={p.id} photo={p} />)
+                mergedPatientPhotos.map((p) => <DermPhotoCard key={p.id} photo={p} />)
               )}
             </div>
 
@@ -1478,6 +1594,134 @@ export function DermatologyEmrPage() {
           </div>
         </div>
       )}
+
+      {tab === 'history' && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader
+              title={t('Previous Dermatology Consultations ({n})', { n: priorVisits.length })}
+              description={t('Review past diagnoses, dermoscopy notes, and skincare regimens — copy any visit forward in 1 click.')}
+            />
+            <CardBody>
+              {priorVisits.length === 0 ? (
+                <p className="text-sm text-muted">
+                  {visit.patientId
+                    ? t('This is the patient’s first recorded dermatology consultation.')
+                    : t('Link this walk-in visit to a patient MRN to view longitudinal dermatology history.')}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {priorVisits.map((pv) => (
+                    <div key={pv.id} className="rounded-xl border border-border bg-surface-muted/20 p-3.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-primary">{pv.visitNumber}</span>
+                            <span className="text-xs text-muted">· {pv.visitDate}</span>
+                            <Badge tone={pv.status === 'COMPLETED' ? 'success' : 'info'}>{pv.status.replace(/_/g, ' ')}</Badge>
+                            {pv.fitzpatrickType && (
+                              <Badge tone="neutral">Fitz {pv.fitzpatrickType.replace('TYPE_', '')}</Badge>
+                            )}
+                          </div>
+                          <div className="mt-1 text-sm font-bold text-foreground">
+                            {pv.diagnosis || pv.chiefComplaint || t('General Dermatology Review')}
+                          </div>
+                          <div className="text-xs text-muted">{pv.doctorName}</div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {canClinical && (
+                            <Button size="sm" variant="secondary" onClick={() => copyFromPriorVisit(pv)}>
+                              <Copy className="h-3.5 w-3.5" aria-hidden />
+                              {t('Copy into Today')}
+                            </Button>
+                          )}
+                          <Link to={`/app/dermatology/visit/${pv.id}`}>
+                            <Button size="sm" variant="ghost">
+                              {t('Open')}
+                            </Button>
+                          </Link>
+                        </div>
+                      </div>
+                      {pv.dermoscopyFindings && (
+                        <p className="mt-2 text-xs text-foreground/85">
+                          <span className="font-semibold text-muted">{t('Findings')}: </span>
+                          {pv.dermoscopyFindings}
+                        </p>
+                      )}
+                      {pv.treatmentPlan && (
+                        <p className="mt-1 text-xs text-foreground/85">
+                          <span className="font-semibold text-muted">{t('Plan')}: </span>
+                          {pv.treatmentPlan}
+                        </p>
+                      )}
+                      {pv.homeCareRegimen && (
+                        <p className="mt-1 whitespace-pre-line rounded-lg bg-surface p-2 text-[11px] text-muted">
+                          {pv.homeCareRegimen}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title={t('Past Laser & Procedure Fluence Log')}
+              description={t('All laser sessions recorded for this patient')}
+            />
+            <CardBody>
+              {!patientAllSessionsPage || patientAllSessionsPage.content.length === 0 ? (
+                <p className="text-sm text-muted">{t('No prior laser or aesthetic sessions recorded.')}</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {patientAllSessionsPage.content.map((ps) => (
+                    <div key={ps.id} className="rounded-lg border border-border p-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{ps.procedureName}</span>
+                        <Badge tone={ps.status === 'COMPLETED' ? 'success' : 'info'}>
+                          #{ps.sessionIndex}/{ps.totalSessions}
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted">
+                        {ps.scheduledDate} {ps.bodyArea ? `· ${ps.bodyArea}` : ''}
+                      </div>
+                      {(ps.deviceUsed || ps.fluenceJCm2 || ps.wavelengthNm) && (
+                        <div className="mt-1 rounded bg-surface-muted/60 px-2 py-1 font-mono text-[10px] text-foreground">
+                          {[
+                            ps.deviceUsed,
+                            ps.wavelengthNm,
+                            ps.fluenceJCm2 && `${ps.fluenceJCm2} J/cm²`,
+                            ps.pulseWidthMs && `${ps.pulseWidthMs} ms`,
+                            ps.spotSizeMm && `${ps.spotSizeMm} mm`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      )}
+                      {ps.adverseReaction && (
+                        <div className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
+                          {t('Response')}: {ps.adverseReaction}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        </div>
+      )}
+
+      <DermScoringModal
+        open={scoringOpen}
+        onClose={() => setScoringOpen(false)}
+        onInsertScore={(line) => {
+          setDermoscopyFindings((prev) => (prev.trim() ? `${prev.trim()}\n${line}` : line));
+          toast.success(t('Inserted "{line}" into clinical findings', { line }));
+        }}
+      />
 
       <DermSummaryPrintModal open={printSummaryOpen} onClose={() => setPrintSummaryOpen(false)} detail={detail} />
 

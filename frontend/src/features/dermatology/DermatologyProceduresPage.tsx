@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   FileCheck2,
+  MessageCircle,
   PenTool,
   Plus,
   Printer,
@@ -44,6 +45,7 @@ import {
   computePackageSavings,
   type LaserParameterPreset,
 } from './dermPresets';
+import { buildWhatsAppPostLaserMessage, buildWhatsAppUrl } from './dermScoring';
 import type { DermSession, InjectionPoint } from './types';
 
 const SESSION_TONE: Record<string, 'warning' | 'info' | 'success' | 'danger' | 'neutral'> = {
@@ -314,6 +316,11 @@ export function DermatologyProceduresPage() {
     }
   };
 
+  const sharePostCareWhatsApp = (s: DermSession) => {
+    const msg = buildWhatsAppPostLaserMessage(s);
+    window.open(buildWhatsAppUrl(null, msg), '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <>
       <DermatologyHeader
@@ -470,6 +477,9 @@ export function DermatologyProceduresPage() {
                           {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
                         </Button>
                       )}
+                      <Button variant="ghost" size="sm" onClick={() => sharePostCareWhatsApp(s)} title={t('Share Post-Care via WhatsApp')}>
+                        <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => setReceiptSession(s)} title={t('Print Receipt')}>
                         <Printer className="h-3.5 w-3.5" aria-hidden />
                       </Button>
@@ -617,6 +627,9 @@ export function DermatologyProceduresPage() {
                                 {t('Pay')}
                               </Button>
                             )}
+                            <Button variant="ghost" size="sm" onClick={() => sharePostCareWhatsApp(s)} title={t('Share Post-Care via WhatsApp')}>
+                              <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                            </Button>
                             <Button variant="ghost" size="sm" onClick={() => setReceiptSession(s)} title={t('Print Receipt')}>
                               <Printer className="h-3.5 w-3.5" aria-hidden />
                             </Button>

@@ -13,6 +13,8 @@ import {
 import { useT } from '@/i18n';
 import { ApiError } from '@/types/api';
 import { dermatologyApi } from './api';
+import { parseAmPmRegimen } from './dermPresets';
+import { parseInjectionMap } from './InjectionMapEditor';
 import type { DermSession, DermVisitDetail } from './types';
 
 export interface DermReceiptProps {
@@ -88,15 +90,78 @@ export function DermSummaryPrintModal({
     });
   }
   if (visit.homeCareRegimen || visit.sunscreenAdvice) {
+    const parsedRegimen = parseAmPmRegimen(visit.homeCareRegimen);
+    const hasStructuredAmPm = Boolean(
+      parsedRegimen.amCleanser ||
+        parsedRegimen.amSerum ||
+        parsedRegimen.amMoisturizer ||
+        parsedRegimen.amSunscreen ||
+        parsedRegimen.pmCleanser ||
+        parsedRegimen.pmTreatment ||
+        parsedRegimen.pmMoisturizer,
+    );
     sections.push({
       key: 'homecare',
       title: t('AM / PM Home-Care & Sun Protection Regimen'),
       tone: 'accent',
       content: (
         <>
-          {visit.homeCareRegimen && <p className="whitespace-pre-line">{visit.homeCareRegimen}</p>}
-          {visit.sunscreenAdvice && <p className="mt-1 font-semibold">{t('Sunscreen')}: {visit.sunscreenAdvice}</p>}
+          {hasStructuredAmPm ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-amber-300/60 bg-amber-50/40 p-2.5 text-xs">
+                <div className="mb-1 font-bold uppercase tracking-wide text-amber-900">
+                  {t('AM · Morning Routine')}
+                </div>
+                <ol className="list-inside list-decimal space-y-0.5 text-slate-800">
+                  {parsedRegimen.amCleanser && <li><span className="font-semibold">Cleanser:</span> {parsedRegimen.amCleanser}</li>}
+                  {parsedRegimen.amSerum && <li><span className="font-semibold">Serum / Active:</span> {parsedRegimen.amSerum}</li>}
+                  {parsedRegimen.amMoisturizer && <li><span className="font-semibold">Moisturizer:</span> {parsedRegimen.amMoisturizer}</li>}
+                  {parsedRegimen.amSunscreen && <li><span className="font-semibold">Sunscreen:</span> {parsedRegimen.amSunscreen}</li>}
+                </ol>
+              </div>
+              <div className="rounded-lg border border-indigo-300/60 bg-indigo-50/40 p-2.5 text-xs">
+                <div className="mb-1 font-bold uppercase tracking-wide text-indigo-900">
+                  {t('PM · Night Routine')}
+                </div>
+                <ol className="list-inside list-decimal space-y-0.5 text-slate-800">
+                  {parsedRegimen.pmCleanser && <li><span className="font-semibold">Cleanser:</span> {parsedRegimen.pmCleanser}</li>}
+                  {parsedRegimen.pmTreatment && <li><span className="font-semibold">Treatment:</span> {parsedRegimen.pmTreatment}</li>}
+                  {parsedRegimen.pmMoisturizer && <li><span className="font-semibold">Barrier Cream:</span> {parsedRegimen.pmMoisturizer}</li>}
+                </ol>
+              </div>
+            </div>
+          ) : (
+            visit.homeCareRegimen && <p className="whitespace-pre-line">{visit.homeCareRegimen}</p>
+          )}
+          {hasStructuredAmPm && parsedRegimen.extraNotes && (
+            <p className="mt-1.5 text-xs text-slate-700">
+              <span className="font-semibold">{t('Notes')}:</span> {parsedRegimen.extraNotes}
+            </p>
+          )}
+          {visit.sunscreenAdvice && <p className="mt-1.5 font-semibold">{t('Sunscreen')}: {visit.sunscreenAdvice}</p>}
         </>
+      ),
+    });
+  }
+
+  const mappedInjectionSessions = sessions
+    .map((s) => ({ session: s, points: parseInjectionMap(s.injectionMapJson) }))
+    .filter((x) => x.points.length > 0);
+  if (mappedInjectionSessions.length > 0) {
+    sections.push({
+      key: 'injections',
+      title: t('Aesthetic Injection & Treatment Site Map'),
+      content: (
+        <div className="space-y-1.5 text-xs">
+          {mappedInjectionSessions.map(({ session, points }) => (
+            <div key={session.id}>
+              <span className="font-semibold">{session.procedureName}:</span>{' '}
+              {points
+                .map((pt, i) => `#${i + 1} ${pt.zone} (${pt.units}${pt.product ? ` · ${pt.product}` : ''})`)
+                .join(' · ')}
+            </div>
+          ))}
+        </div>
       ),
     });
   }

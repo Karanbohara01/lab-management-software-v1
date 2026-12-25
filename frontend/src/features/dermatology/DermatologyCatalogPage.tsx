@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Edit2, Plus, Power, Search, Sparkles, X } from 'lucide-react';
+import { Copy, Edit2, Plus, Power, Search, Sparkles, X } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -43,6 +43,7 @@ export function DermatologyCatalogPage() {
 
   const [category, setCategory] = useState('');
   const [search, setSearch] = useState('');
+  const [onlyActive, setOnlyActive] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DermCatalogItem | null>(null);
   const [saving, setSaving] = useState(false);
@@ -74,15 +75,17 @@ export function DermatologyCatalogPage() {
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return data ?? [];
-    return (data ?? []).filter(
-      (item) =>
+    return (data ?? []).filter((item) => {
+      if (onlyActive && !item.active) return false;
+      if (!q) return true;
+      return (
         item.name.toLowerCase().includes(q) ||
         item.code.toLowerCase().includes(q) ||
         (item.deviceName && item.deviceName.toLowerCase().includes(q)) ||
-        (item.wavelengthNm && item.wavelengthNm.toLowerCase().includes(q)),
-    );
-  }, [data, search]);
+        (item.wavelengthNm && item.wavelengthNm.toLowerCase().includes(q))
+      );
+    });
+  }, [data, search, onlyActive]);
 
   const formSavings = computePackageSavings(form.unitPrice, form.defaultSessions, form.packagePrice);
 
@@ -101,6 +104,25 @@ export function DermatologyCatalogPage() {
       contraindications: '',
       consumableItemId: null,
       consumableQty: null,
+    });
+    setModalOpen(true);
+  };
+
+  const openDuplicate = (item: DermCatalogItem) => {
+    setEditing(null);
+    setForm({
+      code: `${item.code}-COPY`,
+      name: `${item.name} (Variant)`,
+      category: item.category,
+      defaultSessions: item.defaultSessions,
+      durationMinutes: item.durationMinutes,
+      unitPrice: item.unitPrice,
+      packagePrice: item.packagePrice,
+      deviceName: item.deviceName ?? '',
+      wavelengthNm: item.wavelengthNm ?? '',
+      contraindications: item.contraindications ?? '',
+      consumableItemId: item.consumableItemId ?? null,
+      consumableQty: item.consumableQty ?? null,
     });
     setModalOpen(true);
   };
@@ -206,7 +228,17 @@ export function DermatologyCatalogPage() {
               </button>
             ))}
           </div>
-          <div className="relative w-full lg:w-64">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface-muted/40 px-2.5 py-2 text-xs font-semibold text-foreground">
+              <input
+                type="checkbox"
+                checked={onlyActive}
+                onChange={(e) => setOnlyActive(e.target.checked)}
+                className="h-3.5 w-3.5 rounded text-rose-600"
+              />
+              {t('Active only')}
+            </label>
+            <div className="relative w-full lg:w-64">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
             <Input
               placeholder={t('Search procedure, code, or device…')}
@@ -223,6 +255,7 @@ export function DermatologyCatalogPage() {
                 <X className="h-4 w-4" />
               </button>
             )}
+          </div>
           </div>
         </div>
       </Card>
@@ -261,10 +294,13 @@ export function DermatologyCatalogPage() {
                       </div>
                       {canEdit && (
                         <div className="flex shrink-0 items-center gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(item)}>
+                          <Button variant="ghost" size="sm" onClick={() => openDuplicate(item)} title={t('Clone as new variant')}>
+                            <Copy className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => openEdit(item)} title={t('Edit procedure')}>
                             <Edit2 className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleToggle(item.id)}>
+                          <Button variant="ghost" size="sm" onClick={() => handleToggle(item.id)} title={t('Toggle active')}>
                             <Power className="h-3.5 w-3.5" />
                           </Button>
                         </div>
@@ -365,10 +401,13 @@ export function DermatologyCatalogPage() {
                     <td className="px-4 py-3 text-right">
                       {canEdit && (
                         <div className="inline-flex items-center gap-1">
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(item)}>
+                          <Button variant="ghost" size="sm" onClick={() => openDuplicate(item)} title={t('Clone as new variant')}>
+                            <Copy className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => openEdit(item)} title={t('Edit procedure')}>
                             <Edit2 className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleToggle(item.id)}>
+                          <Button variant="ghost" size="sm" onClick={() => handleToggle(item.id)} title={t('Toggle active')}>
                             <Power className="h-3.5 w-3.5" />
                           </Button>
                         </div>

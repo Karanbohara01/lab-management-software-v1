@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
+import { useQuery } from '@/hooks/useQuery';
 import { cn } from '@/lib/cn';
 import {
   FlatDermCatalogIcon,
@@ -9,11 +10,13 @@ import {
   FlatDermPhotoIcon,
 } from '@/components/ui/SectionFlatIcons';
 import { useT } from '@/i18n';
+import { dermatologyApi } from './api';
 
 interface NavStep {
   to: string;
   label: string;
   hint: string;
+  badge?: number;
   icon: ComponentType<{ className?: string }>;
 }
 
@@ -26,24 +29,28 @@ interface DermatologyHeaderProps {
 export function DermatologyHeader({ title, description, actions }: DermatologyHeaderProps) {
   const t = useT();
   const location = useLocation();
+  const { data: stats } = useQuery(() => dermatologyApi.stats().catch(() => null), []);
 
   const steps: NavStep[] = [
     {
       to: '/app/dermatology',
       label: t('Consultations & EMR'),
       hint: t('Skin, hair & dermoscopy'),
+      badge: stats?.totalVisitsToday,
       icon: FlatDermDeskIcon,
     },
     {
       to: '/app/dermatology/procedures',
       label: t('Laser & Procedures'),
       hint: t('Fluence & sessions'),
+      badge: stats?.activeProcedures,
       icon: FlatDermLaserIcon,
     },
     {
       to: '/app/dermatology/gallery',
       label: t('Before / After Gallery'),
       hint: t('Clinical photography'),
+      badge: stats?.totalPhotos,
       icon: FlatDermPhotoIcon,
     },
     {
@@ -107,6 +114,16 @@ export function DermatologyHeader({ title, description, actions }: DermatologyHe
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span className="whitespace-nowrap">{step.label}</span>
+                {typeof step.badge === 'number' && step.badge > 0 && (
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold tabular-nums',
+                      active ? 'bg-primary text-primary-foreground' : 'bg-surface-muted text-muted-foreground',
+                    )}
+                  >
+                    {step.badge}
+                  </span>
+                )}
               </Link>
               {idx < steps.length - 1 && (
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" aria-hidden />
