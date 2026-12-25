@@ -259,18 +259,18 @@ export function PharmacyWholesalersPage() {
       </PharmacyKpiGrid>
 
       {/* Segmented Tab Switcher, Search Bar & Grid/Table Toggle */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
-        <div className="inline-flex rounded-lg border border-border bg-surface-muted/60 p-0.5">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
+        <div className="grid grid-cols-2 sm:inline-flex rounded-lg border border-border bg-surface-muted/60 p-0.5">
           <button
             onClick={() => setActiveTab('WHOLESALERS')}
-            className={`flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 sm:py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'WHOLESALERS'
                 ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <FaTruckRampBox className="h-3.5 w-3.5" />
-            <span>{t('Suppliers / Wholesalers')}</span>
+            <FaTruckRampBox className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t('Wholesalers')}</span>
             <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${activeTab === 'WHOLESALERS' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface text-muted'}`}>
               {wholesalers?.length || 0}
             </span>
@@ -278,23 +278,23 @@ export function PharmacyWholesalersPage() {
 
           <button
             onClick={() => setActiveTab('RESELLERS')}
-            className={`flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 sm:py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'RESELLERS'
                 ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            <FaBuilding className="h-3.5 w-3.5" />
-            <span>{t('Reseller Clients')}</span>
+            <FaBuilding className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t('Resellers')}</span>
             <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${activeTab === 'RESELLERS' ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-surface text-muted'}`}>
               {resellers?.length || 0}
             </span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <div className="relative flex-1 sm:w-72">
-            <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted pointer-events-none" />
+            <FaMagnifyingGlass className="absolute left-3 top-3 sm:top-2.5 h-3.5 w-3.5 text-muted pointer-events-none" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -303,7 +303,7 @@ export function PharmacyWholesalersPage() {
                   ? t('Search supplier, PAN, DDA...')
                   : t('Search reseller clinic, contact...')
               }
-              className="pl-9 text-xs h-8"
+              className="pl-9 text-sm sm:text-xs h-10 sm:h-8"
             />
             {search && (
               <button

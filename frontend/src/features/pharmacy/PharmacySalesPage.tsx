@@ -143,14 +143,15 @@ export function PharmacySalesPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Filter className="h-3.5 w-3.5 text-muted ml-1" />
-            <span className="text-xs text-muted font-medium mr-1">{t('Mode')}:</span>
+          <div className="touch-scroll no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
+            <Filter className="h-3.5 w-3.5 shrink-0 text-muted ml-1" />
+            <span className="shrink-0 text-xs text-muted font-medium mr-1">{t('Mode')}:</span>
             {(['ALL', 'CASH', 'QR_FONEPAY', 'CARD', 'CREDIT'] as const).map((mode) => (
               <PharmacyFilterPill
                 key={mode}
                 active={selectedPaymentMode === mode}
                 onClick={() => setSelectedPaymentMode(mode)}
+                className="shrink-0 whitespace-nowrap"
               >
                 {mode === 'ALL' ? t('All') : mode === 'QR_FONEPAY' ? 'Fonepay' : mode}
               </PharmacyFilterPill>
@@ -158,13 +159,99 @@ export function PharmacySalesPage() {
           </div>
         </div>
 
-        <Button variant="secondary" size="sm" onClick={() => refetch()} loading={loading} className="text-xs">
+        <Button variant="secondary" size="sm" onClick={() => refetch()} loading={loading} className="w-full sm:w-auto h-9 sm:h-8 text-xs justify-center">
           {t('Refresh List')}
         </Button>
       </div>
 
-      {/* Invoices List Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
+      {/* Mobile Sales Cards (< md) */}
+      <div className="space-y-2.5 md:hidden" data-print-hide>
+        {loading && !salesPage ? (
+          <div className="rounded-xl border border-border bg-surface p-4 text-center text-xs text-muted">
+            {t('Loading sales…')}
+          </div>
+        ) : error ? (
+          <ErrorState message={error} onRetry={refetch} />
+        ) : filteredSales.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface">
+            <PharmacyEmptyState
+              icon={<FlatInvoiceReceiptIcon className="h-8 w-8" />}
+              title={t('No pharmacy sales found')}
+              subtitle={
+                search
+                  ? t('Try adjusting your search criteria.')
+                  : t('Dispense medicines at the POS counter to generate invoices.')
+              }
+            />
+          </div>
+        ) : (
+          filteredSales.map((sale) => (
+            <div key={sale.id} className="rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono text-xs font-bold text-primary">{sale.invoiceNumber}</div>
+                  <div className="font-bold text-sm text-foreground truncate">{sale.customerName}</div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted tabular-nums">
+                    <span>{new Date(sale.createdAt).toLocaleDateString()}</span>
+                    <span>·</span>
+                    <span>
+                      {sale.items.length} {sale.items.length === 1 ? 'item' : 'items'}
+                    </span>
+                    {sale.customerPhone && (
+                      <>
+                        <span>·</span>
+                        <span>{sale.customerPhone}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="text-right shrink-0 space-y-1">
+                  <div className="font-mono text-sm font-extrabold tabular-nums text-foreground">
+                    Rs. {sale.netTotal.toFixed(2)}
+                  </div>
+                  <Badge
+                    variant="subtle"
+                    tone={
+                      sale.paymentMethod === 'CASH'
+                        ? 'success'
+                        : sale.paymentMethod === 'QR_FONEPAY'
+                          ? 'info'
+                          : sale.paymentMethod === 'CARD'
+                            ? 'neutral'
+                            : 'warning'
+                    }
+                  >
+                    {sale.paymentMethod}
+                  </Badge>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-2.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 text-xs font-semibold justify-center"
+                  onClick={() => handlePrintInvoiceLabels(sale)}
+                >
+                  <Tag className="h-3.5 w-3.5 text-primary" />
+                  {t('Labels')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 text-xs font-semibold justify-center"
+                  onClick={() => setActiveReceipt(sale)}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  {t('Receipt')}
+                </Button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Invoices List Table (Desktop md+) */}
+      <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>

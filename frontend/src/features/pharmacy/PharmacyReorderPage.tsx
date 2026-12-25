@@ -47,6 +47,7 @@ import type {
 import { useT } from '@/i18n';
 import { useBranding } from '@/hooks/useBranding';
 import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
@@ -404,7 +405,7 @@ export function PharmacyReorderPage() {
               </select>
 
               {/* Urgency tabs */}
-              <div className="flex items-center gap-1">
+              <div className="touch-scroll no-scrollbar flex items-center gap-1 overflow-x-auto w-full sm:w-auto">
                 {[
                   { id: 'ALL', label: t('All') },
                   { id: 'OUT_OF_STOCK', label: t('Out of Stock') },
@@ -415,7 +416,7 @@ export function PharmacyReorderPage() {
                   <button
                     key={tab.id}
                     onClick={() => setUrgencyFilter(tab.id)}
-                    className={`rounded-xl px-2.5 py-1 text-xs font-bold transition shadow-sm cursor-pointer active:scale-95 ${
+                    className={`shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1.5 sm:py-1 text-xs font-bold transition shadow-sm cursor-pointer active:scale-95 ${
                       urgencyFilter === tab.id
                         ? 'bg-primary text-primary-foreground shadow-card'
                         : 'border border-border bg-surface-muted/60 text-muted hover:text-foreground hover:bg-surface-muted'
@@ -429,7 +430,7 @@ export function PharmacyReorderPage() {
           </div>
 
           {/* Quick Selection Helper Bar */}
-          <div className="flex items-center justify-between px-2 text-xs text-muted font-medium">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted font-medium">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -455,8 +456,101 @@ export function PharmacyReorderPage() {
             </span>
           </div>
 
-          {/* Recommendations Table */}
-          <div className="rounded-2xl border border-border/80 bg-surface shadow-card overflow-hidden">
+          {/* Mobile Reorder Recommendations Cards (< md) */}
+          <div className="space-y-2.5 md:hidden">
+            {isLoading ? (
+              <div className="rounded-xl border border-border bg-surface p-4 text-center text-xs text-muted">
+                {t('Analyzing stock velocity…')}
+              </div>
+            ) : recommendations.length === 0 ? (
+              <div className="rounded-xl border border-border bg-surface">
+                <PharmacyEmptyState
+                  icon={<FlatCheckShieldIcon className="h-8 w-8" />}
+                  title={t('All stock levels are optimal!')}
+                  subtitle={t('No drugs currently breach their Re-Order Point.')}
+                />
+              </div>
+            ) : (
+              recommendations.map((item) => {
+                const isSelected = selectedItemIds.has(item.itemId);
+                return (
+                  <div
+                    key={item.itemId}
+                    onClick={() => toggleSelect(item.itemId)}
+                    className={`rounded-xl border p-3.5 shadow-card space-y-2.5 cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'border-primary bg-primary/[0.04] ring-1 ring-primary/20'
+                        : 'border-border bg-surface'
+                    } ${
+                      item.urgency === 'OUT_OF_STOCK'
+                        ? 'border-l-4 border-l-danger'
+                        : item.urgency === 'CRITICAL_URGENT'
+                          ? 'border-l-4 border-l-warning'
+                          : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(item.itemId)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-1 rounded border-border"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-foreground truncate">{item.itemName}</div>
+                          {item.genericName && <div className="text-xs text-muted truncate">{item.genericName}</div>}
+                          <div className="mt-1 text-xs font-semibold text-foreground">
+                            {t('Stock')}: <span className="font-mono">{item.currentPacks} {item.packUnit} ({item.currentUnits})</span>
+                          </div>
+                        </div>
+                      </div>
+                      <Badge
+                        tone={
+                          item.urgency === 'OUT_OF_STOCK'
+                            ? 'danger'
+                            : item.urgency === 'CRITICAL_URGENT' || item.urgency === 'REORDER_RECOMMENDED'
+                              ? 'warning'
+                              : 'success'
+                        }
+                        variant="subtle"
+                      >
+                        {item.urgency === 'OUT_OF_STOCK'
+                          ? t('Out')
+                          : item.urgency === 'CRITICAL_URGENT'
+                            ? `${item.daysOfStockRemaining}d`
+                            : item.urgency === 'REORDER_RECOMMENDED'
+                              ? t('Low')
+                              : t('OK')}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-primary">
+                          +{item.recommendedReorderPacks} {item.packUnit} · Rs. {Math.round(item.estimatedTotalAmount).toLocaleString()}
+                        </div>
+                        <div className="text-[11px] text-muted truncate">{item.preferredWholesalerName}</div>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs font-semibold shrink-0"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openPoModal([item]);
+                        }}
+                      >
+                        {t('Order')}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Recommendations Table (Desktop md+) */}
+          <div className="hidden md:block rounded-2xl border border-border/80 bg-surface shadow-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-surface-muted/60 text-muted font-black text-[11px] uppercase tracking-wider border-b border-border/80">

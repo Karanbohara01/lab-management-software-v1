@@ -282,16 +282,16 @@ export function PharmacyPurchasesPage() {
 
       {/* Action Toolbar & Search */}
       <div
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card"
+        className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card"
         data-print-hide
       >
-        <div className="relative sm:w-80">
-          <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
+        <div className="relative w-full sm:w-80">
+          <FaMagnifyingGlass className="absolute left-3 top-3 sm:top-2.5 h-3.5 w-3.5 text-muted" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('Search by GRN#, wholesaler, distributor invoice...')}
-            className="pl-9 text-xs h-8 font-medium"
+            className="pl-9 text-sm sm:text-xs h-10 sm:h-8 font-medium"
           />
         </div>
 
@@ -299,7 +299,7 @@ export function PharmacyPurchasesPage() {
           <Button
             size="sm"
             onClick={openCreateModal}
-            className="h-8 text-xs font-semibold gap-1.5"
+            className="w-full sm:w-auto h-10 sm:h-8 text-xs font-semibold gap-1.5 justify-center"
           >
             <FaPlus className="h-3 w-3" />
             <span>{t('New Stock Inward Entry (GRN)')}</span>
@@ -307,8 +307,70 @@ export function PharmacyPurchasesPage() {
         </div>
       </div>
 
-      {/* Inward Purchases Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
+      {/* Mobile Purchases Card List (< md) */}
+      <div className="space-y-2.5 md:hidden" data-print-hide>
+        {loading && !purchasesPage ? (
+          <div className="rounded-xl border border-border bg-surface p-4 text-center text-xs text-muted">
+            {t('Loading purchases…')}
+          </div>
+        ) : filteredPurchases.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface">
+            <PharmacyEmptyState
+              icon={<FlatGrnInwardIcon className="h-8 w-8" />}
+              title={t('No purchase records found.')}
+              subtitle={t('Tap "New Stock Inward Entry (GRN)" to receive supplier delivery.')}
+            />
+          </div>
+        ) : (
+          filteredPurchases.map((p) => (
+            <div key={p.id} className="rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono text-xs font-black text-primary">{p.purchaseNumber}</div>
+                  <div className="font-bold text-sm text-foreground truncate">{p.wholesalerName}</div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                    <span className="font-mono">{p.wholesalerInvoiceNo}</span>
+                    <span>·</span>
+                    <span>{p.invoiceDate}</span>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-mono text-sm font-extrabold tabular-nums text-foreground">
+                    Rs. {p.netTotal.toFixed(2)}
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                    <FaCircleCheck className="h-2.5 w-2.5" />
+                    {p.itemCount} {t('batches')}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-2.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 text-xs font-bold gap-1.5 justify-center"
+                  onClick={() => handleOpenGrnModal(p)}
+                >
+                  <FaPrint className="h-3 w-3 text-primary" />
+                  {t('Print GRN')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-9 text-xs font-bold gap-1.5 justify-center"
+                  onClick={() => handleGenerateInwardLabels(p)}
+                >
+                  <FaTags className="h-3 w-3 text-amber-600" />
+                  {t('Batch Labels')}
+                </Button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Inward Purchases Table (Desktop md+) */}
+      <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-foreground">
             <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -428,8 +490,27 @@ export function PharmacyPurchasesPage() {
           onClose={() => setIsModalOpen(false)}
           title={t('New Purchase Stock Inward (GRN Entry)')}
           size="2xl"
+          footer={
+            <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-muted">{t('Inward Total')}</span>
+                <span className="rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-sm font-extrabold tabular-nums text-primary">
+                  Rs. {modalCalculations.grandInwardTotal.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="secondary" size="sm" onClick={() => setIsModalOpen(false)}>
+                  {t('Cancel')}
+                </Button>
+                <Button type="submit" form="pharmacy-grn-form" size="sm" className="gap-1.5 font-semibold">
+                  <FaCheck className="h-3 w-3" />
+                  {t('Verify & Inward Stock')}
+                </Button>
+              </div>
+            </div>
+          }
         >
-          <form onSubmit={handleSubmit} className="space-y-4 p-1 text-xs max-h-[75vh] overflow-y-auto pr-1">
+          <form id="pharmacy-grn-form" onSubmit={handleSubmit} className="space-y-4 text-xs">
             {/* Wholesaler & Invoice Header */}
             <div className="rounded-xl border border-border/80 p-3 bg-surface-muted/30 space-y-3">
               <h4 className="font-extrabold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
@@ -445,7 +526,7 @@ export function PharmacyPurchasesPage() {
                   <select
                     value={wholesalerId}
                     onChange={(e) => setWholesalerId(parseInt(e.target.value) || 0)}
-                    className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="h-10 sm:h-9 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-sm sm:text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                     required
                   >
                     {wholesalers?.map((w) => (
@@ -464,7 +545,7 @@ export function PharmacyPurchasesPage() {
                     value={wholesalerInvoiceNo}
                     onChange={(e) => setWholesalerInvoiceNo(e.target.value)}
                     placeholder={t('e.g. INV-2081-992')}
-                    className="h-8 rounded-xl text-xs font-mono font-bold"
+                    className="h-10 sm:h-9 rounded-xl text-sm sm:text-xs font-mono font-bold"
                     required
                   />
                 </div>
@@ -477,7 +558,7 @@ export function PharmacyPurchasesPage() {
                     type="date"
                     value={invoiceDate}
                     onChange={(e) => setInvoiceDate(e.target.value)}
-                    className="h-8 rounded-xl text-xs font-mono font-bold"
+                    className="h-10 sm:h-9 rounded-xl text-sm sm:text-xs font-mono font-bold"
                     required
                   />
                 </div>
@@ -495,7 +576,7 @@ export function PharmacyPurchasesPage() {
                     value={carrierCharges || ''}
                     onChange={(e) => setCarrierCharges(parseFloat(e.target.value) || 0)}
                     placeholder="0.00"
-                    className="h-8 rounded-xl text-xs font-mono"
+                    className="h-10 sm:h-9 rounded-xl text-sm sm:text-xs font-mono"
                   />
                 </div>
 
@@ -510,7 +591,7 @@ export function PharmacyPurchasesPage() {
                     value={otherCharges || ''}
                     onChange={(e) => setOtherCharges(parseFloat(e.target.value) || 0)}
                     placeholder="0.00"
-                    className="h-8 rounded-xl text-xs font-mono"
+                    className="h-10 sm:h-9 rounded-xl text-sm sm:text-xs font-mono"
                   />
                 </div>
 
@@ -522,7 +603,7 @@ export function PharmacyPurchasesPage() {
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder={t('e.g. Verified cold chain intact')}
-                    className="h-8 rounded-xl text-xs font-medium"
+                    className="h-10 sm:h-9 rounded-xl text-sm sm:text-xs font-medium"
                   />
                 </div>
               </div>
@@ -530,7 +611,7 @@ export function PharmacyPurchasesPage() {
 
             {/* Line Items Table */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-extrabold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
                   <FaBoxesStacked className="h-3.5 w-3.5 text-primary" />
                   {t('2. Inward Medicines & Batch Allocation')}
@@ -540,7 +621,7 @@ export function PharmacyPurchasesPage() {
                   variant="secondary"
                   size="sm"
                   onClick={addLineItem}
-                  className="h-7 text-xs font-bold gap-1 cursor-pointer"
+                  className="h-9 sm:h-7 text-xs font-bold gap-1 cursor-pointer"
                 >
                   <FaPlus className="h-2.5 w-2.5" />
                   {t('Add Medicine Line')}
@@ -571,9 +652,9 @@ export function PharmacyPurchasesPage() {
                           <button
                             type="button"
                             onClick={() => removeLineItem(idx)}
-                            className="text-muted hover:text-red-600 transition p-1 cursor-pointer"
+                            className="text-muted hover:text-red-600 transition p-1.5 cursor-pointer"
                           >
-                            <FaTrashCan className="h-3 w-3" />
+                            <FaTrashCan className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
@@ -586,7 +667,7 @@ export function PharmacyPurchasesPage() {
                           <select
                             value={line.itemId}
                             onChange={(e) => updateItemLine(idx, { itemId: parseInt(e.target.value) || 0 })}
-                            className="h-8 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                            className="h-10 sm:h-9 w-full rounded-xl border border-input bg-surface px-2.5 py-1 text-sm sm:text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                             required
                           >
                             {itemsPage?.content?.map((it) => (
@@ -605,7 +686,7 @@ export function PharmacyPurchasesPage() {
                             value={line.batchNumber}
                             onChange={(e) => updateItemLine(idx, { batchNumber: e.target.value.toUpperCase() })}
                             placeholder={t('e.g. AX2910')}
-                            className="h-8 rounded-xl text-xs font-mono font-bold uppercase"
+                            className="h-10 sm:h-9 rounded-xl text-sm sm:text-xs font-mono font-bold uppercase"
                             required
                           />
                         </div>
@@ -618,7 +699,7 @@ export function PharmacyPurchasesPage() {
                             type="date"
                             value={line.expiryDate}
                             onChange={(e) => updateItemLine(idx, { expiryDate: e.target.value })}
-                            className="h-8 rounded-xl text-xs font-mono font-bold"
+                            className="h-10 sm:h-9 rounded-xl text-sm sm:text-xs font-mono font-bold"
                             required
                           />
                         </div>
@@ -632,7 +713,7 @@ export function PharmacyPurchasesPage() {
                             min="1"
                             value={line.billedPackQty}
                             onChange={(e) => updateItemLine(idx, { billedPackQty: parseInt(e.target.value) || 1 })}
-                            className="h-7 rounded-lg text-xs font-mono font-bold"
+                            className="h-9 sm:h-8 rounded-lg text-sm sm:text-xs font-mono font-bold"
                             required
                           />
                         </div>
@@ -644,7 +725,7 @@ export function PharmacyPurchasesPage() {
                             min="0"
                             value={line.freePackQty}
                             onChange={(e) => updateItemLine(idx, { freePackQty: parseInt(e.target.value) || 0 })}
-                            className="h-7 rounded-lg text-xs font-mono font-bold"
+                            className="h-9 sm:h-8 rounded-lg text-sm sm:text-xs font-mono font-bold"
                           />
                         </div>
 
@@ -656,7 +737,7 @@ export function PharmacyPurchasesPage() {
                             step="0.01"
                             value={line.purchaseRatePerPack}
                             onChange={(e) => updateItemLine(idx, { purchaseRatePerPack: parseFloat(e.target.value) || 0 })}
-                            className="h-7 rounded-lg text-xs font-mono font-bold"
+                            className="h-9 sm:h-8 rounded-lg text-sm sm:text-xs font-mono font-bold"
                             required
                           />
                         </div>
@@ -670,11 +751,11 @@ export function PharmacyPurchasesPage() {
                             step="0.01"
                             value={line.discountPercentage}
                             onChange={(e) => updateItemLine(idx, { discountPercentage: parseFloat(e.target.value) || 0 })}
-                            className="h-7 rounded-lg text-xs font-mono"
+                            className="h-9 sm:h-8 rounded-lg text-sm sm:text-xs font-mono"
                           />
                         </div>
 
-                        <div>
+                        <div className="col-span-2 sm:col-span-1">
                           <label className="text-[10.5px] font-semibold text-muted block mb-0.5">{t('MRP / Pack (Rs.) *')}</label>
                           <Input
                             type="number"
@@ -682,20 +763,20 @@ export function PharmacyPurchasesPage() {
                             step="0.01"
                             value={line.mrpPerPack}
                             onChange={(e) => updateItemLine(idx, { mrpPerPack: parseFloat(e.target.value) || 0 })}
-                            className="h-7 rounded-lg text-xs font-mono font-bold"
+                            className="h-9 sm:h-8 rounded-lg text-sm sm:text-xs font-mono font-bold"
                             required
                           />
                         </div>
                       </div>
 
                       {/* Live calculation bar */}
-                      <div className="flex flex-wrap items-center justify-between rounded-lg bg-surface-muted/40 px-2.5 py-1 text-[11px] font-semibold">
-                        <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-surface-muted/40 px-2.5 py-1.5 text-[11px] font-semibold">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-muted">
                             Total: <strong>{totalPacksReceived} Packs</strong> ({totalUnitsReceived} {dispensingUnit}s)
                           </span>
-                          <span className="rounded bg-emerald-50 px-1.5 py-0.2 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                            Effective Cost: Rs. {effectiveUnitCost.toFixed(2)} / {dispensingUnit}
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                            Rs. {effectiveUnitCost.toFixed(2)} / {dispensingUnit}
                           </span>
                         </div>
 
@@ -736,17 +817,6 @@ export function PharmacyPurchasesPage() {
                   Rs. {modalCalculations.grandInwardTotal.toFixed(2)}
                 </span>
               </div>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex justify-end gap-2 pt-2 border-t border-border">
-              <Button type="button" variant="secondary" size="sm" onClick={() => setIsModalOpen(false)}>
-                {t('Cancel')}
-              </Button>
-              <Button type="submit" size="sm" className="gap-1.5 font-semibold">
-                <FaCheck className="h-3 w-3" />
-                {t('Verify & Inward Stock to Inventory')}
-              </Button>
             </div>
           </form>
         </Modal>

@@ -270,7 +270,7 @@ export function PharmacyReturnsPage() {
       <PharmacyHeader />
 
       {/* KPI Cards */}
-      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+      <PharmacyKpiGrid className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <PharmacyKpiCard
           label={t('Customer Credit Notes')}
           value={salesReturnPage?.totalElements || 0}
@@ -348,15 +348,15 @@ export function PharmacyReturnsPage() {
                 <FaMagnifyingGlass className="h-3.5 w-3.5 text-primary" />
                 {t('1. Lookup Original Dispense Invoice')}
               </h3>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   placeholder={t('Enter Invoice Number (e.g. PH-20261125-0001)')}
                   value={invoiceQuery}
                   onChange={(e) => setInvoiceQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleLookupInvoice()}
-                  className="flex-1 font-mono uppercase h-8 rounded-xl text-xs font-bold"
+                  className="flex-1 font-mono uppercase h-10 sm:h-8 rounded-xl text-sm sm:text-xs font-bold"
                 />
-                <Button onClick={handleLookupInvoice} loading={searchingInvoice} className="h-8 rounded-xl text-xs font-bold gap-1.5 cursor-pointer">
+                <Button onClick={handleLookupInvoice} loading={searchingInvoice} className="h-10 sm:h-8 rounded-xl text-xs font-bold gap-1.5 justify-center cursor-pointer">
                   <FaMagnifyingGlass className="h-3 w-3" />
                   {t('Find Invoice')}
                 </Button>

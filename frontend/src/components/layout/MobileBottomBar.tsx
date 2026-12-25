@@ -1,42 +1,65 @@
 import { Link, useLocation } from 'react-router-dom';
-import { BedDouble, ClipboardList, FlaskConical, LayoutDashboard, Pill, Search, Stethoscope, Users } from 'lucide-react';
+import {
+  BedDouble,
+  ClipboardList,
+  FlaskConical,
+  LayoutDashboard,
+  PackagePlus,
+  Pill,
+  Search,
+  ShoppingCart,
+  Stethoscope,
+  Users,
+} from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
-import { PERMISSIONS } from '@/features/auth/permissions';
+import { PERMISSIONS, ROLES } from '@/features/auth/permissions';
 import { useT } from '@/i18n';
 
 /**
  * Compact mobile-only bottom quick-action dock (`sm:hidden`). Adapts automatically to the user's
- * active modules: hospital staff get Home / Patients / OPD / IPD (or Pharmacy) / Search, while
- * pathology-only staff get Home / Patients / Samples / Orders / Search.
+ * active context & modules:
+ * - Inside Pharmacy (or for Pharmacists): POS / Purchase / Doctor Rx / Stock / Search
+ * - Hospital staff: Home / Patients / OPD / IPD (or Pharmacy) / Search
+ * - Pathology-only staff: Home / Patients / Samples / Orders / Search
  */
 export function MobileBottomBar() {
   const t = useT();
   const { pathname } = useLocation();
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const { hasOpd, hasIpd, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
 
   if (isPlatformOperator) return null;
 
-  const links = hasAnyHospitalModule
+  const isPharmacyContext =
+    hasPharmacy && (pathname.startsWith('/app/pharmacy') || hasRole(ROLES.PHARMACIST));
+
+  const links = isPharmacyContext
     ? [
-        { to: '/app', label: t('Home'), icon: LayoutDashboard, exact: true, allowed: true },
-        { to: '/app/patients', label: t('Patients'), icon: Users, exact: false, allowed: hasPermission(PERMISSIONS.PATIENT_READ) },
-        { to: '/app/opd', label: t('OPD'), icon: Stethoscope, exact: false, allowed: hasOpd },
-        hasIpd
-          ? { to: '/app/ipd', label: t('IPD'), icon: BedDouble, exact: false, allowed: true }
-          : hasPharmacy
-            ? { to: '/app/pharmacy/pos', label: t('Pharmacy'), icon: Pill, exact: false, allowed: true }
-            : { to: '/app/orders', label: t('Orders'), icon: ClipboardList, exact: false, allowed: hasPermission(PERMISSIONS.LAB_ORDER_READ) },
-      ].filter((item) => item.allowed)
-    : [
-        { to: '/app', label: t('Home'), icon: LayoutDashboard, exact: true, allowed: true },
-        { to: '/app/patients', label: t('Patients'), icon: Users, exact: false, allowed: hasPermission(PERMISSIONS.PATIENT_READ) },
-        { to: '/app/samples', label: t('Samples'), icon: FlaskConical, exact: false, allowed: hasPermission(PERMISSIONS.SAMPLE_READ) },
-        { to: '/app/orders', label: t('Orders'), icon: ClipboardList, exact: false, allowed: hasPermission(PERMISSIONS.LAB_ORDER_READ) },
-      ].filter((item) => item.allowed);
+        { to: '/app/pharmacy/pos', label: t('POS'), icon: ShoppingCart, exact: false, allowed: true },
+        { to: '/app/pharmacy/purchases', label: t('Purchase'), icon: PackagePlus, exact: false, allowed: true },
+        { to: '/app/pharmacy/prescriptions', label: t('Rx'), icon: ClipboardList, exact: false, allowed: true },
+        { to: '/app/pharmacy/medicines', label: t('Stock'), icon: Pill, exact: false, allowed: true },
+      ]
+    : hasAnyHospitalModule
+      ? [
+          { to: '/app', label: t('Home'), icon: LayoutDashboard, exact: true, allowed: true },
+          { to: '/app/patients', label: t('Patients'), icon: Users, exact: false, allowed: hasPermission(PERMISSIONS.PATIENT_READ) },
+          { to: '/app/opd', label: t('OPD'), icon: Stethoscope, exact: false, allowed: hasOpd },
+          hasIpd
+            ? { to: '/app/ipd', label: t('IPD'), icon: BedDouble, exact: false, allowed: true }
+            : hasPharmacy
+              ? { to: '/app/pharmacy/pos', label: t('Pharmacy'), icon: Pill, exact: false, allowed: true }
+              : { to: '/app/orders', label: t('Orders'), icon: ClipboardList, exact: false, allowed: hasPermission(PERMISSIONS.LAB_ORDER_READ) },
+        ].filter((item) => item.allowed)
+      : [
+          { to: '/app', label: t('Home'), icon: LayoutDashboard, exact: true, allowed: true },
+          { to: '/app/patients', label: t('Patients'), icon: Users, exact: false, allowed: hasPermission(PERMISSIONS.PATIENT_READ) },
+          { to: '/app/samples', label: t('Samples'), icon: FlaskConical, exact: false, allowed: hasPermission(PERMISSIONS.SAMPLE_READ) },
+          { to: '/app/orders', label: t('Orders'), icon: ClipboardList, exact: false, allowed: hasPermission(PERMISSIONS.LAB_ORDER_READ) },
+        ].filter((item) => item.allowed);
 
   return (
     <nav

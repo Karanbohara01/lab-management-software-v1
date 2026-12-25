@@ -260,20 +260,20 @@ export function PharmacyExpiryPage() {
         </div>
 
         {/* Search Bar & Quick Sync */}
-        <div className="flex items-center gap-2">
-          <div className="relative sm:w-72">
-            <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
+        <div className="flex w-full sm:w-auto items-center gap-2">
+          <div className="relative flex-1 sm:w-72">
+            <FaMagnifyingGlass className="absolute left-3 top-3 sm:top-2.5 h-3.5 w-3.5 text-muted" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Search batch, drug, rack...')}
-              className="pl-9 pr-7 text-xs h-8 font-medium"
+              className="pl-9 pr-7 text-sm sm:text-xs h-10 sm:h-8 font-medium"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground cursor-pointer"
+                className="absolute right-2.5 top-3 sm:top-2.5 text-muted hover:text-foreground cursor-pointer"
               >
                 <FaXmark className="h-3 w-3" />
               </button>
@@ -284,7 +284,7 @@ export function PharmacyExpiryPage() {
             variant="secondary"
             size="sm"
             onClick={() => refetch()}
-            className="h-8 gap-1.5 text-xs font-semibold"
+            className="h-10 sm:h-8 gap-1.5 text-xs font-semibold shrink-0"
             title={t('Refresh inventory batches')}
           >
             <FaArrowRotateRight className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
@@ -293,8 +293,86 @@ export function PharmacyExpiryPage() {
         </div>
       </div>
 
-      {/* Batches Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+      {/* Mobile Expiring Batches Cards (< md) */}
+      <div className="space-y-2.5 md:hidden">
+        {loading && !batches ? (
+          <div className="rounded-xl border border-border bg-surface p-4 text-center text-xs text-muted">
+            {t('Loading batches…')}
+          </div>
+        ) : filteredBatches.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface">
+            <PharmacyEmptyState
+              icon={<FlatCheckShieldIcon className="h-8 w-8" />}
+              title={t('Formulary is 100% FEFO Compliant')}
+              subtitle={
+                filterMode === 'EXPIRED'
+                  ? t('Zero expired drugs found in dispensing racks.')
+                  : t('No batches expiring within {days} days.', { days: filterMode })
+              }
+            />
+          </div>
+        ) : (
+          filteredBatches.map((b) => {
+            const daysInfo = getDaysLabel(b.expiryDate);
+            return (
+              <div
+                key={b.id}
+                className={`rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-2.5 ${
+                  b.isExpired ? 'border-l-4 border-l-danger' : 'border-l-4 border-l-warning'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-foreground truncate">{b.itemName}</div>
+                    {b.genericName && <div className="text-xs text-muted truncate">{b.genericName}</div>}
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                      <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono font-semibold text-foreground">
+                        {b.batchNumber}
+                      </span>
+                      {b.rackLocation && <span>· {b.rackLocation}</span>}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 space-y-1">
+                    <Badge tone={b.isExpired ? 'danger' : 'warning'} variant="subtle">
+                      {b.isExpired ? t('EXPIRED') : daysInfo.text}
+                    </Badge>
+                    <div className="font-mono text-xs font-bold tabular-nums text-foreground">
+                      {b.remainingUnits} {t('units')}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-muted">
+                  <span>{t('Expiry')}: <strong className="font-mono text-foreground">{b.expiryDate}</strong></span>
+                  {b.wholesalerName && <span className="truncate max-w-[150px]">{b.wholesalerName}</span>}
+                </div>
+                <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-2.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handlePrintBatchLabel(b)}
+                    className="h-9 text-xs font-semibold justify-center"
+                  >
+                    <FaPrint className="mr-1 h-3 w-3 text-primary" />
+                    {t('Label')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDiscard(b.id)}
+                    className="h-9 text-xs font-semibold justify-center text-danger hover:bg-danger/10 border border-danger/25"
+                  >
+                    <FaTrashCan className="mr-1 h-3 w-3" />
+                    {t('Write-off')}
+                  </Button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Batches Table (Desktop md+) */}
+      <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-foreground">
             <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">

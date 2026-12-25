@@ -75,7 +75,9 @@ export function PharmacyMedicinesPage() {
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [viewMode, setViewMode] = useState<'TABLE' | 'GRID'>('TABLE');
+  const [viewMode, setViewMode] = useState<'TABLE' | 'GRID'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'GRID' : 'TABLE'
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<PharmacyItem | null>(null);
 
@@ -345,7 +347,7 @@ export function PharmacyMedicinesPage() {
         </div>
 
         {/* Category Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <div className="touch-scroll no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5 sm:flex-wrap">
           {[
             { id: 'ALL', label: t('All Categories') },
             { id: 'ALLOPATHIC', label: t('Allopathic (0% Exempt)') },
@@ -359,6 +361,7 @@ export function PharmacyMedicinesPage() {
               key={cat.id}
               active={selectedCategory === cat.id}
               onClick={() => setSelectedCategory(cat.id)}
+              className="shrink-0 whitespace-nowrap"
             >
               {cat.label}
             </PharmacyFilterPill>

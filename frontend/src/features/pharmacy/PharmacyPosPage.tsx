@@ -103,6 +103,7 @@ export function PharmacyPosPage() {
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [mobilePane, setMobilePane] = useState<'catalog' | 'cart'>('catalog');
 
   // Load items
   const { data: itemsPage, loading: itemsLoading, refetch: refetchItems } = useQuery(
@@ -141,6 +142,7 @@ export function PharmacyPosPage() {
       if (rx.patientPhone) setCustomerPhone(rx.patientPhone);
       if (rx.patientId) setSelectedPatientId(rx.patientId);
       if (rx.doctorName) setDoctorName(rx.doctorName);
+      setMobilePane('cart');
 
       // Map prescribed items to cart lines matching available inventory
       if (itemsPage?.content) {
@@ -726,33 +728,43 @@ export function PharmacyPosPage() {
       <PharmacyHeader />
 
       {/* POS Toolbar & Hotkeys Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 shadow-card" data-print-hide>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface-muted/60">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 sm:px-4 sm:py-2.5 shadow-card" data-print-hide>
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface-muted/60 shrink-0">
             <FlatPosRegisterIcon className="h-5 w-5" />
           </span>
-          <span className="text-sm font-bold text-foreground">
+          <span className="text-sm font-bold text-foreground truncate">
             {t('Counter Billing & Dispensing Desk')}
           </span>
-          <Badge tone="info" variant="subtle">
+          <Badge tone="info" variant="subtle" className="hidden sm:inline-flex">
             {t('FEFO Auto-Batch')}
           </Badge>
 
           {/* Hardware Scanner Active Badge */}
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-0.5 text-[11px] font-semibold text-success">
+          <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-0.5 text-[11px] font-semibold text-success">
             <Scan className="h-3 w-3 animate-pulse" />
             <span>{lastScannedCode ? `Last: ${lastScannedCode}` : t('Scanner Ready')}</span>
           </span>
         </div>
 
         {/* Action Controls & Hotkeys */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
+          {/* Quick Pull Rx button directly in toolbar on mobile */}
+          <button
+            type="button"
+            onClick={() => setIsRxModalOpen(true)}
+            className="flex lg:hidden items-center gap-1 rounded-lg border border-warning/30 bg-warning/15 px-2.5 py-1.5 text-xs font-bold text-warning active:bg-warning/25 transition-colors cursor-pointer"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+            <span>{t('Pull Rx')}</span>
+          </button>
+
           {/* Sound Toggle (F7) */}
           <button
             type="button"
             onClick={() => setIsSoundEnabled(!isSoundEnabled)}
             title={t('Toggle Scanner Sound Chime (F7)')}
-            className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`hidden sm:flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer ${
               isSoundEnabled
                 ? 'border-primary/25 bg-primary/10 text-primary'
                 : 'border-border bg-surface-muted text-muted hover:text-foreground'
@@ -767,7 +779,7 @@ export function PharmacyPosPage() {
             type="button"
             onClick={() => setIsFastCounterMode(!isFastCounterMode)}
             title={t('Toggle Fast Counter Express Mode (F8)')}
-            className={`flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`hidden md:flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
               isFastCounterMode
                 ? 'border-warning bg-warning text-warning-foreground shadow-sm'
                 : 'border-border bg-surface-muted text-muted hover:text-foreground'
@@ -785,10 +797,11 @@ export function PharmacyPosPage() {
             variant="secondary"
             disabled={cart.length === 0}
             onClick={handleHoldCart}
-            className="h-7 text-xs gap-1 font-semibold"
+            className="h-8 sm:h-7 text-xs gap-1 font-semibold"
           >
             <PauseCircle className="h-3.5 w-3.5 text-warning" />
-            <span>{t('Hold (F10)')}</span>
+            <span className="sm:hidden">{t('Hold')}</span>
+            <span className="hidden sm:inline">{t('Hold (F10)')}</span>
           </Button>
 
           {/* Recall Held Carts */}
@@ -796,10 +809,10 @@ export function PharmacyPosPage() {
             <button
               type="button"
               onClick={() => setIsHeldModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary hover:bg-primary/15 transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 sm:py-1 text-xs font-bold text-primary hover:bg-primary/15 transition-colors cursor-pointer"
             >
               <PlayCircle className="h-3.5 w-3.5" />
-              <span>{t('Recall Held ({n})', { n: heldCarts.length })}</span>
+              <span>{t('Recall ({n})', { n: heldCarts.length })}</span>
             </button>
           )}
 
@@ -817,9 +830,55 @@ export function PharmacyPosPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start" data-print-hide>
+      {/* Mobile / Tablet Pane Switcher (< lg): instant 1-tap toggle between Medicine Catalog and Cart/Checkout */}
+      <div
+        className="sticky top-14 z-20 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface/95 p-1.5 shadow-card backdrop-blur-md lg:hidden"
+        data-print-hide
+      >
+        <button
+          type="button"
+          onClick={() => setMobilePane('catalog')}
+          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition-all ${
+            mobilePane === 'catalog'
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+          }`}
+        >
+          <Search className="h-4 w-4" aria-hidden />
+          <span>{t('Medicines')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('cart')}
+          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition-all ${
+            mobilePane === 'cart'
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+          }`}
+        >
+          <ShoppingCart className="h-4 w-4" aria-hidden />
+          <span>
+            {t('Cart')} ({cart.length})
+          </span>
+          {cart.length > 0 && (
+            <span
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-extrabold tabular-nums ${
+                mobilePane === 'cart' ? 'bg-white/20 text-white' : 'bg-primary/10 text-primary'
+              }`}
+            >
+              Rs.{Math.round(grandTotal)}
+            </span>
+          )}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start pb-20 lg:pb-0" data-print-hide>
         {/* Left Side: Product Catalog & Search (Responsive based on Fast Counter Mode) */}
-        <div className={`space-y-4 ${isFastCounterMode ? 'lg:col-span-5' : 'lg:col-span-7'}`}>
+        <div
+          className={`space-y-4 ${isFastCounterMode ? 'lg:col-span-5' : 'lg:col-span-7'} ${
+            mobilePane === 'cart' ? 'hidden lg:block' : 'block'
+          }`}
+        >
           {isFastCounterMode && (
             <div className="rounded-xl border border-dashed border-success/50 bg-success/10 p-2.5 text-xs font-semibold text-success flex items-center justify-center gap-2">
               <Scan className="h-4 w-4 animate-pulse" />
@@ -849,7 +908,7 @@ export function PharmacyPosPage() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <div className="touch-scroll no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5 sm:flex-wrap">
               {[
                 { id: 'ALL', label: t('All Products') },
                 { id: 'ALLOPATHIC', label: t('Allopathic / Rx') },
@@ -862,7 +921,7 @@ export function PharmacyPosPage() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`rounded-lg border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 sm:py-1 text-xs font-semibold transition-colors cursor-pointer ${
                     selectedCategory === cat.id
                       ? 'border-primary bg-primary text-primary-foreground shadow-sm'
                       : 'border-border bg-surface-muted/70 text-muted-foreground hover:bg-surface-muted hover:text-foreground'
@@ -986,18 +1045,45 @@ export function PharmacyPosPage() {
                         )}
                       </div>
 
-                      <Button
-                        size="sm"
-                        disabled={isOutOfStock}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          addToCart(item);
-                        }}
-                        className="h-7 text-xs px-2.5"
-                      >
-                        <Plus className="mr-1 h-3.5 w-3.5" />
-                        {t('Add')}
-                      </Button>
+                      {inCartLine ? (
+                        <div
+                          className="inline-flex items-center rounded-lg border border-primary/40 bg-primary/5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => decrementQty(item.id)}
+                            className="flex h-8 w-8 items-center justify-center rounded-l-lg text-primary hover:bg-primary/10 cursor-pointer"
+                            aria-label={t('Decrease quantity')}
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="min-w-[26px] text-center font-mono text-xs font-extrabold tabular-nums text-primary">
+                            {inCartLine.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => incrementQty(item.id)}
+                            className="flex h-8 w-8 items-center justify-center rounded-r-lg text-primary hover:bg-primary/10 cursor-pointer"
+                            aria-label={t('Increase quantity')}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled={isOutOfStock}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToCart(item);
+                          }}
+                          className="h-8 sm:h-7 text-xs px-3 sm:px-2.5"
+                        >
+                          <Plus className="mr-1 h-3.5 w-3.5" />
+                          {t('Add')}
+                        </Button>
+                      )}
                     </div>
                   </motion.div>
                 );
@@ -1007,7 +1093,11 @@ export function PharmacyPosPage() {
         </div>
 
         {/* Right Side: Dispensing Counter / Active Cart */}
-        <div className={`space-y-4 lg:sticky lg:top-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'}`}>
+        <div
+          className={`space-y-4 lg:sticky lg:top-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'} ${
+            mobilePane === 'catalog' ? 'hidden lg:block' : 'block'
+          }`}
+        >
           <div className="flex flex-col rounded-xl border border-border bg-surface p-4 shadow-card space-y-4">
             {/* Customer & Prescriber Header */}
             <div className="space-y-2 border-b border-border pb-3">
@@ -1202,28 +1292,28 @@ export function PharmacyPosPage() {
                       )}
 
                       <div className="flex items-center gap-2">
-                        {/* Stepper buttons */}
-                        <div className="flex items-center rounded-md border border-input bg-surface">
+                        {/* Stepper buttons (thumb-sized on mobile) */}
+                        <div className="flex items-center rounded-lg border border-input bg-surface">
                           <button
                             type="button"
                             onClick={() => decrementQty(line.item.id)}
-                            className="px-2 py-1 text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-l cursor-pointer"
+                            className="flex h-9 w-8 sm:h-7 sm:w-7 items-center justify-center text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-l-lg cursor-pointer"
                           >
-                            <Minus className="h-3 w-3" />
+                            <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                           </button>
                           <input
                             type="number"
                             min="1"
                             value={line.quantity}
                             onChange={(e) => updateLineQty(line.item.id, parseInt(e.target.value) || 1)}
-                            className="w-10 text-center font-bold text-xs bg-transparent border-0 focus:outline-none tabular-nums"
+                            className="w-11 sm:w-10 text-center font-bold text-sm sm:text-xs bg-transparent border-0 focus:outline-none tabular-nums"
                           />
                           <button
                             type="button"
                             onClick={() => incrementQty(line.item.id)}
-                            className="px-2 py-1 text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-r cursor-pointer"
+                            className="flex h-9 w-8 sm:h-7 sm:w-7 items-center justify-center text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-r-lg cursor-pointer"
                           >
-                            <Plus className="h-3 w-3" />
+                            <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                           </button>
                         </div>
 
@@ -1713,6 +1803,40 @@ export function PharmacyPosPage() {
             )}
           </div>
         </Modal>
+      )}
+
+      {/* Sticky Floating Mobile Checkout Bar (shown when browsing catalog with items in cart) */}
+      {mobilePane === 'catalog' && cart.length > 0 && (
+        <div
+          data-print-hide
+          className="fixed inset-x-3 bottom-[68px] z-20 sm:bottom-4 lg:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setMobilePane('cart');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="flex w-full items-center justify-between gap-3 rounded-xl bg-primary px-4 py-3 text-primary-foreground shadow-xl ring-1 ring-primary-foreground/15 active:scale-[0.99] transition-transform"
+          >
+            <div className="flex items-center gap-2.5 text-left">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 font-mono text-xs font-extrabold tabular-nums">
+                {cart.reduce((sum, l) => sum + l.quantity, 0)}
+              </span>
+              <div>
+                <p className="text-xs font-bold leading-tight">
+                  {cart.length} {t('items in cart')}
+                </p>
+                <p className="font-mono text-sm font-extrabold tabular-nums leading-tight">
+                  Rs. {grandTotal.toFixed(2)}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold">
+              {t('Checkout')} →
+            </span>
+          </button>
+        </div>
       )}
 
       {/* Bedside & POS Thermal Medication Label Modal */}

@@ -231,7 +231,7 @@ export function PharmacyNarcoticsPage() {
       />
 
       {/* KPI Cards */}
-      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+      <PharmacyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Controlled Dispenses')}
           value={logsPage?.totalElements || 0}
@@ -279,16 +279,16 @@ export function PharmacyNarcoticsPage() {
 
       {/* Search and Audit Bar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3 shadow-card"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-border bg-surface p-3 shadow-card"
         data-print-hide
       >
-        <div className="relative flex-1 max-w-md">
-          <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
+        <div className="relative flex-1 w-full sm:max-w-md">
+          <FaMagnifyingGlass className="absolute left-3 top-3 sm:top-2.5 h-3.5 w-3.5 text-muted" />
           <Input
             placeholder={t('Search by patient, buyer, doctor, NMC No, or prescription...')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 text-xs h-8 font-medium"
+            className="pl-9 text-sm sm:text-xs h-10 sm:h-8 font-medium"
           />
         </div>
 
@@ -301,8 +301,70 @@ export function PharmacyNarcoticsPage() {
         </div>
       </div>
 
-      {/* Main Controlled Drug Ledger Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+      {/* Mobile Controlled Drug Ledger Cards (< md) */}
+      <div className="space-y-2.5 md:hidden" data-print-hide>
+        {logsLoading && !logsPage ? (
+          <div className="rounded-xl border border-border bg-surface p-4 text-center text-xs text-muted">
+            {t('Loading DDA register…')}
+          </div>
+        ) : (logsPage?.content?.length ?? 0) === 0 ? (
+          <div className="rounded-xl border border-border bg-surface">
+            <PharmacyEmptyState
+              icon={<FlatNarcoticsShieldIcon className="h-8 w-8" />}
+              title={t('No controlled drug logs found')}
+              subtitle={t('Record Schedule H / narcotic dispenses to maintain your DDA statutory register.')}
+            />
+          </div>
+        ) : (
+          (logsPage?.content ?? []).map((log) => (
+            <div key={log.id} className="rounded-xl border border-border border-l-4 border-l-danger bg-surface p-3.5 shadow-card space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-sm text-foreground truncate">{log.itemName}</div>
+                  <div className="text-xs text-muted">
+                    {t('Batch')}: <span className="font-mono font-semibold text-foreground">{log.batchNumber}</span> · {new Date(log.logDate).toLocaleDateString()}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="rounded-md bg-danger/10 px-2 py-0.5 font-mono text-xs font-extrabold text-danger">
+                    -{log.dispensedQuantity} {log.unitType}
+                  </span>
+                  <div className="mt-0.5 text-[10px] text-muted">
+                    {t('Bal')}: <strong className="font-mono text-foreground">{log.balanceStockUnits}</strong>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-muted/40 p-2 text-[11px]">
+                <div>
+                  <span className="block text-[10px] uppercase text-muted">{t('Patient')}</span>
+                  <span className="font-semibold text-foreground">{log.patientName}</span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase text-muted">{t('Doctor (NMC)')}</span>
+                  <span className="font-semibold text-foreground">{log.doctorName}</span>
+                  <span className="block font-mono text-[10px] text-muted">{log.doctorNmcNumber}</span>
+                </div>
+              </div>
+              <div className="flex items-center justify-between border-t border-border/70 pt-2">
+                <span className="text-[11px] text-muted truncate">
+                  {t('Buyer')}: <strong className="text-foreground">{log.buyerName}</strong>
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 text-xs font-semibold"
+                  onClick={() => setSelectedLog(log)}
+                >
+                  {t('DDA Slip')}
+                </Button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Main Controlled Drug Ledger Table (Desktop md+) */}
+      <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-foreground">
             <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">

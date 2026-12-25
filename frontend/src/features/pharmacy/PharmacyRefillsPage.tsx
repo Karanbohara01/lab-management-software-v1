@@ -36,6 +36,7 @@ import type { RefillSchedule, RefillStats, CreateRefillScheduleRequest } from '.
 import { useT } from '@/i18n';
 import { useBranding } from '@/hooks/useBranding';
 import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/toast';
@@ -237,13 +238,13 @@ export function PharmacyRefillsPage() {
 
       {/* Main Header and Filter Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-surface p-3 shadow-card">
-        <div className="relative flex-1 max-w-md">
-          <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
+        <div className="relative flex-1 w-full sm:max-w-md">
+          <FaMagnifyingGlass className="absolute left-3 top-3 sm:top-2.5 h-3.5 w-3.5 text-muted" />
           <Input
             placeholder={t('Search by patient name, phone, or medicine...')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-8 text-xs font-medium"
+            className="pl-9 h-10 sm:h-8 text-sm sm:text-xs font-medium"
           />
         </div>
 
@@ -268,7 +269,7 @@ export function PharmacyRefillsPage() {
           <Button
             size="sm"
             onClick={() => setShowCreateModal(true)}
-            className="h-8 text-xs font-semibold gap-1.5 ml-1"
+            className="w-full sm:w-auto h-10 sm:h-8 text-xs font-semibold gap-1.5 sm:ml-1 justify-center"
           >
             <FaPlus className="h-3 w-3" />
             {t('New Refill Schedule')}
@@ -276,8 +277,98 @@ export function PharmacyRefillsPage() {
         </div>
       </div>
 
-      {/* Refills Table */}
-      <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+      {/* Mobile Refills Cards (< md) */}
+      <div className="space-y-2.5 md:hidden">
+        {isLoading ? (
+          <div className="rounded-xl border border-border bg-surface p-4 text-center text-xs text-muted">
+            {t('Loading refill schedules…')}
+          </div>
+        ) : filteredRefills.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface">
+            <PharmacyEmptyState
+              icon={<FlatRefillBellIcon className="h-8 w-8" />}
+              title={t('No refill schedules found')}
+              subtitle={t('Schedule chronic medication refills at POS to track adherence.')}
+            />
+          </div>
+        ) : (
+          filteredRefills.map((refill) => (
+            <div
+              key={refill.id}
+              className={`rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-2.5 ${
+                refill.isOverdue && refill.status !== 'REFILLED' ? 'border-l-4 border-l-danger' : ''
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-sm text-foreground truncate">{refill.patientName}</div>
+                  <div className="font-mono text-xs text-muted">{refill.patientPhone}</div>
+                  <div className="mt-1 text-xs font-semibold text-primary truncate">{refill.itemName}</div>
+                  <div className="text-[11px] text-muted">
+                    {t('Due')}: <strong className="text-foreground">{new Date(refill.refillDueDate).toLocaleDateString()}</strong> · {refill.courseDays}d
+                  </div>
+                </div>
+                <Badge
+                  tone={
+                    refill.status === 'REFILLED'
+                      ? 'success'
+                      : refill.isOverdue
+                        ? 'danger'
+                        : refill.status === 'REMINDER_SENT'
+                          ? 'info'
+                          : 'neutral'
+                  }
+                  variant="subtle"
+                >
+                  {refill.status === 'REFILLED' ? t('Refilled') : refill.isOverdue ? t('Overdue') : refill.status.replace('_', ' ')}
+                </Badge>
+              </div>
+              {refill.status !== 'REFILLED' && (
+                <div className="grid grid-cols-2 gap-1.5 border-t border-border/70 pt-2.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-9 text-xs font-bold gap-1 justify-center"
+                    onClick={() => setPreviewRefill(refill)}
+                  >
+                    <FaCommentSms className="h-3 w-3 text-blue-600" />
+                    {t('Alert')}
+                  </Button>
+                  <a
+                    href={getWhatsAppUrl(refill)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-1 h-9 px-2 rounded-lg border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-800"
+                  >
+                    <FaWhatsapp className="h-3.5 w-3.5 text-emerald-600" />
+                    {t('WhatsApp')}
+                  </a>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-9 text-xs font-bold gap-1 justify-center"
+                    onClick={() => handleMarkRefilled(refill.id)}
+                  >
+                    <FaCheck className="h-3 w-3 text-emerald-600" />
+                    {t('Mark Refilled')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-9 text-xs font-bold gap-1 justify-center"
+                    onClick={() => navigate(`/app/pharmacy/pos?search=${encodeURIComponent(refill.itemName)}`)}
+                  >
+                    <FaCartShopping className="h-3 w-3" />
+                    {t('Dispense')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Refills Table (Desktop md+) */}
+      <div className="hidden md:block rounded-xl border border-border bg-surface shadow-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-surface-muted/60 text-muted font-black text-[11px] uppercase tracking-wider border-b border-border/80">

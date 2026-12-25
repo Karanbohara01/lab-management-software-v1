@@ -282,7 +282,7 @@ export function PharmacyWardIndentsPage() {
       <PharmacyHeader />
 
       {/* KPI Cards for Inpatient Requisitions */}
-      <PharmacyKpiGrid className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+      <PharmacyKpiGrid className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <PharmacyKpiCard
           label={t('Pending Dispense')}
           value={summary?.pendingCount ?? 0}
@@ -377,7 +377,7 @@ export function PharmacyWardIndentsPage() {
           </PharmacyFilterPill>
 
           {/* Ward Select */}
-          <div className="w-48">
+          <div className="w-full sm:w-48">
             <Select
               size="sm"
               value={selectedWard}
@@ -388,49 +388,151 @@ export function PharmacyWardIndentsPage() {
         </div>
 
         {/* Search & New Indent Button */}
-        <div className="flex items-center gap-2">
-          <div className="relative sm:w-64">
-            <FaMagnifyingGlass className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="relative flex-1 sm:w-64">
+            <FaMagnifyingGlass className="absolute left-3 top-3 sm:top-2.5 h-3.5 w-3.5 text-muted" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('Search patient, MRN, indent...')}
-              className="pl-9 pr-7 text-xs h-8 font-medium"
+              className="pl-9 pr-7 text-sm sm:text-xs h-10 sm:h-8 font-medium"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground cursor-pointer"
+                className="absolute right-2.5 top-3 sm:top-2.5 text-muted hover:text-foreground cursor-pointer"
               >
                 <FaXmark className="h-3 w-3" />
               </button>
             )}
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => refetchIndents()}
-            className="h-8 text-xs font-semibold gap-1"
-            title={t('Refresh ward queue')}
-          >
-            <FaArrowRotateRight className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => refetchIndents()}
+              className="h-10 sm:h-8 text-xs font-semibold gap-1"
+              title={t('Refresh ward queue')}
+            >
+              <FaArrowRotateRight className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+            </Button>
 
-          <Button
-            size="sm"
-            onClick={() => setNewIndentModalOpen(true)}
-            className="h-8 text-xs font-semibold gap-1.5"
-          >
-            <FaPlus className="h-3 w-3" />
-            <span>{t('New Ward Indent')}</span>
-          </Button>
+            <Button
+              size="sm"
+              onClick={() => setNewIndentModalOpen(true)}
+              className="flex-1 sm:flex-none h-10 sm:h-8 text-xs font-semibold gap-1.5 justify-center"
+            >
+              <FaPlus className="h-3 w-3" />
+              <span>{t('New Ward Indent')}</span>
+            </Button>
+          </div>
         </div>
       </div>
 
-      {/* Ward Requisitions Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+      {/* Mobile Ward Indents Card List (< md) */}
+      <div className="space-y-2.5 md:hidden">
+        {loading && !indentsPage ? (
+          <div className="rounded-xl border border-border bg-surface p-4 text-center text-xs text-muted">
+            {t('Loading ward indents…')}
+          </div>
+        ) : indents.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface">
+            <PharmacyEmptyState
+              icon={<FlatWardBedIcon className="h-8 w-8" />}
+              title={t('No Ward Indents Found')}
+              subtitle={t('All inpatient ward drug requisitions have been processed.')}
+              action={
+                <Button onClick={() => setNewIndentModalOpen(true)} size="sm" className="h-9 text-xs font-semibold gap-1.5">
+                  <FaPlus className="h-3 w-3" />
+                  {t('New Ward Indent')}
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          indents.map((indent) => (
+            <div
+              key={indent.id}
+              className={`rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-2.5 ${
+                indent.urgency === 'STAT_EMERGENCY' ? 'border-l-4 border-l-rose-500' : indent.urgency === 'URGENT' ? 'border-l-4 border-l-amber-400' : ''
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-primary">{indent.indentNumber}</span>
+                    {indent.urgency !== 'ROUTINE' && (
+                      <Badge tone={indent.urgency === 'STAT_EMERGENCY' ? 'danger' : 'warning'} variant="subtle">
+                        {indent.urgency.replace('_', ' ')}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="mt-0.5 font-bold text-sm text-foreground truncate">{indent.patientName}</div>
+                  <div className="text-xs text-muted">
+                    {indent.wardName}
+                    {indent.bedNumber ? ` · ${t('Bed')} ${indent.bedNumber}` : ''}
+                    {indent.patientMrn ? ` · ${indent.patientMrn}` : ''}
+                  </div>
+                </div>
+                <Badge
+                  tone={indent.status === 'DISPENSED' ? 'success' : indent.status === 'CANCELLED' ? 'neutral' : 'warning'}
+                  variant="subtle"
+                >
+                  {indent.status}
+                </Badge>
+              </div>
+              <div className="rounded-lg bg-surface-muted/40 p-2 space-y-1 text-xs">
+                {indent.items.slice(0, 3).map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-foreground truncate">{item.itemName}</span>
+                    <span className="shrink-0 font-mono text-[11px] font-bold text-muted">×{item.requestedQty}</span>
+                  </div>
+                ))}
+                {indent.items.length > 3 && (
+                  <div className="text-[11px] font-semibold text-muted">+{indent.items.length - 3} {t('more drugs')}</div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-2.5">
+                {indent.status === 'PENDING' && (
+                  <Button
+                    size="sm"
+                    onClick={() => setFulfillModalIndent(indent)}
+                    className="flex-1 h-9 text-xs font-semibold gap-1.5 justify-center bg-success text-success-foreground hover:bg-success/90"
+                  >
+                    <FaPrescriptionBottleMedical className="h-3 w-3" />
+                    {t('Fulfill & Dispense')}
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => prepareThermalLabels(indent)}
+                  className="flex-1 h-9 text-xs font-semibold gap-1.5 justify-center"
+                >
+                  <FaTags className="h-3 w-3 text-primary" />
+                  {t('Labels')}
+                </Button>
+                {indent.status === 'PENDING' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCancelIndent(indent.id)}
+                    className="h-9 px-2.5 text-red-600"
+                    title={t('Cancel Requisition')}
+                  >
+                    <FaTrashCan className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Ward Requisitions Table (Desktop md+) */}
+      <div className="hidden md:block overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-foreground">
             <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
