@@ -5,6 +5,7 @@ import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { BackLink } from '@/components/BackLink';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useNavigateFrom, type BackTarget } from '@/lib/navigation';
 import { useT } from '@/i18n';
@@ -179,11 +180,23 @@ export function SectionWorkspaceHeader({
   const t = useT();
   const navigate = useNavigateFrom();
   const { hasAnyPermission } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const skipMotion = isTestEnv();
   usePageTitle(title);
 
   const cfg = SECTION_CONFIGS[section];
-  const visibleSteps = cfg.steps.filter(
+  const LAB_FRONT_KEYS = new Set(['orders', 'tests', 'parameters', 'reflex']);
+  const isHospitalLabSubpage = section === 'frontDesk' && hasAnyHospitalModule && LAB_FRONT_KEYS.has(active);
+  const sectionSteps =
+    section === 'frontDesk' && hasAnyHospitalModule
+      ? isHospitalLabSubpage
+        ? cfg.steps.filter((s) => LAB_FRONT_KEYS.has(s.key))
+        : cfg.steps
+            .filter((s) => !LAB_FRONT_KEYS.has(s.key))
+            .map((s) => (s.key === 'doctors' ? { ...s, label: 'Doctors & Referrers', hint: 'Consultants & partners' } : s))
+      : cfg.steps;
+  const badgeLabel = isHospitalLabSubpage ? 'Laboratory' : cfg.badge;
+  const visibleSteps = sectionSteps.filter(
     (s) => s.anyPermission.length === 0 || hasAnyPermission(s.anyPermission),
   );
   const activeStep = visibleSteps.find((s) => s.key === active);
@@ -207,7 +220,7 @@ export function SectionWorkspaceHeader({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
                   <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-                  {t(cfg.badge)}
+                  {t(badgeLabel)}
                 </span>
                 <h1 className="font-display text-heading-4 font-bold text-foreground sm:text-heading-3">{title}</h1>
               </div>

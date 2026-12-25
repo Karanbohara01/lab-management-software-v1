@@ -14,6 +14,7 @@ import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useBackTarget } from '@/lib/navigation';
 import { publishBranding } from '@/hooks/useBranding';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
@@ -32,6 +33,7 @@ export function LaboratorySettingsPage() {
   const tRich = useTRich();
   const toast = useToast();
   const { user, hasPermission } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const canWrite = hasPermission(PERMISSIONS.SETTINGS_WRITE);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -73,7 +75,7 @@ export function LaboratorySettingsPage() {
     try {
       const saved = await settingsApi.updateLaboratory({ ...form, name: form.name.trim() });
       if (user) publishBranding(user.id, brandingOf(saved)); // the sidebar follows at once
-      toast.success(t('Laboratory profile saved'));
+      toast.success(t(hasAnyHospitalModule ? 'Hospital profile saved' : 'Laboratory profile saved'));
       refetch();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : t('Unable to save'));
@@ -89,8 +91,12 @@ export function LaboratorySettingsPage() {
         section="operations"
         active="control"
         back={back}
-        title={t('Laboratory profile')}
-        description={t('Identity and letterhead used on generated reports.')}
+        title={t(hasAnyHospitalModule ? 'Hospital & Clinic profile' : 'Laboratory profile')}
+        description={t(
+          hasAnyHospitalModule
+            ? 'Identity and letterhead used on bills, prescriptions, and clinical reports.'
+            : 'Identity and letterhead used on generated reports.',
+        )}
         actions={
           canWrite ? (
             <Button onClick={save} loading={saving}>
@@ -116,7 +122,12 @@ export function LaboratorySettingsPage() {
           <Card>
             <CardHeader title={t('Report letterhead')} />
             <CardBody className="space-y-4">
-              <Input label={t('Laboratory name')} value={form.name} disabled={!canWrite} onChange={(e) => set('name', e.target.value)} />
+              <Input
+                label={t(hasAnyHospitalModule ? 'Hospital / Clinic name' : 'Laboratory name')}
+                value={form.name}
+                disabled={!canWrite}
+                onChange={(e) => set('name', e.target.value)}
+              />
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <Input label={t('Address')} value={form.addressLine ?? ''} disabled={!canWrite} onChange={(e) => set('addressLine', e.target.value)} />
                 <Input label={t('City')} value={form.city ?? ''} disabled={!canWrite} onChange={(e) => set('city', e.target.value)} />

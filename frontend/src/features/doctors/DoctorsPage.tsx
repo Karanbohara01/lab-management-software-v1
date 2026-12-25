@@ -11,6 +11,7 @@ import { TableSkeleton, ErrorState, EmptyState } from '@/components/ui/PageState
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { doctorsApi } from './api';
 import type { Doctor, ReferrerType } from './types';
@@ -24,6 +25,7 @@ const PARAMS = { q: '', page: 1, type: '' };
 export function DoctorsPage() {
   const t = useT();
   const { hasPermission } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const canWrite = hasPermission(PERMISSIONS.DOCTOR_WRITE);
 
   const { params, set } = useListParams(PARAMS);
@@ -109,8 +111,12 @@ export function DoctorsPage() {
       <SectionWorkspaceHeader
         section="frontDesk"
         active="doctors"
-        title={t('Referring Doctors & Clients')}
-        description={t('Physicians, clinics, hospitals, and collection centers who refer patients to the laboratory.')}
+        title={t(hasAnyHospitalModule ? 'Doctors & Referring Clients' : 'Referring Doctors & Clients')}
+        description={t(
+          hasAnyHospitalModule
+            ? 'Hospital consultants, visiting physicians, clinics, and external referring partners.'
+            : 'Physicians, clinics, hospitals, and collection centers who refer patients to the laboratory.',
+        )}
         actions={
           canWrite ? (
             <div className="flex flex-wrap gap-2">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigateFrom } from '@/lib/navigation';
 import {
+  BedDouble,
   CalendarPlus,
   ChevronDown,
   ClipboardPlus,
@@ -60,17 +61,23 @@ const ROLE_PRIORITY = [
   'SAMPLE_COLLECTION_STAFF',
 ];
 
-function primaryRoleInfo(roles: string[] | undefined): { primary: string; extra: number; all: string[] } {
+function primaryRoleInfo(
+  roles: string[] | undefined,
+  isHospitalTenant: boolean,
+): { primary: string; extra: number; all: string[] } {
   if (!roles || roles.length === 0) return { primary: '', extra: 0, all: [] };
   const sorted = [...roles].sort((a, b) => {
     const ia = ROLE_PRIORITY.indexOf(a);
     const ib = ROLE_PRIORITY.indexOf(b);
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
   });
+  // Legacy tenants often carry the LAB_ADMINISTRATOR role even after hospital modules are enabled.
+  // Present it as "Hospital Administrator" in hospital mode so the shell never mislabels a hospital admin.
+  const formatted = Array.from(new Set(sorted.map((r) => formatRoleLabel(r, isHospitalTenant))));
   return {
-    primary: formatRoleLabel(sorted[0]!),
-    extra: Math.max(0, sorted.length - 1),
-    all: sorted.map(formatRoleLabel),
+    primary: formatted[0] ?? '',
+    extra: Math.max(0, formatted.length - 1),
+    all: formatted,
   };
 }
 
@@ -105,7 +112,10 @@ function getInitials(name?: string | null): string {
   return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
 }
 
-function formatRoleLabel(role: string): string {
+function formatRoleLabel(role: string, isHospitalTenant = false): string {
+  if (isHospitalTenant && role === 'LAB_ADMINISTRATOR') {
+    return 'Hospital Administrator';
+  }
   return role
     .toLowerCase()
     .split('_')
@@ -211,19 +221,29 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   const canCreateOrder = !isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
   const canCreatePatient = !isPlatformOperator && hasPermission(PERMISSIONS.PATIENT_WRITE);
   const canBookAppointment = !isPlatformOperator && hasPermission(PERMISSIONS.APPOINTMENT_WRITE);
+  const canAdmitIpd = !isPlatformOperator && modules.hasIpd && hasPermission(PERMISSIONS.IPD_ADMIT);
 
-  const quickCreates = [
-    canCreateOrder && { label: t('New lab order'), sub: t('Requisition & billing'), to: '/app/orders/new', icon: ClipboardPlus },
-    canCreatePatient && { label: t('Register patient'), sub: t('Create MRN profile'), to: '/app/patients/new', icon: UserPlus },
-    canBookAppointment && { label: t('Book appointment'), sub: t('Scheduled visit'), to: '/app/appointments', icon: CalendarPlus },
-    !isPlatformOperator && modules.hasOpd && { label: t('OPD check-in'), sub: t('Token & queue'), to: '/app/opd', icon: Stethoscope },
-    !isPlatformOperator && modules.hasDermatology && { label: t('Dermatology visit'), sub: t('Consult & laser'), to: '/app/dermatology', icon: Sparkles },
-    !isPlatformOperator && modules.hasDental && { label: t('Dental consultation'), sub: t('Odontogram & care'), to: '/app/dental', icon: Smile },
-    !isPlatformOperator && modules.hasRadiology && { label: t('Radiology order'), sub: t('Imaging worklist'), to: '/app/radiology', icon: ScanLine },
-    !isPlatformOperator && modules.hasPharmacy && { label: t('Pharmacy POS'), sub: t('Counter dispense'), to: '/app/pharmacy/pos', icon: Pill },
-  ].filter((x): x is { label: string; sub: string; to: string; icon: typeof ClipboardPlus } => Boolean(x));
+  const quickCreates = (
+    modules.hasAnyHospitalModule
+      ? [
+          !isPlatformOperator && modules.hasOpd && { label: t('OPD check-in'), sub: t('Token & queue'), to: '/app/opd', icon: Stethoscope },
+          canCreatePatient && { label: t('Register patient'), sub: t('Create MRN profile'), to: '/app/patients/new', icon: UserPlus },
+          canBookAppointment && { label: t('Book appointment'), sub: t('Scheduled visit'), to: '/app/appointments', icon: CalendarPlus },
+          canAdmitIpd && { label: t('Admit IPD'), sub: t('Ward & bed admission'), to: '/app/ipd', icon: BedDouble },
+          !isPlatformOperator && modules.hasDermatology && { label: t('Dermatology visit'), sub: t('Consult & laser'), to: '/app/dermatology', icon: Sparkles },
+          !isPlatformOperator && modules.hasDental && { label: t('Dental consultation'), sub: t('Odontogram & care'), to: '/app/dental', icon: Smile },
+          !isPlatformOperator && modules.hasRadiology && { label: t('Radiology order'), sub: t('Imaging worklist'), to: '/app/radiology', icon: ScanLine },
+          !isPlatformOperator && modules.hasPharmacy && { label: t('Pharmacy POS'), sub: t('Counter dispense'), to: '/app/pharmacy/pos', icon: Pill },
+          canCreateOrder && { label: t('New lab order'), sub: t('Requisition & billing'), to: '/app/orders/new', icon: ClipboardPlus },
+        ]
+      : [
+          canCreateOrder && { label: t('New lab order'), sub: t('Requisition & billing'), to: '/app/orders/new', icon: ClipboardPlus },
+          canCreatePatient && { label: t('Register patient'), sub: t('Create MRN profile'), to: '/app/patients/new', icon: UserPlus },
+          canBookAppointment && { label: t('Book appointment'), sub: t('Scheduled visit'), to: '/app/appointments', icon: CalendarPlus },
+        ]
+  ).filter((x): x is { label: string; sub: string; to: string; icon: typeof ClipboardPlus } => Boolean(x));
 
-  const roleInfo = primaryRoleInfo(user?.roles);
+  const roleInfo = primaryRoleInfo(user?.roles, modules.hasAnyHospitalModule);
 
   return (
     <header data-print-hide className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-border/80 bg-surface/90 px-2.5 shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] backdrop-blur-md sm:gap-2.5 sm:px-4 lg:px-6 print:hidden">

@@ -12,6 +12,7 @@ import {
   Plus,
   ShieldAlert,
   Star,
+  Stethoscope,
   Upload,
   User,
   UserPlus,
@@ -34,6 +35,7 @@ import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { branchesApi, type Branch } from '@/features/branches/api';
 import { ordersApi } from '@/features/orders/api';
@@ -145,9 +147,11 @@ export function PatientsPage() {
   const navigate = useNavigateFrom();
   const toast = useToast();
   const { hasPermission, user } = useAuth();
+  const { hasOpd, hasAnyHospitalModule } = useModuleAccess();
   const canWrite = hasPermission(PERMISSIONS.PATIENT_WRITE);
   const canImport = hasPermission(PERMISSIONS.PATIENT_IMPORT);
   const canCreateOrder = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
+  const canStartOpd = hasOpd && hasPermission(PERMISSIONS.OPD_WRITE);
   const canReadOrders = hasPermission(PERMISSIONS.LAB_ORDER_READ);
   const isHq = !user?.homeBranchId;
 
@@ -470,6 +474,17 @@ export function PatientsPage() {
       className: 'w-20 text-right',
       cell: (p) => (
         <div className="inline-flex items-center justify-end gap-1">
+          {canStartOpd && p.active && !p.deceased && (
+            <button
+              type="button"
+              onClick={() => navigate(`/app/opd?patientId=${p.id}`)}
+              title={t('Start OPD visit')}
+              aria-label={t('Start OPD visit for {name}', { name: p.fullName })}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted opacity-60 transition-all hover:bg-rose-500/10 hover:text-rose-600 group-hover:opacity-100 focus:opacity-100"
+            >
+              <Stethoscope className="h-4 w-4" aria-hidden />
+            </button>
+          )}
           {canCreateOrder && p.active && !p.deceased && (
             <button
               type="button"
@@ -505,7 +520,11 @@ export function PatientsPage() {
         section="frontDesk"
         active="patients"
         title={t('Patients')}
-        description={t('Register patients and open a longitudinal view of their orders, invoices and reports.')}
+        description={t(
+          hasAnyHospitalModule
+            ? 'Register patients and open their 360° clinical record across OPD, IPD, diagnostics, pharmacy, and billing.'
+            : 'Register patients and open a longitudinal view of their orders, invoices and reports.',
+        )}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="secondary" loading={exporting} onClick={() => void handleExport('csv')}>
@@ -868,6 +887,20 @@ export function PatientsPage() {
         footer={
           peekPatientId != null && (
             <>
+              {canStartOpd && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const id = peekPatientId;
+                    setPeekPatientId(null);
+                    navigate(`/app/opd?patientId=${id}`);
+                  }}
+                >
+                  <Stethoscope className="h-4 w-4" aria-hidden />
+                  {t('Start OPD')}
+                </Button>
+              )}
               {canCreateOrder && (
                 <Button
                   size="sm"

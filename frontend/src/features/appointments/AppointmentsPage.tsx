@@ -13,6 +13,7 @@ import { useListParams, useSearchInput } from '@/hooks/useListParams';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { formatDateTime } from '@/features/patients/format';
 import { branchesApi, type Branch } from '@/features/branches/api';
@@ -29,6 +30,7 @@ export function AppointmentsPage() {
   const t = useT();
   const navigate = useNavigateFrom();
   const { hasPermission, user } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const canWrite = hasPermission(PERMISSIONS.APPOINTMENT_WRITE);
   const isHq = !user?.homeBranchId;
 
@@ -86,7 +88,11 @@ export function AppointmentsPage() {
         section="frontDesk"
         active="appointments"
         title={t('Appointments')}
-        description={t('Booked time slots for a patient visit. Converting one into a lab order happens at arrival.')}
+        description={t(
+          hasAnyHospitalModule
+            ? 'Scheduled patient visits across consultations, procedures, and diagnostics. Check in at arrival to start OPD or create an order.'
+            : 'Booked time slots for a patient visit. Converting one into a lab order happens at arrival.',
+        )}
         actions={
           canWrite ? (
             <Button onClick={() => setFormOpen(true)}>

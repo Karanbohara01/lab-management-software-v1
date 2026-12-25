@@ -32,6 +32,7 @@ import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { StatTileRow, type StatTileData } from '@/features/dashboard/components/StatTile';
 import { useQuery } from '@/hooks/useQuery';
 import { useNavigateFrom } from '@/lib/navigation';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { adminApi } from './api';
 import { useT, getLocale, LOCALE_TAG } from '@/i18n';
 
@@ -50,6 +51,7 @@ function dt(iso: string | null): string {
 export function ControlCenterPage() {
   const t = useT();
   const navigate = useNavigateFrom();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const { data: status, loading, error, refetch } = useQuery(() => adminApi.systemStatus(), []);
 
   if (loading && !status) return <LoadingState label={t('Loading system status…')} />;
@@ -67,11 +69,25 @@ export function ControlCenterPage() {
     { label: t('Users'), description: t('Accounts, roles, enable/disable, reset password'), icon: FlatPlatformLeadershipIcon, to: '/app/users' },
     { label: t('Roles'), description: t('Review permissions granted per role'), icon: FlatPlatformRolesIcon, to: '/app/roles' },
     { label: t('Branches'), description: t('Locations, contact details, active status'), icon: FlatPlatformClinicsIcon, to: '/app/branches' },
-    { label: t('Departments'), description: t('Lab departments backing the test catalog'), icon: FlatIpdWardsIcon, to: '/app/departments' },
+    {
+      label: t('Departments'),
+      description: t(
+        hasAnyHospitalModule
+          ? 'Clinical and diagnostic departments across the hospital'
+          : 'Lab departments backing the test catalog',
+      ),
+      icon: FlatIpdWardsIcon,
+      to: '/app/departments',
+    },
     { label: t('Test catalog'), description: t('Analytes, profiles, reference ranges'), icon: FlatCatalogFlaskIcon, to: '/app/tests' },
     { label: t('Inventory'), description: t('Stock, suppliers, purchase orders'), icon: FlatOpsInventoryIcon, to: '/app/inventory' },
     { label: t('Audit log'), description: t('Every change, before/after, who and when'), icon: FlatFinSalesBookIcon, to: '/app/audit' },
-    { label: t('Laboratory settings'), description: t('Letterhead, fiscal year, tax, branding'), icon: FlatOpsControlIcon, to: '/app/settings' },
+    {
+      label: t(hasAnyHospitalModule ? 'Hospital & Clinic settings' : 'Laboratory settings'),
+      description: t('Letterhead, fiscal year, tax, branding'),
+      icon: FlatOpsControlIcon,
+      to: '/app/settings',
+    },
     { label: t('Backups'), description: t('Run and download database backups'), icon: FlatPlatformCatalogIcon, to: '/app/backups' },
   ];
 

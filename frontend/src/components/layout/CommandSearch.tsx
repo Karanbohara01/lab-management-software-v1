@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
+  BedDouble,
   Building2,
   CalendarClock,
   ClipboardPlus,
@@ -11,10 +12,12 @@ import {
   FlaskConical,
   Globe,
   Moon,
+  Pill,
   Receipt,
   Rows3,
   Search,
   Sparkles,
+  Stethoscope,
   User,
   UserPlus,
   X,
@@ -25,6 +28,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useTableDensity } from '@/hooks/useTableDensity';
 import { readScopedJson, writeScopedJson } from '@/lib/userScopedStorage';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { patientsApi } from '@/features/patients/api';
 import { ordersApi } from '@/features/orders/api';
@@ -100,6 +104,7 @@ export function CommandSearch() {
   const t = useT();
   const navigate = useNavigateFrom();
   const { hasPermission, hasAnyPermission } = useAuth();
+  const modules = useModuleAccess();
   const { preference, setPreference } = useTheme();
   const { isCompact, toggle: toggleDensity } = useTableDensity();
   const { locale, setLocale } = useLocale();
@@ -163,14 +168,14 @@ export function CommandSearch() {
 
   const quickActions = useMemo<Hit[]>(() => {
     const actions: Hit[] = [];
-    if (!isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE)) {
+    if (!isPlatformOperator && modules.hasOpd) {
       actions.push({
-        key: 'act:new-order',
+        key: 'act:opd-checkin',
         group: 'Quick actions',
-        icon: ClipboardPlus,
-        label: t('New lab order'),
-        sub: t('Create requisition & invoice'),
-        to: '/app/orders/new',
+        icon: Stethoscope,
+        label: t('OPD check-in'),
+        sub: t('Register outpatient visit & token'),
+        to: '/app/opd',
       });
     }
     if (!isPlatformOperator && hasPermission(PERMISSIONS.PATIENT_WRITE)) {
@@ -181,6 +186,36 @@ export function CommandSearch() {
         label: t('Register patient'),
         sub: t('Assign MRN & demographics'),
         to: '/app/patients/new',
+      });
+    }
+    if (!isPlatformOperator && modules.hasIpd && hasPermission(PERMISSIONS.IPD_ADMIT)) {
+      actions.push({
+        key: 'act:admit-ipd',
+        group: 'Quick actions',
+        icon: BedDouble,
+        label: t('Admit IPD'),
+        sub: t('Assign ward bed & admission'),
+        to: '/app/ipd',
+      });
+    }
+    if (!isPlatformOperator && modules.hasPharmacy) {
+      actions.push({
+        key: 'act:pharmacy-pos',
+        group: 'Quick actions',
+        icon: Pill,
+        label: t('Pharmacy POS'),
+        sub: t('Dispense medicines & e-Rx'),
+        to: '/app/pharmacy/pos',
+      });
+    }
+    if (!isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE)) {
+      actions.push({
+        key: 'act:new-order',
+        group: 'Quick actions',
+        icon: ClipboardPlus,
+        label: t('New lab order'),
+        sub: t('Create requisition & invoice'),
+        to: '/app/orders/new',
       });
     }
     actions.push({
@@ -208,7 +243,7 @@ export function CommandSearch() {
       onSelect: () => setLocale(locale === 'en' ? 'ne' : 'en'),
     });
     return actions;
-  }, [hasPermission, isCompact, isPlatformOperator, locale, preference, setLocale, setPreference, t, toggleDensity]);
+  }, [hasPermission, isCompact, isPlatformOperator, locale, modules.hasIpd, modules.hasOpd, modules.hasPharmacy, preference, setLocale, setPreference, t, toggleDensity]);
 
   // Remote entity search when query has >= 2 chars.
   useEffect(() => {
@@ -448,7 +483,13 @@ export function CommandSearch() {
       >
         <Search className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-primary" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-xs sm:text-sm">
-          {t(isPlatformOperator ? 'Search clinics, pages, actions…' : 'Search patients, orders, invoices, pages…')}
+          {t(
+            isPlatformOperator
+              ? 'Search clinics, pages, actions…'
+              : modules.hasAnyHospitalModule
+                ? 'Search patients, OPD, IPD, invoices, pages…'
+                : 'Search patients, orders, invoices, pages…',
+          )}
         </span>
         <kbd className="hidden shrink-0 items-center gap-0.5 rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted shadow-sm sm:inline-flex">
           {isMac ? '⌘' : 'Ctrl'}K
@@ -481,7 +522,9 @@ export function CommandSearch() {
                   placeholder={t(
                     isPlatformOperator
                       ? 'Search clinics, pages, or quick actions…'
-                      : 'Search patients, MRN, order #, invoice #, sample, or page…',
+                      : modules.hasAnyHospitalModule
+                        ? 'Search patients, MRN, appointments, invoices, or pages…'
+                        : 'Search patients, MRN, order #, invoice #, sample, or page…',
                   )}
                   aria-label={t('Search command palette')}
                   className="w-full bg-transparent text-sm text-foreground placeholder:text-muted focus:outline-none"
