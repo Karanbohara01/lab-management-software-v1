@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Edit2, Plus, Power, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Edit2, Plus, Power, Search, Sparkles, X } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -19,6 +19,7 @@ import { ApiError } from '@/types/api';
 import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
+import { computePackageSavings } from './dermPresets';
 import type { DermCatalogItem, DermCatalogRequest } from './types';
 
 const CATEGORIES = [
@@ -41,6 +42,7 @@ export function DermatologyCatalogPage() {
   const canReadInventory = hasPermission(PERMISSIONS.INVENTORY_READ);
 
   const [category, setCategory] = useState('');
+  const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DermCatalogItem | null>(null);
   const [saving, setSaving] = useState(false);
@@ -69,6 +71,20 @@ export function DermatologyCatalogPage() {
     () => dermatologyApi.catalog.list({ category: category || undefined }),
     [category],
   );
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return data ?? [];
+    return (data ?? []).filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.code.toLowerCase().includes(q) ||
+        (item.deviceName && item.deviceName.toLowerCase().includes(q)) ||
+        (item.wavelengthNm && item.wavelengthNm.toLowerCase().includes(q)),
+    );
+  }, [data, search]);
+
+  const formSavings = computePackageSavings(form.unitPrice, form.defaultSessions, form.packagePrice);
 
   const openCreate = () => {
     setEditing(null);
@@ -173,21 +189,41 @@ export function DermatologyCatalogPage() {
       />
 
       <Card className="mb-4 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.value || 'ALL'}
-              type="button"
-              onClick={() => setCategory(c.value)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                category === c.value
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'border border-border bg-surface-muted/60 text-muted hover:text-foreground'
-              }`}
-            >
-              {t(c.label)}
-            </button>
-          ))}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CATEGORIES.map((c) => (
+              <button
+                key={c.value || 'ALL'}
+                type="button"
+                onClick={() => setCategory(c.value)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  category === c.value
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'border border-border bg-surface-muted/60 text-muted hover:text-foreground'
+                }`}
+              >
+                {t(c.label)}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full lg:w-64">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
+            <Input
+              placeholder={t('Search procedure, code, or device…')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-9"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-2.5 text-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -196,13 +232,79 @@ export function DermatologyCatalogPage() {
           <LoadingState label={t('Loading procedure catalog…')} />
         ) : error ? (
           <ErrorState message={error} onRetry={refetch} />
-        ) : !data || data.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <EmptyState
             title={t('No dermatology procedures configured')}
-            message={t('Add laser, peel, PRP, or dermatologic procedures for this clinic.')}
+            message={t('Add laser, peel, PRP, or dermatologic procedures for this clinic (or clear search).')}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile / Tablet Responsive Cards */}
+            <div className="divide-y divide-border md:hidden">
+              {filteredItems.map((item) => {
+                const savings = computePackageSavings(item.unitPrice, item.defaultSessions, item.packagePrice);
+                return (
+                  <div key={item.id} className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-semibold text-muted">{item.code}</span>
+                          <Badge tone="info">{item.category.replace('_', ' ')}</Badge>
+                          <Badge tone={item.active ? 'success' : 'neutral'}>{item.active ? t('Active') : t('Inactive')}</Badge>
+                        </div>
+                        <div className="mt-1 text-sm font-bold text-foreground">{item.name}</div>
+                        {(item.deviceName || item.wavelengthNm) && (
+                          <div className="text-xs text-muted">
+                            {[item.deviceName, item.wavelengthNm].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                      {canEdit && (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => openEdit(item)}>
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => handleToggle(item.id)}>
+                            <Power className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-muted/45 px-3 py-2 text-xs">
+                      <div>
+                        <span className="text-muted">{t('Per session')}: </span>
+                        <span className="font-mono font-bold text-foreground">{formatMoney(item.unitPrice)}</span>
+                        <span className="ml-1.5 text-muted">
+                          ({item.defaultSessions}× · {item.durationMinutes}m)
+                        </span>
+                      </div>
+                      {item.packagePrice != null && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                            Pkg: {formatMoney(item.packagePrice)}
+                          </span>
+                          {savings && (
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                              Save {savings.savedPercent}%
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {item.contraindications && (
+                      <div className="text-[11px] text-rose-600 dark:text-rose-400">
+                        {t('Caution')}: {item.contraindications}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-label uppercase text-muted">
@@ -217,7 +319,9 @@ export function DermatologyCatalogPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/70">
-                {data.map((item) => (
+                {filteredItems.map((item) => {
+                  const savings = computePackageSavings(item.unitPrice, item.defaultSessions, item.packagePrice);
+                  return (
                   <tr key={item.id} className="hover:bg-surface-muted/40">
                     <td className="px-4 py-3">
                       <div className="font-semibold text-foreground">{item.name}</div>
@@ -241,8 +345,19 @@ export function DermatologyCatalogPage() {
                     <td className="px-4 py-3 text-right font-mono font-semibold text-foreground">
                       {formatMoney(item.unitPrice)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-muted">
-                      {item.packagePrice != null ? formatMoney(item.packagePrice) : '—'}
+                    <td className="px-4 py-3 text-right font-mono">
+                      {item.packagePrice != null ? (
+                        <div>
+                          <div className="font-semibold text-foreground">{formatMoney(item.packagePrice)}</div>
+                          {savings && (
+                            <span className="mt-0.5 inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 font-sans text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                              Save {savings.savedPercent}%
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <Badge tone={item.active ? 'success' : 'neutral'}>{item.active ? t('Active') : t('Inactive')}</Badge>
@@ -260,10 +375,12 @@ export function DermatologyCatalogPage() {
                       )}
                     </td>
                   </tr>
-                ))}
+                );
+                })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </Card>
 
@@ -327,6 +444,15 @@ export function DermatologyCatalogPage() {
               required
             />
           </div>
+          {formSavings && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              {t('Package saves patients {pct}% ({amt}) vs {n} individual sessions.', {
+                pct: formSavings.savedPercent,
+                amt: formatMoney(formSavings.savedAmount),
+                n: form.defaultSessions,
+              })}
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
               label={t('Device / Platform')}

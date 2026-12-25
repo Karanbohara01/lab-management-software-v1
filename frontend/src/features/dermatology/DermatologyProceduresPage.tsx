@@ -1,11 +1,26 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, FileCheck2, Plus, Printer, Search, SlidersHorizontal, Wallet } from 'lucide-react';
+import {
+  AlertTriangle,
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  FileCheck2,
+  PenTool,
+  Plus,
+  Printer,
+  QrCode,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Wallet,
+} from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
-import { patientsApi } from '@/features/patients/api';
+import { PatientPicker } from '@/features/patients/PatientPicker';
+import type { PatientListItem } from '@/features/patients/types';
 import { inventoryApi } from '@/features/inventory/api';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +38,12 @@ import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermConsentPrintModal, DermReceiptModal } from './DermPrintModal';
 import { InjectionMapEditor, parseInjectionMap } from './InjectionMapEditor';
+import {
+  LASER_PARAMETER_PRESETS,
+  checkLaserFluenceSafety,
+  computePackageSavings,
+  type LaserParameterPreset,
+} from './dermPresets';
 import type { DermSession, InjectionPoint } from './types';
 
 const SESSION_TONE: Record<string, 'warning' | 'info' | 'success' | 'danger' | 'neutral'> = {
@@ -47,8 +68,7 @@ export function DermatologyProceduresPage() {
 
   // Book procedure modal
   const [bookOpen, setBookOpen] = useState(false);
-  const [patientQuery, setPatientQuery] = useState('');
-  const [patientId, setPatientId] = useState('');
+  const [selectedPatient, setSelectedPatient] = useState<PatientListItem | null>(null);
   const [procedureId, setProcedureId] = useState('');
   const [bodyArea, setBodyArea] = useState('');
   const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().slice(0, 10));
@@ -56,6 +76,7 @@ export function DermatologyProceduresPage() {
   const [discountAmount, setDiscountAmount] = useState('0');
   const [usePackagePrice, setUsePackagePrice] = useState(false);
   const [collectNow, setCollectNow] = useState(false);
+  const [bookPayMethod, setBookPayMethod] = useState('CASH');
   const [booking, setBooking] = useState(false);
   const [bookingNextId, setBookingNextId] = useState<number | null>(null);
 
@@ -76,6 +97,7 @@ export function DermatologyProceduresPage() {
   const [consumableItemId, setConsumableItemId] = useState('');
   const [consumableQty, setConsumableQty] = useState('');
   const [injectionPoints, setInjectionPoints] = useState<InjectionPoint[]>([]);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
   const { data: inventoryPage } = useQuery(
@@ -120,21 +142,22 @@ export function DermatologyProceduresPage() {
     [bookOpen],
   );
 
-  const { data: patients } = useQuery(
-    () => (bookOpen ? patientsApi.list({ query: patientQuery || undefined, activeOnly: true, size: 20 }) : Promise.resolve(null)),
-    [bookOpen, patientQuery],
-  );
-
   const selectedCatalogItem = (catalog ?? []).find((c) => String(c.id) === procedureId);
+  const selectedPkgSavings = selectedCatalogItem
+    ? computePackageSavings(selectedCatalogItem.unitPrice, selectedCatalogItem.defaultSessions, selectedCatalogItem.packagePrice)
+    : null;
+
+  const laserSafetyAlert = useMemo(
+    () => checkLaserFluenceSafety(wavelengthNm, fluenceJCm2, deviceUsed),
+    [wavelengthNm, fluenceJCm2, deviceUsed],
+  );
 
   const handleProcedureSelect = (idStr: string) => {
     setProcedureId(idStr);
     const found = (catalog ?? []).find((c) => String(c.id) === idStr);
     if (found) {
-      const hasPkg = (found.defaultSessions ?? 1) > 1 && found.packagePrice != null;
       setUsePackagePrice(false);
       setFeeAmount(String(found.unitPrice));
-      if (!hasPkg) setUsePackagePrice(false);
     } else {
       setUsePackagePrice(false);
     }
@@ -174,14 +197,14 @@ export function DermatologyProceduresPage() {
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!patientId || !procedureId) {
+    if (!selectedPatient || !procedureId) {
       toast.error(t('Patient and procedure are required'));
       return;
     }
     setBooking(true);
     try {
       await dermatologyApi.sessions.create({
-        patientId: Number(patientId),
+        patientId: selectedPatient.id,
         procedureId: Number(procedureId),
         bodyArea: bodyArea || undefined,
         scheduledDate,
@@ -190,10 +213,15 @@ export function DermatologyProceduresPage() {
         discountAmount: Number(discountAmount) || 0,
         usePackagePrice,
         collectPaymentNow: collectNow,
-        paymentMethod: 'CASH',
+        paymentMethod: bookPayMethod,
       });
       toast.success(t('Procedure session scheduled'));
       setBookOpen(false);
+      setSelectedPatient(null);
+      setProcedureId('');
+      setBodyArea('');
+      setDiscountAmount('0');
+      setUsePackagePrice(false);
       refetch();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Failed to book procedure'));
@@ -204,6 +232,7 @@ export function DermatologyProceduresPage() {
 
   const openEditModal = (s: DermSession) => {
     setEditSession(s);
+    setActivePresetId(null);
     setStatus(s.status === 'SCHEDULED' || s.status === 'CONSENT_SIGNED' ? 'COMPLETED' : s.status);
     setDeviceUsed(s.deviceUsed ?? '');
     setWavelengthNm(s.wavelengthNm ?? '');
@@ -219,6 +248,19 @@ export function DermatologyProceduresPage() {
     setConsumableItemId(s.consumableItemId != null ? String(s.consumableItemId) : '');
     setConsumableQty(s.consumableQty != null ? String(s.consumableQty) : '');
     setInjectionPoints(parseInjectionMap(s.injectionMapJson));
+  };
+
+  const applyLaserPreset = (preset: LaserParameterPreset) => {
+    setActivePresetId(preset.id);
+    setDeviceUsed(preset.deviceUsed);
+    setWavelengthNm(preset.wavelengthNm);
+    setFluenceJCm2(preset.fluenceJCm2);
+    setPulseWidthMs(preset.pulseWidthMs);
+    setSpotSizeMm(preset.spotSizeMm);
+    setPassesCount(preset.passesCount);
+    setCoolingMethod(preset.coolingMethod);
+    setPostCareNotes(preset.postCareNotes);
+    toast.success(t('Applied "{name}" protocol defaults', { name: preset.label }));
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -239,8 +281,8 @@ export function DermatologyProceduresPage() {
         patchTestDone,
         postCareNotes: postCareNotes || undefined,
         adverseReaction: adverseReaction || undefined,
-        consumableItemId: editSession.consumableDeducted ? undefined : (consumableItemId ? Number(consumableItemId) : 0),
-        consumableQty: editSession.consumableDeducted ? undefined : (consumableQty ? Number(consumableQty) : 0),
+        consumableItemId: editSession.consumableDeducted ? undefined : consumableItemId ? Number(consumableItemId) : 0,
+        consumableQty: editSession.consumableDeducted ? undefined : consumableQty ? Number(consumableQty) : 0,
         injectionMapJson: injectionPoints.length > 0 ? JSON.stringify(injectionPoints) : '',
       });
       toast.success(t('Laser parameters & session updated'));
@@ -276,7 +318,7 @@ export function DermatologyProceduresPage() {
     <>
       <DermatologyHeader
         title={t('Laser & Aesthetic Procedures')}
-        description={t('Track multi-session laser packages, fluence/spot-size device logs, consent & billing')}
+        description={t('Track multi-session laser packages, Fitzpatrick-safe device presets, digital consent & billing')}
         actions={
           canWrite && (
             <Button onClick={() => setBookOpen(true)}>
@@ -310,13 +352,13 @@ export function DermatologyProceduresPage() {
               </button>
             ))}
           </div>
-          <div className="relative">
+          <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
             <Input
               placeholder={t('Search patient, procedure, or body area…')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-72 pl-9"
+              className="w-full pl-9"
             />
           </div>
         </div>
@@ -333,182 +375,301 @@ export function DermatologyProceduresPage() {
             message={t('Schedule a diode hair removal, Nd:YAG toning, CO2 fractional, PRP, or peel session.')}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-label uppercase text-muted">
-                  <th className="px-4 py-3">{t('Session #')}</th>
-                  <th className="px-4 py-3">{t('Patient')}</th>
-                  <th className="px-4 py-3">{t('Procedure & Area')}</th>
-                  <th className="px-4 py-3">{t('Device & Parameters')}</th>
-                  <th className="px-4 py-3">{t('Safety')}</th>
-                  <th className="px-4 py-3">{t('Fee')}</th>
-                  <th className="px-4 py-3">{t('Status')}</th>
-                  <th className="px-4 py-3 text-right">{t('Actions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/70">
-                {sessionsPage.content.map((s) => {
-                  const net = Math.max(0, s.feeAmount - s.discountAmount);
-                  const due = Math.max(0, net - s.paidAmount);
-                  return (
-                    <tr key={s.id} className="hover:bg-surface-muted/40">
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-foreground">{s.sessionNumber}</div>
-                        <div className="text-[11px] text-muted">
-                          {s.scheduledDate} · #{s.sessionIndex}/{s.totalSessions}
+          <>
+            {/* Mobile / Tablet Laser-Room Cards */}
+            <div className="divide-y divide-border lg:hidden">
+              {sessionsPage.content.map((s) => {
+                const net = Math.max(0, s.feeAmount - s.discountAmount);
+                const due = Math.max(0, net - s.paidAmount);
+                const pct = Math.min(100, Math.round((s.sessionIndex / Math.max(1, s.totalSessions)) * 100));
+                return (
+                  <div key={s.id} className="space-y-2.5 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-bold text-primary">{s.sessionNumber}</span>
+                          <Badge tone={SESSION_TONE[s.status] ?? 'neutral'}>{s.status.replace('_', ' ')}</Badge>
+                          {s.packageCode && (
+                            <span className="rounded bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                              {s.packageCode}
+                            </span>
+                          )}
                         </div>
-                        {s.packageCode && (
-                          <div className="mt-0.5 inline-block rounded bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400">
-                            {s.packageCode}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-foreground">{s.patientName}</div>
-                        <div className="text-xs text-muted">{s.patientMrn || '—'}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-foreground">{s.procedureName}</div>
+                        <div className="mt-1 truncate text-sm font-bold text-foreground">{s.patientName}</div>
                         <div className="text-xs text-muted">
-                          {s.category} {s.bodyArea ? `· ${s.bodyArea}` : ''}
+                          {s.procedureName} {s.bodyArea ? `· ${s.bodyArea}` : ''} · {s.scheduledDate}
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        <div className="text-foreground">{s.deviceUsed || '—'}</div>
-                        <div className="text-muted">
-                          {[
-                            s.wavelengthNm,
-                            s.fluenceJCm2 ? `${s.fluenceJCm2} J/cm²` : null,
-                            s.spotSizeMm ? `${s.spotSizeMm} mm` : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || t('Not logged yet')}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono text-xs font-bold text-foreground">{formatMoney(net)}</div>
+                        <Badge tone={s.paymentStatus === 'PAID' ? 'success' : s.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
+                          {s.paymentStatus}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    {s.totalSessions > 1 && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-foreground">
+                            {t('Package Progress')}: #{s.sessionIndex} / {s.totalSessions}
+                          </span>
+                          <span className="font-mono text-muted">{pct}%</span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        <div className={s.consentSigned ? 'text-emerald-600' : 'text-muted'}>
-                          {s.consentSignedAt ? '✓ Digital Consent' : s.consentSigned ? '✓ Consent' : '○ No Consent'}
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                          <div className="h-full rounded-full bg-rose-600" style={{ width: `${pct}%` }} />
                         </div>
-                        <div className={s.patchTestDone ? 'text-emerald-600' : 'text-muted'}>
-                          {s.patchTestDone ? '✓ Patch Test' : '○ Patch Test'}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold">{formatMoney(net)}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                          <Badge tone={s.paymentStatus === 'PAID' ? 'success' : s.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
-                            {s.paymentStatus}
-                          </Badge>
-                          {s.invoiceId && (
-                            <Link
-                              to={`/app/invoices/${s.invoiceId}`}
-                              className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
-                            >
-                              <FileCheck2 className="h-3 w-3" aria-hidden />
-                              {s.invoiceNumber}
-                            </Link>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setConsentSession(s)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          s.consentSigned
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300'
+                        }`}
+                      >
+                        <PenTool className="h-3 w-3" aria-hidden />
+                        {s.consentSignedAt ? t('Digital Consent ✓') : s.consentSigned ? t('Consent ✓') : t('Sign Consent')}
+                      </button>
+                      <span className={s.patchTestDone ? 'text-emerald-600' : 'text-muted'}>
+                        {s.patchTestDone ? '✓ Patch Test' : '○ Patch Test'}
+                      </span>
+                      {(s.deviceUsed || s.fluenceJCm2) && (
+                        <span className="truncate text-muted">
+                          · {[s.deviceUsed, s.wavelengthNm, s.fluenceJCm2 && `${s.fluenceJCm2} J/cm²`].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                      {canBill && due > 0 && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setPaySession(s);
+                            setPayAmount(String(due));
+                          }}
+                        >
+                          <Wallet className="h-3.5 w-3.5" aria-hidden />
+                          {t('Pay')}
+                        </Button>
+                      )}
+                      {canWrite && s.packageCode && s.sessionIndex < s.totalSessions && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={bookingNextId === s.id}
+                          onClick={() => handleBookNextSession(s)}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden />
+                          {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
+                        </Button>
+                      )}
+                      <Button variant="ghost" size="sm" onClick={() => setReceiptSession(s)} title={t('Print Receipt')}>
+                        <Printer className="h-3.5 w-3.5" aria-hidden />
+                      </Button>
+                      {canWrite && (
+                        <Button size="sm" onClick={() => openEditModal(s)}>
+                          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                          {s.status === 'COMPLETED' ? t('View Log') : t('Log & Complete')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto lg:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-label uppercase text-muted">
+                    <th className="px-4 py-3">{t('Session & Package')}</th>
+                    <th className="px-4 py-3">{t('Patient')}</th>
+                    <th className="px-4 py-3">{t('Procedure & Area')}</th>
+                    <th className="px-4 py-3">{t('Device & Parameters')}</th>
+                    <th className="px-4 py-3">{t('Safety & Consent')}</th>
+                    <th className="px-4 py-3">{t('Fee')}</th>
+                    <th className="px-4 py-3">{t('Status')}</th>
+                    <th className="px-4 py-3 text-right">{t('Actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {sessionsPage.content.map((s) => {
+                    const net = Math.max(0, s.feeAmount - s.discountAmount);
+                    const due = Math.max(0, net - s.paidAmount);
+                    const pct = Math.min(100, Math.round((s.sessionIndex / Math.max(1, s.totalSessions)) * 100));
+                    return (
+                      <tr key={s.id} className="hover:bg-surface-muted/40">
+                        <td className="px-4 py-3">
+                          <div className="font-mono text-xs font-semibold text-foreground">{s.sessionNumber}</div>
+                          <div className="text-[11px] text-muted">{s.scheduledDate}</div>
+                          {s.totalSessions > 1 ? (
+                            <div className="mt-1 w-28 space-y-0.5">
+                              <div className="flex items-center justify-between text-[10px] font-semibold">
+                                <span className="text-rose-600 dark:text-rose-400">
+                                  #{s.sessionIndex}/{s.totalSessions}
+                                </span>
+                                <span className="font-mono text-muted">{s.packageCode || `${pct}%`}</span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                                <div className="h-full rounded-full bg-rose-600" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          ) : (
+                            s.packageCode && (
+                              <div className="mt-0.5 inline-block rounded bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                                {s.packageCode}
+                              </div>
+                            )
                           )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge tone={SESSION_TONE[s.status] ?? 'neutral'}>{s.status.replace('_', ' ')}</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {canBill && !s.invoiceId && s.patientId && net > 0 && s.status !== 'CANCELLED' && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              loading={issuingSessionId === s.id}
-                              onClick={() => handleIssueInvoice(s)}
-                              title={t('Issue formal IRD / CBMS Tax Invoice')}
-                            >
-                              <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
-                              {t('IRD Bill')}
-                            </Button>
-                          )}
-                          {canBill && due > 0 && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => {
-                                setPaySession(s);
-                                setPayAmount(String(due));
-                              }}
-                            >
-                              <Wallet className="h-3.5 w-3.5" aria-hidden />
-                              {t('Pay')}
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setReceiptSession(s)}
-                            title={t('Print Receipt')}
-                          >
-                            <Printer className="h-3.5 w-3.5" aria-hidden />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-foreground">{s.patientName}</div>
+                          <div className="text-xs text-muted">{s.patientMrn || '—'}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-foreground">{s.procedureName}</div>
+                          <div className="text-xs text-muted">
+                            {s.category} {s.bodyArea ? `· ${s.bodyArea}` : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <div className="text-foreground">{s.deviceUsed || '—'}</div>
+                          <div className="text-muted">
+                            {[
+                              s.wavelengthNm,
+                              s.fluenceJCm2 ? `${s.fluenceJCm2} J/cm²` : null,
+                              s.spotSizeMm ? `${s.spotSizeMm} mm` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || t('Not logged yet')}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs">
+                          <button
+                            type="button"
                             onClick={() => setConsentSession(s)}
-                            title={t('Print Informed Consent Form')}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                              s.consentSigned
+                                ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300'
+                            }`}
+                            title={t('Open Informed Consent & Digital Signature Pad')}
                           >
-                            <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
-                          </Button>
-                          {canWrite && s.packageCode && s.sessionIndex < s.totalSessions && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              loading={bookingNextId === s.id}
-                              onClick={() => handleBookNextSession(s)}
-                            >
-                              <Plus className="h-3.5 w-3.5" aria-hidden />
-                              {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
+                            <PenTool className="h-3 w-3" aria-hidden />
+                            {s.consentSignedAt ? t('Digital ✓') : s.consentSigned ? t('Consent ✓') : t('Sign Consent')}
+                          </button>
+                          <div className={`mt-1 ${s.patchTestDone ? 'text-emerald-600' : 'text-muted'}`}>
+                            {s.patchTestDone ? '✓ Patch Test' : '○ Patch Test'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-mono text-xs font-semibold">{formatMoney(net)}</div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                            <Badge tone={s.paymentStatus === 'PAID' ? 'success' : s.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
+                              {s.paymentStatus}
+                            </Badge>
+                            {s.invoiceId && (
+                              <Link
+                                to={`/app/invoices/${s.invoiceId}`}
+                                className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
+                              >
+                                <FileCheck2 className="h-3 w-3" aria-hidden />
+                                {s.invoiceNumber}
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={SESSION_TONE[s.status] ?? 'neutral'}>{s.status.replace('_', ' ')}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canBill && !s.invoiceId && s.patientId && net > 0 && s.status !== 'CANCELLED' && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={issuingSessionId === s.id}
+                                onClick={() => handleIssueInvoice(s)}
+                                title={t('Issue formal IRD / CBMS Tax Invoice')}
+                              >
+                                <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
+                                {t('IRD Bill')}
+                              </Button>
+                            )}
+                            {canBill && due > 0 && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setPaySession(s);
+                                  setPayAmount(String(due));
+                                }}
+                              >
+                                <Wallet className="h-3.5 w-3.5" aria-hidden />
+                                {t('Pay')}
+                              </Button>
+                            )}
+                            <Button variant="ghost" size="sm" onClick={() => setReceiptSession(s)} title={t('Print Receipt')}>
+                              <Printer className="h-3.5 w-3.5" aria-hidden />
                             </Button>
-                          )}
-                          {canWrite && (
-                            <Button size="sm" variant="secondary" onClick={() => openEditModal(s)}>
-                              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-                              {s.status === 'COMPLETED' ? t('View Log') : t('Log & Complete')}
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            {canWrite && s.packageCode && s.sessionIndex < s.totalSessions && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                loading={bookingNextId === s.id}
+                                onClick={() => handleBookNextSession(s)}
+                              >
+                                <Plus className="h-3.5 w-3.5" aria-hidden />
+                                {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
+                              </Button>
+                            )}
+                            {canWrite && (
+                              <Button size="sm" variant="secondary" onClick={() => openEditModal(s)}>
+                                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                                {s.status === 'COMPLETED' ? t('View Log') : t('Log & Complete')}
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 
       {/* Book Procedure Modal */}
       <Modal open={bookOpen} onClose={() => setBookOpen(false)} title={t('Book Laser / Aesthetic Session')} size="lg">
         <form onSubmit={handleBook} className="space-y-4">
-          <div className="rounded-lg border border-border bg-surface-muted/40 p-3">
-            <Input
-              label={t('Find Patient')}
-              placeholder={t('Search patient by name or MRN…')}
-              value={patientQuery}
-              onChange={(e) => setPatientQuery(e.target.value)}
-              className="mb-2"
-            />
-            <Select
-              label={t('Patient')}
-              value={patientId}
-              onChange={(e) => setPatientId(e.target.value)}
-              options={[
-                { value: '', label: t('Select patient…') },
-                ...(patients?.content ?? []).map((p) => ({
-                  value: String(p.id),
-                  label: `${p.fullName} (${p.mrn})`,
-                })),
-              ]}
-              required
-            />
+          <div className="space-y-2 rounded-xl border border-border bg-surface-muted/35 p-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">{t('1. Patient')}</span>
+            {selectedPatient ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-surface px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <div className="truncate font-bold text-foreground">
+                    {selectedPatient.fullName}{' '}
+                    <span className="font-mono text-primary">({selectedPatient.mrn})</span>
+                  </div>
+                  {selectedPatient.phone && <div className="text-muted">{selectedPatient.phone}</div>}
+                </div>
+                <Button type="button" size="sm" variant="secondary" onClick={() => setSelectedPatient(null)}>
+                  {t('Change')}
+                </Button>
+              </div>
+            ) : (
+              <PatientPicker autoFocus onSelect={(p) => setSelectedPatient(p)} />
+            )}
           </div>
 
           <Select
@@ -526,8 +687,8 @@ export function DermatologyProceduresPage() {
           />
 
           {selectedCatalogItem && (selectedCatalogItem.defaultSessions ?? 1) > 1 && (
-            <label className="flex items-center justify-between gap-3 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
-              <div className="flex items-center gap-2">
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
+              <div className="flex items-center gap-2.5">
                 <input
                   type="checkbox"
                   checked={usePackagePrice}
@@ -535,16 +696,22 @@ export function DermatologyProceduresPage() {
                   className="h-4 w-4 rounded border-input text-rose-600 focus:ring-rose-500"
                 />
                 <div>
-                  <div className="font-semibold text-foreground">
-                    {t('Book Full {n}-Session Package', { n: selectedCatalogItem.defaultSessions })}
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                    <span>{t('Book Full {n}-Session Package', { n: selectedCatalogItem.defaultSessions })}</span>
+                    {selectedPkgSavings && (
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {t('Save {pct}% ({amt})', {
+                          pct: selectedPkgSavings.savedPercent,
+                          amt: formatMoney(selectedPkgSavings.savedAmount),
+                        })}
+                      </span>
+                    )}
                   </div>
-                  <div className="text-muted">
-                    {t('Assigns shared package code & unlocks prepaid follow-up sessions')}
-                  </div>
+                  <div className="text-muted">{t('Assigns shared package code & unlocks prepaid follow-up sessions')}</div>
                 </div>
               </div>
               {selectedCatalogItem.packagePrice != null && (
-                <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                <span className="shrink-0 font-mono font-bold text-rose-600 dark:text-rose-400">
                   {formatMoney(selectedCatalogItem.packagePrice)}
                 </span>
               )}
@@ -586,21 +753,50 @@ export function DermatologyProceduresPage() {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <input
-              type="checkbox"
-              checked={collectNow}
-              onChange={(e) => setCollectNow(e.target.checked)}
-              className="h-4 w-4 rounded border-input text-rose-600 focus:ring-rose-500"
-            />
-            {t('Collect full session fee in cash now')}
-          </label>
+          <div className="space-y-2.5 rounded-xl border border-border bg-surface-muted/35 p-3">
+            <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
+              <input
+                type="checkbox"
+                checked={collectNow}
+                onChange={(e) => setCollectNow(e.target.checked)}
+                className="h-4 w-4 rounded border-input text-rose-600 focus:ring-rose-500"
+              />
+              {t('Collect full session fee now')}
+            </label>
+            {collectNow && (
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { value: 'CASH', label: 'Cash', icon: Banknote },
+                  { value: 'QR_ESEWA', label: 'FonePay / QR', icon: QrCode },
+                  { value: 'CARD', label: 'Card', icon: CreditCard },
+                ].map((pm) => {
+                  const Icon = pm.icon;
+                  const active = bookPayMethod === pm.value;
+                  return (
+                    <button
+                      key={pm.value}
+                      type="button"
+                      onClick={() => setBookPayMethod(pm.value)}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all ${
+                        active
+                          ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/20'
+                          : 'border-border bg-surface text-muted hover:text-foreground'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {t(pm.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setBookOpen(false)}>
               {t('Cancel')}
             </Button>
-            <Button type="submit" loading={booking}>
+            <Button type="submit" loading={booking} disabled={!selectedPatient || !procedureId}>
               {t('Schedule Session')}
             </Button>
           </div>
@@ -615,6 +811,33 @@ export function DermatologyProceduresPage() {
         size="lg"
       >
         <form onSubmit={handleSaveEdit} className="space-y-4">
+          {/* 1-Click Safe Laser / Aesthetic Protocol Presets */}
+          <div className="space-y-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.04] p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />
+              {t('1-Click Safe Device & Laser Parameter Presets')}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {LASER_PARAMETER_PRESETS.map((preset) => {
+                const active = activePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyLaserPreset(preset)}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-rose-600 bg-rose-600 text-white shadow-sm'
+                        : 'border-border bg-surface text-foreground hover:border-rose-400'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Select
               label={t('Session Status')}
@@ -637,21 +860,55 @@ export function DermatologyProceduresPage() {
             <Input label={t('Pulse Width (ms)')} value={pulseWidthMs} onChange={(e) => setPulseWidthMs(e.target.value)} placeholder="20" />
           </div>
 
+          {/* Live Fitzpatrick IV-VI Laser Safety Alert */}
+          {laserSafetyAlert && (
+            <div
+              className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
+                laserSafetyAlert.level === 'warning'
+                  ? 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+              }`}
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <div>
+                <div className="font-bold">{t('Laser Safety Check (Fitzpatrick IV–VI)')}</div>
+                <p className="mt-0.5 leading-relaxed">{laserSafetyAlert.message}</p>
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-3">
             <Input label={t('Spot Size (mm)')} value={spotSizeMm} onChange={(e) => setSpotSizeMm(e.target.value)} placeholder="8 mm / 12x12" />
             <Input label={t('Passes Count')} type="number" min="1" value={passesCount} onChange={(e) => setPassesCount(e.target.value)} placeholder="2" />
             <Input label={t('Cooling Method')} value={coolingMethod} onChange={(e) => setCoolingMethod(e.target.value)} placeholder="Sapphire chill tip" />
           </div>
 
-          <div className="flex flex-wrap gap-6 rounded-lg border border-border bg-surface-muted/40 p-3">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={consentSigned} onChange={(e) => setConsentSigned(e.target.checked)} className="h-4 w-4 rounded text-rose-600" />
-              {t('Informed Procedure Consent Signed')}
-            </label>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={patchTestDone} onChange={(e) => setPatchTestDone(e.target.checked)} className="h-4 w-4 rounded text-rose-600" />
-              {t('Laser Patch Test Verified')}
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface-muted/40 p-3">
+            <div className="flex flex-wrap gap-6">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={consentSigned} onChange={(e) => setConsentSigned(e.target.checked)} className="h-4 w-4 rounded text-rose-600" />
+                {t('Informed Procedure Consent Signed')}
+              </label>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={patchTestDone} onChange={(e) => setPatchTestDone(e.target.checked)} className="h-4 w-4 rounded text-rose-600" />
+                {t('Laser Patch Test Verified')}
+              </label>
+            </div>
+            {editSession && !editSession.consentSignatureData && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const target = editSession;
+                  setEditSession(null);
+                  setConsentSession(target);
+                }}
+              >
+                <PenTool className="h-3.5 w-3.5" aria-hidden />
+                {t('Capture Digital Signature')}
+              </Button>
+            )}
           </div>
 
           <Textarea
@@ -672,9 +929,7 @@ export function DermatologyProceduresPage() {
               <span className="text-xs font-bold uppercase tracking-wide text-foreground">
                 {t('Consumable Stock Auto-Deduction (FEFO on Complete)')}
               </span>
-              {editSession?.consumableDeducted && (
-                <Badge tone="success">{t('Deducted via FEFO')}</Badge>
-              )}
+              {editSession?.consumableDeducted && <Badge tone="success">{t('Deducted via FEFO')}</Badge>}
             </div>
             <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
               <Select

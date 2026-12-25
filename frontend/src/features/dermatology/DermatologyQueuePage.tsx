@@ -23,6 +23,7 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermReceiptModal } from './DermPrintModal';
+import { FITZPATRICK_SCALE } from './dermPresets';
 import {
   FlatDermCatalogIcon,
   FlatDermDeskIcon,
@@ -47,16 +48,6 @@ const STATUS_TONE: Record<string, 'neutral' | 'info' | 'warning' | 'success' | '
   COMPLETED: 'success',
   CANCELLED: 'danger',
 };
-
-const FITZPATRICK_OPTIONS = [
-  { value: '', label: 'Not assessed' },
-  { value: 'TYPE_I', label: 'Type I (Very fair, always burns)' },
-  { value: 'TYPE_II', label: 'Type II (Fair, burns easily)' },
-  { value: 'TYPE_III', label: 'Type III (Medium, sometimes burns)' },
-  { value: 'TYPE_IV', label: 'Type IV (Olive / Nepali medium-tan)' },
-  { value: 'TYPE_V', label: 'Type V (Brown, rarely burns)' },
-  { value: 'TYPE_VI', label: 'Type VI (Deeply pigmented)' },
-];
 
 export function DermatologyQueuePage() {
   const t = useT();
@@ -219,7 +210,7 @@ export function DermatologyQueuePage() {
       />
 
       {/* KPI Strip */}
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="flex items-center justify-between rounded-xl border border-border bg-surface p-4 shadow-card">
           <div>
             <div className="text-xs font-medium text-muted">{t('Visits Today')}</div>
@@ -332,7 +323,79 @@ export function DermatologyQueuePage() {
             message={t('Register a consultation, laser session check-in, or clear filters to see previous visits.')}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile / Tablet Responsive Cards */}
+            <div className="divide-y divide-border md:hidden">
+              {visitsPage.content.map((v) => {
+                const balance = Math.max(0, v.consultationFee - v.paidAmount);
+                const fitz = FITZPATRICK_SCALE.find((f) => f.value === v.fitzpatrickType);
+                return (
+                  <div key={v.id} className="space-y-2.5 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-bold text-primary">{v.visitNumber}</span>
+                          <Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status.replace(/_/g, ' ')}</Badge>
+                        </div>
+                        <div className="mt-1 truncate text-sm font-bold text-foreground">{v.patientName}</div>
+                        <div className="text-xs text-muted">
+                          {v.patientMrn || 'WALK-IN'}
+                          {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''} · {v.doctorName}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono text-xs font-bold text-foreground">{formatMoney(v.consultationFee)}</div>
+                        <Badge tone={v.paymentStatus === 'PAID' ? 'success' : v.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
+                          {v.paymentStatus}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {fitz && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-muted/60 px-2 py-0.5 text-[11px] font-semibold">
+                          <span className="h-2.5 w-2.5 rounded-full border border-black/15" style={{ backgroundColor: fitz.swatch }} />
+                          Fitz {fitz.shortLabel}
+                        </span>
+                      )}
+                      <span className="truncate text-muted">{v.diagnosis || v.chiefComplaint || v.visitType.replace('_', ' ')}</span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                      {canBill && !v.invoiceId && v.patientId && v.consultationFee > 0 && v.status !== 'CANCELLED' && (
+                        <Button variant="secondary" size="sm" loading={issuingVisitId === v.id} onClick={() => handleIssueInvoice(v)}>
+                          <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
+                          {t('IRD Bill')}
+                        </Button>
+                      )}
+                      {canBill && balance > 0 && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setFeeVisit(v);
+                            setPayAmount(String(balance));
+                          }}
+                        >
+                          <Wallet className="h-3.5 w-3.5" aria-hidden />
+                          {t('Collect')}
+                        </Button>
+                      )}
+                      <Button variant="ghost" size="sm" onClick={() => setReceiptVisit(v)} title={t('Print Receipt')}>
+                        <Printer className="h-3.5 w-3.5" aria-hidden />
+                      </Button>
+                      <Button size="sm" onClick={() => navigate(`/app/dermatology/visit/${v.id}`)}>
+                        {t('Open EMR')}
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-label uppercase text-muted">
@@ -348,6 +411,7 @@ export function DermatologyQueuePage() {
               <tbody className="divide-y divide-border/70">
                 {visitsPage.content.map((v) => {
                   const balance = Math.max(0, v.consultationFee - v.paidAmount);
+                  const fitz = FITZPATRICK_SCALE.find((f) => f.value === v.fitzpatrickType);
                   return (
                     <tr key={v.id} className="hover:bg-surface-muted/40">
                       <td className="px-4 py-3">
@@ -366,11 +430,16 @@ export function DermatologyQueuePage() {
                         <div className="text-xs text-muted">{v.visitType.replace('_', ' ')}</div>
                       </td>
                       <td className="px-4 py-3 max-w-xs">
-                        {v.fitzpatrickType && (
+                        {fitz ? (
+                          <span className="mb-1 mr-1.5 inline-flex items-center gap-1 rounded-full border border-border bg-surface-muted/60 px-2 py-0.5 text-[11px] font-semibold text-foreground">
+                            <span className="h-2.5 w-2.5 rounded-full border border-black/15" style={{ backgroundColor: fitz.swatch }} />
+                            Type {fitz.shortLabel}
+                          </span>
+                        ) : v.fitzpatrickType ? (
                           <Badge tone="neutral" className="mb-1 mr-1.5">
                             {v.fitzpatrickType.replace('_', ' ')}
                           </Badge>
-                        )}
+                        ) : null}
                         <div className="truncate text-xs text-foreground">
                           {v.diagnosis || v.chiefComplaint || '—'}
                         </div>
@@ -443,7 +512,8 @@ export function DermatologyQueuePage() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </Card>
 
@@ -571,13 +641,34 @@ export function DermatologyQueuePage() {
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select
-              label={t('Fitzpatrick Skin Phototype')}
-              value={fitzpatrickType}
-              onChange={(e) => setFitzpatrickType(e.target.value)}
-              options={tOpts(FITZPATRICK_OPTIONS)}
-            />
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">{t('Fitzpatrick Skin Phototype')}</label>
+              <div className="grid grid-cols-6 gap-1.5">
+                {FITZPATRICK_SCALE.map((f) => {
+                  const selected = fitzpatrickType === f.value;
+                  return (
+                    <button
+                      key={f.value}
+                      type="button"
+                      onClick={() => setFitzpatrickType(f.value)}
+                      title={`${f.label} — ${f.description}`}
+                      className={`flex flex-col items-center gap-1 rounded-lg border py-2 text-xs font-bold transition-all ${
+                        selected
+                          ? 'border-rose-600 bg-rose-500/10 text-foreground ring-1 ring-rose-500/30'
+                          : 'border-border bg-surface text-muted hover:border-rose-300'
+                      }`}
+                    >
+                      <span
+                        className="h-4 w-4 rounded-full border"
+                        style={{ backgroundColor: f.swatch, borderColor: f.ring }}
+                      />
+                      <span>{f.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <Input
               label={t('Consultation Fee (NPR)')}
               type="number"
