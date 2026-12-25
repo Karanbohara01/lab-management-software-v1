@@ -100,8 +100,16 @@ describe('DashboardPage hospital role routing', () => {
     expect(screen.getByText('MOCK_NURSE_DASHBOARD')).toBeInTheDocument();
   });
 
-  it('routes PHARMACIST to PharmacistDashboard', () => {
+  it('routes PHARMACIST, PHARMACY_DISPENSER, and PHARMACY_STORE_MANAGER to PharmacistDashboard', () => {
     renderWithRoles([ROLES.PHARMACIST]);
+    expect(screen.getByText('MOCK_PHARMACIST_DASHBOARD')).toBeInTheDocument();
+
+    cleanup();
+    renderWithRoles([ROLES.PHARMACY_DISPENSER]);
+    expect(screen.getByText('MOCK_PHARMACIST_DASHBOARD')).toBeInTheDocument();
+
+    cleanup();
+    renderWithRoles([ROLES.PHARMACY_STORE_MANAGER]);
     expect(screen.getByText('MOCK_PHARMACIST_DASHBOARD')).toBeInTheDocument();
   });
 

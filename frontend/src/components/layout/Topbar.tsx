@@ -52,6 +52,8 @@ const ROLE_PRIORITY = [
   'DOCTOR',
   'RADIOLOGIST',
   'PHARMACIST',
+  'PHARMACY_STORE_MANAGER',
+  'PHARMACY_DISPENSER',
   'ACCOUNTANT',
   'WARD_INCHARGE',
   'NURSE',
@@ -233,7 +235,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
           !isPlatformOperator && modules.hasDermatology && { label: t('Dermatology visit'), sub: t('Consult & laser'), to: '/app/dermatology', icon: Sparkles },
           !isPlatformOperator && modules.hasDental && { label: t('Dental consultation'), sub: t('Odontogram & care'), to: '/app/dental', icon: Smile },
           !isPlatformOperator && modules.hasRadiology && { label: t('Radiology order'), sub: t('Imaging worklist'), to: '/app/radiology', icon: ScanLine },
-          !isPlatformOperator && modules.hasPharmacy && { label: t('Pharmacy POS'), sub: t('Counter dispense'), to: '/app/pharmacy/pos', icon: Pill },
+          !isPlatformOperator && modules.hasPharmacy && (hasPermission(PERMISSIONS.PHARMACY_DISPENSE) || hasPermission(PERMISSIONS.PHARMACY_MANAGE)) && { label: t('Pharmacy POS'), sub: t('Counter dispense'), to: '/app/pharmacy/pos', icon: Pill },
           canCreateOrder && { label: t('New lab order'), sub: t('Requisition & billing'), to: '/app/orders/new', icon: ClipboardPlus },
         ]
       : [

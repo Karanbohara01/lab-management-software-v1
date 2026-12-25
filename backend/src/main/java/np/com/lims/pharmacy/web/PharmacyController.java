@@ -103,20 +103,20 @@ public class PharmacyController {
     }
 
     @PostMapping("/items")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_CATALOG', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public ItemDto createItem(@Valid @RequestBody CreateItemRequest req) {
         return itemService.create(req);
     }
 
     @PutMapping("/items/{id}")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_CATALOG', 'PERM_PHARMACY_MANAGE')")
     public ItemDto updateItem(@PathVariable Long id, @Valid @RequestBody CreateItemRequest req) {
         return itemService.update(id, req);
     }
 
     @DeleteMapping("/items/{id}")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_CATALOG', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteItem(@PathVariable Long id) {
         itemService.delete(id);
@@ -148,7 +148,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/batches/{id}/discard")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_CATALOG', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void discardBatch(@PathVariable Long id) {
         batchService.discardBatch(id);
@@ -162,20 +162,20 @@ public class PharmacyController {
     }
 
     @PostMapping("/wholesalers")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public WholesalerDto createWholesaler(@Valid @RequestBody CreateWholesalerRequest req) {
         return wholesalerService.create(req);
     }
 
     @PutMapping("/wholesalers/{id}")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     public WholesalerDto updateWholesaler(@PathVariable Long id, @Valid @RequestBody CreateWholesalerRequest req) {
         return wholesalerService.update(id, req);
     }
 
     @DeleteMapping("/wholesalers/{id}")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteWholesaler(@PathVariable Long id) {
         wholesalerService.delete(id);
@@ -189,20 +189,20 @@ public class PharmacyController {
     }
 
     @PostMapping("/resellers")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public ResellerDto createReseller(@Valid @RequestBody CreateResellerRequest req) {
         return resellerService.create(req);
     }
 
     @PutMapping("/resellers/{id}")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     public ResellerDto updateReseller(@PathVariable Long id, @Valid @RequestBody CreateResellerRequest req) {
         return resellerService.update(id, req);
     }
 
     @DeleteMapping("/resellers/{id}")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteReseller(@PathVariable Long id) {
         resellerService.delete(id);
@@ -210,13 +210,13 @@ public class PharmacyController {
 
     // --- Purchases (Inward GRN) ---
     @GetMapping("/purchases")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_READ')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE', 'PERM_PHARMACY_READ')")
     public Page<PurchaseSummaryDto> listPurchases(@PageableDefault(size = 20) Pageable pageable) {
         return purchaseService.list(pageable);
     }
 
     @PostMapping("/purchases")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public PurchaseSummaryDto createPurchase(@Valid @RequestBody CreatePurchaseRequest req) {
         return purchaseService.createPurchase(req);
@@ -294,7 +294,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/returns/suppliers")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public SupplierReturnDto createSupplierReturn(@Valid @RequestBody CreateSupplierReturnRequest req) {
         return returnService.createSupplierReturn(req);
@@ -302,14 +302,14 @@ public class PharmacyController {
 
     // --- Narcotics & Schedule H / G Controlled Drug Register ---
     @GetMapping("/narcotics/logs")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_READ')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_NARCOTICS', 'PERM_PHARMACY_MANAGE')")
     public Page<NarcoticLogDto> listNarcoticLogs(@RequestParam(required = false) String query,
                                                  @PageableDefault(size = 20) Pageable pageable) {
         return narcoticService.listLogs(query, pageable);
     }
 
     @PostMapping("/narcotics/logs")
-    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_DISPENSE', 'PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_NARCOTICS', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public NarcoticLogDto recordNarcoticLog(@Valid @RequestBody RecordNarcoticLogRequest req) {
         return narcoticService.recordLog(req);
@@ -421,7 +421,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/purchase-orders")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public PurchaseOrderDto createPurchaseOrder(@Valid @RequestBody CreatePurchaseOrderRequest req,
                                                 java.security.Principal principal) {
@@ -446,14 +446,14 @@ public class PharmacyController {
     }
 
     @PatchMapping("/purchase-orders/{id}/status")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     public PurchaseOrderDto updatePurchaseOrderStatus(@PathVariable Long id, @RequestParam String status) {
         return reorderService.updateStatus(id, status);
     }
 
     // Inpatient (IPD) Ward Drug Requisitions & Indenting
     @PostMapping("/ward-indents")
-    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_MANAGE', 'PERM_PHARMACY_DISPENSE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_WARD_INDENT', 'PERM_PHARMACY_MANAGE', 'PERM_PHARMACY_DISPENSE')")
     @ResponseStatus(HttpStatus.CREATED)
     public WardIndentDto createWardIndent(@Valid @RequestBody CreateWardIndentRequest req) {
         return wardIndentService.createIndent(req);
@@ -513,7 +513,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/stock-transfers")
-    @PreAuthorize("hasAuthority('PERM_PHARMACY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE')")
     @ResponseStatus(HttpStatus.CREATED)
     public StockTransferDto createStockTransfer(@Valid @RequestBody CreateStockTransferRequest req) {
         return stockTransferService.createTransfer(req);
@@ -537,7 +537,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/stock-transfers/{id}/dispatch")
-    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_MANAGE', 'PERM_PHARMACY_DISPENSE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE', 'PERM_PHARMACY_DISPENSE')")
     public StockTransferDto dispatchStockTransfer(@PathVariable Long id,
                                                   @RequestBody(required = false) DispatchStockTransferRequest req,
                                                   java.security.Principal principal) {
@@ -553,7 +553,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/stock-transfers/{id}/receive")
-    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_MANAGE', 'PERM_PHARMACY_DISPENSE')")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE', 'PERM_PHARMACY_DISPENSE')")
     public StockTransferDto receiveStockTransfer(@PathVariable Long id,
                                                  @RequestBody(required = false) ReceiveStockTransferRequest req,
                                                  java.security.Principal principal) {

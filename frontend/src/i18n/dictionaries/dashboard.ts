@@ -213,4 +213,16 @@ export const dashboard: Dictionary = {
   'Start OPD': 'OPD सुरु',
   Imaging: 'इमेजिङ',
   'Lab order': 'ल्याब अर्डर',
+
+  'Supplier purchases (GRN), medicine formulary, reorder alerts, and expiry tracking.':
+    'सप्लायर खरिद (GRN), औषधि सूची, रिअर्डर सूचना र म्याद निगरानी।',
+  'Counter POS, doctor e-prescriptions, ward indents, and expiry alerts.':
+    'काउन्टर POS, चिकित्सक ई-पर्चा, वार्ड इन्डेन्ट र म्याद सूचना।',
+  'Purchases (GRN)': 'खरिद (GRN)',
+  'Medicines catalog': 'औषधि सूची',
+  Wholesalers: 'थोक विक्रेता',
+  'Recent GRN purchases': 'हालैका GRN खरिदहरू',
+  'Latest supplier stock inward invoices logged in the pharmacy store.':
+    'फार्मेसी स्टोरमा दर्ता भएका हालैका सप्लायर स्टक खरिद बिलहरू।',
+  'No supplier GRN purchases logged yet.': 'अहिलेसम्म कुनै सप्लायर GRN खरिद दर्ता भएको छैन।',
 };

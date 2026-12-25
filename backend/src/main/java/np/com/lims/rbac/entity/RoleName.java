@@ -30,6 +30,10 @@ public enum RoleName {
     /** Senior nursing: beds, transfers, admission and discharge. Still no money. */
     WARD_INCHARGE,
     PHARMACIST,
+    /** Counter pharmacy staff: POS dispensing, e-Rx fulfillment, sales, refills, ward indents. No purchasing/catalog admin. */
+    PHARMACY_DISPENSER,
+    /** Store & procurement officer: supplier GRN purchases, formulary catalog, reorder POs, wholesalers, transfers. */
+    PHARMACY_STORE_MANAGER,
     /** Reads and signs off imaging — the authority PATHOLOGIST holds over a lab report. */
     RADIOLOGIST,
     /** Performs studies and uploads acquisitions. Deliberately cannot report or verify them. */

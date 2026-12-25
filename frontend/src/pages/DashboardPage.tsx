@@ -65,7 +65,13 @@ export function DashboardPage() {
     return <AdminDashboard {...props} />;
   }
   if (hasRole(ROLES.NURSE) || hasRole(ROLES.WARD_INCHARGE)) return <NurseDashboard {...props} />;
-  if (hasRole(ROLES.PHARMACIST)) return <PharmacistDashboard {...props} />;
+  if (
+    hasRole(ROLES.PHARMACIST) ||
+    hasRole(ROLES.PHARMACY_DISPENSER) ||
+    hasRole(ROLES.PHARMACY_STORE_MANAGER)
+  ) {
+    return <PharmacistDashboard {...props} />;
+  }
   if (hasRole(ROLES.RADIOLOGIST) || hasRole(ROLES.RADIOLOGY_TECHNOLOGIST)) return <RadiologistDashboard {...props} />;
   if (hasRole(ROLES.PATHOLOGIST)) return <PathologistDashboard {...props} />;
   if (hasRole(ROLES.LAB_TECHNICIAN)) return <TechnicianDashboard {...props} />;

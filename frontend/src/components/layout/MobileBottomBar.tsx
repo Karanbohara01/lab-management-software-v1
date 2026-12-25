@@ -1,11 +1,14 @@
 import { Link, useLocation } from 'react-router-dom';
 import {
+  AlertTriangle,
   BedDouble,
   ClipboardList,
   FlaskConical,
   LayoutDashboard,
   PackagePlus,
   Pill,
+  Receipt,
+  RefreshCw,
   Search,
   ShoppingCart,
   Stethoscope,
@@ -19,30 +22,60 @@ import { useT } from '@/i18n';
 
 /**
  * Compact mobile-only bottom quick-action dock (`sm:hidden`). Adapts automatically to the user's
- * active context & modules:
- * - Inside Pharmacy (or for Pharmacists): POS / Purchase / Doctor Rx / Stock / Search
+ * active role & pharmacy permissions:
+ * - Chief Pharmacist: POS / Purchase / Rx / Stock / Search
+ * - Counter Dispenser: POS / Rx / Sales / Expiry / Search
+ * - Store & Purchase Manager: Purchase / Stock / Reorder / Expiry / Search
  * - Hospital staff: Home / Patients / OPD / IPD (or Pharmacy) / Search
  * - Pathology-only staff: Home / Patients / Samples / Orders / Search
  */
 export function MobileBottomBar() {
   const t = useT();
   const { pathname } = useLocation();
-  const { hasPermission, hasRole } = useAuth();
+  const { hasPermission, hasAnyPermission, hasRole } = useAuth();
   const { hasOpd, hasIpd, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
 
   if (isPlatformOperator) return null;
 
+  const isPharmacyRole =
+    hasRole(ROLES.PHARMACIST) ||
+    hasRole(ROLES.PHARMACY_DISPENSER) ||
+    hasRole(ROLES.PHARMACY_STORE_MANAGER);
+  const canDispense = hasAnyPermission([PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE]);
+  const canPurchase = hasAnyPermission([PERMISSIONS.PHARMACY_PURCHASE, PERMISSIONS.PHARMACY_MANAGE]);
+  const canCatalog = hasAnyPermission([PERMISSIONS.PHARMACY_CATALOG, PERMISSIONS.PHARMACY_MANAGE]);
+
+  // Only show the Pharmacy bottom dock for pharmacy roles or when actively inside Pharmacy with
+  // dispensing/purchasing access (nurses visiting Ward Indents keep the Hospital dock!).
   const isPharmacyContext =
-    hasPharmacy && (pathname.startsWith('/app/pharmacy') || hasRole(ROLES.PHARMACIST));
+    hasPharmacy &&
+    (isPharmacyRole || (pathname.startsWith('/app/pharmacy') && (canDispense || canPurchase)));
+
+  const pharmacyLinks =
+    canDispense && canPurchase
+      ? [
+          { to: '/app/pharmacy/pos', label: t('POS'), icon: ShoppingCart, exact: false, allowed: true },
+          { to: '/app/pharmacy/purchases', label: t('Purchase'), icon: PackagePlus, exact: false, allowed: true },
+          { to: '/app/pharmacy/prescriptions', label: t('Rx'), icon: ClipboardList, exact: false, allowed: true },
+          { to: '/app/pharmacy/medicines', label: t('Stock'), icon: Pill, exact: false, allowed: canCatalog },
+        ].filter((i) => i.allowed)
+      : canDispense
+        ? [
+            { to: '/app/pharmacy/pos', label: t('POS'), icon: ShoppingCart, exact: false, allowed: true },
+            { to: '/app/pharmacy/prescriptions', label: t('Rx'), icon: ClipboardList, exact: false, allowed: true },
+            { to: '/app/pharmacy/sales', label: t('Sales'), icon: Receipt, exact: false, allowed: true },
+            { to: '/app/pharmacy/expiry', label: t('Expiry'), icon: AlertTriangle, exact: false, allowed: true },
+          ]
+        : [
+            { to: '/app/pharmacy/purchases', label: t('Purchase'), icon: PackagePlus, exact: false, allowed: true },
+            { to: '/app/pharmacy/medicines', label: t('Stock'), icon: Pill, exact: false, allowed: canCatalog },
+            { to: '/app/pharmacy/reorder', label: t('Reorder'), icon: RefreshCw, exact: false, allowed: true },
+            { to: '/app/pharmacy/expiry', label: t('Expiry'), icon: AlertTriangle, exact: false, allowed: true },
+          ].filter((i) => i.allowed);
 
   const links = isPharmacyContext
-    ? [
-        { to: '/app/pharmacy/pos', label: t('POS'), icon: ShoppingCart, exact: false, allowed: true },
-        { to: '/app/pharmacy/purchases', label: t('Purchase'), icon: PackagePlus, exact: false, allowed: true },
-        { to: '/app/pharmacy/prescriptions', label: t('Rx'), icon: ClipboardList, exact: false, allowed: true },
-        { to: '/app/pharmacy/medicines', label: t('Stock'), icon: Pill, exact: false, allowed: true },
-      ]
+    ? pharmacyLinks
     : hasAnyHospitalModule
       ? [
           { to: '/app', label: t('Home'), icon: LayoutDashboard, exact: true, allowed: true },
@@ -50,7 +83,7 @@ export function MobileBottomBar() {
           { to: '/app/opd', label: t('OPD'), icon: Stethoscope, exact: false, allowed: hasOpd },
           hasIpd
             ? { to: '/app/ipd', label: t('IPD'), icon: BedDouble, exact: false, allowed: true }
-            : hasPharmacy
+            : hasPharmacy && canDispense
               ? { to: '/app/pharmacy/pos', label: t('Pharmacy'), icon: Pill, exact: false, allowed: true }
               : { to: '/app/orders', label: t('Orders'), icon: ClipboardList, exact: false, allowed: hasPermission(PERMISSIONS.LAB_ORDER_READ) },
         ].filter((item) => item.allowed)

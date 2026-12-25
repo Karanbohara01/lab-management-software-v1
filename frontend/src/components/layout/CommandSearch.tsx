@@ -198,7 +198,11 @@ export function CommandSearch() {
         to: '/app/ipd',
       });
     }
-    if (!isPlatformOperator && modules.hasPharmacy) {
+    if (
+      !isPlatformOperator &&
+      modules.hasPharmacy &&
+      hasAnyPermission([PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE])
+    ) {
       actions.push({
         key: 'act:pharmacy-pos',
         group: 'Quick actions',
@@ -206,6 +210,21 @@ export function CommandSearch() {
         label: t('Pharmacy POS'),
         sub: t('Dispense medicines & e-Rx'),
         to: '/app/pharmacy/pos',
+      });
+    }
+    if (
+      !isPlatformOperator &&
+      modules.hasPharmacy &&
+      hasPermission(PERMISSIONS.PHARMACY_PURCHASE) &&
+      !hasAnyPermission([PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE])
+    ) {
+      actions.push({
+        key: 'act:pharmacy-purchases',
+        group: 'Quick actions',
+        icon: Pill,
+        label: t('Purchases (GRN)'),
+        sub: t('Log supplier stock inward & batches'),
+        to: '/app/pharmacy/purchases',
       });
     }
     if (!isPlatformOperator && hasPermission(PERMISSIONS.LAB_ORDER_WRITE)) {
@@ -243,7 +262,7 @@ export function CommandSearch() {
       onSelect: () => setLocale(locale === 'en' ? 'ne' : 'en'),
     });
     return actions;
-  }, [hasPermission, isCompact, isPlatformOperator, locale, modules.hasIpd, modules.hasOpd, modules.hasPharmacy, preference, setLocale, setPreference, t, toggleDensity]);
+  }, [hasAnyPermission, hasPermission, isCompact, isPlatformOperator, locale, modules.hasIpd, modules.hasOpd, modules.hasPharmacy, preference, setLocale, setPreference, t, toggleDensity]);
 
   // Remote entity search when query has >= 2 chars.
   useEffect(() => {
