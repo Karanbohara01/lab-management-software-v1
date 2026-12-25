@@ -188,7 +188,7 @@ public class AccountingService {
             } else if ("PAYABLE".equals(a.getSubType()) || "TAX_PAYABLE".equals(a.getSubType()) || "PAYROLL_PAYABLE".equals(a.getSubType())) {
                 payables = payables.add(bal);
             }
-            BigDecimal pBal = netBalance(a, periodMovements.get(a.getId()), false);
+            BigDecimal pBal = netBalance(a, periodMovements.get(a.getId()), true);
             if (a.getAccountType() == AccountType.INCOME) {
                 periodIncome = periodIncome.add(pBal);
             } else if (a.getAccountType() == AccountType.EXPENSE) {
@@ -917,7 +917,11 @@ public class AccountingService {
         LocalDate from = fromDate != null ? fromDate : fy.getStartDate();
         LocalDate to = toDate != null ? toDate : LocalDate.now();
 
-        // Exclude year-end CLOSING vouchers so historical closed-year P&L remains completely accurate!
+        // Exclude year-end CLOSING vouchers so historical closed-year P&L remains completely accurate.
+        // Include account opening balances whenever the report starts on or before the current fiscal
+        // year start, keeping P&L Net Profit aligned to the exact paisa with Balance Sheet Current
+        // Earnings and Trial Balance.
+        boolean includeOpening = !from.isAfter(fy.getStartDate());
         Map<Long, BigDecimal[]> periodMap = movementMap(from, to, true);
         List<Account> accounts = accountRepository.findAllByOrderByCodeAsc();
 
@@ -928,7 +932,7 @@ public class AccountingService {
 
         for (Account a : accounts) {
             if (a.getAccountType() != AccountType.INCOME && a.getAccountType() != AccountType.EXPENSE) continue;
-            BigDecimal amt = netBalance(a, periodMap.get(a.getId()), false);
+            BigDecimal amt = netBalance(a, periodMap.get(a.getId()), includeOpening);
             if (amt.signum() == 0) continue;
             StatementRow row = new StatementRow(a.getId(), a.getCode(), a.getName(), a.getSubType(), amt);
             if (a.getAccountType() == AccountType.INCOME) {
@@ -1183,11 +1187,14 @@ public class AccountingService {
     public AgingReport agingReport(LocalDate asOfDate) {
         LocalDate asOf = asOfDate != null ? asOfDate : LocalDate.now();
 
-        // 1. AR Aging from unpaid patient invoices + B2B partners with open dues
+        // 1. AR Aging from unpaid patient invoices (excluding client-billed B2B invoices, which are
+        //    already represented inside B2B partner balances below — prevents double-counting AR)
+        //    plus B2B partners with open dues.
         List<AgingItemRow> arItems = new ArrayList<>();
         Page<Invoice> unpaidInvoices = invoiceRepository.search(
                 InvoiceStatus.ISSUED, null, null, true, null, PageRequest.of(0, 500));
         for (Invoice inv : unpaidInvoices.getContent()) {
+            if (inv.isClientBilled()) continue;
             BigDecimal bal = inv.balance();
             if (bal.signum() <= 0) continue;
             LocalDate billDate = inv.getIssuedAt() != null
@@ -1202,7 +1209,7 @@ public class AccountingService {
                     billDate,
                     days,
                     agingBucket(days),
-                    inv.getTotalAmount(),
+                    inv.payableAmount(),
                     inv.getAmountPaid().subtract(inv.getAmountRefunded()),
                     bal
             ));

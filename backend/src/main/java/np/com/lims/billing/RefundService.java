@@ -98,11 +98,13 @@ public class RefundService {
         refund.getInvoice().applyApprovedRefund(refund);
         if (commissionService != null) commissionService.reverseOnRefundApproved(refund);
         if (accountingBridgeService != null) accountingBridgeService.onRefundApproved(refund);
-        // On a client-billed invoice the money goes back to the client, so their account has to
-        // reflect it — otherwise the refund shows in the books but never on their statement.
+        // On a client-billed invoice, disbursing a cash refund restores the receivable on the
+        // client's statement (+amount), matching both Invoice.applyApprovedRefund (+balance) and
+        // AccountingBridgeService.onRefundApproved (Dr 1100 AR / Cr Cash). If the invoice is then
+        // cancelled, InvoiceService.cancel posts the CREDIT_NOTE (-payable) so both books net to 0.
         if (clientLedgerService != null) {
-            clientLedgerService.reverseInvoiceCharge(refund.getInvoice(), refund.getAmount(),
-                    "Refund approved");
+            clientLedgerService.recordInvoiceRefund(refund.getInvoice(), refund.getAmount(),
+                    refund.getReason());
         }
         auditService.record(MODULE, "APPROVE", "Refund", id,
                 "Approved refund of " + refund.getAmount() + " on invoice "

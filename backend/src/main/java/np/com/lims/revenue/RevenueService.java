@@ -137,13 +137,24 @@ public class RevenueService {
     }
 
     private ProfitabilitySummary profitability(Scope scope, Range range, BillingSummary billing, BigDecimal netCollected) {
-        // Net earned revenue excludes VAT (held for IRD) and B2B wholesale discounts.
-        BigDecimal netRevenue = billing.taxableAmount().subtract(billing.b2bDiscounts());
+        // Net earned revenue excludes VAT (held for IRD) and B2B wholesale discounts, and includes
+        // direct uninvoiced B2B transfer charges posted to 4010 so Revenue reconciles with Accounting.
+        BigDecimal b2bCharges = scope.branchId() == null
+                ? queries.b2bUninvoicedCharges(scope.orgId(), range.from(), range.to())
+                : BigDecimal.ZERO.setScale(2);
+        BigDecimal b2bSettlements = scope.branchId() == null
+                ? queries.b2bDirectSettlements(scope.orgId(), range.from(), range.to())
+                : BigDecimal.ZERO.setScale(2);
+        BigDecimal wastageCogs = scope.branchId() == null
+                ? queries.labStockWastageCogs(scope.orgId(), range.from(), range.to())
+                : BigDecimal.ZERO.setScale(2);
+
+        BigDecimal netRevenue = billing.taxableAmount().subtract(billing.b2bDiscounts()).add(b2bCharges);
         if (netRevenue.compareTo(BigDecimal.ZERO) < 0) {
             netRevenue = BigDecimal.ZERO.setScale(2);
         }
 
-        BigDecimal reagentCogs = queries.reagentCogs(scope);
+        BigDecimal reagentCogs = queries.reagentCogs(scope).add(wastageCogs);
         BigDecimal pharmacyCogs = queries.pharmacyCogs(scope);
         BigDecimal commissionEarned = queries.doctorCommissionEarned(scope);
         Object[] commPaidRow = queries.doctorCommissionPaid(scope);
@@ -168,6 +179,7 @@ public class RevenueService {
         BigDecimal netMarginPct = pct(netOperatingProfit, netRevenue);
 
         BigDecimal netCashAfterOutflows = netCollected
+                .add(b2bSettlements)
                 .subtract(commissionNetPaid)
                 .subtract(operatingExpensesPaid)
                 .subtract(payrollNetPaid);

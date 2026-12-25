@@ -283,4 +283,61 @@ class AccountingIntegrityTest {
         assertThat(offset.code()).isEqualTo("3090");
         assertThat(offset.openingBalance()).isEqualByComparingTo("380000.00");
     }
+
+    @Test
+    void profitAndLossMatchesBalanceSheetWhenExpenseHasOpeningBalance() {
+        Account revAcc = acc(7L, "4010", "Pathology Revenue", AccountType.INCOME, "OPERATING_REVENUE", NormalBalance.CREDIT);
+        rentExpAcc.setOpeningBalance(new BigDecimal("29324.30"));
+        openingEqAcc.setOpeningBalance(new BigDecimal("29324.30"));
+        when(accountRepo.findAllByOrderByCodeAsc()).thenReturn(List.of(cashAcc, openingEqAcc, revAcc, rentExpAcc));
+
+        JournalLineRepository.AccountMovement revMove = new JournalLineRepository.AccountMovement() {
+            @Override public Long getAccountId() { return 7L; }
+            @Override public BigDecimal getTotalDebit() { return BigDecimal.ZERO; }
+            @Override public BigDecimal getTotalCredit() { return new BigDecimal("100000.00"); }
+        };
+        JournalLineRepository.AccountMovement cashMove = new JournalLineRepository.AccountMovement() {
+            @Override public Long getAccountId() { return 1L; }
+            @Override public BigDecimal getTotalDebit() { return new BigDecimal("100000.00"); }
+            @Override public BigDecimal getTotalCredit() { return BigDecimal.ZERO; }
+        };
+        when(jlRepo.sumPostedByAccountBetween(any(), any(), anyBoolean())).thenReturn(List.of(revMove, cashMove));
+
+        ProfitLossReport pl = service.profitAndLoss(openFy.getStartDate(), LocalDate.of(2026, 12, 25));
+        BalanceSheetReport bs = service.balanceSheet(LocalDate.of(2026, 12, 25));
+
+        assertThat(pl.totalExpense()).isEqualByComparingTo("29324.30");
+        assertThat(pl.netProfit()).isEqualByComparingTo("70675.70");
+        assertThat(bs.currentEarnings()).isEqualByComparingTo(pl.netProfit());
+        assertThat(bs.balanced()).isTrue();
+    }
+
+    @Test
+    void agingReportExcludesClientBilledInvoicesToPreventDoubleCounting() {
+        np.com.lims.billing.entity.Invoice walkInInv = mock(np.com.lims.billing.entity.Invoice.class);
+        when(walkInInv.isClientBilled()).thenReturn(false);
+        when(walkInInv.balance()).thenReturn(new BigDecimal("5000.00"));
+        when(walkInInv.payableAmount()).thenReturn(new BigDecimal("5000.00"));
+        when(walkInInv.getAmountPaid()).thenReturn(BigDecimal.ZERO);
+        when(walkInInv.getAmountRefunded()).thenReturn(BigDecimal.ZERO);
+        when(walkInInv.getInvoiceNumber()).thenReturn("GMD-1");
+
+        np.com.lims.billing.entity.Invoice b2bInv = mock(np.com.lims.billing.entity.Invoice.class);
+        when(b2bInv.isClientBilled()).thenReturn(true);
+
+        np.com.lims.pathologyops.entity.LabB2bPartner partner = new np.com.lims.pathologyops.entity.LabB2bPartner();
+        partner.setCode("P1");
+        partner.setName("Partner Lab");
+        partner.setCurrentBalance(new BigDecimal("58022.50"));
+
+        when(invoiceRepo.search(any(), any(), any(), eq(true), any(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(walkInInv, b2bInv)));
+        when(partnerRepo.findAllByOrderByNameAsc()).thenReturn(List.of(partner));
+        when(expenseRepo.findByStatusInOrderByExpenseDateAsc(any())).thenReturn(List.of());
+
+        AgingReport report = service.agingReport(LocalDate.of(2026, 12, 25));
+
+        assertThat(report.receivableAging().totalDue()).isEqualByComparingTo("63022.50");
+        assertThat(report.receivableAging().items()).hasSize(2);
+    }
 }

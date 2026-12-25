@@ -42,6 +42,7 @@ public class ClientLedgerService {
     private static final String CHARGE = "CHARGE";
     private static final String PAYMENT = "PAYMENT";
     private static final String CREDIT_NOTE = "CREDIT_NOTE";
+    private static final String REFUND = "REFUND";
     private static final String OPENING = "OPENING";
 
     private final LabB2bPartnerRepository partnerRepository;
@@ -234,6 +235,86 @@ public class ClientLedgerService {
 
         auditService.record(MODULE, "B2B_INVOICE_REVERSED", "LabB2bPartner", client.getId(),
                 "Reversed NPR " + reversal + " of invoice " + invoice.getInvoiceNumber()
+                        + " for " + client.getCode() + " (Balance: NPR " + newBalance + ")", null, null);
+    }
+
+    /**
+     * Records a direct counter payment collected against a client-billed invoice (via
+     * {@code InvoiceService.recordPayment}) so the client's subsidiary ledger and balance stay in
+     * exact lockstep with General Ledger 1100 Accounts Receivable. Deliberately posts no journal of
+     * its own because {@code InvoiceService.recordPayment} already booked Dr Cash/Bank / Cr 1100 AR.
+     */
+    @Transactional
+    public void recordInvoicePayment(Invoice invoice, BigDecimal amount, PaymentMethod method,
+                                     String reference, String note) {
+        if (invoice == null || !invoice.isClientBilled() || invoice.getId() == null) {
+            return;
+        }
+        BigDecimal paid = zeroIfNull(amount).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        if (paid.signum() <= 0) {
+            return;
+        }
+        LabB2bPartner client = requireClient(invoice.getBillToPartnerId());
+        BigDecimal newBalance = zeroIfNull(client.getCurrentBalance()).subtract(paid)
+                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        client.setCurrentBalance(newBalance);
+
+        LabB2bLedgerEntry entry = new LabB2bLedgerEntry();
+        entry.setPartner(client);
+        entry.setEntryType(PAYMENT);
+        entry.setEntryDate(LocalDate.now());
+        entry.setAmount(paid);
+        entry.setRunningBalance(newBalance);
+        entry.setInvoiceId(invoice.getId());
+        entry.setPaymentMethod(method != null ? method.name() : "CASH");
+        entry.setReferenceNo(StringUtils.hasText(reference) ? reference.trim() : invoice.getInvoiceNumber());
+        entry.setDescription(truncate("Payment on invoice " + invoice.getInvoiceNumber()
+                + (StringUtils.hasText(note) ? " — " + note.trim() : "")));
+        entry.setPostedBy(actor());
+        ledgerEntryRepository.save(entry);
+
+        auditService.record(MODULE, "B2B_INVOICE_PAYMENT", "LabB2bPartner", client.getId(),
+                "Direct payment of NPR " + paid + " on invoice " + invoice.getInvoiceNumber()
+                        + " for " + client.getCode() + " (Balance: NPR " + newBalance + ")", null, null);
+    }
+
+    /**
+     * Records an approved cash/bank refund disbursed back to a client on a client-billed invoice.
+     * Because the cash left the lab while the invoice itself remains ISSUED (until cancelled), this
+     * restores the receivable on the client's account (+amount), mirroring both
+     * {@code Invoice.applyApprovedRefund} (+balance) and {@code AccountingBridgeService.onRefundApproved}
+     * (Dr 1100 AR / Cr Cash). If the invoice is subsequently cancelled, {@link #reverseInvoiceCharge}
+     * posts the CREDIT_NOTE (-payable) so both GL and sub-ledger net cleanly to 0.00.
+     */
+    @Transactional
+    public void recordInvoiceRefund(Invoice invoice, BigDecimal amount, String reason) {
+        if (invoice == null || !invoice.isClientBilled() || invoice.getId() == null) {
+            return;
+        }
+        BigDecimal refunded = zeroIfNull(amount).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        if (refunded.signum() <= 0) {
+            return;
+        }
+        LabB2bPartner client = requireClient(invoice.getBillToPartnerId());
+        BigDecimal newBalance = zeroIfNull(client.getCurrentBalance()).add(refunded)
+                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        client.setCurrentBalance(newBalance);
+
+        LabB2bLedgerEntry entry = new LabB2bLedgerEntry();
+        entry.setPartner(client);
+        entry.setEntryType(REFUND);
+        entry.setEntryDate(LocalDate.now());
+        entry.setAmount(refunded);
+        entry.setRunningBalance(newBalance);
+        entry.setInvoiceId(invoice.getId());
+        entry.setReferenceNo(invoice.getInvoiceNumber());
+        entry.setDescription(truncate("Cash refund disbursed on invoice " + invoice.getInvoiceNumber()
+                + (StringUtils.hasText(reason) ? " — " + reason.trim() : "")));
+        entry.setPostedBy(actor());
+        ledgerEntryRepository.save(entry);
+
+        auditService.record(MODULE, "B2B_INVOICE_REFUND", "LabB2bPartner", client.getId(),
+                "Refund of NPR " + refunded + " disbursed on invoice " + invoice.getInvoiceNumber()
                         + " for " + client.getCode() + " (Balance: NPR " + newBalance + ")", null, null);
     }
 

@@ -110,7 +110,18 @@ export function RevenueKpis({ summary }: { summary: RevenueSummary }) {
         format={formatMoney}
         icon={Receipt}
         hint={t('Invoices issued in this period, VAT included. Cancelled invoices are excluded. This is what was sold, not what was received.')}
-        footer={<Trend current={billing.totalBilled} previous={previous.totalBilled} />}
+        footer={
+          <div className="space-y-0.5">
+            <Trend current={billing.totalBilled} previous={previous.totalBilled} />
+            {(billing.b2bDiscounts ?? 0) > 0 && (
+              <p className="text-caption font-medium text-primary tabular-nums">
+                {t('Net payable: {amount}', {
+                  amount: formatMoney(Math.max(0, billing.totalBilled - (billing.b2bDiscounts ?? 0))),
+                })}
+              </p>
+            )}
+          </div>
+        }
       />
       <Kpi
         label={t('Total collected')}
@@ -146,16 +157,21 @@ export function RevenueKpis({ summary }: { summary: RevenueSummary }) {
       />
       <Kpi
         label={t('Total discounts')}
-        rawValue={billing.totalDiscounts}
+        rawValue={billing.totalDiscounts + (billing.b2bDiscounts ?? 0)}
         format={formatMoney}
         icon={Percent}
-        hint={t('Per-test discounts plus whole-invoice discounts on the invoices issued in this period.')}
+        hint={t('Per-test discounts, whole-invoice discounts, and B2B wholesale partner discounts on invoices issued in this period.')}
         footer={
           <span className="text-caption text-muted">
-            {t('{lineAmount} on lines · {invoiceAmount} on invoices', {
-              lineAmount: formatMoney(billing.lineDiscounts),
-              invoiceAmount: formatMoney(billing.invoiceDiscounts),
-            })}
+            {(billing.b2bDiscounts ?? 0) > 0
+              ? t('{retail} retail · {b2b} B2B', {
+                  retail: formatMoney(billing.totalDiscounts),
+                  b2b: formatMoney(billing.b2bDiscounts ?? 0),
+                })
+              : t('{lineAmount} on lines · {invoiceAmount} on invoices', {
+                  lineAmount: formatMoney(billing.lineDiscounts),
+                  invoiceAmount: formatMoney(billing.invoiceDiscounts),
+                })}
           </span>
         }
       />

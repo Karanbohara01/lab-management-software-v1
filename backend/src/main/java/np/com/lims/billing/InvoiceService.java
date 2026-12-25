@@ -257,6 +257,10 @@ public class InvoiceService {
                         CurrentUser.username());
                 saved = invoiceRepository.save(saved);
                 if (accountingBridgeService != null) accountingBridgeService.onPaymentReceived(saved, payAmt, effectiveMethod);
+                if (clientLedgerService != null) {
+                    clientLedgerService.recordInvoicePayment(saved, payAmt, effectiveMethod,
+                            trimToNull(sourceReference), "Synced from " + sourceModule);
+                }
             }
         }
 
@@ -375,6 +379,10 @@ public class InvoiceService {
         invoice.recordPayment(request.amount(), request.method(),
                 trimToNull(request.reference()), trimToNull(request.note()), CurrentUser.username());
         if (accountingBridgeService != null) accountingBridgeService.onPaymentReceived(invoice, request.amount(), request.method());
+        if (clientLedgerService != null) {
+            clientLedgerService.recordInvoicePayment(invoice, request.amount(), request.method(),
+                    trimToNull(request.reference()), trimToNull(request.note()));
+        }
         auditService.record("PAYMENT", "RECORD", "Invoice", invoice.getId(),
                 "Recorded " + request.method() + " payment of " + request.amount()
                         + " against invoice " + invoice.getInvoiceNumber()

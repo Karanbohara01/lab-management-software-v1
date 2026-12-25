@@ -885,6 +885,48 @@ public class RevenueQueries {
                 .getSingleResult();
     }
 
+    /** Direct uninvoiced B2B transfer charges posted to General Ledger revenue (4010) in the period. */
+    public BigDecimal b2bUninvoicedCharges(Long orgId, LocalDate fromDate, LocalDate toDate) {
+        Object val = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(total_debit), 0) FROM acc_journal_entry"
+                        + " WHERE organization_id = :orgId AND status = 'POSTED'"
+                        + " AND reference_type = 'B2B_CHARGE'"
+                        + " AND entry_date >= :fromDate AND entry_date <= :toDate")
+                .setParameter("orgId", orgId)
+                .setParameter("fromDate", fromDate)
+                .setParameter("toDate", toDate)
+                .getSingleResult();
+        return money(val);
+    }
+
+    /** Unallocated B2B partner settlements collected directly into Cash/Bank/Wallet (not in payment table). */
+    public BigDecimal b2bDirectSettlements(Long orgId, LocalDate fromDate, LocalDate toDate) {
+        Object val = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(total_debit), 0) FROM acc_journal_entry"
+                        + " WHERE organization_id = :orgId AND status = 'POSTED'"
+                        + " AND reference_type = 'B2B_PAYMENT'"
+                        + " AND entry_date >= :fromDate AND entry_date <= :toDate")
+                .setParameter("orgId", orgId)
+                .setParameter("fromDate", fromDate)
+                .setParameter("toDate", toDate)
+                .getSingleResult();
+        return money(val);
+    }
+
+    /** Lab stock wastage / write-off posted to 5020 Lab Reagents & Kits Expense in the period. */
+    public BigDecimal labStockWastageCogs(Long orgId, LocalDate fromDate, LocalDate toDate) {
+        Object val = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(total_debit), 0) FROM acc_journal_entry"
+                        + " WHERE organization_id = :orgId AND status = 'POSTED'"
+                        + " AND reference_type = 'LAB_STOCK_WASTAGE'"
+                        + " AND entry_date >= :fromDate AND entry_date <= :toDate")
+                .setParameter("orgId", orgId)
+                .setParameter("fromDate", fromDate)
+                .setParameter("toDate", toDate)
+                .getSingleResult();
+        return money(val);
+    }
+
     // ----- helpers -----------------------------------------------------------------------------
 
     private static <Q extends Query> Q bind(Q q, Scope s) {
