@@ -268,6 +268,7 @@ export interface InjectionPoint {
   zone: string;
   units: string;
   product?: string;
+  view?: 'face' | 'scalp' | 'body';
 }
 
 export interface CreateDermPrescriptionRequest {

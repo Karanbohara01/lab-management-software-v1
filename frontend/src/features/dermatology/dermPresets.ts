@@ -1,4 +1,4 @@
-import type { DermPhoto } from './types';
+import type { DermPhoto, DermSession } from './types';
 
 export interface FitzpatrickOption {
   value: string;
@@ -692,4 +692,73 @@ export function buildSamePatientCompareGroups(photos: DermPhoto[]): PatientCompa
   }
 
   return groups;
+}
+
+export interface ActivePackageSummary {
+  packageCode: string;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  procedureName: string;
+  bodyArea: string | null;
+  totalSessions: number;
+  bookedSessions: number;
+  completedSessions: number;
+  latestSession: DermSession;
+  totalNetFee: number;
+  totalPaid: number;
+  totalDue: number;
+  canBookNext: boolean;
+}
+
+/**
+ * Groups multi-session laser/PRP/peel package sessions by packageCode so clinics can
+ * track remaining sessions, dues, and book the next session in 1 click.
+ */
+export function groupActivePackages(sessions: DermSession[]): ActivePackageSummary[] {
+  const map = new Map<string, DermSession[]>();
+  for (const s of sessions) {
+    if (!s.packageCode || s.status === 'CANCELLED') continue;
+    const arr = map.get(s.packageCode) ?? [];
+    arr.push(s);
+    map.set(s.packageCode, arr);
+  }
+
+  const summaries: ActivePackageSummary[] = [];
+  for (const [packageCode, list] of map.entries()) {
+    const sorted = [...list].sort((a, b) => a.sessionIndex - b.sessionIndex || a.id - b.id);
+    const latest = sorted[sorted.length - 1];
+    if (!latest) continue;
+
+    const totalSessions = Math.max(...sorted.map((s) => s.totalSessions || 1));
+    const completedSessions = sorted.filter((s) => s.status === 'COMPLETED').length;
+    const totalNetFee = sorted.reduce((acc, s) => acc + Math.max(0, s.feeAmount - s.discountAmount), 0);
+    const totalPaid = sorted.reduce((acc, s) => acc + (s.paidAmount || 0), 0);
+    const totalDue = Math.max(0, totalNetFee - totalPaid);
+
+    summaries.push({
+      packageCode,
+      patientId: latest.patientId,
+      patientName: latest.patientName,
+      patientMrn: latest.patientMrn,
+      procedureName: latest.procedureName,
+      bodyArea: latest.bodyArea,
+      totalSessions,
+      bookedSessions: sorted.length,
+      completedSessions,
+      latestSession: latest,
+      totalNetFee,
+      totalPaid,
+      totalDue,
+      canBookNext: latest.sessionIndex < totalSessions,
+    });
+  }
+
+  // Show incomplete packages with remaining sessions first
+  return summaries.sort((a, b) => {
+    const aDone = a.completedSessions >= a.totalSessions ? 1 : 0;
+    const bDone = b.completedSessions >= b.totalSessions ? 1 : 0;
+    if (aDone !== bDone) return aDone - bDone;
+    return b.latestSession.scheduledDate.localeCompare(a.latestSession.scheduledDate);
+  });
 }

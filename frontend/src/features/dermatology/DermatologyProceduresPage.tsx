@@ -43,6 +43,7 @@ import {
   LASER_PARAMETER_PRESETS,
   checkLaserFluenceSafety,
   computePackageSavings,
+  groupActivePackages,
   type LaserParameterPreset,
 } from './dermPresets';
 import { buildWhatsAppPostLaserMessage, buildWhatsAppUrl } from './dermScoring';
@@ -66,6 +67,7 @@ export function DermatologyProceduresPage() {
   const canReadInventory = hasPermission(PERMISSIONS.INVENTORY_READ);
 
   const [statusFilter, setStatusFilter] = useState('');
+  const [viewMode, setViewMode] = useState<'sessions' | 'packages'>('sessions');
   const [search, setSearch] = useState('');
 
   // Book procedure modal
@@ -153,6 +155,21 @@ export function DermatologyProceduresPage() {
     () => checkLaserFluenceSafety(wavelengthNm, fluenceJCm2, deviceUsed),
     [wavelengthNm, fluenceJCm2, deviceUsed],
   );
+
+  const activePackages = useMemo(
+    () => groupActivePackages(sessionsPage?.content ?? []),
+    [sessionsPage?.content],
+  );
+
+  const sessionKpis = useMemo(() => {
+    const list = sessionsPage?.content ?? [];
+    const pendingConsent = list.filter((s) => s.status !== 'CANCELLED' && !s.consentSigned).length;
+    const completed = list.filter((s) => s.status === 'COMPLETED').length;
+    const pendingDues = list
+      .filter((s) => s.status !== 'CANCELLED')
+      .reduce((acc, s) => acc + Math.max(0, Math.max(0, s.feeAmount - s.discountAmount) - s.paidAmount), 0);
+    return { pendingConsent, completed, pendingDues };
+  }, [sessionsPage?.content]);
 
   const handleProcedureSelect = (idStr: string) => {
     setProcedureId(idStr);
@@ -336,28 +353,89 @@ export function DermatologyProceduresPage() {
         }
       />
 
+      {/* Laser & Package Operational KPI Strip */}
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Active Packages')}</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-foreground">{activePackages.length}</span>
+            <span className="text-[11px] text-rose-600 dark:text-rose-400">
+              {activePackages.filter((p) => p.canBookNext).length} {t('with sessions left')}
+            </span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Awaiting Consent')}</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className={`text-2xl font-bold ${sessionKpis.pendingConsent > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+              {sessionKpis.pendingConsent}
+            </span>
+            <span className="text-[11px] text-muted">{t('digital signature')}</span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Completed Sessions')}</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-emerald-600">{sessionKpis.completed}</span>
+            <span className="text-[11px] text-muted">{t('in current list')}</span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Pending Procedure Dues')}</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className={`font-mono text-lg font-bold ${sessionKpis.pendingDues > 0 ? 'text-rose-600' : 'text-foreground'}`}>
+              {formatMoney(sessionKpis.pendingDues)}
+            </span>
+          </div>
+        </div>
+      </div>
+
       <Card className="mb-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { value: '', label: t('All Sessions') },
-              { value: 'SCHEDULED', label: t('Scheduled') },
-              { value: 'IN_PROGRESS', label: t('In Progress') },
-              { value: 'COMPLETED', label: t('Completed') },
-            ].map((pill) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-border bg-surface-muted/50 p-0.5">
               <button
-                key={pill.value || 'all'}
                 type="button"
-                onClick={() => setStatusFilter(pill.value)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  statusFilter === pill.value
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'border border-border bg-surface-muted/50 text-muted hover:text-foreground'
+                onClick={() => setViewMode('sessions')}
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  viewMode === 'sessions' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
                 }`}
               >
-                {pill.label}
+                {t('All Sessions')}
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setViewMode('packages')}
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  viewMode === 'packages' ? 'bg-rose-600 text-white shadow-sm' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                {t('Active Packages')} ({activePackages.length})
+              </button>
+            </div>
+            {viewMode === 'sessions' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { value: '', label: t('All') },
+                  { value: 'SCHEDULED', label: t('Scheduled') },
+                  { value: 'IN_PROGRESS', label: t('In Progress') },
+                  { value: 'COMPLETED', label: t('Completed') },
+                ].map((pill) => (
+                  <button
+                    key={pill.value || 'all'}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.value)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      statusFilter === pill.value
+                        ? 'bg-rose-600 text-white shadow-sm'
+                        : 'border border-border bg-surface-muted/50 text-muted hover:text-foreground'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
@@ -371,6 +449,103 @@ export function DermatologyProceduresPage() {
         </div>
       </Card>
 
+      {viewMode === 'packages' ? (
+        activePackages.length === 0 ? (
+          <Card>
+            <EmptyState
+              title={t('No active multi-session laser packages')}
+              message={t('Book a procedure with the Full Multi-Session Package toggle checked to track package progress here.')}
+            />
+          </Card>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {activePackages.map((pkg) => {
+              const pct = Math.min(100, Math.round((pkg.completedSessions / Math.max(1, pkg.totalSessions)) * 100));
+              const finished = pkg.completedSessions >= pkg.totalSessions;
+              return (
+                <Card key={pkg.packageCode} className="flex flex-col justify-between p-4">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="inline-block rounded bg-rose-500/10 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                          {pkg.packageCode}
+                        </span>
+                        <h3 className="mt-1 truncate text-sm font-bold text-foreground">{pkg.patientName}</h3>
+                        <p className="text-xs text-muted">
+                          {pkg.patientMrn || '—'} · {pkg.procedureName}
+                          {pkg.bodyArea ? ` (${pkg.bodyArea})` : ''}
+                        </p>
+                      </div>
+                      <Badge tone={finished ? 'success' : 'info'}>
+                        {finished ? t('Completed') : `${pkg.completedSessions}/${pkg.totalSessions}`}
+                      </Badge>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-muted">
+                          {t('{done} done · {booked} booked of {total}', {
+                            done: pkg.completedSessions,
+                            booked: pkg.bookedSessions,
+                            total: pkg.totalSessions,
+                          })}
+                        </span>
+                        <span className="font-mono font-semibold text-foreground">{pct}%</span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                        <div
+                          className={`h-full rounded-full transition-all ${finished ? 'bg-emerald-600' : 'bg-rose-600'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-surface-muted/45 px-3 py-2 text-xs">
+                      <div>
+                        <span className="text-muted">{t('Paid')}: </span>
+                        <span className="font-mono font-semibold text-foreground">{formatMoney(pkg.totalPaid)}</span>
+                      </div>
+                      <div>
+                        <span className="text-muted">{t('Due')}: </span>
+                        <span className={`font-mono font-bold ${pkg.totalDue > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          {formatMoney(pkg.totalDue)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                    <span className="text-[11px] text-muted">
+                      {t('Latest')}: {pkg.latestSession.scheduledDate}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {canWrite && pkg.canBookNext && (
+                        <Button
+                          size="sm"
+                          loading={bookingNextId === pkg.latestSession.id}
+                          onClick={() => handleBookNextSession(pkg.latestSession)}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden />
+                          {t('Book #{n}/{total}', {
+                            n: pkg.latestSession.sessionIndex + 1,
+                            total: pkg.totalSessions,
+                          })}
+                        </Button>
+                      )}
+                      {canWrite && (
+                        <Button size="sm" variant="secondary" onClick={() => openEditModal(pkg.latestSession)}>
+                          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                          {t('Log')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : (
       <Card>
         {loading && !sessionsPage ? (
           <LoadingState label={t('Loading procedure sessions…')} />
@@ -661,6 +836,7 @@ export function DermatologyProceduresPage() {
           </>
         )}
       </Card>
+      )}
 
       {/* Book Procedure Modal */}
       <Modal open={bookOpen} onClose={() => setBookOpen(false)} title={t('Book Laser / Aesthetic Session')} size="lg">
