@@ -4,7 +4,8 @@ import { ChevronDown, ChevronRight, Menu, Phone, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { BrandWordmark } from '@/components/brand/BrandWordmark';
-import { CONTACT_PHONE, CONTACT_WHATSAPP, NAV_ITEMS, PRODUCT_NAME } from '../data';
+import { NAV_ITEMS, PRODUCT_NAME } from '../data';
+import { useWebsiteContacts } from '../contacts';
 import { LinkButton } from './primitives';
 import { FeaturesMenu } from './FeaturesMenu';
 import { ContactList } from './ContactsMenu';
@@ -36,6 +37,7 @@ function TopBar({
   onToggleContacts: () => void;
   moreRef: RefObject<HTMLButtonElement>;
 }) {
+  const { whatsapp, phone } = useWebsiteContacts();
   return (
     <div
       className={cn(
@@ -55,19 +57,19 @@ function TopBar({
         </div>
         <div className="flex items-center gap-3">
           <a
-            href={CONTACT_WHATSAPP.href}
+            href={whatsapp.href}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Chat on WhatsApp: ${CONTACT_WHATSAPP.display}`}
+            aria-label={`Chat on WhatsApp: ${whatsapp.display}`}
             className={cn(TOP_LINK, 'hover:text-[#25D366]')}
           >
             <WhatsAppIcon className="h-3.5 w-3.5 text-[#25D366]" />
-            <span>{CONTACT_WHATSAPP.display}</span>
+            <span>{whatsapp.display}</span>
           </a>
           <span className="h-3 w-px bg-border/80" aria-hidden />
-          <a href={CONTACT_PHONE.href} aria-label={`Call ${CONTACT_PHONE.display}`} className={TOP_LINK}>
+          <a href={phone.href} aria-label={`Call ${phone.display}`} className={TOP_LINK}>
             <Phone className="h-3.5 w-3.5 text-primary" aria-hidden />
-            <span>{CONTACT_PHONE.display}</span>
+            <span>{phone.display}</span>
           </a>
           <span className="h-3 w-px bg-border/80" aria-hidden />
           {/* The panel it opens is rendered by MarketingNav — this strip clips anything that overflows it. */}
@@ -107,6 +109,7 @@ function Logo() {
 }
 
 export function MarketingNav() {
+  const { whatsapp, phone } = useWebsiteContacts();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -283,7 +286,7 @@ export function MarketingNav() {
             {/* Quick-contact app tiles */}
             <div className="mb-4 grid grid-cols-2 gap-2.5">
               <a
-                href={CONTACT_WHATSAPP.href}
+                href={whatsapp.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2.5 rounded-2xl border border-[#25D366]/25 bg-[#25D366]/[0.07] p-3 text-left transition-transform active:scale-[0.98]"
@@ -297,7 +300,7 @@ export function MarketingNav() {
                 </span>
               </a>
               <a
-                href={CONTACT_PHONE.href}
+                href={phone.href}
                 className="flex items-center gap-2.5 rounded-2xl border border-primary/20 bg-primary/[0.05] p-3 text-left transition-transform active:scale-[0.98]"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface shadow-sm">

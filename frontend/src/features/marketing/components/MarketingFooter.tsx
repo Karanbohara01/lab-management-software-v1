@@ -7,16 +7,14 @@ import { cn } from '@/lib/cn';
 import { TYPE } from './typography';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import {
-  CONTACT_EMAIL,
-  CONTACT_EMAIL_HREF,
-  CONTACT_PHONE,
-  CONTACT_WHATSAPP,
   FOOTER_COLUMNS,
   PRODUCT_NAME,
 } from '../data';
+import { useWebsiteContacts } from '../contacts';
 
 export function MarketingFooter() {
   const [openCol, setOpenCol] = useState<string | null>(FOOTER_COLUMNS[0]?.heading ?? null);
+  const { email, phone, whatsapp, locationLabel } = useWebsiteContacts();
 
   return (
     <footer id="contact" className="scroll-mt-20 bg-surface-muted">
@@ -37,30 +35,30 @@ export function MarketingFooter() {
             </p>
             <ul className="mt-4 space-y-2.5 text-body-sm text-muted">
               <li>
-                <a href={CONTACT_EMAIL_HREF} className="inline-flex items-center gap-2 transition-colors hover:text-primary">
+                <a href={email.href} className="inline-flex items-center gap-2 transition-colors hover:text-primary">
                   <Mail className="h-4 w-4 text-primary" aria-hidden />
-                  {CONTACT_EMAIL}
+                  {email.display}
                 </a>
               </li>
               <li>
-                <a href={CONTACT_PHONE.href} className="inline-flex items-center gap-2 transition-colors hover:text-primary">
+                <a href={phone.href} className="inline-flex items-center gap-2 transition-colors hover:text-primary">
                   <Phone className="h-4 w-4 text-primary" aria-hidden />
-                  {CONTACT_PHONE.display}
+                  {phone.display}
                 </a>
               </li>
               <li>
                 <a
-                  href={CONTACT_WHATSAPP.href}
+                  href={whatsapp.href}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 transition-colors hover:text-[#25D366]"
                 >
                   <WhatsAppIcon className="h-4 w-4 text-[#25D366]" />
-                  <span>WhatsApp: {CONTACT_WHATSAPP.display}</span>
+                  <span>WhatsApp: {whatsapp.display}</span>
                 </a>
               </li>
               <li className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-primary" aria-hidden /> Kathmandu, Nepal
+                <MapPin className="h-4 w-4 text-primary" aria-hidden /> {locationLabel}
               </li>
             </ul>
           </div>

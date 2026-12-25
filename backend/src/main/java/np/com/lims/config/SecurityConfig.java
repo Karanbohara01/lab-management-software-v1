@@ -48,8 +48,9 @@ public class SecurityConfig {
             // is a separate path rather than exempting one method under /platform/**.
             "/public/plans",
             "/public/signup",
-            // The landing page's leadership profiles — read-only, and only named profiles.
+            // The landing page's leadership profiles and contact numbers — read-only.
             "/public/leadership",
+            "/public/contacts",
             // Histopathology / IHC / molecular QR on the printed case report — the person scanning
             // it is a referring doctor or patient with no LabOS login. Safe on the same basis as
             // the report link below: PublicPathologyCaseController looks up ONLY by an unguessable

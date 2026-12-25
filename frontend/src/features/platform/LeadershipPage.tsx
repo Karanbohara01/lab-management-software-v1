@@ -16,6 +16,7 @@ import { initials } from '@/lib/initials';
 import { fileToSquareJpegDataUri, PhotoError } from '@/lib/squarePhoto';
 import { ApiError } from '@/types/api';
 import { PlatformHeader } from './PlatformHeader';
+import { WebsiteContactsCard } from './WebsiteContactsCard';
 import { platformApi, type LeadershipProfile } from './api';
 
 const DESCRIPTION_LIMIT = 500; // comfortably fits the public card; the server allows up to 600
@@ -93,6 +94,8 @@ export function LeadershipPage() {
           </>
         }
       />
+
+      <WebsiteContactsCard />
 
       {loading && !data ? (
         <div className="grid gap-4 lg:grid-cols-2">

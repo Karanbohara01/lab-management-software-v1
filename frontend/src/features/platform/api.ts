@@ -48,6 +48,27 @@ export type LeadershipUpdate = Pick<
   'name' | 'title' | 'description' | 'photoDataUri' | 'linkedinUrl' | 'facebookUrl' | 'instagramUrl' | 'threadsUrl'
 >;
 
+export interface WebsiteTeamContact {
+  id?: number;
+  name: string;
+  display: string;
+  digits?: string;
+  leader: string | null;
+  badgeLabel: string | null;
+  displayOrder?: number;
+}
+
+export interface WebsiteContactsConfig {
+  whatsappDisplay: string;
+  whatsappDigits?: string;
+  phoneDisplay: string;
+  phoneDigits?: string;
+  supportEmail: string;
+  officeHours: string | null;
+  locationLabel: string | null;
+  teamContacts: WebsiteTeamContact[];
+}
+
 export const platformApi = {
   leadership: () => httpClient.get<LeadershipProfile[]>('/platform/leadership').then((r) => r.data),
   createLeadership: (payload: LeadershipUpdate) =>
@@ -55,6 +76,10 @@ export const platformApi = {
   updateLeadership: (id: LeadershipProfile['id'], payload: LeadershipUpdate) =>
     httpClient.put<LeadershipProfile>(`/platform/leadership/${id}`, payload).then((r) => r.data),
   deleteLeadership: (id: LeadershipProfile['id']) => httpClient.delete(`/platform/leadership/${id}`).then(() => undefined),
+
+  contacts: () => httpClient.get<WebsiteContactsConfig>('/platform/contacts').then((r) => r.data),
+  updateContacts: (payload: WebsiteContactsConfig) =>
+    httpClient.put<WebsiteContactsConfig>('/platform/contacts', payload).then((r) => r.data),
 
   summary: () => httpClient.get<PlatformSummary>('/platform/summary').then((r) => r.data),
   dashboard: () => httpClient.get<PlatformDashboard>('/platform/dashboard').then((r) => r.data),

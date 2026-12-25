@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ClipboardList, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import { DEMO_WHATSAPP_HREF } from '../data';
+import { useWebsiteContacts } from '../contacts';
 import { buttonClasses } from './buttonStyles';
 import { TYPE } from './typography';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -19,6 +19,7 @@ const OPTION =
  * semantic text tokens are plain utilities and the page font is set on <body>.
  */
 export function DemoDialog({ onClose }: { onClose: () => void }) {
+  const { demoWhatsappHref } = useWebsiteContacts();
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -89,7 +90,7 @@ export function DemoDialog({ onClose }: { onClose: () => void }) {
 
         <div className="mt-5 grid gap-3 sm:mt-6">
           <a
-            href={DEMO_WHATSAPP_HREF}
+            href={demoWhatsappHref}
             target="_blank"
             rel="noopener noreferrer"
             data-autofocus
