@@ -3,13 +3,16 @@ import {
   buildWhatsAppPostLaserMessage,
   buildWhatsAppSkincareMessage,
   buildWhatsAppUrl,
+  calculateBsa,
   calculateGags,
+  calculateIsotretinoin,
   calculateMmasi,
   normalizeWhatsAppPhone,
 } from './dermScoring';
 import {
   NEPAL_DERM_PROTOCOL_LIBRARY,
   buildWhatsAppFollowUpReminder,
+  getAftercareProfileForCategory,
   getConsentProfileForCategory,
 } from './dermConsentClauses';
 import type { DermSession, DermVisit } from './types';
@@ -171,5 +174,30 @@ describe('dermScoring', () => {
 
     const codes = NEPAL_DERM_PROTOCOL_LIBRARY.map((p) => p.code);
     expect(new Set(codes).size).toBe(codes.length);
+  });
+
+  it('computes Isotretinoin cumulative dose and BSA% accurately', () => {
+    // 60 kg, 20 mg/day, 6 months => 3600 mg => 60 mg/kg => 50% of 120 mg/kg target (6 months remaining)
+    const iso = calculateIsotretinoin({ weightKg: 60, dailyDoseMg: 20, monthsCompleted: 6, targetMgPerKg: 120 });
+    expect(iso.cumulativeMg).toBe(3600);
+    expect(iso.cumulativeMgPerKg).toBe(60);
+    expect(iso.percentComplete).toBe(50);
+    expect(iso.monthsRemaining).toBe(6);
+
+    const bsa = calculateBsa({
+      headNeck: 2,
+      anteriorTrunk: 5,
+      posteriorTrunk: 4,
+      leftArm: 1,
+      rightArm: 0,
+      leftLeg: 0,
+      rightLeg: 0,
+      genitalia: 0,
+    });
+    expect(bsa.totalPercent).toBe(12);
+    expect(bsa.severity).toBe('Severe (>10%)');
+
+    expect(getAftercareProfileForCategory('HAIR_PRP').dos.length).toBeGreaterThanOrEqual(3);
+    expect(getAftercareProfileForCategory('LASER').donts.length).toBeGreaterThanOrEqual(3);
   });
 });

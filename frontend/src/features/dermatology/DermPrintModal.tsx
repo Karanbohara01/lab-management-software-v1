@@ -13,7 +13,7 @@ import {
 import { useT } from '@/i18n';
 import { ApiError } from '@/types/api';
 import { dermatologyApi } from './api';
-import { getConsentProfileForCategory } from './dermConsentClauses';
+import { getAftercareProfileForCategory, getConsentProfileForCategory } from './dermConsentClauses';
 import { parseAmPmRegimen } from './dermPresets';
 import { parseInjectionMap } from './InjectionMapEditor';
 import type { DermSession, DermVisitDetail } from './types';
@@ -324,5 +324,99 @@ export function DermConsentPrintModal({
         </div>
       )}
     </ProcedureVisitPrintModal>
+  );
+}
+
+/** Printable Post-Procedure Aftercare Instruction Sheet on clinic letterhead. */
+export function DermAftercarePrintModal({
+  session,
+  onClose,
+}: {
+  session: DermSession | null;
+  onClose: () => void;
+}) {
+  const t = useT();
+  if (!session) return null;
+
+  const profile = getAftercareProfileForCategory(session.category);
+  const sections: PrintSection[] = [];
+
+  if (session.postCareNotes) {
+    sections.push({
+      key: 'clinician-notes',
+      title: t('Clinician Specific Post-Care Instructions'),
+      tone: 'accent',
+      content: <p className="whitespace-pre-line font-medium">{session.postCareNotes}</p>,
+    });
+  }
+
+  sections.push({
+    key: 'dos-donts',
+    title: t(profile.title),
+    content: (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-emerald-300/60 bg-emerald-50/40 p-2.5 text-xs">
+          <div className="mb-1 font-bold uppercase tracking-wide text-emerald-900">{t('Do · Recommended Care')}</div>
+          <ul className="list-inside list-disc space-y-1 text-slate-800">
+            {profile.dos.map((item, i) => (
+              <li key={i}>{t(item)}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="rounded-lg border border-rose-300/60 bg-rose-50/40 p-2.5 text-xs">
+          <div className="mb-1 font-bold uppercase tracking-wide text-rose-900">{t('Avoid · Precautions')}</div>
+          <ul className="list-inside list-disc space-y-1 text-slate-800">
+            {profile.donts.map((item, i) => (
+              <li key={i}>{t(item)}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    ),
+  });
+
+  sections.push({
+    key: 'red-flags',
+    title: t('When to Contact the Clinic'),
+    content: <p className="font-semibold text-rose-800">{t(profile.redFlags)}</p>,
+  });
+
+  return (
+    <ProcedureVisitPrintModal<DermSession>
+      open
+      onClose={onClose}
+      modalTitle={`${t('Aftercare Sheet')} · ${session.sessionNumber}`}
+      printLabel={t('Print Post-Procedure Aftercare Sheet')}
+      documentTitle={t('Post-Procedure Aftercare')}
+      departmentLine={t('Department of Dermatology, Aesthetics & Laser')}
+      refNumber={session.sessionNumber}
+      date={session.scheduledDate}
+      headerFields={[
+        { label: t('Patient'), value: session.patientName },
+        { label: t('MRN'), value: session.patientMrn || '—' },
+        { label: t('Procedure'), value: session.procedureName },
+        {
+          label: t('Area / Session'),
+          value: `${session.bodyArea || t('As treated')} (#${session.sessionIndex}/${session.totalSessions})`,
+        },
+        {
+          label: t('Device'),
+          value: `${session.deviceUsed || t('Clinical System')}${session.wavelengthNm ? ` · ${session.wavelengthNm}` : ''}`,
+        },
+        { label: t('Clinician'), value: session.performedBy || t('Attending Specialist') },
+      ]}
+      sections={sections}
+      signOff={{
+        left: {
+          label: t('Package Progress'),
+          value:
+            session.totalSessions > 1
+              ? t('Session {i} of {total} completed/scheduled', { i: session.sessionIndex, total: session.totalSessions })
+              : t('Single session procedure'),
+        },
+        signName: session.performedBy || t('Dermatology & Laser Team'),
+        signSubtitle: t('Post-Care Guidance'),
+      }}
+    />
   );
 }

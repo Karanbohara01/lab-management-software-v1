@@ -240,6 +240,22 @@ export function DermatologyQueuePage() {
       }));
   }, [recentFollowUpPage?.content]);
 
+  const [startingVisitId, setStartingVisitId] = useState<number | null>(null);
+
+  const handleStartConsult = async (v: DermVisit) => {
+    if (v.status === 'CHECKED_IN') {
+      setStartingVisitId(v.id);
+      try {
+        await dermatologyApi.visits.updateStatus(v.id, 'IN_CONSULTATION');
+      } catch {
+        // Non-blocking: still open EMR even if status transition fails
+      } finally {
+        setStartingVisitId(null);
+      }
+    }
+    navigate(`/app/dermatology/visit/${v.id}`);
+  };
+
   const openFollowUpBooking = (v: DermVisit) => {
     if (v.patientId) {
       setPatientMode('REGISTERED');
@@ -545,8 +561,8 @@ export function DermatologyQueuePage() {
                       <Button variant="ghost" size="sm" onClick={() => setReceiptVisit(v)} title={t('Print Receipt')}>
                         <Printer className="h-3.5 w-3.5" aria-hidden />
                       </Button>
-                      <Button size="sm" onClick={() => navigate(`/app/dermatology/visit/${v.id}`)}>
-                        {t('Open EMR')}
+                      <Button size="sm" loading={startingVisitId === v.id} onClick={() => handleStartConsult(v)}>
+                        {v.status === 'CHECKED_IN' ? t('Start Consult') : t('Open EMR')}
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                       </Button>
                     </div>
@@ -662,8 +678,8 @@ export function DermatologyQueuePage() {
                           >
                             <Printer className="h-3.5 w-3.5" aria-hidden />
                           </Button>
-                          <Button size="sm" onClick={() => navigate(`/app/dermatology/visit/${v.id}`)}>
-                            {t('Open EMR')}
+                          <Button size="sm" loading={startingVisitId === v.id} onClick={() => handleStartConsult(v)}>
+                            {v.status === 'CHECKED_IN' ? t('Start Consult') : t('Open EMR')}
                             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                           </Button>
                         </div>

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   FileCheck2,
+  FileText,
   MessageCircle,
   PenTool,
   Plus,
@@ -37,7 +38,7 @@ import { ApiError } from '@/types/api';
 import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
-import { DermConsentPrintModal, DermReceiptModal } from './DermPrintModal';
+import { DermAftercarePrintModal, DermConsentPrintModal, DermReceiptModal } from './DermPrintModal';
 import { InjectionMapEditor, parseInjectionMap } from './InjectionMapEditor';
 import {
   LASER_PARAMETER_PRESETS,
@@ -113,6 +114,7 @@ export function DermatologyProceduresPage() {
   const [paySession, setPaySession] = useState<DermSession | null>(null);
   const [receiptSession, setReceiptSession] = useState<DermSession | null>(null);
   const [consentSession, setConsentSession] = useState<DermSession | null>(null);
+  const [aftercareSession, setAftercareSession] = useState<DermSession | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('CASH');
   const [payBusy, setPayBusy] = useState(false);
@@ -652,6 +654,9 @@ export function DermatologyProceduresPage() {
                           {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
                         </Button>
                       )}
+                      <Button variant="ghost" size="sm" onClick={() => setAftercareSession(s)} title={t('Print Post-Procedure Aftercare Sheet')}>
+                        <FileText className="h-3.5 w-3.5 text-rose-600" aria-hidden />
+                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => sharePostCareWhatsApp(s)} title={t('Share Post-Care via WhatsApp')}>
                         <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
                       </Button>
@@ -802,7 +807,10 @@ export function DermatologyProceduresPage() {
                                 {t('Pay')}
                               </Button>
                             )}
-                            <Button variant="ghost" size="sm" onClick={() => sharePostCareWhatsApp(s)} title={t('Share Post-Care via WhatsApp')}>
+                            <Button variant="ghost" size="sm" onClick={() => setAftercareSession(s)} title={t('Print Post-Procedure Aftercare Sheet')}>
+                        <FileText className="h-3.5 w-3.5 text-rose-600" aria-hidden />
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => sharePostCareWhatsApp(s)} title={t('Share Post-Care via WhatsApp')}>
                               <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
                             </Button>
                             <Button variant="ghost" size="sm" onClick={() => setReceiptSession(s)} title={t('Print Receipt')}>
@@ -1217,6 +1225,11 @@ export function DermatologyProceduresPage() {
         session={consentSession}
         onClose={() => setConsentSession(null)}
         onConsentSigned={() => refetch()}
+      />
+
+      <DermAftercarePrintModal
+        session={aftercareSession}
+        onClose={() => setAftercareSession(null)}
       />
     </>
   );

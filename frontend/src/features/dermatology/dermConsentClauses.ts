@@ -253,3 +253,117 @@ export function buildWhatsAppFollowUpReminder(visit: DermVisit): string {
   lines.push('Please continue your AM/PM skincare & SPF 50+ sun protection as advised. Reply to confirm your appointment slot!');
   return lines.join('\n');
 }
+
+export interface AftercareProfile {
+  title: string;
+  dos: string[];
+  donts: string[];
+  redFlags: string;
+}
+
+/**
+ * Returns tailored patient takeaway aftercare instructions per dermatology procedure category.
+ */
+export function getAftercareProfileForCategory(category: string | null | undefined): AftercareProfile {
+  const cat = (category || 'LASER').toUpperCase();
+
+  if (cat === 'HAIR_PRP') {
+    return {
+      title: 'Post-Hair PRP / GFC Aftercare Instructions',
+      dos: [
+        'Keep the scalp clean and dry for the first 24 hours; wash gently with mild shampoo the next day.',
+        'Use a cool compress if mild scalp tightness or tenderness occurs; paracetamol is safe if needed.',
+        'Resume topical Minoxidil or prescribed hair serums 24–48 hours after the session.',
+        'Stay well hydrated and maintain adequate protein/iron intake between monthly sessions.',
+      ],
+      donts: [
+        'Do NOT wash hair, oil scalp, or wear tight helmets/caps for 24 hours.',
+        'Avoid NSAID painkillers (ibuprofen, aspirin, diclofenac) for 72 hours — they blunt platelet growth factors.',
+        'Avoid swimming, sauna, heavy gym sweating, hair dye, or chemical styling for 48–72 hours.',
+      ],
+      redFlags: 'Contact the clinic promptly for spreading scalp redness, pus, fever, or worsening pain after 48 hours.',
+    };
+  }
+
+  if (cat === 'INJECTABLE') {
+    return {
+      title: 'Post-Injectable (Botox / Dermal Filler) Aftercare',
+      dos: [
+        'Remain upright (avoid lying flat) for at least 4 hours after neuromodulator injections.',
+        'Apply a clean wrapped ice pack gently for 10 minutes if mild swelling or bruising appears.',
+        'Sleep slightly elevated on the first night; expect final results to settle over 7–14 days.',
+      ],
+      donts: [
+        'Do NOT rub, massage, or apply firm pressure to treated areas for 24–48 hours.',
+        'Avoid strenuous workouts, sauna/steam, hot showers, facials, and alcohol for 24 hours.',
+        'Avoid blood-thinning supplements (fish oil, high-dose vitamin E) for 24h unless medically prescribed.',
+      ],
+      redFlags: 'Seek immediate clinic evaluation for blanching (white/dusky skin patch), severe pain, vision changes, or progressive asymmetry.',
+    };
+  }
+
+  if (cat === 'PEEL') {
+    return {
+      title: 'Post-Chemical Peel Skincare & Recovery Guide',
+      dos: [
+        'Wash gently with lukewarm water and a soap-free cleanser; pat dry without rubbing.',
+        'Apply generous ceramide / barrier repair moisturizer 2–3 times daily while skin feels tight.',
+        'Apply broad-spectrum SPF 50+ PA++++ every 3 hours during daylight for at least 2 weeks.',
+      ],
+      donts: [
+        'Do NOT pick, peel, scrub, or pull flaking skin — picking causes post-inflammatory dark spots (PIH).',
+        'Pause retinoids (adapalene/tretinoin), AHAs/BHAs, vitamin C, and scrubs for 5–7 days.',
+        'Avoid direct midday sun, steam rooms, waxing, or threading over treated zones for 7 days.',
+      ],
+      redFlags: 'Contact the clinic if you develop blistering, severe burning, honey-colored crusts, or fever blisters.',
+    };
+  }
+
+  if (cat === 'SURGICAL') {
+    return {
+      title: 'Post-Dermatosurgery / Biopsy / RF Cautery Wound Care',
+      dos: [
+        'Keep the bandage clean and dry for the first 24 hours unless advised otherwise.',
+        'Apply prescribed topical antibiotic / petrolatum ointment thinly twice daily to support moist healing.',
+        'Attend your scheduled suture removal or wound review appointment on time.',
+      ],
+      donts: [
+        'Do NOT pick off scabs or submerge the wound in pools/bathtubs until fully healed.',
+        'Avoid heavy lifting or stretching over the suture site for 5–7 days.',
+        'Protect healing pink skin with SPF 50+ once closed to minimize scarring and darkening.',
+      ],
+      redFlags: 'Call the clinic immediately for persistent bleeding soaking the dressing, spreading warmth/redness, pus, or fever.',
+    };
+  }
+
+  if (cat === 'FACIAL') {
+    return {
+      title: 'Post-Medical Facial Glow Care Guide',
+      dos: [
+        'Keep skin hydrated with a gentle ceramide moisturizer and drink plenty of water.',
+        'Apply broad-spectrum SPF 50+ sunscreen the next morning and daily thereafter.',
+        'Use a clean pillowcase tonight to protect freshly exfoliated pores.',
+      ],
+      donts: [
+        'Avoid heavy makeup, gym sauna, steam, and swimming for 24 hours.',
+        'Pause strong retinoids, scrubs, or at-home acid peels for 48 hours.',
+      ],
+      redFlags: 'Let the clinic know if unexpected hives, persistent redness >24h, or irritation occurs.',
+    };
+  }
+
+  return {
+    title: 'Post-Laser & Energy-Based Procedure Aftercare Sheet',
+    dos: [
+      'Apply soothing aloe/ceramide barrier moisturizer generously 2–3× daily for the next 5 days.',
+      'Use broad-spectrum SPF 50+ PA++++ sunscreen every 3 hours indoors & outdoors (strict sun protection prevents PIH).',
+      'Use a cool damp compress if mild warmth or expected perifollicular redness occurs in the first 24 hours.',
+    ],
+    donts: [
+      'Do NOT expose treated skin to direct sunlight, hot showers, sauna, steam, or strenuous sweating for 48–72 hours.',
+      'Pause retinoids, glycolic/salicylic acids, kojic scrubs, and bleaching creams for 5–7 days.',
+      'For Laser Hair Removal: do NOT wax, pluck, or thread between sessions (shaving only if needed).',
+    ],
+    redFlags: 'Contact the clinic immediately for blistering, oozing, unexpected dark/white patches, or worsening swelling.',
+  };
+}

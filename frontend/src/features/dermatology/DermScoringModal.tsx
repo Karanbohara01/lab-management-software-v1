@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Calculator, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { useT } from '@/i18n';
 import {
+  calculateBsa,
   calculateGags,
+  calculateIsotretinoin,
   calculateMmasi,
+  type BsaInput,
   type GagsInput,
   type MmasiInput,
   type MmasiRegion,
@@ -38,6 +42,8 @@ const MMASI_DARKNESS = [
   { value: 4, label: '4 · Severe' },
 ];
 
+type ScoringTool = 'gags' | 'mmasi' | 'bsa' | 'iso' | 'itch';
+
 interface DermScoringModalProps {
   open: boolean;
   onClose: () => void;
@@ -45,14 +51,16 @@ interface DermScoringModalProps {
 }
 
 /**
- * Interactive Dermatology Objective Severity Calculator:
+ * Interactive Clinical Dermatology Calculators:
  *  - GAGS (Global Acne Grading System, 0–44)
  *  - mMASI (Modified Melasma Area & Severity Index, 0–24)
+ *  - BSA % (Body Surface Area Rule of 9s — Psoriasis / Vitiligo / Eczema)
+ *  - Isotretinoin Cumulative Dose (120–150 mg/kg tracker)
  *  - Pruritus / Itch-VAS (0–10)
  */
 export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringModalProps) {
   const t = useT();
-  const [tool, setTool] = useState<'gags' | 'mmasi' | 'itch'>('gags');
+  const [tool, setTool] = useState<ScoringTool>('gags');
 
   const [gags, setGags] = useState<GagsInput>({
     forehead: 1,
@@ -70,17 +78,52 @@ export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringMo
     chin: { area: 0, darkness: 0 },
   });
 
+  const [bsa, setBsa] = useState<BsaInput>({
+    headNeck: 0,
+    anteriorTrunk: 2,
+    posteriorTrunk: 0,
+    leftArm: 1,
+    rightArm: 1,
+    leftLeg: 0,
+    rightLeg: 0,
+    genitalia: 0,
+  });
+
+  const [isoWeight, setIsoWeight] = useState('60');
+  const [isoDailyMg, setIsoDailyMg] = useState('20');
+  const [isoMonths, setIsoMonths] = useState('2');
+  const [isoTarget, setIsoTarget] = useState('120');
+
   const [itchVas, setItchVas] = useState(5);
 
   const gagsResult = useMemo(() => calculateGags(gags), [gags]);
   const mmasiResult = useMemo(() => calculateMmasi(mmasi), [mmasi]);
+  const bsaResult = useMemo(() => calculateBsa(bsa), [bsa]);
+  const isoResult = useMemo(
+    () =>
+      calculateIsotretinoin({
+        weightKg: Number(isoWeight) || 60,
+        dailyDoseMg: Number(isoDailyMg) || 20,
+        monthsCompleted: Number(isoMonths) || 0,
+        targetMgPerKg: Number(isoTarget) || 120,
+      }),
+    [isoWeight, isoDailyMg, isoMonths, isoTarget],
+  );
 
   const itchLabel =
     itchVas === 0 ? 'None' : itchVas <= 3 ? 'Mild' : itchVas <= 6 ? 'Moderate' : itchVas <= 8 ? 'Severe' : 'Very Severe';
   const itchSummary = `Pruritus / Itch-VAS: ${itchVas}/10 (${itchLabel})`;
 
   const currentSummary =
-    tool === 'gags' ? gagsResult.summaryLine : tool === 'mmasi' ? mmasiResult.summaryLine : itchSummary;
+    tool === 'gags'
+      ? gagsResult.summaryLine
+      : tool === 'mmasi'
+        ? mmasiResult.summaryLine
+        : tool === 'bsa'
+          ? bsaResult.summaryLine
+          : tool === 'iso'
+            ? isoResult.summaryLine
+            : itchSummary;
 
   const setRegion = (key: keyof MmasiInput, patch: Partial<MmasiRegion>) => {
     setMmasi((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
@@ -90,22 +133,26 @@ export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringMo
     <Modal
       open={open}
       onClose={onClose}
-      title={t('Clinical Dermatology Severity Calculators')}
-      description={t('Objective baseline & follow-up scores — inserts directly into Dermoscopy / Clinical Findings.')}
+      title={t('Clinical Dermatology Calculators')}
+      description={t('Objective severity & systemic dosing calculators — inserts directly into Clinical Findings.')}
       icon={<Calculator className="h-4 w-4 text-rose-600" aria-hidden />}
       size="lg"
     >
       <div className="space-y-4">
         <div className="flex flex-wrap gap-1.5">
-          {[
-            { id: 'gags', label: t('Acne · GAGS (0–44)') },
-            { id: 'mmasi', label: t('Melasma · mMASI (0–24)') },
-            { id: 'itch', label: t('Itch / Pruritus VAS (0–10)') },
-          ].map((item) => (
+          {(
+            [
+              { id: 'gags', label: t('Acne · GAGS') },
+              { id: 'mmasi', label: t('Melasma · mMASI') },
+              { id: 'bsa', label: t('BSA % (Rule of 9s)') },
+              { id: 'iso', label: t('Isotretinoin Dose') },
+              { id: 'itch', label: t('Itch-VAS (0–10)') },
+            ] as const
+          ).map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => setTool(item.id as 'gags' | 'mmasi' | 'itch')}
+              onClick={() => setTool(item.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 tool === item.id
                   ? 'bg-rose-600 text-white shadow-sm'
@@ -230,6 +277,124 @@ export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringMo
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {tool === 'bsa' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-xl border border-indigo-500/25 bg-indigo-500/5 px-4 py-3">
+              <div>
+                <div className="text-xs font-semibold text-muted">{t('Body Surface Area (Psoriasis / Vitiligo / Eczema)')}</div>
+                <div className="mt-0.5 text-xl font-bold text-foreground">
+                  {bsaResult.totalPercent}% <span className="text-xs font-normal text-muted">BSA (1 patient palm ≈ 1%)</span>
+                </div>
+              </div>
+              <Badge tone={bsaResult.totalPercent > 10 ? 'danger' : bsaResult.totalPercent >= 3 ? 'warning' : 'success'}>
+                {bsaResult.severity}
+              </Badge>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {(
+                [
+                  { key: 'headNeck', label: 'Head & Neck', max: 9 },
+                  { key: 'anteriorTrunk', label: 'Chest & Abdomen', max: 18 },
+                  { key: 'posteriorTrunk', label: 'Upper & Lower Back', max: 18 },
+                  { key: 'leftArm', label: 'Left Arm', max: 9 },
+                  { key: 'rightArm', label: 'Right Arm', max: 9 },
+                  { key: 'leftLeg', label: 'Left Leg', max: 18 },
+                  { key: 'rightLeg', label: 'Right Leg', max: 18 },
+                  { key: 'genitalia', label: 'Perineum / Groin', max: 1 },
+                ] as const
+              ).map((r) => (
+                <div key={r.key} className="rounded-lg border border-border bg-surface p-2.5">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="text-foreground">{t(r.label)}</span>
+                    <span className="font-mono text-rose-600">{bsa[r.key]}% / {r.max}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={r.max}
+                    step={0.5}
+                    value={bsa[r.key]}
+                    onChange={(e) => setBsa((prev) => ({ ...prev, [r.key]: Number(e.target.value) }))}
+                    className="mt-1.5 w-full accent-rose-600"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tool === 'iso' && (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-muted">{t('Isotretinoin Cumulative Dose Progress')}</div>
+                  <div className="mt-0.5 text-xl font-bold text-foreground">
+                    {isoResult.cumulativeMgPerKg} <span className="text-xs font-normal text-muted">/ {isoTarget} mg/kg</span>
+                  </div>
+                </div>
+                <Badge tone={isoResult.percentComplete >= 100 ? 'success' : 'info'}>
+                  {isoResult.percentComplete}% · ~{isoResult.monthsRemaining} mo left
+                </Badge>
+              </div>
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-surface">
+                <div
+                  className="h-full rounded-full bg-rose-600 transition-all"
+                  style={{ width: `${isoResult.percentComplete}%` }}
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted">
+                <span>Daily: <strong className="text-foreground">{isoResult.mgPerKgPerDay} mg/kg/day</strong></span>
+                <span>Completed: <strong className="text-foreground">{isoResult.cumulativeMg.toLocaleString()} mg</strong></span>
+                <span>Target: <strong className="text-foreground">{isoResult.targetTotalMg.toLocaleString()} mg</strong></span>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-4">
+              <Input
+                label={t('Weight (kg)')}
+                type="number"
+                min="25"
+                max="150"
+                value={isoWeight}
+                onChange={(e) => setIsoWeight(e.target.value)}
+              />
+              <Input
+                label={t('Daily Dose (mg)')}
+                type="number"
+                min="5"
+                max="100"
+                step="5"
+                value={isoDailyMg}
+                onChange={(e) => setIsoDailyMg(e.target.value)}
+              />
+              <Input
+                label={t('Months Taken')}
+                type="number"
+                min="0"
+                max="24"
+                step="0.5"
+                value={isoMonths}
+                onChange={(e) => setIsoMonths(e.target.value)}
+              />
+              <Input
+                label={t('Target (mg/kg)')}
+                type="number"
+                min="100"
+                max="150"
+                step="10"
+                value={isoTarget}
+                onChange={(e) => setIsoTarget(e.target.value)}
+              />
+            </div>
+
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-[11px] text-amber-900 dark:text-amber-200">
+              <strong>{t('Safety Reminder')}:</strong> {t('Check baseline & 6–8 wk LFT + Fasting Lipids · Strict pregnancy prevention (teratogenic) · Avoid ablative lasers / waxing for 6 months.')}
             </div>
           </div>
         )}

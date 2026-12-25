@@ -95,6 +95,100 @@ export function calculateMmasi(input: MmasiInput): MmasiResult {
 }
 
 /**
+ * Oral Isotretinoin Cumulative Dose Calculator.
+ * Standard dermatology target for nodulocystic / recalcitrant acne: 120–150 mg/kg.
+ */
+export interface IsotretinoinInput {
+  weightKg: number;
+  dailyDoseMg: number;
+  monthsCompleted: number;
+  targetMgPerKg?: number;
+}
+
+export interface IsotretinoinResult {
+  mgPerKgPerDay: number;
+  cumulativeMg: number;
+  cumulativeMgPerKg: number;
+  targetTotalMg: number;
+  remainingMg: number;
+  monthsRemaining: number;
+  percentComplete: number;
+  summaryLine: string;
+}
+
+export function calculateIsotretinoin(input: IsotretinoinInput): IsotretinoinResult {
+  const weight = Math.max(20, input.weightKg || 60);
+  const daily = Math.max(5, input.dailyDoseMg || 20);
+  const months = Math.max(0, input.monthsCompleted || 0);
+  const target = Math.max(100, Math.min(180, input.targetMgPerKg || 120));
+
+  const mgPerKgPerDay = Math.round((daily / weight) * 100) / 100;
+  const cumulativeMg = Math.round(daily * 30 * months);
+  const cumulativeMgPerKg = Math.round((cumulativeMg / weight) * 10) / 10;
+  const targetTotalMg = Math.round(weight * target);
+  const remainingMg = Math.max(0, targetTotalMg - cumulativeMg);
+  const monthsRemaining = remainingMg > 0 ? Math.round((remainingMg / (daily * 30)) * 10) / 10 : 0;
+  const percentComplete = Math.min(100, Math.round((cumulativeMg / Math.max(1, targetTotalMg)) * 100));
+
+  return {
+    mgPerKgPerDay,
+    cumulativeMg,
+    cumulativeMgPerKg,
+    targetTotalMg,
+    remainingMg,
+    monthsRemaining,
+    percentComplete,
+    summaryLine: `Isotretinoin ${daily}mg/d (${mgPerKgPerDay} mg/kg/d) · Cumulative: ${cumulativeMgPerKg}/${target} mg/kg (${percentComplete}% · ~${monthsRemaining} mo left)`,
+  };
+}
+
+/**
+ * Body Surface Area (BSA %) calculator using clinical Rule of 9s / palm percentages
+ * for Psoriasis, Vitiligo, Eczema, and Drug Eruptions.
+ */
+export interface BsaInput {
+  headNeck: number; // max 9%
+  anteriorTrunk: number; // max 18%
+  posteriorTrunk: number; // max 18%
+  leftArm: number; // max 9%
+  rightArm: number; // max 9%
+  leftLeg: number; // max 18%
+  rightLeg: number; // max 18%
+  genitalia: number; // max 1%
+}
+
+export interface BsaResult {
+  totalPercent: number;
+  severity: 'Clear' | 'Mild (<3%)' | 'Moderate (3–10%)' | 'Severe (>10%)';
+  summaryLine: string;
+}
+
+export function calculateBsa(input: BsaInput): BsaResult {
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(max, Math.round((v || 0) * 10) / 10));
+  const total =
+    clamp(input.headNeck, 9) +
+    clamp(input.anteriorTrunk, 18) +
+    clamp(input.posteriorTrunk, 18) +
+    clamp(input.leftArm, 9) +
+    clamp(input.rightArm, 9) +
+    clamp(input.leftLeg, 18) +
+    clamp(input.rightLeg, 18) +
+    clamp(input.genitalia, 1);
+
+  const totalPercent = Math.round(total * 10) / 10;
+  let severity: BsaResult['severity'] = 'Clear';
+  if (totalPercent > 10) severity = 'Severe (>10%)';
+  else if (totalPercent >= 3) severity = 'Moderate (3–10%)';
+  else if (totalPercent > 0) severity = 'Mild (<3%)';
+
+  return {
+    totalPercent,
+    severity,
+    summaryLine: `Affected BSA: ${totalPercent}% (${severity})`,
+  };
+}
+
+/**
  * Normalizes a Nepali or international phone number to digits for wa.me links.
  * 10-digit Nepali mobile numbers (98/97/96...) are prefixed with 977 automatically.
  */

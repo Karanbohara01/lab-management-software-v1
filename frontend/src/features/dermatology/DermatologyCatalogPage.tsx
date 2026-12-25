@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Edit2, Library, Plus, Power, Search, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Download, Edit2, Library, Plus, Power, Search, Sparkles, X } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -89,6 +89,55 @@ export function DermatologyCatalogPage() {
   }, [data, search, onlyActive]);
 
   const formSavings = computePackageSavings(form.unitPrice, form.defaultSessions, form.packagePrice);
+
+  const catalogKpis = useMemo(() => {
+    const items = data ?? [];
+    const activeCount = items.filter((i) => i.active).length;
+    const pkgItems = items.filter((i) => i.defaultSessions > 1 && i.packagePrice != null);
+    const pctList = pkgItems
+      .map((i) => computePackageSavings(i.unitPrice, i.defaultSessions, i.packagePrice)?.savedPercent ?? 0)
+      .filter((p) => p > 0);
+    const avgSavingsPct = pctList.length > 0 ? Math.round(pctList.reduce((a, b) => a + b, 0) / pctList.length) : 0;
+    return { total: items.length, activeCount, pkgCount: pkgItems.length, avgSavingsPct };
+  }, [data]);
+
+  const handleExportCsv = () => {
+    const rows = filteredItems;
+    if (rows.length === 0) {
+      toast.error(t('No procedures to export'));
+      return;
+    }
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['Code', 'Procedure Name', 'Category', 'Device', 'Wavelength', 'Default Sessions', 'Duration (min)', 'Single Price (NPR)', 'Package Price (NPR)', 'Status', 'Contraindications'];
+    const lines = [
+      header.join(','),
+      ...rows.map((r) =>
+        [
+          r.code,
+          r.name,
+          r.category,
+          r.deviceName ?? '',
+          r.wavelengthNm ?? '',
+          r.defaultSessions,
+          r.durationMinutes,
+          r.unitPrice,
+          r.packagePrice ?? '',
+          r.active ? 'Active' : 'Inactive',
+          r.contraindications ?? '',
+        ]
+          .map(esc)
+          .join(','),
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dermatology-tariff-catalog-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(t('Exported {n} procedures to CSV', { n: rows.length }));
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -233,33 +282,61 @@ export function DermatologyCatalogPage() {
         title={t('Dermatology & Laser Tariff Catalog')}
         description={t('Configure skin treatments, multi-session laser packages, wavelength specs & contraindications')}
         actions={
-          canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  const available = NEPAL_DERM_PROTOCOL_LIBRARY.filter(
-                    (p) => !existingCodes.has(p.code.toUpperCase()),
-                  ).map((p) => p.code);
-                  setSelectedLibraryCodes(available.slice(0, 6));
-                  setLibraryOpen(true);
-                }}
-              >
-                <Library className="h-4 w-4" aria-hidden />
-                {t('Skin & Laser Library')}
-              </Button>
-              <Button variant="secondary" onClick={handleSeedDefaults} loading={seeding}>
-                <Sparkles className="h-4 w-4" aria-hidden />
-                {t('Load Starter Protocols')}
-              </Button>
-              <Button onClick={openCreate}>
-                <Plus className="h-4 w-4" aria-hidden />
-                {t('Add Procedure')}
-              </Button>
-            </div>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={handleExportCsv}>
+              <Download className="h-4 w-4" aria-hidden />
+              {t('Export CSV')}
+            </Button>
+            {canEdit && (
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    const available = NEPAL_DERM_PROTOCOL_LIBRARY.filter(
+                      (p) => !existingCodes.has(p.code.toUpperCase()),
+                    ).map((p) => p.code);
+                    setSelectedLibraryCodes(available.slice(0, 6));
+                    setLibraryOpen(true);
+                  }}
+                >
+                  <Library className="h-4 w-4" aria-hidden />
+                  {t('Skin & Laser Library')}
+                </Button>
+                <Button variant="secondary" onClick={handleSeedDefaults} loading={seeding}>
+                  <Sparkles className="h-4 w-4" aria-hidden />
+                  {t('Load Starter Protocols')}
+                </Button>
+                <Button onClick={openCreate}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t('Add Procedure')}
+                </Button>
+              </>
+            )}
+          </div>
         }
       />
+
+      {/* Catalog Summary Strip */}
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Total Protocols')}</div>
+          <div className="mt-1 text-2xl font-bold text-foreground">{catalogKpis.total}</div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Active Tariffs')}</div>
+          <div className="mt-1 text-2xl font-bold text-emerald-600">{catalogKpis.activeCount}</div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Multi-Session Packages')}</div>
+          <div className="mt-1 text-2xl font-bold text-rose-600 dark:text-rose-400">{catalogKpis.pkgCount}</div>
+        </div>
+        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{t('Avg. Package Savings')}</div>
+          <div className="mt-1 text-2xl font-bold text-foreground">
+            {catalogKpis.avgSavingsPct > 0 ? `${catalogKpis.avgSavingsPct}%` : '—'}
+          </div>
+        </div>
+      </div>
 
       <Card className="mb-4 p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
