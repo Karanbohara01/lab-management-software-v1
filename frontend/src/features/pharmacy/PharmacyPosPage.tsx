@@ -45,6 +45,14 @@ import {
   Zap,
   Tag,
   BedDouble,
+  LayoutGrid,
+  List,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  CheckCircle2,
+  Receipt,
+  Percent,
 } from 'lucide-react';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { PharmacyHeader } from './PharmacyHeader';
@@ -103,7 +111,20 @@ export function PharmacyPosPage() {
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [catalogView, setCatalogView] = useState<'grid' | 'list'>('grid');
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const [showCustomerEditor, setShowCustomerEditor] = useState(false);
+  const [showExtras, setShowExtras] = useState(false);
+  const [showShiftSummary, setShowShiftSummary] = useState(false);
+  const [editingDosageId, setEditingDosageId] = useState<number | null>(null);
   const [mobilePane, setMobilePane] = useState<'catalog' | 'cart'>('catalog');
+
+  // Live shift summary telemetry
+  const { data: posStats, refetch: refetchPosStats } = useQuery(
+    () => pharmacyApi.stats().catch(() => null),
+    []
+  );
 
   // Load items
   const { data: itemsPage, loading: itemsLoading, refetch: refetchItems } = useQuery(
@@ -318,9 +339,33 @@ export function PharmacyPosPage() {
 
   const filteredItems = useMemo(() => {
     if (!itemsPage?.content) return [];
-    if (selectedCategory === 'ALL') return itemsPage.content;
-    return itemsPage.content.filter((item) => item.category === selectedCategory);
-  }, [itemsPage, selectedCategory]);
+    let list = itemsPage.content;
+    if (selectedCategory !== 'ALL') {
+      list = list.filter((item) => item.category === selectedCategory);
+    }
+    if (inStockOnly) {
+      list = list.filter((item) => item.totalStockUnits > 0);
+    }
+    return list;
+  }, [itemsPage, selectedCategory, inStockOnly]);
+
+  // Keep keyboard-highlighted search item in bounds
+  useEffect(() => {
+    setHighlightedIdx(0);
+  }, [search, selectedCategory, inStockOnly]);
+
+  const pendingRxCount = pendingRxData?.totalElements ?? pendingRxData?.content?.length ?? 0;
+
+  const findGenericSubstitute = useCallback(
+    (genericName: string) => {
+      setSelectedCategory('ALL');
+      setInStockOnly(true);
+      setSearch(genericName);
+      searchInputRef.current?.focus();
+      toast.success(t('Showing in-stock substitutes for {generic}', { generic: genericName }));
+    },
+    [t, toast]
+  );
 
   const addToCart = useCallback((item: PharmacyItem) => {
     if (item.totalStockUnits <= 0) {
@@ -542,6 +587,7 @@ export function PharmacyPosPage() {
       toast.success(t('Bill #{inv} dispensed successfully!', { inv: res.invoiceNumber }));
       if (isSoundEnabled) playCheckoutDingSound();
       refetchItems();
+      refetchPosStats();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Failed to complete sale'));
     } finally {
@@ -745,6 +791,22 @@ export function PharmacyPosPage() {
             <Scan className="h-3 w-3 animate-pulse" />
             <span>{lastScannedCode ? `Last: ${lastScannedCode}` : t('Scanner Ready')}</span>
           </span>
+
+          {/* Live Shift Counter Summary Pill */}
+          {posStats && (
+            <button
+              type="button"
+              onClick={() => setShowShiftSummary((v) => !v)}
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted/70 px-2.5 py-0.5 text-[11px] font-semibold text-foreground hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer tabular-nums"
+              title={t("Today's pharmacy shift summary")}
+            >
+              <Receipt className="h-3 w-3 text-primary" />
+              <span>
+                {t('Today')}: Rs. {(posStats.todaySalesAmount ?? 0).toLocaleString()}
+              </span>
+              {showShiftSummary ? <ChevronUp className="h-3 w-3 text-muted" /> : <ChevronDown className="h-3 w-3 text-muted" />}
+            </button>
+          )}
         </div>
 
         {/* Action Controls & Hotkeys */}
@@ -757,6 +819,11 @@ export function PharmacyPosPage() {
           >
             <ClipboardList className="h-3.5 w-3.5" />
             <span>{t('Pull Rx')}</span>
+            {pendingRxCount > 0 && (
+              <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 font-mono text-[10px] font-extrabold text-white tabular-nums">
+                {pendingRxCount}
+              </span>
+            )}
           </button>
 
           {/* Sound Toggle (F7) */}
@@ -830,6 +897,33 @@ export function PharmacyPosPage() {
         </div>
       </div>
 
+      {/* Expandable Today's Shift Summary Strip */}
+      {showShiftSummary && posStats && (
+        <div
+          data-print-hide
+          className="grid grid-cols-2 gap-2.5 rounded-xl border border-primary/20 bg-primary/[0.03] px-4 py-2.5 text-xs sm:grid-cols-4"
+        >
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">{t("Today's Sales")}</p>
+            <p className="font-mono text-sm font-extrabold text-primary tabular-nums">
+              Rs. {(posStats.todaySalesAmount ?? 0).toLocaleString()}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">{t('Pending e-Rx')}</p>
+            <p className="font-mono text-sm font-extrabold text-warning tabular-nums">{pendingRxCount}</p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">{t('Low Stock Items')}</p>
+            <p className="font-mono text-sm font-extrabold text-foreground tabular-nums">{posStats.lowStockCount ?? 0}</p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">{t('Expiring (30d)')}</p>
+            <p className="font-mono text-sm font-extrabold text-danger tabular-nums">{posStats.expiringIn30DaysCount ?? 0}</p>
+          </div>
+        </div>
+      )}
+
       {/* Mobile / Tablet Pane Switcher (< lg): instant 1-tap toggle between Medicine Catalog and Cart/Checkout */}
       <div
         className="sticky top-14 z-20 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface/95 p-1.5 shadow-card backdrop-blur-md lg:hidden"
@@ -886,26 +980,92 @@ export function PharmacyPosPage() {
             </div>
           )}
           {/* Search bar & Category chips */}
-          <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted" />
-              <Input
-                ref={searchInputRef}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('Search by brand name, generic formula, barcode, or rack... (Press F2)')}
-                className="pl-10 text-sm h-10"
-                autoFocus
-              />
-              {search && (
+          <div className="rounded-xl border border-border bg-surface p-3 shadow-card space-y-2.5">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted" />
+                <Input
+                  ref={searchInputRef}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (filteredItems.length === 0) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setHighlightedIdx((prev) => Math.min(prev + 1, filteredItems.length - 1));
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setHighlightedIdx((prev) => Math.max(prev - 1, 0));
+                    } else if (e.key === 'Enter' && search.trim().length > 0) {
+                      const target = filteredItems[highlightedIdx] ?? filteredItems[0];
+                      if (target && target.totalStockUnits > 0) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        addToCart(target);
+                        searchInputRef.current?.select();
+                      }
+                    }
+                  }}
+                  placeholder={t('Search brand, generic, barcode, or rack… (F2 · ↑↓ · Enter)')}
+                  className="pl-10 pr-8 text-sm h-10"
+                  autoFocus
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    aria-label={t('Clear search')}
+                    className="absolute right-2.5 top-2.5 rounded p-1 text-xs text-muted hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              {/* In-Stock-Only quick filter */}
+              <button
+                type="button"
+                onClick={() => setInStockOnly((v) => !v)}
+                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  inStockOnly
+                    ? 'border-success/40 bg-success/10 text-success'
+                    : 'border-border bg-surface-muted/60 text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+                }`}
+                title={t('Hide out-of-stock medicines')}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t('In Stock')}</span>
+              </button>
+
+              {/* Grid / Compact List view switcher */}
+              <div className="hidden sm:inline-flex h-10 shrink-0 items-center rounded-lg border border-border bg-surface-muted/50 p-0.5">
                 <button
                   type="button"
-                  onClick={() => setSearch('')}
-                  className="absolute right-3 top-3 text-xs text-muted hover:text-foreground cursor-pointer"
+                  onClick={() => setCatalogView('grid')}
+                  aria-label={t('Card grid view')}
+                  title={t('Card grid view')}
+                  className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                    catalogView === 'grid'
+                      ? 'bg-surface text-primary shadow-xs'
+                      : 'text-muted hover:text-foreground'
+                  }`}
                 >
-                  ✕
+                  <LayoutGrid className="h-4 w-4" />
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setCatalogView('list')}
+                  aria-label={t('Compact list view')}
+                  title={t('Compact list view')}
+                  className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                    catalogView === 'list'
+                      ? 'bg-surface text-primary shadow-xs'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <List className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div className="touch-scroll no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5 sm:flex-wrap">
@@ -933,8 +1093,8 @@ export function PharmacyPosPage() {
             </div>
           </div>
 
-          {/* Medicines Grid */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Medicines Grid or Compact List */}
+          <div className={catalogView === 'list' ? 'space-y-1.5' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
             {itemsLoading && !itemsPage ? (
               <PharmacyCardGridSkeleton
                 count={6}
@@ -948,11 +1108,120 @@ export function PharmacyPosPage() {
                   subtitle={t('Try adjusting your search query or category filter.')}
                 />
               </div>
-            ) : (
-              filteredItems.map((item) => {
+            ) : catalogView === 'list' ? (
+              filteredItems.map((item, idx) => {
                 const isOutOfStock = item.totalStockUnits <= 0;
                 const isLowStock = !isOutOfStock && item.totalStockUnits < item.minStockLevel;
                 const inCartLine = cart.find((c) => c.item.id === item.id);
+                const isHighlighted = search.trim().length > 0 && idx === highlightedIdx;
+
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => !isOutOfStock && addToCart(item)}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-xs transition-colors ${
+                      isOutOfStock
+                        ? 'border-border/50 bg-surface-muted/40 opacity-75'
+                        : isHighlighted
+                          ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/30 cursor-pointer'
+                          : inCartLine
+                            ? 'border-primary/50 bg-primary/[0.03] cursor-pointer'
+                            : 'border-border bg-surface hover:border-primary/40 hover:bg-surface-muted/30 cursor-pointer'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-foreground truncate">{item.name}</span>
+                        {item.isVatApplicable && (
+                          <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning">
+                            13% VAT
+                          </span>
+                        )}
+                        {item.rackLocation && (
+                          <span className="hidden md:inline-flex shrink-0 items-center gap-0.5 text-[10px] text-muted">
+                            <MapPin className="h-2.5 w-2.5" />
+                            {item.rackLocation}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+                        {item.genericName && <span className="truncate text-muted">{item.genericName}</span>}
+                        {isOutOfStock ? (
+                          <span className="font-bold text-danger">● {t('Out of Stock')}</span>
+                        ) : isLowStock ? (
+                          <span className="font-semibold text-warning">
+                            ● {item.totalStockPacks} {item.packUnit} ({item.totalStockUnits} {item.dispensingUnit})
+                          </span>
+                        ) : (
+                          <span className="font-medium text-success">
+                            ✓ {item.totalStockPacks} {item.packUnit}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right tabular-nums">
+                      <div className="font-bold text-foreground">
+                        Rs. {(item.packSize > 1 ? item.latestMrpPerPack || 0 : item.latestUnitMrp || 0).toFixed(2)}
+                      </div>
+                      <div className="text-[10px] text-muted">
+                        / {item.packSize > 1 ? item.packUnit : item.dispensingUnit}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      {isOutOfStock ? (
+                        item.genericName ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => findGenericSubstitute(item.genericName!)}
+                            className="h-7 gap-1 px-2 text-[11px] font-semibold text-primary"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            {t('Substitutes')}
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-muted">{t('Empty')}</span>
+                        )
+                      ) : inCartLine ? (
+                        <div className="inline-flex items-center rounded-lg border border-primary/40 bg-primary/5">
+                          <button
+                            type="button"
+                            onClick={() => decrementQty(item.id)}
+                            className="flex h-7 w-7 items-center justify-center rounded-l-lg text-primary hover:bg-primary/10 cursor-pointer"
+                            aria-label={t('Decrease quantity')}
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <span className="min-w-[22px] text-center font-mono text-xs font-extrabold tabular-nums text-primary">
+                            {inCartLine.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => incrementQty(item.id)}
+                            className="flex h-7 w-7 items-center justify-center rounded-r-lg text-primary hover:bg-primary/10 cursor-pointer"
+                            aria-label={t('Increase quantity')}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <Button size="sm" onClick={() => addToCart(item)} className="h-7 px-2.5 text-xs">
+                          <Plus className="mr-1 h-3 w-3" />
+                          {t('Add')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              filteredItems.map((item, idx) => {
+                const isOutOfStock = item.totalStockUnits <= 0;
+                const isLowStock = !isOutOfStock && item.totalStockUnits < item.minStockLevel;
+                const inCartLine = cart.find((c) => c.item.id === item.id);
+                const isHighlighted = search.trim().length > 0 && idx === highlightedIdx;
                 const skipMotion = isTestEnv();
 
                 return (
@@ -964,10 +1233,12 @@ export function PharmacyPosPage() {
                     onClick={() => !isOutOfStock && addToCart(item)}
                     className={`group relative flex flex-col justify-between rounded-xl border p-3.5 transition-colors duration-150 ${
                       isOutOfStock
-                        ? 'border-border/50 bg-surface-muted/40 opacity-60 cursor-not-allowed'
-                        : inCartLine
-                          ? 'border-primary/60 bg-primary/[0.03] ring-1 ring-primary/15 shadow-card cursor-pointer'
-                          : 'border-border bg-surface hover:border-primary/50 hover:shadow-md cursor-pointer'
+                        ? 'border-border/60 bg-surface-muted/40 opacity-80'
+                        : isHighlighted
+                          ? 'border-primary bg-primary/[0.06] ring-2 ring-primary/25 shadow-card cursor-pointer'
+                          : inCartLine
+                            ? 'border-primary/60 bg-primary/[0.03] ring-1 ring-primary/15 shadow-card cursor-pointer'
+                            : 'border-border bg-surface hover:border-primary/50 hover:shadow-md cursor-pointer'
                     }`}
                   >
                     <div>
@@ -1026,8 +1297,8 @@ export function PharmacyPosPage() {
                     </div>
 
                     {/* Bottom Pricing & Action */}
-                    <div className="mt-3.5 flex items-center justify-between border-t border-border pt-2.5 text-xs">
-                      <div className="tabular-nums">
+                    <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
+                      <div className="tabular-nums min-w-0">
                         {item.packSize > 1 ? (
                           <>
                             <span className="font-bold text-foreground">
@@ -1045,9 +1316,26 @@ export function PharmacyPosPage() {
                         )}
                       </div>
 
-                      {inCartLine ? (
+                      {isOutOfStock ? (
+                        item.genericName ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              findGenericSubstitute(item.genericName!);
+                            }}
+                            className="h-8 sm:h-7 shrink-0 gap-1 px-2.5 text-[11px] font-semibold text-primary"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            {t('Substitutes')}
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-muted">{t('Out')}</span>
+                        )
+                      ) : inCartLine ? (
                         <div
-                          className="inline-flex items-center rounded-lg border border-primary/40 bg-primary/5"
+                          className="inline-flex shrink-0 items-center rounded-lg border border-primary/40 bg-primary/5"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button
@@ -1073,12 +1361,11 @@ export function PharmacyPosPage() {
                       ) : (
                         <Button
                           size="sm"
-                          disabled={isOutOfStock}
                           onClick={(e) => {
                             e.stopPropagation();
                             addToCart(item);
                           }}
-                          className="h-8 sm:h-7 text-xs px-3 sm:px-2.5"
+                          className="h-8 sm:h-7 shrink-0 text-xs px-3 sm:px-2.5"
                         >
                           <Plus className="mr-1 h-3.5 w-3.5" />
                           {t('Add')}
@@ -1092,53 +1379,81 @@ export function PharmacyPosPage() {
           </div>
         </div>
 
-        {/* Right Side: Dispensing Counter / Active Cart */}
+        {/* Right Side: App-Grade Split-Scroll Dispensing Counter (Pinned Header + Scrollable Items + Pinned Checkout Footer) */}
         <div
-          className={`space-y-4 lg:sticky lg:top-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'} ${
+          className={`lg:sticky lg:top-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'} ${
             mobilePane === 'catalog' ? 'hidden lg:block' : 'block'
           }`}
         >
-          <div className="flex flex-col rounded-xl border border-border bg-surface p-4 shadow-card space-y-4">
-            {/* Customer & Prescriber Header */}
-            <div className="space-y-2 border-b border-border pb-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                  {t('Customer / Patient')}
-                </span>
+          <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card lg:max-h-[calc(100vh-5.5rem)]">
+            {/* TOP PINNED: Compact Customer & Prescriber Bar */}
+            <div className="shrink-0 space-y-2 border-b border-border bg-surface-muted/30 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomerEditor((v) => !v)}
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left hover:text-primary transition-colors cursor-pointer"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <User className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-bold text-foreground">
+                        {customerName.trim() || t('Walk-in Customer')}
+                      </span>
+                      {showCustomerEditor ? (
+                        <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-muted">
+                      {customerPhone ? `${customerPhone}` : t('Walk-in')}
+                      {doctorName ? ` · Dr. ${doctorName}` : ''}
+                    </p>
+                  </div>
+                </button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setIsRxModalOpen(true)}
-                    className="flex items-center gap-1 rounded-md border border-warning/30 bg-warning/15 px-2 py-0.5 text-xs font-bold text-warning hover:bg-warning/20 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/15 px-2 py-1 text-[11px] font-bold text-warning hover:bg-warning/25 transition-colors cursor-pointer"
                   >
                     <ClipboardList className="h-3.5 w-3.5" />
-                    {t('Pull Rx')}
+                    <span>{t('Pull Rx')}</span>
+                    {pendingRxCount > 0 && (
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 font-mono text-[10px] font-extrabold text-white tabular-nums">
+                        {pendingRxCount}
+                      </span>
+                    )}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setIsPatientModalOpen(true)}
-                    className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-semibold text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer"
                   >
-                    <User className="h-3.5 w-3.5" />
-                    {t('Lookup Patient')}
+                    <User className="h-3 w-3" />
+                    <span>{t('Patient')}</span>
                   </button>
 
-                  {(selectedPatientId || activeRxNumber) && (
+                  {(selectedPatientId || activeRxNumber || customerPhone || doctorName) && (
                     <button
                       type="button"
                       onClick={resetToWalkIn}
-                      className="text-xs text-muted hover:text-foreground cursor-pointer"
+                      className="rounded-md px-1.5 py-1 text-[11px] font-medium text-muted hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                      title={t('Reset to walk-in customer')}
                     >
-                      ({t('Reset')})
+                      ✕
                     </button>
                   )}
                 </div>
               </div>
 
               {activeRxNumber && (
-                <div className="flex items-center justify-between rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-xs">
+                <div className="flex items-center justify-between rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs">
                   <span className="flex items-center gap-1.5 font-bold text-foreground">
                     <ClipboardList className="h-3.5 w-3.5 text-warning" />
                     Rx: {activeRxNumber}
@@ -1153,279 +1468,389 @@ export function PharmacyPosPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Input
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder={t('Customer Name')}
-                  className="text-xs"
-                />
-                <Input
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder={t('Phone Number')}
-                  className="text-xs"
-                />
-              </div>
-
-              {/* Prescribing Doctor Attribution */}
-              <div className="pt-1">
-                <div className="flex items-center gap-1 text-xs text-muted mb-1">
-                  <Stethoscope className="h-3 w-3" />
-                  <span>{t('Prescribing Doctor (Optional)')}</span>
+              {showCustomerEditor && (
+                <div className="space-y-2 border-t border-border/70 pt-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <Input
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder={t('Customer Name')}
+                      className="text-xs h-8"
+                    />
+                    <Input
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder={t('Phone Number')}
+                      className="text-xs h-8"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Stethoscope className="h-3.5 w-3.5 shrink-0 text-muted" />
+                    <select
+                      value={doctorName}
+                      onChange={(e) => setDoctorName(e.target.value)}
+                      className="h-8 w-full rounded-md border border-input bg-surface px-2.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
+                    >
+                      <option value="">{t('— Self / OPD Walk-in (No Doctor) —')}</option>
+                      {doctorsData?.content?.map((d) => (
+                        <option key={d.id} value={d.fullName}>
+                          Dr. {d.fullName} {d.specialization ? `(${d.specialization})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <select
-                  value={doctorName}
-                  onChange={(e) => setDoctorName(e.target.value)}
-                  className="w-full rounded-md border border-input bg-surface px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="">{t('— Self / OPD Walk-in (No Doctor) —')}</option>
-                  {doctorsData?.content?.map((d) => (
-                    <option key={d.id} value={d.fullName}>
-                      Dr. {d.fullName} {d.specialization ? `(${d.specialization})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Cart Header & Counter */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <h3 className="font-bold text-sm text-foreground">{t('Dispense Items')}</h3>
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary tabular-nums">
-                  {cart.length}
-                </span>
-              </div>
-
-              {cart.length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearCart}
-                  className="flex items-center gap-1 text-xs text-danger hover:underline font-medium cursor-pointer"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  {t('Clear Cart')}
-                </button>
               )}
+
+              {/* Cart count & Clear row */}
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted">{t('Dispense Items')}</h3>
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary tabular-nums">
+                    {cart.length}
+                  </span>
+                </div>
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="flex items-center gap-1 text-[11px] text-danger hover:underline font-semibold cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    {t('Clear Cart')}
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Line Items List */}
-            <div className="max-h-[300px] min-h-[140px] space-y-2.5 overflow-y-auto pr-1">
+            {/* MIDDLE SCROLLABLE: Line Items + Clinical Safety Alerts */}
+            <div className="min-h-[150px] flex-1 space-y-2 overflow-y-auto p-3">
               {cart.length === 0 ? (
-                <div className="flex min-h-[140px] flex-col items-center justify-center rounded-lg border border-dashed border-border text-center text-muted">
+                <div className="flex min-h-[150px] flex-col items-center justify-center rounded-lg border border-dashed border-border text-center text-muted">
                   <FlatPosRegisterIcon className="h-8 w-8 mb-1.5 opacity-80" />
                   <p className="text-xs font-medium text-foreground">{t('No items in counter cart')}</p>
-                  <p className="text-[11px] text-muted">{t('Select medicines from the left to start dispensing')}</p>
+                  <p className="text-[11px] text-muted">{t('Search (F2), scan barcode, or tap medicines to dispense')}</p>
                 </div>
               ) : (
                 <AnimatePresence mode="popLayout">
-                  {cart.map((line) => (
-                    <motion.div
-                      key={line.item.id}
-                      layout
-                      initial={isTestEnv() ? false : { opacity: 0, x: 12, scale: 0.98 }}
-                      animate={{ opacity: 1, x: 0, scale: 1 }}
-                      exit={isTestEnv() ? undefined : { opacity: 0, x: -14, scale: 0.96 }}
-                      transition={SPRING_SNAPPY}
-                      className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs space-y-2"
-                    >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="font-bold text-foreground">{line.item.name}</span>
-                        {line.item.isVatApplicable && (
-                          <span className="ml-1.5 text-[10px] font-bold text-warning">
-                            (13% VAT)
-                          </span>
-                        )}
-                        <div className="text-[10px] text-muted">{line.item.genericName}</div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          title={t('Print Bedside Thermal Label')}
-                          onClick={() => handlePrintCartLineLabel(line)}
-                          className="text-muted hover:text-primary transition-colors p-1 rounded hover:bg-surface-muted cursor-pointer"
-                        >
-                          <Tag className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeFromCart(line.item.id)}
-                          className="text-muted hover:text-danger transition-colors p-1 rounded hover:bg-surface-muted cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Unit Switcher & Stepper Controls */}
-                    <div className="flex items-center justify-between gap-2">
-                      {line.item.packSize > 1 ? (
-                        <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
-                          <button
-                            type="button"
-                            onClick={() => updateLineUnit(line.item.id, 'PACK')}
-                            className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                              line.unitType === 'PACK'
-                                ? 'bg-primary text-primary-foreground shadow-sm'
-                                : 'text-muted hover:text-foreground'
-                            }`}
-                          >
-                            {line.item.packUnit} ({line.item.packSize})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateLineUnit(line.item.id, 'UNIT')}
-                            className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                              line.unitType === 'UNIT'
-                                ? 'bg-primary text-primary-foreground shadow-sm'
-                                : 'text-muted hover:text-foreground'
-                            }`}
-                          >
-                            {line.item.dispensingUnit} (Loose)
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-muted">{line.item.packUnit}</span>
-                      )}
-
-                      <div className="flex items-center gap-2">
-                        {/* Stepper buttons (thumb-sized on mobile) */}
-                        <div className="flex items-center rounded-lg border border-input bg-surface">
-                          <button
-                            type="button"
-                            onClick={() => decrementQty(line.item.id)}
-                            className="flex h-9 w-8 sm:h-7 sm:w-7 items-center justify-center text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-l-lg cursor-pointer"
-                          >
-                            <Minus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
-                          </button>
-                          <input
-                            type="number"
-                            min="1"
-                            value={line.quantity}
-                            onChange={(e) => updateLineQty(line.item.id, parseInt(e.target.value) || 1)}
-                            className="w-11 sm:w-10 text-center font-bold text-sm sm:text-xs bg-transparent border-0 focus:outline-none tabular-nums"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => incrementQty(line.item.id)}
-                            className="flex h-9 w-8 sm:h-7 sm:w-7 items-center justify-center text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-r-lg cursor-pointer"
-                          >
-                            <Plus className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
-                          </button>
-                        </div>
-
-                        <span className="font-bold text-foreground min-w-[70px] text-right tabular-nums">
-                          Rs. {line.totalPrice.toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Dosage Instructions */}
-                    <div className="flex items-center gap-1.5 pt-1">
-                      <span className="text-[10px] text-muted shrink-0">{t('Dose:')}</span>
-                      <select
-                        value={line.dosageInstruction}
-                        onChange={(e) => updateLineDosage(line.item.id, e.target.value)}
-                        className="w-full rounded border border-input bg-surface px-2 py-0.5 text-[11px] text-foreground focus:border-primary focus:outline-none"
+                  {cart.map((line) => {
+                    const isEditingDose = editingDosageId === line.item.id;
+                    return (
+                      <motion.div
+                        key={line.item.id}
+                        layout
+                        initial={isTestEnv() ? false : { opacity: 0, x: 10, scale: 0.98 }}
+                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                        exit={isTestEnv() ? undefined : { opacity: 0, x: -12, scale: 0.96 }}
+                        transition={SPRING_SNAPPY}
+                        className="rounded-lg border border-border bg-surface-muted/35 p-2.5 text-xs space-y-1.5"
                       >
-                        {DOSAGE_PRESETS.map((p) => (
-                          <option key={p} value={p}>
-                            {p}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </motion.div>
-                ))
-                }
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-foreground truncate">{line.item.name}</span>
+                              {line.item.isVatApplicable && (
+                                <span className="shrink-0 text-[10px] font-bold text-warning">13% VAT</span>
+                              )}
+                            </div>
+                            {line.item.genericName && (
+                              <div className="text-[10px] text-muted truncate">{line.item.genericName}</div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              title={t('Print Bedside Thermal Label')}
+                              onClick={() => handlePrintCartLineLabel(line)}
+                              className="text-muted hover:text-primary transition-colors p-1 rounded hover:bg-surface-muted cursor-pointer"
+                            >
+                              <Tag className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title={t('Remove item')}
+                              onClick={() => removeFromCart(line.item.id)}
+                              className="text-muted hover:text-danger transition-colors p-1 rounded hover:bg-surface-muted cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Compact Controls Row: Unit Switcher + Stepper + Total */}
+                        <div className="flex items-center justify-between gap-2">
+                          {line.item.packSize > 1 ? (
+                            <div className="inline-flex rounded-md border border-border bg-surface p-0.5">
+                              <button
+                                type="button"
+                                onClick={() => updateLineUnit(line.item.id, 'PACK')}
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                  line.unitType === 'PACK'
+                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                    : 'text-muted hover:text-foreground'
+                                }`}
+                              >
+                                {line.item.packUnit} ({line.item.packSize})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateLineUnit(line.item.id, 'UNIT')}
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                  line.unitType === 'UNIT'
+                                    ? 'bg-primary text-primary-foreground shadow-xs'
+                                    : 'text-muted hover:text-foreground'
+                                }`}
+                              >
+                                {line.item.dispensingUnit}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-muted">{line.item.packUnit}</span>
+                          )}
+
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center rounded-lg border border-input bg-surface">
+                              <button
+                                type="button"
+                                onClick={() => decrementQty(line.item.id)}
+                                className="flex h-8 w-7 sm:h-6 sm:w-6 items-center justify-center text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-l-lg cursor-pointer"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <input
+                                type="number"
+                                min="1"
+                                value={line.quantity}
+                                onChange={(e) => updateLineQty(line.item.id, parseInt(e.target.value) || 1)}
+                                className="w-10 sm:w-9 text-center font-bold text-xs bg-transparent border-0 focus:outline-none tabular-nums"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => incrementQty(line.item.id)}
+                                className="flex h-8 w-7 sm:h-6 sm:w-6 items-center justify-center text-muted hover:bg-surface-muted hover:text-foreground transition-colors rounded-r-lg cursor-pointer"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+
+                            <span className="font-bold text-foreground min-w-[66px] text-right tabular-nums">
+                              Rs. {line.totalPrice.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Compact Clickable Dosage Chip (expands preset pills on click) */}
+                        <div className="pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingDosageId(isEditingDose ? null : line.item.id)}
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors cursor-pointer"
+                          >
+                            <span>{t('Dose:')}</span>
+                            <span className="font-semibold text-foreground">{line.dosageInstruction}</span>
+                            <ChevronDown className="h-2.5 w-2.5" />
+                          </button>
+
+                          {isEditingDose && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {DOSAGE_PRESETS.map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() => {
+                                    updateLineDosage(line.item.id, preset);
+                                    setEditingDosageId(null);
+                                  }}
+                                  className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                    line.dosageInstruction === preset
+                                      ? 'border-primary bg-primary text-primary-foreground'
+                                      : 'border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                                  }`}
+                                >
+                                  {preset}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                 </AnimatePresence>
               )}
+
+              {/* Clinical Safety & Drug-Drug Interaction (DDI) Guardrail Banner */}
+              {cart.length > 0 && safetyResult && (
+                <div className="space-y-2 pt-1">
+                  {safetyResult.hasSevereContraindication && (
+                    <div className="rounded-xl border-2 border-danger/60 bg-danger/10 p-3 text-xs text-foreground space-y-2">
+                      <div className="flex items-center gap-2 font-bold text-danger">
+                        <ShieldAlert className="h-4 w-4 shrink-0 animate-pulse" />
+                        <span>{t('CRITICAL DRUG CONTRAINDICATION DETECTED')}</span>
+                      </div>
+
+                      <div className="space-y-1.5 divide-y divide-danger/20 text-[11px]">
+                        {safetyResult.interactions
+                          .filter((i) => i.severity === 'SEVERE_CONTRAINDICATED')
+                          .map((alert, idx) => (
+                            <div key={idx} className="pt-1.5 space-y-1">
+                              <div className="font-bold text-foreground flex items-center justify-between">
+                                <span>
+                                  {alert.drugAName} ↔ {alert.drugBName}
+                                </span>
+                                <Badge tone="danger">{t('Contraindicated')}</Badge>
+                              </div>
+                              <p className="font-semibold text-danger">{alert.interactionTitle}</p>
+                              <p className="text-muted-foreground">{alert.clinicalEffect}</p>
+                              <div className="rounded bg-surface p-1.5 font-medium text-foreground border border-danger/25">
+                                <span className="font-bold">{t('Advice:')} </span>
+                                {alert.recommendation}
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+
+                      <div className="border-t border-danger/25 pt-2">
+                        <label className="flex items-start gap-2 cursor-pointer font-bold text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={overrideSevereWarning}
+                            onChange={(e) => setOverrideSevereWarning(e.target.checked)}
+                            className="mt-0.5 rounded border-danger accent-danger"
+                          />
+                          <span>
+                            {t('Authorized Pharmacist Override: Confirmed with Prescribing Doctor & Patient Monitored')}
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {safetyResult.hasAllergyWarning && (
+                    <div className="rounded-xl border border-danger/40 bg-danger/10 p-2.5 text-xs text-foreground space-y-1">
+                      <div className="flex items-center gap-2 font-bold text-danger">
+                        <AlertTriangle className="h-4 w-4 shrink-0" />
+                        <span>{t('Patient Known Drug Allergy Alert')}</span>
+                      </div>
+                      {safetyResult.allergies.map((allergy, idx) => (
+                        <div key={idx} className="text-[11px] pl-6">
+                          <span className="font-bold">{allergy.itemName}</span> {t('matches known allergy')}{' '}
+                          <span className="font-mono font-bold text-danger">[{allergy.allergenGeneric}]</span>.{' '}
+                          {allergy.reactionDetails || ''}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {!safetyResult.hasSevereContraindication &&
+                    safetyResult.interactions.some((i) => i.severity === 'MODERATE_MONITOR') && (
+                      <div className="rounded-xl border border-warning/35 bg-warning/10 p-2.5 text-xs text-foreground space-y-1">
+                        <div className="flex items-center gap-2 font-bold text-warning">
+                          <AlertTriangle className="h-4 w-4 shrink-0" />
+                          <span>{t('Moderate Interaction · Patient Counseling Advised')}</span>
+                        </div>
+                        {safetyResult.interactions
+                          .filter((i) => i.severity === 'MODERATE_MONITOR')
+                          .map((alert, idx) => (
+                            <div key={idx} className="text-[11px] pl-6 space-y-0.5">
+                              <span className="font-bold">
+                                {alert.drugAName} ↔ {alert.drugBName}:
+                              </span>{' '}
+                              {alert.recommendation}
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
+                  {!safetyResult.hasSevereContraindication &&
+                    !safetyResult.hasAllergyWarning &&
+                    safetyResult.interactions.length === 0 && (
+                      <div className="flex items-center gap-1.5 rounded-lg border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>{t('Clinical Safety Verified · 0 Known Contraindications')}</span>
+                      </div>
+                    )}
+                </div>
+              )}
             </div>
 
-            {/* Financial Summary */}
-            <div className="space-y-1.5 border-t border-border pt-3 text-xs tabular-nums">
-              <div className="flex justify-between text-muted">
-                <span>{t('Subtotal (Item Total)')}</span>
-                <span>Rs. {subtotal.toFixed(2)}</span>
+            {/* BOTTOM PINNED CHECKOUT FOOTER — Always visible without scrolling */}
+            <div className="shrink-0 space-y-2.5 border-t border-border bg-surface-muted/35 p-3.5">
+              {/* Collapsible Discount & Refill SMS Extras */}
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setShowExtras((v) => !v)}
+                  className="inline-flex items-center gap-1 font-semibold text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                >
+                  <Percent className="h-3 w-3" />
+                  <span>
+                    {discountAmount > 0 || enableRefillReminder
+                      ? `${t('Discount')}${discountAmount > 0 ? ` Rs.${discountAmount}` : ''}${enableRefillReminder ? ` · ${t('Refill')} ${refillDays}d` : ''}`
+                      : t('Add discount / SMS refill reminder')}
+                  </span>
+                  {showExtras ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                </button>
+                <div className="flex items-center gap-2 text-muted tabular-nums">
+                  <span>{t('Sub')}: Rs.{subtotal.toFixed(0)}</span>
+                  {vatTotal > 0 && <span className="font-semibold text-warning">+VAT Rs.{vatTotal.toFixed(2)}</span>}
+                </div>
               </div>
 
-              <div className="flex justify-between items-center text-muted">
-                <label htmlFor="pos-discount" className="flex-1">
-                  {t('Discount (Rs.)')}
-                </label>
-                <input
-                  id="pos-discount"
-                  type="number"
-                  min={0}
-                  max={subtotal}
-                  step="0.01"
-                  value={discountInput}
-                  onChange={(e) => setDiscountInput(e.target.value)}
-                  placeholder="0.00"
-                  className="w-24 rounded-lg border border-border bg-surface px-2 py-1 text-right text-xs tabular-nums text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-              {discountAmount > 0 && (
-                <div className="flex justify-between font-semibold text-success">
-                  <span>{t('Bill Discount')}</span>
-                  <span>- Rs. {discountAmount.toFixed(2)}</span>
+              {showExtras && (
+                <div className="space-y-2 rounded-lg border border-border bg-surface p-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="pos-discount" className="font-medium text-muted">
+                      {t('Discount (Rs.)')}
+                    </label>
+                    <input
+                      id="pos-discount"
+                      type="number"
+                      min={0}
+                      max={subtotal}
+                      step="0.01"
+                      value={discountInput}
+                      onChange={(e) => setDiscountInput(e.target.value)}
+                      placeholder="0.00"
+                      className="w-24 rounded-lg border border-border bg-surface px-2 py-1 text-right text-xs tabular-nums text-foreground focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer font-medium text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={enableRefillReminder}
+                      onChange={(e) => setEnableRefillReminder(e.target.checked)}
+                      className="rounded border-input accent-primary"
+                    />
+                    <span className="flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5 text-primary" />
+                      {t('Send SMS Refill Reminder')}
+                    </span>
+                  </label>
+                  {enableRefillReminder && (
+                    <div className="flex items-center gap-2 pl-5">
+                      <span className="text-muted">{t('Course:')}</span>
+                      <Input
+                        type="number"
+                        min="1"
+                        className="w-16 text-center py-0.5 text-xs h-7"
+                        value={refillDays}
+                        onChange={(e) => setRefillDays(parseInt(e.target.value) || 0)}
+                      />
+                      <span className="text-muted">{t('days')}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {vatTotal > 0 && (
-                <div className="flex justify-between font-semibold text-warning">
-                  <span>{t('VAT 13% (Cosmetics / Taxable)')}</span>
-                  <span>+ Rs. {vatTotal.toFixed(2)}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between text-sm font-bold text-foreground border-t border-border pt-2">
-                <span>{t('Net Grand Total')}</span>
-                <span className="text-primary font-extrabold">Rs. {grandTotal.toFixed(2)}</span>
-              </div>
-            </div>
-
-            {/* Payment Method Selector */}
-            <div className="space-y-1.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                {t('Payment Mode')}
-              </span>
-              <div className="grid grid-cols-4 gap-1.5 text-xs">
-                {([
-                  { id: 'CASH', label: t('Cash'), icon: Banknote },
-                  { id: 'QR_FONEPAY', label: t('Fonepay'), icon: QrCode },
-                  { id: 'CARD', label: t('Card'), icon: CreditCard },
-                  { id: 'CREDIT', label: t('Credit'), icon: Building },
-                ] as const).map((mode) => {
-                  const Icon = mode.icon;
-                  const isSelected = paymentMethod === mode.id;
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setPaymentMethod(mode.id)}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 font-bold transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                          : 'border-border bg-surface-muted/60 text-muted-foreground hover:bg-surface-muted hover:text-foreground'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                      <span className="text-[11px]">{mode.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
+              {/* Active IPD Stay Banner */}
               {activeIpd && (
-                <div className="mt-2 rounded-lg border border-primary/25 bg-primary/5 p-2.5 text-xs space-y-1.5">
+                <div className="rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-2 text-xs space-y-1">
                   <div className="flex items-center gap-1.5 font-semibold text-primary">
                     <BedDouble className="h-3.5 w-3.5" />
                     <span>
-                      {t('Active IPD Stay')}: {activeIpd.wardName} · {t('Bed')} {activeIpd.bedNumber}
+                      {t('Active IPD')}: {activeIpd.wardName} · {t('Bed')} {activeIpd.bedNumber}
                     </span>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer font-semibold text-foreground">
@@ -1443,198 +1868,98 @@ export function PharmacyPosPage() {
                   </label>
                 </div>
               )}
-            </div>
 
-            {/* Cash Tendered Calculator (Active on CASH) */}
-            {!(activeIpd && chargeToIpd) && paymentMethod === 'CASH' && grandTotal > 0 && (
-              <div className="rounded-lg border border-success/25 bg-success/5 p-2.5 text-xs space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-foreground">
-                    {t('Cash Received from Customer:')}
-                  </span>
-                  <div className="w-28">
-                    <Input
+              {/* Compact 4-Mode Payment Selector */}
+              <div className="grid grid-cols-4 gap-1.5 text-xs">
+                {([
+                  { id: 'CASH', label: t('Cash'), icon: Banknote },
+                  { id: 'QR_FONEPAY', label: t('Fonepay'), icon: QrCode },
+                  { id: 'CARD', label: t('Card'), icon: CreditCard },
+                  { id: 'CREDIT', label: t('Credit'), icon: Building },
+                ] as const).map((mode) => {
+                  const Icon = mode.icon;
+                  const isSelected = paymentMethod === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(mode.id)}
+                      className={`flex items-center justify-center gap-1 rounded-lg border py-1.5 font-bold transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                          : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-[11px]">{mode.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Compact Cash Tender Strip + Instant Change Callout */}
+              {!(activeIpd && chargeToIpd) && paymentMethod === 'CASH' && grandTotal > 0 && (
+                <div className="rounded-lg border border-success/25 bg-success/5 px-2.5 py-2 text-xs space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap flex-1 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setTenderAmount(Math.ceil(grandTotal))}
+                        className="rounded border border-success/35 bg-surface px-2 py-0.5 text-[10px] font-bold text-success hover:bg-success/10 transition-colors cursor-pointer"
+                      >
+                        {t('Exact')}
+                      </button>
+                      {[100, 500, 1000, 2000].map((note) => (
+                        <button
+                          key={note}
+                          type="button"
+                          onClick={() => setTenderAmount(note)}
+                          className="rounded border border-success/35 bg-surface px-1.5 py-0.5 text-[10px] font-bold text-success hover:bg-success/10 transition-colors cursor-pointer tabular-nums"
+                        >
+                          {note}
+                        </button>
+                      ))}
+                    </div>
+                    <input
                       type="number"
-                      min={grandTotal}
+                      min={0}
                       value={tenderAmount}
                       onChange={(e) => setTenderAmount(e.target.value)}
-                      placeholder={grandTotal.toFixed(0)}
-                      className="text-right font-bold text-xs h-7 tabular-nums"
+                      placeholder={t('Cash')}
+                      className="w-20 rounded-md border border-success/35 bg-surface px-2 py-1 text-right font-mono text-xs font-bold tabular-nums text-foreground focus:border-success focus:outline-none"
                     />
                   </div>
-                </div>
-
-                {/* Quick denomination pills */}
-                <div className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setTenderAmount(grandTotal)}
-                    className="rounded border border-success/30 bg-surface px-2 py-0.5 text-[10px] font-bold text-success hover:bg-success/10 transition-colors cursor-pointer"
-                  >
-                    {t('Exact')}
-                  </button>
-                  {[100, 500, 1000].map((note) => (
-                    <button
-                      key={note}
-                      type="button"
-                      onClick={() => setTenderAmount(note)}
-                      className="rounded border border-success/30 bg-surface px-2 py-0.5 text-[10px] font-bold text-success hover:bg-success/10 transition-colors cursor-pointer tabular-nums"
-                    >
-                      Rs. {note}
-                    </button>
-                  ))}
-                </div>
-
-                {parsedTender > 0 && (
-                  <div className="flex justify-between items-center border-t border-success/20 pt-1.5 font-bold text-foreground tabular-nums">
-                    <span>{t('Change to Return:')}</span>
-                    <span className="text-sm font-extrabold text-success">
-                      Rs. {changeDue.toFixed(2)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Refill Reminder */}
-            <div className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs">
-              <label className="flex items-center gap-2 cursor-pointer font-medium text-foreground">
-                <input
-                  type="checkbox"
-                  checked={enableRefillReminder}
-                  onChange={(e) => setEnableRefillReminder(e.target.checked)}
-                  className="rounded border-input accent-primary"
-                />
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 text-primary" />
-                  {t('Send SMS Refill Reminder when course ends')}
-                </span>
-              </label>
-              {enableRefillReminder && (
-                <div className="mt-2 flex items-center gap-2 pl-5">
-                  <span className="text-muted">{t('Course duration:')}</span>
-                  <Input
-                    type="number"
-                    min="1"
-                    className="w-16 text-center py-0.5 text-xs h-7"
-                    value={refillDays}
-                    onChange={(e) => setRefillDays(parseInt(e.target.value) || 0)}
-                  />
-                  <span className="text-muted">{t('days')}</span>
+                  {parsedTender > 0 && (
+                    <div className="flex items-center justify-between border-t border-success/20 pt-1 font-bold tabular-nums">
+                      <span className="text-[11px] text-foreground">{t('Return Change:')}</span>
+                      <span className="font-mono text-sm font-extrabold text-success">
+                        Rs. {changeDue.toFixed(2)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
+
+              {/* Primary Pinned Checkout Button */}
+              <Button
+                onClick={handleCheckout}
+                loading={isSubmitting}
+                variant={safetyResult?.hasSevereContraindication && !overrideSevereWarning ? 'danger' : 'primary'}
+                disabled={
+                  cart.length === 0 ||
+                  isSubmitting ||
+                  (safetyResult?.hasSevereContraindication === true && !overrideSevereWarning)
+                }
+                className="w-full h-11 text-sm font-bold shadow-sm tabular-nums"
+              >
+                {!isSubmitting && <Printer className="mr-2 h-4 w-4" />}
+                {isSubmitting
+                  ? t('Processing Dispense...')
+                  : safetyResult?.hasSevereContraindication && !overrideSevereWarning
+                    ? t('Awaiting Pharmacist Clinical Override...')
+                    : `${t('Dispense & Print')} (F9) · Rs. ${grandTotal.toFixed(2)}`}
+              </Button>
             </div>
-
-            {/* Clinical Safety & Drug-Drug Interaction (DDI) Guardrail Banner */}
-            {cart.length > 0 && safetyResult && (
-              <div className="space-y-2">
-                {/* 1. Critical Severe Contraindications */}
-                {safetyResult.hasSevereContraindication && (
-                  <div className="rounded-xl border-2 border-danger/60 bg-danger/10 p-3.5 text-xs text-foreground space-y-2.5">
-                    <div className="flex items-center gap-2 font-bold text-danger">
-                      <ShieldAlert className="h-5 w-5 shrink-0 animate-pulse" />
-                      <span>{t('CRITICAL DRUG CONTRAINDICATION DETECTED')}</span>
-                    </div>
-
-                    <div className="space-y-2 divide-y divide-danger/20 text-[11px]">
-                      {safetyResult.interactions
-                        .filter((i) => i.severity === 'SEVERE_CONTRAINDICATED')
-                        .map((alert, idx) => (
-                          <div key={idx} className="pt-1.5 space-y-1">
-                            <div className="font-bold text-foreground flex items-center justify-between">
-                              <span>
-                                {alert.drugAName} ↔ {alert.drugBName}
-                              </span>
-                              <Badge tone="danger">{t('Contraindicated')}</Badge>
-                            </div>
-                            <p className="font-semibold text-danger">{alert.interactionTitle}</p>
-                            <p className="text-muted-foreground">{alert.clinicalEffect}</p>
-                            <div className="rounded bg-surface p-1.5 font-medium text-foreground border border-danger/25">
-                              <span className="font-bold">{t('Advice:')} </span>
-                              {alert.recommendation}
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-
-                    {/* Pharmacist Authorization Override Checkbox */}
-                    <div className="border-t border-danger/25 pt-2">
-                      <label className="flex items-start gap-2 cursor-pointer font-bold text-foreground">
-                        <input
-                          type="checkbox"
-                          checked={overrideSevereWarning}
-                          onChange={(e) => setOverrideSevereWarning(e.target.checked)}
-                          className="mt-0.5 rounded border-danger accent-danger"
-                        />
-                        <span>
-                          {t('Authorized Pharmacist Override: Confirmed with Prescribing Doctor & Patient Monitored')}
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-                )}
-
-                {/* 2. Patient Drug Allergy Warnings */}
-                {safetyResult.hasAllergyWarning && (
-                  <div className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-foreground space-y-1.5">
-                    <div className="flex items-center gap-2 font-bold text-danger">
-                      <AlertTriangle className="h-4 w-4 shrink-0" />
-                      <span>{t('Patient Known Drug Allergy Alert')}</span>
-                    </div>
-                    {safetyResult.allergies.map((allergy, idx) => (
-                      <div key={idx} className="text-[11px] pl-6">
-                        <span className="font-bold">{allergy.itemName}</span> {t('matches known allergy')} <span className="font-mono font-bold text-danger">[{allergy.allergenGeneric}]</span>. {allergy.reactionDetails || ''}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* 3. Moderate Interactions & Counseling Tips */}
-                {!safetyResult.hasSevereContraindication && safetyResult.interactions.some((i) => i.severity === 'MODERATE_MONITOR') && (
-                  <div className="rounded-xl border border-warning/35 bg-warning/10 p-3 text-xs text-foreground space-y-1.5">
-                    <div className="flex items-center gap-2 font-bold text-warning">
-                      <AlertTriangle className="h-4 w-4 shrink-0" />
-                      <span>{t('Moderate Interaction · Patient Counseling Advised')}</span>
-                    </div>
-                    {safetyResult.interactions
-                      .filter((i) => i.severity === 'MODERATE_MONITOR')
-                      .map((alert, idx) => (
-                        <div key={idx} className="text-[11px] pl-6 space-y-0.5">
-                          <span className="font-bold">{alert.drugAName} ↔ {alert.drugBName}:</span> {alert.recommendation}
-                        </div>
-                      ))}
-                  </div>
-                )}
-
-                {/* 4. Safety Verified Pill */}
-                {!safetyResult.hasSevereContraindication && !safetyResult.hasAllergyWarning && safetyResult.interactions.length === 0 && (
-                  <div className="flex items-center gap-1.5 rounded-lg border border-success/25 bg-success/10 px-2.5 py-1.5 text-[11px] font-semibold text-success">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>{t('Clinical Safety Verified · 0 Known Contraindications')}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Checkout Action Button */}
-            <Button
-              onClick={handleCheckout}
-              loading={isSubmitting}
-              variant={safetyResult?.hasSevereContraindication && !overrideSevereWarning ? 'danger' : 'primary'}
-              disabled={
-                cart.length === 0 ||
-                isSubmitting ||
-                (safetyResult?.hasSevereContraindication === true && !overrideSevereWarning)
-              }
-              className="w-full h-11 text-sm font-bold shadow-sm tabular-nums"
-            >
-              {!isSubmitting && <Printer className="mr-2 h-4 w-4" />}
-              {isSubmitting
-                ? t('Processing Dispense...')
-                : safetyResult?.hasSevereContraindication && !overrideSevereWarning
-                  ? t('Awaiting Pharmacist Clinical Override...')
-                  : `${t('Dispense & Print Bill')} (F9) — Rs. ${grandTotal.toFixed(2)}`}
-            </Button>
           </div>
         </div>
       </div>
@@ -1748,7 +2073,13 @@ export function PharmacyPosPage() {
                 <Tag className="h-4 w-4 text-primary" />
                 {t('Print Labels')}
               </Button>
-              <Button className="min-w-[10rem] flex-1" onClick={() => setReceipt(null)}>
+              <Button
+                className="min-w-[10rem] flex-1"
+                onClick={() => {
+                  setReceipt(null);
+                  setTimeout(() => searchInputRef.current?.focus(), 60);
+                }}
+              >
                 {t('Done (Next Customer)')}
               </Button>
             </div>

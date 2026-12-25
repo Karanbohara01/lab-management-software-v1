@@ -1,20 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { LayoutGrid, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { useQuery } from '@/hooks/useQuery';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { useT } from '@/i18n';
+import { pharmacyApi } from './api';
 import { FlatBarcodeLabelIcon, FlatPharmacyBottleIcon } from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import { usePharmacyAccess } from './pharmacyAccess';
 
 /**
- * Role-based, 2-tier decluttered Pharmacy Header:
+ * Role-based, 2-tier decluttered Pharmacy Header with live queue count badges:
  * - Level 1 (Workspace pills): switches between Dispensing / Store & PO / Safety — showing ONLY
  *   workspaces the logged-in staff member's role is permitted to access.
- * - Level 2 (Tab strip): shows ONLY the 3–5 permitted screens inside the active workspace instead
- *   of dumping all 13 flat pharmacy tabs onto every staff member.
+ * - Level 2 (Tab strip): shows ONLY the 3–5 permitted screens inside the active workspace with
+ *   live pending counts (Doctor Rx, Ward IPD, Reorder & PO, Expiry).
  */
 export function PharmacyHeader() {
   const t = useT();
@@ -29,9 +31,39 @@ export function PharmacyHeader() {
     activeWorkspace,
     activeWorkspaceTabs,
     canDispense,
+    canPurchase,
     canCatalog,
     canWardIndent,
   } = usePharmacyAccess(location.pathname);
+
+  const statsQ = useQuery(
+    () => (canDispense || canPurchase || canCatalog ? pharmacyApi.stats().catch(() => null) : Promise.resolve(null)),
+    [canDispense, canPurchase, canCatalog]
+  );
+  const pendingRxQ = useQuery(
+    () => (canDispense ? pharmacyApi.prescriptions.list({ status: 'PENDING', size: 1 }).catch(() => null) : Promise.resolve(null)),
+    [canDispense]
+  );
+  const pendingIndentsQ = useQuery(
+    () => (canWardIndent ? pharmacyApi.wardIndents.list({ status: 'PENDING', size: 1 }).catch(() => null) : Promise.resolve(null)),
+    [canWardIndent]
+  );
+
+  const tabBadgeCounts = useMemo<Record<string, { count: number; tone: 'warning' | 'danger' | 'info' }>>(() => {
+    const out: Record<string, { count: number; tone: 'warning' | 'danger' | 'info' }> = {};
+    const rxCount = pendingRxQ.data?.totalElements ?? 0;
+    if (rxCount > 0) out['prescriptions'] = { count: rxCount, tone: 'warning' };
+
+    const indentCount = pendingIndentsQ.data?.totalElements ?? 0;
+    if (indentCount > 0) out['ward-indents'] = { count: indentCount, tone: 'info' };
+
+    const lowStock = statsQ.data?.lowStockCount ?? 0;
+    if (lowStock > 0) out['reorder'] = { count: lowStock, tone: 'warning' };
+
+    const expiring = statsQ.data?.expiringIn30DaysCount ?? 0;
+    if (expiring > 0) out['expiry'] = { count: expiring, tone: 'danger' };
+    return out;
+  }, [pendingIndentsQ.data?.totalElements, pendingRxQ.data?.totalElements, statsQ.data?.expiringIn30DaysCount, statsQ.data?.lowStockCount]);
 
   useEffect(() => {
     activeTabRef.current?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: 'smooth' });
@@ -39,6 +71,21 @@ export function PharmacyHeader() {
   }, [location.pathname]);
 
   const showThermalLabels = canDispense || canCatalog || canWardIndent;
+
+  const badgeClass = (tone: 'warning' | 'danger' | 'info', isActive: boolean) => {
+    if (isActive) {
+      return tone === 'danger'
+        ? 'bg-danger/15 text-danger'
+        : tone === 'warning'
+          ? 'bg-warning/20 text-warning'
+          : 'bg-primary/15 text-primary';
+    }
+    return tone === 'danger'
+      ? 'bg-danger/15 text-danger'
+      : tone === 'warning'
+        ? 'bg-warning/15 text-warning'
+        : 'bg-primary/10 text-primary';
+  };
 
   return (
     <div
@@ -78,17 +125,27 @@ export function PharmacyHeader() {
                 const isCurrent = ws.id === activeWorkspace?.id;
                 const firstTab = ws.tabs[0];
                 if (!firstTab) return null;
+                const wsAlertTotal = ws.tabs.reduce((sum, tab) => sum + (tabBadgeCounts[tab.id]?.count ?? 0), 0);
                 return (
                   <Link
                     key={ws.id}
                     to={firstTab.to}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                       isCurrent
                         ? 'bg-primary text-primary-foreground shadow-xs'
                         : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
                     }`}
                   >
-                    {t(ws.shortLabel)}
+                    <span>{t(ws.shortLabel)}</span>
+                    {wsAlertTotal > 0 && (
+                      <span
+                        className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold tabular-nums ${
+                          isCurrent ? 'bg-white/20 text-white' : 'bg-warning/15 text-warning'
+                        }`}
+                      >
+                        {wsAlertTotal > 99 ? '99+' : wsAlertTotal}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -136,19 +193,29 @@ export function PharmacyHeader() {
                 {ws.tabs.map((item) => {
                   const isActive = location.pathname.startsWith(item.to);
                   const Icon = item.icon;
+                  const badge = tabBadgeCounts[item.id];
                   return (
                     <Link
                       key={item.to}
                       to={item.to}
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`flex min-h-[42px] items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                      className={`flex min-h-[42px] items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
                         isActive
                           ? 'border-primary/40 bg-primary/10 text-primary'
                           : 'border-border bg-surface text-foreground active:bg-surface-muted'
                       }`}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{t(item.label)}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t(item.label)}</span>
+                      </span>
+                      {badge && (
+                        <span
+                          className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold tabular-nums ${badgeClass(badge.tone, isActive)}`}
+                        >
+                          {badge.count > 99 ? '99+' : badge.count}
+                        </span>
+                      )}
                     </Link>
                   );
                 })}
@@ -167,6 +234,7 @@ export function PharmacyHeader() {
           {activeWorkspaceTabs.map((item) => {
             const isActive = location.pathname.startsWith(item.to);
             const Icon = item.icon;
+            const badge = tabBadgeCounts[item.id];
             return (
               <Link
                 key={item.to}
@@ -181,6 +249,13 @@ export function PharmacyHeader() {
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{t(item.label)}</span>
+                {badge && (
+                  <span
+                    className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1.5 font-mono text-[10px] font-bold tabular-nums ${badgeClass(badge.tone, isActive)}`}
+                  >
+                    {badge.count > 99 ? '99+' : badge.count}
+                  </span>
+                )}
                 {isActive &&
                   (skipMotion ? (
                     <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-primary" />

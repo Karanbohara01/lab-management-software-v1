@@ -21,6 +21,9 @@ import {
 } from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
+import { PharmacyMedicinePicker } from './PharmacyMedicinePicker';
+import { PatientPicker } from '@/features/patients/PatientPicker';
+import type { PatientListItem } from '@/features/patients/types';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -80,6 +83,7 @@ export function PharmacyPrescriptionsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form State for creating new Prescription
+  const [selectedPatientId, setSelectedPatientId] = useState<number | undefined>(undefined);
   const [patientName, setPatientName] = useState('');
   const [patientPhone, setPatientPhone] = useState('');
   const [patientMrn, setPatientMrn] = useState('');
@@ -156,6 +160,13 @@ export function PharmacyPrescriptionsPage() {
     setItems((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const handleSelectPatient = (p: PatientListItem) => {
+    setSelectedPatientId(p.id);
+    setPatientName(p.fullName);
+    setPatientPhone(p.phone || '');
+    setPatientMrn(p.mrn || '');
+  };
+
   const handleCreatePrescription = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patientName.trim()) {
@@ -174,6 +185,7 @@ export function PharmacyPrescriptionsPage() {
     try {
       setIsSubmitting(true);
       await pharmacyApi.prescriptions.create({
+        patientId: selectedPatientId,
         patientName,
         patientPhone: patientPhone || undefined,
         patientMrn: patientMrn || undefined,
@@ -188,6 +200,7 @@ export function PharmacyPrescriptionsPage() {
       toast.success(t('E-Prescription issued successfully'));
       setIsCreateModalOpen(false);
       // Reset form
+      setSelectedPatientId(undefined);
       setPatientName('');
       setPatientPhone('');
       setPatientMrn('');
@@ -727,6 +740,11 @@ export function PharmacyPrescriptionsPage() {
           <form onSubmit={handleCreatePrescription} className="space-y-4 text-xs">
             {/* Patient & Doctor Form Header */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border bg-surface-muted/30 p-3.5">
+              <div className="sm:col-span-2">
+                <label className="text-foreground block mb-1 font-bold">{t('Quick Lookup Registered Patient (Optional)')}</label>
+                <PatientPicker onSelect={handleSelectPatient} />
+              </div>
+
               <div>
                 <label className="text-foreground block mb-1 font-bold">{t('Patient Full Name *')}</label>
                 <Input
@@ -806,18 +824,11 @@ export function PharmacyPrescriptionsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-2.5">
                 <div className="sm:col-span-2 md:col-span-4">
                   <label className="text-muted block mb-1 font-bold">{t('Select Drug')}</label>
-                  <select
-                    className="h-8 w-full rounded-xl border border-border bg-surface px-2.5 text-xs"
+                  <PharmacyMedicinePicker
+                    medicines={medicinesPage?.content || []}
                     value={selectedItemId}
-                    onChange={(e) => setSelectedItemId(e.target.value ? Number(e.target.value) : '')}
-                  >
-                    <option value="">{t('-- Choose Medication --')}</option>
-                    {(medicinesPage?.content || []).map((med) => (
-                      <option key={med.id} value={med.id}>
-                        {med.name} ({med.dosageForm} {med.strength || ''}) - Stock: {med.totalStockUnits}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(id) => setSelectedItemId(id)}
+                  />
                 </div>
 
                 <div className="sm:col-span-1 md:col-span-2">
