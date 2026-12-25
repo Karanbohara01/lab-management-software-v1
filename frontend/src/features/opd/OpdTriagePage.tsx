@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CornerDownLeft, Search, Stethoscope, Users, X } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -65,6 +65,85 @@ const TRIAGE_ACUITY_PILLS: {
   },
 ];
 
+type VitalFlag = { label: string; tone: 'normal' | 'warn' | 'danger' } | null;
+
+function bpFlag(sysRaw: string, diaRaw: string): VitalFlag {
+  const s = Number(sysRaw);
+  const d = Number(diaRaw);
+  if (!sysRaw && !diaRaw) return null;
+  if ((sysRaw && s >= 180) || (diaRaw && d >= 120)) return { label: 'Crisis', tone: 'danger' };
+  if ((sysRaw && s < 90) || (diaRaw && d < 60)) return { label: 'Low BP', tone: 'danger' };
+  if ((sysRaw && s >= 140) || (diaRaw && d >= 90)) return { label: 'High BP', tone: 'warn' };
+  if ((sysRaw && s >= 130) || (diaRaw && d >= 85)) return { label: 'Elevated', tone: 'warn' };
+  return { label: 'Normal', tone: 'normal' };
+}
+
+function pulseFlag(raw: string): VitalFlag {
+  if (!raw) return null;
+  const v = Number(raw);
+  if (v < 50 || v > 120) return { label: v < 50 ? 'Bradycardia' : 'Tachycardia', tone: 'danger' };
+  if (v < 60 || v > 100) return { label: v < 60 ? 'Low HR' : 'High HR', tone: 'warn' };
+  return { label: 'Normal', tone: 'normal' };
+}
+
+function tempFlag(tempC: number | null): VitalFlag {
+  if (tempC == null || Number.isNaN(tempC)) return null;
+  if (tempC >= 39.0) return { label: 'High Fever', tone: 'danger' };
+  if (tempC < 35.5) return { label: 'Hypothermia', tone: 'danger' };
+  if (tempC >= 37.8) return { label: 'Fever', tone: 'warn' };
+  return { label: 'Normal', tone: 'normal' };
+}
+
+function spo2Flag(raw: string): VitalFlag {
+  if (!raw) return null;
+  const v = Number(raw);
+  if (v < 90) return { label: 'Critical O₂', tone: 'danger' };
+  if (v < 95) return { label: 'Low SpO₂', tone: 'warn' };
+  return { label: 'Normal', tone: 'normal' };
+}
+
+function respFlag(raw: string): VitalFlag {
+  if (!raw) return null;
+  const v = Number(raw);
+  if (v < 10 || v > 28) return { label: v < 10 ? 'Bradypnea' : 'Tachypnea', tone: 'danger' };
+  if (v < 12 || v > 20) return { label: 'Abnormal', tone: 'warn' };
+  return { label: 'Normal', tone: 'normal' };
+}
+
+function rbsFlag(raw: string): VitalFlag {
+  if (!raw) return null;
+  const v = Number(raw);
+  if (v < 70) return { label: 'Hypoglycemia', tone: 'danger' };
+  if (v >= 200) return { label: 'High Sugar', tone: 'danger' };
+  if (v >= 140) return { label: 'Elevated', tone: 'warn' };
+  return { label: 'Normal', tone: 'normal' };
+}
+
+function flagCardClasses(flag: VitalFlag): string {
+  if (!flag || flag.tone === 'normal') {
+    return 'border-border bg-surface-muted/25 focus-within:border-primary/50 focus-within:bg-surface focus-within:ring-2 focus-within:ring-primary/10';
+  }
+  if (flag.tone === 'danger') {
+    return 'border-rose-500/45 bg-rose-500/[0.04] focus-within:border-rose-500 focus-within:ring-2 focus-within:ring-rose-500/15';
+  }
+  return 'border-amber-500/45 bg-amber-500/[0.04] focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-500/15';
+}
+
+function FlagBadge({ flag, t }: { flag: VitalFlag; t: (k: string) => string }) {
+  if (!flag) return null;
+  const cls =
+    flag.tone === 'danger'
+      ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+      : flag.tone === 'warn'
+        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+  return (
+    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold leading-none ${cls}`}>
+      {t(flag.label)}
+    </span>
+  );
+}
+
 const PAIN_SCORE_LABELS = ['No Pain', 'Mild', 'Moderate', 'Severe'] as const;
 
 function painScoreTier(n: number): typeof PAIN_SCORE_LABELS[number] {
@@ -81,6 +160,23 @@ function bmiCategory(bmi: number): { label: string; className: string } {
   return { label: 'Obese', className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' };
 }
 
+/** Ordered keyboard-navigation slots for Enter / Shift+Enter progression. */
+const FIELD_ORDER = [
+  'bpSys',
+  'bpDia',
+  'pulse',
+  'temp',
+  'spo2',
+  'resp',
+  'rbs',
+  'weight',
+  'height',
+  'allergies',
+  'notes',
+] as const;
+
+type FieldKey = (typeof FIELD_ORDER)[number];
+
 export function OpdTriagePage() {
   const t = useT();
   const navigate = useNavigate();
@@ -91,12 +187,15 @@ export function OpdTriagePage() {
 
   const { data: queue = [], loading, refetch } = useQuery(() => opdApi.visits.queue(), []);
   const [filterMode, setFilterMode] = useState<'AWAITING' | 'ALL'>('AWAITING');
+  const [queueSearch, setQueueSearch] = useState('');
+  const [mobilePane, setMobilePane] = useState<'queue' | 'vitals'>(initialVisitId ? 'vitals' : 'queue');
   const [selectedId, setSelectedId] = useState<number | null>(initialVisitId ? Number(initialVisitId) : null);
 
   const [bpSystolic, setBpSystolic] = useState('');
   const [bpDiastolic, setBpDiastolic] = useState('');
   const [pulseBpm, setPulseBpm] = useState('');
-  const [temperatureC, setTemperatureC] = useState('');
+  const [tempUnit, setTempUnit] = useState<'C' | 'F'>('C');
+  const [tempInput, setTempInput] = useState('');
   const [spo2Percent, setSpo2Percent] = useState('');
   const [respiratoryRate, setRespiratoryRate] = useState('');
   const [weightKg, setWeightKg] = useState('');
@@ -108,10 +207,77 @@ export function OpdTriagePage() {
   const [triageNotes, setTriageNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
+  const fieldRefs = useRef<Partial<Record<FieldKey, HTMLInputElement | HTMLTextAreaElement | null>>>({});
+
+  const focusField = useCallback((key: FieldKey) => {
+    const el = fieldRefs.current[key];
+    if (!el) return;
+    el.focus();
+    if ('select' in el && typeof el.select === 'function') {
+      el.select();
+    }
+    el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, []);
+
+  const handleFieldKeyDown = useCallback(
+    (key: FieldKey) => (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key !== 'Enter') return;
+      // Ctrl+Enter / Cmd+Enter submits immediately from any field (including textarea)
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const form = e.currentTarget.closest('form');
+        form?.requestSubmit();
+        return;
+      }
+      // Inside textarea, plain Enter inserts a newline; Shift+Enter goes back to previous field
+      if (key === 'notes' && !e.shiftKey) return;
+
+      e.preventDefault();
+      const idx = FIELD_ORDER.indexOf(key);
+      const nextIdx = e.shiftKey ? idx - 1 : idx + 1;
+      if (nextIdx >= 0 && nextIdx < FIELD_ORDER.length) {
+        focusField(FIELD_ORDER[nextIdx]!);
+      }
+    },
+    [focusField],
+  );
+
+  // Convert displayed temperature (°C or °F) to canonical °C for clinical flags & API payload
+  const temperatureCNum = useMemo<number | null>(() => {
+    if (!tempInput.trim()) return null;
+    const raw = Number(tempInput);
+    if (!Number.isFinite(raw)) return null;
+    if (tempUnit === 'F') {
+      return Math.round(((raw - 32) * (5 / 9)) * 10) / 10;
+    }
+    return raw;
+  }, [tempInput, tempUnit]);
+
+  const toggleTempUnit = (nextUnit: 'C' | 'F') => {
+    if (nextUnit === tempUnit) return;
+    if (tempInput.trim() && Number.isFinite(Number(tempInput))) {
+      const val = Number(tempInput);
+      const converted = nextUnit === 'F' ? val * (9 / 5) + 32 : (val - 32) * (5 / 9);
+      setTempInput(converted.toFixed(1));
+    }
+    setTempUnit(nextUnit);
+  };
+
   const filteredQueue = useMemo(() => {
-    if (filterMode === 'ALL') return queue;
-    return queue.filter((v) => v.status === 'WAITING' || v.status === 'VITALS_DONE');
-  }, [queue, filterMode]);
+    const base =
+      filterMode === 'ALL'
+        ? queue
+        : queue.filter((v) => v.status === 'WAITING' || v.status === 'VITALS_DONE');
+    const q = queueSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (v) =>
+        v.patientName.toLowerCase().includes(q) ||
+        v.tokenDisplay.toLowerCase().includes(q) ||
+        (v.patientMrn && v.patientMrn.toLowerCase().includes(q)) ||
+        (v.doctorName && v.doctorName.toLowerCase().includes(q)),
+    );
+  }, [queue, filterMode, queueSearch]);
 
   useEffect(() => {
     if (!selectedId && filteredQueue.length > 0) {
@@ -131,7 +297,12 @@ export function OpdTriagePage() {
     setBpSystolic(v?.bpSystolic != null ? String(v.bpSystolic) : '');
     setBpDiastolic(v?.bpDiastolic != null ? String(v.bpDiastolic) : '');
     setPulseBpm(v?.pulseBpm != null ? String(v.pulseBpm) : '');
-    setTemperatureC(v?.temperatureC != null ? String(v.temperatureC) : '');
+    if (v?.temperatureC != null) {
+      const displayVal = tempUnit === 'F' ? (v.temperatureC * (9 / 5) + 32).toFixed(1) : String(v.temperatureC);
+      setTempInput(displayVal);
+    } else {
+      setTempInput('');
+    }
     setSpo2Percent(v?.spo2Percent != null ? String(v.spo2Percent) : '');
     setRespiratoryRate(v?.respiratoryRate != null ? String(v.respiratoryRate) : '');
     setWeightKg(v?.weightKg != null ? String(v.weightKg) : '');
@@ -141,7 +312,12 @@ export function OpdTriagePage() {
     setAllergies(v?.allergies ?? '');
     setTriagePriority(selectedVisit.triagePriority);
     setTriageNotes(v?.triageNotes ?? '');
-  }, [selectedVisit]);
+
+    // Auto-focus first vital input on desktop for immediate keyboard triage
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      window.setTimeout(() => fieldRefs.current.bpSys?.focus(), 60);
+    }
+  }, [selectedVisit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const computedBmi = useMemo(() => {
     const w = Number(weightKg);
@@ -153,50 +329,104 @@ export function OpdTriagePage() {
     return null;
   }, [weightKg, heightCm]);
 
+  const flags = useMemo(
+    () => ({
+      bp: bpFlag(bpSystolic, bpDiastolic),
+      pulse: pulseFlag(pulseBpm),
+      temp: tempFlag(temperatureCNum),
+      spo2: spo2Flag(spo2Percent),
+      resp: respFlag(respiratoryRate),
+      rbs: rbsFlag(bloodSugarMgdl),
+    }),
+    [bpSystolic, bpDiastolic, pulseBpm, temperatureCNum, spo2Percent, respiratoryRate, bloodSugarMgdl],
+  );
+
   const liveAbnormal = useMemo(() => {
     return isVitalAbnormal({
       bpSystolic: bpSystolic ? Number(bpSystolic) : null,
       bpDiastolic: bpDiastolic ? Number(bpDiastolic) : null,
       pulseBpm: pulseBpm ? Number(pulseBpm) : null,
-      temperatureC: temperatureC ? Number(temperatureC) : null,
+      temperatureC: temperatureCNum,
       spo2Percent: spo2Percent ? Number(spo2Percent) : null,
       respiratoryRate: respiratoryRate ? Number(respiratoryRate) : null,
     });
-  }, [bpSystolic, bpDiastolic, pulseBpm, temperatureC, spo2Percent, respiratoryRate]);
+  }, [bpSystolic, bpDiastolic, pulseBpm, temperatureCNum, spo2Percent, respiratoryRate]);
 
   const nextWaitingVisit = useMemo(
     () => queue.find((v) => v.status === 'WAITING' && v.id !== selectedId) ?? null,
     [queue, selectedId],
   );
 
+  const saveVitals = useCallback(
+    async (advanceToNext = false) => {
+      if (!selectedVisit || saving) return;
+      setSaving(true);
+      try {
+        await opdApi.vitals.record(selectedVisit.id, {
+          bpSystolic: bpSystolic ? Number(bpSystolic) : null,
+          bpDiastolic: bpDiastolic ? Number(bpDiastolic) : null,
+          pulseBpm: pulseBpm ? Number(pulseBpm) : null,
+          temperatureC: temperatureCNum,
+          spo2Percent: spo2Percent ? Number(spo2Percent) : null,
+          respiratoryRate: respiratoryRate ? Number(respiratoryRate) : null,
+          weightKg: weightKg ? Number(weightKg) : null,
+          heightCm: heightCm ? Number(heightCm) : null,
+          bloodSugarMgdl: bloodSugarMgdl ? Number(bloodSugarMgdl) : null,
+          painScore: painScore ? Number(painScore) : null,
+          allergies: allergies.trim() || undefined,
+          triagePriority,
+          triageNotes: triageNotes.trim() || undefined,
+        });
+        toast.success(t('Vitals saved for {token} — ready for consultation', { token: selectedVisit.tokenDisplay }));
+        refetch();
+        if (advanceToNext && nextWaitingVisit) {
+          setSelectedId(nextWaitingVisit.id);
+        }
+      } catch (err) {
+        toast.error(err instanceof ApiError ? err.message : t('Failed to record vitals'));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      selectedVisit,
+      saving,
+      bpSystolic,
+      bpDiastolic,
+      pulseBpm,
+      temperatureCNum,
+      spo2Percent,
+      respiratoryRate,
+      weightKg,
+      heightCm,
+      bloodSugarMgdl,
+      painScore,
+      allergies,
+      triagePriority,
+      triageNotes,
+      toast,
+      t,
+      refetch,
+      nextWaitingVisit,
+    ],
+  );
+
   const handleSaveVitals = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedVisit) return;
-    setSaving(true);
-    try {
-      await opdApi.vitals.record(selectedVisit.id, {
-        bpSystolic: bpSystolic ? Number(bpSystolic) : null,
-        bpDiastolic: bpDiastolic ? Number(bpDiastolic) : null,
-        pulseBpm: pulseBpm ? Number(pulseBpm) : null,
-        temperatureC: temperatureC ? Number(temperatureC) : null,
-        spo2Percent: spo2Percent ? Number(spo2Percent) : null,
-        respiratoryRate: respiratoryRate ? Number(respiratoryRate) : null,
-        weightKg: weightKg ? Number(weightKg) : null,
-        heightCm: heightCm ? Number(heightCm) : null,
-        bloodSugarMgdl: bloodSugarMgdl ? Number(bloodSugarMgdl) : null,
-        painScore: painScore ? Number(painScore) : null,
-        allergies: allergies.trim() || undefined,
-        triagePriority,
-        triageNotes: triageNotes.trim() || undefined,
-      });
-      toast.success(t('Vitals saved for {token} — ready for consultation', { token: selectedVisit.tokenDisplay }));
-      refetch();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : t('Failed to record vitals'));
-    } finally {
-      setSaving(false);
-    }
+    await saveVitals(false);
   };
+
+  // Global Ctrl+S / Cmd+S shortcut to save vitals rapidly
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void saveVitals(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saveVitals]);
 
   const handleCallToDoctor = async () => {
     if (!selectedVisit) return;
@@ -210,25 +440,100 @@ export function OpdTriagePage() {
     navigate(`/app/opd/consult/${selectedVisit.id}`);
   };
 
+  const selectPatient = (id: number) => {
+    setSelectedId(id);
+    setMobilePane('vitals');
+  };
+
+  const waitingCount = useMemo(() => queue.filter((v) => v.status === 'WAITING').length, [queue]);
+
   return (
     <OpdPageMotion>
       <OpdHeader />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* Mobile / Tablet Pane Switcher (< lg): 1-tap toggle between Triage Queue and Record Vitals */}
+      <div className="sticky top-14 z-20 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface/95 p-1.5 shadow-card backdrop-blur-md lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobilePane('queue')}
+          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition-all ${
+            mobilePane === 'queue'
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+          }`}
+        >
+          <Users className="h-4 w-4" aria-hidden />
+          <span>{t('Queue')} ({filteredQueue.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('vitals')}
+          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition-all ${
+            mobilePane === 'vitals'
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+          }`}
+        >
+          <Stethoscope className="h-4 w-4" aria-hidden />
+          <span className="truncate">
+            {selectedVisit ? `${selectedVisit.tokenDisplay} · ${selectedVisit.patientName.split(' ')[0]}` : t('Vitals')}
+          </span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
         {/* Left: Triage Queue List */}
-        <div className="lg:col-span-5 space-y-3">
-          <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 shadow-card">
-            <div className="flex items-center gap-2">
-              <FlatTriageVitalsIcon className="h-5 w-5" />
-              <span className="text-sm font-bold text-foreground">{t('Triage Queue ({n})', { n: filteredQueue.length })}</span>
+        <div
+          className={`lg:col-span-4 xl:col-span-4 space-y-3 lg:sticky lg:top-4 ${
+            mobilePane === 'vitals' ? 'hidden lg:block' : 'block'
+          }`}
+        >
+          <div className="rounded-xl border border-border bg-surface p-3 shadow-card space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FlatTriageVitalsIcon className="h-5 w-5 shrink-0" />
+                <span className="text-sm font-bold text-foreground">
+                  {t('Triage Queue')}
+                </span>
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-bold text-primary tabular-nums">
+                  {filteredQueue.length}
+                </span>
+                {waitingCount > 0 && (
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 tabular-nums">
+                    {waitingCount} {t('waiting')}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                <OpdFilterPill active={filterMode === 'AWAITING'} onClick={() => setFilterMode('AWAITING')}>
+                  {t('Waiting / Triaged')}
+                </OpdFilterPill>
+                <OpdFilterPill active={filterMode === 'ALL'} onClick={() => setFilterMode('ALL')}>
+                  {t('All')}
+                </OpdFilterPill>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <OpdFilterPill active={filterMode === 'AWAITING'} onClick={() => setFilterMode('AWAITING')}>
-                {t('Waiting / Triaged')}
-              </OpdFilterPill>
-              <OpdFilterPill active={filterMode === 'ALL'} onClick={() => setFilterMode('ALL')}>
-                {t('All Active')}
-              </OpdFilterPill>
+
+            {/* Compact Queue Search */}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" aria-hidden />
+              <input
+                type="text"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                placeholder={t('Filter by token, patient, MRN, or doctor…')}
+                className="h-8.5 w-full rounded-lg border border-border bg-surface-muted/40 pl-8 pr-7 text-xs text-foreground placeholder:text-muted focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-ring/20"
+              />
+              {queueSearch && (
+                <button
+                  type="button"
+                  onClick={() => setQueueSearch('')}
+                  aria-label={t('Clear search')}
+                  className="absolute right-2 top-2 rounded p-0.5 text-muted hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -242,31 +547,31 @@ export function OpdTriagePage() {
                 description={t('All checked-in OPD patients have completed triage vitals.')}
               />
             ) : (
-              <ul className="divide-y divide-border/70 max-h-[680px] overflow-y-auto">
+              <ul className="divide-y divide-border/70 max-h-[65vh] lg:max-h-[calc(100vh-15rem)] overflow-y-auto">
                 {filteredQueue.map((v) => {
                   const active = v.id === selectedId;
                   return (
                     <li key={v.id}>
                       <button
                         type="button"
-                        onClick={() => setSelectedId(v.id)}
-                        className={`w-full px-4 py-3 text-left transition-colors ${
+                        onClick={() => selectPatient(v.id)}
+                        className={`w-full px-3.5 py-3 text-left transition-colors cursor-pointer ${
                           active
-                            ? 'bg-rose-500/5 border-l-4 border-l-rose-500'
+                            ? 'bg-primary/[0.06] border-l-4 border-l-primary'
                             : 'hover:bg-surface-muted/50'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="rounded-md bg-primary px-2 py-0.5 font-mono text-xs font-bold text-primary-foreground">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="shrink-0 whitespace-nowrap rounded-md bg-primary px-2 py-0.5 font-mono text-[11px] font-bold text-primary-foreground">
                               {v.tokenDisplay}
                             </span>
-                            <span className="text-sm font-bold text-foreground">{v.patientName}</span>
+                            <span className="truncate text-sm font-bold text-foreground">{v.patientName}</span>
                           </div>
                           <OpdPriorityBadge priority={v.triagePriority} />
                         </div>
-                        <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
-                          <span>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted">
+                          <span className="truncate">
                             {v.patientAgeGender || t('Walk-in')} · {v.doctorName}
                           </span>
                           <OpdStatusBadge status={v.status} />
@@ -284,7 +589,11 @@ export function OpdTriagePage() {
         </div>
 
         {/* Right: Nursing Vitals Entry Form */}
-        <div className="lg:col-span-7">
+        <div
+          className={`lg:col-span-8 xl:col-span-8 ${
+            mobilePane === 'queue' ? 'hidden lg:block' : 'block'
+          }`}
+        >
           {!selectedVisit ? (
             <div className="rounded-xl border border-border bg-surface p-8 shadow-card">
               <OpdEmptyState
@@ -300,28 +609,39 @@ export function OpdTriagePage() {
                 initial={skipMotion ? false : { opacity: 0, x: 10 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={skipMotion ? undefined : { opacity: 0, x: -10 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.18 }}
                 onSubmit={handleSaveVitals}
-                className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
+                className="rounded-xl border border-border bg-surface p-4 sm:p-5 shadow-card space-y-4"
               >
                 {/* Patient Header + Live ECG */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-sm font-black text-primary-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-primary px-3 font-mono text-xs font-black tracking-wide text-primary-foreground shadow-xs">
                       {selectedVisit.tokenDisplay}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-base font-bold text-foreground">{selectedVisit.patientName}</h2>
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-base font-bold text-foreground">{selectedVisit.patientName}</h2>
                         <OpdStatusBadge status={selectedVisit.status} />
                       </div>
-                      <p className="text-xs text-muted">
-                        {selectedVisit.patientMrn || t('WALK-IN')} · {selectedVisit.patientAgeGender || ''} ·{' '}
+                      <p className="truncate text-xs text-muted">
+                        {selectedVisit.patientMrn || t('WALK-IN')}
+                        {selectedVisit.patientAgeGender ? ` · ${selectedVisit.patientAgeGender}` : ''}
+                        {' · '}
                         {selectedVisit.doctorName} ({selectedVisit.roomNumber || 'OPD'})
                       </p>
                     </div>
                   </div>
-                  <OpdAnimatedEcgWave className="hidden sm:block h-7 w-24" />
+                  <div className="hidden sm:flex items-center gap-3">
+                    <div className="hidden xl:flex items-center gap-1.5 rounded-lg border border-border bg-surface-muted/40 px-2.5 py-1 text-[11px] text-muted">
+                      <CornerDownLeft className="h-3 w-3 text-primary" aria-hidden />
+                      <span>{t('Enter: next field')}</span>
+                      <span className="text-border">·</span>
+                      <span className="font-mono font-semibold text-foreground">Ctrl+S</span>
+                      <span>{t('save')}</span>
+                    </div>
+                    <OpdAnimatedEcgWave className="h-7 w-20" />
+                  </div>
                 </div>
 
                 {/* Patient Journey Bar */}
@@ -343,7 +663,7 @@ export function OpdTriagePage() {
                             type="button"
                             size="sm"
                             variant="secondary"
-                            onClick={() => setSelectedId(nextWaitingVisit.id)}
+                            onClick={() => selectPatient(nextWaitingVisit.id)}
                             className="text-xs"
                           >
                             {t('Next Waiting ({token})', { token: nextWaitingVisit.tokenDisplay })}
@@ -371,132 +691,264 @@ export function OpdTriagePage() {
                 )}
 
                 {liveAbnormal && (
-                  <div className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-semibold text-danger">
-                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-                    <span>
-                      {t('Abnormal vital sign detected (BP/SpO₂/Temp/HR out of normal range). Consider escalating triage priority.')}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-semibold text-danger">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+                      <span>
+                        {t('Abnormal vital sign detected. Consider escalating triage priority.')}
+                      </span>
+                    </div>
+                    {triagePriority === 'ROUTINE' && (
+                      <button
+                        type="button"
+                        onClick={() => setTriagePriority('URGENT')}
+                        className="shrink-0 rounded-md border border-danger/40 bg-surface px-2.5 py-1 text-[11px] font-bold text-danger hover:bg-danger/10 cursor-pointer"
+                      >
+                        {t('Mark Urgent')}
+                      </button>
+                    )}
                   </div>
                 )}
 
-                {/* Primary Vitals Grid with Flaticon Rose Icons */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                      <FlatBloodPressureIcon className="h-5 w-5 shrink-0" />
-                      <span>{t('Blood Pressure (mmHg)')}</span>
+                {/* Primary Vitals Grid — responsive 1 -> 2 -> 3 cols with live per-vital badges & Enter progression */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {/* Blood Pressure */}
+                  <div className={`rounded-xl border p-3 space-y-2 transition-colors ${flagCardClasses(flags.bp)}`}>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-foreground">
+                        <FlatBloodPressureIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t('Blood Pressure')}</span>
+                        <span className="shrink-0 text-[10px] font-medium text-muted">mmHg</span>
+                      </div>
+                      <FlagBadge flag={flags.bp} t={t} />
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Input
-                        placeholder={t('Sys 120')}
-                        type="number"
-                        value={bpSystolic}
-                        onChange={(e) => setBpSystolic(e.target.value)}
-                      />
-                      <Input
-                        placeholder={t('Dia 80')}
-                        type="number"
-                        value={bpDiastolic}
-                        onChange={(e) => setBpDiastolic(e.target.value)}
-                      />
+                    <div className="flex items-center gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <input
+                          ref={(el) => { fieldRefs.current.bpSys = el; }}
+                          type="number"
+                          inputMode="numeric"
+                          placeholder="120"
+                          aria-label={t('Systolic blood pressure')}
+                          value={bpSystolic}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onKeyDown={handleFieldKeyDown('bpSys')}
+                          onChange={(e) => setBpSystolic(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-input bg-surface px-2.5 text-sm font-semibold tabular-nums text-foreground placeholder:font-normal placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
+                        />
+                        <span className="mt-0.5 block text-[10px] text-muted">{t('Systolic')}</span>
+                      </div>
+                      <span className="pb-4 text-sm font-bold text-muted" aria-hidden>/</span>
+                      <div className="min-w-0 flex-1">
+                        <input
+                          ref={(el) => { fieldRefs.current.bpDia = el; }}
+                          type="number"
+                          inputMode="numeric"
+                          placeholder="80"
+                          aria-label={t('Diastolic blood pressure')}
+                          value={bpDiastolic}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onKeyDown={handleFieldKeyDown('bpDia')}
+                          onChange={(e) => setBpDiastolic(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-input bg-surface px-2.5 text-sm font-semibold tabular-nums text-foreground placeholder:font-normal placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
+                        />
+                        <span className="mt-0.5 block text-[10px] text-muted">{t('Diastolic')}</span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                      <FlatHeartPulseIcon className="h-5 w-5 shrink-0" />
-                      <span>{t('Pulse / HR (bpm)')}</span>
+                  {/* Pulse / HR */}
+                  <div className={`rounded-xl border p-3 space-y-2 transition-colors ${flagCardClasses(flags.pulse)}`}>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-foreground">
+                        <FlatHeartPulseIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t('Pulse / HR')}</span>
+                        <span className="shrink-0 text-[10px] font-medium text-muted">bpm</span>
+                      </div>
+                      <FlagBadge flag={flags.pulse} t={t} />
                     </div>
-                    <Input
+                    <input
+                      ref={(el) => { fieldRefs.current.pulse = el; }}
                       type="number"
+                      inputMode="numeric"
                       placeholder="76"
+                      aria-label={t('Pulse / HR (bpm)')}
                       value={pulseBpm}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('pulse')}
                       onChange={(e) => setPulseBpm(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-surface px-3 text-sm font-semibold tabular-nums text-foreground placeholder:font-normal placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
                     />
+                    <span className="block text-[10px] text-muted">{t('Normal: 60–100 bpm')}</span>
                   </div>
 
-                  <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                      <FlatThermometerIcon className="h-5 w-5 shrink-0" />
-                      <span>{t('Temperature (°C)')}</span>
+                  {/* Temperature with °C / °F toggle */}
+                  <div className={`rounded-xl border p-3 space-y-2 transition-colors ${flagCardClasses(flags.temp)}`}>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-foreground">
+                        <FlatThermometerIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t('Temperature')}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <FlagBadge flag={flags.temp} t={t} />
+                        <div className="inline-flex rounded-md border border-border bg-surface p-0.5 text-[10px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => toggleTempUnit('C')}
+                            className={`rounded px-1.5 py-0.5 transition-colors cursor-pointer ${
+                              tempUnit === 'C' ? 'bg-primary text-primary-foreground' : 'text-muted hover:text-foreground'
+                            }`}
+                          >
+                            °C
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleTempUnit('F')}
+                            className={`rounded px-1.5 py-0.5 transition-colors cursor-pointer ${
+                              tempUnit === 'F' ? 'bg-primary text-primary-foreground' : 'text-muted hover:text-foreground'
+                            }`}
+                          >
+                            °F
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    <Input
+                    <input
+                      ref={(el) => { fieldRefs.current.temp = el; }}
                       type="number"
+                      inputMode="decimal"
                       step="0.1"
-                      placeholder="37.0"
-                      value={temperatureC}
-                      onChange={(e) => setTemperatureC(e.target.value)}
+                      placeholder={tempUnit === 'F' ? '98.6' : '37.0'}
+                      aria-label={t('Temperature')}
+                      value={tempInput}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('temp')}
+                      onChange={(e) => setTempInput(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-surface px-3 text-sm font-semibold tabular-nums text-foreground placeholder:font-normal placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
                     />
+                    <span className="block text-[10px] text-muted tabular-nums">
+                      {temperatureCNum != null
+                        ? tempUnit === 'F'
+                          ? `= ${temperatureCNum.toFixed(1)} °C`
+                          : `= ${(temperatureCNum * (9 / 5) + 32).toFixed(1)} °F`
+                        : tempUnit === 'F'
+                          ? t('Normal: 97.7–99.5 °F')
+                          : t('Normal: 36.5–37.5 °C')}
+                    </span>
                   </div>
 
-                  <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                      <FlatSpO2OximeterIcon className="h-5 w-5 shrink-0" />
-                      <span>{t('Oxygen SpO₂ (%)')}</span>
+                  {/* Oxygen SpO2 */}
+                  <div className={`rounded-xl border p-3 space-y-2 transition-colors ${flagCardClasses(flags.spo2)}`}>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-foreground">
+                        <FlatSpO2OximeterIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t('Oxygen SpO₂')}</span>
+                        <span className="shrink-0 text-[10px] font-medium text-muted">%</span>
+                      </div>
+                      <FlagBadge flag={flags.spo2} t={t} />
                     </div>
-                    <Input
+                    <input
+                      ref={(el) => { fieldRefs.current.spo2 = el; }}
                       type="number"
+                      inputMode="numeric"
                       min="50"
                       max="100"
                       placeholder="98"
+                      aria-label={t('Oxygen SpO₂ (%)')}
                       value={spo2Percent}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('spo2')}
                       onChange={(e) => setSpo2Percent(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-surface px-3 text-sm font-semibold tabular-nums text-foreground placeholder:font-normal placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
                     />
+                    <span className="block text-[10px] text-muted">{t('Normal: 95–100%')}</span>
                   </div>
 
-                  <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                      <FlatLungsRespIcon className="h-5 w-5 shrink-0" />
-                      <span>{t('Resp. Rate (/min)')}</span>
+                  {/* Resp. Rate */}
+                  <div className={`rounded-xl border p-3 space-y-2 transition-colors ${flagCardClasses(flags.resp)}`}>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-foreground">
+                        <FlatLungsRespIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t('Resp. Rate')}</span>
+                        <span className="shrink-0 text-[10px] font-medium text-muted">/min</span>
+                      </div>
+                      <FlagBadge flag={flags.resp} t={t} />
                     </div>
-                    <Input
+                    <input
+                      ref={(el) => { fieldRefs.current.resp = el; }}
                       type="number"
+                      inputMode="numeric"
                       placeholder="18"
+                      aria-label={t('Resp. Rate (/min)')}
                       value={respiratoryRate}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('resp')}
                       onChange={(e) => setRespiratoryRate(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-surface px-3 text-sm font-semibold tabular-nums text-foreground placeholder:font-normal placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
                     />
+                    <span className="block text-[10px] text-muted">{t('Normal: 12–20 /min')}</span>
                   </div>
 
-                  <div className="rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                      <FlatBloodDropSugarIcon className="h-5 w-5 shrink-0" />
-                      <span>{t('RBS / Sugar (mg/dL)')}</span>
+                  {/* RBS / Blood Sugar */}
+                  <div className={`rounded-xl border p-3 space-y-2 transition-colors ${flagCardClasses(flags.rbs)}`}>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-foreground">
+                        <FlatBloodDropSugarIcon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t('RBS / Sugar')}</span>
+                        <span className="shrink-0 text-[10px] font-medium text-muted">mg/dL</span>
+                      </div>
+                      <FlagBadge flag={flags.rbs} t={t} />
                     </div>
-                    <Input
+                    <input
+                      ref={(el) => { fieldRefs.current.rbs = el; }}
                       type="number"
+                      inputMode="numeric"
                       placeholder="105"
+                      aria-label={t('RBS / Sugar (mg/dL)')}
                       value={bloodSugarMgdl}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('rbs')}
                       onChange={(e) => setBloodSugarMgdl(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-surface px-3 text-sm font-semibold tabular-nums text-foreground placeholder:font-normal placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
                     />
+                    <span className="block text-[10px] text-muted">{t('Random normal: 70–140')}</span>
                   </div>
                 </div>
 
                 {/* Anthropometry & Auto BMI */}
-                <div className="rounded-xl border border-border bg-surface-muted/30 p-3">
-                  <div className="mb-2 flex items-center gap-2 text-xs font-bold text-foreground">
-                    <FlatBodyScaleIcon className="h-5 w-5 shrink-0" />
+                <div className="rounded-xl border border-border bg-surface-muted/25 p-3.5">
+                  <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-foreground">
+                    <FlatBodyScaleIcon className="h-4 w-4 shrink-0" />
                     <span>{t('Anthropometry & Auto-Calculated BMI')}</span>
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
                     <Input
+                      ref={(el) => { fieldRefs.current.weight = el; }}
                       label={t('Weight (kg)')}
                       type="number"
+                      inputMode="decimal"
                       step="0.1"
                       placeholder="65.0"
                       value={weightKg}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('weight')}
                       onChange={(e) => setWeightKg(e.target.value)}
                     />
                     <Input
+                      ref={(el) => { fieldRefs.current.height = el; }}
                       label={t('Height (cm)')}
                       type="number"
+                      inputMode="decimal"
                       step="0.5"
                       placeholder="170"
                       value={heightCm}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('height')}
                       onChange={(e) => setHeightCm(e.target.value)}
                     />
                     <div className="rounded-lg border border-border bg-surface px-3 py-2">
                       <span className="block text-[10px] font-bold uppercase text-muted">{t('Calculated BMI')}</span>
-                      <div className="mt-0.5 flex items-center gap-2">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-primary tabular-nums">
                           {computedBmi ? t('{bmi} kg/m²', { bmi: computedBmi }) : '—'}
                         </span>
@@ -513,8 +965,8 @@ export function OpdTriagePage() {
                   </div>
                 </div>
 
-                {/* Priority, Pain Score & Allergies */}
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {/* Priority & Allergies */}
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-foreground">{t('Triage Acuity')}</label>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -526,14 +978,14 @@ export function OpdTriagePage() {
                             type="button"
                             onClick={() => setTriagePriority(lvl.value)}
                             aria-pressed={active}
-                            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all ${
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-all cursor-pointer ${
                               active
                                 ? lvl.activeClass
                                 : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
                             }`}
                           >
                             <span className={`h-2 w-2 shrink-0 rounded-full ${lvl.dot}`} aria-hidden />
-                            {t(lvl.label)}
+                            <span className="truncate">{t(lvl.label)}</span>
                           </button>
                         );
                       })}
@@ -548,8 +1000,11 @@ export function OpdTriagePage() {
                       </label>
                       <button
                         type="button"
-                        onClick={() => setAllergies('NKDA')}
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                        onClick={() => {
+                          setAllergies('NKDA');
+                          focusField('notes');
+                        }}
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
                           allergies.trim().toUpperCase() === 'NKDA'
                             ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             : 'border-border bg-surface-muted/50 text-muted-foreground hover:border-primary/40 hover:text-primary'
@@ -559,13 +1014,17 @@ export function OpdTriagePage() {
                       </button>
                     </div>
                     <Input
+                      ref={(el) => { fieldRefs.current.allergies = el; }}
                       placeholder={t('e.g., NKDA, Penicillin, Sulfa...')}
                       value={allergies}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={handleFieldKeyDown('allergies')}
                       onChange={(e) => setAllergies(e.target.value)}
                     />
                   </div>
                 </div>
 
+                {/* Pain Score (responsive 6-col on mobile, 11-col on sm+) */}
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
@@ -584,7 +1043,7 @@ export function OpdTriagePage() {
                       {painScore}/10 · {t(painScoreTier(Number(painScore)))}
                     </span>
                   </div>
-                  <div className="grid grid-cols-11 gap-1">
+                  <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-11 sm:gap-1">
                     {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
                       const active = Number(painScore) === n;
                       const activeStyle =
@@ -599,7 +1058,7 @@ export function OpdTriagePage() {
                           type="button"
                           onClick={() => setPainScore(String(n))}
                           aria-pressed={active}
-                          className={`h-8 rounded-md border text-xs font-bold tabular-nums transition-all ${
+                          className={`h-9 sm:h-8 rounded-md border text-xs font-bold tabular-nums transition-all cursor-pointer ${
                             active
                               ? activeStyle
                               : 'border-border bg-surface text-muted-foreground hover:border-primary/40 hover:text-foreground'
@@ -612,18 +1071,25 @@ export function OpdTriagePage() {
                   </div>
                 </div>
 
+                {/* Nursing Triage Observations */}
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">{t('Nursing Triage Observations')}</label>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-foreground">{t('Nursing Triage Observations')}</label>
+                    <span className="hidden sm:inline text-[10px] text-muted">{t('Ctrl+Enter to save')}</span>
+                  </div>
                   <textarea
+                    ref={(el) => { fieldRefs.current.notes = el; }}
                     rows={2}
                     value={triageNotes}
+                    onKeyDown={handleFieldKeyDown('notes')}
                     onChange={(e) => setTriageNotes(e.target.value)}
                     placeholder={t('Airway, breathing, consciousness, acute distress notes...')}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full rounded-lg border border-input bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                {/* Sticky-friendly Action Footer */}
+                <div className="sticky bottom-0 -mx-4 sm:-mx-5 -mb-4 sm:-mb-5 flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-border bg-surface/95 px-4 py-3 sm:px-5 backdrop-blur-sm">
                   <Button
                     type="button"
                     size="sm"
@@ -632,17 +1098,32 @@ export function OpdTriagePage() {
                     className="gap-1.5 text-xs"
                   >
                     <FlatDoctorDeskIcon className="h-4 w-4" />
-                    {t('Skip / Open Consult EMR')}
+                    <span className="hidden sm:inline">{t('Skip / Open Consult EMR')}</span>
+                    <span className="sm:hidden">{t('Consult EMR')}</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                   </Button>
-                  <Button type="submit" disabled={saving} className="gap-1.5">
-                    <FlatCheckInIcon className="h-4 w-4" />
-                    {saving
-                      ? t('Saving Vitals…')
-                      : selectedVisit.status === 'WAITING'
-                        ? t('Save Vitals & Ready for Doctor →')
-                        : t('Update Vitals')}
-                  </Button>
+                  <div className="flex flex-1 sm:flex-none flex-wrap items-center justify-end gap-2">
+                    {nextWaitingVisit && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={saving}
+                        onClick={() => void saveVitals(true)}
+                        className="text-xs"
+                      >
+                        {t('Save & Next ({token})', { token: nextWaitingVisit.tokenDisplay })}
+                      </Button>
+                    )}
+                    <Button type="submit" disabled={saving} className="gap-1.5 flex-1 sm:flex-none">
+                      <FlatCheckInIcon className="h-4 w-4" />
+                      {saving
+                        ? t('Saving Vitals…')
+                        : selectedVisit.status === 'WAITING'
+                          ? t('Save Vitals & Ready for Doctor')
+                          : t('Update Vitals')}
+                    </Button>
+                  </div>
                 </div>
               </motion.form>
             </AnimatePresence>
