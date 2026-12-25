@@ -809,15 +809,48 @@ export function IpdBedCensusPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-bold text-foreground/90 mb-1.5">{t('Triage Level')}</label>
-                  <Select
-                    value={admitForm.triageLevel || 'ROUTINE'}
-                    onChange={(e) => setAdmitForm({ ...admitForm, triageLevel: e.target.value as TriageLevel })}
-                    options={[
-                      { value: 'CRITICAL', label: t('CRITICAL - Immediate') },
-                      { value: 'URGENT', label: t('URGENT - Priority') },
-                      { value: 'ROUTINE', label: t('ROUTINE - Standard') },
-                    ]}
-                  />
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        {
+                          value: 'ROUTINE',
+                          label: 'Routine',
+                          dot: 'bg-emerald-500',
+                          activeClass: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20',
+                        },
+                        {
+                          value: 'URGENT',
+                          label: 'Urgent',
+                          dot: 'bg-amber-500',
+                          activeClass: 'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/20',
+                        },
+                        {
+                          value: 'CRITICAL',
+                          label: 'Critical',
+                          dot: 'bg-rose-500',
+                          activeClass: 'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/25',
+                        },
+                      ] as const
+                    ).map((lvl) => {
+                      const active = (admitForm.triageLevel || 'ROUTINE') === lvl.value;
+                      return (
+                        <button
+                          key={lvl.value}
+                          type="button"
+                          onClick={() => setAdmitForm({ ...admitForm, triageLevel: lvl.value as TriageLevel })}
+                          aria-pressed={active}
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-all ${
+                            active
+                              ? lvl.activeClass
+                              : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
+                          }`}
+                        >
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${lvl.dot}`} aria-hidden />
+                          {t(lvl.label)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>

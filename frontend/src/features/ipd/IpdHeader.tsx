@@ -68,22 +68,18 @@ export function IpdHeader({ stats, onAdmitClick, onPostDailyTariffs }: IpdHeader
   return (
     <div className="bg-surface border-b border-border" data-print-hide>
       {/* Top Header & Telemetry Status Bar */}
-      <div className="px-4 lg:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70">
+      <div className="px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-border/70">
         <div className="flex items-center gap-3">
-          <motion.div
-            whileHover={skipMotion ? undefined : { rotate: [-5, 5, 0], scale: 1.08 }}
-            transition={{ duration: 0.35 }}
-            className="w-11 h-11 rounded-xl bg-rose-500/10 flex items-center justify-center shadow-sm border border-rose-500/20 shrink-0"
-          >
-            <FlatIpdCensusIcon className="h-7 w-7" />
-          </motion.div>
+          <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20 shrink-0">
+            <FlatIpdCensusIcon className="h-6 w-6" />
+          </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                 {t('Live Census')}
               </span>
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+              <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-foreground">
                 {t('Inpatient Department (IPD)')}
               </h1>
             </div>
@@ -96,14 +92,14 @@ export function IpdHeader({ stats, onAdmitClick, onPostDailyTariffs }: IpdHeader
         {/* Action Controls & Telemetry Pills */}
         <div className="flex items-center gap-3 flex-wrap">
           {stats && (
-            <div className="hidden sm:flex items-center gap-4 text-xs font-medium text-muted bg-surface-muted px-3.5 py-1.5 rounded-lg border border-border">
+            <div className="hidden sm:flex items-center gap-3.5 text-xs font-medium text-muted bg-surface-muted px-3 py-1.5 rounded-lg border border-border tabular-nums">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 {t('Vacant')}: <strong className="text-foreground font-bold">{stats.vacantBeds}</strong>
               </span>
               <span className="text-border">|</span>
               <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-rose-500" />
+                <span className="w-2 h-2 rounded-full bg-primary" />
                 {t('Occupied')}: <strong className="text-foreground font-bold">{stats.occupiedBeds}</strong>
               </span>
               <span className="text-border">|</span>
@@ -112,8 +108,8 @@ export function IpdHeader({ stats, onAdmitClick, onPostDailyTariffs }: IpdHeader
                 {t('Occupancy')}: <strong className="text-foreground font-bold">{stats.occupancyRate}%</strong>
               </span>
               <span className="text-border">|</span>
-              <span className="flex items-center gap-1.5 text-rose-600">
-                <FaHeartPulse className="text-xs animate-bounce" />
+              <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+                <FaHeartPulse className="text-xs" />
                 {t('Critical ICU')}: <strong className="font-bold">{stats.criticalIcuBeds}</strong>
               </span>
             </div>

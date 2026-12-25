@@ -350,11 +350,18 @@ export function OpdQueuePage() {
                         transition: { duration: 0.2, delay: Math.min(idx * 0.025, 0.25) },
                       };
 
+                  const priorityRowClass =
+                    v.triagePriority === 'EMERGENCY'
+                      ? 'border-l-4 border-l-rose-500 bg-rose-500/[0.025]'
+                      : v.triagePriority === 'URGENT'
+                        ? 'border-l-4 border-l-amber-400 bg-amber-500/[0.02]'
+                        : '';
+
                   return (
                     <RowTag
                       key={v.id}
                       {...rowProps}
-                      className="transition-colors hover:bg-surface-muted/40"
+                      className={`transition-colors hover:bg-surface-muted/40 ${priorityRowClass}`}
                     >
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
@@ -578,18 +585,27 @@ export function OpdQueuePage() {
               required
             />
             <div>
-              <label className="mb-1 block text-xs font-semibold text-foreground">{t('Payment Method')}</label>
-              <select
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground"
-              >
-                {tOpts(PAYMENT_METHOD_OPTIONS).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+              <label className="mb-1.5 block text-xs font-semibold text-foreground">{t('Payment Method')}</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {tOpts(PAYMENT_METHOD_OPTIONS).map((o) => {
+                  const active = payMethod === o.value;
+                  return (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => setPayMethod(o.value)}
+                      aria-pressed={active}
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all ${
+                        active
+                          ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/20'
+                          : 'border-border bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground'
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="secondary" onClick={() => setFeeVisit(null)}>

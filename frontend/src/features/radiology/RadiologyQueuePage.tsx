@@ -705,7 +705,7 @@ export function RadiologyQueuePage() {
                     </button>
                   )}
                 </div>
-                <PatientPicker onSelect={applyPickedPatient} />
+                <PatientPicker autoFocus onSelect={applyPickedPatient} />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -779,19 +779,52 @@ export function RadiologyQueuePage() {
                   <label className="block font-semibold text-neutral-700 mb-1">
                     {t('Urgency Priority')}
                   </label>
-                  <Select
-                    value={newOrder.urgency}
-                    onChange={(e) => {
-                      if (isRadiologyUrgency(e.target.value)) {
-                        setNewOrder({ ...newOrder, urgency: e.target.value });
-                      }
-                    }}
-                    options={[
-                      { value: 'ROUTINE', label: t('Routine') },
-                      { value: 'URGENT', label: t('Urgent Priority') },
-                      { value: 'STAT_EMERGENCY', label: t('STAT Emergency (Immediate Scan)') },
-                    ]}
-                  />
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        {
+                          value: 'ROUTINE',
+                          label: 'Routine',
+                          dot: 'bg-emerald-500',
+                          activeClass: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20',
+                        },
+                        {
+                          value: 'URGENT',
+                          label: 'Urgent',
+                          dot: 'bg-amber-500',
+                          activeClass: 'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/20',
+                        },
+                        {
+                          value: 'STAT_EMERGENCY',
+                          label: 'STAT',
+                          dot: 'bg-rose-500',
+                          activeClass: 'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/25',
+                        },
+                      ] as const
+                    ).map((urg) => {
+                      const active = newOrder.urgency === urg.value;
+                      return (
+                        <button
+                          key={urg.value}
+                          type="button"
+                          onClick={() => {
+                            if (isRadiologyUrgency(urg.value)) {
+                              setNewOrder({ ...newOrder, urgency: urg.value });
+                            }
+                          }}
+                          aria-pressed={active}
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-all ${
+                            active
+                              ? urg.activeClass
+                              : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
+                          }`}
+                        >
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${urg.dot}`} aria-hidden />
+                          {t(urg.label)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

@@ -70,18 +70,14 @@ export function OpdHeader({
   ];
 
   return (
-    <div className="mb-5 overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
-      <div className="flex flex-col justify-between gap-3 border-b border-border/80 bg-surface-muted/40 px-4 py-3 sm:flex-row sm:items-center">
+    <div className="mb-3.5 overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
+      <div className="flex flex-col justify-between gap-2.5 border-b border-border/80 bg-surface-muted/40 px-4 py-2.5 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3 min-w-0">
-          <motion.div
-            whileHover={skipMotion ? undefined : { scale: 1.08, rotate: -4 }}
-            transition={SPRING_SNAPPY}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-sm"
-          >
-            <FlatStethoscopeIcon className="h-7 w-7" />
-          </motion.div>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
+            <FlatStethoscopeIcon className="h-6 w-6" />
+          </div>
           <div className="min-w-0">
-            <h1 className="text-base font-bold tracking-tight text-foreground sm:text-lg truncate">
+            <h1 className="font-display text-base font-bold tracking-tight text-foreground sm:text-lg truncate">
               {t('Outpatient Department (OPD)')}
             </h1>
             <p className="text-xs text-muted truncate">
@@ -90,13 +86,7 @@ export function OpdHeader({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-            <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" aria-hidden="true" />
-            <span>{t('Triage · EMR · Rx')}</span>
-          </span>
-          {rightSlot}
-        </div>
+        {rightSlot && <div className="flex flex-wrap items-center gap-2 shrink-0">{rightSlot}</div>}
       </div>
 
       {/* Animated Navigation Tabs */}

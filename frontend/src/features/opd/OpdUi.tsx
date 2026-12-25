@@ -112,36 +112,34 @@ export function OpdKpiCard({
         whileHover={skipMotion ? undefined : { y: -2 }}
         transition={SPRING_SNAPPY}
         className={cn(
-          'relative h-full overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-card transition-colors hover:border-border/80',
+          'relative h-full overflow-hidden rounded-xl border border-border bg-surface p-3 shadow-card transition-colors hover:border-primary/25',
           className
         )}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted truncate">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted truncate">
             {label}
           </span>
-          <motion.div
-            whileHover={skipMotion ? undefined : { rotate: [-3, 3, 0], scale: 1.06 }}
-            transition={{ duration: 0.35 }}
+          <div
             className={cn(
-              'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
               TONE_ICON_STYLES[tone]
             )}
           >
             {icon}
-          </motion.div>
+          </div>
         </div>
 
         {loading ? (
-          <div className="mt-2.5 space-y-2">
-            <Skeleton className="h-7 w-24" />
-            <Skeleton className="h-3.5 w-36" />
+          <div className="mt-1.5 space-y-1.5">
+            <Skeleton className="h-6 w-20" />
+            <Skeleton className="h-3 w-28" />
           </div>
         ) : (
           <>
             <div
               className={cn(
-                'mt-2 text-2xl font-bold tracking-tight tabular-nums',
+                'mt-1 text-xl font-bold tracking-tight tabular-nums',
                 highlight ? TONE_VALUE_STYLES[tone] : 'text-foreground'
               )}
             >
@@ -152,7 +150,7 @@ export function OpdKpiCard({
               )}
             </div>
             {subtitle && (
-              <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted truncate">
                 {subtitle}
               </div>
             )}
@@ -172,7 +170,6 @@ export function OpdFlowPipeline({
   stats?: OpdStats | null;
 }) {
   const t = useT();
-  const skipMotion = isTestEnv();
 
   const activeIndex = currentPath.startsWith('/app/opd/triage')
     ? 1
@@ -229,10 +226,10 @@ export function OpdFlowPipeline({
 
   return (
     <div
-      className="flex items-center gap-1.5 overflow-x-auto border-t border-border/70 bg-surface-muted/35 px-3 py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+      className="flex items-center gap-1.5 overflow-x-auto border-t border-border/70 bg-surface-muted/35 px-3 py-1.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
       aria-label={t('OPD clinical workflow direction')}
     >
-      <span className="hidden xl:inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-500/10 border border-rose-500/20 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-600">
+      <span className="hidden xl:inline-flex shrink-0 items-center rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
         {t('OPD Flow')}
       </span>
       {steps.map((s, idx) => {
@@ -244,69 +241,49 @@ export function OpdFlowPipeline({
           <div key={s.step} className="flex items-center gap-1.5 shrink-0">
             <Link
               to={s.to}
+              title={s.subtitle}
               className={cn(
-                'group flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-all',
+                'group flex items-center gap-1.5 rounded-lg border px-2 py-1 transition-all',
                 isCurrent
-                  ? 'border-rose-500/40 bg-rose-500/5 shadow-sm ring-1 ring-rose-500/20'
+                  ? 'border-primary/40 bg-primary/8 shadow-xs ring-1 ring-primary/15'
                   : isPast
                     ? 'border-success/30 bg-success/5 hover:border-success/50'
                     : 'border-border/80 bg-surface hover:border-primary/35 hover:bg-surface-muted/50'
               )}
             >
-              <motion.div
-                whileHover={skipMotion ? undefined : { scale: 1.12, rotate: -4 }}
-                transition={SPRING_SNAPPY}
-                className="relative flex h-6 w-6 shrink-0 items-center justify-center"
-              >
-                <Icon className="h-5 w-5" />
-                {isCurrent && (
-                  <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-surface animate-ping" />
+              <Icon className="h-4 w-4 shrink-0" />
+              <span
+                className={cn(
+                  'text-[11px] font-semibold whitespace-nowrap',
+                  isCurrent ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
                 )}
-              </motion.div>
-              <div className="leading-tight">
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className={cn(
-                      'text-[11px] font-bold whitespace-nowrap',
-                      isCurrent ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'
-                    )}
-                  >
-                    {s.step}. {s.title}
-                  </span>
-                  {s.count !== undefined && s.count > 0 && (
-                    <span
-                      className={cn(
-                        'rounded-full px-1.5 py-0.2 text-[9px] font-extrabold tabular-nums',
-                        isCurrent
-                          ? 'bg-rose-500 text-white'
-                          : 'bg-primary/10 text-primary'
-                      )}
-                    >
-                      {s.count}
-                    </span>
+              >
+                {s.step}. {s.title}
+              </span>
+              {s.count !== undefined && s.count > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums',
+                    isCurrent
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-primary/10 text-primary'
                   )}
-                </div>
-                <p className="hidden md:block text-[10px] text-muted whitespace-nowrap">{s.subtitle}</p>
-              </div>
+                >
+                  {s.count}
+                </span>
+              )}
             </Link>
 
             {idx < steps.length - 1 && (
-              <motion.span
+              <span
                 aria-hidden="true"
-                animate={skipMotion ? undefined : { x: [0, 3, 0] }}
-                transition={{
-                  duration: 1.6,
-                  repeat: Infinity,
-                  ease: 'easeInOut',
-                  delay: idx * 0.2,
-                }}
                 className={cn(
                   'inline-flex shrink-0 items-center',
-                  isPast ? 'text-success' : isCurrent ? 'text-rose-500' : 'text-muted-foreground/60'
+                  isPast ? 'text-success' : isCurrent ? 'text-primary' : 'text-muted-foreground/50'
                 )}
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-              </motion.span>
+              </span>
             )}
           </div>
         );

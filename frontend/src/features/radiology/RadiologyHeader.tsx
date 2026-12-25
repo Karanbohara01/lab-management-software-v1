@@ -2,7 +2,6 @@ import type { ComponentType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
-import { FaCircleCheck } from 'react-icons/fa6';
 import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import {
@@ -63,49 +62,25 @@ export function RadiologyHeader() {
 
   return (
     <div className="bg-surface border-b border-border" data-print-hide>
-      {/* Top Header & Telemetry Status Bar */}
-      <div className="px-4 lg:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 border-b border-border/70">
+      {/* Top Header & Status Bar */}
+      <div className="px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-border/70">
         <div className="flex items-center gap-3">
-          <motion.div
-            whileHover={skipMotion ? undefined : { rotate: [-5, 5, 0], scale: 1.08 }}
-            transition={{ duration: 0.35 }}
-            className="w-11 h-11 rounded-xl bg-rose-500/10 flex items-center justify-center shadow-sm border border-rose-500/20 shrink-0"
-          >
-            <FlatRadWorklistIcon className="h-7 w-7" />
-          </motion.div>
+          <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20 shrink-0">
+            <FlatRadWorklistIcon className="h-6 w-6" />
+          </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" aria-hidden />
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
                 RIS / PACS
               </span>
-              <h1 className="text-lg font-bold text-foreground tracking-tight">
+              <h1 className="font-display text-base sm:text-lg font-bold text-foreground tracking-tight">
                 {t('Radiology & Medical Imaging')}
               </h1>
             </div>
             <p className="text-xs text-muted">
               {t('Digital Radiography, Ultrasound, CT Scan, MRI & Diagnostic Workstation')}
             </p>
-          </div>
-        </div>
-
-        {/* Modalities Telemetry Status */}
-        <div className="hidden md:flex items-center gap-2 text-xs">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
-            <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>DR-1 (Room 101): {t('Online')}</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
-            <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>USG Voluson: {t('Ready')}</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
-            <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>CT 128: {t('Standby')}</span>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-medium">
-            <FaCircleCheck className="text-emerald-500 text-[10px]" />
-            <span>MRI 1.5T: {t('Ready')}</span>
           </div>
         </div>
       </div>

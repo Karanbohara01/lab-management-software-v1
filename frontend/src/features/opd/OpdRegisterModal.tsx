@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Banknote, Building2, CreditCard, QrCode, Stethoscope } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
 import { Combobox } from '@/components/ui/Combobox';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
@@ -10,9 +10,10 @@ import { doctorsApi } from '@/features/doctors/api';
 import { patientsApi } from '@/features/patients/api';
 import { PatientPicker } from '@/features/patients/PatientPicker';
 import type { PatientListItem } from '@/features/patients/types';
+import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
-import { useT, tOpts, type Opt } from '@/i18n';
+import { useT } from '@/i18n';
 import { opdApi } from './api';
 import { FlatCheckInIcon } from './OpdFlatIcons';
 import type { OpdTriagePriority, OpdVisit, OpdVisitType } from './types';
@@ -26,24 +27,52 @@ export interface OpdRegisterModalProps {
   prefillAppointmentId?: number | null;
 }
 
-const VISIT_TYPE_OPTIONS: Opt<OpdVisitType>[] = [
-  { value: 'NEW', label: 'New Consultation' },
-  { value: 'FOLLOW_UP', label: 'Follow-Up Visit' },
+const VISIT_TYPES: { value: OpdVisitType; label: string }[] = [
+  { value: 'NEW', label: 'New Consult' },
+  { value: 'FOLLOW_UP', label: 'Follow-Up' },
   { value: 'REVIEW', label: 'Report Review' },
   { value: 'EMERGENCY', label: 'Emergency' },
 ];
 
-const TRIAGE_PRIORITY_OPTIONS: Opt<OpdTriagePriority>[] = [
-  { value: 'ROUTINE', label: 'Routine' },
-  { value: 'URGENT', label: 'Urgent' },
-  { value: 'EMERGENCY', label: 'Emergency' },
+const TRIAGE_LEVELS: {
+  value: OpdTriagePriority;
+  label: string;
+  dot: string;
+  activeClass: string;
+}[] = [
+  {
+    value: 'ROUTINE',
+    label: 'Routine',
+    dot: 'bg-emerald-500',
+    activeClass: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20',
+  },
+  {
+    value: 'URGENT',
+    label: 'Urgent',
+    dot: 'bg-amber-500',
+    activeClass: 'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/20',
+  },
+  {
+    value: 'EMERGENCY',
+    label: 'Emergency',
+    dot: 'bg-rose-500',
+    activeClass: 'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/25',
+  },
 ];
 
-const PAYMENT_METHOD_OPTIONS: Opt<string>[] = [
-  { value: 'CASH', label: 'Cash' },
-  { value: 'DIGITAL_WALLET', label: 'FonePay / eSewa / Khalti' },
-  { value: 'CARD', label: 'Debit / Credit Card' },
-  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+const PAYMENT_METHODS = [
+  { value: 'CASH', label: 'Cash', icon: Banknote },
+  { value: 'DIGITAL_WALLET', label: 'FonePay / QR', icon: QrCode },
+  { value: 'CARD', label: 'Card', icon: CreditCard },
+  { value: 'BANK_TRANSFER', label: 'Bank', icon: Building2 },
+] as const;
+
+const COMPLAINT_CHIPS = [
+  'Follow-up visit',
+  'Fever & cough',
+  'Routine check-up',
+  'Report review',
+  'Skin / laser consult',
 ];
 
 export function OpdRegisterModal({
@@ -85,6 +114,23 @@ export function OpdRegisterModal({
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [submitting, setSubmitting] = useState(false);
 
+  // Reset transient per-visit fields whenever the modal opens fresh.
+  useEffect(() => {
+    if (!open) return;
+    if (!prefillPatientId) {
+      setSelectedPatient(null);
+      setWalkinName('');
+      setWalkinPhone('');
+      setWalkinAgeGender('');
+    }
+    setVisitType('NEW');
+    setTriagePriority('ROUTINE');
+    setChiefComplaint('');
+    setDiscount('0');
+    setCollectNow(true);
+    setPaymentMethod('CASH');
+  }, [open, prefillPatientId]);
+
   // Auto-select first doctor if unset
   useEffect(() => {
     if (!open) return;
@@ -113,7 +159,7 @@ export function OpdRegisterModal({
           fullName: p.fullName,
           mrn: p.mrn,
           phone: p.phone,
-          ageGender: `${p.approximateAgeYears ?? ''}Y / ${p.gender}`,
+          ageGender: `${p.ageYears ?? p.approximateAgeYears ?? ''}Y / ${p.gender}`,
         });
       })
       .catch(() => {});
@@ -135,7 +181,22 @@ export function OpdRegisterModal({
     if (doc?.specialization) setDepartmentName(doc.specialization);
   };
 
+  const handleVisitTypeSelect = (nextType: OpdVisitType) => {
+    setVisitType(nextType);
+    if (nextType === 'EMERGENCY') {
+      setTriagePriority('EMERGENCY');
+    } else if (triagePriority === 'EMERGENCY') {
+      setTriagePriority('ROUTINE');
+    }
+  };
+
+  const applyDiscountPercent = (pct: number) => {
+    const base = Math.max(0, Number(fee) || 0);
+    setDiscount(String(Math.round((base * pct) / 100)));
+  };
+
   const netFee = Math.max(0, (Number(fee) || 0) - (Number(discount) || 0));
+  const activePaymentLabel = PAYMENT_METHODS.find((m) => m.value === paymentMethod)?.label ?? paymentMethod;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,7 +234,12 @@ export function OpdRegisterModal({
         collectPaymentNow: collectNow,
         paymentMethod,
       });
-      toast.success(t('OPD Token {token} assigned to {patient}', { token: created.tokenDisplay, patient: created.patientName }));
+      toast.success(
+        t('OPD Token {token} assigned to {patient}', {
+          token: created.tokenDisplay,
+          patient: created.patientName,
+        }),
+      );
       onCreated(created);
       onClose();
     } catch (err) {
@@ -188,35 +254,64 @@ export function OpdRegisterModal({
       open={open}
       onClose={onClose}
       title={t('Register OPD Visit & Issue Token')}
+      description={t('Select patient, assign doctor & acuity, and issue a queue token with receipt.')}
+      icon={<Stethoscope className="h-4 w-4 text-primary" aria-hidden />}
       size="lg"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-medium text-muted">{t('Net Payable')}</span>
+            <span className="rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-sm font-bold tabular-nums text-primary">
+              {formatMoney(netFee)}
+            </span>
+            <span className="hidden text-xs text-muted sm:inline">
+              {collectNow ? `· ${t(activePaymentLabel)}` : `· ${t('Pay later')}`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="secondary" onClick={onClose}>
+              {t('Cancel')}
+            </Button>
+            <Button type="submit" form="opd-register-form" disabled={submitting} loading={submitting}>
+              <FlatCheckInIcon className="h-4 w-4" />
+              {submitting ? t('Assigning Token…') : t('Issue OPD Token & Register')}
+            </Button>
+          </div>
+        </div>
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Patient Mode Switch */}
-        <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5 space-y-3">
+      <form id="opd-register-form" onSubmit={handleSubmit} className="space-y-4">
+        {/* Step 1: Patient Selection */}
+        <section className="space-y-3 rounded-xl border border-border/80 bg-surface-muted/35 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted">
-              {t('1. Patient Selection')}
+            <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+                1
+              </span>
+              {t('Patient Selection')}
             </span>
             <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
               <button
                 type="button"
                 onClick={() => setMode('REGISTERED')}
-                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                className={cn(
+                  'rounded-md px-2.5 py-1 text-xs font-semibold transition-colors',
                   mode === 'REGISTERED'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
               >
                 {t('Registered Patient (MRN)')}
               </button>
               <button
                 type="button"
                 onClick={() => setMode('WALKIN')}
-                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                className={cn(
+                  'rounded-md px-2.5 py-1 text-xs font-semibold transition-colors',
                   mode === 'WALKIN'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
               >
                 {t('Quick Walk-In')}
               </button>
@@ -225,12 +320,16 @@ export function OpdRegisterModal({
 
           {mode === 'REGISTERED' ? (
             selectedPatient ? (
-              <div className="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5">
-                <div>
-                  <p className="text-sm font-bold text-foreground">{selectedPatient.fullName}</p>
-                  <p className="text-xs text-muted">
-                    <span className="font-mono">{selectedPatient.mrn}</span>
-                    {selectedPatient.ageGender ? ` · ${selectedPatient.ageGender}` : ''}
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-surface px-3.5 py-2.5 shadow-xs">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="truncate text-sm font-bold text-foreground">{selectedPatient.fullName}</p>
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                      {selectedPatient.mrn}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-muted">
+                    {selectedPatient.ageGender || t('Demographics on file')}
                     {selectedPatient.phone ? ` · ${selectedPatient.phone}` : ''}
                   </p>
                 </div>
@@ -239,7 +338,7 @@ export function OpdRegisterModal({
                 </Button>
               </div>
             ) : (
-              <PatientPicker onSelect={handleSelectPatient} />
+              <PatientPicker autoFocus onSelect={handleSelectPatient} />
             )
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -264,88 +363,164 @@ export function OpdRegisterModal({
               />
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Doctor & Department */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-foreground">{t('Consulting Doctor *')}</label>
-            <Combobox
-              size="sm"
-              value={doctorId}
-              onChange={(val) => handleDoctorChange(val)}
-              placeholder={t('-- Enter Custom Doctor --')}
-              options={[
-                ...doctors.map((d) => ({
-                  value: String(d.id),
-                  label: d.fullName,
-                  badge: d.specialization || undefined,
-                })),
-                { value: '', label: t('-- Enter Custom Doctor --') },
-              ]}
-            />
-            {doctorId === '' && (
-              <Input
-                className="mt-2"
-                placeholder={t('Doctor name')}
-                value={customDoctorName}
-                onChange={(e) => setCustomDoctorName(e.target.value)}
+        {/* Step 2: Clinical Assignment & Triage */}
+        <section className="space-y-3.5 rounded-xl border border-border/80 bg-surface p-3.5">
+          <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+              2
+            </span>
+            {t('Clinical Assignment & Acuity')}
+          </span>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <Combobox
+                label={t('Consulting Doctor *')}
+                value={doctorId}
+                onChange={(val) => handleDoctorChange(val)}
+                placeholder={t('-- Enter Custom Doctor --')}
+                options={[
+                  ...doctors.map((d) => ({
+                    value: String(d.id),
+                    label: d.fullName,
+                    badge: d.specialization || undefined,
+                  })),
+                  { value: '', label: t('-- Enter Custom Doctor --') },
+                ]}
               />
-            )}
+              {doctorId === '' && (
+                <Input
+                  className="mt-2"
+                  placeholder={t('Doctor name')}
+                  value={customDoctorName}
+                  onChange={(e) => setCustomDoctorName(e.target.value)}
+                />
+              )}
+            </div>
+            <Input
+              label={t('OPD Department')}
+              value={departmentName}
+              onChange={(e) => setDepartmentName(e.target.value)}
+            />
+            <Input
+              label={t('Consultation Room #')}
+              value={roomNumber}
+              onChange={(e) => setRoomNumber(e.target.value)}
+            />
           </div>
-          <Input
-            label={t('OPD Department')}
-            value={departmentName}
-            onChange={(e) => setDepartmentName(e.target.value)}
-          />
-          <Input
-            label={t('Consultation Room #')}
-            value={roomNumber}
-            onChange={(e) => setRoomNumber(e.target.value)}
-          />
-        </div>
 
-        {/* Visit Type, Priority & Complaint */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-foreground">{t('Visit Type')}</label>
-            <Select
-              size="sm"
-              value={visitType}
-              onChange={(e) => setVisitType(e.target.value as OpdVisitType)}
-              options={tOpts(VISIT_TYPE_OPTIONS)}
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-foreground">{t('Visit Type')}</span>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {VISIT_TYPES.map((opt) => {
+                  const active = visitType === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleVisitTypeSelect(opt.value)}
+                      aria-pressed={active}
+                      className={cn(
+                        'rounded-lg border px-2 py-1.5 text-center text-xs font-medium transition-all',
+                        active
+                          ? 'border-primary bg-primary/10 font-semibold text-primary ring-1 ring-primary/20'
+                          : 'border-border bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground',
+                      )}
+                    >
+                      {t(opt.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-foreground">{t('Triage Priority')}</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {TRIAGE_LEVELS.map((lvl) => {
+                  const active = triagePriority === lvl.value;
+                  return (
+                    <button
+                      key={lvl.value}
+                      type="button"
+                      onClick={() => setTriagePriority(lvl.value)}
+                      aria-pressed={active}
+                      className={cn(
+                        'inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all',
+                        active
+                          ? lvl.activeClass
+                          : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground',
+                      )}
+                    >
+                      <span className={cn('h-2 w-2 shrink-0 rounded-full', lvl.dot)} aria-hidden />
+                      {t(lvl.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-foreground">{t('Triage Priority')}</label>
-            <Select
-              size="sm"
-              value={triagePriority}
-              onChange={(e) => setTriagePriority(e.target.value as OpdTriagePriority)}
-              options={tOpts(TRIAGE_PRIORITY_OPTIONS)}
-            />
-          </div>
-          <div className="sm:col-span-2">
+
+          <div className="space-y-1.5">
             <Input
               label={t('Chief Complaint / Reason for Visit')}
-              placeholder={t('e.g., Fever x 3 days, headache...')}
+              placeholder={t('e.g., Fever x 3 days, headache, skin review...')}
               value={chiefComplaint}
               onChange={(e) => setChiefComplaint(e.target.value)}
             />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {COMPLAINT_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setChiefComplaint(t(chip))}
+                  className="rounded-full border border-border/80 bg-surface-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                >
+                  + {t(chip)}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        </section>
 
-        {/* Consultation Fee & Payment */}
-        <div className="rounded-xl border border-border bg-surface-muted/40 p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted">
-              {t('2. Consultation Fee & Receipt')}
+        {/* Step 3: Consultation Fee & Receipt */}
+        <section className="space-y-3 rounded-xl border border-border/80 bg-surface-muted/35 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+                3
+              </span>
+              {t('Consultation Fee & Receipt')}
             </span>
-            <span className="text-sm font-bold text-primary tabular-nums">
-              {t('Net Payable: {amount}', { amount: formatMoney(netFee) })}
-            </span>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={collectNow}
+              onClick={() => setCollectNow((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-foreground transition-colors hover:border-primary/40"
+            >
+              <span
+                className={cn(
+                  'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors',
+                  collectNow ? 'bg-primary' : 'bg-surface-muted border border-border',
+                )}
+              >
+                <span
+                  className={cn(
+                    'inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform',
+                    collectNow ? 'translate-x-3.5' : 'translate-x-0.5',
+                  )}
+                />
+              </span>
+              <span>{t('Collect payment now')}</span>
+            </button>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end">
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               label={t('OPD Ticket Fee (NPR)')}
               type="number"
@@ -353,44 +528,63 @@ export function OpdRegisterModal({
               value={fee}
               onChange={(e) => setFee(e.target.value)}
             />
-            <Input
-              label={t('Discount')}
-              type="number"
-              min="0"
-              value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
-            />
             <div>
-              <label className="mb-1 block text-xs font-semibold text-foreground">{t('Payment Method')}</label>
-              <Select
-                size="sm"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                disabled={!collectNow}
-                options={tOpts(PAYMENT_METHOD_OPTIONS)}
+              <Input
+                label={t('Discount (NPR)')}
+                type="number"
+                min="0"
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
               />
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {[
+                  { label: '0%', pct: 0 },
+                  { label: '10%', pct: 10 },
+                  { label: '20%', pct: 20 },
+                  { label: 'Free', pct: 100 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => applyDiscountPercent(preset.pct)}
+                    className="rounded-md border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                  >
+                    {t(preset.label)}
+                  </button>
+                ))}
+              </div>
             </div>
-            <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground cursor-pointer">
-              <input
-                type="checkbox"
-                checked={collectNow}
-                onChange={(e) => setCollectNow(e.target.checked)}
-                className="rounded border-border text-primary"
-              />
-              <span>{t('Collect Payment Now')}</span>
-            </label>
           </div>
-        </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button type="submit" disabled={submitting}>
-            <FlatCheckInIcon className="h-4 w-4" />
-            {submitting ? t('Assigning Token…') : t('Issue OPD Token & Register')}
-          </Button>
-        </div>
+          {collectNow && (
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-foreground">{t('Payment Method')}</span>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {PAYMENT_METHODS.map((pm) => {
+                  const Icon = pm.icon;
+                  const active = paymentMethod === pm.value;
+                  return (
+                    <button
+                      key={pm.value}
+                      type="button"
+                      onClick={() => setPaymentMethod(pm.value)}
+                      aria-pressed={active}
+                      className={cn(
+                        'inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all',
+                        active
+                          ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/20'
+                          : 'border-border bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground',
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {t(pm.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
       </form>
     </Modal>
   );

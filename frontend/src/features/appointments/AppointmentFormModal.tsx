@@ -191,7 +191,7 @@ export function AppointmentFormModal({
               )}
             </div>
           ) : (
-            <PatientPicker onSelect={setPatient} />
+            <PatientPicker autoFocus onSelect={setPatient} />
           )}
         </div>
 
