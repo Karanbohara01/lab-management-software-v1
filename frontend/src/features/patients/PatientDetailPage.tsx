@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { BedDouble, CreditCard, FilePlus2, GitMerge, Link2, Pencil, Printer, RefreshCw, ShieldAlert, Star } from 'lucide-react';
+import { BedDouble, CreditCard, FilePlus2, GitMerge, Link2, Pencil, Pill, Printer, RefreshCw, ScanLine, ShieldAlert, Star, Stethoscope } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -120,6 +120,11 @@ export function PatientDetailPage() {
   const canWrite = hasPermission(PERMISSIONS.PATIENT_WRITE);
   const canOrder = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
   const canMerge = hasPermission(PERMISSIONS.PATIENT_MERGE);
+  const canStartOpd = hasOpd && hasPermission(PERMISSIONS.OPD_WRITE);
+  const canAdmitIpd = hasIpd && hasPermission(PERMISSIONS.IPD_ADMIT);
+  const canOrderRadiology = hasRadiology && hasPermission(PERMISSIONS.RADIOLOGY_WRITE);
+  const canDispensePharmacy =
+    hasPharmacy && (hasPermission(PERMISSIONS.PHARMACY_DISPENSE) || hasPermission(PERMISSIONS.PHARMACY_MANAGE));
 
   const visibleTabs = TABS.filter((tb) => {
     switch (tb.id) {
@@ -371,16 +376,60 @@ export function PatientDetailPage() {
             )}
             {patient.phone && <span className="hidden text-muted sm:inline">· {patient.phone}</span>}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {totalIpdDue > 0 && (
               <Badge tone="danger" variant="subtle">
                 {t('Due')}: {formatMoney(totalIpdDue)}
               </Badge>
             )}
+            {canStartOpd && !merged && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => navigate(`/app/opd?patientId=${patient.id}`)}
+              >
+                <Stethoscope className="h-3.5 w-3.5 text-rose-500" aria-hidden />
+                {t('Start OPD')}
+              </Button>
+            )}
+            {canAdmitIpd && !merged && !activeIpd && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => navigate(`/app/ipd?patientId=${patient.id}`)}
+              >
+                <BedDouble className="h-3.5 w-3.5 text-teal-600" aria-hidden />
+                {t('Admit IPD')}
+              </Button>
+            )}
+            {canOrderRadiology && !merged && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => navigate(`/app/radiology?patientId=${patient.id}`)}
+              >
+                <ScanLine className="h-3.5 w-3.5 text-sky-600" aria-hidden />
+                {t('Imaging')}
+              </Button>
+            )}
+            {canDispensePharmacy && !merged && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => navigate(`/app/pharmacy/pos?patientId=${patient.id}`)}
+              >
+                <Pill className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                {t('Pharmacy')}
+              </Button>
+            )}
             {canOrder && !merged && (
               <Button size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => navigate(`/app/orders/new?patientId=${patient.id}`)}>
                 <FilePlus2 className="h-3.5 w-3.5" aria-hidden />
-                {t('New order')}
+                {t('Lab order')}
               </Button>
             )}
           </div>

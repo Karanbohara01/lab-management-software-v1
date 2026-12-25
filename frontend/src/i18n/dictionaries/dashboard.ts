@@ -96,4 +96,121 @@ export const dashboard: Dictionary = {
   'Critical results, pending approvals and reports to sign.':
     'गम्भीर नतिजाहरू, बाँकी स्वीकृति र हस्ताक्षर गर्नुपर्ने रिपोर्टहरू।',
   'Unable to load report details': 'रिपोर्ट विवरण लोड गर्न सकिएन',
+
+  // ---- hospital staff role dashboards (Nurse, Pharmacist, Radiologist, Reception, Doctor) -
+  'Occupied beds': 'भरिएका बेडहरू',
+  'Active inpatients': 'भर्ना रहेका बिरामीहरू',
+  'Awaiting OPD triage': 'OPD ट्रायाज पर्खाइमा',
+  'Pending ward indents': 'बाँकी वार्ड इन्डेन्टहरू',
+  'Bed census': 'बेड विवरण',
+  'OPD triage': 'OPD ट्रायाज',
+  'Live ward census, inpatient care, and OPD nursing triage.':
+    'प्रत्यक्ष वार्ड बेड विवरण, भर्ना बिरामी स्याहार र OPD नर्सिङ ट्रायाज।',
+  'Admissions roster': 'भर्ना सूची',
+  'Discharge clearance': 'डिस्चार्ज प्रक्रिया',
+  'Ward indents': 'वार्ड इन्डेन्ट',
+  'OPD queue': 'OPD लाइन',
+  'Admitted ward patients ready for vitals, MAR, and shift handover.':
+    'भाइटल्स, औषधि तालिका र शिफ्ट हस्तान्तरणको लागि भर्ना बिरामीहरू।',
+  'No active inpatient admissions right now.': 'अहिले कुनै सक्रिय भर्ना बिरामी छैनन्।',
+  Workstation: 'कार्यकेन्द्र',
+  'OPD triage queue': 'OPD ट्रायाज लाइन',
+  'Checked-in outpatients waiting for vitals before consultation.':
+    'परामर्शअघि भाइटल्स जाँचको पर्खाइमा रहेका OPD बिरामीहरू।',
+  'All checked-in OPD patients have triage vitals recorded.':
+    'चेक-इन भएका सबै OPD बिरामीको ट्रायाज भाइटल्स दर्ता भइसकेको छ।',
+  'Record vitals': 'भाइटल्स दर्ता',
+  'Ward occupancy': 'वार्ड बेड प्रयोग',
+  'Bed availability across active hospital wards.': 'सक्रिय अस्पताल वार्डहरूमा बेडको उपलब्धता।',
+  vacant: 'खाली',
+  'Ward medication indents': 'वार्ड औषधि इन्डेन्ट',
+  'Pending medicine supply requests submitted by nursing stations.':
+    'नर्सिङ स्टेसनबाट पठाइएका बाँकी औषधि मागहरू।',
+  'No pending ward medication indents.': 'कुनै बाँकी वार्ड औषधि इन्डेन्ट छैन।',
+  items: 'वस्तु',
+
+  'Doctor e-prescriptions, counter POS, ward indents, and stock alerts.':
+    'चिकित्सक इ-प्रेस्क्रिप्सन, काउन्टर POS, वार्ड इन्डेन्ट र स्टक सूचना।',
+  'Open POS': 'POS खोल्नुहोस्',
+  Prescriptions: 'प्रेस्क्रिप्सनहरू',
+  'Expiry alerts': 'म्याद सूचना',
+  'Reorder stock': 'पुनः अर्डर स्टक',
+  'Narcotics register': 'नार्कोटिक्स रजिस्टर',
+  'Pending prescriptions': 'बाँकी प्रेस्क्रिप्सन',
+  "Today's pharmacy sales": 'आजको फार्मेसी बिक्री',
+  'Low stock items': 'कम स्टक सामग्री',
+  'Expiring in 30 days': '३० दिनभित्र म्याद सकिने',
+  'Pending e-prescriptions': 'बाँकी इ-प्रेस्क्रिप्सनहरू',
+  'Doctor prescriptions ready to dispense at Pharmacy POS.':
+    'फार्मेसी POS बाट वितरणको लागि तयार चिकित्सक प्रेस्क्रिप्सनहरू।',
+  'No pending doctor prescriptions right now.': 'अहिले कुनै बाँकी चिकित्सक प्रेस्क्रिप्सन छैन।',
+  Dispense: 'वितरण गर्नुहोस्',
+  'Inpatient ward supply requests waiting for pharmacy fulfillment.':
+    'फार्मेसीबाट आपूर्तिको पर्खाइमा रहेका भर्ना वार्डका मागहरू।',
+  Fulfill: 'पूरा गर्नुहोस्',
+  'Batches expiring soon': 'चाँडै म्याद सकिने ब्याचहरू',
+  'Medicine batches expiring within the next 60 days.': 'आगामी ६० दिनभित्र म्याद सकिने औषधि ब्याचहरू।',
+  'No batches expiring within 60 days.': 'आगामी ६० दिनभित्र म्याद सकिने कुनै ब्याच छैन।',
+  Expires: 'म्याद',
+  'units left': 'एकाइ बाँकी',
+  Expired: 'म्याद सकिएको',
+  Expiring: 'म्याद सकिँदै',
+  'Recent pharmacy sales': 'हालैका फार्मेसी बिक्री',
+  'Latest dispensed bills and inpatient medication charges.':
+    'हालै वितरण गरिएका बिल र भर्ना बिरामीको औषधि शुल्क।',
+  'No pharmacy bills dispensed yet today.': 'आज अहिलेसम्म कुनै फार्मेसी बिल काटिएको छैन।',
+
+  'Modality worklist, image acquisition, and urgent imaging orders.':
+    'मोडालिटी कार्यसूची, इमेज संकलन र आकस्मिक इमेजिङ अर्डरहरू।',
+  'Studies awaiting reporting, critical findings, and imaging worklist.':
+    'रिपोर्ट पर्खिरहेका स्क्यान, गम्भीर नतिजा र इमेजिङ कार्यसूची।',
+  'Imaging queue': 'इमेजिङ लाइन',
+  'Reporting desk': 'रिपोर्टिङ डेस्क',
+  'PACS studies': 'PACS अध्ययन',
+  'Report templates': 'रिपोर्ट टेम्प्लेट',
+  "Today's imaging orders": 'आजका इमेजिङ अर्डर',
+  'Pending acquisitions': 'बाँकी स्क्यान संकलन',
+  'Pending reports': 'बाँकी रिपोर्टहरू',
+  'Critical findings': 'गम्भीर नतिजाहरू',
+  'Studies awaiting reporting': 'रिपोर्टिङ पर्खिरहेका अध्ययनहरू',
+  'Acquired PACS studies ready for radiologist interpretation.':
+    'रेडियोलोजिस्टको व्याख्याको लागि तयार PACS अध्ययनहरू।',
+  'Every acquired study has been reported.': 'संकलन गरिएका सबै अध्ययनको रिपोर्ट तयार भइसकेको छ।',
+  Report: 'रिपोर्ट',
+  'Modality acquisition worklist': 'मोडालिटी संकलन कार्यसूची',
+  'Ordered imaging scans awaiting capture by modality technologists.':
+    'टेक्नोलोजिस्टद्वारा स्क्यान संकलनको पर्खाइमा रहेका इमेजिङ अर्डरहरू।',
+  'No pending imaging acquisitions right now.': 'अहिले कुनै बाँकी इमेजिङ संकलन छैन।',
+  'Imaging study': 'इमेजिङ अध्ययन',
+  Acquire: 'संकलन गर्नुहोस्',
+  'Critical imaging alerts': 'गम्भीर इमेजिङ सूचनाहरू',
+  'Flagged radiology findings requiring prompt clinician communication.':
+    'चिकित्सकलाई तुरुन्त जानकारी दिनुपर्ने गम्भीर रेडियोलोजी नतिजाहरू।',
+  'No critical imaging alerts logged.': 'कुनै गम्भीर इमेजिङ सूचना दर्ता भएको छैन।',
+
+  'OPD queue waiting': 'OPD लाइन पर्खाइ',
+  'Registrations, OPD check-ins, appointments, admissions, and front-desk billing.':
+    'दर्ता, OPD चेक-इन, भेटघाट, भर्ना र फ्रन्ट-डेस्क बिलिङ।',
+  'Order imaging': 'इमेजिङ अर्डर',
+  'New lab order': 'नयाँ ल्याब अर्डर',
+  'Master bill': 'मास्टर बिल',
+  'Live OPD queue': 'प्रत्यक्ष OPD लाइन',
+  'Outpatients checked in today waiting for triage or consultation.':
+    'आज चेक-इन भई ट्रायाज वा परामर्शको पर्खाइमा रहेका बिरामीहरू।',
+  'No patients currently waiting in the OPD queue.': 'अहिले OPD लाइनमा कुनै बिरामी पर्खाइमा छैनन्।',
+  'Fee due': 'बाँकी शुल्क',
+
+  'Outpatient consultation queue, inpatient rounds, and diagnostic reports.':
+    'OPD परामर्श लाइन, भर्ना बिरामी राउन्ड र परीक्षण रिपोर्टहरू।',
+  'Doctor desk': 'चिकित्सक डेस्क',
+  'Inpatient rounds': 'भर्ना राउन्ड',
+  'OPD consultation queue': 'OPD परामर्श लाइन',
+  'Patients checked in today ready for clinician consultation and EMR orders.':
+    'चिकित्सक परामर्श र EMR अर्डरको लागि आज चेक-इन भएका बिरामीहरू।',
+  'No patients currently waiting for consultation.': 'अहिले परामर्शको पर्खाइमा कुनै बिरामी छैनन्।',
+  'Open EMR': 'EMR खोल्नुहोस्',
+
+  'Start OPD': 'OPD सुरु',
+  Imaging: 'इमेजिङ',
+  'Lab order': 'ल्याब अर्डर',
 };

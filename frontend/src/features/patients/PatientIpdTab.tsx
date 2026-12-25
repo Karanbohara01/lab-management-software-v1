@@ -1,9 +1,12 @@
+import { BedDouble } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { EmptyState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { formatMoney } from '@/lib/money';
 import { useNavigateFrom } from '@/lib/navigation';
 import { formatDate } from './format';
@@ -12,6 +15,8 @@ import type { IpdAdmission } from '@/features/ipd/types';
 
 export function PatientIpdTab({ patientId }: { patientId: number }) {
   const navigate = useNavigateFrom();
+  const { hasPermission } = useAuth();
+  const canAdmit = hasPermission(PERMISSIONS.IPD_ADMIT);
   // See PatientOpdTab: the fetcher's own swallowing `.catch` hid every failure from `useQuery`,
   // so an unreachable backend read as "this patient has never been admitted".
   const { data, loading, error, refetch } = useQuery(
@@ -91,6 +96,14 @@ export function PatientIpdTab({ patientId }: { patientId: number }) {
       <CardHeader
         title="Inpatient (IPD) Admissions History"
         description="All active and past hospital stays linked to this patient."
+        action={
+          canAdmit ? (
+            <Button size="sm" onClick={() => navigate(`/app/ipd?patientId=${patientId}`)}>
+              <BedDouble className="h-3.5 w-3.5" aria-hidden />
+              Admit to IPD
+            </Button>
+          ) : undefined
+        }
       />
       <DataTable
         columns={columns}

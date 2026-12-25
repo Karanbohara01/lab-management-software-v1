@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FaBedPulse,
   FaBed,
@@ -38,6 +38,7 @@ import type { Doctor } from '@/features/doctors/types';
 export function IpdBedCensusPage() {
   const t = useT();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const { user } = useAuth();
   const currentUserName = user?.fullName || user?.username || 'Staff';
@@ -149,6 +150,51 @@ export function IpdBedCensusPage() {
 
   // Vacant Beds for Dropdown
   const vacantBeds = useMemo(() => beds.filter((b) => b.status === 'VACANT'), [beds]);
+
+  // Deep link support: `/app/ipd?patientId=123` opens the Admit Patient modal pre-filled for that patient.
+  useEffect(() => {
+    const rawPatientId = searchParams.get('patientId');
+    if (!rawPatientId || loading) return;
+    const patId = Number(rawPatientId);
+    if (!Number.isFinite(patId) || patId <= 0) return;
+
+    let cancelled = false;
+    patientsApi
+      .get(patId)
+      .then((p) => {
+        if (cancelled) return;
+        const targetBed = vacantBeds[0];
+        const ageGender = `${p.ageYears ?? '?'}Y / ${p.gender}`;
+        setAdmitForm({
+          patientId: p.id,
+          patientName: p.fullName,
+          patientMrn: p.mrn || '',
+          patientPhone: p.phone || '',
+          patientAgeGender: ageGender,
+          emergencyContactName: p.emergencyContact?.name || '',
+          emergencyContactPhone: p.emergencyContact?.phone || '',
+          relationship: p.emergencyContact?.relationship || '',
+          attendingDoctorId: doctorsList[0]?.id,
+          attendingDoctorName: doctorsList[0]?.fullName || '',
+          admittingDiagnosis: '',
+          initialVitals: '',
+          triageLevel: 'ROUTINE',
+          wardId: targetBed ? targetBed.wardId : 0,
+          bedId: targetBed ? targetBed.id : 0,
+          initialDepositAmount: 5000,
+          notes: '',
+        });
+        setIsAdmitModalOpen(true);
+        setSearchParams({}, { replace: true });
+      })
+      .catch(() => {
+        setSearchParams({}, { replace: true });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams, loading, vacantBeds, doctorsList]);
 
   // Handlers
   const handleOpenAdmitModal = (bed?: IpdBed) => {

@@ -13,6 +13,9 @@ import { TechnicianDashboard } from '@/features/dashboard/roles/TechnicianDashbo
 import { PathologistDashboard } from '@/features/dashboard/roles/PathologistDashboard';
 import { AccountantDashboard } from '@/features/dashboard/roles/AccountantDashboard';
 import { DoctorDashboard } from '@/features/dashboard/roles/DoctorDashboard';
+import { NurseDashboard } from '@/features/dashboard/roles/NurseDashboard';
+import { PharmacistDashboard } from '@/features/dashboard/roles/PharmacistDashboard';
+import { RadiologistDashboard } from '@/features/dashboard/roles/RadiologistDashboard';
 import type { RoleDashboardProps } from '@/features/dashboard/roles/types';
 
 /**
@@ -61,6 +64,9 @@ export function DashboardPage() {
   ) {
     return <AdminDashboard {...props} />;
   }
+  if (hasRole(ROLES.NURSE) || hasRole(ROLES.WARD_INCHARGE)) return <NurseDashboard {...props} />;
+  if (hasRole(ROLES.PHARMACIST)) return <PharmacistDashboard {...props} />;
+  if (hasRole(ROLES.RADIOLOGIST) || hasRole(ROLES.RADIOLOGY_TECHNOLOGIST)) return <RadiologistDashboard {...props} />;
   if (hasRole(ROLES.PATHOLOGIST)) return <PathologistDashboard {...props} />;
   if (hasRole(ROLES.LAB_TECHNICIAN)) return <TechnicianDashboard {...props} />;
   if (hasRole(ROLES.SAMPLE_COLLECTION_STAFF)) return <CollectorDashboard {...props} />;
