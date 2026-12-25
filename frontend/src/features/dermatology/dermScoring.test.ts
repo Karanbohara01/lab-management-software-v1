@@ -7,6 +7,11 @@ import {
   calculateMmasi,
   normalizeWhatsAppPhone,
 } from './dermScoring';
+import {
+  NEPAL_DERM_PROTOCOL_LIBRARY,
+  buildWhatsAppFollowUpReminder,
+  getConsentProfileForCategory,
+} from './dermConsentClauses';
 import type { DermSession, DermVisit } from './types';
 
 describe('dermScoring', () => {
@@ -151,5 +156,20 @@ describe('dermScoring', () => {
     expect(laserMsg).toContain('Q-Switch Laser Toning');
     expect(laserMsg).toContain('Session 2/4');
     expect(laserMsg).toContain('Apply SPF 50+');
+
+    const reminder = buildWhatsAppFollowUpReminder(visit);
+    expect(reminder).toContain('2027-01-16');
+    expect(reminder).toContain('Epidermal Melasma');
+  });
+
+  it('returns distinct category-specific informed consent clauses and unique Nepal library codes', () => {
+    expect(getConsentProfileForCategory('HAIR_PRP').departmentLine).toContain('PRP');
+    expect(getConsentProfileForCategory('INJECTABLE').departmentLine).toContain('Injectables');
+    expect(getConsentProfileForCategory('PEEL').departmentLine).toContain('Chemical Peel');
+    expect(getConsentProfileForCategory('SURGICAL').departmentLine).toContain('Dermatosurgery');
+    expect(getConsentProfileForCategory('LASER').clauses.length).toBeGreaterThanOrEqual(4);
+
+    const codes = NEPAL_DERM_PROTOCOL_LIBRARY.map((p) => p.code);
+    expect(new Set(codes).size).toBe(codes.length);
   });
 });

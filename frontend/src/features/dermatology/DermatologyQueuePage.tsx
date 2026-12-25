@@ -1,6 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Banknote, CreditCard, FileCheck2, Plus, Printer, QrCode, Search, Sparkles, Wallet } from 'lucide-react';
+import {
+  ArrowRight,
+  Banknote,
+  CalendarClock,
+  CreditCard,
+  FileCheck2,
+  MessageCircle,
+  Plus,
+  Printer,
+  QrCode,
+  Search,
+  Sparkles,
+  Wallet,
+} from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -23,7 +36,9 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermReceiptModal } from './DermPrintModal';
+import { buildWhatsAppFollowUpReminder } from './dermConsentClauses';
 import { FITZPATRICK_SCALE } from './dermPresets';
+import { buildWhatsAppUrl } from './dermScoring';
 import {
   FlatDermCatalogIcon,
   FlatDermDeskIcon,
@@ -35,6 +50,15 @@ import type { DermVisit } from './types';
 
 function localIsoToday(): string {
   const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function localIsoOffset(daysOffset: number): string {
+  const now = new Date();
+  now.setDate(now.getDate() + daysOffset);
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
@@ -61,6 +85,7 @@ export function DermatologyQueuePage() {
 
   const [visitDate, setVisitDate] = useState(localIsoToday());
   const [statusFilter, setStatusFilter] = useState('');
+  const [deskMode, setDeskMode] = useState<'queue' | 'followups'>('queue');
   const [search, setSearch] = useState('');
 
   // Register visit modal state
@@ -196,6 +221,41 @@ export function DermatologyQueuePage() {
     }
   };
 
+  const { data: recentFollowUpPage } = useQuery(
+    () => dermatologyApi.visits.list({ size: 80 }),
+    [],
+  );
+
+  const dueFollowUps = useMemo(() => {
+    const today = localIsoToday();
+    const horizon = localIsoOffset(14);
+    const list = recentFollowUpPage?.content ?? [];
+    return list
+      .filter((v) => v.followUpDate && v.status !== 'CANCELLED' && v.followUpDate <= horizon)
+      .sort((a, b) => (a.followUpDate || '').localeCompare(b.followUpDate || ''))
+      .map((v) => ({
+        visit: v,
+        isOverdue: (v.followUpDate || '') < today,
+        isToday: v.followUpDate === today,
+      }));
+  }, [recentFollowUpPage?.content]);
+
+  const openFollowUpBooking = (v: DermVisit) => {
+    if (v.patientId) {
+      setPatientMode('REGISTERED');
+      setSelectedPatient({ id: v.patientId, fullName: v.patientName, mrn: v.patientMrn || '', phone: v.patientPhone });
+    } else {
+      setPatientMode('WALKIN');
+      setWalkInName(v.patientName);
+      setWalkInPhone(v.patientPhone || '');
+    }
+    if (v.doctorId) setDoctorId(String(v.doctorId));
+    if (v.fitzpatrickType) setFitzpatrickType(v.fitzpatrickType);
+    setVisitType('FOLLOW_UP');
+    setChiefComplaint(v.diagnosis ? `Follow-up: ${v.diagnosis}` : 'Scheduled dermatology follow-up');
+    setRegisterOpen(true);
+  };
+
   return (
     <>
       <DermatologyHeader
@@ -264,54 +324,155 @@ export function DermatologyQueuePage() {
       {/* Filters */}
       <Card className="mb-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { value: '', label: t('All Visits') },
-              { value: 'CHECKED_IN', label: t('Checked In') },
-              { value: 'IN_CONSULTATION', label: t('In Consultation') },
-              { value: 'PROCEDURE_IN_PROGRESS', label: t('Procedure') },
-              { value: 'COMPLETED', label: t('Completed') },
-            ].map((pill) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-border bg-surface-muted/50 p-0.5">
               <button
-                key={pill.value || 'all'}
                 type="button"
-                onClick={() => setStatusFilter(pill.value)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  statusFilter === pill.value
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'border border-border bg-surface-muted/50 text-muted hover:text-foreground'
+                onClick={() => setDeskMode('queue')}
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  deskMode === 'queue' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
                 }`}
               >
-                {pill.label}
+                {t('Visit Queue')}
               </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="date"
-              value={visitDate}
-              onChange={(e) => setVisitDate(e.target.value)}
-              className="w-40"
-            />
-            {visitDate && (
-              <Button variant="ghost" size="sm" onClick={() => setVisitDate('')}>
-                {t('All dates')}
-              </Button>
-            )}
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
-              <Input
-                placeholder={t('Search patient, visit # or diagnosis…')}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-64 pl-9"
-              />
+              <button
+                type="button"
+                onClick={() => setDeskMode('followups')}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  deskMode === 'followups' ? 'bg-rose-600 text-white shadow-sm' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                <CalendarClock className="h-3.5 w-3.5" aria-hidden />
+                {t('Follow-Ups Due')} ({dueFollowUps.length})
+              </button>
             </div>
+            {deskMode === 'queue' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { value: '', label: t('All') },
+                  { value: 'CHECKED_IN', label: t('Checked In') },
+                  { value: 'IN_CONSULTATION', label: t('In Consultation') },
+                  { value: 'PROCEDURE_IN_PROGRESS', label: t('Procedure') },
+                  { value: 'COMPLETED', label: t('Completed') },
+                ].map((pill) => (
+                  <button
+                    key={pill.value || 'all'}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.value)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      statusFilter === pill.value
+                        ? 'bg-rose-600 text-white shadow-sm'
+                        : 'border border-border bg-surface-muted/50 text-muted hover:text-foreground'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+          {deskMode === 'queue' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-border bg-surface-muted/40 p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setVisitDate(localIsoToday())}
+                  className={`rounded px-2 py-1 ${visitDate === localIsoToday() ? 'bg-surface text-foreground shadow-xs' : 'text-muted hover:text-foreground'}`}
+                >
+                  {t('Today')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisitDate(localIsoOffset(-1))}
+                  className={`rounded px-2 py-1 ${visitDate === localIsoOffset(-1) ? 'bg-surface text-foreground shadow-xs' : 'text-muted hover:text-foreground'}`}
+                >
+                  {t('Yesterday')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisitDate('')}
+                  className={`rounded px-2 py-1 ${visitDate === '' ? 'bg-surface text-foreground shadow-xs' : 'text-muted hover:text-foreground'}`}
+                >
+                  {t('All')}
+                </button>
+              </div>
+              <Input
+                type="date"
+                value={visitDate}
+                onChange={(e) => setVisitDate(e.target.value)}
+                className="w-40"
+              />
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
+                <Input
+                  placeholder={t('Search patient, visit # or diagnosis…')}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-60 pl-9"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </Card>
 
-      {/* Queue Table */}
+      {/* Follow-Ups Due View vs Queue Table */}
+      {deskMode === 'followups' ? (
+        <Card>
+          {dueFollowUps.length === 0 ? (
+            <EmptyState
+              title={t('No dermatology follow-ups due in the next 14 days')}
+              message={t('Set a Next Follow-up Date inside any Dermatology EMR to track patient recall reminders here.')}
+            />
+          ) : (
+            <div className="divide-y divide-border">
+              {dueFollowUps.map(({ visit: fv, isOverdue, isToday }) => (
+                <div key={fv.id} className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-surface-muted/35">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={isOverdue ? 'danger' : isToday ? 'warning' : 'info'}>
+                        {isOverdue ? t('Overdue') : isToday ? t('Due Today') : t('Upcoming')} · {fv.followUpDate}
+                      </Badge>
+                      <span className="font-mono text-xs text-muted">{fv.visitNumber}</span>
+                    </div>
+                    <div className="text-sm font-bold text-foreground">
+                      {fv.patientName}{' '}
+                      <span className="font-mono text-xs font-normal text-muted">
+                        {fv.patientMrn || 'WALK-IN'}{fv.patientPhone ? ` · ${fv.patientPhone}` : ''}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted">
+                      {fv.doctorName} · {fv.diagnosis || fv.chiefComplaint || t('Skin / Hair review')} ({t('Last visit')} {fv.visitDate})
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const msg = buildWhatsAppFollowUpReminder(fv);
+                        window.open(buildWhatsAppUrl(fv.patientPhone, msg), '_blank', 'noopener,noreferrer');
+                      }}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                      {t('WhatsApp Reminder')}
+                    </Button>
+                    {canWrite && (
+                      <Button size="sm" onClick={() => openFollowUpBooking(fv)}>
+                        <Plus className="h-3.5 w-3.5" aria-hidden />
+                        {t('Check-In Follow-Up')}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => navigate(`/app/dermatology/visit/${fv.id}`)}>
+                      {t('Prior EMR')}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      ) : (
       <Card>
         {loading && !visitsPage ? (
           <LoadingState label={t('Loading dermatology queue…')} />
@@ -516,6 +677,7 @@ export function DermatologyQueuePage() {
           </>
         )}
       </Card>
+      )}
 
       {/* Register Visit Modal */}
       <Modal

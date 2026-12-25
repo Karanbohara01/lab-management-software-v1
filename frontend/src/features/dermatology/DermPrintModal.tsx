@@ -13,6 +13,7 @@ import {
 import { useT } from '@/i18n';
 import { ApiError } from '@/types/api';
 import { dermatologyApi } from './api';
+import { getConsentProfileForCategory } from './dermConsentClauses';
 import { parseAmPmRegimen } from './dermPresets';
 import { parseInjectionMap } from './InjectionMapEditor';
 import type { DermSession, DermVisitDetail } from './types';
@@ -242,6 +243,8 @@ export function DermConsentPrintModal({
 
   if (!activeSession) return null;
 
+  const consentProfile = getConsentProfileForCategory(activeSession.category);
+
   const handleSaveSignature = async () => {
     if (!sigDataUrl) return;
     setSaving(true);
@@ -264,10 +267,10 @@ export function DermConsentPrintModal({
     <ProcedureVisitPrintModal<DermSession>
       open
       onClose={onClose}
-      modalTitle={`${t('Laser & Procedure Consent')} · ${activeSession.sessionNumber}`}
+      modalTitle={`${t('Procedure Consent')} · ${activeSession.sessionNumber}`}
       printLabel={t('Print Consent Form')}
       documentTitle={t('Informed Consent')}
-      departmentLine={t('Informed Consent — Laser & Aesthetic Procedure')}
+      departmentLine={t(consentProfile.departmentLine)}
       refNumber={activeSession.sessionNumber}
       date={activeSession.scheduledDate}
       headerFields={[
@@ -285,14 +288,8 @@ export function DermConsentPrintModal({
         { label: t('Clinician'), value: activeSession.performedBy || t('Attending Specialist') },
       ]}
       consent={{
-        heading: t('Pre-Treatment Clinical Disclosure & Acknowledgment'),
-        clauses: [
-          t('I understand the expected outcomes, multiple-session nature, and individual response variability of this dermatologic / laser procedure.'),
-          t('Temporary erythema (redness), mild edema, warmth, or follicular sensitivity may occur for 24–72 hours.'),
-          t('I confirm I have disclosed recent isotretinoin use, photosensitizing medications, pregnancy/lactation, active infection, or keloid history.'),
-          t('I agree to follow post-care instructions including strict broad-spectrum SPF 50+ sun protection and avoiding harsh exfoliants for 5–7 days.'),
-          t('Eye protection shields must remain in place throughout laser operation.'),
-        ],
+        heading: t(consentProfile.heading),
+        clauses: consentProfile.clauses.map((c) => t(c)),
         signature: {
           dataUrl: activeSession.consentSignatureData,
           signedBy: activeSession.consentSignedBy,
