@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import {
   FlatApproveStampIcon,
@@ -14,9 +15,15 @@ import {
   FlatTurnaroundClockIcon,
   FlatVerifyCheckIcon,
 } from '@/features/pathology/PathologyFlatIcons';
-import { FlatDashDuesIcon } from './DashboardFlatIcons';
+import {
+  FlatDashDuesIcon,
+  FlatDashOpdIcon,
+  FlatDashPharmacyIcon,
+  FlatDashRadiologyIcon,
+} from './DashboardFlatIcons';
 import { SectionHeader } from './SectionHeader';
-import type { DashboardSummary } from '../api';
+import type { DashboardSummary, HospitalOverview } from '../api';
+import type { OpdStats } from '@/features/opd/types';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
 
@@ -39,25 +46,55 @@ const SEVERITY_STYLE: Record<Severity, { dot: string; badge: string }> = {
   info: { dot: 'bg-primary', badge: 'bg-primary/10 text-primary' },
 };
 
-/** "What should I do right now?" — a prioritised, actionable worklist derived from live counts. */
+/** "What should I do right now?" — a prioritised, actionable worklist across hospital & lab departments. */
 export function ActionCenter({
   summary,
   resultCounts,
+  hospital,
+  opdStats,
   className,
 }: {
   summary: DashboardSummary;
   resultCounts: Record<string, number>;
+  hospital?: HospitalOverview | null;
+  opdStats?: OpdStats | null;
   /** Merged over the default bottom margin — e.g. `mb-0` inside a stack that spaces its own children. */
   className?: string;
 }) {
   const navigate = useNavigateFrom();
   const { hasPermission } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const t = useT();
 
   const criticalPending = resultCounts.CRITICAL_PENDING ?? summary.unresolvedCriticalResults;
   const overdue = resultCounts.OVERDUE ?? 0;
+  const opdEmergency = opdStats?.emergencyCount ?? 0;
+  const opdQueue = opdStats ? opdStats.waitingCount + opdStats.vitalsDoneCount : 0;
+  const radCritical = hospital?.radiologyCriticalReports ?? 0;
+  const radPending = hospital ? hospital.radiologyPendingAcquisitions + hospital.radiologyPendingReports : 0;
+  const pharmacyRx = hospital?.pharmacyPendingPrescriptions ?? 0;
 
   const items: ActionItem[] = [
+    {
+      key: 'opd-emergency',
+      severity: 'critical',
+      icon: FlatDashOpdIcon,
+      title: t('Urgent OPD cases waiting'),
+      description: t('{count} urgent outpatient case(s) flagged in the OPD queue.', { count: opdEmergency }),
+      cta: t('Open OPD queue'),
+      to: '/app/opd',
+      permission: PERMISSIONS.OPD_READ,
+    },
+    {
+      key: 'rad-critical',
+      severity: 'critical',
+      icon: FlatDashRadiologyIcon,
+      title: t('Critical radiology findings'),
+      description: t('{count} imaging report(s) flagged with critical findings.', { count: radCritical }),
+      cta: t('Open radiology'),
+      to: '/app/radiology/reporting',
+      permission: PERMISSIONS.RADIOLOGY_READ,
+    },
     {
       key: 'critical',
       severity: 'critical',
@@ -67,6 +104,36 @@ export function ActionCenter({
       cta: t('Review critical results'),
       to: '/app/results?criticalPendingOnly=true',
       permission: PERMISSIONS.RESULT_READ,
+    },
+    {
+      key: 'pharmacy-rx',
+      severity: 'warning',
+      icon: FlatDashPharmacyIcon,
+      title: t('Doctor prescriptions awaiting dispensing'),
+      description: t('{count} electronic prescription(s) queued at the pharmacy counter.', { count: pharmacyRx }),
+      cta: t('Open Rx queue'),
+      to: '/app/pharmacy/prescriptions',
+      permission: PERMISSIONS.PHARMACY_READ,
+    },
+    {
+      key: 'rad-pending',
+      severity: 'warning',
+      icon: FlatDashRadiologyIcon,
+      title: t('Radiology scans & reports pending'),
+      description: t('{count} imaging study/report(s) awaiting acquisition or reporting.', { count: radPending }),
+      cta: t('Open worklist'),
+      to: '/app/radiology',
+      permission: PERMISSIONS.RADIOLOGY_READ,
+    },
+    {
+      key: 'opd-queue',
+      severity: 'info',
+      icon: FlatDashOpdIcon,
+      title: t('Patients waiting in OPD queue'),
+      description: t('{count} outpatient(s) waiting for triage or doctor consultation.', { count: opdQueue }),
+      cta: t('Open OPD queue'),
+      to: '/app/opd',
+      permission: PERMISSIONS.OPD_READ,
     },
     {
       key: 'verify',
@@ -135,7 +202,12 @@ export function ActionCenter({
   ];
 
   const counts: Record<string, number> = {
+    'opd-emergency': opdEmergency,
+    'rad-critical': radCritical,
     critical: criticalPending,
+    'pharmacy-rx': pharmacyRx,
+    'rad-pending': radPending,
+    'opd-queue': opdQueue,
     verify: summary.resultsPendingVerification,
     approve: summary.resultsPendingApproval,
     collect: summary.pendingCollection,
@@ -154,18 +226,24 @@ export function ActionCenter({
 
   return (
     <Card className={cn('mb-5', className)}>
-      <div className="px-5 pt-5">
+      <div className="px-4 pt-4 sm:px-5 sm:pt-5">
         <SectionHeader
           icon={FlatFlowArrowIcon}
           title="Attention required"
-          description="Prioritised across your entire laboratory."
+          description={
+            hasAnyHospitalModule
+              ? 'Prioritised across all hospital departments.'
+              : 'Prioritised across your entire laboratory.'
+          }
         />
       </div>
 
       {visible.length === 0 ? (
-        <div className="mx-5 mb-5 flex items-center gap-3 rounded-lg border border-success/20 bg-success/[0.06] px-4 py-3 text-sm font-medium text-success">
+        <div className="mx-4 mb-4 flex items-center gap-3 rounded-lg border border-success/20 bg-success/[0.06] px-4 py-3 text-sm font-medium text-success sm:mx-5 sm:mb-5">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
-          {t('Nothing needs attention right now — the laboratory is caught up.')}
+          {hasAnyHospitalModule
+            ? t('Nothing needs attention right now — all hospital desks are caught up.')
+            : t('Nothing needs attention right now — the laboratory is caught up.')}
         </div>
       ) : (
         <ul className="divide-y divide-border/80">
@@ -173,7 +251,7 @@ export function ActionCenter({
             <li
               key={it.key}
               className={cn(
-                'flex items-center gap-3 border-l-[3px] px-5 py-3 transition-colors hover:bg-surface-muted/45',
+                'flex flex-wrap items-center gap-3 border-l-[3px] px-4 py-3 transition-colors hover:bg-surface-muted/45 sm:flex-nowrap sm:px-5',
                 it.severity === 'critical'
                   ? 'border-l-danger bg-danger/[0.03]'
                   : it.severity === 'warning'

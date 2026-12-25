@@ -3,14 +3,20 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { SidebarBrand } from './SidebarBrand';
 
 const useBranding = vi.fn();
+const mockHasPermission = vi.fn<(perm: string) => boolean>(() => false);
+const mockHasAnyPermission = vi.fn<(perms: string[]) => boolean>(() => false);
 vi.mock('@/hooks/useBranding', () => ({ useBranding: () => useBranding() }));
 // A clinic user, not a platform operator: the brand block shows the clinic, not the platform console.
-vi.mock('@/features/auth/useAuth', () => ({ useAuth: () => ({ hasPermission: () => false }) }));
+vi.mock('@/features/auth/useAuth', () => ({
+  useAuth: () => ({ hasPermission: mockHasPermission, hasAnyPermission: mockHasAnyPermission }),
+}));
 
 describe('SidebarBrand', () => {
   afterEach(() => {
     cleanup();
     useBranding.mockReset();
+    mockHasPermission.mockReset().mockReturnValue(false);
+    mockHasAnyPermission.mockReset().mockReturnValue(false);
   });
 
   it("shows the clinic's name, and its initials when it has no logo", () => {
@@ -58,5 +64,14 @@ describe('SidebarBrand', () => {
     useBranding.mockReturnValue({ status: 'ready', branding: { name: '   ', logoDataUri: null } });
     rerender(<SidebarBrand collapsed={false} />);
     expect(screen.getByText('LIMS')).toBeInTheDocument();
+  });
+
+  it('shows Hospital Management subtitle when hospital modules are enabled', () => {
+    useBranding.mockReturnValue({ status: 'ready', branding: { name: 'Bir Hospital', logoDataUri: null } });
+    mockHasPermission.mockImplementation((perm: string) => perm === 'OPD_READ');
+    render(<SidebarBrand collapsed={false} />);
+
+    expect(screen.getByText('Bir Hospital')).toBeInTheDocument();
+    expect(screen.getByText('Hospital Management')).toBeInTheDocument();
   });
 });

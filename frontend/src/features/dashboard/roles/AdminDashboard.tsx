@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { BedDouble, Building2, ClipboardPlus, FlaskConical, Pill, ScanLine, Stethoscope, UserPlus } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { dashboardApi } from '../api';
 import { formatMoney } from '@/lib/money';
-import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { cn } from '@/lib/cn';
+import { AnimatedNumber, SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { opdApi } from '@/features/opd/api';
 import { dermatologyApi } from '@/features/dermatology/api';
 import { dentalApi } from '@/features/dental/api';
@@ -18,10 +19,13 @@ import { DashboardHeader, type DashboardRange } from '../components/DashboardHea
 import {
   FlatDashDuesIcon,
   FlatDashIpdBedIcon,
+  FlatDashLabIcon,
   FlatDashNewOrderIcon,
   FlatDashOpdIcon,
+  FlatDashPatientsIcon,
   FlatDashPharmacyIcon,
   FlatDashRadiologyIcon,
+  FlatDashRevenueIcon,
 } from '../components/DashboardFlatIcons';
 import { FlatDentalDeskIcon, FlatDermDeskIcon } from '@/components/ui/SectionFlatIcons';
 import { HospitalCareFlow } from '../components/HospitalCareFlow';
@@ -38,14 +42,34 @@ import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
 import type { RoleDashboardProps } from './types';
 
-/** Enterprise-wide overview for SUPER_ADMIN / LAB_ADMINISTRATOR — the whole laboratory, end to end. */
+type DashboardView = 'hospital' | 'lab';
+
+/**
+ * Enterprise overview for Hospital & Lab Administrators.
+ *
+ * When hospital modules (OPD, IPD, Radiology, Pharmacy, Dermatology, Dental) are enabled, opens
+ * directly on the Hospital Command Center with a quick tab into the deep Pathology Lab view.
+ * Pathology-only laboratories land directly on the streamlined Lab dashboard.
+ */
 export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: RoleDashboardProps) {
   const navigate = useNavigateFrom();
   const t = useT();
   const { hasPermission, user } = useAuth();
   const [range, setRange] = useState<DashboardRange>(7);
-  const [expandIdleDesks, setExpandIdleDesks] = useState(false);
   const skipMotion = isTestEnv();
+
+  const {
+    hasOpd: canOpd,
+    hasDermatology: canDerm,
+    hasDental: canDental,
+    hasIpd: canIpd,
+    hasRadiology: canRadiology,
+    hasPharmacy: canPharmacy,
+    hasAnyHospitalModule,
+  } = useModuleAccess();
+
+  const [view, setView] = useState<DashboardView>(() => (hasAnyHospitalModule ? 'hospital' : 'lab'));
+  const activeView: DashboardView = hasAnyHospitalModule ? view : 'lab';
 
   const resultsSummaryQ = useQuery(
     () => (hasPermission(PERMISSIONS.RESULT_READ) ? resultsApi.summary() : Promise.resolve({})),
@@ -60,15 +84,6 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     () => (canSeeAnalytics ? analyticsApi.overview(range) : Promise.resolve(null)),
     [range, canSeeAnalytics],
   );
-  const {
-    hasOpd: canOpd,
-    hasDermatology: canDerm,
-    hasDental: canDental,
-    hasIpd: canIpd,
-    hasRadiology: canRadiology,
-    hasPharmacy: canPharmacy,
-    hasAnyHospitalModule,
-  } = useModuleAccess();
   const hospitalQ = useQuery(
     () => (hasAnyHospitalModule ? dashboardApi.hospitalOverview() : Promise.resolve(null)),
     [hasAnyHospitalModule],
@@ -99,24 +114,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
 
   const resultCounts = resultsSummaryQ.data ?? {};
   const samplesCounts = samplesSummaryQ.data ?? {};
-  const showOpdTile = Boolean(canOpd && opdStatsQ.data);
-  const showDermTile = Boolean(canDerm && dermStatsQ.data);
-  const showDentalTile = Boolean(canDental && dentalStatsQ.data);
-
-  const hasLiveHospitalActivity = Boolean(
-    (opdStatsQ.data && (opdStatsQ.data.totalVisitsToday > 0 || opdStatsQ.data.waitingCount > 0 || opdStatsQ.data.inConsultationCount > 0)) ||
-    (dermStatsQ.data && (dermStatsQ.data.totalVisitsToday > 0 || dermStatsQ.data.activeProcedures > 0)) ||
-    (dentalStatsQ.data && (dentalStatsQ.data.totalVisitsToday > 0 || dentalStatsQ.data.activeTreatments > 0)) ||
-    (hospitalQ.data && (
-      hospitalQ.data.ipdActiveAdmissions > 0 ||
-      hospitalQ.data.ipdTotalBeds > 0 ||
-      hospitalQ.data.radiologyTotalOrders > 0 ||
-      hospitalQ.data.pharmacyTotalSales > 0 ||
-      hospitalQ.data.pharmacyPendingPrescriptions > 0
-    )),
-  );
-
-  const showExpandedHospitalGrid = hasLiveHospitalActivity || expandIdleDesks;
+  const isBranchScoped = user?.homeBranchId != null;
 
   const duesAmount = hospitalQ.data
     ? (summary.outstandingBalance ??
@@ -126,16 +124,25 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
         hospitalQ.data.pharmacyTotalOutstanding)
     : summary.outstandingBalance;
 
-  const idleQuickLinks = [
-    canOpd && { label: t('OPD'), to: '/app/opd' },
-    canDerm && { label: t('Dermatology'), to: '/app/dermatology' },
-    canDental && { label: t('Dental'), to: '/app/dental' },
-    canIpd && { label: t('IPD'), to: '/app/ipd' },
-    canRadiology && { label: t('Radiology'), to: '/app/radiology' },
-    canPharmacy && { label: t('Pharmacy'), to: '/app/pharmacy/prescriptions' },
-  ].filter((x): x is { label: string; to: string } => Boolean(x));
+  const hospitalQuickActions = [
+    canOpd && { label: t('OPD check-in'), to: '/app/opd', icon: Stethoscope },
+    hasPermission(PERMISSIONS.PATIENT_WRITE) && { label: t('Register patient'), to: '/app/patients/new', icon: UserPlus },
+    canIpd && { label: t('Admit IPD'), to: '/app/ipd/admissions', icon: BedDouble },
+    canPharmacy && { label: t('Pharmacy POS'), to: '/app/pharmacy/pos', icon: Pill },
+    canRadiology && { label: t('Radiology'), to: '/app/radiology', icon: ScanLine },
+    hasPermission(PERMISSIONS.LAB_ORDER_WRITE) && { label: t('New lab order'), to: '/app/orders/new', icon: ClipboardPlus },
+  ].filter((x): x is { label: string; to: string; icon: typeof Stethoscope } => Boolean(x));
 
-  const isBranchScoped = user?.homeBranchId != null;
+  const primaryAction =
+    hasAnyHospitalModule && canOpd
+      ? { label: 'OPD check-in', icon: FlatDashOpdIcon, onClick: () => navigate('/app/opd') }
+      : hasPermission(PERMISSIONS.LAB_ORDER_WRITE)
+        ? { label: 'New order', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/orders/new') }
+        : undefined;
+
+  const opdWaiting = opdStatsQ.data ? opdStatsQ.data.waitingCount + opdStatsQ.data.vitalsDoneCount : 0;
+  const opdConsult = opdStatsQ.data?.inConsultationCount ?? 0;
+  const opdVisitsToday = opdStatsQ.data?.totalVisitsToday ?? 0;
 
   return (
     <>
@@ -143,307 +150,431 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
         subtitle={
           isBranchScoped && user?.homeBranchName
             ? t('Operational overview for {branch}.', { branch: user.homeBranchName })
-            : "Here's what needs attention across your laboratory today."
+            : hasAnyHospitalModule
+              ? "Here's what needs attention across your hospital today."
+              : "Here's what needs attention across your laboratory today."
         }
         range={range}
         onRangeChange={setRange}
         lastUpdated={lastUpdated}
         refreshing={refreshing || resultsSummaryQ.loading}
         onRefresh={refreshAll}
-        primaryAction={
-          hasPermission(PERMISSIONS.LAB_ORDER_WRITE)
-            ? { label: 'New order', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/orders/new') }
-            : undefined
-        }
+        primaryAction={primaryAction}
       />
 
-      {hasLiveHospitalActivity && <HospitalCareFlow hospital={hospitalQ.data} opdStats={opdStatsQ.data} />}
+      {hasAnyHospitalModule && (
+        <>
+          {/* Always-visible 6-department Hospital Care Flow ribbon */}
+          <HospitalCareFlow hospital={hospitalQ.data} opdStats={opdStatsQ.data} />
 
-      <KpiHero summary={summary} />
-
-      {hasAnyHospitalModule && hospitalQ.data && !showExpandedHospitalGrid && (
-        <div className="mb-4 flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-muted">{t('Clinical desks idle today')}:</span>
-            {idleQuickLinks.map((link) => (
+          {/* Hospital Command vs Pathology Lab switcher + Hospital Quick Launch Bar */}
+          <div className="mb-4 flex flex-col gap-3 rounded-xl border border-border bg-surface p-3 shadow-card lg:flex-row lg:items-center lg:justify-between">
+            <div className="inline-flex self-start rounded-lg border border-border bg-surface-muted/60 p-0.5">
               <button
-                key={link.to}
                 type="button"
-                onClick={() => navigate(link.to)}
-                className="rounded-md border border-border/80 bg-surface-muted/50 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                aria-pressed={activeView === 'hospital'}
+                onClick={() => setView('hospital')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all',
+                  activeView === 'hospital'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
               >
-                {link.label}
+                <Building2 className="h-3.5 w-3.5" aria-hidden />
+                {t('Hospital Command')}
               </button>
-            ))}
-            <button
+              <button
+                type="button"
+                aria-pressed={activeView === 'lab'}
+                onClick={() => setView('lab')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all',
+                  activeView === 'lab'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <FlaskConical className="h-3.5 w-3.5" aria-hidden />
+                {t('Pathology Lab')}
+              </button>
+            </div>
+
+            {hospitalQuickActions.length > 0 && (
+              <div className="no-scrollbar touch-scroll flex items-center gap-1.5 overflow-x-auto">
+                {hospitalQuickActions.map((act) => {
+                  const Icon = act.icon;
+                  return (
+                    <button
+                      key={act.to}
+                      type="button"
+                      onClick={() => navigate(act.to)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-surface-muted/40 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                    >
+                      <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
+                      <span>{act.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {activeView === 'hospital' ? (
+        <>
+          {/* Hospital-Wide Executive KPI Strip */}
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <motion.button
               type="button"
-              onClick={() => setExpandIdleDesks(true)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted hover:text-foreground"
+              onClick={() => navigate('/app/patients')}
+              whileHover={skipMotion ? undefined : { y: -2 }}
+              whileTap={skipMotion ? undefined : { scale: 0.985 }}
+              transition={SPRING_SNAPPY}
+              className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-primary/25 bg-gradient-to-br from-primary/[0.07] via-primary/[0.03] to-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/45 sm:p-4"
             >
-              <span>{t('Expand cards')}</span>
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-            </button>
+              <div className="min-w-0">
+                <div className="truncate text-xs font-medium text-muted">{t('Patients registered today')}</div>
+                <div className="mt-1 text-price tabular-nums text-foreground">
+                  <AnimatedNumber value={summary.todayPatients} />
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-muted">
+                  {t('{count} appointments today', { count: summary.todayAppointments })}
+                </div>
+              </div>
+              <FlatDashPatientsIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+            </motion.button>
+
+            {canOpd && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/opd')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 sm:p-4"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted">{t('Outpatient (OPD)')}</div>
+                  <div className="mt-1 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={opdVisitsToday} />
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-muted">
+                    {t('{queue} Queue · {consult} Consult', { queue: opdWaiting, consult: opdConsult })}
+                  </div>
+                </div>
+                <FlatDashOpdIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {canIpd && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/ipd')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 sm:p-4"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted">{t('IPD Occupancy & Admitted')}</div>
+                  <div className="mt-1 text-price tabular-nums text-foreground">
+                    {t('{occupied} / {total} Beds', {
+                      occupied: hospitalQ.data?.ipdOccupiedBeds ?? 0,
+                      total: hospitalQ.data?.ipdTotalBeds ?? 0,
+                    })}
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-indigo-600 dark:text-indigo-400">
+                    {t('{count} active inpatients', { count: hospitalQ.data?.ipdActiveAdmissions ?? 0 })}
+                  </div>
+                </div>
+                <FlatDashIpdBedIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            <motion.button
+              type="button"
+              onClick={() => navigate('/app/revenue')}
+              whileHover={skipMotion ? undefined : { y: -2 }}
+              whileTap={skipMotion ? undefined : { scale: 0.985 }}
+              transition={SPRING_SNAPPY}
+              className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 sm:p-4"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-xs font-medium text-muted">{t("Today's revenue")}</div>
+                <div className="mt-1 truncate text-price tabular-nums text-foreground">
+                  <AnimatedNumber value={summary.todayRevenue} format={formatMoney} />
+                </div>
+                <div className={cn('mt-0.5 truncate text-[11px] tabular-nums', duesAmount > 0 ? 'text-danger' : 'text-muted')}>
+                  {duesAmount > 0
+                    ? t('{amount} outstanding', { amount: formatMoney(duesAmount) })
+                    : t('All departments')}
+                </div>
+              </div>
+              <FlatDashRevenueIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+            </motion.button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/app/invoices')}
-            className="flex items-center gap-3 self-start rounded-lg border border-border/80 bg-surface-muted/40 px-3 py-1.5 text-left transition-colors hover:border-primary/40 lg:self-auto"
-          >
-            <FlatDashDuesIcon className="h-7 w-7 shrink-0" />
-            <div className="leading-tight">
-              <div className="text-[11px] font-medium text-muted">
-                {isBranchScoped ? t('Branch Dues') : t('Hospital-Wide Dues')}
-              </div>
-              <div className="text-sm font-bold tabular-nums text-danger">
-                {formatMoney(duesAmount)}
-              </div>
-            </div>
-          </button>
-        </div>
-      )}
-
-      {hasAnyHospitalModule && hospitalQ.data && showExpandedHospitalGrid && (
-        <div className="mb-5 space-y-2">
-          {!hasLiveHospitalActivity && (
-            <div className="flex justify-end">
-              <button
+          {/* Live Hospital Department Command Matrix (always visible for every enabled department) */}
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {canOpd && (
+              <motion.button
                 type="button"
-                onClick={() => setExpandIdleDesks(false)}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-muted hover:text-foreground"
+                onClick={() => navigate('/app/opd')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
               >
-                <span>{t('Compact idle desks')}</span>
-                <ChevronUp className="h-3.5 w-3.5" aria-hidden />
-              </button>
-            </div>
-          )}
-        <div
-          className={
-            showOpdTile || showDermTile || showDentalTile
-              ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-              : 'grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
-          }
-        >
-          {showOpdTile && opdStatsQ.data && (
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('Outpatient (OPD)')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
+                    {t('{queue} Queue · {consult} Consult', { queue: opdWaiting, consult: opdConsult })}
+                  </div>
+                  <div className="text-[11px] text-primary">
+                    {t('{count} visits today', { count: opdVisitsToday })}
+                    {(opdStatsQ.data?.emergencyCount ?? 0) > 0
+                      ? ` · ${t('{count} urgent', { count: opdStatsQ.data!.emergencyCount })}`
+                      : ''}
+                  </div>
+                </div>
+                <FlatDashOpdIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
+            )}
+
+            {canIpd && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/ipd')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('Inpatient (IPD)')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
+                    {t('{occupied} / {total} Beds', {
+                      occupied: hospitalQ.data?.ipdOccupiedBeds ?? 0,
+                      total: hospitalQ.data?.ipdTotalBeds ?? 0,
+                    })}
+                  </div>
+                  <div className="text-[11px] text-indigo-600 dark:text-indigo-400">
+                    {t('{count} active inpatients', { count: hospitalQ.data?.ipdActiveAdmissions ?? 0 })}
+                  </div>
+                </div>
+                <FlatDashIpdBedIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
+            )}
+
+            {canRadiology && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/radiology')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('Radiology Worklist')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
+                    {t('{scans} Scan · {reports} Report', {
+                      scans: hospitalQ.data?.radiologyPendingAcquisitions ?? 0,
+                      reports: hospitalQ.data?.radiologyPendingReports ?? 0,
+                    })}
+                  </div>
+                  <div className="text-[11px] text-cyan-700 dark:text-cyan-400">
+                    {t('{total} total orders · {critical} critical', {
+                      total: hospitalQ.data?.radiologyTotalOrders ?? 0,
+                      critical: hospitalQ.data?.radiologyCriticalReports ?? 0,
+                    })}
+                  </div>
+                </div>
+                <FlatDashRadiologyIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
+            )}
+
+            {canPharmacy && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/pharmacy/prescriptions')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('Pharmacy & Prescriptions')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
+                    {t('{count} Pending Rx', { count: hospitalQ.data?.pharmacyPendingPrescriptions ?? 0 })}
+                  </div>
+                  <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    {t('{count} total dispensed bills', { count: hospitalQ.data?.pharmacyTotalSales ?? 0 })}
+                  </div>
+                </div>
+                <FlatDashPharmacyIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
+            )}
+
+            {hasPermission(PERMISSIONS.LAB_ORDER_READ) && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/orders')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('Pathology Lab')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
+                    {t('{orders} Orders · {reports} Reports', {
+                      orders: summary.todayOrders,
+                      reports: summary.reportsToday,
+                    })}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {t('{count} samples in lab', { count: summary.samplesInLab })}
+                  </div>
+                </div>
+                <FlatDashLabIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
+            )}
+
+            {canDerm && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/dermatology')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('Dermatology & Laser')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
+                    {t('{visits} Visits · {active} Active', {
+                      visits: dermStatsQ.data?.totalVisitsToday ?? 0,
+                      active: dermStatsQ.data?.activeProcedures ?? 0,
+                    })}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {t('{done} done · {photos} photos', {
+                      done: dermStatsQ.data?.completedSessionsToday ?? 0,
+                      photos: dermStatsQ.data?.totalPhotos ?? 0,
+                    })}
+                  </div>
+                </div>
+                <FlatDermDeskIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
+            )}
+
+            {canDental && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/dental')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-muted">{t('Dental & Oral Surgery')}</div>
+                  <div className="mt-1 truncate text-base font-bold text-foreground">
+                    {t('{visits} Visits · {active} Active', {
+                      visits: dentalStatsQ.data?.totalVisitsToday ?? 0,
+                      active: dentalStatsQ.data?.activeTreatments ?? 0,
+                    })}
+                  </div>
+                  <div className="text-[11px] text-sky-600 dark:text-sky-400">
+                    {t('{done} done · {packages} packages', {
+                      done: dentalStatsQ.data?.completedTreatmentsToday ?? 0,
+                      packages: dentalStatsQ.data?.activePackages ?? 0,
+                    })}
+                  </div>
+                </div>
+                <FlatDentalDeskIcon className="h-9 w-9 shrink-0" />
+              </motion.button>
+            )}
+
             <motion.button
               type="button"
-              onClick={() => navigate('/app/opd')}
-              whileHover={skipMotion ? undefined : { y: -3 }}
+              onClick={() => navigate('/app/invoices')}
+              whileHover={skipMotion ? undefined : { y: -2 }}
               whileTap={skipMotion ? undefined : { scale: 0.985 }}
               transition={SPRING_SNAPPY}
-              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
+              className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
             >
-              <div>
-                <div className="text-xs font-semibold text-muted">{t('Outpatient (OPD)')}</div>
-                <div className="mt-1 text-lg font-bold text-foreground">
-                  {t('{queue} Queue · {consult} Consult', {
-                    queue: opdStatsQ.data.waitingCount + opdStatsQ.data.vitalsDoneCount,
-                    consult: opdStatsQ.data.inConsultationCount,
-                  })}
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-muted">
+                  {isBranchScoped ? t('Branch Dues') : t('Hospital-Wide Dues')}
                 </div>
-                <div className="text-[11px] text-rose-600 dark:text-rose-400">
-                  {t('{count} visits today', { count: opdStatsQ.data.totalVisitsToday })}
-                  {opdStatsQ.data.emergencyCount > 0
-                    ? ` · ${t('{count} urgent', { count: opdStatsQ.data.emergencyCount })}`
-                    : ''}
+                <div className="mt-1 truncate text-base font-bold tabular-nums text-danger">
+                  {formatMoney(duesAmount)}
+                </div>
+                <div className="text-[11px] text-muted">
+                  {isBranchScoped && user?.homeBranchName ? user.homeBranchName : t('All Departments')}
                 </div>
               </div>
-              <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
-                <FlatDashOpdIcon className="h-9 w-9" />
-              </span>
+              <FlatDashDuesIcon className="h-9 w-9 shrink-0" />
             </motion.button>
-          )}
+          </div>
 
-          {showDermTile && dermStatsQ.data && (
-            <motion.button
-              type="button"
-              onClick={() => navigate('/app/dermatology')}
-              whileHover={skipMotion ? undefined : { y: -3 }}
-              whileTap={skipMotion ? undefined : { scale: 0.985 }}
-              transition={SPRING_SNAPPY}
-              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
-            >
-              <div>
-                <div className="text-xs font-semibold text-muted">{t('Dermatology & Laser')}</div>
-                <div className="mt-1 text-lg font-bold text-foreground">
-                  {t('{visits} Visits · {active} Active', {
-                    visits: dermStatsQ.data.totalVisitsToday,
-                    active: dermStatsQ.data.activeProcedures,
-                  })}
-                </div>
-                <div className="text-[11px] text-rose-600 dark:text-rose-400">
-                  {t('{done} done · {photos} photos', {
-                    done: dermStatsQ.data.completedSessionsToday,
-                    photos: dermStatsQ.data.totalPhotos,
-                  })}
-                </div>
-              </div>
-              <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
-                <FlatDermDeskIcon className="h-9 w-9" />
-              </span>
-            </motion.button>
-          )}
-
-          {showDentalTile && dentalStatsQ.data && (
-            <motion.button
-              type="button"
-              onClick={() => navigate('/app/dental')}
-              whileHover={skipMotion ? undefined : { y: -3 }}
-              whileTap={skipMotion ? undefined : { scale: 0.985 }}
-              transition={SPRING_SNAPPY}
-              className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-sky-400/60 hover:bg-surface-muted/40"
-            >
-              <div>
-                <div className="text-xs font-semibold text-muted">{t('Dental & Oral Surgery')}</div>
-                <div className="mt-1 text-lg font-bold text-foreground">
-                  {t('{visits} Visits · {active} Active', {
-                    visits: dentalStatsQ.data.totalVisitsToday,
-                    active: dentalStatsQ.data.activeTreatments,
-                  })}
-                </div>
-                <div className="text-[11px] text-sky-600 dark:text-sky-400">
-                  {t('{done} done · {packages} packages', {
-                    done: dentalStatsQ.data.completedTreatmentsToday,
-                    packages: dentalStatsQ.data.activePackages,
-                  })}
-                </div>
-              </div>
-              <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
-                <FlatDentalDeskIcon className="h-9 w-9" />
-              </span>
-            </motion.button>
-          )}
-
-          {canIpd && (
-          <motion.button
-            type="button"
-            onClick={() => navigate('/app/ipd')}
-            whileHover={skipMotion ? undefined : { y: -3 }}
-            whileTap={skipMotion ? undefined : { scale: 0.985 }}
-            transition={SPRING_SNAPPY}
-            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
-          >
-            <div>
-              <div className="text-xs font-semibold text-muted">{t('IPD Occupancy & Admitted')}</div>
-              <div className="mt-1 text-lg font-bold text-foreground">
-                {t('{occupied} / {total} Beds', {
-                  occupied: hospitalQ.data.ipdOccupiedBeds,
-                  total: hospitalQ.data.ipdTotalBeds,
-                })}
-              </div>
-              <div className="text-[11px] text-indigo-600 dark:text-indigo-400">
-                {t('{count} active inpatients', { count: hospitalQ.data.ipdActiveAdmissions })}
-              </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="min-w-0 space-y-4 lg:col-span-2">
+              <ActionCenter
+                summary={summary}
+                resultCounts={resultCounts}
+                hospital={hospitalQ.data}
+                opdStats={opdStatsQ.data}
+                className="mb-0"
+              />
+              {canSeeAnalytics && analyticsQ.data && (
+                <RevenueTrend points={analyticsQ.data.revenueByDay} days={range} detailed />
+              )}
             </div>
-            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
-              <FlatDashIpdBedIcon className="h-9 w-9" />
-            </span>
-          </motion.button>
+
+            <div className="min-w-0 space-y-4">
+              {hasPermission(PERMISSIONS.INVENTORY_READ) && <InventoryHealthPanel />}
+              {hasPermission(PERMISSIONS.AUDIT_READ) && <RecentActivity />}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <KpiHero summary={summary} />
+
+          {canSeeAnalytics && analyticsQ.data && (
+            <div className="mb-5 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(26rem,100%),1fr))]">
+              <RevenueTrend points={analyticsQ.data.revenueByDay} days={range} detailed />
+              <DepartmentWorkload points={analyticsQ.data.testsByDepartment} days={range} />
+            </div>
           )}
 
-          {canRadiology && (
-          <motion.button
-            type="button"
-            onClick={() => navigate('/app/radiology')}
-            whileHover={skipMotion ? undefined : { y: -3 }}
-            whileTap={skipMotion ? undefined : { scale: 0.985 }}
-            transition={SPRING_SNAPPY}
-            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
-          >
-            <div>
-              <div className="text-xs font-semibold text-muted">{t('Radiology Worklist')}</div>
-              <div className="mt-1 text-lg font-bold text-foreground">
-                {t('{scans} Scan · {reports} Report', {
-                  scans: hospitalQ.data.radiologyPendingAcquisitions,
-                  reports: hospitalQ.data.radiologyPendingReports,
-                })}
-              </div>
-              <div className="text-[11px] text-cyan-700 dark:text-cyan-400">
-                {t('{total} total orders · {critical} critical', {
-                  total: hospitalQ.data.radiologyTotalOrders,
-                  critical: hospitalQ.data.radiologyCriticalReports,
-                })}
-              </div>
-            </div>
-            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
-              <FlatDashRadiologyIcon className="h-9 w-9" />
-            </span>
-          </motion.button>
-          )}
+          <WorkflowPipeline summary={summary} samplesCounts={samplesCounts} resultCounts={resultCounts} />
 
-          {canPharmacy && (
-          <motion.button
-            type="button"
-            onClick={() => navigate('/app/pharmacy/prescriptions')}
-            whileHover={skipMotion ? undefined : { y: -3 }}
-            whileTap={skipMotion ? undefined : { scale: 0.985 }}
-            transition={SPRING_SNAPPY}
-            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-rose-400/60 hover:bg-surface-muted/40"
-          >
-            <div>
-              <div className="text-xs font-semibold text-muted">{t('Pharmacy & Prescriptions')}</div>
-              <div className="mt-1 text-lg font-bold text-foreground">
-                {t('{count} Pending Rx', { count: hospitalQ.data.pharmacyPendingPrescriptions })}
-              </div>
-              <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                {t('{count} total dispensed bills', { count: hospitalQ.data.pharmacyTotalSales })}
-              </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="min-w-0 space-y-4 lg:col-span-2">
+              {hasPermission(PERMISSIONS.RESULT_READ) && <TurnaroundPanel resultCounts={resultCounts} />}
+              <ActionCenter
+                summary={summary}
+                resultCounts={resultCounts}
+                hospital={hospitalQ.data}
+                opdStats={opdStatsQ.data}
+                className="mb-0"
+              />
+              {hasPermission(PERMISSIONS.RESULT_READ) && <CriticalResultsPanel />}
             </div>
-            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
-              <FlatDashPharmacyIcon className="h-9 w-9" />
-            </span>
-          </motion.button>
-          )}
 
-          <motion.button
-            type="button"
-            onClick={() => navigate('/app/invoices')}
-            whileHover={skipMotion ? undefined : { y: -3 }}
-            whileTap={skipMotion ? undefined : { scale: 0.985 }}
-            transition={SPRING_SNAPPY}
-            className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
-          >
-            <div>
-              <div className="text-xs font-semibold text-muted">
-                {isBranchScoped ? t('Branch Dues') : t('Hospital-Wide Dues')}
-              </div>
-              <div className="mt-1 text-lg font-bold tabular-nums text-danger">
-                {formatMoney(duesAmount)}
-              </div>
-              <div className="text-[11px] text-muted">
-                {isBranchScoped && user?.homeBranchName ? user.homeBranchName : t('All Departments')}
-              </div>
+            <div className="min-w-0 space-y-4">
+              {hasPermission(PERMISSIONS.INVENTORY_READ) && <InventoryHealthPanel />}
+              {hasPermission(PERMISSIONS.AUDIT_READ) && <RecentActivity />}
             </div>
-            <span className="shrink-0 transition-transform duration-300 group-hover:rotate-[-5deg] group-hover:scale-110">
-              <FlatDashDuesIcon className="h-9 w-9" />
-            </span>
-          </motion.button>
-        </div>
-        </div>
+          </div>
+        </>
       )}
-
-      {/* Side by side when the page is wide enough for two readable panels (about 26rem each), stacked when it isn't. */}
-      {canSeeAnalytics && analyticsQ.data && (
-        <div className="mb-5 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(26rem,1fr))]">
-          <RevenueTrend points={analyticsQ.data.revenueByDay} days={range} detailed />
-          <DepartmentWorkload points={analyticsQ.data.testsByDepartment} days={range} />
-        </div>
-      )}
-
-      <WorkflowPipeline summary={summary} samplesCounts={samplesCounts} resultCounts={resultCounts} />
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
-          {hasPermission(PERMISSIONS.RESULT_READ) && <TurnaroundPanel resultCounts={resultCounts} />}
-          <ActionCenter summary={summary} resultCounts={resultCounts} className="mb-0" />
-          {hasPermission(PERMISSIONS.RESULT_READ) && <CriticalResultsPanel />}
-        </div>
-
-        <div className="min-w-0 space-y-4">
-          {hasPermission(PERMISSIONS.INVENTORY_READ) && <InventoryHealthPanel />}
-          {hasPermission(PERMISSIONS.AUDIT_READ) && <RecentActivity />}
-        </div>
-      </div>
     </>
   );
 }

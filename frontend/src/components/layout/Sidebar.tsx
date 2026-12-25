@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { readScopedJson, writeScopedJson } from '@/lib/userScopedStorage';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useLeafHandle } from '@/lib/navigation';
 import { handleChain, resolvePattern } from '@/routes/appRoutes';
@@ -18,8 +19,17 @@ import { samplesApi } from '@/features/samples/api';
 import { resultsApi } from '@/features/results/api';
 import { opdApi } from '@/features/opd/api';
 
-/** Sections expanded by default on first visit; secondary modules start tidy until opened. */
-const DEFAULT_OPEN_SECTIONS = new Set(['Platform', 'Overview', 'Front desk', 'Laboratory', 'Finance & billing', 'Finance']);
+/** Sections expanded by default on first visit: hospital tenants open clinical hospital desks; lab-only tenants open Laboratory. */
+const DEFAULT_OPEN_LAB = new Set(['Platform', 'Overview', 'Front desk', 'Laboratory', 'Finance & billing', 'Finance']);
+const DEFAULT_OPEN_HOSPITAL = new Set([
+  'Platform',
+  'Overview',
+  'Front desk',
+  'Outpatient (OPD)',
+  'Inpatient (IPD)',
+  'Pharmacy',
+  'Finance',
+]);
 
 interface QueueBadge {
   count: number;
@@ -60,7 +70,9 @@ export function SidebarContent({
   onToggleCollapse?: () => void;
 }) {
   const { hasAnyPermission, hasPermission } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
+  const defaultOpenSections = hasAnyHospitalModule ? DEFAULT_OPEN_HOSPITAL : DEFAULT_OPEN_LAB;
   const t = useT();
   const leaf = useLeafHandle();
   const skipMotion = isTestEnv();
@@ -365,7 +377,7 @@ export function SidebarContent({
           const items = section.items;
           const containsActive = items.some((item) => isItemActive(item.to));
           const storedPref = collapsedSections[section.rawHeading] ?? collapsedSections[section.heading];
-          const defaultCollapsed = !DEFAULT_OPEN_SECTIONS.has(section.rawHeading) && !containsActive;
+          const defaultCollapsed = !defaultOpenSections.has(section.rawHeading) && !containsActive;
           const isSectionCollapsed =
             !collapsed && !isSearching && (storedPref !== undefined ? storedPref : defaultCollapsed);
           return (

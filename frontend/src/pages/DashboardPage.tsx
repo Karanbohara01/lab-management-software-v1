@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { LoadingState, ErrorState } from '@/components/ui/PageState';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS, ROLES } from '@/features/auth/permissions';
 import { dashboardApi } from '@/features/dashboard/api';
 import { AdminDashboard } from '@/features/dashboard/roles/AdminDashboard';
@@ -16,12 +17,12 @@ import type { RoleDashboardProps } from '@/features/dashboard/roles/types';
 
 /**
  * The dashboard is role-based: each staff role lands on a worklist shaped for their part of the
- * pipeline (collect → receive → enter → verify → approve → report → bill) instead of one
- * generic screen. SUPER_ADMIN / LAB_ADMINISTRATOR — and anyone whose role isn't recognised — get
- * the full enterprise overview, which already hides any section they lack permission for.
+ * clinical or diagnostic workflow. Hospital / lab administrators get the unified Hospital Command
+ * Center (with Pathology Lab view tab), while pathology-only tenants see the pure Lab dashboard.
  */
 export function DashboardPage() {
   const { hasRole, hasPermission } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const { data, loading, error, refetch } = useQuery(
@@ -39,7 +40,9 @@ export function DashboardPage() {
     return <Navigate to="/app/platform" replace />;
   }
 
-  if (loading && !data) return <LoadingState label="Loading laboratory overview…" />;
+  if (loading && !data) {
+    return <LoadingState label={hasAnyHospitalModule ? 'Loading hospital overview…' : 'Loading laboratory overview…'} />;
+  }
   if (error) return <ErrorState message={error} onRetry={refetch} />;
   if (!data) return null;
 
@@ -50,7 +53,14 @@ export function DashboardPage() {
     onRefresh: refetch,
   };
 
-  if (hasRole(ROLES.SUPER_ADMIN) || hasRole(ROLES.LAB_ADMINISTRATOR) || hasRole(ROLES.PATHOLOGY_ADMIN)) return <AdminDashboard {...props} />;
+  if (
+    hasRole(ROLES.SUPER_ADMIN) ||
+    hasRole(ROLES.HOSPITAL_ADMINISTRATOR) ||
+    hasRole(ROLES.LAB_ADMINISTRATOR) ||
+    hasRole(ROLES.PATHOLOGY_ADMIN)
+  ) {
+    return <AdminDashboard {...props} />;
+  }
   if (hasRole(ROLES.PATHOLOGIST)) return <PathologistDashboard {...props} />;
   if (hasRole(ROLES.LAB_TECHNICIAN)) return <TechnicianDashboard {...props} />;
   if (hasRole(ROLES.SAMPLE_COLLECTION_STAFF)) return <CollectorDashboard {...props} />;

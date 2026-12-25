@@ -1,9 +1,11 @@
-import { Microscope } from 'lucide-react';
+import { Building2, Microscope } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/features/auth/useAuth';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { FlatPlatformCrownIcon } from '@/features/platform/PlatformFlatIcons';
 import { useBranding } from '@/hooks/useBranding';
+import { useT } from '@/i18n';
 
 /** "Nami Healthcare Center" -> "NH". */
 function initials(name: string): string {
@@ -19,15 +21,19 @@ const TILE =
   'flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-sm';
 
 /**
- * The block at the top of the sidebar: the signed-in clinic's logo and name. A clinic without an
- * uploaded logo gets its initials; while the name is loading there is a quiet placeholder (not a
- * flash of the wrong name), and if it can't be loaded at all the app's own LIMS mark is shown.
+ * The block at the top of the sidebar: the signed-in hospital or lab's logo and name.
+ * Automatically labels the workspace "Hospital Management" when clinical/hospital modules
+ * (OPD, IPD, Radiology, Pharmacy, Dermatology, Dental) are enabled, and "Pathology Management"
+ * for pathology-only laboratories.
  */
 export function SidebarBrand({ collapsed }: { collapsed: boolean }) {
+  const t = useT();
   const { hasPermission } = useAuth();
+  const { hasAnyHospitalModule } = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const { status, branding } = useBranding();
   const name = branding?.name.trim() ?? '';
+  const workspaceSubtitle = hasAnyHospitalModule ? t('Hospital Management') : t('Pathology Management');
 
   if (isPlatformOperator) {
     return (
@@ -60,15 +66,16 @@ export function SidebarBrand({ collapsed }: { collapsed: boolean }) {
   }
 
   if (status === 'failed' || !name) {
+    const FallbackIcon = hasAnyHospitalModule ? Building2 : Microscope;
     return (
       <div className="flex min-w-0 items-center gap-2.5">
         <span className={TILE}>
-          <Microscope className="h-[18px] w-[18px]" aria-hidden />
+          <FallbackIcon className="h-[18px] w-[18px]" aria-hidden />
         </span>
         {!collapsed && (
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-semibold text-foreground">LIMS</p>
-            <p className="truncate text-xs text-muted">Pathology Management</p>
+            <p className="truncate text-xs text-muted">{workspaceSubtitle}</p>
           </div>
         )}
       </div>
@@ -92,7 +99,7 @@ export function SidebarBrand({ collapsed }: { collapsed: boolean }) {
       {!collapsed && (
         <div className="min-w-0 leading-tight">
           <p className="truncate text-sm font-semibold text-foreground">{name}</p>
-          <p className="truncate text-xs text-muted">Pathology Management</p>
+          <p className="truncate text-xs text-muted">{workspaceSubtitle}</p>
         </div>
       )}
     </div>

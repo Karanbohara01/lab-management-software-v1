@@ -113,12 +113,8 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'Front desk',
     items: [
       { label: 'Patients', to: '/app/patients', icon: FlatFrontDeskPatientsIcon, anyPermission: [PERMISSIONS.PATIENT_READ] },
-      { label: 'Doctors & Referring Clients', to: '/app/doctors', icon: FlatFrontDeskDoctorsIcon, anyPermission: [PERMISSIONS.DOCTOR_READ] },
       { label: 'Appointments', to: '/app/appointments', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.APPOINTMENT_READ] },
-      { label: 'Lab orders', to: '/app/orders', icon: FlatLabOrderIcon, anyPermission: [PERMISSIONS.LAB_ORDER_READ] },
-      { label: 'Test catalog', to: '/app/tests', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
-      { label: 'Parameter dictionary', to: '/app/parameters', icon: FlatFrontDeskParametersIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
-      { label: 'Reflex rules', to: '/app/reflex-rules', icon: FlatReflexBoltIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
+      { label: 'Doctors & Referring Clients', to: '/app/doctors', icon: FlatFrontDeskDoctorsIcon, anyPermission: [PERMISSIONS.DOCTOR_READ] },
     ],
   },
   {
@@ -128,6 +124,15 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Nursing Triage', to: '/app/opd/triage', icon: FlatTriageVitalsIcon, anyPermission: [PERMISSIONS.OPD_READ] },
       { label: 'Doctor Desk', to: '/app/opd/doctor-desk', icon: FlatDoctorDeskIcon, anyPermission: [PERMISSIONS.OPD_READ] },
       { label: 'Queue TV Display', to: '/app/opd/display', icon: FlatQueueTvIcon, anyPermission: [PERMISSIONS.OPD_READ] },
+    ],
+  },
+  {
+    heading: 'Inpatient (IPD)',
+    items: [
+      { label: 'Bed Census Matrix', to: '/app/ipd', icon: FlatIpdCensusIcon, anyPermission: [PERMISSIONS.IPD_READ] },
+      { label: 'Admitted Roster', to: '/app/ipd/admissions', icon: FlatIpdRosterIcon, anyPermission: [PERMISSIONS.IPD_READ] },
+      { label: 'Discharge Clearances', to: '/app/ipd/discharge', icon: FlatIpdDischargeIcon, anyPermission: [PERMISSIONS.IPD_READ] },
+      { label: 'Wards & Tariffs', to: '/app/ipd/wards', icon: FlatIpdWardsIcon, anyPermission: [PERMISSIONS.IPD_READ] },
     ],
   },
   {
@@ -150,10 +155,14 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Laboratory',
     items: [
+      { label: 'Lab orders', to: '/app/orders', icon: FlatLabOrderIcon, anyPermission: [PERMISSIONS.LAB_ORDER_READ] },
       { label: 'Samples', to: '/app/samples', icon: FlatSampleTubeIcon, anyPermission: [PERMISSIONS.SAMPLE_READ] },
       { label: 'Results', to: '/app/results', icon: FlatResultEntryIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
       { label: 'Reports', to: '/app/reports', icon: FlatLabReportIcon, anyPermission: [PERMISSIONS.REPORT_READ] },
       { label: 'Quality control', to: '/app/qc', icon: FlatQcChartIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
+      { label: 'Test catalog', to: '/app/tests', icon: FlatCatalogFlaskIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
+      { label: 'Parameter dictionary', to: '/app/parameters', icon: FlatFrontDeskParametersIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
+      { label: 'Reflex rules', to: '/app/reflex-rules', icon: FlatReflexBoltIcon, anyPermission: [PERMISSIONS.TEST_CATALOG_READ] },
       { label: 'Analyzer Bridge (LIS)', to: '/app/pathology/analyzers', icon: FlatReflexBoltIcon, anyPermission: [PERMISSIONS.RESULT_READ] },
       { label: 'Home Collection', to: '/app/pathology/home-collection', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.SAMPLE_READ] },
       { label: 'Outsourcing & B2B', to: '/app/pathology/outsource', icon: FlatPharmTransferIcon, anyPermission: [PERMISSIONS.SAMPLE_READ, PERMISSIONS.LAB_ORDER_READ] },
@@ -171,15 +180,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Reporting Workstation', to: '/app/radiology/reporting', icon: FlatRadReportingIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ, PERMISSIONS.RADIOLOGY_REPORT, PERMISSIONS.RADIOLOGY_VERIFY] },
       { label: 'Clinical Templates', to: '/app/radiology/templates', icon: FlatRadTemplatesIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ] },
       { label: 'Formulary & Machines', to: '/app/radiology/catalog', icon: FlatRadMachinesIcon, anyPermission: [PERMISSIONS.RADIOLOGY_READ] },
-    ],
-  },
-  {
-    heading: 'Inpatient (IPD)',
-    items: [
-      { label: 'Bed Census Matrix', to: '/app/ipd', icon: FlatIpdCensusIcon, anyPermission: [PERMISSIONS.IPD_READ] },
-      { label: 'Admitted Roster', to: '/app/ipd/admissions', icon: FlatIpdRosterIcon, anyPermission: [PERMISSIONS.IPD_READ] },
-      { label: 'Discharge Clearances', to: '/app/ipd/discharge', icon: FlatIpdDischargeIcon, anyPermission: [PERMISSIONS.IPD_READ] },
-      { label: 'Wards & Tariffs', to: '/app/ipd/wards', icon: FlatIpdWardsIcon, anyPermission: [PERMISSIONS.IPD_READ] },
     ],
   },
   {
