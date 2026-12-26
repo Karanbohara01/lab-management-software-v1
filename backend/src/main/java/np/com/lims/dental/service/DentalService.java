@@ -16,14 +16,19 @@ import np.com.lims.common.web.CurrentUser;
 import np.com.lims.communication.PatientFollowUpService;
 import np.com.lims.communication.dto.CommunicationDtos;
 import np.com.lims.dental.dto.DentalDtos.*;
+import np.com.lims.dental.entity.DentalClinicalPhoto;
+import np.com.lims.dental.entity.DentalLabCase;
 import np.com.lims.dental.entity.DentalPrescriptionLink;
 import np.com.lims.dental.entity.DentalProcedureCatalog;
 import np.com.lims.dental.entity.DentalTreatmentSession;
 import np.com.lims.dental.entity.DentalVisit;
+import np.com.lims.dental.repository.DentalClinicalPhotoRepository;
+import np.com.lims.dental.repository.DentalLabCaseRepository;
 import np.com.lims.dental.repository.DentalPrescriptionLinkRepository;
 import np.com.lims.dental.repository.DentalProcedureCatalogRepository;
 import np.com.lims.dental.repository.DentalTreatmentSessionRepository;
 import np.com.lims.dental.repository.DentalVisitRepository;
+import np.com.lims.dermatology.storage.DermPhotoStorageService;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
 import np.com.lims.encounter.entity.EncounterType;
@@ -37,17 +42,25 @@ import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
 import np.com.lims.pharmacy.dto.PharmacyDtos;
 import np.com.lims.pharmacy.service.PharmacyPrescriptionService;
+import np.com.lims.radiology.dto.RadiologyDtos;
+import np.com.lims.radiology.service.RadiologyService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -55,15 +68,25 @@ import java.util.stream.Collectors;
 public class DentalService {
 
     private static final String MODULE = "DENTAL";
+    private static final long MAX_PHOTO_BYTES = 10L * 1024 * 1024;
+    private static final Set<String> ALLOWED_PHOTO_TYPES = Set.of(
+            "image/jpeg", "image/jpg", "image/png", "image/webp"
+    );
+
+    public record PhotoBinary(byte[] bytes, String contentType, String fileName) {}
 
     private final DentalProcedureCatalogRepository catalogRepository;
     private final DentalVisitRepository visitRepository;
     private final DentalTreatmentSessionRepository sessionRepository;
     private final DentalPrescriptionLinkRepository prescriptionLinkRepository;
+    private final DentalLabCaseRepository labCaseRepository;
+    private final DentalClinicalPhotoRepository photoRepository;
     private final PatientRepository patientRepository;
     private final DoctorRepository doctorRepository;
     private final PharmacyPrescriptionService pharmacyPrescriptionService;
     private final LabOrderService labOrderService;
+    private final RadiologyService radiologyService;
+    private final DermPhotoStorageService photoStorageService;
     private final InvoiceService invoiceService;
     private final PatientFollowUpService patientFollowUpService;
     private final InventoryItemService inventoryItemService;
@@ -72,6 +95,49 @@ public class DentalService {
     private final AuditService auditService;
     private final AppClock appClock;
 
+    @Autowired
+    public DentalService(
+            DentalProcedureCatalogRepository catalogRepository,
+            DentalVisitRepository visitRepository,
+            DentalTreatmentSessionRepository sessionRepository,
+            DentalPrescriptionLinkRepository prescriptionLinkRepository,
+            DentalLabCaseRepository labCaseRepository,
+            DentalClinicalPhotoRepository photoRepository,
+            PatientRepository patientRepository,
+            DoctorRepository doctorRepository,
+            PharmacyPrescriptionService pharmacyPrescriptionService,
+            LabOrderService labOrderService,
+            RadiologyService radiologyService,
+            DermPhotoStorageService photoStorageService,
+            InvoiceService invoiceService,
+            PatientFollowUpService patientFollowUpService,
+            InventoryItemService inventoryItemService,
+            EncounterService encounterService,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock) {
+        this.catalogRepository = catalogRepository;
+        this.visitRepository = visitRepository;
+        this.sessionRepository = sessionRepository;
+        this.prescriptionLinkRepository = prescriptionLinkRepository;
+        this.labCaseRepository = labCaseRepository;
+        this.photoRepository = photoRepository;
+        this.patientRepository = patientRepository;
+        this.doctorRepository = doctorRepository;
+        this.pharmacyPrescriptionService = pharmacyPrescriptionService;
+        this.labOrderService = labOrderService;
+        this.radiologyService = radiologyService;
+        this.photoStorageService = photoStorageService;
+        this.invoiceService = invoiceService;
+        this.patientFollowUpService = patientFollowUpService;
+        this.inventoryItemService = inventoryItemService;
+        this.encounterService = encounterService;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+        this.appClock = appClock;
+    }
+
+    /** Backwards-compatible constructor used by unit tests that omit lab/photo/radiology beans. */
     public DentalService(
             DentalProcedureCatalogRepository catalogRepository,
             DentalVisitRepository visitRepository,
@@ -88,21 +154,10 @@ public class DentalService {
             SequenceService sequenceService,
             AuditService auditService,
             AppClock appClock) {
-        this.catalogRepository = catalogRepository;
-        this.visitRepository = visitRepository;
-        this.sessionRepository = sessionRepository;
-        this.prescriptionLinkRepository = prescriptionLinkRepository;
-        this.patientRepository = patientRepository;
-        this.doctorRepository = doctorRepository;
-        this.pharmacyPrescriptionService = pharmacyPrescriptionService;
-        this.labOrderService = labOrderService;
-        this.invoiceService = invoiceService;
-        this.patientFollowUpService = patientFollowUpService;
-        this.inventoryItemService = inventoryItemService;
-        this.encounterService = encounterService;
-        this.sequenceService = sequenceService;
-        this.auditService = auditService;
-        this.appClock = appClock;
+        this(catalogRepository, visitRepository, sessionRepository, prescriptionLinkRepository,
+                null, null, patientRepository, doctorRepository, pharmacyPrescriptionService,
+                labOrderService, null, null, invoiceService, patientFollowUpService,
+                inventoryItemService, encounterService, sequenceService, auditService, appClock);
     }
 
     @Transactional(readOnly = true)
@@ -126,13 +181,125 @@ public class DentalService {
                 .map(s -> s.getFeeAmount().subtract(s.getDiscountAmount()).subtract(s.getPaidAmount()).max(BigDecimal.ZERO))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        long openLabs = labCaseRepository != null ? labCaseRepository.countOpenCases() : 0L;
+        long overdueLabs = labCaseRepository != null ? labCaseRepository.countOverdueCases(target) : 0L;
+
         return new DentalStatsResponse(
                 dayVisits.size(),
                 sessionRepository.countActiveTreatments(),
                 sessionRepository.countCompletedOnDate(target),
                 sessionRepository.countActivePackages(),
                 collected,
-                pendingVisits.add(pendingSessions)
+                pendingVisits.add(pendingSessions),
+                openLabs,
+                overdueLabs
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public DentalAnalyticsResponse getAnalytics(int days) {
+        int safeDays = Math.max(7, Math.min(days, 90));
+        LocalDate today = appClock.today();
+        LocalDate from = today.minusDays(safeDays - 1L);
+
+        List<DentalVisit> visits = visitRepository.findByVisitDateBetween(from, today);
+        List<DentalTreatmentSession> sessions = sessionRepository.findByScheduledDateBetween(from, today);
+
+        Map<LocalDate, DailyTrendPoint> daily = new LinkedHashMap<>();
+        for (int i = 0; i < safeDays; i++) {
+            LocalDate d = from.plusDays(i);
+            daily.put(d, new DailyTrendPoint(d, 0L, 0L, BigDecimal.ZERO, BigDecimal.ZERO));
+        }
+
+        BigDecimal totalCollected = BigDecimal.ZERO;
+        BigDecimal totalPending = BigDecimal.ZERO;
+
+        for (DentalVisit v : visits) {
+            if ("CANCELLED".equals(v.getStatus())) continue;
+            DailyTrendPoint cur = daily.get(v.getVisitDate());
+            BigDecimal fee = v.getConsultationFee() != null ? v.getConsultationFee() : BigDecimal.ZERO;
+            BigDecimal paid = v.getPaidAmount() != null ? v.getPaidAmount() : BigDecimal.ZERO;
+            totalCollected = totalCollected.add(paid);
+            totalPending = totalPending.add(fee.subtract(paid).max(BigDecimal.ZERO));
+            if (cur != null) {
+                daily.put(v.getVisitDate(), new DailyTrendPoint(
+                        cur.date(), cur.visits() + 1, cur.treatments(),
+                        cur.collectedRevenue().add(paid), cur.billedRevenue().add(fee)));
+            }
+        }
+
+        Map<String, CategoryBreakdownPoint> byCategory = new LinkedHashMap<>();
+        for (DentalTreatmentSession s : sessions) {
+            if ("CANCELLED".equals(s.getStatus())) continue;
+            BigDecimal net = s.getFeeAmount().subtract(s.getDiscountAmount()).max(BigDecimal.ZERO);
+            BigDecimal paid = s.getPaidAmount() != null ? s.getPaidAmount() : BigDecimal.ZERO;
+            totalCollected = totalCollected.add(paid);
+            totalPending = totalPending.add(net.subtract(paid).max(BigDecimal.ZERO));
+
+            DailyTrendPoint cur = daily.get(s.getScheduledDate());
+            if (cur != null) {
+                daily.put(s.getScheduledDate(), new DailyTrendPoint(
+                        cur.date(), cur.visits(), cur.treatments() + 1,
+                        cur.collectedRevenue().add(paid), cur.billedRevenue().add(net)));
+            }
+
+            String cat = s.getCategory() != null && !s.getCategory().isBlank() ? s.getCategory() : "RESTORATIVE";
+            CategoryBreakdownPoint prev = byCategory.getOrDefault(cat, new CategoryBreakdownPoint(cat, 0L, BigDecimal.ZERO));
+            byCategory.put(cat, new CategoryBreakdownPoint(cat, prev.count() + 1, prev.revenue().add(net)));
+        }
+
+        List<CategoryBreakdownPoint> sortedCategories = byCategory.values().stream()
+                .sorted(Comparator.comparing(CategoryBreakdownPoint::revenue).reversed()
+                        .thenComparing(Comparator.comparingLong(CategoryBreakdownPoint::count).reversed()))
+                .toList();
+
+        List<StageCountPoint> labStages = List.of();
+        if (labCaseRepository != null) {
+            List<DentalLabCase> allCases = labCaseRepository.findAll();
+            List<String> order = List.of("IMPRESSION_TAKEN", "SENT_TO_LAB", "TRY_IN", "RECEIVED", "SEATED", "REMAKE");
+            Map<String, Long> counts = allCases.stream()
+                    .filter(c -> !"CANCELLED".equals(c.getStage()))
+                    .collect(Collectors.groupingBy(DentalLabCase::getStage, Collectors.counting()));
+            labStages = order.stream()
+                    .map(st -> new StageCountPoint(st, counts.getOrDefault(st, 0L)))
+                    .toList();
+        }
+
+        List<DentalVisit> todayVisits = visits.stream()
+                .filter(v -> today.equals(v.getVisitDate()) && !"CANCELLED".equals(v.getStatus()))
+                .toList();
+        Map<String, long[]> chairMap = new LinkedHashMap<>();
+        for (String defaultChair : List.of("Chair 1", "Chair 2", "Chair 3", "Surgery Suite")) {
+            chairMap.put(defaultChair, new long[]{0L, 0L, 0L});
+        }
+        for (DentalVisit v : todayVisits) {
+            String chair = v.getChairName() != null && !v.getChairName().isBlank() ? v.getChairName().trim() : "Chair 1";
+            long[] arr = chairMap.computeIfAbsent(chair, k -> new long[]{0L, 0L, 0L});
+            if ("COMPLETED".equals(v.getStatus())) {
+                arr[2]++;
+            } else if ("IN_CONSULTATION".equals(v.getStatus())) {
+                arr[1]++;
+            } else {
+                arr[0]++;
+            }
+        }
+        List<ChairLoadPoint> chairLoads = chairMap.entrySet().stream()
+                .map(e -> new ChairLoadPoint(e.getKey(), e.getValue()[0], e.getValue()[1], e.getValue()[2]))
+                .toList();
+
+        long validVisits = visits.stream().filter(v -> !"CANCELLED".equals(v.getStatus())).count();
+        long validSessions = sessions.stream().filter(s -> !"CANCELLED".equals(s.getStatus())).count();
+
+        return new DentalAnalyticsResponse(
+                safeDays,
+                totalCollected,
+                totalPending,
+                validVisits,
+                validSessions,
+                new ArrayList<>(daily.values()),
+                sortedCategories,
+                labStages,
+                chairLoads
         );
     }
 
@@ -254,7 +421,13 @@ public class DentalService {
         List<PrescriptionLinkResponse> prescriptions = prescriptionLinkRepository.findByVisitIdOrderByCreatedAtDescIdDesc(id).stream()
                 .map(this::toRxLinkResponse)
                 .toList();
-        return new VisitDetailResponse(toVisitResponse(visit), treatments, prescriptions);
+        List<LabCaseResponse> labCases = labCaseRepository != null
+                ? labCaseRepository.findByVisitIdOrderByIdDesc(id).stream().map(this::toLabCaseResponse).toList()
+                : List.of();
+        List<DentalPhotoResponse> photos = photoRepository != null
+                ? photoRepository.findByVisitIdOrderByTakenDateDescIdDesc(id).stream().map(this::toPhotoResponse).toList()
+                : List.of();
+        return new VisitDetailResponse(toVisitResponse(visit), treatments, prescriptions, labCases, photos);
     }
 
     public VisitResponse createVisit(CreateVisitRequest req) {
@@ -293,9 +466,33 @@ public class DentalService {
         }
 
         visit.setVisitType(req.visitType() != null && !req.visitType().isBlank() ? req.visitType().trim().toUpperCase() : "CONSULTATION");
+        visit.setChairName(req.chairName() != null && !req.chairName().isBlank() ? req.chairName().trim() : "Chair 1");
+        visit.setScheduledTime(req.scheduledTime() != null && !req.scheduledTime().isBlank() ? req.scheduledTime().trim() : null);
         visit.setChiefComplaint(req.chiefComplaint());
         visit.setMedicalAlerts(req.medicalAlerts());
         visit.setStatus("CHECKED_IN");
+
+        // Carry forward latest odontogram, periodontal chart, and medical alerts from prior visits
+        if (visit.getPatientId() != null) {
+            List<DentalVisit> priorVisits = visitRepository.findByPatientIdOrderByVisitDateDescIdDesc(visit.getPatientId());
+            if (priorVisits != null) {
+                for (DentalVisit prev : priorVisits) {
+                    if (visit.getOdontogramJson() == null && prev.getOdontogramJson() != null && !prev.getOdontogramJson().isBlank()) {
+                        visit.setOdontogramJson(prev.getOdontogramJson());
+                    }
+                    if (visit.getPerioChartJson() == null && prev.getPerioChartJson() != null && !prev.getPerioChartJson().isBlank()) {
+                        visit.setPerioChartJson(prev.getPerioChartJson());
+                    }
+                    if ((visit.getMedicalAlerts() == null || visit.getMedicalAlerts().isBlank())
+                            && prev.getMedicalAlerts() != null && !prev.getMedicalAlerts().isBlank()) {
+                        visit.setMedicalAlerts(prev.getMedicalAlerts());
+                    }
+                    if (visit.getOdontogramJson() != null && visit.getPerioChartJson() != null) {
+                        break;
+                    }
+                }
+            }
+        }
 
         BigDecimal fee = req.consultationFee() != null ? req.consultationFee().max(BigDecimal.ZERO) : new BigDecimal("600.00");
         visit.setConsultationFee(fee);
@@ -313,6 +510,9 @@ public class DentalService {
         visit.setEncounterId(encounterService.openUnchecked(
                 EncounterType.DENTAL, visit.getPatientId(), appClock.instant(), visit.getDoctorId(), null, null).getId());
         DentalVisit saved = visitRepository.save(visit);
+        if (saved.getPaidAmount().signum() > 0 && saved.getPatientId() != null && saved.getInvoiceId() == null) {
+            autoIssueVisitInvoiceQuietly(saved);
+        }
         auditService.record(MODULE, "VISIT_CREATE", "DentalVisit", saved.getId(),
                 "Checked in dental visit " + saved.getVisitNumber() + " for " + saved.getPatientName()
                         + (saved.getPaidAmount().signum() > 0 ? " (collected " + saved.getPaidAmount() + ")" : ""),
@@ -348,6 +548,18 @@ public class DentalService {
         visit.setTreatmentPlan(req.treatmentPlan());
         if (req.odontogramJson() != null) {
             visit.setOdontogramJson(req.odontogramJson());
+        }
+        if (req.perioChartJson() != null) {
+            visit.setPerioChartJson(req.perioChartJson());
+        }
+        if (req.treatmentQuoteJson() != null) {
+            visit.setTreatmentQuoteJson(req.treatmentQuoteJson());
+        }
+        if (req.chairName() != null && !req.chairName().isBlank()) {
+            visit.setChairName(req.chairName().trim());
+        }
+        if (req.scheduledTime() != null) {
+            visit.setScheduledTime(req.scheduledTime().isBlank() ? null : req.scheduledTime().trim());
         }
         visit.setHomeCareAdvice(req.homeCareAdvice());
         visit.setFollowUpDate(req.followUpDate());
@@ -390,7 +602,11 @@ public class DentalService {
         }
         DentalVisit saved = visitRepository.save(visit);
         BigDecimal delta = newPaid.subtract(previousPaid);
-        syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getVisitNumber());
+        if (saved.getInvoiceId() != null) {
+            syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getVisitNumber());
+        } else if (delta.signum() > 0 && saved.getPatientId() != null) {
+            autoIssueVisitInvoiceQuietly(saved);
+        }
         auditService.record(MODULE, "VISIT_PAYMENT", "DentalVisit", id,
                 "Collected " + delta + " by " + method + " on visit " + saved.getVisitNumber(),
                 paymentSnapshot(previousPaid, previousStatus, null),
@@ -535,6 +751,9 @@ public class DentalService {
         }
 
         DentalTreatmentSession saved = sessionRepository.save(s);
+        if (saved.getPaidAmount().signum() > 0 && saved.getPatientId() != null && saved.getInvoiceId() == null) {
+            autoIssueTreatmentInvoiceQuietly(saved);
+        }
         if (saved.getScheduledDate() != null && saved.getScheduledDate().isAfter(today)) {
             scheduleAutoFollowUpReminder(
                     saved.getPatientId(),
@@ -731,7 +950,11 @@ public class DentalService {
         }
         DentalTreatmentSession saved = sessionRepository.save(s);
         BigDecimal delta = newPaid.subtract(previousPaid);
-        syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getSessionNumber());
+        if (saved.getInvoiceId() != null) {
+            syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getSessionNumber());
+        } else if (delta.signum() > 0 && saved.getPatientId() != null) {
+            autoIssueTreatmentInvoiceQuietly(saved);
+        }
         auditService.record(MODULE, "TREATMENT_PAYMENT", "DentalTreatmentSession", id,
                 "Collected " + delta + " by " + method + " on treatment " + saved.getSessionNumber(),
                 paymentSnapshot(previousPaid, previousStatus, null),
@@ -898,6 +1121,269 @@ public class DentalService {
         return response;
     }
 
+    public PrescriptionLinkResponse orderRadiology(Long visitId, CreateDentalRadiologyOrderRequest req) {
+        DentalVisit visit = requireVisit(visitId);
+        if (radiologyService == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Radiology module is not available");
+        }
+        List<RadiologyDtos.OrderItemRequest> radItems = req.items().stream()
+                .map(i -> new RadiologyDtos.OrderItemRequest(
+                        i.procedureId(), i.procedureCode(), i.procedureName(), i.modalityCode(), i.price()))
+                .toList();
+
+        RadiologyDtos.OrderCreateRequest radReq = new RadiologyDtos.OrderCreateRequest(
+                visit.getPatientId(),
+                visit.getPatientName(),
+                visit.getPatientMrn(),
+                visit.getPatientPhone(),
+                visit.getPatientAgeGender(),
+                visit.getDoctorId(),
+                visit.getDoctorName(),
+                req.clinicalIndication() != null && !req.clinicalIndication().isBlank()
+                        ? req.clinicalIndication()
+                        : (visit.getDiagnosis() != null && !visit.getDiagnosis().isBlank()
+                            ? visit.getDiagnosis() : visit.getChiefComplaint()),
+                req.urgency() != null && !req.urgency().isBlank() ? req.urgency().trim().toUpperCase() : "ROUTINE",
+                false,
+                null,
+                null,
+                req.notes() != null && !req.notes().isBlank() ? req.notes() : ("Dental imaging requested from " + visit.getVisitNumber()),
+                radItems,
+                false,
+                null
+        );
+
+        RadiologyDtos.OrderResponse created = radiologyService.createOrderForEncounter(radReq, visit.getEncounterId());
+        String summary = req.items().stream()
+                .map(DentalRadiologyItemInput::procedureName)
+                .collect(Collectors.joining(", "));
+
+        DentalPrescriptionLink link = new DentalPrescriptionLink();
+        link.setVisitId(visitId);
+        link.setLinkType("RADIOLOGY_ORDER");
+        link.setPrescriptionId(created.id());
+        link.setPrescriptionNumber(created.orderNumber());
+        link.setSummary(summary.length() > 490 ? summary.substring(0, 490) : summary);
+        link.setOrderedBy(CurrentUser.username());
+        DentalPrescriptionLink saved = prescriptionLinkRepository.save(link);
+        PrescriptionLinkResponse response = toRxLinkResponse(saved);
+        auditService.record(MODULE, "RADIOLOGY_ORDER_CREATE", "DentalPrescriptionLink", saved.getId(),
+                "Ordered " + req.items().size() + " dental imaging study(s) on " + created.orderNumber()
+                        + " for dental visit " + visit.getVisitNumber(),
+                null, response);
+        return response;
+    }
+
+    // ================= DENTAL LAB / PROSTHETICS CASE TRACKER =================
+
+    @Transactional(readOnly = true)
+    public Page<LabCaseResponse> listLabCases(String stage, Long patientId, String search, Pageable pageable) {
+        if (labCaseRepository == null) {
+            return Page.empty(pageable);
+        }
+        return labCaseRepository.searchCases(stage, patientId, search, pageable)
+                .map(this::toLabCaseResponse);
+    }
+
+    public LabCaseResponse createLabCase(LabCaseRequest req) {
+        TenantContext.require();
+        if (labCaseRepository == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Dental lab repository unavailable");
+        }
+        LocalDate today = appClock.today();
+        DentalLabCase c = new DentalLabCase();
+        c.setCaseNumber(nextLabCaseNumber(today));
+        c.setVisitId(req.visitId());
+        c.setTreatmentSessionId(req.treatmentSessionId());
+
+        if (req.visitId() != null) {
+            DentalVisit v = requireVisit(req.visitId());
+            c.setPatientId(v.getPatientId());
+            c.setPatientName(v.getPatientName());
+            c.setPatientMrn(v.getPatientMrn());
+            c.setDoctorName(req.doctorName() != null && !req.doctorName().isBlank() ? req.doctorName().trim() : v.getDoctorName());
+        } else if (req.patientId() != null) {
+            Patient p = TenantGuard.owned(patientRepository.findById(req.patientId()), Patient::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("Patient", req.patientId()));
+            c.setPatientId(p.getId());
+            c.setPatientName(p.getFullName());
+            c.setPatientMrn(p.getMrn());
+            c.setDoctorName(req.doctorName() != null && !req.doctorName().isBlank() ? req.doctorName().trim() : CurrentUser.username());
+        } else {
+            if (req.patientName() == null || req.patientName().isBlank()) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "Patient or visit is required for a dental lab case");
+            }
+            c.setPatientName(req.patientName().trim());
+            c.setPatientMrn(req.patientMrn());
+            c.setDoctorName(req.doctorName() != null && !req.doctorName().isBlank() ? req.doctorName().trim() : CurrentUser.username());
+        }
+
+        c.setLabName(req.labName().trim());
+        c.setLabContact(req.labContact());
+        c.setProsthesisType(req.prosthesisType().trim().toUpperCase());
+        c.setMaterial(req.material().trim().toUpperCase());
+        c.setShade(req.shade() != null && !req.shade().isBlank() ? req.shade().trim().toUpperCase() : null);
+        c.setToothNumbers(req.toothNumbers());
+        c.setArch(req.arch());
+        c.setSentDate(req.sentDate() != null ? req.sentDate() : today);
+        c.setDueDate(req.dueDate() != null ? req.dueDate() : today.plusDays(5));
+        c.setStage(req.sentDate() != null ? "SENT_TO_LAB" : "IMPRESSION_TAKEN");
+        c.setLabCost(req.labCost() != null ? req.labCost().max(BigDecimal.ZERO) : BigDecimal.ZERO);
+        c.setNotes(req.notes());
+
+        DentalLabCase saved = labCaseRepository.save(c);
+        LabCaseResponse resp = toLabCaseResponse(saved);
+        auditService.record(MODULE, "LAB_CASE_CREATE", "DentalLabCase", saved.getId(),
+                "Created prosthetic lab case " + saved.getCaseNumber() + " (" + saved.getMaterial() + " "
+                        + saved.getProsthesisType() + ") with " + saved.getLabName(),
+                null, resp);
+        return resp;
+    }
+
+    public LabCaseResponse updateLabCase(Long id, UpdateLabCaseRequest req) {
+        if (labCaseRepository == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Dental lab repository unavailable");
+        }
+        DentalLabCase c = TenantGuard.owned(labCaseRepository.findById(id), DentalLabCase::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Dental lab case", id));
+        String prevStage = c.getStage();
+        LocalDate today = appClock.today();
+
+        if (req.labName() != null && !req.labName().isBlank()) c.setLabName(req.labName().trim());
+        if (req.labContact() != null) c.setLabContact(req.labContact());
+        if (req.prosthesisType() != null && !req.prosthesisType().isBlank()) c.setProsthesisType(req.prosthesisType().trim().toUpperCase());
+        if (req.material() != null && !req.material().isBlank()) c.setMaterial(req.material().trim().toUpperCase());
+        if (req.shade() != null) c.setShade(req.shade().trim().toUpperCase());
+        if (req.toothNumbers() != null) c.setToothNumbers(req.toothNumbers());
+        if (req.arch() != null) c.setArch(req.arch());
+        if (req.sentDate() != null) c.setSentDate(req.sentDate());
+        if (req.dueDate() != null) c.setDueDate(req.dueDate());
+        if (req.receivedDate() != null) c.setReceivedDate(req.receivedDate());
+        if (req.seatedDate() != null) c.setSeatedDate(req.seatedDate());
+        if (req.labCost() != null) c.setLabCost(req.labCost().max(BigDecimal.ZERO));
+        if (req.notes() != null) c.setNotes(req.notes());
+        if (req.stage() != null && !req.stage().isBlank()) {
+            String nextStage = req.stage().trim().toUpperCase();
+            c.setStage(nextStage);
+            if ("SENT_TO_LAB".equals(nextStage) && c.getSentDate() == null) c.setSentDate(today);
+            if ("RECEIVED".equals(nextStage) && c.getReceivedDate() == null) c.setReceivedDate(today);
+            if ("SEATED".equals(nextStage) && c.getSeatedDate() == null) c.setSeatedDate(today);
+        }
+
+        DentalLabCase saved = labCaseRepository.save(c);
+        LabCaseResponse resp = toLabCaseResponse(saved);
+        auditService.record(MODULE, "LAB_CASE_UPDATE", "DentalLabCase", id,
+                "Updated prosthetic lab case " + saved.getCaseNumber()
+                        + (!prevStage.equals(saved.getStage()) ? " (" + prevStage + " → " + saved.getStage() + ")" : ""),
+                Map.of("stage", prevStage), resp);
+        return resp;
+    }
+
+    // ================= DENTAL X-RAY & INTRAORAL CLINICAL PHOTOS =================
+
+    @Transactional(readOnly = true)
+    public List<DentalPhotoResponse> listPhotos(Long visitId, Long patientId) {
+        if (photoRepository == null) return List.of();
+        if (visitId != null) {
+            return photoRepository.findByVisitIdOrderByTakenDateDescIdDesc(visitId).stream()
+                    .map(this::toPhotoResponse).toList();
+        }
+        if (patientId != null) {
+            return photoRepository.findByPatientIdOrderByTakenDateDescIdDesc(patientId).stream()
+                    .map(this::toPhotoResponse).toList();
+        }
+        return List.of();
+    }
+
+    public DentalPhotoResponse uploadPhoto(Long visitId, Long patientId, String toothNumber, String modality,
+                                           String caption, LocalDate takenDate, MultipartFile file) {
+        Long orgId = TenantContext.require();
+        if (photoRepository == null || photoStorageService == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Dental photo storage is unavailable");
+        }
+        if (file == null || file.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Image file is required");
+        }
+        if (file.getSize() > MAX_PHOTO_BYTES) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Image exceeds maximum 10 MB limit");
+        }
+        String ct = file.getContentType() != null ? file.getContentType().toLowerCase() : "application/octet-stream";
+        if (!ALLOWED_PHOTO_TYPES.contains(ct)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Only JPEG, PNG, and WebP dental images are supported");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Could not read uploaded image");
+        }
+
+        DentalClinicalPhoto p = new DentalClinicalPhoto();
+        if (visitId != null) {
+            DentalVisit v = requireVisit(visitId);
+            p.setVisitId(v.getId());
+            p.setPatientId(v.getPatientId());
+            p.setPatientName(v.getPatientName());
+            p.setPatientMrn(v.getPatientMrn());
+        } else if (patientId != null) {
+            Patient pat = TenantGuard.owned(patientRepository.findById(patientId), Patient::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("Patient", patientId));
+            p.setPatientId(pat.getId());
+            p.setPatientName(pat.getFullName());
+            p.setPatientMrn(pat.getMrn());
+        } else {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Visit or patient is required");
+        }
+
+        String safeName = file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()
+                ? truncate(file.getOriginalFilename().trim(), 190) : "dental-image.jpg";
+        var stored = photoStorageService.store(orgId, p.getPatientId(), safeName, ct, bytes);
+
+        p.setToothNumber(toothNumber != null && !toothNumber.isBlank() ? toothNumber.trim() : null);
+        p.setModality(modality != null && !modality.isBlank() ? modality.trim().toUpperCase() : "IOPA_XRAY");
+        p.setCaption(caption != null && !caption.isBlank() ? truncate(caption.trim(), 235) : null);
+        p.setTakenDate(takenDate != null ? takenDate : appClock.today());
+        p.setFileName(safeName);
+        p.setFileType(ct);
+        p.setFileSizeBytes(bytes.length);
+        p.setStorageProvider(stored.provider());
+        p.setStorageKey(stored.storageKey());
+        p.setImageData(stored.dbBytes());
+
+        DentalClinicalPhoto saved = photoRepository.save(p);
+        DentalPhotoResponse resp = toPhotoResponse(saved);
+        auditService.record(MODULE, "PHOTO_UPLOAD", "DentalClinicalPhoto", saved.getId(),
+                "Uploaded " + saved.getModality() + " image for " + saved.getPatientName()
+                        + (saved.getToothNumber() != null ? " (tooth #" + saved.getToothNumber() + ")" : ""),
+                null, resp);
+        return resp;
+    }
+
+    @Transactional(readOnly = true)
+    public PhotoBinary loadPhotoBytes(Long id) {
+        if (photoRepository == null || photoStorageService == null) {
+            throw ApiException.notFound("Dental clinical photo", id);
+        }
+        DentalClinicalPhoto p = TenantGuard.owned(photoRepository.findById(id), DentalClinicalPhoto::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Dental clinical photo", id));
+        byte[] bytes = photoStorageService.load(p.getStorageProvider(), p.getStorageKey(), p.getImageData());
+        return new PhotoBinary(bytes, p.getFileType(), p.getFileName());
+    }
+
+    public void deletePhoto(Long id) {
+        if (photoRepository == null) return;
+        DentalClinicalPhoto p = TenantGuard.owned(photoRepository.findById(id), DentalClinicalPhoto::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Dental clinical photo", id));
+        if (photoStorageService != null) {
+            photoStorageService.delete(p.getStorageProvider(), p.getStorageKey());
+        }
+        photoRepository.delete(p);
+        auditService.record(MODULE, "PHOTO_DELETE", "DentalClinicalPhoto", id,
+                "Deleted " + p.getModality() + " image (" + p.getFileName() + ") for " + p.getPatientName(),
+                null, null);
+    }
+
     public VisitResponse linkPatient(Long visitId, Long patientId) {
         DentalVisit visit = requireVisit(visitId);
         Patient p = TenantGuard.owned(patientRepository.findById(patientId), Patient::getOrganizationId)
@@ -969,6 +1455,61 @@ public class DentalService {
     private String nextPackageCode(LocalDate scheduledDate) {
         String year = String.valueOf(scheduledDate.getYear());
         return sequenceService.nextOrCreateFormatted("DENTAL_PKG:" + year, "DPKG-" + year + "-%05d");
+    }
+
+    private String nextLabCaseNumber(LocalDate date) {
+        String year = String.valueOf(date.getYear());
+        return sequenceService.nextOrCreateFormatted("DENTAL_LAB:" + year, "DLAB-" + year + "-%05d");
+    }
+
+    private void autoIssueVisitInvoiceQuietly(DentalVisit visit) {
+        if (invoiceService == null || visit.getPatientId() == null || visit.getInvoiceId() != null) return;
+        if (visit.getConsultationFee() == null || visit.getConsultationFee().signum() <= 0) return;
+        try {
+            Patient patient = TenantGuard.owned(patientRepository.findById(visit.getPatientId()), Patient::getOrganizationId)
+                    .orElse(null);
+            if (patient == null) return;
+            String lineName = truncate("Dental Consultation — " + visit.getDoctorName(), 160);
+            Invoice.LineInput line = new Invoice.LineInput("DENT-CONSULT", lineName, visit.getConsultationFee(), 1, BigDecimal.ZERO);
+            Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
+                    patient, "DENTAL", visit.getVisitNumber(), List.of(line),
+                    DiscountType.NONE, BigDecimal.ZERO, null, null, null,
+                    visit.getPaidAmount(), mapPaymentMethod(visit.getPaymentMethod()), visit.getEncounterId());
+            visit.setInvoiceId(invoice.getId());
+            visit.setInvoiceNumber(invoice.getInvoiceNumber());
+            visitRepository.save(visit);
+        } catch (RuntimeException ignored) {
+            // Never block clinical check-in; staff can still trigger explicit IRD invoice issuance
+        }
+    }
+
+    private void autoIssueTreatmentInvoiceQuietly(DentalTreatmentSession s) {
+        if (invoiceService == null || s.getPatientId() == null || s.getInvoiceId() != null) return;
+        BigDecimal net = s.getFeeAmount().subtract(s.getDiscountAmount()).max(BigDecimal.ZERO);
+        if (net.signum() <= 0) return;
+        try {
+            Patient patient = TenantGuard.owned(patientRepository.findById(s.getPatientId()), Patient::getOrganizationId)
+                    .orElse(null);
+            if (patient == null) return;
+            String cat = s.getCategory() != null && !s.getCategory().isBlank() ? s.getCategory().trim().toUpperCase() : "TX";
+            String lineCode = truncate("DENT-" + cat, 32);
+            String toothSuffix = s.getToothNumbers() != null && !s.getToothNumbers().isBlank()
+                    ? " [Tooth " + s.getToothNumbers().trim() + "]" : "";
+            String lineName = truncate(s.getProcedureName() + toothSuffix, 160);
+            Invoice.LineInput line = new Invoice.LineInput(lineCode, lineName, s.getFeeAmount(), 1, s.getDiscountAmount());
+            Long sessionEncounterId = s.getVisitId() == null ? null
+                    : TenantGuard.owned(visitRepository.findById(s.getVisitId()), DentalVisit::getOrganizationId)
+                            .map(DentalVisit::getEncounterId).orElse(null);
+            Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
+                    patient, "DENTAL", s.getSessionNumber(), List.of(line),
+                    DiscountType.NONE, BigDecimal.ZERO, null, null, null,
+                    s.getPaidAmount(), mapPaymentMethod(s.getPaymentMethod()), sessionEncounterId);
+            s.setInvoiceId(invoice.getId());
+            s.setInvoiceNumber(invoice.getInvoiceNumber());
+            sessionRepository.save(s);
+        } catch (RuntimeException ignored) {
+            // Never block clinical treatment booking; staff can still trigger explicit IRD invoice issuance
+        }
     }
 
     private static String formatAgeGender(Patient p, LocalDate today) {
@@ -1132,12 +1673,38 @@ public class DentalService {
                 v.getId(), v.getVisitNumber(), v.getVisitDate(),
                 v.getPatientId(), v.getPatientName(), v.getPatientMrn(), v.getPatientPhone(), v.getPatientAgeGender(),
                 v.getDoctorId(), v.getDoctorName(), v.getStatus(), v.getVisitType(),
+                v.getChairName(), v.getScheduledTime(),
                 v.getChiefComplaint(), v.getMedicalAlerts(), v.getOralHygieneStatus(),
                 v.getPeriodontalNotes(), v.getOcclusionType(), v.getDiagnosis(),
-                v.getTreatmentPlan(), v.getOdontogramJson(), v.getHomeCareAdvice(),
+                v.getTreatmentPlan(), v.getTreatmentQuoteJson(), v.getOdontogramJson(), v.getPerioChartJson(),
+                v.getHomeCareAdvice(),
                 v.getFollowUpDate(), v.getConsultationFee(), v.getPaidAmount(),
                 v.getPaymentStatus(), v.getPaymentMethod(),
                 v.getInvoiceId(), v.getInvoiceNumber(), v.getCreatedAt()
+        );
+    }
+
+    private LabCaseResponse toLabCaseResponse(DentalLabCase c) {
+        LocalDate today = appClock.today();
+        boolean overdue = c.getDueDate() != null
+                && c.getDueDate().isBefore(today)
+                && !"SEATED".equals(c.getStage())
+                && !"CANCELLED".equals(c.getStage());
+        return new LabCaseResponse(
+                c.getId(), c.getCaseNumber(), c.getVisitId(), c.getTreatmentSessionId(),
+                c.getPatientId(), c.getPatientName(), c.getPatientMrn(), c.getDoctorName(),
+                c.getLabName(), c.getLabContact(), c.getProsthesisType(), c.getMaterial(),
+                c.getShade(), c.getToothNumbers(), c.getArch(), c.getStage(),
+                c.getSentDate(), c.getDueDate(), c.getReceivedDate(), c.getSeatedDate(),
+                c.getLabCost(), c.getNotes(), overdue, c.getCreatedAt()
+        );
+    }
+
+    private DentalPhotoResponse toPhotoResponse(DentalClinicalPhoto p) {
+        return new DentalPhotoResponse(
+                p.getId(), p.getVisitId(), p.getPatientId(), p.getPatientName(), p.getPatientMrn(),
+                p.getToothNumber(), p.getModality(), p.getCaption(), p.getTakenDate(),
+                p.getFileName(), p.getFileType(), p.getFileSizeBytes(), p.getCreatedAt()
         );
     }
 

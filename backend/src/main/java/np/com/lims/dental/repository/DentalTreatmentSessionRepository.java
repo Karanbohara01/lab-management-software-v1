@@ -14,6 +14,8 @@ public interface DentalTreatmentSessionRepository extends JpaRepository<DentalTr
 
     List<DentalTreatmentSession> findByScheduledDate(LocalDate scheduledDate);
 
+    List<DentalTreatmentSession> findByScheduledDateBetween(LocalDate from, LocalDate to);
+
     List<DentalTreatmentSession> findByVisitIdOrderByIdAsc(Long visitId);
 
     @Query("SELECT COALESCE(MAX(s.sessionIndex), 0) FROM DentalTreatmentSession s WHERE s.packageCode = :packageCode")

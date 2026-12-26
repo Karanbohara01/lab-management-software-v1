@@ -57,6 +57,8 @@ export interface DentalStats {
   activePackages: number;
   collectedRevenueToday: number;
   pendingDuesToday: number;
+  openLabCases?: number;
+  overdueLabCases?: number;
 }
 
 export interface DentalCatalogItem {
@@ -102,6 +104,8 @@ export interface DentalVisit {
   doctorName: string;
   status: DentalVisitStatus;
   visitType: DentalVisitType;
+  chairName?: string | null;
+  scheduledTime?: string | null;
   chiefComplaint: string | null;
   medicalAlerts: string | null;
   oralHygieneStatus: string | null;
@@ -109,7 +113,9 @@ export interface DentalVisit {
   occlusionType: string | null;
   diagnosis: string | null;
   treatmentPlan: string | null;
+  treatmentQuoteJson?: string | null;
   odontogramJson: string | null;
+  perioChartJson?: string | null;
   homeCareAdvice: string | null;
   followUpDate: string | null;
   consultationFee: number;
@@ -164,7 +170,7 @@ export interface DentalTreatment {
 export interface DentalPrescriptionLink {
   id: number;
   visitId: number;
-  linkType: 'PHARMACY_RX' | 'LAB_ORDER';
+  linkType: 'PHARMACY_RX' | 'LAB_ORDER' | 'RADIOLOGY_ORDER';
   prescriptionId: number;
   prescriptionNumber: string;
   summary: string | null;
@@ -172,10 +178,161 @@ export interface DentalPrescriptionLink {
   createdAt: string;
 }
 
+export type DentalLabStage =
+  | 'IMPRESSION_TAKEN'
+  | 'SENT_TO_LAB'
+  | 'TRY_IN'
+  | 'RECEIVED'
+  | 'SEATED'
+  | 'REMAKE'
+  | 'CANCELLED';
+
+export interface DentalLabCase {
+  id: number;
+  caseNumber: string;
+  visitId: number | null;
+  treatmentSessionId: number | null;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  doctorName: string;
+  labName: string;
+  labContact: string | null;
+  prosthesisType: string;
+  material: string;
+  shade: string | null;
+  toothNumbers: string | null;
+  arch: string | null;
+  stage: DentalLabStage;
+  sentDate: string | null;
+  dueDate: string | null;
+  receivedDate: string | null;
+  seatedDate: string | null;
+  labCost: number;
+  notes: string | null;
+  overdue: boolean;
+  createdAt: string;
+}
+
+export interface CreateDentalLabCaseRequest {
+  visitId?: number | null;
+  treatmentSessionId?: number | null;
+  patientId?: number | null;
+  patientName?: string;
+  patientMrn?: string;
+  doctorName?: string;
+  labName: string;
+  labContact?: string;
+  prosthesisType: string;
+  material: string;
+  shade?: string;
+  toothNumbers?: string;
+  arch?: string;
+  sentDate?: string;
+  dueDate?: string;
+  labCost?: number;
+  notes?: string;
+}
+
+export interface UpdateDentalLabCaseRequest {
+  labName?: string;
+  labContact?: string;
+  prosthesisType?: string;
+  material?: string;
+  shade?: string;
+  toothNumbers?: string;
+  arch?: string;
+  stage?: DentalLabStage;
+  sentDate?: string;
+  dueDate?: string;
+  receivedDate?: string;
+  seatedDate?: string;
+  labCost?: number;
+  notes?: string;
+}
+
+export type DentalPhotoModality =
+  | 'IOPA_XRAY'
+  | 'OPG'
+  | 'CBCT'
+  | 'BITEWING'
+  | 'INTRAORAL_PHOTO'
+  | 'SMILE_BEFORE'
+  | 'SMILE_AFTER';
+
+export interface DentalClinicalPhoto {
+  id: number;
+  visitId: number | null;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  toothNumber: string | null;
+  modality: DentalPhotoModality | string;
+  caption: string | null;
+  takenDate: string;
+  fileName: string;
+  fileType: string;
+  fileSizeBytes: number;
+  createdAt: string;
+}
+
+export interface CreateDentalRadiologyOrderRequest {
+  clinicalIndication?: string;
+  urgency?: string;
+  notes?: string;
+  items: {
+    procedureId?: number | null;
+    procedureCode: string;
+    procedureName: string;
+    modalityCode: string;
+    price?: number;
+  }[];
+}
+
+export interface DentalDailyTrendPoint {
+  date: string;
+  visits: number;
+  treatments: number;
+  collectedRevenue: number;
+  billedRevenue: number;
+}
+
+export interface DentalCategoryBreakdownPoint {
+  category: string;
+  count: number;
+  revenue: number;
+}
+
+export interface DentalStageCountPoint {
+  stage: string;
+  count: number;
+}
+
+export interface DentalChairLoadPoint {
+  chairName: string;
+  scheduledCount: number;
+  activeCount: number;
+  completedCount: number;
+}
+
+export interface DentalAnalytics {
+  days: number;
+  totalCollected: number;
+  totalPending: number;
+  totalVisits: number;
+  totalTreatments: number;
+  dailyTrend: DentalDailyTrendPoint[];
+  categoryBreakdown: DentalCategoryBreakdownPoint[];
+  labCaseStages: DentalStageCountPoint[];
+  chairLoads: DentalChairLoadPoint[];
+}
+
 export interface DentalVisitDetail {
   visit: DentalVisit;
   treatments: DentalTreatment[];
   prescriptions: DentalPrescriptionLink[];
+  labCases?: DentalLabCase[];
+  photos?: DentalClinicalPhoto[];
 }
 
 export interface CreateDentalVisitRequest {
@@ -187,6 +344,8 @@ export interface CreateDentalVisitRequest {
   doctorId?: number | null;
   doctorName?: string;
   visitType?: string;
+  chairName?: string;
+  scheduledTime?: string;
   chiefComplaint?: string;
   medicalAlerts?: string;
   consultationFee?: number;
@@ -202,10 +361,14 @@ export interface UpdateDentalEmrRequest {
   occlusionType?: string;
   diagnosis?: string;
   treatmentPlan?: string;
+  treatmentQuoteJson?: string;
   odontogramJson?: string;
+  perioChartJson?: string;
   homeCareAdvice?: string;
   followUpDate?: string | null;
   status?: string;
+  chairName?: string;
+  scheduledTime?: string;
 }
 
 export interface CreateDentalTreatmentRequest {

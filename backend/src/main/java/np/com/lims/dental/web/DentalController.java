@@ -7,10 +7,16 @@ import np.com.lims.dental.service.DentalService;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -29,6 +35,12 @@ public class DentalController {
     public DentalStatsResponse stats(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return service.getStats(date);
+    }
+
+    @GetMapping("/analytics")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public DentalAnalyticsResponse analytics(@RequestParam(defaultValue = "14") int days) {
+        return service.getAnalytics(days);
     }
 
     // --- Catalog ---
@@ -145,6 +157,13 @@ public class DentalController {
         return service.orderLabTests(id, req);
     }
 
+    @PostMapping("/visits/{id}/radiology-order")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_DENTAL_CLINICAL')")
+    public PrescriptionLinkResponse orderRadiology(@PathVariable Long id, @Valid @RequestBody CreateDentalRadiologyOrderRequest req) {
+        return service.orderRadiology(id, req);
+    }
+
     @PostMapping("/visits/{id}/link-patient")
     @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
     public VisitResponse linkPatient(@PathVariable Long id, @Valid @RequestBody LinkPatientRequest req) {
@@ -212,5 +231,78 @@ public class DentalController {
             @PathVariable Long id,
             @RequestBody(required = false) BookNextPackageSessionRequest req) {
         return service.bookNextPackageSession(id, req);
+    }
+
+    // --- Dental Lab / Prosthetics Cases ---
+
+    @GetMapping("/lab-cases")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public PageResponse<LabCaseResponse> listLabCases(
+            @RequestParam(required = false) String stage,
+            @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 30) Pageable pageable) {
+        return PageResponse.from(service.listLabCases(stage, patientId, search, pageable));
+    }
+
+    @PostMapping("/lab-cases")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public LabCaseResponse createLabCase(@Valid @RequestBody LabCaseRequest req) {
+        return service.createLabCase(req);
+    }
+
+    @PutMapping("/lab-cases/{id}")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public LabCaseResponse updateLabCase(@PathVariable Long id, @Valid @RequestBody UpdateLabCaseRequest req) {
+        return service.updateLabCase(id, req);
+    }
+
+    // --- Dental X-Ray & Intraoral Clinical Photos ---
+
+    @GetMapping("/photos")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public List<DentalPhotoResponse> listPhotos(
+            @RequestParam(required = false) Long visitId,
+            @RequestParam(required = false) Long patientId) {
+        return service.listPhotos(visitId, patientId);
+    }
+
+    @PostMapping(value = "/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public DentalPhotoResponse uploadPhoto(
+            @RequestParam(required = false) Long visitId,
+            @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) String toothNumber,
+            @RequestParam(defaultValue = "IOPA_XRAY") String modality,
+            @RequestParam(required = false) String caption,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate takenDate,
+            @RequestPart("file") MultipartFile file) {
+        return service.uploadPhoto(visitId, patientId, toothNumber, modality, caption, takenDate, file);
+    }
+
+    @GetMapping("/photos/{id}/image")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public ResponseEntity<byte[]> getPhotoImage(@PathVariable Long id) {
+        DentalService.PhotoBinary bin = service.loadPhotoBytes(id);
+        MediaType mediaType;
+        try {
+            mediaType = MediaType.parseMediaType(bin.contentType());
+        } catch (Exception ignored) {
+            mediaType = MediaType.IMAGE_JPEG;
+        }
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + bin.fileName().replace("\"", "") + "\"")
+                .body(bin.bytes());
+    }
+
+    @DeleteMapping("/photos/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public void deletePhoto(@PathVariable Long id) {
+        service.deletePhoto(id);
     }
 }

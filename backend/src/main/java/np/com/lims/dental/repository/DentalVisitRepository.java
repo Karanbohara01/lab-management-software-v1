@@ -14,6 +14,8 @@ public interface DentalVisitRepository extends JpaRepository<DentalVisit, Long> 
 
     List<DentalVisit> findByVisitDate(LocalDate visitDate);
 
+    List<DentalVisit> findByVisitDateBetween(LocalDate from, LocalDate to);
+
     List<DentalVisit> findByPatientIdOrderByVisitDateDescIdDesc(Long patientId);
 
     java.util.Optional<DentalVisit> findFirstByEncounterId(Long encounterId);

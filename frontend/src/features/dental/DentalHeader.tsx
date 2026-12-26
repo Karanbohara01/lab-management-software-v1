@@ -1,7 +1,9 @@
 import type { ComponentType, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { BookOpen, CalendarCheck2, FlaskConical, Smile, Stethoscope } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
+import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
 import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import {
@@ -17,7 +19,9 @@ interface NavStep {
   label: string;
   hint: string;
   badge?: number;
+  badgeAlert?: boolean;
   icon: ComponentType<{ className?: string }>;
+  mobileIcon: ComponentType<{ className?: string }>;
 }
 
 interface DentalHeaderProps {
@@ -29,28 +33,41 @@ interface DentalHeaderProps {
 export function DentalHeader({ title, description, actions }: DentalHeaderProps) {
   const t = useT();
   const location = useLocation();
+  const skipMotion = isTestEnv();
   const { data: stats } = useQuery(() => dentalApi.stats().catch(() => null), []);
 
   const steps: NavStep[] = [
     {
       to: '/app/dental',
       label: t('Consultations & Odontogram'),
-      hint: t('FDI charting & oral EMR'),
+      hint: t('FDI charting, chairs & analytics'),
       badge: stats?.totalVisitsToday,
-      icon: FlatDentalDeskIcon,
+      icon: Stethoscope,
+      mobileIcon: FlatDentalDeskIcon,
     },
     {
       to: '/app/dental/treatments',
-      label: t('Treatments & Ortho/Implants'),
-      hint: t('RCT, braces & implants'),
+      label: t('Treatments & Packages'),
+      hint: t('RCT, ortho & implants'),
       badge: stats?.activeTreatments,
-      icon: FlatDentalImplantIcon,
+      icon: CalendarCheck2,
+      mobileIcon: FlatDentalImplantIcon,
+    },
+    {
+      to: '/app/dental/labs',
+      label: t('Prosthetics Lab Cases'),
+      hint: t('Crowns, bridges, shades & due dates'),
+      badge: stats?.openLabCases,
+      badgeAlert: Boolean(stats?.overdueLabCases && stats.overdueLabCases > 0),
+      icon: FlaskConical,
+      mobileIcon: FlatDentalImplantIcon,
     },
     {
       to: '/app/dental/catalog',
-      label: t('Dental Tariff Catalog'),
-      hint: t('Packages & consumables'),
-      icon: FlatDentalCatalogIcon,
+      label: t('Tariff Catalog'),
+      hint: t('Procedures, packages & consumables'),
+      icon: BookOpen,
+      mobileIcon: FlatDentalCatalogIcon,
     },
   ];
 
@@ -68,82 +85,112 @@ export function DentalHeader({ title, description, actions }: DentalHeaderProps)
       <MobileSectionAppBar
         department={t('Dental & Oral Surgery')}
         title={title ?? activeStep?.label ?? t('Dental & Oral Surgery')}
-        icon={activeStep?.icon ?? FlatDentalDeskIcon}
+        icon={activeStep?.mobileIcon ?? FlatDentalDeskIcon}
         actions={actions}
         items={steps.map((step) => ({
           to: step.to,
           label: step.label,
           hint: step.hint,
-          icon: step.icon,
+          icon: step.mobileIcon,
           active: isStepActive(step.to),
           badge: step.badge,
-          badgeTone: 'primary',
+          badgeTone: step.badgeAlert ? 'danger' : 'primary',
         }))}
       />
 
+      {/* Enterprise Monochrome Dental Command Header */}
       <div className="mb-4 hidden overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:block" data-print-hide>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-surface-muted/35 px-4 py-2.5 lg:px-5">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-            <FlatDentalDeskIcon className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden />
-                {t('Odontogram · Ortho · Implants')}
-              </span>
-              <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-foreground truncate">
-                {title ?? t('Dental & Oral Surgery')}
-              </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-3 lg:px-5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-muted text-muted-foreground">
+              <Smile className="h-4 w-4" />
             </div>
-            <p className="mt-0.5 text-xs text-muted truncate">
-              {description ?? t('Interactive 32-tooth FDI odontogram, RCT/ortho/implant packages, digital consent & IRD billing')}
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="font-display text-base font-semibold tracking-tight text-foreground truncate">
+                  {title ?? t('Dental & Oral Surgery')}
+                </h1>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {t('Enterprise Dental')}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground truncate">
+                {description ?? t('FDI odontogram, 6-point perio chart, prosthetics lab tracking, imaging & IRD billing')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+            {stats && (
+              <div className="hidden xl:flex items-center gap-3 rounded-lg border border-border bg-surface-muted/60 px-3 py-1.5 text-xs text-muted-foreground tabular-nums">
+                <span>
+                  {t('Visits')}{' '}
+                  <strong className="font-semibold text-foreground">{stats.totalVisitsToday}</strong>
+                </span>
+                <span className="h-3 w-px bg-border" aria-hidden />
+                <span>
+                  {t('Active Tx')}{' '}
+                  <strong className="font-semibold text-foreground">{stats.activeTreatments}</strong>
+                </span>
+                <span className="h-3 w-px bg-border" aria-hidden />
+                <span>
+                  {t('Lab Cases')}{' '}
+                  <strong className={cn('font-semibold', (stats.overdueLabCases ?? 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground')}>
+                    {stats.openLabCases ?? 0}
+                  </strong>
+                </span>
+              </div>
+            )}
+            {actions}
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
-      </div>
 
-      <nav
-        aria-label={t('Dental workflow')}
-        className="flex items-center gap-1.5 overflow-x-auto bg-surface px-3 py-1.5 lg:px-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-      >
-        {steps.map((step, idx) => {
-          const active = isStepActive(step.to);
-          const Icon = step.icon;
-          return (
-            <div key={step.to} className="flex shrink-0 items-center gap-1.5">
+        <nav
+          aria-label={t('Dental workflow')}
+          className="flex items-center gap-1 overflow-x-auto bg-surface px-3 lg:px-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        >
+          {steps.map((step) => {
+            const active = isStepActive(step.to);
+            const Icon = step.icon;
+            return (
               <Link
+                key={step.to}
                 to={step.to}
                 title={step.hint}
                 className={cn(
-                  'relative flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-all',
-                  active
-                    ? 'border-primary/35 bg-primary/8 font-semibold text-primary shadow-xs ring-1 ring-primary/15'
-                    : 'border-transparent text-muted-foreground hover:border-border hover:bg-surface-muted/50 hover:text-foreground',
+                  'relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs transition-colors',
+                  active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground',
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">{step.label}</span>
+                <Icon className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
+                <span>{step.label}</span>
                 {typeof step.badge === 'number' && step.badge > 0 && (
                   <span
                     className={cn(
-                      'rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold tabular-nums',
-                      active ? 'bg-primary text-primary-foreground' : 'bg-surface-muted text-muted-foreground',
+                      'rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums',
+                      step.badgeAlert
+                        ? 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                        : 'border-border bg-surface-muted text-muted-foreground',
                     )}
                   >
                     {step.badge}
                   </span>
                 )}
+                {active &&
+                  (skipMotion ? (
+                    <span className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-primary" />
+                  ) : (
+                    <motion.span
+                      layoutId="dental-nav-active-bar"
+                      transition={SPRING_SNAPPY}
+                      className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-primary"
+                    />
+                  ))}
               </Link>
-              {idx < steps.length - 1 && (
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" aria-hidden />
-              )}
-            </div>
-          );
-        })}
-      </nav>
+            );
+          })}
+        </nav>
       </div>
     </>
   );

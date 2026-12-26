@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
+  Camera,
   CheckCircle2,
+  ClipboardList,
   Copy,
   FileText,
   FlaskConical,
@@ -15,6 +18,7 @@ import {
   Plus,
   Printer,
   Save,
+  ScanLine,
   UserRound,
   Wand2,
 } from 'lucide-react';
@@ -47,6 +51,14 @@ import {
   DentalSummaryPrintModal,
 } from './DentalPrintModal';
 import { OdontogramChart, parseOdontogram, type OdontogramMap } from './OdontogramChart';
+import { PeriodontalChart, parsePerioChart, type PerioChartMap } from './PeriodontalChart';
+import {
+  TreatmentPlanQuotePanel,
+  parseTreatmentQuote,
+  type TreatmentQuoteItem,
+  type TreatmentQuoteState,
+} from './TreatmentPlanQuotePanel';
+import { DentalPhotoGalleryPanel } from './DentalPhotoGalleryPanel';
 import {
   DENTAL_CLINICAL_TEMPLATES,
   DENTAL_LAB_BUNDLES,
@@ -61,7 +73,14 @@ import {
 } from './dentalPresets';
 import type { DentalTreatment, DentalVisit } from './types';
 
-type EmrTab = 'odontogram' | 'treatments' | 'rx' | 'history';
+type EmrTab = 'odontogram' | 'perio' | 'quote' | 'treatments' | 'imaging' | 'labs' | 'rx' | 'history';
+
+const DENTAL_IMAGING_PRESETS = [
+  { code: 'DENT-OPG', name: 'OPG (Orthopantomogram Panoramic X-Ray)', modality: 'XRAY', price: 1200 },
+  { code: 'DENT-CBCT-QUAD', name: 'CBCT 3D Dental Scan (Single Arch / Quadrant)', modality: 'CT', price: 4500 },
+  { code: 'DENT-CBCT-FULL', name: 'CBCT 3D Full Maxilla & Mandible', modality: 'CT', price: 7500 },
+  { code: 'DENT-CEPH', name: 'Lateral Cephalogram (Orthodontic Analysis)', modality: 'XRAY', price: 1000 },
+];
 
 function isoDatePlusDays(days: number): string {
   const d = new Date();
@@ -115,6 +134,10 @@ export function DentalEmrPage() {
   const [diagnosis, setDiagnosis] = useState('');
   const [treatmentPlan, setTreatmentPlan] = useState('');
   const [odontogram, setOdontogram] = useState<OdontogramMap>({});
+  const [perioChart, setPerioChart] = useState<PerioChartMap>({});
+  const [treatmentQuote, setTreatmentQuote] = useState<TreatmentQuoteState>({ items: [], patientApproved: false });
+  const [schedulingQuote, setSchedulingQuote] = useState(false);
+  const [orderingRadCode, setOrderingRadCode] = useState<string | null>(null);
   const [homeCareAdvice, setHomeCareAdvice] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
@@ -184,6 +207,8 @@ export function DentalEmrPage() {
     setDiagnosis(v.diagnosis || '');
     setTreatmentPlan(v.treatmentPlan || '');
     setOdontogram(parseOdontogram(v.odontogramJson));
+    setPerioChart(parsePerioChart(v.perioChartJson));
+    setTreatmentQuote(parseTreatmentQuote(v.treatmentQuoteJson));
     setHomeCareAdvice(v.homeCareAdvice || 'Brush twice daily with soft-bristled brush & fluoridated toothpaste; floss nightly.');
     setFollowUpDate(v.followUpDate || '');
   }, [detail]);
@@ -208,7 +233,9 @@ export function DentalEmrPage() {
         periodontalNotes: periodontalNotes || undefined,
         diagnosis: diagnosis || undefined,
         treatmentPlan: treatmentPlan || undefined,
+        treatmentQuoteJson: JSON.stringify(treatmentQuote),
         odontogramJson: JSON.stringify(odontogram),
+        perioChartJson: JSON.stringify(perioChart),
         homeCareAdvice: homeCareAdvice || undefined,
         followUpDate: followUpDate || null,
         status: markCompleted ? 'COMPLETED' : 'IN_CONSULTATION',
@@ -238,7 +265,69 @@ export function DentalEmrPage() {
   if (loading && !detail) return <LoadingState label={t('Loading Dental EMR & Odontogram…')} />;
   if (error || !detail) return <ErrorState message={error || t('Visit not found')} onRetry={refetch} />;
 
-  const { visit, treatments, prescriptions } = detail;
+  const { visit, treatments, prescriptions, labCases = [], photos = [] } = detail;
+
+  const handleScheduleApprovedQuote = async (approvedItems: TreatmentQuoteItem[]) => {
+    if (!visit.patientId) {
+      toast.error(t('Link a registered patient MRN before scheduling quote treatments'));
+      return;
+    }
+    setSchedulingQuote(true);
+    try {
+      for (const item of approvedItems) {
+        await dentalApi.treatments.create({
+          visitId: visit.id,
+          patientId: visit.patientId,
+          procedureId: item.procedureId ?? null,
+          procedureName: item.procedureName,
+          category: item.category,
+          toothNumbers: item.toothNumbers || undefined,
+          feeAmount: item.unitFee * item.qty,
+          discountAmount: item.discount,
+        });
+      }
+      const scheduledIds = new Set(approvedItems.map((i) => i.id));
+      const updatedQuote: TreatmentQuoteState = {
+        ...treatmentQuote,
+        patientApproved: true,
+        items: treatmentQuote.items.map((i) => (scheduledIds.has(i.id) ? { ...i, scheduled: true } : i)),
+      };
+      setTreatmentQuote(updatedQuote);
+      await dentalApi.visits.saveEmr(visit.id, {
+        treatmentQuoteJson: JSON.stringify(updatedQuote),
+      });
+      toast.success(t('Scheduled {n} approved treatment(s) from quote', { n: approvedItems.length }));
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to schedule approved items'));
+    } finally {
+      setSchedulingQuote(false);
+    }
+  };
+
+  const handleOrderDentalRadiology = async (preset: (typeof DENTAL_IMAGING_PRESETS)[number]) => {
+    setOrderingRadCode(preset.code);
+    try {
+      const created = await dentalApi.visits.orderRadiology(visit.id, {
+        clinicalIndication: diagnosis || visit.chiefComplaint || 'Dental imaging evaluation',
+        urgency: 'ROUTINE',
+        items: [
+          {
+            procedureCode: preset.code,
+            procedureName: preset.name,
+            modalityCode: preset.modality,
+            price: preset.price,
+          },
+        ],
+      });
+      toast.success(t('Radiology order {num} placed ({name})', { num: created.prescriptionNumber, name: preset.code }));
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Could not place dental radiology order'));
+    } finally {
+      setOrderingRadCode(null);
+    }
+  };
 
   const priorVisits = (patientAllVisits ?? []).filter((v) => v.id !== visit.id);
 
@@ -535,10 +624,14 @@ export function DentalEmrPage() {
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { id: 'odontogram', label: t('FDI Odontogram & EMR'), icon: FileText },
-                { id: 'treatments', label: `${t('Treatments & Ortho')} (${treatments.length})`, icon: Plus },
-                { id: 'rx', label: `${t('Rx & Lab Orders')} (${prescriptions.length})`, icon: Pill },
-                { id: 'history', label: `${t('Prior History')} (${priorVisits.length})`, icon: History },
+                { id: 'odontogram', label: t('Odontogram'), icon: FileText },
+                { id: 'perio', label: `${t('Perio Chart')} (${Object.keys(perioChart).length})`, icon: Activity },
+                { id: 'quote', label: `${t('Plan & Quote')} (${treatmentQuote.items.length})`, icon: ClipboardList },
+                { id: 'treatments', label: `${t('Treatments')} (${treatments.length})`, icon: Plus },
+                { id: 'imaging', label: `${t('Imaging')} (${photos.length})`, icon: Camera },
+                { id: 'labs', label: `${t('Lab Cases')} (${labCases.length})`, icon: FlaskConical },
+                { id: 'rx', label: `${t('Rx & Orders')} (${prescriptions.length})`, icon: Pill },
+                { id: 'history', label: `${t('History')} (${priorVisits.length})`, icon: History },
               ] as const
             ).map((tItem) => {
               const Icon = tItem.icon;
@@ -547,10 +640,10 @@ export function DentalEmrPage() {
                   key={tItem.id}
                   type="button"
                   onClick={() => setTab(tItem.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     tab === tItem.id
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'border border-border bg-surface-muted/50 text-muted hover:text-foreground'
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'border border-border bg-surface-muted/50 text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden />
@@ -1154,7 +1247,151 @@ export function DentalEmrPage() {
               </div>
             </CardBody>
           </Card>
+
+          {/* 1-Click Dental Radiology Ordering (OPG / CBCT / Ceph) */}
+          <Card>
+            <CardHeader
+              title={t('1-Click Dental Radiology Orders (OPG / CBCT / Cephalogram)')}
+              description={t('Dispatches imaging requests straight into the hospital Radiology Queue linked to this encounter')}
+            />
+            <CardBody className="space-y-3">
+              {prescriptions.filter((p) => p.linkType === 'RADIOLOGY_ORDER').length > 0 && (
+                <div className="space-y-2">
+                  {prescriptions
+                    .filter((p) => p.linkType === 'RADIOLOGY_ORDER')
+                    .map((ord) => (
+                      <div key={ord.id} className="flex items-center justify-between gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/5 px-3 py-2 text-xs">
+                        <div>
+                          <span className="font-mono font-semibold text-foreground">{ord.prescriptionNumber}</span>
+                          <span className="ml-2 text-muted-foreground">{ord.summary}</span>
+                        </div>
+                        <Link to="/app/radiology" className="font-semibold text-primary hover:underline shrink-0">
+                          {t('Radiology Queue')}
+                        </Link>
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {canClinical && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {DENTAL_IMAGING_PRESETS.map((preset) => (
+                    <button
+                      key={preset.code}
+                      type="button"
+                      disabled={orderingRadCode === preset.code}
+                      onClick={() => handleOrderDentalRadiology(preset)}
+                      className="text-left rounded-xl border border-border bg-surface-muted/35 p-3 transition-all hover:border-primary/50 hover:bg-surface cursor-pointer disabled:opacity-50"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-primary">
+                          <ScanLine className="h-3 w-3" /> {preset.modality}
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold text-foreground tabular-nums">
+                          {formatMoney(preset.price)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-foreground line-clamp-2">{preset.name}</p>
+                      <p className="mt-1 text-[10px] font-medium text-primary">
+                        {orderingRadCode === preset.code ? t('Ordering…') : `+ ${t('Order Now')}`}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
         </div>
+      )}
+
+      {tab === 'perio' && (
+        <div className="space-y-4">
+          <PeriodontalChart value={perioChart} onChange={setPerioChart} readOnly={!canClinical} />
+          {canClinical && (
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => handleSaveEmr(false)} loading={savingEmr} className="gap-1.5">
+                <Save className="h-3.5 w-3.5" />
+                {t('Save Periodontal Chart')}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'quote' && (
+        <div className="space-y-4">
+          <TreatmentPlanQuotePanel
+            visit={visit}
+            catalog={catalog ?? []}
+            value={treatmentQuote}
+            onChange={setTreatmentQuote}
+            canEdit={canClinical}
+            onScheduleApproved={handleScheduleApprovedQuote}
+            scheduling={schedulingQuote}
+          />
+          {canClinical && (
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => handleSaveEmr(false)} loading={savingEmr} className="gap-1.5">
+                <Save className="h-3.5 w-3.5" />
+                {t('Save Quote to Chart')}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'imaging' && (
+        <DentalPhotoGalleryPanel
+          visitId={visit.id}
+          patientId={visit.patientId}
+          photos={photos}
+          canEdit={canWrite}
+          onUploaded={refetch}
+        />
+      )}
+
+      {tab === 'labs' && (
+        <Card>
+          <CardHeader
+            title={t('Prosthetics & External Dental Lab Cases')}
+            description={t('Crowns, bridges, dentures & aligners linked to this visit')}
+            action={
+              <Link to="/app/dental/labs">
+                <Button size="sm" variant="primary" className="gap-1.5">
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  {t('Open Full Lab Tracker')}
+                </Button>
+              </Link>
+            }
+          />
+          <CardBody>
+            {labCases.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                {t('No prosthetic lab cases linked to this visit yet. Open the Lab Tracker to create a crown, bridge, or aligner order.')}
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {labCases.map((lc) => (
+                  <div key={lc.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+                    <div>
+                      <div className="font-mono font-bold text-foreground">
+                        {lc.caseNumber} · {lc.material} {lc.prosthesisType.replace(/_/g, ' ')}
+                        {lc.toothNumbers ? ` (#${lc.toothNumbers})` : ''}
+                        {lc.shade ? ` · Shade ${lc.shade}` : ''}
+                      </div>
+                      <div className="text-muted-foreground">
+                        {lc.labName} · {t('Due')} {lc.dueDate || '—'} · {formatMoney(lc.labCost)}
+                      </div>
+                    </div>
+                    <Badge tone={lc.stage === 'SEATED' ? 'success' : lc.overdue ? 'danger' : 'info'}>
+                      {lc.stage.replace(/_/g, ' ')}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
       )}
 
       {tab === 'history' && (

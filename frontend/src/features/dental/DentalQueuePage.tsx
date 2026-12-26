@@ -3,9 +3,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Banknote,
+  BarChart3,
   CalendarClock,
   CreditCard,
   FileCheck2,
+  LayoutGrid,
   MessageCircle,
   Plus,
   Printer,
@@ -36,6 +38,7 @@ import { tOpts, useT } from '@/i18n';
 import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
 import { DentalReceiptModal } from './DentalPrintModal';
+import { DentalAnalyticsPanel } from './DentalAnalyticsPanel';
 import {
   DENTAL_MEDICAL_ALERT_CHIPS,
   buildDentalWhatsAppRecallMessage,
@@ -96,7 +99,7 @@ export function DentalQueuePage() {
 
   const [visitDate, setVisitDate] = useState(localIsoToday());
   const [statusFilter, setStatusFilter] = useState('');
-  const [deskMode, setDeskMode] = useState<'queue' | 'followups'>('queue');
+  const [deskMode, setDeskMode] = useState<'queue' | 'chairs' | 'analytics' | 'followups'>('queue');
   const [search, setSearch] = useState('');
 
   // Register visit modal
@@ -107,6 +110,8 @@ export function DentalQueuePage() {
   const [walkInPhone, setWalkInPhone] = useState('');
   const [doctorId, setDoctorId] = useState('');
   const [visitType, setVisitType] = useState('CONSULTATION');
+  const [chairName, setChairName] = useState('Chair 1');
+  const [scheduledTime, setScheduledTime] = useState('');
   const [chiefComplaint, setChiefComplaint] = useState('');
   const [medicalAlerts, setMedicalAlerts] = useState('');
   const [consultationFee, setConsultationFee] = useState('600');
@@ -234,6 +239,8 @@ export function DentalQueuePage() {
         patientPhone: !useRegistered ? walkInPhone.trim() || undefined : undefined,
         doctorId: doctorId ? Number(doctorId) : null,
         visitType,
+        chairName,
+        scheduledTime: scheduledTime || undefined,
         chiefComplaint: chiefComplaint.trim() || undefined,
         medicalAlerts: medicalAlerts.trim() || undefined,
         consultationFee: Number(consultationFee) || 0,
@@ -345,25 +352,45 @@ export function DentalQueuePage() {
       <Card className="mb-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-border bg-surface-muted/50 p-0.5">
+            <div className="inline-flex flex-wrap rounded-lg border border-border bg-surface-muted/50 p-0.5">
               <button
                 type="button"
                 onClick={() => setDeskMode('queue')}
-                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-                  deskMode === 'queue' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  deskMode === 'queue' ? 'bg-surface text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {t('Visit Queue')}
               </button>
               <button
                 type="button"
+                onClick={() => setDeskMode('chairs')}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  deskMode === 'chairs' ? 'bg-surface text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+                {t('Chair Board')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeskMode('analytics')}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  deskMode === 'analytics' ? 'bg-surface text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <BarChart3 className="h-3.5 w-3.5" aria-hidden />
+                {t('Analytics')}
+              </button>
+              <button
+                type="button"
                 onClick={() => setDeskMode('followups')}
-                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-                  deskMode === 'followups' ? 'bg-sky-600 text-white shadow-sm' : 'text-muted hover:text-foreground'
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  deskMode === 'followups' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 <CalendarClock className="h-3.5 w-3.5" aria-hidden />
-                {t('Follow-Ups Due')} ({dueFollowUps.length})
+                {t('Follow-Ups')} ({dueFollowUps.length})
               </button>
             </div>
             {deskMode === 'queue' && (
@@ -431,8 +458,65 @@ export function DentalQueuePage() {
         </div>
       </Card>
 
-      {/* Follow-Ups Recall Desk vs Queue */}
-      {deskMode === 'followups' ? (
+      {/* Analytics / Chair Board / Follow-Ups / Visit Queue */}
+      {deskMode === 'analytics' ? (
+        <DentalAnalyticsPanel />
+      ) : deskMode === 'chairs' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          {['Chair 1', 'Chair 2', 'Chair 3', 'Surgery Suite'].map((chair) => {
+            const chairVisits = (visitsPage?.content ?? [])
+              .filter((v) => (v.chairName || 'Chair 1') === chair && v.status !== 'CANCELLED')
+              .sort((a, b) => (a.scheduledTime || '99:99').localeCompare(b.scheduledTime || '99:99'));
+            const activeCount = chairVisits.filter((v) => v.status === 'IN_CONSULTATION' || v.status === 'PROCEDURE_IN_PROGRESS').length;
+            return (
+              <div key={chair} className="rounded-xl border border-border bg-surface overflow-hidden shadow-card flex flex-col">
+                <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-muted/40 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2 w-2 rounded-full ${activeCount > 0 ? 'bg-primary' : 'bg-emerald-500'}`} />
+                    <span className="text-xs font-semibold text-foreground">{chair}</span>
+                  </div>
+                  <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground tabular-nums">
+                    {chairVisits.length}
+                  </span>
+                </div>
+                {chairVisits.length === 0 ? (
+                  <div className="flex-1 px-4 py-10 text-center text-xs text-muted-foreground">
+                    {t('Chair open — no visits assigned')}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border/70">
+                    {chairVisits.map((cv) => (
+                      <div key={cv.id} className="p-3 space-y-1.5 hover:bg-surface-muted/35 transition-colors">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-semibold text-primary">
+                            {cv.scheduledTime || cv.visitNumber}
+                          </span>
+                          <Badge tone={STATUS_TONE[cv.status] ?? 'neutral'}>{cv.status.replace(/_/g, ' ')}</Badge>
+                        </div>
+                        <p className="text-xs font-bold text-foreground truncate">{cv.patientName}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {cv.doctorName} · {cv.diagnosis || cv.chiefComplaint || cv.visitType.replace(/_/g, ' ')}
+                        </p>
+                        {cv.medicalAlerts && (
+                          <p className="rounded bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-400 truncate">
+                            {cv.medicalAlerts}
+                          </p>
+                        )}
+                        <div className="pt-1">
+                          <Button size="sm" variant="secondary" onClick={() => handleStartConsult(cv)} className="w-full h-7 text-[11px] gap-1">
+                            {t('Open Odontogram EMR')}
+                            <ArrowRight className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : deskMode === 'followups' ? (
         <Card>
           {dueFollowUps.length === 0 ? (
             <EmptyState
@@ -779,6 +863,26 @@ export function DentalQueuePage() {
                 { value: 'ORAL_SURGERY', label: t('Oral Surgery') },
                 { value: 'FOLLOW_UP', label: t('Follow-up') },
               ]}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              label={t('Operatory / Chair')}
+              value={chairName}
+              onChange={(e) => setChairName(e.target.value)}
+              options={[
+                { value: 'Chair 1', label: t('Chair 1 (General)') },
+                { value: 'Chair 2', label: t('Chair 2 (Endo / Restorative)') },
+                { value: 'Chair 3', label: t('Chair 3 (Ortho / Pediatric)') },
+                { value: 'Surgery Suite', label: t('Surgery Suite (Implant / Extraction)') },
+              ]}
+            />
+            <Input
+              label={t('Scheduled Slot Time')}
+              type="time"
+              value={scheduledTime}
+              onChange={(e) => setScheduledTime(e.target.value)}
             />
           </div>
 

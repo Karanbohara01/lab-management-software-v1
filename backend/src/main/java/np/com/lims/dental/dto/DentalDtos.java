@@ -21,8 +21,16 @@ public final class DentalDtos {
             long completedTreatmentsToday,
             long activePackages,
             BigDecimal collectedRevenueToday,
-            BigDecimal pendingDuesToday
-    ) {}
+            BigDecimal pendingDuesToday,
+            long openLabCases,
+            long overdueLabCases
+    ) {
+        public DentalStatsResponse(long totalVisitsToday, long activeTreatments, long completedTreatmentsToday,
+                                   long activePackages, BigDecimal collectedRevenueToday, BigDecimal pendingDuesToday) {
+            this(totalVisitsToday, activeTreatments, completedTreatmentsToday, activePackages,
+                    collectedRevenueToday, pendingDuesToday, 0L, 0L);
+        }
+    }
 
     public record CatalogRequest(
             @NotBlank String code,
@@ -74,8 +82,19 @@ public final class DentalDtos {
             String medicalAlerts,
             BigDecimal consultationFee,
             Boolean collectPaymentNow,
-            String paymentMethod
-    ) {}
+            String paymentMethod,
+            String chairName,
+            String scheduledTime
+    ) {
+        public CreateVisitRequest(Long patientId, String patientName, String patientMrn, String patientPhone,
+                                  String patientAgeGender, Long doctorId, String doctorName, String visitType,
+                                  String chiefComplaint, String medicalAlerts, BigDecimal consultationFee,
+                                  Boolean collectPaymentNow, String paymentMethod) {
+            this(patientId, patientName, patientMrn, patientPhone, patientAgeGender, doctorId, doctorName,
+                    visitType, chiefComplaint, medicalAlerts, consultationFee, collectPaymentNow, paymentMethod,
+                    null, null);
+        }
+    }
 
     public record UpdateEmrRequest(
             String chiefComplaint,
@@ -88,8 +107,20 @@ public final class DentalDtos {
             String odontogramJson,
             String homeCareAdvice,
             LocalDate followUpDate,
-            String status
-    ) {}
+            String status,
+            String perioChartJson,
+            String treatmentQuoteJson,
+            String chairName,
+            String scheduledTime
+    ) {
+        public UpdateEmrRequest(String chiefComplaint, String medicalAlerts, String oralHygieneStatus,
+                                String periodontalNotes, String occlusionType, String diagnosis,
+                                String treatmentPlan, String odontogramJson, String homeCareAdvice,
+                                LocalDate followUpDate, String status) {
+            this(chiefComplaint, medicalAlerts, oralHygieneStatus, periodontalNotes, occlusionType, diagnosis,
+                    treatmentPlan, odontogramJson, homeCareAdvice, followUpDate, status, null, null, null, null);
+        }
+    }
 
     public record CollectPaymentRequest(
             @NotNull @Positive BigDecimal amount,
@@ -109,6 +140,8 @@ public final class DentalDtos {
             String doctorName,
             String status,
             String visitType,
+            String chairName,
+            String scheduledTime,
             String chiefComplaint,
             String medicalAlerts,
             String oralHygieneStatus,
@@ -116,7 +149,9 @@ public final class DentalDtos {
             String occlusionType,
             String diagnosis,
             String treatmentPlan,
+            String treatmentQuoteJson,
             String odontogramJson,
+            String perioChartJson,
             String homeCareAdvice,
             LocalDate followUpDate,
             BigDecimal consultationFee,
@@ -131,7 +166,9 @@ public final class DentalDtos {
     public record VisitDetailResponse(
             VisitResponse visit,
             List<TreatmentResponse> treatments,
-            List<PrescriptionLinkResponse> prescriptions
+            List<PrescriptionLinkResponse> prescriptions,
+            List<LabCaseResponse> labCases,
+            List<DentalPhotoResponse> photos
     ) {}
 
     public record CreateTreatmentRequest(
@@ -263,5 +300,146 @@ public final class DentalDtos {
     public record SignConsentRequest(
             @NotBlank String signatureDataUrl,
             String signedBy
+    ) {}
+
+    // --- 1-Click Dental Radiology (OPG / CBCT / RVG) ---
+
+    public record DentalRadiologyItemInput(
+            Long procedureId,
+            @NotBlank String procedureCode,
+            @NotBlank String procedureName,
+            @NotBlank String modalityCode,
+            BigDecimal price
+    ) {}
+
+    public record CreateDentalRadiologyOrderRequest(
+            String clinicalIndication,
+            String urgency,
+            String notes,
+            @NotEmpty List<DentalRadiologyItemInput> items
+    ) {}
+
+    // --- Dental Lab / Prosthetics Case Tracker ---
+
+    public record LabCaseRequest(
+            Long visitId,
+            Long treatmentSessionId,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String doctorName,
+            @NotBlank String labName,
+            String labContact,
+            @NotBlank String prosthesisType,
+            @NotBlank String material,
+            String shade,
+            String toothNumbers,
+            String arch,
+            LocalDate sentDate,
+            LocalDate dueDate,
+            BigDecimal labCost,
+            String notes
+    ) {}
+
+    public record UpdateLabCaseRequest(
+            String labName,
+            String labContact,
+            String prosthesisType,
+            String material,
+            String shade,
+            String toothNumbers,
+            String arch,
+            String stage,
+            LocalDate sentDate,
+            LocalDate dueDate,
+            LocalDate receivedDate,
+            LocalDate seatedDate,
+            BigDecimal labCost,
+            String notes
+    ) {}
+
+    public record LabCaseResponse(
+            Long id,
+            String caseNumber,
+            Long visitId,
+            Long treatmentSessionId,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String doctorName,
+            String labName,
+            String labContact,
+            String prosthesisType,
+            String material,
+            String shade,
+            String toothNumbers,
+            String arch,
+            String stage,
+            LocalDate sentDate,
+            LocalDate dueDate,
+            LocalDate receivedDate,
+            LocalDate seatedDate,
+            BigDecimal labCost,
+            String notes,
+            boolean overdue,
+            Instant createdAt
+    ) {}
+
+    // --- Dental X-Ray & Intraoral Clinical Photos ---
+
+    public record DentalPhotoResponse(
+            Long id,
+            Long visitId,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String toothNumber,
+            String modality,
+            String caption,
+            LocalDate takenDate,
+            String fileName,
+            String fileType,
+            long fileSizeBytes,
+            Instant createdAt
+    ) {}
+
+    // --- Dental Analytics & Operational Charts ---
+
+    public record DailyTrendPoint(
+            LocalDate date,
+            long visits,
+            long treatments,
+            BigDecimal collectedRevenue,
+            BigDecimal billedRevenue
+    ) {}
+
+    public record CategoryBreakdownPoint(
+            String category,
+            long count,
+            BigDecimal revenue
+    ) {}
+
+    public record StageCountPoint(
+            String stage,
+            long count
+    ) {}
+
+    public record ChairLoadPoint(
+            String chairName,
+            long scheduledCount,
+            long activeCount,
+            long completedCount
+    ) {}
+
+    public record DentalAnalyticsResponse(
+            int days,
+            BigDecimal totalCollected,
+            BigDecimal totalPending,
+            long totalVisits,
+            long totalTreatments,
+            List<DailyTrendPoint> dailyTrend,
+            List<CategoryBreakdownPoint> categoryBreakdown,
+            List<StageCountPoint> labCaseStages,
+            List<ChairLoadPoint> chairLoads
     ) {}
 }

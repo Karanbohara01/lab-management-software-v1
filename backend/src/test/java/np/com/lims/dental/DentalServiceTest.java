@@ -149,6 +149,7 @@ class DentalServiceTest {
                         if (Long.valueOf(78L).equals(idArg)) yield Optional.of(walkInVisitStub);
                         yield Optional.empty();
                     }
+                    case "findByPatientIdOrderByVisitDateDescIdDesc" -> List.of(visitStub);
                     case "save" -> args[0];
                     default -> null;
                 });
@@ -269,15 +270,23 @@ class DentalServiceTest {
 
     @Test
     void createVisitGeneratesDentalNumberAndCollectsFee() {
+        visitStub.setOdontogramJson("{\"36\":{\"status\":\"CROWN\",\"notes\":\"Zirconia\"}}");
         VisitResponse resp = service.createVisit(new CreateVisitRequest(
                 10L, null, null, null, null,
                 null, "Dr. Bikash Adhikari", "CONSULTATION", "Severe molar pain", "Penicillin allergy",
-                new BigDecimal("800.00"), true, "CARD"));
+                new BigDecimal("800.00"), true, "CARD", "Chair 2", "10:30"));
 
         assertTrue(resp.visitNumber().startsWith("DENT-"));
         assertEquals("Ramesh Thapa", resp.patientName());
         assertEquals("PAID", resp.paymentStatus());
         assertEquals("CARD", resp.paymentMethod());
+        assertEquals("Chair 2", resp.chairName());
+        assertEquals("10:30", resp.scheduledTime());
+        // Sprint 1: Paid registered visit auto-issues department IRD invoice for GL/Revenue sync
+        assertNotNull(resp.invoiceId());
+        assertTrue(resp.invoiceNumber().startsWith("INV-2082/83-"));
+        // Sprint 1: Returning patient carries forward latest odontogram automatically
+        assertEquals("{\"36\":{\"status\":\"CROWN\",\"notes\":\"Zirconia\"}}", resp.odontogramJson());
     }
 
     @Test

@@ -53,6 +53,12 @@ public class DentalVisit extends BaseEntity {
     @Column(name = "visit_type", nullable = false, length = 30)
     private String visitType = "CONSULTATION";
 
+    @Column(name = "chair_name", length = 40)
+    private String chairName;
+
+    @Column(name = "scheduled_time", length = 16)
+    private String scheduledTime;
+
     @Column(name = "chief_complaint", length = 500)
     private String chiefComplaint;
 
@@ -75,8 +81,16 @@ public class DentalVisit extends BaseEntity {
     private String treatmentPlan;
 
     @Lob
+    @Column(name = "treatment_quote_json", columnDefinition = "LONGTEXT")
+    private String treatmentQuoteJson;
+
+    @Lob
     @Column(name = "odontogram_json", columnDefinition = "LONGTEXT")
     private String odontogramJson;
+
+    @Lob
+    @Column(name = "perio_chart_json", columnDefinition = "LONGTEXT")
+    private String perioChartJson;
 
     @Column(name = "home_care_advice", columnDefinition = "TEXT")
     private String homeCareAdvice;
@@ -135,6 +149,10 @@ public class DentalVisit extends BaseEntity {
     public void setStatus(String status) { this.status = status; }
     public String getVisitType() { return visitType; }
     public void setVisitType(String visitType) { this.visitType = visitType; }
+    public String getChairName() { return chairName; }
+    public void setChairName(String chairName) { this.chairName = chairName; }
+    public String getScheduledTime() { return scheduledTime; }
+    public void setScheduledTime(String scheduledTime) { this.scheduledTime = scheduledTime; }
     public String getChiefComplaint() { return chiefComplaint; }
     public void setChiefComplaint(String chiefComplaint) { this.chiefComplaint = chiefComplaint; }
     public String getMedicalAlerts() { return medicalAlerts; }
@@ -149,8 +167,12 @@ public class DentalVisit extends BaseEntity {
     public void setDiagnosis(String diagnosis) { this.diagnosis = diagnosis; }
     public String getTreatmentPlan() { return treatmentPlan; }
     public void setTreatmentPlan(String treatmentPlan) { this.treatmentPlan = treatmentPlan; }
+    public String getTreatmentQuoteJson() { return treatmentQuoteJson; }
+    public void setTreatmentQuoteJson(String treatmentQuoteJson) { this.treatmentQuoteJson = treatmentQuoteJson; }
     public String getOdontogramJson() { return odontogramJson; }
     public void setOdontogramJson(String odontogramJson) { this.odontogramJson = odontogramJson; }
+    public String getPerioChartJson() { return perioChartJson; }
+    public void setPerioChartJson(String perioChartJson) { this.perioChartJson = perioChartJson; }
     public String getHomeCareAdvice() { return homeCareAdvice; }
     public void setHomeCareAdvice(String homeCareAdvice) { this.homeCareAdvice = homeCareAdvice; }
     public LocalDate getFollowUpDate() { return followUpDate; }
