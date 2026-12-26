@@ -8,6 +8,7 @@ import { LinkFrom } from '@/lib/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { ReportDocument } from './ReportDocument';
+import { ResponsiveReportViewer } from './MobileReportView';
 import { SignAndReleaseModal } from './SignAndReleaseModal';
 import { REPORT_STATUS_TONE, type ReportDetail } from './types';
 import { useT } from '@/i18n';
@@ -79,10 +80,8 @@ export function ReportPreviewModal({
           </div>
         }
       >
-        <div className="touch-scroll max-h-[75vh] overflow-auto rounded-lg border border-border bg-neutral-100 p-2 sm:p-4 dark:bg-neutral-900">
-          <div className="mx-auto min-w-[680px] max-w-4xl rounded-md bg-white p-4 sm:min-w-0 sm:p-6 shadow-md text-neutral-900">
-            <ReportDocument report={report} isPreview />
-          </div>
+        <div className="max-h-[75vh] overflow-y-auto rounded-lg border border-border bg-neutral-100 p-2.5 sm:p-4 dark:bg-neutral-900">
+          <ResponsiveReportViewer report={report} isPreview />
         </div>
       </Modal>
 

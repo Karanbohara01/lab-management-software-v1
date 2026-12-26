@@ -15,7 +15,7 @@ import { PERMISSIONS } from '@/features/auth/permissions';
 import { reportsApi } from './api';
 import { REPORT_PAGE_LAYOUTS, REPORT_STATUS_TONE } from './types';
 import type { ReportPageLayout } from './types';
-import { ReportDocument } from './ReportDocument';
+import { ResponsiveReportViewer } from './MobileReportView';
 import { DeliverReportModal } from './DeliverReportModal';
 import { ReportGenerationModal } from './ReportGenerationModal';
 import { SignAndReleaseModal } from './SignAndReleaseModal';
@@ -192,15 +192,7 @@ export function ReportViewPage() {
         </div>
       </div>
 
-      <div className="mb-2 flex items-center justify-between px-1 text-[11px] font-medium text-muted sm:hidden" data-print-hide>
-        <span>{t('A4 Report Preview')}</span>
-        <span>{t('Swipe left/right to inspect →')}</span>
-      </div>
-      <div className="touch-scroll overflow-x-auto rounded-2xl border border-border bg-white shadow-card sm:rounded-lg print:overflow-visible print:border-0 print:shadow-none">
-        <div className="min-w-[720px] sm:min-w-0">
-          <ReportDocument report={report} pageLayout={pageLayout} />
-        </div>
-      </div>
+      <ResponsiveReportViewer report={report} pageLayout={pageLayout} />
 
       <DeliverReportModal
         open={deliverOpen}
