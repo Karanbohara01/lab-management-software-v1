@@ -38,6 +38,7 @@ import { TurnaroundPanel } from '../components/TurnaroundPanel';
 import { CriticalResultsPanel } from '../components/CriticalResultsPanel';
 import { InventoryHealthPanel } from '../components/InventoryHealthPanel';
 import { RecentActivity } from '../components/RecentActivity';
+import { MobileHospitalAppHome } from '../components/MobileHospitalAppHome';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
 import type { RoleDashboardProps } from './types';
@@ -146,6 +147,23 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
 
   return (
     <>
+      {/* Mobile-Native Hospital / Lab App Home Hub (< sm) */}
+      <MobileHospitalAppHome
+        summary={summary}
+        hospital={hospitalQ.data}
+        opdStats={opdStatsQ.data}
+        dermStats={dermStatsQ.data}
+        dentalStats={dentalStatsQ.data}
+        duesAmount={duesAmount}
+        range={range}
+        onRangeChange={setRange}
+        refreshing={refreshing || resultsSummaryQ.loading}
+        onRefresh={refreshAll}
+        revenueByDay={canSeeAnalytics ? analyticsQ.data?.revenueByDay : null}
+      />
+
+      {/* Desktop / Tablet Command Center (sm+) */}
+      <div className="hidden sm:block">
       <DashboardHeader
         subtitle={
           isBranchScoped && user?.homeBranchName
@@ -575,6 +593,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
           </div>
         </>
       )}
+      </div>
     </>
   );
 }

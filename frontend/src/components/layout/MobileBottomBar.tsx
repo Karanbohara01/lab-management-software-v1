@@ -12,7 +12,6 @@ import {
   Pill,
   Receipt,
   RefreshCw,
-  Search,
   ShoppingCart,
   Stethoscope,
   Users,
@@ -22,6 +21,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS, ROLES } from '@/features/auth/permissions';
 import { PharmacyAppDrawerSheet } from '@/features/pharmacy/PharmacyAppDrawerSheet';
+import { HospitalAppDrawerSheet } from './HospitalAppDrawerSheet';
 import { useT } from '@/i18n';
 
 /**
@@ -36,6 +36,7 @@ export function MobileBottomBar() {
   const { hasPermission, hasAnyPermission, hasRole } = useAuth();
   const { hasOpd, hasIpd, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
   const [pharmacyAppsOpen, setPharmacyAppsOpen] = useState(false);
+  const [hospitalAppsOpen, setHospitalAppsOpen] = useState(false);
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
 
   if (isPlatformOperator) return null;
@@ -150,19 +151,24 @@ export function MobileBottomBar() {
         ) : (
           <button
             type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('lims:open-command-palette'))}
+            onClick={() => setHospitalAppsOpen(true)}
             className="flex min-h-[46px] min-w-[3.6rem] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-semibold leading-tight text-muted-foreground transition-all active:scale-95 hover:text-foreground"
           >
-            <Search className="h-[18px] w-[18px] shrink-0" aria-hidden />
-            <span>{t('Search')}</span>
+            <LayoutGrid className="h-[18px] w-[18px] shrink-0" aria-hidden />
+            <span>{t('Apps')}</span>
           </button>
         )}
       </nav>
 
-      {isPharmacyContext && (
+      {isPharmacyContext ? (
         <PharmacyAppDrawerSheet
           open={pharmacyAppsOpen}
           onClose={() => setPharmacyAppsOpen(false)}
+        />
+      ) : (
+        <HospitalAppDrawerSheet
+          open={hospitalAppsOpen}
+          onClose={() => setHospitalAppsOpen(false)}
         />
       )}
     </>
