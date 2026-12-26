@@ -639,7 +639,7 @@ export function IpdPatientWorkspacePage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [anyModalOpen, admission]);
 
-  if (loading || !admission) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex flex-col" aria-busy="true">
         <div className="h-14 border-b border-border bg-surface px-6 flex items-center justify-between">
@@ -669,6 +669,35 @@ export function IpdPatientWorkspacePage() {
               <div className="h-36 rounded-xl bg-surface-muted/50 animate-pulse" />
               <div className="h-36 rounded-xl bg-surface-muted/50 animate-pulse" />
             </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!admission) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
+        <div className="max-w-sm w-full rounded-xl border border-border bg-surface p-6 text-center space-y-3">
+          <h2 className="text-sm font-semibold text-foreground">{t('Admission record not found')}</h2>
+          <p className="text-xs text-muted-foreground">
+            {t('This inpatient record could not be loaded or may have been removed.')}
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => void loadAdmission()}
+              className="h-8 px-3.5 rounded-lg border border-border bg-surface hover:bg-surface-muted text-xs font-semibold text-foreground cursor-pointer"
+            >
+              {t('Retry')}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/app/ipd')}
+              className="h-8 px-3.5 rounded-lg bg-primary hover:bg-primary/90 text-xs font-semibold text-primary-foreground cursor-pointer"
+            >
+              {t('Back to Bed Census')}
+            </button>
           </div>
         </div>
       </div>

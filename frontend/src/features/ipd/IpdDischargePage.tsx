@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertCircle,
+  BedDouble,
   CheckCircle2,
   CreditCard,
   ExternalLink,
@@ -47,7 +48,9 @@ export function IpdDischargePage() {
   const currentUserName = user?.fullName || user?.username || 'Doctor';
 
   const [stats, setStats] = useState<IpdStats | null>(null);
-  const [admissions, setAdmissions] = useState<IpdAdmission[]>([]);
+  const [admittedList, setAdmittedList] = useState<IpdAdmission[]>([]);
+  const [dischargedList, setDischargedList] = useState<IpdAdmission[]>([]);
+  const [queueFilter, setQueueFilter] = useState<'ADMITTED' | 'DISCHARGED'>('ADMITTED');
   const [queueSearch, setQueueSearch] = useState('');
   const [queueLoading, setQueueLoading] = useState(true);
   const [selectedAdmissionId, setSelectedAdmissionId] = useState<number | null>(null);
@@ -59,6 +62,7 @@ export function IpdDischargePage() {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isFinalizeDialogOpen, setIsFinalizeDialogOpen] = useState(false);
   const [pendingAdmissionId, setPendingAdmissionId] = useState<number | null>(null);
+  const [pendingQueueFilter, setPendingQueueFilter] = useState<'ADMITTED' | 'DISCHARGED' | null>(null);
 
   const [summaryForm, setSummaryForm] = useState<DischargeSummaryRequest>({
     dischargeType: 'PLANNED_RECOVERY',
@@ -80,6 +84,8 @@ export function IpdDischargePage() {
   const summaryDirty = useIsDirty(summaryForm, savedForm);
   const { dialog: unsavedDialog } = useUnsavedChanges(summaryDirty);
 
+  const admissions = queueFilter === 'ADMITTED' ? admittedList : dischargedList;
+
   const requestSelectAdmission = (id: number) => {
     if (id === selectedAdmissionId) return;
     if (summaryDirty) {
@@ -89,20 +95,51 @@ export function IpdDischargePage() {
     setSelectedAdmissionId(id);
   };
 
-  const loadInitial = async () => {
+  const applyQueueFilter = (next: 'ADMITTED' | 'DISCHARGED') => {
+    setQueueFilter(next);
+    const list = next === 'ADMITTED' ? admittedList : dischargedList;
+    if (list.length > 0) {
+      setSelectedAdmissionId(list[0]?.id ?? null);
+    } else {
+      setSelectedAdmissionId(null);
+      setAdmissionDetail(null);
+      setDischargeSummary(null);
+      setPatientVitals([]);
+      setPatientMeds([]);
+    }
+  };
+
+  const requestQueueFilter = (next: 'ADMITTED' | 'DISCHARGED') => {
+    if (next === queueFilter) return;
+    if (summaryDirty) {
+      setPendingQueueFilter(next);
+      return;
+    }
+    applyQueueFilter(next);
+  };
+
+  const loadInitial = async (preferFilter?: 'ADMITTED' | 'DISCHARGED') => {
     try {
       setQueueLoading(true);
-      const [statsData, admPage] = await Promise.all([
+      const [statsData, admittedPage, dischargedPage] = await Promise.all([
         ipdApi.stats(),
         ipdApi.admissions.list({ status: 'ADMITTED', size: 100 }),
+        ipdApi.admissions.list({ status: 'DISCHARGED', size: 50 }).catch(() => ({ content: [] as IpdAdmission[] })),
       ]);
       setStats(statsData);
-      setAdmissions(admPage.content);
-      if (admPage.content.length > 0) {
-        setSelectedAdmissionId(admPage.content[0]?.id ?? null);
+      setAdmittedList(admittedPage.content);
+      setDischargedList(dischargedPage.content);
+
+      const targetFilter = preferFilter ?? queueFilter;
+      const targetList = targetFilter === 'ADMITTED' ? admittedPage.content : dischargedPage.content;
+      if (targetList.length > 0) {
+        setSelectedAdmissionId(targetList[0]?.id ?? null);
       } else {
         setSelectedAdmissionId(null);
         setAdmissionDetail(null);
+        setDischargeSummary(null);
+        setPatientVitals([]);
+        setPatientMeds([]);
       }
     } catch (err) {
       console.error('Failed to load discharge page:', err);
@@ -316,35 +353,87 @@ export function IpdDischargePage() {
 
       <main className="flex-1 p-4 lg:p-6 space-y-5">
         {/* Mobile Patient Picker (< lg) */}
-        <div className="lg:hidden rounded-xl border border-border bg-surface p-3 space-y-2">
-          <label className="text-[11px] font-semibold text-muted-foreground block">
-            {t('Select Admitted Patient ({count})', { count: admissions.length })}
-          </label>
-          <select
-            value={selectedAdmissionId ?? ''}
-            onChange={(e) => {
-              const id = Number(e.target.value);
-              if (Number.isFinite(id) && id > 0) requestSelectAdmission(id);
-            }}
-            className={IPD_SELECT_CLASS}
-          >
-            {admissions.map((adm) => (
-              <option key={adm.id} value={adm.id}>
-                {adm.patientName} — {adm.wardName} ({adm.bedNumber})
-              </option>
-            ))}
-          </select>
+        <div className="lg:hidden rounded-xl border border-border bg-surface p-3 space-y-2.5">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-muted/70 p-1">
+            <button
+              type="button"
+              onClick={() => requestQueueFilter('ADMITTED')}
+              className={cn(
+                'h-8 rounded-md text-xs font-semibold transition-colors cursor-pointer',
+                queueFilter === 'ADMITTED'
+                  ? 'bg-surface text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {t('Pending')} ({admittedList.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => requestQueueFilter('DISCHARGED')}
+              className={cn(
+                'h-8 rounded-md text-xs font-semibold transition-colors cursor-pointer',
+                queueFilter === 'DISCHARGED'
+                  ? 'bg-surface text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {t('Discharged')} ({dischargedList.length})
+            </button>
+          </div>
+          {admissions.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-muted-foreground block">
+                {queueFilter === 'ADMITTED'
+                  ? t('Select Admitted Patient ({count})', { count: admissions.length })
+                  : t('Select Discharged Patient ({count})', { count: admissions.length })}
+              </label>
+              <select
+                value={selectedAdmissionId ?? ''}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  if (Number.isFinite(id) && id > 0) requestSelectAdmission(id);
+                }}
+                className={IPD_SELECT_CLASS}
+              >
+                {admissions.map((adm) => (
+                  <option key={adm.id} value={adm.id}>
+                    {adm.patientName} — {adm.wardName} ({adm.bedNumber})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column: Responsive Admitted Queue (lg+) */}
+          {/* Left Column: Responsive Admitted / Discharged Queue (lg+) */}
           <aside className="hidden lg:flex lg:col-span-3 bg-surface rounded-xl border border-border p-3.5 flex-col sticky top-4 max-h-[calc(100vh-140px)]">
             <div className="mb-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-foreground">{t('Discharge Queue')}</h2>
-                <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-                  {filteredQueue.length}
-                </span>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-muted/70 p-1">
+                <button
+                  type="button"
+                  onClick={() => requestQueueFilter('ADMITTED')}
+                  className={cn(
+                    'h-7 rounded-md text-[11px] font-semibold transition-colors cursor-pointer',
+                    queueFilter === 'ADMITTED'
+                      ? 'bg-surface text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {t('Pending')} ({admittedList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => requestQueueFilter('DISCHARGED')}
+                  className={cn(
+                    'h-7 rounded-md text-[11px] font-semibold transition-colors cursor-pointer',
+                    queueFilter === 'DISCHARGED'
+                      ? 'bg-surface text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {t('Discharged')} ({dischargedList.length})
+                </button>
               </div>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -364,7 +453,11 @@ export function IpdDischargePage() {
                   <div key={i} className="h-16 rounded-lg bg-surface-muted/60 animate-pulse" />
                 ))
               ) : filteredQueue.length === 0 ? (
-                <p className="py-8 text-center text-xs text-muted-foreground">{t('No admitted patients found.')}</p>
+                <p className="py-8 text-center text-xs text-muted-foreground">
+                  {queueFilter === 'ADMITTED'
+                    ? t('No admitted patients awaiting discharge.')
+                    : t('No discharged patients found.')}
+                </p>
               ) : (
                 filteredQueue.map((adm) => {
                   const isSelected = adm.id === selectedAdmissionId;
@@ -412,7 +505,7 @@ export function IpdDischargePage() {
 
           {/* Right Column: 4-Gate Readiness + Discharge Summary Workspace */}
           <div className="lg:col-span-9 space-y-4">
-            {detailLoading || !admissionDetail ? (
+            {queueLoading || detailLoading ? (
               <div className="rounded-xl border border-border bg-surface p-6 space-y-4">
                 <div className="h-20 rounded-xl bg-surface-muted/60 animate-pulse" />
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -421,6 +514,44 @@ export function IpdDischargePage() {
                   ))}
                 </div>
                 <div className="h-64 rounded-xl bg-surface-muted/50 animate-pulse" />
+              </div>
+            ) : !admissionDetail ? (
+              <div className="rounded-xl border border-border bg-surface px-6 py-12 text-center space-y-3">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-muted/60 text-muted-foreground">
+                  <FileCheck2 className="h-5 w-5" />
+                </div>
+                <div className="space-y-1 max-w-sm mx-auto">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {queueFilter === 'ADMITTED'
+                      ? t('No patients awaiting discharge')
+                      : t('No discharged summaries yet')}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    {queueFilter === 'ADMITTED'
+                      ? t('All inpatient beds are currently clear. You can review past discharge summaries or admit a patient from Bed Census.')
+                      : t('Completed inpatient discharge summaries will appear here for review and A4 reprinting.')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {queueFilter === 'ADMITTED' && dischargedList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => applyQueueFilter('DISCHARGED')}
+                      className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      {t('View Discharged Summaries ({count})', { count: dischargedList.length })}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/ipd')}
+                    className="h-9 px-4 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <BedDouble className="h-3.5 w-3.5 text-muted-foreground" />
+                    {t('Go to Bed Census')}
+                  </button>
+                </div>
               </div>
             ) : (
               <>
@@ -682,17 +813,29 @@ export function IpdDischargePage() {
                       type="submit"
                       className="h-9 px-5 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground font-semibold text-xs cursor-pointer transition-colors"
                     >
-                      {t('Save Summary Draft')}
+                      {admissionDetail.status === 'DISCHARGED'
+                        ? t('Update Discharge Summary')
+                        : t('Save Summary Draft')}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={handleRequestFinalize}
-                      className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs cursor-pointer shadow-xs inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      {t('Finalize Discharge & Release Bed')}
-                    </button>
+                    {admissionDetail.status === 'DISCHARGED' ? (
+                      <span className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-border bg-surface-muted/60 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {t('Discharged')}
+                        {admissionDetail.dischargeDate
+                          ? ` · ${new Date(admissionDetail.dischargeDate).toLocaleDateString()}`
+                          : ''}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleRequestFinalize}
+                        className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs cursor-pointer shadow-xs inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {t('Finalize Discharge & Release Bed')}
+                      </button>
+                    )}
                   </div>
                 </form>
               </>
@@ -718,11 +861,19 @@ export function IpdDischargePage() {
       />
 
       <UnsavedChangesDialog
-        open={pendingAdmissionId !== null}
-        onStay={() => setPendingAdmissionId(null)}
-        onDiscard={() => {
-          setSelectedAdmissionId(pendingAdmissionId);
+        open={pendingAdmissionId !== null || pendingQueueFilter !== null}
+        onStay={() => {
           setPendingAdmissionId(null);
+          setPendingQueueFilter(null);
+        }}
+        onDiscard={() => {
+          if (pendingQueueFilter !== null) {
+            applyQueueFilter(pendingQueueFilter);
+            setPendingQueueFilter(null);
+          } else if (pendingAdmissionId !== null) {
+            setSelectedAdmissionId(pendingAdmissionId);
+            setPendingAdmissionId(null);
+          }
         }}
       />
       {unsavedDialog}
