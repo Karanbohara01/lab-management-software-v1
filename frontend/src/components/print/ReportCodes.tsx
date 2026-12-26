@@ -17,7 +17,7 @@ export function Code128Barcode({ value, label, height = 34 }: BarcodeProps) {
     try {
       JsBarcode(svgRef.current, value, {
         format: 'CODE128',
-        width: 1.35,
+        width: 1.15,
         height,
         displayValue: true,
         fontSize: 10,
@@ -34,9 +34,9 @@ export function Code128Barcode({ value, label, height = 34 }: BarcodeProps) {
   if (!value) return null;
 
   return (
-    <div className="inline-flex flex-col items-end">
-      <svg ref={svgRef} className="max-w-[200px]" aria-label={`Barcode ${value}`} />
-      {label && <span className="text-[9px] font-mono text-gray-500">{label}</span>}
+    <div className="inline-flex flex-col items-center max-w-full">
+      <svg ref={svgRef} className="w-full max-w-[180px] h-auto" aria-label={`Barcode ${value}`} />
+      {label && <span className="mt-0.5 text-[9px] font-mono text-gray-500 text-center">{label}</span>}
     </div>
   );
 }

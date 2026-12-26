@@ -32,18 +32,16 @@ function formatDualDate(iso?: string | null): string {
     timeZone: HOSPITAL_TZ,
   });
   const bs = adToBs(target);
-  return bs ? `${ad} (${bs.formatted} BS)` : ad;
+  return bs ? `${ad} (${bs.formatted})` : ad;
 }
 
 function formatDualDateTime(iso?: string | null): string {
   const target = iso ? new Date(iso) : new Date();
   if (Number.isNaN(target.getTime())) return '—';
-  const ad = target.toLocaleString('en-US', {
+  const ad = target.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
     timeZone: HOSPITAL_TZ,
   });
   const bs = adToBs(target);
@@ -87,75 +85,73 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
   const stayLabel = stayDays === 1 ? t('1 Day') : t('{days} Days', { days: stayDays });
 
   const summarySheet = (
-    <div className="bg-white min-h-[268mm] print:min-h-[265mm] px-7 py-7 sm:px-9 sm:py-8 text-slate-900 text-[12px] leading-[1.6] border border-slate-200 shadow-sm flex flex-col justify-between print:border-0 print:shadow-none print:p-0">
+    <div className="bg-white px-7 py-6 sm:px-9 sm:py-7 text-slate-900 text-[12px] leading-[1.55] border border-slate-200 shadow-sm flex flex-col justify-between print:border-0 print:shadow-none print:p-0">
       {/* === TOP + BODY CONTENT === */}
       <div>
         <PrintLetterhead
           documentTitle={t('Discharge Summary')}
-          documentSubtitle={t('Department of Inpatient Services · Printed {when}', {
-            when: formatDualDateTime(new Date().toISOString()),
-          })}
-          className="mb-4"
+          documentSubtitle={`${t('Inpatient Services')} · ${formatDualDateTime(summary.dischargeDate || new Date().toISOString())}`}
+          className="mb-3.5"
         />
 
-        {/* Patient Demographics + Right-Aligned Code-128 Barcode Block (Flagship Hospital Style) */}
-        <div className="mb-5 rounded border border-slate-300 bg-slate-50/40 overflow-hidden">
+        {/* Patient Demographics + Right-Aligned Code-128 Barcode Block */}
+        <div className="mb-4 rounded border border-slate-300 bg-slate-50/40 overflow-hidden">
           <div className="flex flex-col sm:flex-row items-stretch">
-            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 px-3.5 py-3 text-[11.5px]">
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Patient')}</span>
-                <span className="font-bold text-slate-950 uppercase">{admission.patientName}</span>
+            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 px-3 py-2.5 text-[11px]">
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[66px] shrink-0 font-semibold text-slate-500">{t('Patient')}</span>
+                <span className="font-bold text-slate-950 uppercase truncate">{admission.patientName}</span>
               </div>
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Consultant')}</span>
-                <span className="font-semibold text-slate-950">
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[68px] shrink-0 font-semibold text-slate-500">{t('Consultant')}</span>
+                <span className="font-semibold text-slate-950 truncate">
                   {admission.attendingDoctorName || t('Attending Physician')}
                 </span>
               </div>
 
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('MRN / IPD')}</span>
-                <span className="font-mono font-semibold text-slate-900">
-                  {admission.patientMrn ? `${admission.patientMrn} · ` : ''}
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[66px] shrink-0 font-semibold text-slate-500">{t('MRN / IPD')}</span>
+                <span className="font-mono font-semibold text-slate-900 whitespace-nowrap">
+                  {admission.patientMrn ? `${admission.patientMrn} / ` : ''}
                   {admission.admissionNumber}
                 </span>
               </div>
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Ward & Bed')}</span>
-                <span className="font-medium text-slate-900">
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[68px] shrink-0 font-semibold text-slate-500">{t('Ward & Bed')}</span>
+                <span className="font-medium text-slate-900 truncate">
                   {admission.wardName} — {admission.bedNumber}
                 </span>
               </div>
 
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Age / Sex')}</span>
-                <span className="font-medium text-slate-900">{admission.patientAgeGender || t('N/A')}</span>
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[66px] shrink-0 font-semibold text-slate-500">{t('Age / Sex')}</span>
+                <span className="font-medium text-slate-900 whitespace-nowrap">{admission.patientAgeGender || t('N/A')}</span>
               </div>
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Stay / Type')}</span>
-                <span className="font-medium text-slate-900">
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[68px] shrink-0 font-semibold text-slate-500">{t('Stay / Type')}</span>
+                <span className="font-medium text-slate-900 truncate">
                   {stayLabel} · {formatDischargeType(summary.dischargeType)}
                 </span>
               </div>
 
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Admitted')}</span>
-                <span className="text-slate-900 tabular-nums">{formatDualDate(admission.admissionDate)}</span>
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[66px] shrink-0 font-semibold text-slate-500">{t('Admitted')}</span>
+                <span className="text-slate-900 tabular-nums whitespace-nowrap">{formatDualDate(admission.admissionDate)}</span>
               </div>
-              <div className="flex gap-2">
-                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Discharged')}</span>
-                <span className="text-slate-900 tabular-nums">
+              <div className="flex gap-1.5 min-w-0">
+                <span className="w-[68px] shrink-0 font-semibold text-slate-500">{t('Discharged')}</span>
+                <span className="text-slate-900 tabular-nums whitespace-nowrap">
                   {formatDualDate(summary.dischargeDate || new Date().toISOString())}
                 </span>
               </div>
             </div>
 
-            {/* Right-aligned Official Barcode */}
-            <div className="sm:w-[190px] shrink-0 border-t sm:border-t-0 sm:border-l border-slate-300 bg-white px-3 py-2.5 flex flex-col items-center justify-center">
+            {/* Right-aligned Official Barcode (responsive, zero clipping) */}
+            <div className="sm:w-[178px] shrink-0 border-t sm:border-t-0 sm:border-l border-slate-300 bg-white px-2.5 py-2 flex flex-col items-center justify-center">
               <Code128Barcode
                 value={summary.dischargeNumber}
-                label={`IPD: ${admission.admissionNumber}`}
-                height={36}
+                label={admission.admissionNumber}
+                height={32}
               />
             </div>
           </div>
@@ -340,9 +336,9 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
         </div>
       </div>
 
-      {/* === BOTTOM-ANCHORED CLOSING & MEDICO-LEGAL SIGNATURES === */}
-      <footer className="mt-8 pt-4 break-inside-avoid">
-        <div className="mb-6 flex items-center gap-3 text-[9.5px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+      {/* === CLOSING & MEDICO-LEGAL SIGNATURES (Fits cleanly on single A4 sheet) === */}
+      <footer className="mt-7 pt-3 break-inside-avoid">
+        <div className="mb-5 flex items-center gap-3 text-[9.5px] font-semibold uppercase tracking-[0.2em] text-slate-400">
           <div className="h-px flex-1 bg-slate-300" />
           <span>*** {t('End of Discharge Summary')} ***</span>
           <div className="h-px flex-1 bg-slate-300" />
@@ -350,17 +346,17 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-center text-[10.5px]">
           <div>
-            <div className="mx-auto max-w-[175px] h-11 border-b border-slate-500 mb-1.5" />
+            <div className="mx-auto max-w-[175px] h-10 border-b border-slate-500 mb-1.5" />
             <p className="font-bold text-slate-950">{summary.verifiedByDoctor || t('Medical Officer')}</p>
             <p className="text-[10px] text-slate-600">{t('Prepared & Verified By')}</p>
           </div>
           <div>
-            <div className="mx-auto max-w-[175px] h-11 border-b border-slate-500 mb-1.5" />
+            <div className="mx-auto max-w-[175px] h-10 border-b border-slate-500 mb-1.5" />
             <p className="font-bold text-slate-950">{admission.attendingDoctorName || t('Attending Consultant')}</p>
             <p className="text-[10px] text-slate-600">{t('Attending Consultant')}</p>
           </div>
           <div>
-            <div className="mx-auto max-w-[175px] h-11 border-b border-slate-500 mb-1.5" />
+            <div className="mx-auto max-w-[175px] h-10 border-b border-slate-500 mb-1.5" />
             <p className="font-bold text-slate-950">{t('Patient / Attendant')}</p>
             <p className="text-[10px] text-slate-500">{t('Summary & Rx explained and received')}</p>
           </div>
@@ -368,8 +364,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
 
         <div className="mt-5 pt-2 border-t border-slate-300 flex flex-wrap items-center justify-between gap-2 text-[9.5px] text-slate-500">
           <span>
-            {branding?.reportFooter ||
-              `${branding?.name || t('Hospital Medical Record')} · ${t('Electronically generated clinical discharge summary')}`}
+            {branding?.name || t('Hospital Medical Record')} · {t('Official Inpatient Discharge Summary · Confidential Medical Record')}
           </span>
           <span className="font-mono">
             {summary.dischargeNumber} · {admission.patientName}
