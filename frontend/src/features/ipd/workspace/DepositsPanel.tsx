@@ -13,17 +13,20 @@ export function DepositsPanel({ deposits }: DepositsPanelProps) {
   const t = useT();
 
   return (
-    <div className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden">
-      <div className="px-4 py-3 border-b border-border bg-surface-muted/60">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">{t('Advance Deposit Receipts')}</h4>
+    <div className="bg-surface rounded-xl border border-border overflow-hidden">
+      <div className="px-4 py-3 border-b border-border bg-surface-muted/40 flex items-center justify-between">
+        <h4 className="text-xs font-semibold text-foreground">{t('Advance Deposit Receipts')}</h4>
+        <span className="text-[11px] text-muted-foreground tabular-nums">{deposits.length}</span>
       </div>
       {deposits.length === 0 ? (
-        <div className="p-8 text-center text-xs text-muted-foreground">{t('No advance deposit receipts recorded yet.')}</div>
+        <div className="p-8 text-center text-xs text-muted-foreground">
+          {t('No advance deposit receipts recorded yet.')}
+        </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-xs tabular-nums">
             <thead>
-              <tr className="bg-surface-muted border-b border-border text-muted-foreground font-bold uppercase text-[10px] tracking-wider">
+              <tr className="bg-surface-muted/40 border-b border-border text-muted-foreground font-semibold uppercase text-[10px] tracking-wider">
                 <th className="py-2.5 px-4">{t('Receipt #')}</th>
                 <th className="py-2.5 px-3">{t('Received At')}</th>
                 <th className="py-2.5 px-3">{t('Method')}</th>
@@ -34,21 +37,19 @@ export function DepositsPanel({ deposits }: DepositsPanelProps) {
             </thead>
             <tbody className="divide-y divide-border/60">
               {deposits.map((d) => (
-                <tr key={d.id} className="hover:bg-surface-muted/60">
-                  <td className="py-2.5 px-4 font-mono font-bold text-teal-700 dark:text-teal-300">
-                    {d.receiptNumber}
-                  </td>
-                  <td className="py-2.5 px-3 text-muted-foreground">
+                <tr key={d.id} className="hover:bg-surface-muted/40 transition-colors">
+                  <td className="py-2.5 px-4 font-mono font-semibold text-foreground">{d.receiptNumber}</td>
+                  <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap">
                     {new Date(d.receivedAt).toLocaleString()}
                   </td>
                   <td className="py-2.5 px-3">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-muted text-foreground">
+                    <span className="px-2 py-0.5 rounded-md border border-border bg-surface-muted/60 text-[10px] font-medium text-foreground">
                       {d.paymentMethod}
                     </span>
                   </td>
-                  <td className="py-2.5 px-3 text-muted-foreground">{d.referenceNo || '--'}</td>
+                  <td className="py-2.5 px-3 text-muted-foreground">{d.referenceNo || '—'}</td>
                   <td className="py-2.5 px-3 text-foreground">{d.receivedBy}</td>
-                  <td className="py-2.5 px-4 text-right font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                  <td className="py-2.5 px-4 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                     NPR {d.amount.toLocaleString()}
                   </td>
                 </tr>
@@ -70,18 +71,18 @@ export function RecordDepositDialog({ form, onChange, onSubmit, onClose }: FormD
       <form onSubmit={onSubmit} className="space-y-4 text-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block font-bold text-foreground/90 mb-1">{t('Amount (NPR)')} *</label>
+            <label className="block font-semibold text-foreground/90 mb-1">{t('Amount (NPR)')} *</label>
             <input
               type="number"
               min="1"
               required
               value={form.amount}
               onChange={(e) => onChange({ ...form, amount: Number(e.target.value) })}
-              className={`${IPD_INPUT_CLASS} font-bold`}
+              className={`${IPD_INPUT_CLASS} font-semibold`}
             />
           </div>
           <div>
-            <label className="block font-bold text-foreground/90 mb-1">{t('Payment Method')}</label>
+            <label className="block font-semibold text-foreground/90 mb-1">{t('Payment Method')}</label>
             <select
               value={form.paymentMethod || 'CASH'}
               onChange={(e) => onChange({ ...form, paymentMethod: e.target.value as PaymentMethod })}
@@ -98,7 +99,7 @@ export function RecordDepositDialog({ form, onChange, onSubmit, onClose }: FormD
           </div>
         </div>
         <div>
-          <label className="block font-bold text-foreground/90 mb-1">{t('Transaction / Reference No.')}</label>
+          <label className="block font-semibold text-foreground/90 mb-1">{t('Transaction / Reference No.')}</label>
           <input
             type="text"
             placeholder={t('Optional UTR / Fonepay / Receipt ref')}
@@ -108,7 +109,7 @@ export function RecordDepositDialog({ form, onChange, onSubmit, onClose }: FormD
           />
         </div>
         <div>
-          <label className="block font-bold text-foreground/90 mb-1">{t('Notes')}</label>
+          <label className="block font-semibold text-foreground/90 mb-1">{t('Notes')}</label>
           <input
             type="text"
             placeholder={t('e.g. Paid by spouse at IPD billing counter')}
@@ -121,13 +122,13 @@ export function RecordDepositDialog({ form, onChange, onSubmit, onClose }: FormD
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-surface-muted text-foreground/90 font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground font-medium cursor-pointer"
           >
             {t('Cancel')}
           </button>
           <button
             type="submit"
-            className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+            className="px-5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold cursor-pointer"
           >
             {t('Issue Receipt')}
           </button>

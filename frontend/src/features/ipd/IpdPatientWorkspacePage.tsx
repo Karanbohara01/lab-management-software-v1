@@ -895,7 +895,13 @@ export function IpdPatientWorkspacePage() {
       )}
 
       {isSoapModalOpen && (
-        <SoapNoteDialog form={soapForm} onChange={setSoapForm} onSubmit={handleAddSoap} onClose={() => setIsSoapModalOpen(false)} />
+        <SoapNoteDialog
+          form={soapForm}
+          latestVital={latestVital}
+          onChange={setSoapForm}
+          onSubmit={handleAddSoap}
+          onClose={() => setIsSoapModalOpen(false)}
+        />
       )}
 
       {isMarModalOpen && (
@@ -928,6 +934,9 @@ export function IpdPatientWorkspacePage() {
       {isHandoverModalOpen && (
         <HandoverDialog
           form={handoverForm}
+          admission={admission}
+          latestVital={latestVital}
+          medications={medications}
           onChange={setHandoverForm}
           onSubmit={handleAddHandover}
           onClose={() => setIsHandoverModalOpen(false)}
