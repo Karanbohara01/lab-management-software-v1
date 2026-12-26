@@ -113,6 +113,8 @@ public final class OpdDtos {
             Instant completedAt,
             LocalDate followUpDate,
             Long linkedIpdAdmissionId,
+            Long invoiceId,
+            String invoiceNumber,
             String notes,
             OpdVitalResponse latestVital
     ) {}
@@ -240,5 +242,108 @@ public final class OpdDtos {
             String relationship,
             String dietOrder,
             String notes
+    ) {}
+
+    // --- Clinical Templates / Macros ---
+
+    public record ClinicalTemplateRequest(
+            @NotBlank String name,
+            String specialty,
+            String chiefComplaint,
+            String historyOfPresentIllness,
+            String physicalExamination,
+            String provisionalDiagnosis,
+            String finalDiagnosis,
+            String icd10Code,
+            String clinicalPlan,
+            String dietAndLifestyleAdvice,
+            Integer defaultFollowUpDays
+    ) {}
+
+    public record ClinicalTemplateResponse(
+            Long id,
+            String name,
+            String specialty,
+            String chiefComplaint,
+            String historyOfPresentIllness,
+            String physicalExamination,
+            String provisionalDiagnosis,
+            String finalDiagnosis,
+            String icd10Code,
+            String clinicalPlan,
+            String dietAndLifestyleAdvice,
+            Integer defaultFollowUpDays
+    ) {}
+
+    // --- OPD Analytics & Wait-Time Turnaround ---
+
+    public record OpdDailyPoint(
+            String date,
+            String label,
+            long visits,
+            BigDecimal revenue
+    ) {}
+
+    public record OpdDoctorWorkloadPoint(
+            String doctorName,
+            String departmentName,
+            long visits,
+            BigDecimal revenue
+    ) {}
+
+    public record OpdDepartmentPoint(
+            String department,
+            long visits,
+            BigDecimal revenue,
+            BigDecimal percent
+    ) {}
+
+    public record OpdAnalyticsResponse(
+            int days,
+            long totalVisits,
+            long completedVisits,
+            long emergencyVisits,
+            BigDecimal totalNetFees,
+            BigDecimal totalCollected,
+            long avgWaitMinutes,
+            long avgConsultMinutes,
+            List<OpdDailyPoint> dailyTrend,
+            List<OpdDoctorWorkloadPoint> doctorWorkload,
+            List<OpdDepartmentPoint> departmentMix
+    ) {}
+
+    // --- Follow-Up Recall Queue ---
+
+    public record OpdFollowUpRow(
+            Long visitId,
+            String visitNumber,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            String doctorName,
+            String departmentName,
+            LocalDate lastVisitDate,
+            LocalDate followUpDate,
+            long daysUntilDue,
+            String diagnosis,
+            String followUpNotes
+    ) {}
+
+    // --- Longitudinal Patient History (Inside Consultation EMR) ---
+
+    public record PatientHistoryVisitResponse(
+            Long visitId,
+            String visitNumber,
+            LocalDate visitDate,
+            String doctorName,
+            String departmentName,
+            String status,
+            String chiefComplaint,
+            String finalDiagnosis,
+            String icd10Code,
+            String clinicalPlan,
+            LocalDate followUpDate,
+            OpdVitalResponse vital
     ) {}
 }

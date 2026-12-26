@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Search, Wallet } from 'lucide-react';
+import { ArrowRight, BarChart3, FileText, Search, Users, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { doctorsApi } from '@/features/doctors/api';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +14,7 @@ import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
+import { OpdAnalyticsAndFollowUpsPanel } from './OpdAnalyticsAndFollowUpsPanel';
 import { OpdRegisterModal } from './OpdRegisterModal';
 import { OpdTokenSlipPrint } from './OpdTokenSlipPrint';
 import {
@@ -84,6 +85,8 @@ export function OpdQueuePage() {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('CASH');
   const [payBusy, setPayBusy] = useState(false);
+  const [issuingInvoiceId, setIssuingInvoiceId] = useState<number | null>(null);
+  const [queueView, setQueueView] = useState<'queue' | 'analytics'>('queue');
 
   useEffect(() => {
     const apptId = searchParams.get('appointmentId');
@@ -161,6 +164,21 @@ export function OpdQueuePage() {
       }
     }
     navigate(`/app/opd/consult/${v.id}`);
+  };
+
+  const handleIssueIrdInvoice = async (v: OpdVisit) => {
+    setIssuingInvoiceId(v.id);
+    try {
+      const updated = await opdApi.visits.issueInvoice(v.id);
+      toast.success(
+        t('Issued official IRD Tax Invoice {inv}', { inv: updated.invoiceNumber || '' }),
+      );
+      refreshAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Unable to issue IRD invoice'));
+    } finally {
+      setIssuingInvoiceId(null);
+    }
   };
 
   return (
@@ -244,6 +262,36 @@ export function OpdQueuePage() {
         />
       </OpdKpiGrid>
 
+      {/* View Mode Switcher (Live Queue vs Analytics & Follow-Up Recall) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface p-1 shadow-card">
+          <button
+            type="button"
+            onClick={() => setQueueView('queue')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              queueView === 'queue' ? 'bg-foreground text-surface shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            {t('Live Visit Queue')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setQueueView('analytics')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              queueView === 'analytics' ? 'bg-foreground text-surface shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            {t('Analytics & Follow-Up Recall')}
+          </button>
+        </div>
+      </div>
+
+      {queueView === 'analytics' ? (
+        <OpdAnalyticsAndFollowUpsPanel />
+      ) : (
+        <>
       {/* Filter Toolbar */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -429,6 +477,26 @@ export function OpdQueuePage() {
                         {t('Collect {amount}', { amount: formatMoney(due) })}
                       </button>
                     )}
+                    {v.invoiceId && v.invoiceNumber ? (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/app/billing/invoices/${v.invoiceId}`)}
+                        className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary hover:bg-primary/20 cursor-pointer"
+                      >
+                        <FileText className="h-2.5 w-2.5" />
+                        {v.invoiceNumber}
+                      </button>
+                    ) : v.patientId && v.consultationFee > 0 ? (
+                      <button
+                        type="button"
+                        disabled={issuingInvoiceId === v.id}
+                        onClick={() => void handleIssueIrdInvoice(v)}
+                        className="inline-flex items-center gap-1 rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground hover:bg-surface-muted/80 cursor-pointer"
+                      >
+                        <FileText className="h-2.5 w-2.5" />
+                        {issuingInvoiceId === v.id ? '…' : t('IRD Bill')}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 
@@ -655,7 +723,29 @@ export function OpdQueuePage() {
                         )}
                       </div>
                       <div className="mt-1 space-y-1">
-                        <OpdStatusBadge status={v.status} />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <OpdStatusBadge status={v.status} />
+                          {v.invoiceId && v.invoiceNumber ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/app/billing/invoices/${v.invoiceId}`)}
+                              className="inline-flex items-center gap-0.5 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-primary hover:bg-primary/20 cursor-pointer"
+                            >
+                              <FileText className="h-2.5 w-2.5" />
+                              {v.invoiceNumber}
+                            </button>
+                          ) : v.patientId && v.consultationFee > 0 ? (
+                            <button
+                              type="button"
+                              disabled={issuingInvoiceId === v.id}
+                              onClick={() => void handleIssueIrdInvoice(v)}
+                              className="inline-flex items-center gap-0.5 rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[9.5px] font-semibold text-foreground hover:bg-surface-muted/80 cursor-pointer"
+                            >
+                              <FileText className="h-2.5 w-2.5" />
+                              {issuingInvoiceId === v.id ? '…' : t('IRD Bill')}
+                            </button>
+                          ) : null}
+                        </div>
                         <OpdVisitJourneyBar status={v.status} variant="compact" />
                       </div>
                     </td>
@@ -745,6 +835,8 @@ export function OpdQueuePage() {
           </tbody>
         </table>
       </div>
+        </>
+      )}
 
       {/* Registration Modal */}
       <OpdRegisterModal

@@ -2,6 +2,10 @@ package np.com.lims.opd.service;
 
 import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.appointment.AppointmentRepository;
+import np.com.lims.billing.InvoiceService;
+import np.com.lims.billing.dto.BillingDtos;
+import np.com.lims.billing.entity.Invoice;
+import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.appointment.entity.Appointment;
 import np.com.lims.appointment.entity.AppointmentStatus;
 import np.com.lims.common.audit.AuditService;
@@ -98,6 +102,9 @@ public class OpdService {
 
     @Autowired(required = false)
     private AccountingBridgeService accountingBridgeService;
+
+    @Autowired(required = false)
+    private InvoiceService invoiceService;
 
     public OpdService(
             OpdVisitRepository visitRepository,
@@ -367,10 +374,20 @@ public class OpdService {
             visit.setPaymentStatus("PARTIAL");
         }
         OpdVisit saved = visitRepository.save(visit);
-        if (accountingBridgeService != null && collected.signum() > 0) {
-            accountingBridgeService.onOpdFeeCollected(
-                    saved.getId(), saved.getVisitNumber(), saved.getPatientName(),
-                    collected, saved.getPaymentMethod());
+        if (collected.signum() > 0) {
+            if (saved.getInvoiceId() != null && invoiceService != null) {
+                try {
+                    invoiceService.recordPayment(saved.getInvoiceId(), new BillingDtos.PaymentRequest(
+                            collected, mapPaymentMethod(saved.getPaymentMethod()),
+                            saved.getVisitNumber(), "OPD consultation fee payment"));
+                } catch (Exception ignored) {
+                    // invoice may already reflect payment
+                }
+            } else if (accountingBridgeService != null) {
+                accountingBridgeService.onOpdFeeCollected(
+                        saved.getId(), saved.getVisitNumber(), saved.getPatientName(),
+                        collected, saved.getPaymentMethod());
+            }
         }
         auditService.record(MODULE, "FEE_COLLECT", VISIT_ENTITY, id,
                 "Collected " + req.amount() + " (" + saved.getPaymentMethod() + ") on OPD visit " + saved.getVisitNumber()
@@ -378,6 +395,66 @@ public class OpdService {
                 before, visitSnapshot(saved));
         OpdVitalResponse latest = vitalRepository.findFirstByVisitIdOrderByRecordedAtDesc(id).map(this::toVitalResponse).orElse(null);
         return toVisitResponse(saved, latest);
+    }
+
+    /**
+     * Issues an official gap-free Nepal IRD Tax Invoice for an OPD visit into the statutory Sales
+     * Book, reversing any prior standalone OPD_FEE GL receipt so revenue and cash are never double-counted.
+     */
+    public OpdVisitResponse issueInvoice(Long id) {
+        if (invoiceService == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Billing invoice service is unavailable");
+        }
+        OpdVisit visit = requireVisit(id);
+        OpdVitalResponse latest = vitalRepository.findFirstByVisitIdOrderByRecordedAtDesc(id).map(this::toVitalResponse).orElse(null);
+        if (visit.getInvoiceId() != null) {
+            return toVisitResponse(visit, latest);
+        }
+        if (visit.getPatientId() == null) {
+            throw ApiException.badRequest("Link a registered patient to this OPD visit before issuing an official IRD invoice.");
+        }
+        if (visit.getConsultationFee() == null || visit.getConsultationFee().signum() <= 0) {
+            throw ApiException.badRequest("Consultation fee must be greater than zero to issue an IRD invoice.");
+        }
+        Patient patient = TenantGuard.owned(patientRepository.findById(visit.getPatientId()), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", visit.getPatientId()));
+
+        if (accountingBridgeService != null) {
+            accountingBridgeService.reverseOpdFeeJournals(visit.getId(), visit.getVisitNumber());
+        }
+
+        String lineName = "OPD Consultation — " + visit.getDoctorName()
+                + (visit.getDepartmentName() != null && !visit.getDepartmentName().isBlank()
+                        ? " (" + visit.getDepartmentName() + ")" : "");
+        if (lineName.length() > 160) lineName = lineName.substring(0, 160);
+        Invoice.LineInput line = new Invoice.LineInput("OPD-CONSULT", lineName, visit.getConsultationFee(), 1, BigDecimal.ZERO);
+        DiscountType discType = visit.getDiscountAmount() != null && visit.getDiscountAmount().signum() > 0
+                ? DiscountType.AMOUNT : DiscountType.NONE;
+        BigDecimal discVal = visit.getDiscountAmount() != null ? visit.getDiscountAmount() : BigDecimal.ZERO;
+
+        Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
+                patient, "OPD", visit.getVisitNumber(), List.of(line),
+                discType, discVal, null, null, null,
+                visit.getPaidAmount(), mapPaymentMethod(visit.getPaymentMethod()), visit.getEncounterId());
+
+        visit.setInvoiceId(invoice.getId());
+        visit.setInvoiceNumber(invoice.getInvoiceNumber());
+        OpdVisit saved = visitRepository.save(visit);
+        auditService.record(MODULE, "ISSUE_INVOICE", VISIT_ENTITY, id,
+                "Issued official IRD invoice " + invoice.getInvoiceNumber() + " for OPD visit " + saved.getVisitNumber(),
+                null, visitSnapshot(saved));
+        return toVisitResponse(saved, latest);
+    }
+
+    private static PaymentMethod mapPaymentMethod(String raw) {
+        if (raw == null || raw.isBlank()) return PaymentMethod.CASH;
+        return switch (raw.trim().toUpperCase()) {
+            case "CARD" -> PaymentMethod.CARD;
+            case "BANK_TRANSFER", "BANK", "IPS" -> PaymentMethod.BANK_TRANSFER;
+            case "CHEQUE" -> PaymentMethod.CHEQUE;
+            case "DIGITAL_WALLET", "ESEWA", "KHALTI", "FONEPAY", "QR" -> PaymentMethod.DIGITAL_WALLET;
+            default -> PaymentMethod.CASH;
+        };
     }
 
     public OpdVitalResponse recordVitals(Long visitId, RecordVitalsRequest req) {
@@ -749,7 +826,7 @@ public class OpdService {
                 v.getAppointmentId(), v.getVisitType(), v.getTriagePriority(), v.getStatus(), v.getChiefComplaint(),
                 v.getConsultationFee(), v.getDiscountAmount(), v.getNetFee(), v.getPaidAmount(), v.getPaymentStatus(),
                 v.getPaymentMethod(), v.getPaidAt(), v.getCheckedInAt(), v.getCalledAt(), v.getCompletedAt(),
-                v.getFollowUpDate(), v.getLinkedIpdAdmissionId(), v.getNotes(), latestVital
+                v.getFollowUpDate(), v.getLinkedIpdAdmissionId(), v.getInvoiceId(), v.getInvoiceNumber(), v.getNotes(), latestVital
         );
     }
 

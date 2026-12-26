@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Clock, Maximize2, Minimize2, Monitor, RefreshCw, Stethoscope, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Clock, Maximize2, Minimize2, Monitor, RefreshCw, Stethoscope, Users, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { ErrorState } from '@/components/ui/PageState';
@@ -17,7 +17,43 @@ export function OpdQueueDisplayPage() {
   const { data: queue = [], loading, error, refetch } = useQuery(() => opdApi.visits.queue(), []);
   const [now, setNow] = useState(() => new Date());
   const [fullscreen, setFullscreen] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const announcedIdsRef = useRef<Set<number>>(new Set());
+  const initializedRef = useRef(false);
   const skipMotion = isTestEnv();
+
+  const playChimeAndAnnounce = (tokenDisplay: string, room: string, doctor: string) => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const playTone = (freq: number, start: number, dur: number) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
+          gain.gain.setValueAtTime(0.12, ctx.currentTime + start);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + start);
+          osc.stop(ctx.currentTime + start + dur);
+        };
+        playTone(659.25, 0, 0.25);
+        playTone(880, 0.22, 0.4);
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(
+          `Token ${tokenDisplay.replace('-', ' ')}, please proceed to ${room}, ${doctor}.`,
+        );
+        utter.rate = 0.92;
+        window.speechSynthesis.speak(utter);
+      }
+    } catch {
+      // ignore autoplay blocks until user interacts
+    }
+  };
 
   useEffect(() => {
     const queueTimer = window.setInterval(() => {
@@ -47,6 +83,24 @@ export function OpdQueueDisplayPage() {
 
   const nowServing = queue.filter((v) => v.status === 'IN_CONSULTATION');
   const upNext = queue.filter((v) => v.status === 'VITALS_DONE' || v.status === 'WAITING');
+
+  useEffect(() => {
+    if (!initializedRef.current) {
+      if (queue.length > 0) {
+        nowServing.forEach((v) => announcedIdsRef.current.add(v.id));
+        initializedRef.current = true;
+      }
+      return;
+    }
+    if (!voiceEnabled) return;
+    for (const v of nowServing) {
+      if (!announcedIdsRef.current.has(v.id)) {
+        announcedIdsRef.current.add(v.id);
+        playChimeAndAnnounce(v.tokenDisplay, v.roomNumber || 'OPD Room', v.doctorName);
+        break;
+      }
+    }
+  }, [queue, voiceEnabled]);
 
   const timeLabel = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const dateLabel = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
@@ -85,6 +139,29 @@ export function OpdQueueDisplayPage() {
             <span className="font-mono text-sm font-semibold text-foreground sm:text-base">{timeLabel}</span>
             <span className="hidden sm:inline text-[11px] text-muted-foreground">{dateLabel}</span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !voiceEnabled;
+              setVoiceEnabled(next);
+              if (next && nowServing[0]) {
+                playChimeAndAnnounce(
+                  nowServing[0].tokenDisplay,
+                  nowServing[0].roomNumber || 'OPD Room',
+                  nowServing[0].doctorName,
+                );
+              }
+            }}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors cursor-pointer ${
+              voiceEnabled
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted'
+            }`}
+          >
+            {voiceEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            {voiceEnabled ? t('Voice ON') : t('Muted')}
+          </button>
 
           <button
             type="button"

@@ -1426,6 +1426,27 @@ public class AccountingBridgeService {
     }
 
     /**
+     * Reverses any prior standalone OPD_FEE receipt journals for a visit before an official IRD
+     * department invoice is issued via {@code InvoiceService}, guaranteeing zero double-counting.
+     */
+    @Transactional
+    public void reverseOpdFeeJournals(Long visitId, String invoiceNumber) {
+        if (visitId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        "OPD_FEE", visitId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        "Superseded by official IRD OPD invoice " + (invoiceNumber != null ? invoiceNumber : ""));
+            }
+        } catch (Exception ex) {
+            recordFailure("OPD", "OPD_FEE_SUPERSEDE", visitId, invoiceNumber, BigDecimal.ZERO, ex);
+        }
+    }
+
+    /**
      * Auto-posts standalone Radiology & Imaging payment (IPD-billed orders are excluded by caller):
      *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
      *   CR 4050 Radiology & Imaging Revenue

@@ -6,9 +6,13 @@ import {
   ArrowRight,
   ChevronRight,
   ExternalLink,
+  FileCheck2,
+  History,
   Plus,
+  Save,
   Search,
   Send,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
@@ -29,8 +33,9 @@ import { formatMoney } from '@/lib/money';
 import { ApiError } from '@/types/api';
 import { useT, tOpts, type Opt } from '@/i18n';
 import { opdApi } from './api';
-import type { OpdVisitDetail } from './types';
+import type { OpdClinicalTemplate, OpdPatientHistoryVisit, OpdVisitDetail } from './types';
 import { OpdHeader } from './OpdHeader';
+import { OpdMedicalCertificateModal } from './OpdMedicalCertificateModal';
 import { OpdPrescriptionPrint } from './OpdPrescriptionPrint';
 import {
   FlatAllergyShieldIcon,
@@ -141,6 +146,67 @@ export function OpdConsultationPage() {
 
   const [tab, setTab] = useState<EmrTab>('SOAP');
   const [printOpen, setPrintOpen] = useState(false);
+  const [certOpen, setCertOpen] = useState(false);
+  const [templates, setTemplates] = useState<OpdClinicalTemplate[]>([]);
+  const [patientHistory, setPatientHistory] = useState<OpdPatientHistoryVisit[]>([]);
+  const [savingTpl, setSavingTpl] = useState(false);
+
+  useEffect(() => {
+    opdApi.templates.list().then(setTemplates).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const pid = detail?.visit.patientId;
+    if (!pid) {
+      setPatientHistory([]);
+      return;
+    }
+    opdApi.patientHistory(pid).then(setPatientHistory).catch(() => undefined);
+  }, [detail?.visit.patientId]);
+
+  const applyTemplate = (tpl: OpdClinicalTemplate) => {
+    if (tpl.chiefComplaint) setChiefComplaint(tpl.chiefComplaint);
+    if (tpl.historyOfPresentIllness) setHpi(tpl.historyOfPresentIllness);
+    if (tpl.physicalExamination) setExam(tpl.physicalExamination);
+    if (tpl.provisionalDiagnosis) setProvisionalDx(tpl.provisionalDiagnosis);
+    if (tpl.finalDiagnosis) setFinalDx(tpl.finalDiagnosis);
+    if (tpl.icd10Code) setIcd10Code(tpl.icd10Code);
+    if (tpl.clinicalPlan) setClinicalPlan(tpl.clinicalPlan);
+    if (tpl.dietAndLifestyleAdvice) setDietAdvice(tpl.dietAndLifestyleAdvice);
+    if (tpl.defaultFollowUpDays && tpl.defaultFollowUpDays > 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + tpl.defaultFollowUpDays);
+      setFollowUpDate(d.toISOString().slice(0, 10));
+    }
+    toast.success(`Applied template "${tpl.name}"`);
+  };
+
+  const handleSaveAsTemplate = async () => {
+    const name = window.prompt('Save current SOAP note as reusable template — Name:', finalDx || provisionalDx || '');
+    if (!name || !name.trim()) return;
+    setSavingTpl(true);
+    try {
+      const created = await opdApi.templates.create({
+        name: name.trim(),
+        specialty: detail?.visit.departmentName || 'General Medicine',
+        chiefComplaint: chiefComplaint || null,
+        historyOfPresentIllness: hpi || null,
+        physicalExamination: exam || null,
+        provisionalDiagnosis: provisionalDx || null,
+        finalDiagnosis: finalDx || null,
+        icd10Code: icd10Code || null,
+        clinicalPlan: clinicalPlan || null,
+        dietAndLifestyleAdvice: dietAdvice || null,
+        defaultFollowUpDays: 7,
+      });
+      setTemplates((prev) => [...prev, created]);
+      toast.success(`Saved clinical template "${created.name}"`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to save clinical template');
+    } finally {
+      setSavingTpl(false);
+    }
+  };
 
   // 1. SOAP Clinical Notes State
   const [chiefComplaint, setChiefComplaint] = useState('');
@@ -552,6 +618,10 @@ export function OpdConsultationPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setCertOpen(true)} className="gap-1.5 text-xs">
+              <FileCheck2 className="h-3.5 w-3.5" />
+              {t('Certificates')}
+            </Button>
             <Button size="sm" variant="secondary" onClick={() => setPrintOpen(true)} className="gap-1.5 text-xs">
               <FlatPrinterReceiptIcon className="h-4 w-4" />
               {t('Print Rx / Summary')}
@@ -687,6 +757,52 @@ export function OpdConsultationPage() {
                 transition={{ duration: 0.18 }}
                 className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
               >
+                {/* 1-Click Clinical Templates / SOAP Macros Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/40 px-3 py-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 font-semibold text-muted">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" /> Macros:
+                    </span>
+                    {templates.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const seeded = await opdApi.templates.seedDefaults();
+                            setTemplates(seeded);
+                            toast.success(`Loaded ${seeded.length} clinical templates`);
+                          } catch {
+                            toast.error('Unable to load starter templates');
+                          }
+                        }}
+                        className="rounded-md border border-border bg-surface px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+                      >
+                        + Load Starter Clinical Templates
+                      </button>
+                    ) : (
+                      templates.slice(0, 6).map((tpl) => (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => applyTemplate(tpl)}
+                          className="rounded-md border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-primary/40 hover:bg-primary/5 cursor-pointer"
+                          title={`${tpl.specialty}${tpl.icd10Code ? ` · ${tpl.icd10Code}` : ''}`}
+                        >
+                          {tpl.name}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingTpl}
+                    onClick={() => void handleSaveAsTemplate()}
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 text-[11px] font-semibold text-muted hover:text-foreground cursor-pointer"
+                  >
+                    <Save className="h-3 w-3" /> Save as Template
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <Input
@@ -1356,8 +1472,64 @@ export function OpdConsultationPage() {
               </ul>
             )}
           </div>
+
+          {/* Longitudinal Patient OPD History Card */}
+          {visit.patientId && (
+            <div className="rounded-xl border border-border bg-surface p-4 shadow-card space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-primary" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                    {t('Previous Visits')} ({patientHistory.filter((h) => h.visitId !== visit.id).length})
+                  </h3>
+                </div>
+              </div>
+              {patientHistory.filter((h) => h.visitId !== visit.id).length === 0 ? (
+                <p className="text-xs text-muted">{t('First recorded OPD visit for this patient.')}</p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                  {patientHistory
+                    .filter((h) => h.visitId !== visit.id)
+                    .slice(0, 6)
+                    .map((h) => (
+                      <div key={h.visitId} className="rounded-lg border border-border bg-surface-muted/30 p-2.5 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-foreground">{h.visitDate}</span>
+                          <span className="text-[10px] text-muted truncate">{h.doctorName}</span>
+                        </div>
+                        {(h.finalDiagnosis || h.chiefComplaint) && (
+                          <div className="font-medium text-foreground">
+                            {h.finalDiagnosis || h.chiefComplaint}
+                            {h.icd10Code && (
+                              <span className="ml-1.5 rounded bg-primary/10 px-1 py-0.5 font-mono text-[10px] text-primary">
+                                {h.icd10Code}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {h.vital && (
+                          <div className="font-mono text-[10px] text-muted">
+                            BP {h.vital.bpSystolic ?? '—'}/{h.vital.bpDiastolic ?? '—'} · HR {h.vital.pulseBpm ?? '—'} · SpO₂{' '}
+                            {h.vital.spo2Percent ?? '—'}% {h.vital.weightKg ? `· ${h.vital.weightKg}kg` : ''}
+                          </div>
+                        )}
+                        {h.clinicalPlan && <p className="text-[11px] text-muted line-clamp-2">{h.clinicalPlan}</p>}
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      <OpdMedicalCertificateModal
+        open={certOpen}
+        onClose={() => setCertOpen(false)}
+        visit={visit}
+        consultation={detail.consultation}
+        latestVital={latestVital}
+      />
 
       <OpdPrescriptionPrint
         detail={detail}

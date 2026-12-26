@@ -105,6 +105,8 @@ export interface OpdVisit {
   completedAt: string | null;
   followUpDate: string | null;
   linkedIpdAdmissionId: number | null;
+  invoiceId?: number | null;
+  invoiceNumber?: string | null;
   notes: string | null;
   latestVital: OpdVital | null;
 }
@@ -217,4 +219,64 @@ export interface AdmitFromOpdRequest {
   relationship?: string;
   dietOrder?: string;
   notes?: string;
+}
+
+export interface OpdClinicalTemplate {
+  id: number;
+  name: string;
+  specialty: string;
+  chiefComplaint: string | null;
+  historyOfPresentIllness: string | null;
+  physicalExamination: string | null;
+  provisionalDiagnosis: string | null;
+  finalDiagnosis: string | null;
+  icd10Code: string | null;
+  clinicalPlan: string | null;
+  dietAndLifestyleAdvice: string | null;
+  defaultFollowUpDays: number | null;
+}
+
+export interface OpdAnalytics {
+  days: number;
+  totalVisits: number;
+  completedVisits: number;
+  emergencyVisits: number;
+  totalNetFees: number;
+  totalCollected: number;
+  avgWaitMinutes: number;
+  avgConsultMinutes: number;
+  dailyTrend: { date: string; label: string; visits: number; revenue: number }[];
+  doctorWorkload: { doctorName: string; departmentName: string; visits: number; revenue: number }[];
+  departmentMix: { department: string; visits: number; revenue: number; percent: number }[];
+}
+
+export interface OpdFollowUpRow {
+  visitId: number;
+  visitNumber: string;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  patientPhone: string | null;
+  doctorName: string;
+  departmentName: string | null;
+  lastVisitDate: string;
+  followUpDate: string;
+  daysUntilDue: number;
+  diagnosis: string | null;
+  followUpNotes: string | null;
+}
+
+export interface OpdPatientHistoryVisit {
+  visitId: number;
+  visitNumber: string;
+  visitDate: string;
+  doctorName: string;
+  departmentName: string | null;
+  status: string;
+  chiefComplaint: string | null;
+  finalDiagnosis: string | null;
+  icd10Code: string | null;
+  clinicalPlan: string | null;
+  followUpDate: string | null;
+  vital: OpdVital | null;
 }

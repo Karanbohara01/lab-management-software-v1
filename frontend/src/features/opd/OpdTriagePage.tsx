@@ -10,6 +10,7 @@ import { isTestEnv } from '@/components/ui/motion';
 import { ApiError } from '@/types/api';
 import { useT } from '@/i18n';
 import { opdApi } from './api';
+import { computeNews2 } from './news2';
 import { OpdHeader } from './OpdHeader';
 import {
   FlatAllergyShieldIcon,
@@ -964,6 +965,53 @@ export function OpdTriagePage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Live NEWS2 Early Warning Score Banner */}
+                {(() => {
+                  const parsedTempC = tempInput
+                    ? tempUnit === 'F'
+                      ? Number((((Number(tempInput) - 32) * 5) / 9).toFixed(1))
+                      : Number(tempInput)
+                    : null;
+                  const news2 = computeNews2({
+                    respiratoryRate: respiratoryRate ? Number(respiratoryRate) : null,
+                    spo2Percent: spo2Percent ? Number(spo2Percent) : null,
+                    temperatureC: parsedTempC,
+                    bpSystolic: bpSystolic ? Number(bpSystolic) : null,
+                    pulseBpm: pulseBpm ? Number(pulseBpm) : null,
+                  });
+                  if (!news2) return null;
+                  const tone =
+                    news2.risk === 'HIGH'
+                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200'
+                      : news2.risk === 'MEDIUM' || news2.risk === 'LOW_MEDIUM'
+                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                        : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-200';
+                  return (
+                    <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${tone}`}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-md bg-background/80 px-2 py-0.5 font-mono font-black">
+                          NEWS2: {news2.score}
+                        </span>
+                        <span className="font-semibold">{news2.label}</span>
+                        {news2.triggered.length > 0 && (
+                          <span className="text-[11px] opacity-80">({news2.triggered.join(' · ')})</span>
+                        )}
+                      </div>
+                      {news2.suggestedPriority !== triagePriority && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          type="button"
+                          onClick={() => setTriagePriority(news2.suggestedPriority)}
+                          className="h-7 text-[11px]"
+                        >
+                          Set {news2.suggestedPriority}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Priority & Allergies */}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -3,6 +3,7 @@ package np.com.lims.opd.web;
 import jakarta.validation.Valid;
 import np.com.lims.common.api.PageResponse;
 import np.com.lims.opd.dto.OpdDtos.*;
+import np.com.lims.opd.service.OpdEnterpriseService;
 import np.com.lims.opd.service.OpdService;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -19,9 +20,11 @@ import java.util.List;
 public class OpdController {
 
     private final OpdService service;
+    private final OpdEnterpriseService enterpriseService;
 
-    public OpdController(OpdService service) {
+    public OpdController(OpdService service, OpdEnterpriseService enterpriseService) {
         this.service = service;
+        this.enterpriseService = enterpriseService;
     }
 
     @GetMapping("/stats")
@@ -79,6 +82,58 @@ public class OpdController {
     @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
     public OpdVisitResponse collectFee(@PathVariable Long id, @Valid @RequestBody CollectFeeRequest req) {
         return service.collectFee(id, req);
+    }
+
+    @PostMapping("/visits/{id}/issue-invoice")
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public OpdVisitResponse issueInvoice(@PathVariable Long id) {
+        return service.issueInvoice(id);
+    }
+
+    @GetMapping("/analytics")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public OpdAnalyticsResponse analytics(@RequestParam(defaultValue = "14") int days) {
+        return enterpriseService.getAnalytics(days);
+    }
+
+    @GetMapping("/follow-ups")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public List<OpdFollowUpRow> dueFollowUps(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return enterpriseService.listDueFollowUps(fromDate, toDate);
+    }
+
+    @GetMapping("/patients/{patientId}/history")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public List<PatientHistoryVisitResponse> patientHistory(@PathVariable Long patientId) {
+        return enterpriseService.getPatientHistory(patientId);
+    }
+
+    @GetMapping("/templates")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public List<ClinicalTemplateResponse> listTemplates() {
+        return enterpriseService.listTemplates();
+    }
+
+    @PostMapping("/templates")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public ClinicalTemplateResponse createTemplate(@Valid @RequestBody ClinicalTemplateRequest req) {
+        return enterpriseService.createTemplate(req);
+    }
+
+    @PostMapping("/templates/seed-defaults")
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public List<ClinicalTemplateResponse> seedTemplates() {
+        return enterpriseService.seedDefaultTemplates();
+    }
+
+    @DeleteMapping("/templates/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public void deleteTemplate(@PathVariable Long id) {
+        enterpriseService.deleteTemplate(id);
     }
 
     @PostMapping("/visits/{id}/vitals")

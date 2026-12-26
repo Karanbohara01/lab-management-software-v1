@@ -6,8 +6,12 @@ import type {
   CreateOpdPrescriptionRequest,
   CreateOpdRadiologyOrderRequest,
   CreateOpdVisitRequest,
+  OpdAnalytics,
+  OpdClinicalTemplate,
   OpdConsultation,
+  OpdFollowUpRow,
   OpdOrderLink,
+  OpdPatientHistoryVisit,
   OpdStats,
   OpdVisit,
   OpdVisitDetail,
@@ -47,6 +51,27 @@ export const opdApi = {
 
     collectFee: (id: number, payload: { amount: number; paymentMethod?: string }) =>
       httpClient.post<OpdVisit>(`/opd/visits/${id}/collect-fee`, payload).then((r) => r.data),
+
+    issueInvoice: (id: number) =>
+      httpClient.post<OpdVisit>(`/opd/visits/${id}/issue-invoice`).then((r) => r.data),
+  },
+
+  analytics: (days = 14) =>
+    httpClient.get<OpdAnalytics>('/opd/analytics', { params: { days } }).then((r) => r.data),
+
+  followUps: (params?: { fromDate?: string; toDate?: string }) =>
+    httpClient.get<OpdFollowUpRow[]>('/opd/follow-ups', { params }).then((r) => r.data),
+
+  patientHistory: (patientId: number) =>
+    httpClient.get<OpdPatientHistoryVisit[]>(`/opd/patients/${patientId}/history`).then((r) => r.data),
+
+  templates: {
+    list: () => httpClient.get<OpdClinicalTemplate[]>('/opd/templates').then((r) => r.data),
+    create: (payload: Omit<OpdClinicalTemplate, 'id'>) =>
+      httpClient.post<OpdClinicalTemplate>('/opd/templates', payload).then((r) => r.data),
+    seedDefaults: () =>
+      httpClient.post<OpdClinicalTemplate[]>('/opd/templates/seed-defaults').then((r) => r.data),
+    delete: (id: number) => httpClient.delete(`/opd/templates/${id}`).then(() => undefined),
   },
 
   vitals: {
