@@ -5,6 +5,7 @@ import type {
   CreateDentalLabOrderRequest,
   CreateDentalPrescriptionRequest,
   CreateDentalRadiologyOrderRequest,
+  CreateDentalRecallRequest,
   CreateDentalTreatmentRequest,
   CreateDentalVisitRequest,
   DentalAnalytics,
@@ -12,12 +13,17 @@ import type {
   DentalCatalogRequest,
   DentalClinicalPhoto,
   DentalLabCase,
+  DentalPayoutSettlement,
+  DentalPayoutSummary,
   DentalPrescriptionLink,
+  DentalRecallLog,
   DentalStats,
   DentalTreatment,
   DentalVisit,
   DentalVisitDetail,
   IssueDentalInvoiceRequest,
+  SaveSpecialistRuleRequest,
+  SettleDoctorPayoutRequest,
   UpdateDentalEmrRequest,
   UpdateDentalLabCaseRequest,
   UpdateDentalTreatmentRequest,
@@ -106,7 +112,22 @@ export const dentalApi = {
       httpClient.post<DentalTreatment>(`/dental/treatments/${id}/collect-payment`, payload).then((r) => r.data),
     issueInvoice: (id: number, payload?: IssueDentalInvoiceRequest) =>
       httpClient.post<DentalTreatment>(`/dental/treatments/${id}/issue-invoice`, payload ?? {}).then((r) => r.data),
-    signConsent: (id: number, payload: { signatureDataUrl: string; signedBy?: string }) =>
+    signConsent: (id: number, payload: { signatureDataUrl: string; signedBy?: string; consentTemplateType?: string }) =>
       httpClient.post<DentalTreatment>(`/dental/treatments/${id}/sign-consent`, payload).then((r) => r.data),
+  },
+
+  payouts: {
+    summary: (params?: { from?: string; to?: string }) =>
+      httpClient.get<DentalPayoutSummary>('/dental/payouts/summary', { params }).then((r) => r.data),
+    saveRule: (payload: SaveSpecialistRuleRequest) =>
+      httpClient.put('/dental/payouts/rules', payload).then((r) => r.data),
+    settle: (payload: SettleDoctorPayoutRequest) =>
+      httpClient.post<DentalPayoutSettlement>('/dental/payouts/settle', payload).then((r) => r.data),
+  },
+
+  recalls: {
+    list: () => httpClient.get<DentalRecallLog[]>('/dental/recalls').then((r) => r.data),
+    create: (payload: CreateDentalRecallRequest) =>
+      httpClient.post<DentalRecallLog>('/dental/recalls', payload).then((r) => r.data),
   },
 };

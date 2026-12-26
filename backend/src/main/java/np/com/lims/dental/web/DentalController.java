@@ -305,4 +305,42 @@ public class DentalController {
     public void deletePhoto(@PathVariable Long id) {
         service.deletePhoto(id);
     }
+
+    // --- Specialist Payouts & Commission Split ---
+
+    @GetMapping("/payouts/summary")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public DentalPayoutSummaryResponse payoutSummary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.getPayoutSummary(from, to);
+    }
+
+    @PutMapping("/payouts/rules")
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE')")
+    public SpecialistRuleResponse saveSpecialistRule(@Valid @RequestBody SpecialistRuleRequest req) {
+        return service.saveSpecialistRule(req);
+    }
+
+    @PostMapping("/payouts/settle")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_BILLING', 'PERM_DENTAL_WRITE')")
+    public PayoutSettlementResponse settleDoctorPayout(@Valid @RequestBody PayoutSettlementRequest req) {
+        return service.settleDoctorPayout(req);
+    }
+
+    // --- WhatsApp / SMS Patient Recalls & Lab-Ready Notifications ---
+
+    @GetMapping("/recalls")
+    @PreAuthorize("hasAuthority('PERM_DENTAL_READ')")
+    public List<RecallLogResponse> listRecallLogs() {
+        return service.listRecallLogs();
+    }
+
+    @PostMapping("/recalls")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DENTAL_WRITE', 'PERM_DENTAL_CLINICAL')")
+    public RecallLogResponse recordRecallLog(@Valid @RequestBody CreateRecallLogRequest req) {
+        return service.recordRecallLog(req);
+    }
 }

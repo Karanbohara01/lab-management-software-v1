@@ -133,6 +133,7 @@ export const router = createBrowserRouter([
       route('dental/visit/:visitId', lazyPage(() => import('@/features/dental/DentalEmrPage'), 'DentalEmrPage'), [P.DENTAL_READ]),
       route('dental/treatments', lazyPage(() => import('@/features/dental/DentalTreatmentsPage'), 'DentalTreatmentsPage'), [P.DENTAL_READ]),
       route('dental/labs', lazyPage(() => import('@/features/dental/DentalLabCasesPage'), 'DentalLabCasesPage'), [P.DENTAL_READ]),
+      route('dental/payouts', lazyPage(() => import('@/features/dental/DentalPayoutsPage'), 'DentalPayoutsPage'), [P.DENTAL_READ]),
       route('dental/catalog', lazyPage(() => import('@/features/dental/DentalCatalogPage'), 'DentalCatalogPage'), [P.DENTAL_READ]),
 
       route('invoices', lazyPage(() => import('@/features/billing/InvoicesPage'), 'InvoicesPage'), [P.INVOICE_READ]),

@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { BookOpen, CalendarCheck2, FlaskConical, Smile, Stethoscope } from 'lucide-react';
+import { BookOpen, CalendarCheck2, FlaskConical, Smile, Stethoscope, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
@@ -61,6 +61,13 @@ export function DentalHeader({ title, description, actions }: DentalHeaderProps)
       badgeAlert: Boolean(stats?.overdueLabCases && stats.overdueLabCases > 0),
       icon: FlaskConical,
       mobileIcon: FlatDentalImplantIcon,
+    },
+    {
+      to: '/app/dental/payouts',
+      label: t('Specialist Payouts'),
+      hint: t('Doctor commission net after lab cost'),
+      icon: Wallet,
+      mobileIcon: FlatDentalDeskIcon,
     },
     {
       to: '/app/dental/catalog',

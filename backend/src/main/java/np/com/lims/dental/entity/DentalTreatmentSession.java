@@ -100,6 +100,9 @@ public class DentalTreatmentSession extends BaseEntity {
     @Column(name = "consent_signed_by", length = 160)
     private String consentSignedBy;
 
+    @Column(name = "consent_template_type", length = 40)
+    private String consentTemplateType;
+
     @Column(name = "consumable_item_id")
     private Long consumableItemId;
 
@@ -190,6 +193,8 @@ public class DentalTreatmentSession extends BaseEntity {
     public void setConsentSignedAt(Instant consentSignedAt) { this.consentSignedAt = consentSignedAt; }
     public String getConsentSignedBy() { return consentSignedBy; }
     public void setConsentSignedBy(String consentSignedBy) { this.consentSignedBy = consentSignedBy; }
+    public String getConsentTemplateType() { return consentTemplateType; }
+    public void setConsentTemplateType(String consentTemplateType) { this.consentTemplateType = consentTemplateType; }
     public Long getConsumableItemId() { return consumableItemId; }
     public void setConsumableItemId(Long consumableItemId) { this.consumableItemId = consumableItemId; }
     public BigDecimal getConsumableQty() { return consumableQty; }

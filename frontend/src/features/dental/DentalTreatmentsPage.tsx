@@ -37,7 +37,8 @@ import { ApiError } from '@/types/api';
 import { tOpts, useT } from '@/i18n';
 import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
-import { DentalConsentPrintModal, DentalPostOpPrintModal, DentalReceiptModal } from './DentalPrintModal';
+import { DentalPostOpPrintModal, DentalReceiptModal } from './DentalPrintModal';
+import { DentalConsentPrintModal } from './DentalConsentPrintModal';
 import {
   ANESTHESIA_PRESETS,
   buildDentalWhatsAppPostOpMessage,
@@ -1126,7 +1127,7 @@ export function DentalTreatmentsPage() {
         />
       )}
 
-      <DentalConsentPrintModal treatment={consentItem} onClose={() => setConsentItem(null)} onConsentSigned={() => refetch()} />
+      <DentalConsentPrintModal treatment={consentItem} onClose={() => setConsentItem(null)} onSigned={() => refetch()} />
       <DentalPostOpPrintModal treatment={postOpItem} onClose={() => setPostOpItem(null)} />
     </>
   );

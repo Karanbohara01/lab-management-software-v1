@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   FlaskConical,
+  MessageCircle,
   PackageCheck,
   Plus,
   Search,
@@ -29,6 +30,7 @@ import { ApiError } from '@/types/api';
 import { useT } from '@/i18n';
 import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
+import { DentalRecallModal, type RecallTarget } from './DentalRecallModal';
 import type { DentalLabCase, DentalLabStage } from './types';
 
 const STAGES: { key: DentalLabStage; label: string; dot: string; next?: DentalLabStage; nextLabel?: string }[] = [
@@ -93,6 +95,7 @@ export function DentalLabCasesPage() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [advancingId, setAdvancingId] = useState<number | null>(null);
+  const [recallTarget, setRecallTarget] = useState<RecallTarget | null>(null);
 
   // Create form state
   const [selectedPatient, setSelectedPatient] = useState<PatientListItem | null>(null);
@@ -473,6 +476,28 @@ export function DentalLabCasesPage() {
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            {(c.stage === 'RECEIVED' || c.stage === 'TRY_IN') && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                  setRecallTarget({
+                                    patientId: c.patientId,
+                                    patientName: c.patientName,
+                                    visitId: c.visitId,
+                                    labCaseId: c.id,
+                                    recallType: 'LAB_READY',
+                                    doctorName: c.doctorName,
+                                    itemDetail: `${c.material} ${c.prosthesisType.replace(/_/g, ' ')}${c.toothNumbers ? ` (#${c.toothNumbers})` : ''}`,
+                                  })
+                                }
+                                className="h-7 gap-1 px-2 text-[11px]"
+                                title={t('Notify patient prosthesis is ready via WhatsApp / SMS')}
+                              >
+                                <MessageCircle className="h-3 w-3 text-emerald-600" />
+                                {t('Notify')}
+                              </Button>
+                            )}
                             {canWrite && stMeta?.next && (
                               <Button
                                 size="sm"
@@ -662,6 +687,11 @@ export function DentalLabCasesPage() {
           </div>
         </form>
       </Modal>
+
+      <DentalRecallModal
+        target={recallTarget}
+        onClose={() => setRecallTarget(null)}
+      />
     </div>
   );
 }

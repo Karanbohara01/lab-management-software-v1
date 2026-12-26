@@ -155,6 +155,7 @@ export interface DentalTreatment {
   consentSignatureData: string | null;
   consentSignedAt: string | null;
   consentSignedBy: string | null;
+  consentTemplateType?: string | null;
   consumableItemId: number | null;
   consumableQty: number | null;
   consumableDeducted: boolean;
@@ -432,4 +433,113 @@ export interface IssueDentalInvoiceRequest {
   taxRate?: number | null;
   buyerPan?: string;
   notes?: string;
+}
+
+export type DentalConsentTemplateType =
+  | 'GENERAL_DENTAL'
+  | 'SURGICAL_EXTRACTION'
+  | 'DENTAL_IMPLANT'
+  | 'ROOT_CANAL'
+  | 'ORTHODONTICS';
+
+export interface DoctorPayoutRow {
+  doctorName: string;
+  specialization: string;
+  sessionsCount: number;
+  labCasesCount: number;
+  grossRevenue: number;
+  labCostDeducted: number;
+  netRevenue: number;
+  sharePercent: number;
+  deductLabCost: boolean;
+  specialistPayable: number;
+  clinicRetained: number;
+  alreadySettled: number;
+  balancePayable: number;
+}
+
+export interface DentalPayoutSettlement {
+  id: number;
+  settlementNumber: string;
+  doctorName: string;
+  periodFrom: string;
+  periodTo: string;
+  sessionsCount: number;
+  grossRevenue: number;
+  labCostDeducted: number;
+  netRevenue: number;
+  sharePercent: number;
+  payableAmount: number;
+  paymentMethod: string;
+  referenceNumber: string | null;
+  status: string;
+  settledAt: string;
+  settledBy: string | null;
+  notes: string | null;
+}
+
+export interface DentalPayoutSummary {
+  periodFrom: string;
+  periodTo: string;
+  totalGrossRevenue: number;
+  totalLabCost: number;
+  totalNetRevenue: number;
+  totalSpecialistPayable: number;
+  totalClinicRetained: number;
+  doctors: DoctorPayoutRow[];
+  recentSettlements: DentalPayoutSettlement[];
+}
+
+export interface SaveSpecialistRuleRequest {
+  doctorName: string;
+  doctorId?: number | null;
+  specialization?: string;
+  sharePercent: number;
+  deductLabCost: boolean;
+  notes?: string;
+}
+
+export interface SettleDoctorPayoutRequest {
+  doctorName: string;
+  periodFrom: string;
+  periodTo: string;
+  sessionsCount: number;
+  grossRevenue: number;
+  labCostDeducted: number;
+  netRevenue: number;
+  sharePercent: number;
+  payableAmount: number;
+  paymentMethod?: string;
+  referenceNumber?: string;
+  notes?: string;
+}
+
+export type DentalRecallType = 'FOLLOW_UP' | 'LAB_READY' | 'SIX_MONTH_RECALL' | 'ORTHO_ADJUSTMENT';
+export type DentalRecallChannel = 'WHATSAPP' | 'SMS' | 'PHONE';
+
+export interface DentalRecallLog {
+  id: number;
+  patientId: number | null;
+  patientName: string;
+  patientPhone: string | null;
+  visitId: number | null;
+  labCaseId: number | null;
+  recallType: DentalRecallType;
+  channel: DentalRecallChannel;
+  language: 'EN' | 'NE';
+  messageBody: string;
+  sentBy: string | null;
+  sentAt: string;
+}
+
+export interface CreateDentalRecallRequest {
+  patientId?: number | null;
+  patientName: string;
+  patientPhone?: string | null;
+  visitId?: number | null;
+  labCaseId?: number | null;
+  recallType?: DentalRecallType;
+  channel?: DentalRecallChannel;
+  language?: 'EN' | 'NE';
+  messageBody: string;
 }

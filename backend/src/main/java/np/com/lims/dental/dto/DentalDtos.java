@@ -1,5 +1,7 @@
 package np.com.lims.dental.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -234,6 +236,7 @@ public final class DentalDtos {
             String consentSignatureData,
             Instant consentSignedAt,
             String consentSignedBy,
+            String consentTemplateType,
             Long consumableItemId,
             BigDecimal consumableQty,
             boolean consumableDeducted,
@@ -299,8 +302,13 @@ public final class DentalDtos {
 
     public record SignConsentRequest(
             @NotBlank String signatureDataUrl,
-            String signedBy
-    ) {}
+            String signedBy,
+            String consentTemplateType
+    ) {
+        public SignConsentRequest(String signatureDataUrl, String signedBy) {
+            this(signatureDataUrl, signedBy, null);
+        }
+    }
 
     // --- 1-Click Dental Radiology (OPG / CBCT / RVG) ---
 
@@ -441,5 +449,118 @@ public final class DentalDtos {
             List<CategoryBreakdownPoint> categoryBreakdown,
             List<StageCountPoint> labCaseStages,
             List<ChairLoadPoint> chairLoads
+    ) {}
+
+    // --- Specialist Payouts & Commission Split (Net after Lab Cost) ---
+
+    public record SpecialistRuleRequest(
+            @NotBlank String doctorName,
+            Long doctorId,
+            String specialization,
+            @NotNull @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal sharePercent,
+            Boolean deductLabCost,
+            String notes
+    ) {}
+
+    public record SpecialistRuleResponse(
+            Long id,
+            Long doctorId,
+            String doctorName,
+            String specialization,
+            BigDecimal sharePercent,
+            boolean deductLabCost,
+            String notes
+    ) {}
+
+    public record DoctorPayoutRow(
+            String doctorName,
+            String specialization,
+            int sessionsCount,
+            int labCasesCount,
+            BigDecimal grossRevenue,
+            BigDecimal labCostDeducted,
+            BigDecimal netRevenue,
+            BigDecimal sharePercent,
+            boolean deductLabCost,
+            BigDecimal specialistPayable,
+            BigDecimal clinicRetained,
+            BigDecimal alreadySettled,
+            BigDecimal balancePayable
+    ) {}
+
+    public record PayoutSettlementRequest(
+            @NotBlank String doctorName,
+            @NotNull LocalDate periodFrom,
+            @NotNull LocalDate periodTo,
+            int sessionsCount,
+            @NotNull BigDecimal grossRevenue,
+            @NotNull BigDecimal labCostDeducted,
+            @NotNull BigDecimal netRevenue,
+            @NotNull BigDecimal sharePercent,
+            @NotNull BigDecimal payableAmount,
+            String paymentMethod,
+            String referenceNumber,
+            String notes
+    ) {}
+
+    public record PayoutSettlementResponse(
+            Long id,
+            String settlementNumber,
+            String doctorName,
+            LocalDate periodFrom,
+            LocalDate periodTo,
+            int sessionsCount,
+            BigDecimal grossRevenue,
+            BigDecimal labCostDeducted,
+            BigDecimal netRevenue,
+            BigDecimal sharePercent,
+            BigDecimal payableAmount,
+            String paymentMethod,
+            String referenceNumber,
+            String status,
+            Instant settledAt,
+            String settledBy,
+            String notes
+    ) {}
+
+    public record DentalPayoutSummaryResponse(
+            LocalDate periodFrom,
+            LocalDate periodTo,
+            BigDecimal totalGrossRevenue,
+            BigDecimal totalLabCost,
+            BigDecimal totalNetRevenue,
+            BigDecimal totalSpecialistPayable,
+            BigDecimal totalClinicRetained,
+            List<DoctorPayoutRow> doctors,
+            List<PayoutSettlementResponse> recentSettlements
+    ) {}
+
+    // --- Patient WhatsApp / SMS Recall & Lab-Ready Notification Log ---
+
+    public record CreateRecallLogRequest(
+            Long patientId,
+            @NotBlank String patientName,
+            String patientPhone,
+            Long visitId,
+            Long labCaseId,
+            String recallType,
+            String channel,
+            String language,
+            @NotBlank String messageBody
+    ) {}
+
+    public record RecallLogResponse(
+            Long id,
+            Long patientId,
+            String patientName,
+            String patientPhone,
+            Long visitId,
+            Long labCaseId,
+            String recallType,
+            String channel,
+            String language,
+            String messageBody,
+            String sentBy,
+            Instant sentAt
     ) {}
 }

@@ -39,10 +39,9 @@ import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
 import { DentalReceiptModal } from './DentalPrintModal';
 import { DentalAnalyticsPanel } from './DentalAnalyticsPanel';
+import { DentalRecallModal, type RecallTarget } from './DentalRecallModal';
 import {
   DENTAL_MEDICAL_ALERT_CHIPS,
-  buildDentalWhatsAppRecallMessage,
-  buildDentalWhatsAppUrl,
 } from './dentalPresets';
 import {
   FlatDentalCatalogIcon,
@@ -101,6 +100,8 @@ export function DentalQueuePage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [deskMode, setDeskMode] = useState<'queue' | 'chairs' | 'analytics' | 'followups'>('queue');
   const [search, setSearch] = useState('');
+  const [recallTarget, setRecallTarget] = useState<RecallTarget | null>(null);
+  const { data: recallLogs, refetch: refetchRecalls } = useQuery(() => dentalApi.recalls.list().catch(() => []), []);
 
   // Register visit modal
   const [registerOpen, setRegisterOpen] = useState(false);
@@ -545,19 +546,31 @@ export function DentalQueuePage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {(() => {
+                      const lastLog = (recallLogs ?? []).find((r) => r.visitId === fv.id || (fv.patientId && r.patientId === fv.patientId));
+                      return lastLog ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          {t('Reminded')} · {lastLog.channel}
+                        </span>
+                      ) : null;
+                    })()}
                     <Button
                       size="sm"
                       variant="secondary"
                       onClick={() =>
-                        window.open(
-                          buildDentalWhatsAppUrl(fv.patientPhone, buildDentalWhatsAppRecallMessage(fv)),
-                          '_blank',
-                          'noopener,noreferrer',
-                        )
+                        setRecallTarget({
+                          patientId: fv.patientId,
+                          patientName: fv.patientName,
+                          patientPhone: fv.patientPhone,
+                          visitId: fv.id,
+                          recallType: fv.visitType === 'ORTHO_ADJUSTMENT' ? 'ORTHO_ADJUSTMENT' : 'FOLLOW_UP',
+                          doctorName: fv.doctorName,
+                          dateLabel: fv.followUpDate,
+                        })
                       }
                     >
                       <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
-                      {t('WhatsApp Recall')}
+                      {t('WhatsApp / SMS')}
                     </Button>
                     {canWrite && (
                       <Button size="sm" onClick={() => openFollowUpBooking(fv)}>
@@ -1020,6 +1033,11 @@ export function DentalQueuePage() {
           paymentMethod={receiptVisit.paymentMethod}
         />
       )}
+      <DentalRecallModal
+        target={recallTarget}
+        onClose={() => setRecallTarget(null)}
+        onSent={() => refetchRecalls()}
+      />
     </>
   );
 }

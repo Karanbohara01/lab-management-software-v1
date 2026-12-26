@@ -18,14 +18,20 @@ import np.com.lims.communication.dto.CommunicationDtos;
 import np.com.lims.dental.dto.DentalDtos.*;
 import np.com.lims.dental.entity.DentalClinicalPhoto;
 import np.com.lims.dental.entity.DentalLabCase;
+import np.com.lims.dental.entity.DentalPayoutSettlement;
 import np.com.lims.dental.entity.DentalPrescriptionLink;
 import np.com.lims.dental.entity.DentalProcedureCatalog;
+import np.com.lims.dental.entity.DentalRecallLog;
+import np.com.lims.dental.entity.DentalSpecialistRule;
 import np.com.lims.dental.entity.DentalTreatmentSession;
 import np.com.lims.dental.entity.DentalVisit;
 import np.com.lims.dental.repository.DentalClinicalPhotoRepository;
 import np.com.lims.dental.repository.DentalLabCaseRepository;
+import np.com.lims.dental.repository.DentalPayoutSettlementRepository;
 import np.com.lims.dental.repository.DentalPrescriptionLinkRepository;
 import np.com.lims.dental.repository.DentalProcedureCatalogRepository;
+import np.com.lims.dental.repository.DentalRecallLogRepository;
+import np.com.lims.dental.repository.DentalSpecialistRuleRepository;
 import np.com.lims.dental.repository.DentalTreatmentSessionRepository;
 import np.com.lims.dental.repository.DentalVisitRepository;
 import np.com.lims.dermatology.storage.DermPhotoStorageService;
@@ -81,6 +87,9 @@ public class DentalService {
     private final DentalPrescriptionLinkRepository prescriptionLinkRepository;
     private final DentalLabCaseRepository labCaseRepository;
     private final DentalClinicalPhotoRepository photoRepository;
+    private final DentalSpecialistRuleRepository specialistRuleRepository;
+    private final DentalPayoutSettlementRepository payoutSettlementRepository;
+    private final DentalRecallLogRepository recallLogRepository;
     private final PatientRepository patientRepository;
     private final DoctorRepository doctorRepository;
     private final PharmacyPrescriptionService pharmacyPrescriptionService;
@@ -103,6 +112,9 @@ public class DentalService {
             DentalPrescriptionLinkRepository prescriptionLinkRepository,
             DentalLabCaseRepository labCaseRepository,
             DentalClinicalPhotoRepository photoRepository,
+            DentalSpecialistRuleRepository specialistRuleRepository,
+            DentalPayoutSettlementRepository payoutSettlementRepository,
+            DentalRecallLogRepository recallLogRepository,
             PatientRepository patientRepository,
             DoctorRepository doctorRepository,
             PharmacyPrescriptionService pharmacyPrescriptionService,
@@ -122,6 +134,9 @@ public class DentalService {
         this.prescriptionLinkRepository = prescriptionLinkRepository;
         this.labCaseRepository = labCaseRepository;
         this.photoRepository = photoRepository;
+        this.specialistRuleRepository = specialistRuleRepository;
+        this.payoutSettlementRepository = payoutSettlementRepository;
+        this.recallLogRepository = recallLogRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
         this.pharmacyPrescriptionService = pharmacyPrescriptionService;
@@ -137,7 +152,7 @@ public class DentalService {
         this.appClock = appClock;
     }
 
-    /** Backwards-compatible constructor used by unit tests that omit lab/photo/radiology beans. */
+    /** Backwards-compatible constructor used by unit tests that omit lab/photo/radiology/payout beans. */
     public DentalService(
             DentalProcedureCatalogRepository catalogRepository,
             DentalVisitRepository visitRepository,
@@ -155,7 +170,7 @@ public class DentalService {
             AuditService auditService,
             AppClock appClock) {
         this(catalogRepository, visitRepository, sessionRepository, prescriptionLinkRepository,
-                null, null, patientRepository, doctorRepository, pharmacyPrescriptionService,
+                null, null, null, null, null, patientRepository, doctorRepository, pharmacyPrescriptionService,
                 labOrderService, null, null, invoiceService, patientFollowUpService,
                 inventoryItemService, encounterService, sequenceService, auditService, appClock);
     }
@@ -845,6 +860,9 @@ public class DentalService {
         s.setConsentSignedBy(req.signedBy() != null && !req.signedBy().isBlank()
                 ? req.signedBy().trim()
                 : s.getPatientName());
+        if (req.consentTemplateType() != null && !req.consentTemplateType().isBlank()) {
+            s.setConsentTemplateType(req.consentTemplateType().trim().toUpperCase());
+        }
         if ("SCHEDULED".equals(s.getStatus())) {
             s.setStatus("CONSENT_SIGNED");
         }
@@ -1718,6 +1736,7 @@ public class DentalService {
                 s.getScheduledDate(), s.getPerformedAt(), s.getPerformedBy(), s.getStatus(),
                 s.getAnesthesiaUsed(), s.getClinicalNotes(), s.getPostOpInstructions(), s.getComplications(),
                 s.isConsentSigned(), s.getConsentSignatureData(), s.getConsentSignedAt(), s.getConsentSignedBy(),
+                s.getConsentTemplateType(),
                 s.getConsumableItemId(), s.getConsumableQty(), s.isConsumableDeducted(),
                 s.getFeeAmount(), s.getDiscountAmount(), s.getPaidAmount(), s.getPaymentStatus(), s.getPaymentMethod(),
                 s.getInvoiceId(), s.getInvoiceNumber()
@@ -1728,6 +1747,257 @@ public class DentalService {
         return new PrescriptionLinkResponse(
                 l.getId(), l.getVisitId(), l.getLinkType(), l.getPrescriptionId(),
                 l.getPrescriptionNumber(), l.getSummary(), l.getOrderedBy(), l.getCreatedAt()
+        );
+    }
+
+    // ================= SPECIALIST PAYOUTS & COMMISSION SPLIT =================
+
+    @Transactional(readOnly = true)
+    public DentalPayoutSummaryResponse getPayoutSummary(LocalDate from, LocalDate to) {
+        LocalDate end = to != null ? to : appClock.today();
+        LocalDate start = from != null ? from : end.minusDays(29);
+        if (start.isAfter(end)) {
+            LocalDate tmp = start;
+            start = end;
+            end = tmp;
+        }
+
+        List<DentalTreatmentSession> sessions = sessionRepository.findByScheduledDateBetween(start, end).stream()
+                .filter(s -> !"CANCELLED".equals(s.getStatus()))
+                .toList();
+        List<DentalLabCase> allLabs = labCaseRepository != null ? labCaseRepository.findAll() : List.of();
+        final LocalDate periodStart = start;
+        final LocalDate periodEnd = end;
+        List<DentalLabCase> periodLabs = allLabs.stream()
+                .filter(c -> !"CANCELLED".equals(c.getStage()))
+                .filter(c -> {
+                    LocalDate refDate = c.getSentDate() != null ? c.getSentDate()
+                            : (c.getDueDate() != null ? c.getDueDate() : periodEnd);
+                    return !refDate.isBefore(periodStart) && !refDate.isAfter(periodEnd);
+                })
+                .toList();
+
+        Map<String, DentalSpecialistRule> rulesByDoc = new LinkedHashMap<>();
+        if (specialistRuleRepository != null) {
+            for (DentalSpecialistRule r : specialistRuleRepository.findAllByOrderByDoctorNameAsc()) {
+                if (r.getDoctorName() != null) {
+                    rulesByDoc.put(r.getDoctorName().trim().toLowerCase(), r);
+                }
+            }
+        }
+
+        Map<String, String> specByDoc = new LinkedHashMap<>();
+        if (doctorRepository != null) {
+            for (Doctor d : doctorRepository.findAll()) {
+                if (d.getFullName() != null && d.getSpecialization() != null) {
+                    specByDoc.put(d.getFullName().trim().toLowerCase(), d.getSpecialization());
+                }
+            }
+        }
+
+        List<DentalPayoutSettlement> settlements = payoutSettlementRepository != null
+                ? payoutSettlementRepository.findTop50ByOrderBySettledAtDesc()
+                : List.of();
+
+        Map<String, BigDecimal> settledInRange = new LinkedHashMap<>();
+        for (DentalPayoutSettlement st : settlements) {
+            if (st.getDoctorName() == null) continue;
+            if (!st.getPeriodTo().isBefore(periodStart) && !st.getPeriodFrom().isAfter(periodEnd)) {
+                String k = st.getDoctorName().trim().toLowerCase();
+                settledInRange.merge(k, st.getPayableAmount(), BigDecimal::add);
+            }
+        }
+
+        Map<String, String> displayNames = new LinkedHashMap<>();
+        Map<String, Integer> sessCount = new LinkedHashMap<>();
+        Map<String, BigDecimal> grossByDoc = new LinkedHashMap<>();
+        Map<String, Integer> labCount = new LinkedHashMap<>();
+        Map<String, BigDecimal> labCostByDoc = new LinkedHashMap<>();
+
+        for (DentalTreatmentSession s : sessions) {
+            String doc = s.getPerformedBy() != null && !s.getPerformedBy().isBlank()
+                    ? s.getPerformedBy().trim() : "Unassigned Specialist";
+            String k = doc.toLowerCase();
+            displayNames.putIfAbsent(k, doc);
+            sessCount.merge(k, 1, Integer::sum);
+            BigDecimal netCollected = s.getPaidAmount() != null && s.getPaidAmount().signum() > 0
+                    ? s.getPaidAmount()
+                    : s.getFeeAmount().subtract(s.getDiscountAmount()).max(BigDecimal.ZERO);
+            grossByDoc.merge(k, netCollected, BigDecimal::add);
+        }
+
+        for (DentalLabCase lc : periodLabs) {
+            String doc = lc.getDoctorName() != null && !lc.getDoctorName().isBlank()
+                    ? lc.getDoctorName().trim() : "Unassigned Specialist";
+            String k = doc.toLowerCase();
+            displayNames.putIfAbsent(k, doc);
+            labCount.merge(k, 1, Integer::sum);
+            labCostByDoc.merge(k, lc.getLabCost() != null ? lc.getLabCost() : BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        List<DoctorPayoutRow> rows = new ArrayList<>();
+        BigDecimal totalGross = BigDecimal.ZERO;
+        BigDecimal totalLab = BigDecimal.ZERO;
+        BigDecimal totalNet = BigDecimal.ZERO;
+        BigDecimal totalPayable = BigDecimal.ZERO;
+        BigDecimal totalRetained = BigDecimal.ZERO;
+
+        for (Map.Entry<String, String> e : displayNames.entrySet()) {
+            String k = e.getKey();
+            String docName = e.getValue();
+            DentalSpecialistRule rule = rulesByDoc.get(k);
+            BigDecimal sharePct = rule != null && rule.getSharePercent() != null
+                    ? rule.getSharePercent() : new BigDecimal("40.00");
+            boolean deductLab = rule == null || rule.isDeductLabCost();
+            String spec = rule != null && rule.getSpecialization() != null && !rule.getSpecialization().isBlank()
+                    ? rule.getSpecialization()
+                    : specByDoc.getOrDefault(k, "Dental Specialist");
+
+            BigDecimal gross = grossByDoc.getOrDefault(k, BigDecimal.ZERO);
+            BigDecimal rawLab = labCostByDoc.getOrDefault(k, BigDecimal.ZERO);
+            BigDecimal labDeducted = deductLab ? rawLab : BigDecimal.ZERO;
+            BigDecimal netRev = gross.subtract(labDeducted).max(BigDecimal.ZERO);
+            BigDecimal payable = netRev.multiply(sharePct)
+                    .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+            BigDecimal retained = netRev.subtract(payable).max(BigDecimal.ZERO);
+            BigDecimal settled = settledInRange.getOrDefault(k, BigDecimal.ZERO);
+            BigDecimal balance = payable.subtract(settled).max(BigDecimal.ZERO);
+
+            rows.add(new DoctorPayoutRow(
+                    docName, spec,
+                    sessCount.getOrDefault(k, 0),
+                    labCount.getOrDefault(k, 0),
+                    gross, labDeducted, netRev, sharePct, deductLab,
+                    payable, retained, settled, balance
+            ));
+
+            totalGross = totalGross.add(gross);
+            totalLab = totalLab.add(labDeducted);
+            totalNet = totalNet.add(netRev);
+            totalPayable = totalPayable.add(payable);
+            totalRetained = totalRetained.add(retained);
+        }
+
+        rows.sort(Comparator.comparing(DoctorPayoutRow::grossRevenue).reversed());
+
+        List<PayoutSettlementResponse> recent = settlements.stream()
+                .map(this::toPayoutSettlementResponse)
+                .toList();
+
+        return new DentalPayoutSummaryResponse(
+                start, end, totalGross, totalLab, totalNet, totalPayable, totalRetained, rows, recent
+        );
+    }
+
+    public SpecialistRuleResponse saveSpecialistRule(SpecialistRuleRequest req) {
+        if (specialistRuleRepository == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Specialist payout rules unavailable");
+        }
+        String name = req.doctorName().trim();
+        DentalSpecialistRule rule = specialistRuleRepository.findByDoctorNameIgnoreCase(name)
+                .orElseGet(DentalSpecialistRule::new);
+        rule.setDoctorName(name);
+        if (req.doctorId() != null) rule.setDoctorId(req.doctorId());
+        if (req.specialization() != null) rule.setSpecialization(req.specialization().trim());
+        rule.setSharePercent(req.sharePercent());
+        rule.setDeductLabCost(req.deductLabCost() == null || req.deductLabCost());
+        rule.setNotes(req.notes());
+        DentalSpecialistRule saved = specialistRuleRepository.save(rule);
+        auditService.record(MODULE, "PAYOUT_RULE_UPDATE", "DentalSpecialistRule", saved.getId(),
+                "Updated dental specialist split for " + saved.getDoctorName() + ": " + saved.getSharePercent()
+                        + "% (deductLabCost=" + saved.isDeductLabCost() + ")",
+                null, saved);
+        return new SpecialistRuleResponse(
+                saved.getId(), saved.getDoctorId(), saved.getDoctorName(),
+                saved.getSpecialization(), saved.getSharePercent(), saved.isDeductLabCost(), saved.getNotes()
+        );
+    }
+
+    public PayoutSettlementResponse settleDoctorPayout(PayoutSettlementRequest req) {
+        if (payoutSettlementRepository == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Specialist payout settlements unavailable");
+        }
+        int year = appClock.today().getYear();
+        String num = sequenceService.nextOrCreateFormatted("DENTAL_PAYOUT:" + year, "DPAY-" + year + "-%05d");
+        DentalPayoutSettlement st = new DentalPayoutSettlement();
+        st.setSettlementNumber(num);
+        st.setDoctorName(req.doctorName().trim());
+        st.setPeriodFrom(req.periodFrom());
+        st.setPeriodTo(req.periodTo());
+        st.setSessionsCount(Math.max(0, req.sessionsCount()));
+        st.setGrossRevenue(req.grossRevenue());
+        st.setLabCostDeducted(req.labCostDeducted());
+        st.setNetRevenue(req.netRevenue());
+        st.setSharePercent(req.sharePercent());
+        st.setPayableAmount(req.payableAmount());
+        st.setPaymentMethod(req.paymentMethod() != null && !req.paymentMethod().isBlank()
+                ? req.paymentMethod().trim().toUpperCase() : "BANK_TRANSFER");
+        st.setReferenceNumber(req.referenceNumber());
+        st.setStatus("SETTLED");
+        st.setSettledAt(appClock.instant());
+        st.setSettledBy(CurrentUser.username());
+        st.setNotes(req.notes());
+        DentalPayoutSettlement saved = payoutSettlementRepository.save(st);
+        PayoutSettlementResponse resp = toPayoutSettlementResponse(saved);
+        auditService.record(MODULE, "PAYOUT_SETTLE", "DentalPayoutSettlement", saved.getId(),
+                "Settled dental specialist payout " + saved.getSettlementNumber() + " for " + saved.getDoctorName()
+                        + " (" + saved.getPayableAmount() + ")",
+                null, resp);
+        return resp;
+    }
+
+    private PayoutSettlementResponse toPayoutSettlementResponse(DentalPayoutSettlement s) {
+        return new PayoutSettlementResponse(
+                s.getId(), s.getSettlementNumber(), s.getDoctorName(),
+                s.getPeriodFrom(), s.getPeriodTo(), s.getSessionsCount(),
+                s.getGrossRevenue(), s.getLabCostDeducted(), s.getNetRevenue(),
+                s.getSharePercent(), s.getPayableAmount(), s.getPaymentMethod(),
+                s.getReferenceNumber(), s.getStatus(), s.getSettledAt(), s.getSettledBy(), s.getNotes()
+        );
+    }
+
+    // ================= WHATSAPP / SMS RECALL & LAB-READY NOTIFICATION LOG =================
+
+    @Transactional(readOnly = true)
+    public List<RecallLogResponse> listRecallLogs() {
+        if (recallLogRepository == null) return List.of();
+        return recallLogRepository.findTop100ByOrderBySentAtDesc().stream()
+                .map(this::toRecallLogResponse)
+                .toList();
+    }
+
+    public RecallLogResponse recordRecallLog(CreateRecallLogRequest req) {
+        if (recallLogRepository == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Recall log unavailable");
+        }
+        DentalRecallLog log = new DentalRecallLog();
+        log.setPatientId(req.patientId());
+        log.setPatientName(req.patientName().trim());
+        log.setPatientPhone(req.patientPhone());
+        log.setVisitId(req.visitId());
+        log.setLabCaseId(req.labCaseId());
+        log.setRecallType(req.recallType() != null && !req.recallType().isBlank()
+                ? req.recallType().trim().toUpperCase() : "FOLLOW_UP");
+        log.setChannel(req.channel() != null && !req.channel().isBlank()
+                ? req.channel().trim().toUpperCase() : "WHATSAPP");
+        log.setLanguage(req.language() != null && !req.language().isBlank()
+                ? req.language().trim().toUpperCase() : "EN");
+        log.setMessageBody(req.messageBody().trim());
+        log.setSentBy(CurrentUser.username());
+        log.setSentAt(appClock.instant());
+        DentalRecallLog saved = recallLogRepository.save(log);
+        RecallLogResponse resp = toRecallLogResponse(saved);
+        auditService.record(MODULE, "RECALL_DISPATCH", "DentalRecallLog", saved.getId(),
+                "Dispatched " + saved.getChannel() + " " + saved.getRecallType() + " reminder to " + saved.getPatientName(),
+                null, resp);
+        return resp;
+    }
+
+    private RecallLogResponse toRecallLogResponse(DentalRecallLog l) {
+        return new RecallLogResponse(
+                l.getId(), l.getPatientId(), l.getPatientName(), l.getPatientPhone(),
+                l.getVisitId(), l.getLabCaseId(), l.getRecallType(), l.getChannel(),
+                l.getLanguage(), l.getMessageBody(), l.getSentBy(), l.getSentAt()
         );
     }
 }
