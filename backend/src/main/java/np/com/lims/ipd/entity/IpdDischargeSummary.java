@@ -45,7 +45,7 @@ public class IpdDischargeSummary extends BaseEntity {
     @Column(name = "procedures_performed", columnDefinition = "TEXT")
     private String proceduresPerformed;
 
-    @Column(name = "condition_at_discharge", nullable = false)
+    @Column(name = "condition_at_discharge", nullable = false, columnDefinition = "TEXT")
     private String conditionAtDischarge;
 
     @Column(name = "lab_investigations_summary", columnDefinition = "TEXT")

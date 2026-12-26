@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import np.com.lims.common.audit.AuditLog;
+import np.com.lims.common.audit.AuditLogSummary;
 import np.com.lims.security.StrongPassword;
 import np.com.lims.rbac.entity.Permission;
 import np.com.lims.rbac.entity.Role;
@@ -25,6 +26,11 @@ public final class AdminDtos {
         public static AuditListItem from(AuditLog a) {
             return new AuditListItem(a.getId(), a.getActor(), a.getAction(), a.getModule(), a.getEntityType(),
                     a.getEntityId(), a.getSummary(), a.getIpAddress(), a.getCreatedAt());
+        }
+
+        public static AuditListItem from(AuditLogSummary s) {
+            return new AuditListItem(s.id(), s.actor(), s.action(), s.module(), s.entityType(),
+                    s.entityId(), s.summary(), s.ipAddress(), s.createdAt());
         }
     }
 

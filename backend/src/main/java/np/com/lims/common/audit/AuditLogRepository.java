@@ -17,7 +17,10 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     int deleteByCreatedAtBefore(@Param("cutoff") Instant cutoff);
 
     @Query("""
-            SELECT a FROM AuditLog a
+            SELECT new np.com.lims.common.audit.AuditLogSummary(
+                a.id, a.actor, a.action, a.module, a.entityType, a.entityId, a.summary, a.ipAddress, a.createdAt
+            )
+            FROM AuditLog a
             WHERE (:module IS NULL OR a.module = :module)
               AND (:actor IS NULL OR LOWER(a.actor) LIKE LOWER(CONCAT('%', :actor, '%')))
               AND (:entityType IS NULL OR a.entityType = :entityType)
@@ -28,17 +31,17 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
               AND (:branchId IS NULL
                    OR EXISTS (SELECT 1 FROM User u WHERE u.organizationId = a.organizationId
                               AND u.username = a.actor AND u.homeBranch.id = :branchId))
-            ORDER BY a.createdAt DESC
+            ORDER BY a.createdAt DESC, a.id DESC
             """)
-    Page<AuditLog> search(@Param("module") String module,
-                          @Param("actor") String actor,
-                          @Param("entityType") String entityType,
-                          @Param("entityId") String entityId,
-                          @Param("from") Instant from,
-                          @Param("to") Instant to,
-                          @Param("search") String search,
-                          @Param("branchId") Long branchId,
-                          Pageable pageable);
+    Page<AuditLogSummary> search(@Param("module") String module,
+                                 @Param("actor") String actor,
+                                 @Param("entityType") String entityType,
+                                 @Param("entityId") String entityId,
+                                 @Param("from") Instant from,
+                                 @Param("to") Instant to,
+                                 @Param("search") String search,
+                                 @Param("branchId") Long branchId,
+                                 Pageable pageable);
 
     @Query("SELECT DISTINCT a.module FROM AuditLog a ORDER BY a.module")
     List<String> distinctModules();
