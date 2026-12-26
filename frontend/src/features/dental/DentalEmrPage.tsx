@@ -1,12 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, FileText, FlaskConical, Link2, Pill, Plus, Printer, Save } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Copy,
+  FileText,
+  FlaskConical,
+  History,
+  Link2,
+  MessageCircle,
+  PenTool,
+  Pill,
+  Plus,
+  Printer,
+  Save,
+  UserRound,
+  Wand2,
+} from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { pharmacyApi } from '@/features/pharmacy/api';
-import { patientsApi } from '@/features/patients/api';
+import { PharmacyMedicinePicker } from '@/features/pharmacy/PharmacyMedicinePicker';
+import { PatientPicker } from '@/features/patients/PatientPicker';
+import type { PatientListItem } from '@/features/patients/types';
 import { testCatalogApi } from '@/features/catalog/api';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -21,10 +40,47 @@ import { ApiError } from '@/types/api';
 import { tOpts, useT } from '@/i18n';
 import { dentalApi } from './api';
 import { DentalHeader } from './DentalHeader';
-import { DentalReceiptModal, DentalSummaryPrintModal } from './DentalPrintModal';
+import {
+  DentalConsentPrintModal,
+  DentalPostOpPrintModal,
+  DentalReceiptModal,
+  DentalSummaryPrintModal,
+} from './DentalPrintModal';
 import { OdontogramChart, parseOdontogram, type OdontogramMap } from './OdontogramChart';
+import {
+  DENTAL_CLINICAL_TEMPLATES,
+  DENTAL_LAB_BUNDLES,
+  DENTAL_MEDICAL_ALERT_CHIPS,
+  DENTAL_RX_DOSAGE_PRESETS,
+  buildDentalWhatsAppCareMessage,
+  buildDentalWhatsAppPostOpMessage,
+  buildDentalWhatsAppUrl,
+  computeDentalPackageSavings,
+  type DentalClinicalTemplate,
+  type DentalLabBundle,
+} from './dentalPresets';
+import type { DentalTreatment, DentalVisit } from './types';
 
-type EmrTab = 'odontogram' | 'treatments' | 'rx';
+type EmrTab = 'odontogram' | 'treatments' | 'rx' | 'history';
+
+function isoDatePlusDays(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function toggleAlertChip(current: string, chip: string): string {
+  const parts = current
+    .split(/,\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const exists = parts.some((p) => p.toLowerCase() === chip.toLowerCase());
+  const next = exists ? parts.filter((p) => p.toLowerCase() !== chip.toLowerCase()) : [...parts, chip];
+  return next.join(', ');
+}
 
 export function DentalEmrPage() {
   const { visitId } = useParams<{ visitId: string }>();
@@ -39,6 +95,9 @@ export function DentalEmrPage() {
   const [tab, setTab] = useState<EmrTab>('odontogram');
   const [printSummaryOpen, setPrintSummaryOpen] = useState(false);
   const [printReceiptOpen, setPrintReceiptOpen] = useState(false);
+  const [consentTreatment, setConsentTreatment] = useState<DentalTreatment | null>(null);
+  const [postOpTreatment, setPostOpTreatment] = useState<DentalTreatment | null>(null);
+  const [bookingNextId, setBookingNextId] = useState<number | null>(null);
   const [issuingInvoice, setIssuingInvoice] = useState(false);
 
   const { data: detail, loading, error, refetch } = useQuery(
@@ -58,6 +117,7 @@ export function DentalEmrPage() {
   const [odontogram, setOdontogram] = useState<OdontogramMap>({});
   const [homeCareAdvice, setHomeCareAdvice] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [savingEmr, setSavingEmr] = useState(false);
 
   // Quick treatment booking
@@ -65,37 +125,53 @@ export function DentalEmrPage() {
   const [procId, setProcId] = useState('');
   const [toothNumbers, setToothNumbers] = useState('');
   const [procDate, setProcDate] = useState(new Date().toISOString().slice(0, 10));
+  const [procUsePackage, setProcUsePackage] = useState(false);
   const [bookingProc, setBookingProc] = useState(false);
 
   // Walk-in MRN linking
-  const [linkPatientQuery, setLinkPatientQuery] = useState('');
-  const [linkPatientId, setLinkPatientId] = useState('');
+  const [selectedLinkPatient, setSelectedLinkPatient] = useState<PatientListItem | null>(null);
   const [linkingPatient, setLinkingPatient] = useState(false);
 
   // Pharmacy Rx & Lab Orders
-  const [rxQuery, setRxQuery] = useState('');
-  const [rxCart, setRxCart] = useState<{ itemId: number; name: string; dosage: string; frequency: string; durationDays: number; quantityPrescribed: number }[]>([]);
+  const [rxPickerValue, setRxPickerValue] = useState<number | ''>('');
+  const [rxCart, setRxCart] = useState<
+    { itemId: number; name: string; dosage: string; frequency: string; durationDays: number; quantityPrescribed: number }[]
+  >([]);
   const [rxNotes, setRxNotes] = useState('');
   const [submittingRx, setSubmittingRx] = useState(false);
 
   const [labQuery, setLabQuery] = useState('');
-  const [selectedTests, setSelectedTests] = useState<{ id: number; code: string; name: string }[]>([]);
+  const [selectedTests, setSelectedTests] = useState<{ id: number; code: string; name: string; price: number }[]>([]);
   const [labNotes, setLabNotes] = useState('');
   const [orderingLab, setOrderingLab] = useState(false);
 
-  const { data: linkCandidates } = useQuery(
-    () => (!detail?.visit.patientId && canWrite ? patientsApi.list({ query: linkPatientQuery || undefined, activeOnly: true, size: 15 }) : Promise.resolve(null)),
-    [detail?.visit.patientId, canWrite, linkPatientQuery],
-  );
-
   const { data: medPage } = useQuery(
-    () => (tab === 'rx' && canClinical ? pharmacyApi.items.list({ query: rxQuery || undefined, size: 15 }) : Promise.resolve(null)),
-    [tab, canClinical, rxQuery],
+    () => (tab === 'rx' && canClinical ? pharmacyApi.items.list({ size: 200 }) : Promise.resolve(null)),
+    [tab, canClinical],
   );
 
   const { data: labCatalogPage } = useQuery(
-    () => (tab === 'rx' && canClinical ? testCatalogApi.list({ query: labQuery || undefined, activeOnly: true, size: 15 }) : Promise.resolve(null)),
+    () => (tab === 'rx' && canClinical ? testCatalogApi.list({ query: labQuery || undefined, activeOnly: true, size: 100 }) : Promise.resolve(null)),
     [tab, canClinical, labQuery],
+  );
+
+  const { data: fullLabCatalogPage } = useQuery(
+    () => (tab === 'rx' && canClinical ? testCatalogApi.list({ activeOnly: true, size: 300 }) : Promise.resolve(null)),
+    [tab, canClinical],
+  );
+
+  // Longitudinal dental history for returning patients
+  const patientIdForHistory = detail?.visit.patientId ?? null;
+  const { data: patientAllVisits } = useQuery(
+    () => (patientIdForHistory ? dentalApi.visits.byPatient(patientIdForHistory).catch(() => []) : Promise.resolve([])),
+    [patientIdForHistory],
+  );
+  const { data: patientAllTreatmentsPage } = useQuery(
+    () =>
+      patientIdForHistory && tab === 'history'
+        ? dentalApi.treatments.list({ patientId: patientIdForHistory, size: 30 }).catch(() => null)
+        : Promise.resolve(null),
+    [patientIdForHistory, tab],
   );
 
   useEffect(() => {
@@ -112,15 +188,20 @@ export function DentalEmrPage() {
     setFollowUpDate(v.followUpDate || '');
   }, [detail]);
 
-  if (loading && !detail) return <LoadingState label={t('Loading Dental EMR & Odontogram…')} />;
-  if (error || !detail) return <ErrorState message={error || t('Visit not found')} onRetry={refetch} />;
+  const selectedCatalogProc = useMemo(
+    () => (catalog ?? []).find((c) => String(c.id) === procId) ?? null,
+    [catalog, procId],
+  );
 
-  const { visit, treatments, prescriptions } = detail;
+  const procSavings = selectedCatalogProc
+    ? computeDentalPackageSavings(selectedCatalogProc.unitPrice, selectedCatalogProc.defaultSessions, selectedCatalogProc.packagePrice)
+    : null;
 
   const handleSaveEmr = async (markCompleted: boolean) => {
+    if (!detail) return;
     setSavingEmr(true);
     try {
-      await dentalApi.visits.saveEmr(visit.id, {
+      await dentalApi.visits.saveEmr(detail.visit.id, {
         medicalAlerts: medicalAlerts || undefined,
         oralHygieneStatus: oralHygieneStatus || undefined,
         occlusionType: occlusionType || undefined,
@@ -141,6 +222,60 @@ export function DentalEmrPage() {
     }
   };
 
+  // Ctrl+S / Cmd+S shortcut on Odontogram tab
+  useEffect(() => {
+    if (tab !== 'odontogram' || !canClinical || !detail) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!savingEmr) handleSaveEmr(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  if (loading && !detail) return <LoadingState label={t('Loading Dental EMR & Odontogram…')} />;
+  if (error || !detail) return <ErrorState message={error || t('Visit not found')} onRetry={refetch} />;
+
+  const { visit, treatments, prescriptions } = detail;
+
+  const priorVisits = (patientAllVisits ?? []).filter((v) => v.id !== visit.id);
+
+  const applyTemplate = (tpl: DentalClinicalTemplate) => {
+    setActiveTemplateId(tpl.id);
+    setOralHygieneStatus(tpl.oralHygieneStatus);
+    setOcclusionType(tpl.occlusionType);
+    setPeriodontalNotes(tpl.periodontalNotes);
+    setDiagnosis(tpl.diagnosis);
+    setTreatmentPlan(tpl.treatmentPlan);
+    setHomeCareAdvice(tpl.homeCareAdvice);
+    setFollowUpDate(isoDatePlusDays(tpl.followUpDays));
+    toast.success(t('Loaded "{name}" clinical template', { name: tpl.label }));
+  };
+
+  const carryForwardFromVisit = (prev: DentalVisit) => {
+    const prevChart = parseOdontogram(prev.odontogramJson);
+    if (Object.keys(prevChart).length > 0) setOdontogram(prevChart);
+    if (prev.medicalAlerts) setMedicalAlerts(prev.medicalAlerts);
+    if (prev.oralHygieneStatus) setOralHygieneStatus(prev.oralHygieneStatus);
+    if (prev.occlusionType) setOcclusionType(prev.occlusionType);
+    if (prev.periodontalNotes) setPeriodontalNotes(prev.periodontalNotes);
+    setTab('odontogram');
+    toast.success(t('Carried forward Odontogram & Medical Alerts from {num}', { num: prev.visitNumber }));
+  };
+
+  const handleShareWhatsApp = () => {
+    const draft: DentalVisit = {
+      ...visit,
+      diagnosis: diagnosis || visit.diagnosis,
+      treatmentPlan: treatmentPlan || visit.treatmentPlan,
+      homeCareAdvice: homeCareAdvice || visit.homeCareAdvice,
+      followUpDate: followUpDate || visit.followUpDate,
+    };
+    window.open(buildDentalWhatsAppUrl(visit.patientPhone, buildDentalWhatsAppCareMessage(draft)), '_blank', 'noopener,noreferrer');
+  };
+
   const handleBookTreatment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!procId || !visit.patientId) {
@@ -155,10 +290,12 @@ export function DentalEmrPage() {
         procedureId: Number(procId),
         toothNumbers: toothNumbers || undefined,
         scheduledDate: procDate,
+        usePackagePrice: procUsePackage,
       });
       toast.success(t('Dental treatment added to visit'));
       setProcId('');
       setToothNumbers('');
+      setProcUsePackage(false);
       refetch();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Could not schedule treatment'));
@@ -167,12 +304,26 @@ export function DentalEmrPage() {
     }
   };
 
+  const handleBookNextVisit = async (s: DentalTreatment) => {
+    setBookingNextId(s.id);
+    try {
+      const next = await dentalApi.treatments.bookNextSession(s.id);
+      toast.success(t('Scheduled visit #{n}/{total}', { n: next.sessionIndex, total: next.totalSessions }));
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Could not schedule next visit'));
+    } finally {
+      setBookingNextId(null);
+    }
+  };
+
   const handleLinkPatient = async () => {
-    if (!linkPatientId) return;
+    if (!selectedLinkPatient) return;
     setLinkingPatient(true);
     try {
-      await dentalApi.visits.linkPatient(visit.id, Number(linkPatientId));
+      await dentalApi.visits.linkPatient(visit.id, selectedLinkPatient.id);
       toast.success(t('Walk-in visit linked to patient MRN'));
+      setSelectedLinkPatient(null);
       refetch();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Failed to link patient'));
@@ -208,6 +359,32 @@ export function DentalEmrPage() {
     }
   };
 
+  const applyLabBundle = (bundle: DentalLabBundle) => {
+    const all = fullLabCatalogPage?.content ?? labCatalogPage?.content ?? [];
+    if (all.length === 0) {
+      toast.error(t('Lab catalog is still loading'));
+      return;
+    }
+    const matched = all.filter((test) => {
+      const hay = `${test.name} ${test.code}`.toLowerCase();
+      return bundle.keywords.some((kw) => hay.includes(kw));
+    });
+    if (matched.length === 0) {
+      toast.error(t('No matching tests found in your lab catalog for "{name}"', { name: bundle.label }));
+      return;
+    }
+    setSelectedTests((prev) => {
+      const ids = new Set(prev.map((x) => x.id));
+      const added = matched
+        .filter((m) => !ids.has(m.id))
+        .slice(0, 6)
+        .map((m) => ({ id: m.id, code: m.code, name: m.name, price: m.price }));
+      return [...prev, ...added];
+    });
+    if (!labNotes.trim()) setLabNotes(bundle.indication);
+    toast.success(t('Added matching {name} tests ({n})', { name: bundle.label, n: Math.min(matched.length, 6) }));
+  };
+
   const handleOrderLab = async () => {
     if (selectedTests.length === 0) return;
     setOrderingLab(true);
@@ -236,6 +413,18 @@ export function DentalEmrPage() {
         description={`${visit.doctorName} · ${visit.patientMrn || 'WALK-IN'}${visit.patientAgeGender ? ` · ${visit.patientAgeGender}` : ''}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {visit.patientId && (
+              <Link to={`/app/patients/${visit.patientId}`}>
+                <Button variant="secondary" size="sm" title={t('Open Patient 360° Chart & Lab Results')}>
+                  <UserRound className="h-4 w-4" aria-hidden />
+                  {t('Patient 360°')}
+                </Button>
+              </Link>
+            )}
+            <Button variant="secondary" size="sm" onClick={handleShareWhatsApp} title={t('Share Dental Care Plan via WhatsApp')}>
+              <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden />
+              {t('WhatsApp Plan')}
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => setPrintReceiptOpen(true)}>
               <Printer className="h-4 w-4" aria-hidden />
               {t('Receipt')}
@@ -254,28 +443,44 @@ export function DentalEmrPage() {
         }
       />
 
+      {/* Medical Alert Red Banner when Alerts Present */}
+      {medicalAlerts.trim() && (
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-800 dark:text-rose-200">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" aria-hidden />
+          <span>
+            <strong>{t('MEDICAL ALERT')}:</strong> {medicalAlerts}
+          </span>
+        </div>
+      )}
+
       {!visit.patientId && canWrite && (
         <Card className="mb-4 border-amber-500/35 bg-amber-500/5 p-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex items-center gap-1.5 text-sm font-bold text-amber-800 dark:text-amber-300">
                 <Link2 className="h-4 w-4" aria-hidden />
                 {t('Walk-in Visit (No Linked MRN)')}
               </div>
-              <p className="text-xs text-muted">{t('Link this visit to a Master Patient Record (MRN) to enable Treatments, Lab Orders & IRD Tax Invoicing.')}</p>
+              <p className="text-xs text-muted">
+                {t('Link this visit to a Master Patient Record (MRN) to enable Treatments, Lab Orders & IRD Tax Invoicing.')}
+              </p>
             </div>
-            <div className="flex flex-wrap items-end gap-2">
-              <Input placeholder={t('Search patient…')} value={linkPatientQuery} onChange={(e) => setLinkPatientQuery(e.target.value)} className="w-44" />
-              <Select
-                value={linkPatientId}
-                onChange={(e) => setLinkPatientId(e.target.value)}
-                options={[
-                  { value: '', label: t('Choose MRN…') },
-                  ...(linkCandidates?.content ?? []).map((p) => ({ value: String(p.id), label: `${p.fullName} (${p.mrn})` })),
-                ]}
-                className="w-60"
-              />
-              <Button size="sm" onClick={handleLinkPatient} loading={linkingPatient} disabled={!linkPatientId}>
+            <div className="flex flex-wrap items-center gap-2 lg:min-w-[360px]">
+              {selectedLinkPatient ? (
+                <div className="flex flex-1 items-center justify-between gap-2 rounded-lg border border-primary/30 bg-surface px-3 py-1.5 text-xs">
+                  <span className="truncate font-semibold text-foreground">
+                    {selectedLinkPatient.fullName} <span className="font-mono text-primary">({selectedLinkPatient.mrn})</span>
+                  </span>
+                  <button type="button" onClick={() => setSelectedLinkPatient(null)} className="text-muted hover:text-foreground">
+                    {t('Change')}
+                  </button>
+                </div>
+              ) : (
+                <div className="min-w-[240px] flex-1">
+                  <PatientPicker onSelect={(p) => setSelectedLinkPatient(p)} />
+                </div>
+              )}
+              <Button size="sm" onClick={handleLinkPatient} loading={linkingPatient} disabled={!selectedLinkPatient}>
                 {t('Link Patient')}
               </Button>
             </div>
@@ -333,6 +538,7 @@ export function DentalEmrPage() {
                 { id: 'odontogram', label: t('FDI Odontogram & EMR'), icon: FileText },
                 { id: 'treatments', label: `${t('Treatments & Ortho')} (${treatments.length})`, icon: Plus },
                 { id: 'rx', label: `${t('Rx & Lab Orders')} (${prescriptions.length})`, icon: Pill },
+                { id: 'history', label: `${t('Prior History')} (${priorVisits.length})`, icon: History },
               ] as const
             ).map((tItem) => {
               const Icon = tItem.icon;
@@ -357,22 +563,125 @@ export function DentalEmrPage() {
       </Card>
 
       {tab === 'odontogram' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
+          {/* Returning Patient Banner: 1-Click Carry-Forward Odontogram */}
+          {canClinical && priorVisits.length > 0 && priorVisits[0] && (
+            <Card className="border-indigo-500/25 bg-indigo-500/[0.04] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <History className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden />
+                  <span className="font-semibold text-foreground">
+                    {t('Returning patient · Last dental visit {date} ({num})', {
+                      date: priorVisits[0].visitDate,
+                      num: priorVisits[0].visitNumber,
+                    })}
+                  </span>
+                  {priorVisits[0].diagnosis && <Badge tone="info">{priorVisits[0].diagnosis}</Badge>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => carryForwardFromVisit(priorVisits[0]!)}>
+                    <Copy className="h-3.5 w-3.5" aria-hidden />
+                    {t('Carry Forward Odontogram')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setTab('history')}>
+                    {t('View All ({n})', { n: priorVisits.length })}
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* 1-Click Dental Clinical Templates */}
+          {canClinical && (
+            <Card className="border-sky-500/20 bg-sky-500/[0.03] p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                  <Wand2 className="h-3.5 w-3.5" aria-hidden />
+                  {t('1-Click Dental Clinical Templates')}
+                </div>
+                <span className="text-[11px] text-muted">{t('Pre-fills perio notes, diagnosis, treatment plan & home care · Ctrl+S to save')}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {DENTAL_CLINICAL_TEMPLATES.map((tpl) => {
+                  const active = activeTemplateId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => applyTemplate(tpl)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+                        active
+                          ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                          : 'border-border bg-surface text-foreground hover:border-sky-400 hover:bg-sky-500/5'
+                      }`}
+                    >
+                      <span>{tpl.label}</span>
+                      <span className={`rounded-full px-1.5 text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-surface-muted text-muted'}`}>
+                        {tpl.tag}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
+
           <Card>
             <CardHeader
-              title={t('Interactive 32-Tooth Adult FDI Odontogram')}
-              description={t('Click any tooth to mark caries, fillings, RCT, crowns, implants, extractions, or ortho brackets')}
+              title={t('Interactive Adult & Pediatric FDI Odontogram')}
+              description={t('Use Quick Brush mode to mark multiple teeth rapidly, or click any tooth to edit surfaces & notes')}
             />
             <CardBody>
-              <OdontogramChart value={odontogram} onChange={setOdontogram} readOnly={!canClinical} />
+              <OdontogramChart
+                value={odontogram}
+                onChange={setOdontogram}
+                readOnly={!canClinical}
+                onDraftPlan={
+                  canClinical
+                    ? (draft) => {
+                        setTreatmentPlan((prev) => (prev.trim() ? `${prev.trim()}\n${draft}` : draft));
+                        toast.success(t('Drafted treatment plan from charted teeth'));
+                      }
+                    : undefined
+                }
+              />
             </CardBody>
           </Card>
 
           <Card>
             <CardHeader title={t('Oral Examination & Treatment Plan')} />
             <CardBody className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Input label={t('Medical Alerts')} value={medicalAlerts} onChange={(e) => setMedicalAlerts(e.target.value)} placeholder="Allergies, Warfarin, Diabetes" />
+              {/* Medical Alerts + Quick Safety Chips */}
+              <div className="space-y-2">
+                <Input
+                  label={t('Medical Alerts & Contraindications')}
+                  value={medicalAlerts}
+                  onChange={(e) => setMedicalAlerts(e.target.value)}
+                  placeholder="Allergies, Warfarin, Diabetes, Bisphosphonates, Pregnancy"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {DENTAL_MEDICAL_ALERT_CHIPS.map((chip) => {
+                    const active = medicalAlerts.toLowerCase().includes(chip.toLowerCase());
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setMedicalAlerts((prev) => toggleAlertChip(prev, chip))}
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                          active
+                            ? 'border-rose-600 bg-rose-600 text-white'
+                            : 'border-border bg-surface-muted/50 text-muted hover:border-rose-400 hover:text-foreground'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}
+                        {chip}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Select
                   label={t('Oral Hygiene Status')}
                   value={oralHygieneStatus}
@@ -395,24 +704,71 @@ export function DentalEmrPage() {
                   ])}
                 />
               </div>
-              <Input label={t('Periodontal / Gingival Notes')} value={periodontalNotes} onChange={(e) => setPeriodontalNotes(e.target.value)} placeholder="Bleeding on probing, pocket depths, mobility..." />
-              <Input label={t('Clinical Diagnosis')} value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} placeholder="e.g., Irreversible pulpitis #46, Generalized gingivitis" />
-              <Textarea label={t('Planned Dental Procedures')} value={treatmentPlan} onChange={(e) => setTreatmentPlan(e.target.value)} rows={2} />
+              <Input
+                label={t('Periodontal / Gingival Notes')}
+                value={periodontalNotes}
+                onChange={(e) => setPeriodontalNotes(e.target.value)}
+                placeholder="Bleeding on probing, pocket depths, mobility..."
+              />
+              <Input
+                label={t('Clinical Diagnosis')}
+                value={diagnosis}
+                onChange={(e) => setDiagnosis(e.target.value)}
+                placeholder="e.g., Irreversible pulpitis #46, Generalized gingivitis"
+              />
+              <Textarea
+                label={t('Planned Dental Procedures')}
+                value={treatmentPlan}
+                onChange={(e) => setTreatmentPlan(e.target.value)}
+                rows={3}
+              />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Input label={t('Home Care & Oral Hygiene Advice')} value={homeCareAdvice} onChange={(e) => setHomeCareAdvice(e.target.value)} />
-                <Input label={t('Next Follow-up Date (Auto SMS Reminder)')} type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
+                <Input
+                  label={t('Home Care & Oral Hygiene Advice')}
+                  value={homeCareAdvice}
+                  onChange={(e) => setHomeCareAdvice(e.target.value)}
+                />
+                <div className="space-y-1.5">
+                  <Input
+                    label={t('Next Follow-up Date')}
+                    type="date"
+                    value={followUpDate}
+                    onChange={(e) => setFollowUpDate(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { label: '+3d', days: 3 },
+                      { label: '+7d (Suture/RCT)', days: 7 },
+                      { label: '+14d', days: 14 },
+                      { label: '+1 mo (Ortho)', days: 28 },
+                      { label: '+6 mo (Recall)', days: 180 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.days}
+                        type="button"
+                        onClick={() => setFollowUpDate(isoDatePlusDays(opt.days))}
+                        className="rounded-md border border-border bg-surface-muted/50 px-2 py-0.5 text-[10px] font-semibold text-muted hover:border-sky-400 hover:text-foreground"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {canClinical && (
-                <div className="flex flex-wrap justify-end gap-2 pt-2">
-                  <Button variant="secondary" loading={savingEmr} onClick={() => handleSaveEmr(false)}>
-                    <Save className="h-4 w-4" aria-hidden />
-                    {t('Save Odontogram & EMR')}
-                  </Button>
-                  <Button loading={savingEmr} onClick={() => handleSaveEmr(true)}>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    {t('Complete & Sign Consultation')}
-                  </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <span className="text-[11px] text-muted">{t('Tip: Press Ctrl+S anytime to save odontogram & draft EMR')}</span>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" loading={savingEmr} onClick={() => handleSaveEmr(false)}>
+                      <Save className="h-4 w-4" aria-hidden />
+                      {t('Save Odontogram & EMR')}
+                    </Button>
+                    <Button loading={savingEmr} onClick={() => handleSaveEmr(true)}>
+                      <CheckCircle2 className="h-4 w-4" aria-hidden />
+                      {t('Complete & Sign Consultation')}
+                    </Button>
+                  </div>
                 </div>
               )}
             </CardBody>
@@ -429,22 +785,81 @@ export function DentalEmrPage() {
                 <p className="text-sm text-muted">{t('No treatments linked to this visit yet.')}</p>
               ) : (
                 <div className="space-y-3">
-                  {treatments.map((s) => (
-                    <div key={s.id} className="rounded-xl border border-border p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <div className="font-semibold text-foreground">{s.procedureName}</div>
-                          <div className="text-xs text-muted">
-                            {s.sessionNumber} · {s.scheduledDate} {s.toothNumbers ? `· FDI #${s.toothNumbers}` : ''}
+                  {treatments.map((s) => {
+                    const pct = Math.min(100, Math.round((s.sessionIndex / Math.max(1, s.totalSessions)) * 100));
+                    return (
+                      <div key={s.id} className="rounded-xl border border-border p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-foreground">{s.procedureName}</div>
+                            <div className="text-xs text-muted">
+                              {s.sessionNumber} · {s.scheduledDate} {s.toothNumbers ? `· FDI #${s.toothNumbers}` : ''}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge tone={s.status === 'COMPLETED' ? 'success' : 'info'}>{s.status.replace('_', ' ')}</Badge>
+                            <span className="font-mono text-xs font-semibold">{formatMoney(s.feeAmount)}</span>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Badge tone={s.status === 'COMPLETED' ? 'success' : 'info'}>{s.status}</Badge>
-                          <span className="font-mono text-xs font-semibold">{formatMoney(s.feeAmount)}</span>
+
+                        {s.totalSessions > 1 && (
+                          <div className="mt-2 space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-sky-600 dark:text-sky-400">
+                                {t('Visit {i} of {total}', { i: s.sessionIndex, total: s.totalSessions })}
+                                {s.packageCode ? ` · ${s.packageCode}` : ''}
+                              </span>
+                              <span className="font-mono text-muted">{pct}%</span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                              <div className="h-full rounded-full bg-sky-600" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setConsentTreatment(s)}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              s.consentSigned
+                                ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300'
+                            }`}
+                          >
+                            <PenTool className="h-3 w-3" aria-hidden />
+                            {s.consentSignedAt ? t('Digital Consent ✓') : s.consentSigned ? t('Consent ✓') : t('Sign Consent')}
+                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Button size="sm" variant="secondary" onClick={() => setPostOpTreatment(s)}>
+                              <FileText className="h-3.5 w-3.5 text-sky-600" aria-hidden />
+                              {t('Post-Op Sheet')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                window.open(
+                                  buildDentalWhatsAppUrl(visit.patientPhone, buildDentalWhatsAppPostOpMessage(s)),
+                                  '_blank',
+                                  'noopener,noreferrer',
+                                )
+                              }
+                            >
+                              <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                              {t('WhatsApp')}
+                            </Button>
+                            {canWrite && s.packageCode && s.sessionIndex < s.totalSessions && (
+                              <Button size="sm" loading={bookingNextId === s.id} onClick={() => handleBookNextVisit(s)}>
+                                <Plus className="h-3.5 w-3.5" aria-hidden />
+                                {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
+                              </Button>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardBody>
@@ -460,13 +875,48 @@ export function DentalEmrPage() {
                   <Select
                     label={t('Dental Procedure')}
                     value={procId}
-                    onChange={(e) => setProcId(e.target.value)}
+                    onChange={(e) => {
+                      setProcId(e.target.value);
+                      setProcUsePackage(false);
+                    }}
                     options={[
                       { value: '', label: t('Choose…') },
                       ...(catalog ?? []).map((c) => ({ value: String(c.id), label: `${c.name} (${formatMoney(c.unitPrice)})` })),
                     ]}
                   />
-                  <Input label={t('FDI Tooth #(s)')} value={toothNumbers} onChange={(e) => setToothNumbers(e.target.value)} placeholder="e.g., 16, 46" />
+                  {selectedCatalogProc && selectedCatalogProc.defaultSessions > 1 && (
+                    <label className="flex items-start justify-between gap-2 rounded-lg border border-sky-500/30 bg-sky-500/5 p-2.5 text-xs">
+                      <div className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={procUsePackage}
+                          onChange={(e) => setProcUsePackage(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-input text-sky-600"
+                        />
+                        <div>
+                          <div className="font-semibold text-foreground">
+                            {t('Book Full {n}-Visit Package', { n: selectedCatalogProc.defaultSessions })}
+                          </div>
+                          {procSavings && (
+                            <span className="mt-0.5 inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                              {t('Save {pct}% ({amt})', { pct: procSavings.savedPercent, amt: formatMoney(procSavings.savedAmount) })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {selectedCatalogProc.packagePrice != null && (
+                        <span className="shrink-0 font-mono font-bold text-sky-600 dark:text-sky-400">
+                          {formatMoney(selectedCatalogProc.packagePrice)}
+                        </span>
+                      )}
+                    </label>
+                  )}
+                  <Input
+                    label={t('FDI Tooth #(s)')}
+                    value={toothNumbers}
+                    onChange={(e) => setToothNumbers(e.target.value)}
+                    placeholder="e.g., 16, 46"
+                  />
                   <Input label={t('Date')} type="date" value={procDate} onChange={(e) => setProcDate(e.target.value)} />
                   <Button type="submit" loading={bookingProc} className="w-full">
                     <Plus className="h-4 w-4" aria-hidden />
@@ -483,47 +933,49 @@ export function DentalEmrPage() {
         <div className="space-y-5">
           <div className="grid gap-5 lg:grid-cols-2">
             <Card>
-              <CardHeader title={t('Dental Antibiotics, Analgesics & Mouthwash Rx')} description={t('Sends directly to Pharmacy Doctor Rx Queue')} />
+              <CardHeader
+                title={t('Dental Antibiotics, Analgesics & Mouthwash Rx')}
+                description={t('Stock-aware picker · sends straight to Pharmacy Doctor Rx Queue')}
+              />
               <CardBody className="space-y-3">
-                {prescriptions.filter((p) => p.linkType !== 'LAB_ORDER').map((rx) => (
-                  <div key={rx.id} className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
-                    <div className="font-mono font-semibold">{rx.prescriptionNumber}</div>
-                    <div className="text-muted">{rx.summary}</div>
-                  </div>
-                ))}
-                {canClinical && (
-                  <>
-                    <Input label={t('Search Pharmacy Stock')} placeholder="Amoxicillin, Ketorolac, Chlorhexidine…" value={rxQuery} onChange={(e) => setRxQuery(e.target.value)} />
-                    <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-                      {(medPage?.content ?? []).map((item) => (
-                        <div key={item.id} className="flex items-center justify-between px-3 py-2 text-xs">
-                          <div>
-                            <div className="font-semibold text-foreground">{item.name}</div>
-                            <div className="text-muted">{item.genericName} · {item.dosageForm}</div>
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() =>
-                              setRxCart((prev) => [
-                                ...prev,
-                                { itemId: item.id, name: item.name, dosage: '1 tab TDS after meals', frequency: 'TDS', durationDays: 5, quantityPrescribed: 15 },
-                              ])
-                            }
-                          >
-                            <Plus className="h-3.5 w-3.5" aria-hidden />
-                            {t('Add')}
-                          </Button>
-                        </div>
-                      ))}
+                {prescriptions
+                  .filter((p) => p.linkType !== 'LAB_ORDER')
+                  .map((rx) => (
+                    <div key={rx.id} className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+                      <div className="font-mono font-semibold">{rx.prescriptionNumber}</div>
+                      <div className="text-muted">{rx.summary}</div>
                     </div>
-                  </>
+                  ))}
+                {canClinical && (
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold text-foreground">{t('Add Dental Medication / Mouthwash')}</label>
+                    <PharmacyMedicinePicker
+                      medicines={medPage?.content ?? []}
+                      value={rxPickerValue}
+                      placeholder={t('Search Amoxicillin, Ketorolac, Metronidazole, Chlorhexidine, Pantoprazole…')}
+                      onChange={(itemId, item) => {
+                        setRxPickerValue('');
+                        if (!itemId || !item) return;
+                        setRxCart((prev) => [
+                          ...prev,
+                          {
+                            itemId: item.id,
+                            name: item.name,
+                            dosage: '1 tablet three times daily after meals',
+                            frequency: 'TDS',
+                            durationDays: 5,
+                            quantityPrescribed: 15,
+                          },
+                        ]);
+                      }}
+                    />
+                  </div>
                 )}
               </CardBody>
             </Card>
 
             <Card>
-              <CardHeader title={t('Rx Cart')} />
+              <CardHeader title={t('Rx Cart')} description={t('Tap a dental dosing preset to auto-fill dosage, days & qty')} />
               <CardBody className="space-y-3">
                 {rxCart.length === 0 ? (
                   <p className="text-sm text-muted">{t('Select medicines from the left to build a dental prescription.')}</p>
@@ -531,21 +983,68 @@ export function DentalEmrPage() {
                   <>
                     <div className="space-y-2">
                       {rxCart.map((c, idx) => (
-                        <div key={`${c.itemId}-${idx}`} className="rounded-lg border border-border p-2.5 text-xs space-y-2">
+                        <div key={`${c.itemId}-${idx}`} className="space-y-2 rounded-lg border border-border p-2.5 text-xs">
                           <div className="flex items-center justify-between font-semibold">
                             <span>{c.name}</span>
-                            <button type="button" className="text-rose-600" onClick={() => setRxCart((p) => p.filter((_, i) => i !== idx))}>{t('Remove')}</button>
+                            <button type="button" className="text-rose-600 hover:underline" onClick={() => setRxCart((p) => p.filter((_, i) => i !== idx))}>
+                              {t('Remove')}
+                            </button>
                           </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <Input label={t('Dosage')} value={c.dosage} onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, dosage: e.target.value } : x)))} />
-                            <Input label={t('Days')} type="number" min="1" value={String(c.durationDays)} onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, durationDays: Number(e.target.value) || 1 } : x)))} />
-                            <Input label={t('Qty')} type="number" min="1" value={String(c.quantityPrescribed)} onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, quantityPrescribed: Number(e.target.value) || 1 } : x)))} />
+                          <div className="flex flex-wrap gap-1">
+                            {DENTAL_RX_DOSAGE_PRESETS.map((preset) => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() =>
+                                  setRxCart((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            dosage: preset.dosage,
+                                            frequency: preset.frequency,
+                                            durationDays: preset.durationDays,
+                                            quantityPrescribed: preset.qty,
+                                          }
+                                        : row,
+                                    ),
+                                  )
+                                }
+                                className="rounded-full border border-border bg-surface-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted hover:border-sky-400 hover:text-foreground"
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <Input
+                              label={t('Dosage')}
+                              value={c.dosage}
+                              onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, dosage: e.target.value } : x)))}
+                            />
+                            <Input
+                              label={t('Days')}
+                              type="number"
+                              min="1"
+                              value={String(c.durationDays)}
+                              onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, durationDays: Number(e.target.value) || 1 } : x)))}
+                            />
+                            <Input
+                              label={t('Qty')}
+                              type="number"
+                              min="1"
+                              value={String(c.quantityPrescribed)}
+                              onChange={(e) => setRxCart((p) => p.map((x, i) => (i === idx ? { ...x, quantityPrescribed: Number(e.target.value) || 1 } : x)))}
+                            />
                           </div>
                         </div>
                       ))}
                     </div>
                     <Input label={t('Rx Notes')} value={rxNotes} onChange={(e) => setRxNotes(e.target.value)} />
-                    <Button onClick={handleSubmitRx} loading={submittingRx} className="w-full">{t('Send E-Prescription to Pharmacy')}</Button>
+                    <Button onClick={handleSubmitRx} loading={submittingRx} className="w-full">
+                      <Pill className="h-4 w-4" aria-hidden />
+                      {t('Send E-Prescription to Pharmacy')}
+                    </Button>
                   </>
                 )}
               </CardBody>
@@ -553,35 +1052,58 @@ export function DentalEmrPage() {
           </div>
 
           <Card>
-            <CardHeader title={t('Pre-Op Blood & Coagulation Lab Orders')} description={t('Order CBC, PT/INR, RBS, HBsAg, or Biopsy directly to Pathology')} />
+            <CardHeader
+              title={t('Pre-Op Blood, Coagulation & Biopsy Lab Orders')}
+              description={t('Use 1-click Pre-Op Dental Panels or search tests directly from Pathology')}
+            />
             <CardBody className="grid gap-5 lg:grid-cols-2">
               <div className="space-y-3">
-                {prescriptions.filter((p) => p.linkType === 'LAB_ORDER').map((ord) => (
-                  <div key={ord.id} className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs">
-                    <div className="flex items-center justify-between font-mono font-semibold">
-                      <span>{ord.prescriptionNumber}</span>
-                      <Link to={`/app/orders/${ord.prescriptionId}`} className="text-sky-600 hover:underline">{t('Open Order')}</Link>
+                {prescriptions
+                  .filter((p) => p.linkType === 'LAB_ORDER')
+                  .map((ord) => (
+                    <div key={ord.id} className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 text-xs">
+                      <div className="flex items-center justify-between font-mono font-semibold">
+                        <span>{ord.prescriptionNumber}</span>
+                        <Link to={`/app/orders/${ord.prescriptionId}`} className="text-sky-600 hover:underline">
+                          {t('Open Order')}
+                        </Link>
+                      </div>
+                      <div className="text-muted">{ord.summary}</div>
                     </div>
-                    <div className="text-muted">{ord.summary}</div>
-                  </div>
-                ))}
+                  ))}
                 {canClinical && visit.patientId && (
                   <>
+                    <div className="grid grid-cols-2 gap-2">
+                      {DENTAL_LAB_BUNDLES.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => applyLabBundle(b)}
+                          className="rounded-lg border border-sky-500/25 bg-sky-500/[0.04] p-2.5 text-left transition-colors hover:border-sky-500 hover:bg-sky-500/10"
+                        >
+                          <div className="text-xs font-bold text-foreground">+ {b.label}</div>
+                          <div className="mt-0.5 text-[10px] text-muted">{b.subtitle}</div>
+                        </button>
+                      ))}
+                    </div>
+
                     <Input label={t('Search Lab Tests')} placeholder="CBC, PT/INR, HbA1c, Biopsy…" value={labQuery} onChange={(e) => setLabQuery(e.target.value)} />
                     <div className="max-h-48 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-                      {(labCatalogPage?.content ?? []).map((test) => {
+                      {(labCatalogPage?.content ?? []).slice(0, 20).map((test) => {
                         const chosen = selectedTests.some((x) => x.id === test.id);
                         return (
                           <div key={test.id} className="flex items-center justify-between px-3 py-2 text-xs">
                             <div>
                               <div className="font-semibold text-foreground">{test.name}</div>
-                              <div className="font-mono text-muted">{test.code}</div>
+                              <div className="font-mono text-muted">
+                                {test.code} · {formatMoney(test.price)}
+                              </div>
                             </div>
                             <Button
                               size="sm"
                               variant={chosen ? 'ghost' : 'secondary'}
                               disabled={chosen}
-                              onClick={() => setSelectedTests((prev) => [...prev, { id: test.id, code: test.code, name: test.name }])}
+                              onClick={() => setSelectedTests((prev) => [...prev, { id: test.id, code: test.code, name: test.name, price: test.price }])}
                             >
                               {chosen ? t('Added') : t('Add')}
                             </Button>
@@ -594,15 +1116,33 @@ export function DentalEmrPage() {
               </div>
 
               <div className="space-y-3">
-                {selectedTests.length > 0 && (
+                {selectedTests.length === 0 ? (
+                  <p className="text-sm text-muted">
+                    {t('Tap a Pre-Op Dental Panel or pick tests on the left to place a confirmed lab order.')}
+                  </p>
+                ) : (
                   <>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="space-y-1.5">
                       {selectedTests.map((tst) => (
-                        <Badge key={tst.id} tone="info">
-                          {tst.name}
-                          <button type="button" className="ml-1.5 font-bold" onClick={() => setSelectedTests((p) => p.filter((x) => x.id !== tst.id))}>×</button>
-                        </Badge>
+                        <div key={tst.id} className="flex items-center justify-between rounded-lg border border-border px-3 py-1.5 text-xs">
+                          <span>
+                            <strong className="text-foreground">{tst.name}</strong>{' '}
+                            <span className="font-mono text-muted">{tst.code}</span>
+                          </span>
+                          <div className="flex items-center gap-2.5">
+                            <span className="font-mono font-semibold">{formatMoney(tst.price)}</span>
+                            <button type="button" className="text-rose-600 hover:underline" onClick={() => setSelectedTests((p) => p.filter((x) => x.id !== tst.id))}>
+                              {t('Remove')}
+                            </button>
+                          </div>
+                        </div>
                       ))}
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-surface-muted/60 px-3 py-2 text-xs font-semibold">
+                      <span className="text-muted">{t('Estimated Lab Total')}</span>
+                      <span className="font-mono text-foreground">
+                        {formatMoney(selectedTests.reduce((s, x) => s + (x.price || 0), 0))}
+                      </span>
                     </div>
                     <Input label={t('Clinical Notes')} value={labNotes} onChange={(e) => setLabNotes(e.target.value)} />
                     <Button onClick={handleOrderLab} loading={orderingLab} className="w-full">
@@ -617,7 +1157,99 @@ export function DentalEmrPage() {
         </div>
       )}
 
+      {tab === 'history' && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader
+              title={t('Previous Dental Visits ({n})', { n: priorVisits.length })}
+              description={t('Carry forward previous FDI odontogram & medical alerts in 1 click')}
+            />
+            <CardBody>
+              {priorVisits.length === 0 ? (
+                <p className="text-sm text-muted">
+                  {visit.patientId
+                    ? t('This is the patient’s first recorded dental visit.')
+                    : t('Link this walk-in visit to a patient MRN to view dental history.')}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {priorVisits.map((pv) => {
+                    const count = Object.keys(parseOdontogram(pv.odontogramJson)).length;
+                    return (
+                      <div key={pv.id} className="rounded-xl border border-border bg-surface-muted/20 p-3.5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold text-primary">{pv.visitNumber}</span>
+                              <span className="text-xs text-muted">· {pv.visitDate}</span>
+                              <Badge tone={pv.status === 'COMPLETED' ? 'success' : 'info'}>{pv.status.replace(/_/g, ' ')}</Badge>
+                              {count > 0 && <Badge tone="neutral">{count} teeth charted</Badge>}
+                            </div>
+                            <div className="mt-1 text-sm font-bold text-foreground">
+                              {pv.diagnosis || pv.chiefComplaint || t('Dental Review')}
+                            </div>
+                            <div className="text-xs text-muted">{pv.doctorName}</div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {canClinical && (
+                              <Button size="sm" variant="secondary" onClick={() => carryForwardFromVisit(pv)}>
+                                <Copy className="h-3.5 w-3.5" aria-hidden />
+                                {t('Carry Forward Chart')}
+                              </Button>
+                            )}
+                            <Link to={`/app/dental/visit/${pv.id}`}>
+                              <Button size="sm" variant="ghost">
+                                {t('Open')}
+                              </Button>
+                            </Link>
+                          </div>
+                        </div>
+                        {pv.treatmentPlan && (
+                          <p className="mt-2 whitespace-pre-line rounded-lg bg-surface p-2 text-xs text-muted">{pv.treatmentPlan}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title={t('Past Dental Treatments')} description={t('All tooth-level & package procedures')} />
+            <CardBody>
+              {!patientAllTreatmentsPage || patientAllTreatmentsPage.content.length === 0 ? (
+                <p className="text-sm text-muted">{t('No prior dental treatments recorded.')}</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {patientAllTreatmentsPage.content.map((pt) => (
+                    <div key={pt.id} className="rounded-lg border border-border p-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{pt.procedureName}</span>
+                        <Badge tone={pt.status === 'COMPLETED' ? 'success' : 'info'}>
+                          #{pt.sessionIndex}/{pt.totalSessions}
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted">
+                        {pt.scheduledDate} {pt.toothNumbers ? `· FDI #${pt.toothNumbers}` : ''}
+                      </div>
+                      {pt.anesthesiaUsed && <div className="mt-1 text-[11px] text-muted">{t('LA')}: {pt.anesthesiaUsed}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        </div>
+      )}
+
       <DentalSummaryPrintModal open={printSummaryOpen} onClose={() => setPrintSummaryOpen(false)} detail={detail} />
+      <DentalConsentPrintModal
+        treatment={consentTreatment}
+        onClose={() => setConsentTreatment(null)}
+        onConsentSigned={() => refetch()}
+      />
+      <DentalPostOpPrintModal treatment={postOpTreatment} onClose={() => setPostOpTreatment(null)} />
       <DentalReceiptModal
         open={printReceiptOpen}
         onClose={() => setPrintReceiptOpen(false)}

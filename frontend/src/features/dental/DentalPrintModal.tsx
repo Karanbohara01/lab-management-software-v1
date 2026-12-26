@@ -13,6 +13,7 @@ import {
 import { useT } from '@/i18n';
 import { ApiError } from '@/types/api';
 import { dentalApi } from './api';
+import { getDentalConsentProfile, getDentalPostOpProfile } from './dentalPresets';
 import { parseOdontogram, TOOTH_STATUS_META } from './OdontogramChart';
 import type { DentalTreatment, DentalVisitDetail } from './types';
 
@@ -80,14 +81,17 @@ export function DentalSummaryPrintModal({
       ),
     });
   }
-  if (v.diagnosis) sections.push({ key: 'diagnosis', title: t('Diagnosis'), content: <p>{v.diagnosis}</p> });
+  if (v.periodontalNotes) {
+    sections.push({ key: 'perio', title: t('Periodontal & Gingival Notes'), content: <p>{v.periodontalNotes}</p> });
+  }
+  if (v.diagnosis) sections.push({ key: 'diagnosis', title: t('Diagnosis'), content: <p className="font-semibold">{v.diagnosis}</p> });
   if (v.treatmentPlan) {
     sections.push({ key: 'plan', title: t('Treatment Plan'), content: <p className="whitespace-pre-line">{v.treatmentPlan}</p> });
   }
   if (v.homeCareAdvice) {
     sections.push({
       key: 'homecare',
-      title: t('Home Care Advice'),
+      title: t('Home Care & Oral Hygiene Advice'),
       tone: 'accent',
       content: <p className="whitespace-pre-line">{v.homeCareAdvice}</p>,
     });
@@ -138,7 +142,7 @@ export function DentalSummaryPrintModal({
   );
 }
 
-/** The informed-consent form for a dental or oral-surgery treatment, with on-screen signature capture. */
+/** Category-specific informed-consent form for dental/oral-surgery/ortho/implant procedures with digital touch signature. */
 export function DentalConsentPrintModal({
   treatment,
   onClose,
@@ -163,6 +167,8 @@ export function DentalConsentPrintModal({
   }, [treatment]);
 
   if (!active) return null;
+
+  const profile = getDentalConsentProfile(active.category);
 
   const handleSaveSignature = async () => {
     if (!sigDataUrl) return;
@@ -189,22 +195,21 @@ export function DentalConsentPrintModal({
       modalTitle={`${t('Dental Consent')} · ${active.sessionNumber}`}
       printLabel={t('Print Consent Form')}
       documentTitle={t('Informed Consent')}
-      departmentLine={t('Informed Consent — Dental, Oral Surgery & Implantology')}
+      departmentLine={t(profile.departmentLine)}
       refNumber={active.sessionNumber}
       date={active.scheduledDate}
       headerFields={[
         { label: t('Patient'), value: active.patientName },
         { label: t('MRN'), value: active.patientMrn || '—' },
         { label: t('Procedure'), value: active.procedureName },
-        { label: t('Tooth / Arch'), value: active.toothNumbers || active.arch || t('Full Arch') },
+        {
+          label: t('Tooth / Arch / Visit'),
+          value: `${active.toothNumbers ? `FDI #${active.toothNumbers}` : active.arch || t('Full Arch')} (#${active.sessionIndex}/${active.totalSessions})`,
+        },
       ]}
       consent={{
-        heading: t('Clinical Disclosure & Consent'),
-        clauses: [
-          t('I understand the planned dental/oral surgical procedure, alternative options, and multi-visit requirements where applicable.'),
-          t('Temporary post-operative swelling, mild bleeding, sensitivity, or jaw stiffness may occur; rare risks include nerve paresthesia, sinus communication, or implant non-integration.'),
-          t('I confirm I have disclosed blood thinners, bisphosphonates, diabetes, hypertension, drug allergies, or pregnancy.'),
-        ],
+        heading: t(profile.heading),
+        clauses: profile.clauses.map((c) => t(c)),
         signature: {
           dataUrl: active.consentSignatureData,
           signedBy: active.consentSignedBy,
@@ -234,5 +239,96 @@ export function DentalConsentPrintModal({
         </div>
       )}
     </ProcedureVisitPrintModal>
+  );
+}
+
+/** Category-specific printable Post-Op Dental Instruction Sheet on clinic letterhead. */
+export function DentalPostOpPrintModal({
+  treatment,
+  onClose,
+}: {
+  treatment: DentalTreatment | null;
+  onClose: () => void;
+}) {
+  const t = useT();
+  if (!treatment) return null;
+
+  const profile = getDentalPostOpProfile(treatment.category);
+  const sections: PrintSection[] = [];
+
+  if (treatment.postOpInstructions) {
+    sections.push({
+      key: 'clinician-postop',
+      title: t('Doctor Specific Post-Op Instructions'),
+      tone: 'accent',
+      content: <p className="whitespace-pre-line font-medium">{treatment.postOpInstructions}</p>,
+    });
+  }
+
+  sections.push({
+    key: 'dos-donts',
+    title: t(profile.title),
+    content: (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-emerald-300/60 bg-emerald-50/40 p-2.5 text-xs">
+          <div className="mb-1 font-bold uppercase tracking-wide text-emerald-900">{t('Do · Recommended Recovery')}</div>
+          <ul className="list-inside list-disc space-y-1 text-slate-800">
+            {profile.dos.map((item, i) => (
+              <li key={i}>{t(item)}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="rounded-lg border border-rose-300/60 bg-rose-50/40 p-2.5 text-xs">
+          <div className="mb-1 font-bold uppercase tracking-wide text-rose-900">{t('Avoid · Important Precautions')}</div>
+          <ul className="list-inside list-disc space-y-1 text-slate-800">
+            {profile.donts.map((item, i) => (
+              <li key={i}>{t(item)}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    ),
+  });
+
+  sections.push({
+    key: 'red-flags',
+    title: t('When to Contact the Clinic Immediately'),
+    content: <p className="font-semibold text-rose-800">{t(profile.redFlags)}</p>,
+  });
+
+  return (
+    <ProcedureVisitPrintModal<DentalTreatment>
+      open
+      onClose={onClose}
+      modalTitle={`${t('Post-Op Care Sheet')} · ${treatment.sessionNumber}`}
+      printLabel={t('Print Post-Op Instructions')}
+      documentTitle={t('Post-Op Care Sheet')}
+      departmentLine={t('Department of Dental & Oral Surgery')}
+      refNumber={treatment.sessionNumber}
+      date={treatment.scheduledDate}
+      headerFields={[
+        { label: t('Patient'), value: treatment.patientName },
+        { label: t('MRN'), value: treatment.patientMrn || '—' },
+        { label: t('Procedure'), value: treatment.procedureName },
+        {
+          label: t('Tooth / Arch'),
+          value: treatment.toothNumbers ? `FDI #${treatment.toothNumbers}` : treatment.arch || t('Full Arch'),
+        },
+        { label: t('Anesthesia'), value: treatment.anesthesiaUsed || '—' },
+        { label: t('Dental Surgeon'), value: treatment.performedBy || t('Attending Dentist') },
+      ]}
+      sections={sections}
+      signOff={{
+        left: {
+          label: t('Treatment Progress'),
+          value:
+            treatment.totalSessions > 1
+              ? t('Visit {i} of {total}', { i: treatment.sessionIndex, total: treatment.totalSessions })
+              : t('Single-visit procedure'),
+        },
+        signName: treatment.performedBy || t('Dental & Oral Surgery Team'),
+        signSubtitle: t('Post-Operative Care Guide'),
+      }}
+    />
   );
 }

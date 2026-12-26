@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
+import { useQuery } from '@/hooks/useQuery';
 import { cn } from '@/lib/cn';
 import {
   FlatDentalCatalogIcon,
@@ -8,11 +9,13 @@ import {
   FlatDentalImplantIcon,
 } from '@/components/ui/SectionFlatIcons';
 import { useT } from '@/i18n';
+import { dentalApi } from './api';
 
 interface NavStep {
   to: string;
   label: string;
   hint: string;
+  badge?: number;
   icon: ComponentType<{ className?: string }>;
 }
 
@@ -25,18 +28,21 @@ interface DentalHeaderProps {
 export function DentalHeader({ title, description, actions }: DentalHeaderProps) {
   const t = useT();
   const location = useLocation();
+  const { data: stats } = useQuery(() => dentalApi.stats().catch(() => null), []);
 
   const steps: NavStep[] = [
     {
       to: '/app/dental',
       label: t('Consultations & Odontogram'),
       hint: t('FDI charting & oral EMR'),
+      badge: stats?.totalVisitsToday,
       icon: FlatDentalDeskIcon,
     },
     {
       to: '/app/dental/treatments',
       label: t('Treatments & Ortho/Implants'),
       hint: t('RCT, braces & implants'),
+      badge: stats?.activeTreatments,
       icon: FlatDentalImplantIcon,
     },
     {
@@ -100,6 +106,16 @@ export function DentalHeader({ title, description, actions }: DentalHeaderProps)
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span className="whitespace-nowrap">{step.label}</span>
+                {typeof step.badge === 'number' && step.badge > 0 && (
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold tabular-nums',
+                      active ? 'bg-primary text-primary-foreground' : 'bg-surface-muted text-muted-foreground',
+                    )}
+                  >
+                    {step.badge}
+                  </span>
+                )}
               </Link>
               {idx < steps.length - 1 && (
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" aria-hidden />
