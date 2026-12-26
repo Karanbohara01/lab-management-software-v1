@@ -396,27 +396,29 @@ export function MobileHospitalAppHome({
   return (
     <div className="space-y-4 sm:hidden">
       {/* Native Mobile Hero Card: Greeting + Range Pill + 2x2 Glanceable Live KPIs */}
-      <section className="overflow-hidden rounded-3xl border border-primary/25 bg-primary text-primary-foreground shadow-card">
+      <section className="overflow-hidden rounded-3xl border border-primary/25 bg-primary text-white shadow-card dark:border-border dark:bg-surface dark:text-foreground">
         <div className="flex items-start justify-between gap-2 px-4 pt-4 pb-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-primary-foreground/75">
+            <p className="text-[11px] font-medium text-white/75 dark:text-muted-foreground">
               {todayLabel} · {user?.homeBranchName ?? (hasAnyHospitalModule ? t('Hospital') : t('Laboratory'))}
             </p>
-            <h1 className="font-display text-lg font-bold tracking-tight truncate">
+            <h1 className="font-display text-lg font-bold tracking-tight truncate text-white dark:text-foreground">
               {getGreeting()}, {firstName}
             </h1>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <div className="inline-flex rounded-xl bg-white/15 p-0.5 ring-1 ring-white/15">
+            <div className="inline-flex rounded-xl bg-white/15 p-0.5 ring-1 ring-white/15 dark:bg-surface-muted dark:ring-border">
               {RANGES.map((r) => (
                 <button
                   key={r.value}
                   type="button"
                   onClick={() => onRangeChange(r.value)}
                   className={cn(
-                    'rounded-lg px-2 py-1 text-[10px] font-bold transition-colors',
-                    range === r.value ? 'bg-white text-primary shadow-xs' : 'text-white/80',
+                    'rounded-lg px-2 py-1 text-[10px] font-bold transition-colors cursor-pointer',
+                    range === r.value
+                      ? 'bg-white text-primary shadow-xs dark:bg-primary dark:text-primary-foreground'
+                      : 'text-white/80 dark:text-muted-foreground',
                   )}
                 >
                   {t(r.label)}
@@ -427,7 +429,7 @@ export function MobileHospitalAppHome({
               type="button"
               onClick={onRefresh}
               aria-label={t('Refresh dashboard')}
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/15 active:scale-95"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/15 active:scale-95 dark:bg-surface-muted dark:text-foreground dark:ring-border cursor-pointer"
             >
               <RotateCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             </button>
@@ -438,18 +440,18 @@ export function MobileHospitalAppHome({
         <div className="grid grid-cols-2 gap-2 px-3 pb-3.5">
           <Link
             to="/app/revenue"
-            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                 {t("Today's Revenue")}
               </span>
               <FlatDashRevenueIcon className="h-4 w-4 opacity-95" />
             </div>
-            <p className="mt-1 font-mono text-base font-extrabold tabular-nums truncate">
+            <p className="mt-1 font-mono text-base font-extrabold tabular-nums truncate text-white dark:text-foreground">
               {formatMoney(summary.todayRevenue)}
             </p>
-            <p className="text-[10px] text-primary-foreground/75 truncate">
+            <p className="text-[10px] text-white/75 dark:text-muted-foreground truncate">
               {duesAmount > 0 ? t('{amt} dues', { amt: formatMoney(duesAmount) }) : t('All cleared')}
             </p>
           </Link>
@@ -457,32 +459,32 @@ export function MobileHospitalAppHome({
           {hasAnyHospitalModule && hasOpd ? (
             <Link
               to="/app/opd"
-              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                   {t('OPD Visits')}
                 </span>
                 <FlatDashOpdIcon className="h-4 w-4 opacity-95" />
               </div>
-              <p className="mt-1 font-mono text-base font-extrabold tabular-nums">{opdVisitsToday}</p>
-              <p className="text-[10px] text-primary-foreground/75 truncate">
+              <p className="mt-1 font-mono text-base font-extrabold tabular-nums text-white dark:text-foreground">{opdVisitsToday}</p>
+              <p className="text-[10px] text-white/75 dark:text-muted-foreground truncate">
                 {t('{q} queue · {c} consult', { q: opdWaiting, c: opdConsult })}
               </p>
             </Link>
           ) : (
             <Link
               to="/app/orders"
-              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                   {t('Lab Orders')}
                 </span>
                 <FlatDashLabIcon className="h-4 w-4 opacity-95" />
               </div>
-              <p className="mt-1 font-mono text-base font-extrabold tabular-nums">{summary.todayOrders}</p>
-              <p className="text-[10px] text-primary-foreground/75 truncate">
+              <p className="mt-1 font-mono text-base font-extrabold tabular-nums text-white dark:text-foreground">{summary.todayOrders}</p>
+              <p className="text-[10px] text-white/75 dark:text-muted-foreground truncate">
                 {t('{n} reports today', { n: summary.reportsToday })}
               </p>
             </Link>
@@ -491,34 +493,34 @@ export function MobileHospitalAppHome({
           {hasAnyHospitalModule && hasIpd ? (
             <Link
               to="/app/ipd"
-              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                   {t('IPD Beds')}
                 </span>
                 <FlatDashIpdBedIcon className="h-4 w-4 opacity-95" />
               </div>
-              <p className="mt-1 font-mono text-base font-extrabold tabular-nums">
+              <p className="mt-1 font-mono text-base font-extrabold tabular-nums text-white dark:text-foreground">
                 {hospital?.ipdOccupiedBeds ?? 0} / {hospital?.ipdTotalBeds ?? 0}
               </p>
-              <p className="text-[10px] text-primary-foreground/75 truncate">
+              <p className="text-[10px] text-white/75 dark:text-muted-foreground truncate">
                 {t('{n} active inpatients', { n: hospital?.ipdActiveAdmissions ?? 0 })}
               </p>
             </Link>
           ) : (
             <Link
               to="/app/samples"
-              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+              className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                   {t('Samples In Lab')}
                 </span>
                 <FlatDashLabIcon className="h-4 w-4 opacity-95" />
               </div>
-              <p className="mt-1 font-mono text-base font-extrabold tabular-nums">{summary.samplesInLab}</p>
-              <p className="text-[10px] text-primary-foreground/75 truncate">
+              <p className="mt-1 font-mono text-base font-extrabold tabular-nums text-white dark:text-foreground">{summary.samplesInLab}</p>
+              <p className="text-[10px] text-white/75 dark:text-muted-foreground truncate">
                 {t('{n} pending collect', { n: summary.pendingCollection })}
               </p>
             </Link>
@@ -526,16 +528,16 @@ export function MobileHospitalAppHome({
 
           <Link
             to="/app/patients"
-            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                 {t('Patients Today')}
               </span>
               <FlatDashPatientsIcon className="h-4 w-4 opacity-95" />
             </div>
-            <p className="mt-1 font-mono text-base font-extrabold tabular-nums">{summary.todayPatients}</p>
-            <p className="text-[10px] text-primary-foreground/75 truncate">
+            <p className="mt-1 font-mono text-base font-extrabold tabular-nums text-white dark:text-foreground">{summary.todayPatients}</p>
+            <p className="text-[10px] text-white/75 dark:text-muted-foreground truncate">
               {t('{n} appointments', { n: summary.todayAppointments })}
             </p>
           </Link>

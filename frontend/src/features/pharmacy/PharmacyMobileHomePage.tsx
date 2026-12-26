@@ -151,16 +151,16 @@ export function PharmacyMobileHomePage() {
         <PharmacyHeader />
       </div>
 
-      {/* App Hero Card — Clean Clinical Brand Navy + Live Glanceable Shift Strip */}
-      <section className="overflow-hidden rounded-3xl border border-primary/20 bg-primary text-primary-foreground shadow-card">
+      {/* App Hero Card — Clean Clinical Brand Navy (Light) / Elevated Slate Surface (Dark) */}
+      <section className="overflow-hidden rounded-3xl border border-primary/20 bg-primary text-white shadow-card dark:border-border dark:bg-surface dark:text-foreground">
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 dark:bg-surface-muted dark:ring-border">
               <FlatPharmacyBottleIcon className="h-6 w-6" />
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-primary-foreground/75">{t('Pharmacy Counter App')}</p>
-              <h1 className="font-display text-base font-bold tracking-tight truncate sm:text-lg">
+              <p className="text-[11px] font-medium text-white/75 dark:text-muted-foreground">{t('Pharmacy Counter App')}</p>
+              <h1 className="font-display text-base font-bold tracking-tight truncate sm:text-lg text-white dark:text-foreground">
                 {t('Hello, {name}', { name: firstName })}
               </h1>
             </div>
@@ -170,7 +170,7 @@ export function PharmacyMobileHomePage() {
             <button
               type="button"
               onClick={() => setScannerOpen(true)}
-              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/20 transition-transform active:scale-95"
+              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/20 transition-transform active:scale-95 dark:bg-surface-muted dark:text-foreground dark:ring-border cursor-pointer"
               aria-label={t('Scan barcode')}
               title={t('Scan barcode')}
             >
@@ -179,7 +179,7 @@ export function PharmacyMobileHomePage() {
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent('lims:open-command-palette'))}
-              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/20 transition-transform active:scale-95"
+              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/20 transition-transform active:scale-95 dark:bg-surface-muted dark:text-foreground dark:ring-border cursor-pointer"
               aria-label={t('Search')}
               title={t('Search')}
             >
@@ -192,60 +192,60 @@ export function PharmacyMobileHomePage() {
         <div className="grid grid-cols-2 gap-2 px-3 pb-3.5 sm:grid-cols-4 sm:px-5 sm:pb-4">
           <Link
             to="/app/pharmacy/sales"
-            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                 {t("Today's Sales")}
               </span>
               <FlatCashMoneyIcon className="h-4 w-4 opacity-90" />
             </div>
-            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg">
+            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg text-white dark:text-foreground">
               Rs. {(stats?.todaySalesAmount ?? 0).toLocaleString()}
             </p>
           </Link>
 
           <Link
             to="/app/pharmacy/sales"
-            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                 {t('Bills Today')}
               </span>
               <FlatInvoiceReceiptIcon className="h-4 w-4 opacity-90" />
             </div>
-            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg">
+            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg text-white dark:text-foreground">
               {stats?.todaySalesCount ?? 0}
             </p>
           </Link>
 
           <Link
             to={canPurchase ? '/app/pharmacy/reorder' : '/app/pharmacy/medicines'}
-            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                 {t('Low Stock')}
               </span>
               <FlatAlertWarningIcon className="h-4 w-4 opacity-90" />
             </div>
-            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg">
+            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg text-white dark:text-foreground">
               {lowStockCount}
             </p>
           </Link>
 
           <Link
             to="/app/pharmacy/expiry"
-            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98]"
+            className="rounded-2xl bg-white/12 px-3 py-2.5 ring-1 ring-white/15 transition-transform active:scale-[0.98] dark:bg-surface-muted/60 dark:ring-border"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary-foreground/75">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 dark:text-muted-foreground">
                 {t('Expiring 30d')}
               </span>
               <FlatExpiryHourglassIcon className="h-4 w-4 opacity-90" />
             </div>
-            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg">
+            <p className="mt-1 font-mono text-base font-extrabold tabular-nums sm:text-lg text-white dark:text-foreground">
               {expiringCount}
             </p>
           </Link>
