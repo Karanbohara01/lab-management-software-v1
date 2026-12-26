@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Sparkles, X } from 'lucide-react';
+import { Combobox } from '@/components/ui/Combobox';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
@@ -8,6 +9,7 @@ import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { useT, tOpts } from '@/i18n';
 import { inventoryApi } from './api';
+import { useInventoryFieldOptions } from './useInventoryFieldOptions';
 import {
   CATEGORY_LABEL,
   STORAGE_LABEL,
@@ -15,8 +17,6 @@ import {
   type ItemCategory,
   type StorageCondition,
 } from './types';
-
-const QUICK_UNITS = ['KIT', 'mL', 'BOX', 'PCS', 'BOTTLE', 'TUBE', 'PACK'];
 
 function suggestCodeFromName(name: string): string {
   const cleaned = name
@@ -55,11 +55,13 @@ export function QuickCreateInventoryItemInline({
   const [code, setCode] = useState(() => suggestCodeFromName(initialName));
   const [codeTouched, setCodeTouched] = useState(false);
   const [category, setCategory] = useState<ItemCategory>('REAGENT');
+  const [manufacturer, setManufacturer] = useState('');
   const [unit, setUnit] = useState('KIT');
   const [storageCondition, setStorageCondition] = useState<StorageCondition>('COLD_2_8');
   const [minimumStock, setMinimumStock] = useState('5');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { unitOptions, manufacturerOptions, addUnit, addManufacturer } = useInventoryFieldOptions(true);
 
   useEffect(() => {
     if (!codeTouched) {
@@ -84,6 +86,7 @@ export function QuickCreateInventoryItemInline({
       const created = await inventoryApi.create({
         code: cleanCode,
         name: cleanName,
+        manufacturer: manufacturer.trim() || undefined,
         category,
         unit: cleanUnit,
         storageCondition,
@@ -145,31 +148,30 @@ export function QuickCreateInventoryItemInline({
         />
       </div>
 
-      <div className="grid gap-2.5 sm:grid-cols-3">
-        <div>
-          <Input
-            label={t('Unit *')}
-            placeholder="KIT, mL, BOX, PCS"
-            value={unit}
-            onChange={(e) => setUnit(e.target.value)}
-          />
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {QUICK_UNITS.map((u) => (
-              <button
-                key={u}
-                type="button"
-                onClick={() => setUnit(u)}
-                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
-                  unit.toUpperCase() === u
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border bg-surface text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {u}
-              </button>
-            ))}
-          </div>
-        </div>
+      <div className="grid gap-2.5 sm:grid-cols-4">
+        <Combobox
+          label={t('Unit *')}
+          placeholder={t('Select or add unit…')}
+          searchPlaceholder={t('Search or add unit…')}
+          value={unit}
+          onChange={setUnit}
+          options={unitOptions}
+          creatable
+          clearable={false}
+          createLabel={(q) => t('Add "{q}" as unit', { q })}
+          onCreateOption={addUnit}
+        />
+        <Combobox
+          label={t('Manufacturer / OEM')}
+          placeholder={t('Select or add OEM…')}
+          searchPlaceholder={t('Search or add manufacturer…')}
+          value={manufacturer}
+          onChange={setManufacturer}
+          options={manufacturerOptions}
+          creatable
+          createLabel={(q) => t('Add "{q}" as manufacturer', { q })}
+          onCreateOption={addManufacturer}
+        />
         <Select
           label={t('Storage')}
           value={storageCondition}

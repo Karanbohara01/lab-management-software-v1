@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
+import { Combobox } from '@/components/ui/Combobox';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
@@ -12,6 +13,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { departmentsApi } from '@/features/departments/api';
 import { useT, tOpts } from '@/i18n';
 import { inventoryApi, suppliersApi } from './api';
+import { useInventoryFieldOptions } from './useInventoryFieldOptions';
 import {
   CATEGORY_LABEL,
   STORAGE_LABEL,
@@ -58,6 +60,7 @@ export function ItemFormModal({
   const { busy, error, run } = useSubmit(onSaved, onClose);
   const departments = useQuery(() => departmentsApi.list(true), [open]);
   const suppliers = useQuery(() => suppliersApi.active(), [open]);
+  const { unitOptions, manufacturerOptions, addUnit, addManufacturer } = useInventoryFieldOptions(open);
 
   const [f, setF] = useState({
     code: '',
@@ -175,13 +178,34 @@ export function ItemFormModal({
             value={f.category}
             onChange={(e) => setF({ ...f, category: e.target.value })}
           />
-          <Input label="Manufacturer / OEM" placeholder="e.g. Erba / Roche / Mindray" value={f.manufacturer} onChange={(e) => setF({ ...f, manufacturer: e.target.value })} />
+          <Combobox
+            label="Manufacturer / OEM"
+            placeholder="Select or type manufacturer…"
+            searchPlaceholder="Search or add manufacturer…"
+            value={f.manufacturer}
+            onChange={(val) => setF({ ...f, manufacturer: val })}
+            options={manufacturerOptions}
+            creatable
+            createLabel={(q) => `Add "${q}" as manufacturer`}
+            onCreateOption={addManufacturer}
+          />
           <Input label="Catalog / Ref No." placeholder="e.g. BLT00052" value={f.catalogNumber} onChange={(e) => setF({ ...f, catalogNumber: e.target.value })} />
           <Input label="Analyzer / Platform" placeholder="e.g. Erba XL-200 / BC-5300" value={f.analyzerName} onChange={(e) => setF({ ...f, analyzerName: e.target.value })} />
         </div>
 
         <div className="grid gap-3 sm:grid-cols-4">
-          <Input label={t('Unit *')} placeholder={t('mL, tests, pcs, kit')} value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} />
+          <Combobox
+            label={t('Unit *')}
+            placeholder={t('Select or add unit…')}
+            searchPlaceholder={t('Search or add unit (KIT, mL, pcs)…')}
+            value={f.unit}
+            onChange={(val) => setF({ ...f, unit: val })}
+            options={unitOptions}
+            creatable
+            clearable={false}
+            createLabel={(q) => t('Add "{q}" as unit', { q })}
+            onCreateOption={addUnit}
+          />
           <Select
             label="Storage Condition"
             options={Object.entries(STORAGE_LABEL).map(([value, label]) => ({ value, label }))}

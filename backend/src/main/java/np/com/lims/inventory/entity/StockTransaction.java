@@ -49,6 +49,21 @@ public class StockTransaction {
     @Column(name = "total_cost", precision = 14, scale = 2)
     private BigDecimal totalCost;
 
+    @Column(name = "discount_type", length = 16)
+    private String discountType;
+
+    @Column(name = "discount_value", precision = 12, scale = 2)
+    private BigDecimal discountValue;
+
+    @Column(name = "discount_amount", precision = 14, scale = 2)
+    private BigDecimal discountAmount;
+
+    @Column(name = "vat_rate", precision = 5, scale = 2)
+    private BigDecimal vatRate;
+
+    @Column(name = "vat_amount", precision = 14, scale = 2)
+    private BigDecimal vatAmount;
+
     @Column(length = 300)
     private String reason;
 
@@ -102,6 +117,15 @@ public class StockTransaction {
         this.referenceId = referenceId;
     }
 
+    public void setPricingMetadata(String discountType, BigDecimal discountValue, BigDecimal discountAmount,
+                                   BigDecimal vatRate, BigDecimal vatAmount) {
+        this.discountType = discountType;
+        this.discountValue = discountValue;
+        this.discountAmount = discountAmount;
+        this.vatRate = vatRate;
+        this.vatAmount = vatAmount;
+    }
+
     public String getReferenceType() {
         return referenceType;
     }
@@ -122,6 +146,11 @@ public class StockTransaction {
     public BigDecimal getBalanceAfter() { return balanceAfter; }
     public BigDecimal getUnitCost() { return unitCost; }
     public BigDecimal getTotalCost() { return totalCost; }
+    public String getDiscountType() { return discountType; }
+    public BigDecimal getDiscountValue() { return discountValue; }
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public BigDecimal getVatRate() { return vatRate; }
+    public BigDecimal getVatAmount() { return vatAmount; }
     public String getReason() { return reason; }
     public String getReference() { return reference; }
     public String getDepartmentName() { return departmentName; }

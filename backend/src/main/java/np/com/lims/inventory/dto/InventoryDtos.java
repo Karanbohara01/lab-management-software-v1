@@ -633,8 +633,10 @@ public final class InventoryDtos {
     // ---- goods receipt: receive a supplier bill with several items in one go ------------------
 
     /**
-     * @param unitCost required here, unlike the single-item receive form: a bill implies a known
-     *                 cost per line. Zero is allowed for a genuinely free/bonus item.
+     * @param unitCost      list/invoice unit rate before discount; zero is allowed for bonus items.
+     * @param discountType  optional per-line discount mode: {@code PERCENT} or {@code FLAT}.
+     * @param discountValue optional per-line discount (% or flat NPR on the line gross amount).
+     * @param vatRate       optional per-line VAT % (e.g. 0 or 13); when null, falls back to the bill-level vatRate.
      */
     public record GoodsReceiptLineRequest(
             @NotNull Long itemId,
@@ -643,16 +645,22 @@ public final class InventoryDtos {
             @NotNull @Positive BigDecimal quantity,
             @NotNull @PositiveOrZero BigDecimal unitCost,
             @Size(max = 120) String storageLocation,
-            @Size(max = 80) String manufacturerLot
-    ) {}
+            @Size(max = 80) String manufacturerLot,
+            @Size(max = 16) String discountType,
+            @PositiveOrZero BigDecimal discountValue,
+            @PositiveOrZero BigDecimal vatRate
+    ) {
+        public GoodsReceiptLineRequest(Long itemId, String batchNumber, LocalDate expiryDate,
+                                       BigDecimal quantity, BigDecimal unitCost,
+                                       String storageLocation, String manufacturerLot) {
+            this(itemId, batchNumber, expiryDate, quantity, unitCost, storageLocation, manufacturerLot,
+                    null, null, null);
+        }
+    }
 
     /**
-     * @param vatRate percent, applied to the subtotal of this bill as a whole; null/omitted means
-     *                no VAT on this bill, matching how the single-item receive form has always
-     *                worked.
-     * @param receivedDate when the goods actually arrived; null defaults to today. Kept separate
-     *                     from invoiceDate because a delivery commonly lands a few days after the
-     *                     supplier's invoice date.
+     * @param vatRate      default VAT percent for lines that omit an explicit line vatRate.
+     * @param receivedDate when the goods actually arrived; null defaults to today.
      */
     public record GoodsReceiptRequest(
             @NotNull Long supplierId,
@@ -666,12 +674,14 @@ public final class InventoryDtos {
 
     public record GoodsReceiptLineRow(
             Long itemId, String itemCode, String itemName, String batchNumber,
-            LocalDate expiryDate, BigDecimal quantity, String unit, BigDecimal unitCost, BigDecimal lineTotal) {}
+            LocalDate expiryDate, BigDecimal quantity, String unit, BigDecimal unitCost,
+            String discountType, BigDecimal discountValue, BigDecimal discountAmount,
+            BigDecimal vatRate, BigDecimal vatAmount, BigDecimal lineTotal) {}
 
     public record GoodsReceiptResponse(
             Long id, String grnNumber, Long supplierId, String supplierName, String supplierInvoiceNo,
             LocalDate invoiceDate, LocalDate receivedDate, BigDecimal vatRate,
-            BigDecimal subtotalAmount, BigDecimal vatAmount, BigDecimal grandTotal,
+            BigDecimal subtotalAmount, BigDecimal discountAmount, BigDecimal vatAmount, BigDecimal grandTotal,
             String notes, List<GoodsReceiptLineRow> lines) {}
 
     public record GoodsReceiptListRow(

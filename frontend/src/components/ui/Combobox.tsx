@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Plus, Search, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { DropdownPortal } from './DropdownPortal';
 
@@ -24,6 +24,10 @@ export interface ComboboxProps {
   clearable?: boolean;
   loading?: boolean;
   onSearchChange?: (query: string) => void;
+  /** Allows typing a custom value and adding it directly from the dropdown when not listed. */
+  creatable?: boolean;
+  createLabel?: (query: string) => string;
+  onCreateOption?: (value: string) => void;
   size?: 'sm' | 'md';
   className?: string;
 }
@@ -44,6 +48,9 @@ export function Combobox({
   clearable = true,
   loading = false,
   onSearchChange,
+  creatable = false,
+  createLabel,
+  onCreateOption,
   size = 'md',
   className,
 }: ComboboxProps) {
@@ -100,6 +107,17 @@ export function Combobox({
     listRef.current?.children[activeIndex]?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
+  const trimmedQuery = query.trim();
+  const canCreate =
+    creatable &&
+    trimmedQuery.length > 0 &&
+    !options.some(
+      (o) =>
+        o.value.toLowerCase() === trimmedQuery.toLowerCase() ||
+        o.label.toLowerCase() === trimmedQuery.toLowerCase(),
+    );
+  const totalItems = filtered.length + (canCreate ? 1 : 0);
+
   const choose = (opt: ComboboxOption) => {
     if (opt.disabled) return;
     onChange(opt.value);
@@ -108,16 +126,29 @@ export function Combobox({
     onSearchChange?.('');
   };
 
+  const createCurrent = () => {
+    if (!canCreate) return;
+    onCreateOption?.(trimmedQuery);
+    onChange(trimmedQuery);
+    setOpen(false);
+    setQuery('');
+    onSearchChange?.('');
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, Math.max(0, filtered.length - 1)));
+      setActiveIndex((i) => Math.min(i + 1, Math.max(0, totalItems - 1)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (filtered[activeIndex]) choose(filtered[activeIndex]);
+      if (activeIndex < filtered.length && filtered[activeIndex]) {
+        choose(filtered[activeIndex]);
+      } else if (canCreate) {
+        createCurrent();
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -154,11 +185,11 @@ export function Combobox({
             error ? 'border-danger' : 'border-input',
           )}
         >
-          <span className={cn('truncate text-left', !selected && 'text-muted')}>
-            {selected ? selected.label : placeholder}
+          <span className={cn('truncate text-left', !selected && !(creatable && value) && 'text-muted')}>
+            {selected ? selected.label : creatable && value ? value : placeholder}
           </span>
           <span className="flex shrink-0 items-center gap-1">
-            {clearable && selected && !disabled && (
+            {clearable && (selected || (creatable && value)) && !disabled && (
               <X
                 className="h-3.5 w-3.5 text-muted hover:text-foreground"
                 aria-label="Clear selection"
@@ -217,42 +248,64 @@ export function Combobox({
             <ul id={listboxId} role="listbox" ref={listRef} className="max-h-60 overflow-y-auto py-1">
               {loading && filtered.length === 0 ? (
                 <li className="px-3 py-2.5 text-sm text-muted">Searching…</li>
-              ) : filtered.length === 0 ? (
+              ) : filtered.length === 0 && !canCreate ? (
                 <li className="px-3 py-2.5 text-sm text-muted">{emptyMessage}</li>
               ) : (
-                filtered.map((opt, i) => (
-                  <li
-                    key={opt.value}
-                    role="option"
-                    aria-selected={opt.value === value}
-                    aria-disabled={opt.disabled}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      choose(opt);
-                    }}
-                    onMouseEnter={() => setActiveIndex(i)}
-                    className={cn(
-                      'flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm transition-colors',
-                      opt.disabled && 'cursor-not-allowed opacity-50',
-                      i === activeIndex ? 'bg-primary/10 text-foreground' : 'text-foreground',
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">{opt.label}</span>
-                        {opt.badge && (
-                          <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted">
-                            {opt.badge}
-                          </span>
+                <>
+                  {filtered.map((opt, i) => (
+                    <li
+                      key={opt.value}
+                      role="option"
+                      aria-selected={opt.value === value}
+                      aria-disabled={opt.disabled}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        choose(opt);
+                      }}
+                      onMouseEnter={() => setActiveIndex(i)}
+                      className={cn(
+                        'flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm transition-colors',
+                        opt.disabled && 'cursor-not-allowed opacity-50',
+                        i === activeIndex ? 'bg-primary/10 text-foreground' : 'text-foreground',
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-medium">{opt.label}</span>
+                          {opt.badge && (
+                            <span className="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                              {opt.badge}
+                            </span>
+                          )}
+                        </div>
+                        {opt.description && (
+                          <div className="truncate text-xs text-muted">{opt.description}</div>
                         )}
                       </div>
-                      {opt.description && (
-                        <div className="truncate text-xs text-muted">{opt.description}</div>
+                      {opt.value === value && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
+                    </li>
+                  ))}
+                  {canCreate && (
+                    <li
+                      role="option"
+                      aria-selected={false}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        createCurrent();
+                      }}
+                      onMouseEnter={() => setActiveIndex(filtered.length)}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2 border-t border-border/60 px-3 py-2 text-sm font-semibold text-primary transition-colors',
+                        activeIndex === filtered.length ? 'bg-primary/10' : 'hover:bg-primary/5',
                       )}
-                    </div>
-                    {opt.value === value && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
-                  </li>
-                ))
+                    >
+                      <Plus className="h-4 w-4 shrink-0" aria-hidden />
+                      <span className="truncate">
+                        {createLabel ? createLabel(trimmedQuery) : `Add "${trimmedQuery}"`}
+                      </span>
+                    </li>
+                  )}
+                </>
               )}
             </ul>
           </div>

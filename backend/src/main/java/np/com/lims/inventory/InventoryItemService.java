@@ -407,6 +407,17 @@ public class InventoryItemService {
                                    LocalDate expiryDate, BigDecimal quantity, BigDecimal unitCost,
                                    String reference, String storageLocation, String manufacturerLot,
                                    String referenceType, Long referenceId) {
+        return receiveIntoItemWithPricing(managedItem, batchNumber, supplier, expiryDate, quantity, unitCost,
+                reference, storageLocation, manufacturerLot, referenceType, referenceId,
+                null, null, null, null, null);
+    }
+
+    InventoryBatch receiveIntoItemWithPricing(InventoryItem managedItem, String batchNumber, Supplier supplier,
+                                              LocalDate expiryDate, BigDecimal quantity, BigDecimal unitCost,
+                                              String reference, String storageLocation, String manufacturerLot,
+                                              String referenceType, Long referenceId,
+                                              String discountType, BigDecimal discountValue, BigDecimal discountAmount,
+                                              BigDecimal vatRate, BigDecimal vatAmount) {
         LocalDate today = LocalDate.now();
         if (expiryDate != null && expiryDate.isBefore(today)) {
             throw ApiException.badRequest("Cannot receive already-expired batch " + batchNumber + " (expiry " + expiryDate + ")");
@@ -420,6 +431,9 @@ public class InventoryItemService {
                 reference, CurrentUser.username());
         if (referenceType != null && referenceId != null) {
             txn.setReference(referenceType, referenceId);
+        }
+        if (discountType != null || discountAmount != null || vatRate != null || vatAmount != null) {
+            txn.setPricingMetadata(discountType, discountValue, discountAmount, vatRate, vatAmount);
         }
         txnRepository.save(txn);
         return batch;

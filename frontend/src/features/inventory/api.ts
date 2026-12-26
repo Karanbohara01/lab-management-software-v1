@@ -225,6 +225,9 @@ export const goodsReceiptsApi = {
       unitCost: number;
       storageLocation?: string;
       manufacturerLot?: string;
+      discountType?: 'PERCENT' | 'FLAT';
+      discountValue?: number;
+      vatRate?: number;
     }[];
   }) => httpClient.post<GoodsReceiptResponse>('/inventory/goods-receipts', payload).then((r) => r.data),
 };

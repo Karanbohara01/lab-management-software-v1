@@ -420,6 +420,8 @@ export const PO_STATUS_TONE: Record<PurchaseOrderStatus, 'neutral' | 'info' | 'w
 
 // ---- goods receipt: receive a supplier bill with several items at once ------------------------
 
+export type LineDiscountType = 'PERCENT' | 'FLAT';
+
 export interface GoodsReceiptLineRow {
   itemId: number;
   itemCode: string;
@@ -429,6 +431,11 @@ export interface GoodsReceiptLineRow {
   quantity: number;
   unit: string;
   unitCost: number;
+  discountType?: LineDiscountType | null;
+  discountValue?: number | null;
+  discountAmount?: number;
+  vatRate?: number | null;
+  vatAmount?: number;
   lineTotal: number;
 }
 
@@ -442,6 +449,7 @@ export interface GoodsReceiptResponse {
   receivedDate: string;
   vatRate: number;
   subtotalAmount: number;
+  discountAmount?: number;
   vatAmount: number;
   grandTotal: number;
   notes: string | null;

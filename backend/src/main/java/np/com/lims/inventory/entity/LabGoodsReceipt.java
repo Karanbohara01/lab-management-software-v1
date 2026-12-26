@@ -55,6 +55,9 @@ public class LabGoodsReceipt extends BaseEntity {
     @Column(name = "subtotal_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal subtotalAmount = BigDecimal.ZERO;
 
+    @Column(name = "discount_amount", nullable = false, precision = 14, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     @Column(name = "vat_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal vatAmount = BigDecimal.ZERO;
 
@@ -89,6 +92,8 @@ public class LabGoodsReceipt extends BaseEntity {
     public void setVatRate(BigDecimal vatRate) { this.vatRate = vatRate; }
     public BigDecimal getSubtotalAmount() { return subtotalAmount; }
     public void setSubtotalAmount(BigDecimal subtotalAmount) { this.subtotalAmount = subtotalAmount; }
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public void setDiscountAmount(BigDecimal discountAmount) { this.discountAmount = discountAmount; }
     public BigDecimal getVatAmount() { return vatAmount; }
     public void setVatAmount(BigDecimal vatAmount) { this.vatAmount = vatAmount; }
     public BigDecimal getGrandTotal() { return grandTotal; }

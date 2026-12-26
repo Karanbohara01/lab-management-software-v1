@@ -16,6 +16,7 @@ import { formatMoney } from '@/lib/money';
 import { useT } from '@/i18n';
 import { goodsReceiptsApi, inventoryApi, suppliersApi } from './api';
 import { QuickCreateInventoryItemInline } from './QuickCreateInventoryItemInline';
+import type { LineDiscountType } from './types';
 
 interface DraftLine {
   itemId: number;
@@ -26,7 +27,34 @@ interface DraftLine {
   expiryDate: string;
   quantity: string;
   unitCost: string;
+  discountType: LineDiscountType;
+  discountValue: string;
+  vatRate: string;
   storageLocation: string;
+}
+
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function computeLine(l: DraftLine) {
+  const qty = Math.max(0, Number(l.quantity) || 0);
+  const rate = Math.max(0, Number(l.unitCost) || 0);
+  const gross = round2(qty * rate);
+  const rawDisc = Math.max(0, Number(l.discountValue) || 0);
+  let discountAmt = 0;
+  if (rawDisc > 0 && gross > 0) {
+    discountAmt =
+      l.discountType === 'FLAT'
+        ? round2(Math.min(rawDisc, gross))
+        : round2((gross * Math.min(rawDisc, 100)) / 100);
+  }
+  const netBase = round2(Math.max(0, gross - discountAmt));
+  const netUnitCost = qty > 0 ? round2(netBase / qty) : 0;
+  const lineVatRate = Math.max(0, Number(l.vatRate) || 0);
+  const vatAmt = round2((netBase * lineVatRate) / 100);
+  const lineTotal = round2(netBase + vatAmt);
+  return { qty, gross, discountAmt, netBase, netUnitCost, lineVatRate, vatAmt, lineTotal };
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -99,9 +127,15 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
     };
   }, [debounced]);
 
-  const subtotal = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
-  const vatAmount = subtotal * ((Number(vatRate) || 0) / 100);
-  const grandTotal = subtotal + vatAmount;
+  const computedLines = lines.map(computeLine);
+  const grossSubtotal = round2(computedLines.reduce((sum, c) => sum + c.gross, 0));
+  const totalDiscount = round2(computedLines.reduce((sum, c) => sum + c.discountAmt, 0));
+  const netSubtotal = round2(computedLines.reduce((sum, c) => sum + c.netBase, 0));
+  const nonTaxableAmount = round2(computedLines.filter((c) => c.lineVatRate === 0).reduce((sum, c) => sum + c.netBase, 0));
+  const taxableAmount = round2(computedLines.filter((c) => c.lineVatRate > 0).reduce((sum, c) => sum + c.netBase, 0));
+  const vatAmount = round2(computedLines.reduce((sum, c) => sum + c.vatAmt, 0));
+  const grandTotal = round2(netSubtotal + vatAmount);
+  const hasMixedVat = nonTaxableAmount > 0 && taxableAmount > 0;
 
   const submit = async () => {
     setErr(null);
@@ -114,6 +148,11 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
       if (l.unitCost.trim() === '' || Number(l.unitCost) < 0) {
         return setErr(t('{item} needs a unit cost — enter 0 if it was free.', { item: l.itemName }));
       }
+      const dv = Number(l.discountValue) || 0;
+      if (dv < 0) return setErr(t('{item} discount cannot be negative.', { item: l.itemName }));
+      if (l.discountType === 'PERCENT' && dv > 100) {
+        return setErr(t('{item} discount percentage cannot exceed 100%.', { item: l.itemName }));
+      }
     }
     setBusy(true);
     try {
@@ -124,14 +163,20 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
         receivedDate: receivedDate || undefined,
         vatRate: Number(vatRate) || 0,
         notes: notes.trim() || undefined,
-        lines: lines.map((l) => ({
-          itemId: l.itemId,
-          batchNumber: l.batchNumber.trim(),
-          expiryDate: l.expiryDate || null,
-          quantity: Number(l.quantity),
-          unitCost: Number(l.unitCost),
-          storageLocation: l.storageLocation.trim() || undefined,
-        })),
+        lines: lines.map((l) => {
+          const dv = Number(l.discountValue) || 0;
+          return {
+            itemId: l.itemId,
+            batchNumber: l.batchNumber.trim(),
+            expiryDate: l.expiryDate || null,
+            quantity: Number(l.quantity),
+            unitCost: Number(l.unitCost),
+            storageLocation: l.storageLocation.trim() || undefined,
+            discountType: dv > 0 ? l.discountType : undefined,
+            discountValue: dv > 0 ? dv : undefined,
+            vatRate: Number(l.vatRate) || 0,
+          };
+        }),
       });
       toast.success(
         t('{n} item(s) received against invoice {invoice}; supplier account updated by {amount}.', {
@@ -184,15 +229,26 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
           />
           <Input label={t('Invoice date')} type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
           <Input label={t('Received date')} type="date" value={receivedDate} onChange={(e) => setReceivedDate(e.target.value)} />
-          <Select
-            label={t('VAT on this bill (%)')}
-            value={vatRate}
-            onChange={(e) => setVatRate(e.target.value)}
-            options={[
-              { value: '0', label: t('0% — no VAT on this bill') },
-              { value: '13', label: '13% Nepal VAT' },
-            ]}
-          />
+          <div className="flex flex-col gap-1">
+            <Select
+              label={t('Default VAT for new items (%)')}
+              value={vatRate}
+              onChange={(e) => setVatRate(e.target.value)}
+              options={[
+                { value: '0', label: t('0% — Exempt (changeable per item)') },
+                { value: '13', label: t('13% — Nepal VAT (changeable per item)') },
+              ]}
+            />
+            {lines.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLines((prev) => prev.map((x) => ({ ...x, vatRate })))}
+                className="self-start text-[11px] font-semibold text-primary hover:underline"
+              >
+                {t('Apply {rate}% VAT to all {n} item(s)', { rate: vatRate, n: lines.length })}
+              </button>
+            )}
+          </div>
         </div>
 
         <div>
@@ -241,6 +297,9 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
                             expiryDate: '',
                             quantity: '1',
                             unitCost: r.latestUnitCost > 0 ? String(r.latestUnitCost) : '',
+                            discountType: 'PERCENT',
+                            discountValue: '',
+                            vatRate,
                             storageLocation: '',
                           },
                         ]);
@@ -303,6 +362,9 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
                     expiryDate: '',
                     quantity: '1',
                     unitCost: '',
+                    discountType: 'PERCENT',
+                    discountValue: '',
+                    vatRate,
                     storageLocation: '',
                   },
                 ]);
@@ -314,15 +376,16 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
           )}
 
           {lines.length > 0 && (
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-3 space-y-2.5">
               {lines.map((l, index) => {
                 const set = (patch: Partial<DraftLine>) =>
                   setLines((prev) => prev.map((x, i) => (i === index ? { ...x, ...patch } : x)));
+                const calc = computedLines[index]!;
                 return (
-                  <li key={l.itemId} className="rounded-md border border-border p-3">
-                    <div className="mb-2 flex items-center justify-between">
-                      <p className="text-sm font-medium text-foreground">
-                        {l.itemName} <span className="font-mono text-xs text-muted">{l.itemCode}</span>
+                  <li key={l.itemId} className="rounded-xl border border-border bg-surface p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-foreground">
+                        {l.itemName} <span className="font-mono text-xs font-normal text-muted">{l.itemCode}</span>
                       </p>
                       <button
                         type="button"
@@ -345,7 +408,7 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
                         onChange={(e) => set({ quantity: e.target.value })}
                       />
                       <Input
-                        label={t('Unit cost (NPR) *')}
+                        label={t('Unit rate (NPR) *')}
                         type="number"
                         step="any"
                         min={0}
@@ -359,11 +422,91 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
                         onChange={(e) => set({ storageLocation: e.target.value })}
                       />
                     </div>
-                    {Number(l.quantity) > 0 && l.unitCost !== '' && (
-                      <p className="mt-1.5 text-right text-xs text-muted">
-                        {t('Line total')}: <span className="tabular-nums">{formatMoney((Number(l.quantity) || 0) * (Number(l.unitCost) || 0))}</span>
-                      </p>
-                    )}
+
+                    {/* Inline Per-Item Discount (% or Flat NPR) + Per-Item VAT */}
+                    <div className="grid items-end gap-2 rounded-lg border border-border/70 bg-surface-muted/30 p-2.5 sm:grid-cols-[1fr,160px,1fr]">
+                      <div>
+                        <label className="mb-1 block text-[12px] font-medium text-foreground/90">
+                          {t('Item discount')}
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <div className="inline-flex h-9 shrink-0 rounded-lg border border-input bg-surface p-0.5 text-xs font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => set({ discountType: 'PERCENT' })}
+                              className={`rounded-md px-2 transition-colors ${
+                                l.discountType === 'PERCENT'
+                                  ? 'bg-primary text-primary-foreground shadow-xs'
+                                  : 'text-muted hover:text-foreground'
+                              }`}
+                            >
+                              %
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => set({ discountType: 'FLAT' })}
+                              className={`rounded-md px-2 transition-colors ${
+                                l.discountType === 'FLAT'
+                                  ? 'bg-primary text-primary-foreground shadow-xs'
+                                  : 'text-muted hover:text-foreground'
+                              }`}
+                            >
+                              NPR
+                            </button>
+                          </div>
+                          <input
+                            type="number"
+                            step="any"
+                            min={0}
+                            max={l.discountType === 'PERCENT' ? 100 : undefined}
+                            placeholder={l.discountType === 'PERCENT' ? '0 %' : '0.00'}
+                            value={l.discountValue}
+                            onChange={(e) => set({ discountValue: e.target.value })}
+                            className="h-9 w-full min-w-0 rounded-lg border border-input bg-surface px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                          />
+                        </div>
+                      </div>
+
+                      <Select
+                        label={t('Item VAT')}
+                        value={l.vatRate}
+                        onChange={(e) => set({ vatRate: e.target.value })}
+                        options={[
+                          { value: '0', label: t('0% Exempt') },
+                          { value: '13', label: t('13% VAT') },
+                        ]}
+                      />
+
+                      <div className="text-right text-xs tabular-nums leading-relaxed">
+                        {calc.gross > 0 ? (
+                          <>
+                            <div className="flex flex-wrap items-center justify-end gap-x-2 text-[11px] text-muted">
+                              <span>{t('Gross')}: {formatMoney(calc.gross)}</span>
+                              {calc.discountAmt > 0 && (
+                                <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                                  −{formatMoney(calc.discountAmt)}
+                                </span>
+                              )}
+                              {calc.vatAmt > 0 && (
+                                <span>
+                                  +VAT ({calc.lineVatRate}%): {formatMoney(calc.vatAmt)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-bold text-foreground">
+                              {t('Line total')}: {formatMoney(calc.lineTotal)}
+                              {calc.discountAmt > 0 && calc.qty > 0 && (
+                                <span className="ml-1.5 text-[10px] font-normal text-muted">
+                                  ({formatMoney(calc.netUnitCost)}/{l.unit} net)
+                                </span>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-muted">{t('Enter qty & rate')}</span>
+                        )}
+                      </div>
+                    </div>
                   </li>
                 );
               })}
@@ -371,17 +514,48 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
           )}
         </div>
 
-        {subtotal > 0 && (
-          <div className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs tabular-nums">
+        {(grossSubtotal > 0 || grandTotal > 0) && (
+          <div className="rounded-xl border border-border bg-surface-muted/30 p-3.5 text-xs tabular-nums space-y-1.5">
             <div className="flex justify-between">
-              <span className="text-muted">{t('Subtotal')}</span>
-              <span>{formatMoney(subtotal)}</span>
+              <span className="text-muted">{t('Gross subtotal ({n} items)', { n: lines.length })}</span>
+              <span>{formatMoney(grossSubtotal)}</span>
             </div>
+            {totalDiscount > 0 && (
+              <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-medium">
+                <span>{t('Total item discounts')}</span>
+                <span>−{formatMoney(totalDiscount)}</span>
+              </div>
+            )}
+            {hasMixedVat ? (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-muted">{t('Non-taxable amount (0% VAT)')}</span>
+                  <span>{formatMoney(nonTaxableAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted">{t('Taxable amount (13% VAT)')}</span>
+                  <span>{formatMoney(taxableAmount)}</span>
+                </div>
+              </>
+            ) : (
+              totalDiscount > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted">{t('Net subtotal (before VAT)')}</span>
+                  <span>{formatMoney(netSubtotal)}</span>
+                </div>
+              )
+            )}
             <div className="flex justify-between">
-              <span className="text-muted">{t('VAT ({rate}%)', { rate: vatRate })}</span>
+              <span className="text-muted">
+                {hasMixedVat
+                  ? t('Total VAT (mixed per-item)')
+                  : vatAmount > 0
+                    ? t('Total VAT (13%)')
+                    : t('Total VAT (0% exempt)')}
+              </span>
               <span>{formatMoney(vatAmount)}</span>
             </div>
-            <div className="flex justify-between border-t border-border pt-1 text-sm font-bold">
+            <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold">
               <span>{t('Grand total — posted to the supplier account')}</span>
               <span className="text-primary">{formatMoney(grandTotal)}</span>
             </div>

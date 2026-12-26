@@ -88,7 +88,7 @@ public class LabGoodsReceiptService {
         }
 
         LocalDate receivedDate = request.receivedDate() != null ? request.receivedDate() : LocalDate.now();
-        BigDecimal vatRate = request.vatRate() != null ? request.vatRate() : BigDecimal.ZERO;
+        BigDecimal defaultVatRate = request.vatRate() != null ? request.vatRate() : BigDecimal.ZERO;
 
         LabGoodsReceipt receipt = new LabGoodsReceipt();
         receipt.setGrnNumber(nextGrnNumber());
@@ -96,40 +96,81 @@ public class LabGoodsReceiptService {
         receipt.setSupplierInvoiceNo(invoiceNo);
         receipt.setInvoiceDate(request.invoiceDate());
         receipt.setReceivedDate(receivedDate);
-        receipt.setVatRate(vatRate);
+        receipt.setVatRate(defaultVatRate);
         receipt.setNotes(trimToNull(request.notes()));
         // Saved before the loop so its id exists to tag onto each stock transaction below.
         receipt = receiptRepository.save(receipt);
 
-        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal netSubtotal = BigDecimal.ZERO;
+        BigDecimal totalDiscount = BigDecimal.ZERO;
+        BigDecimal totalVat = BigDecimal.ZERO;
         List<GoodsReceiptLineRow> lineRows = new ArrayList<>();
         for (GoodsReceiptLineRequest line : request.lines()) {
             InventoryItem item = itemService.load(line.itemId());
-            BigDecimal lineTotal = line.quantity().multiply(line.unitCost()).setScale(2, RoundingMode.HALF_UP);
-            subtotal = subtotal.add(lineTotal);
+            BigDecimal grossLine = line.quantity().multiply(line.unitCost()).setScale(2, RoundingMode.HALF_UP);
 
-            itemService.receiveIntoItem(item, line.batchNumber().trim(), supplier, line.expiryDate(),
-                    line.quantity(), line.unitCost(), receipt.getGrnNumber(),
+            String rawDiscType = line.discountType() != null ? line.discountType().trim().toUpperCase() : "PERCENT";
+            String discType = "FLAT".equals(rawDiscType) ? "FLAT" : "PERCENT";
+            BigDecimal discVal = line.discountValue() != null ? line.discountValue() : BigDecimal.ZERO;
+            BigDecimal lineDiscount;
+            if (discVal.signum() <= 0) {
+                lineDiscount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            } else if ("FLAT".equals(discType)) {
+                lineDiscount = discVal.min(grossLine).setScale(2, RoundingMode.HALF_UP);
+            } else {
+                BigDecimal cappedPct = discVal.min(BigDecimal.valueOf(100));
+                lineDiscount = grossLine.multiply(cappedPct)
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            }
+
+            BigDecimal lineNetBase = grossLine.subtract(lineDiscount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal effectiveUnitCost = line.quantity().signum() > 0
+                    ? lineNetBase.divide(line.quantity(), 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO;
+
+            BigDecimal lineVatRate = line.vatRate() != null ? line.vatRate() : defaultVatRate;
+            BigDecimal lineVat = lineNetBase.multiply(lineVatRate)
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            BigDecimal lineTotal = lineNetBase.add(lineVat).setScale(2, RoundingMode.HALF_UP);
+
+            netSubtotal = netSubtotal.add(lineNetBase);
+            totalDiscount = totalDiscount.add(lineDiscount);
+            totalVat = totalVat.add(lineVat);
+
+            itemService.receiveIntoItemWithPricing(item, line.batchNumber().trim(), supplier, line.expiryDate(),
+                    line.quantity(), effectiveUnitCost, receipt.getGrnNumber(),
                     trimToNull(line.storageLocation()), trimToNull(line.manufacturerLot()),
-                    REF_TYPE, receipt.getId());
+                    REF_TYPE, receipt.getId(),
+                    lineDiscount.signum() > 0 ? discType : null,
+                    lineDiscount.signum() > 0 ? discVal : null,
+                    lineDiscount,
+                    lineVatRate,
+                    lineVat);
 
             lineRows.add(new GoodsReceiptLineRow(item.getId(), item.getCode(), item.getName(),
                     line.batchNumber().trim(), line.expiryDate(), line.quantity(), item.getUnit(),
-                    line.unitCost(), lineTotal));
+                    effectiveUnitCost,
+                    lineDiscount.signum() > 0 ? discType : null,
+                    lineDiscount.signum() > 0 ? discVal : null,
+                    lineDiscount,
+                    lineVatRate,
+                    lineVat,
+                    lineTotal));
         }
 
-        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal vatAmount = subtotal.multiply(vatRate)
-                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal grandTotal = subtotal.add(vatAmount);
+        netSubtotal = netSubtotal.setScale(2, RoundingMode.HALF_UP);
+        totalDiscount = totalDiscount.setScale(2, RoundingMode.HALF_UP);
+        totalVat = totalVat.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal grandTotal = netSubtotal.add(totalVat).setScale(2, RoundingMode.HALF_UP);
 
-        receipt.setSubtotalAmount(subtotal);
-        receipt.setVatAmount(vatAmount);
+        receipt.setSubtotalAmount(netSubtotal);
+        receipt.setDiscountAmount(totalDiscount);
+        receipt.setVatAmount(totalVat);
         receipt.setGrandTotal(grandTotal);
 
         if (grandTotal.signum() > 0) {
             Long jeId = accountingBridgeService.onLabGoodsReceipt(receipt.getId(), receipt.getGrnNumber(),
-                    invoiceNo, supplier.getName(), subtotal, vatAmount, grandTotal);
+                    invoiceNo, supplier.getName(), netSubtotal, totalVat, grandTotal);
             receipt.setJournalEntryId(jeId);
 
             int n = request.lines().size();
@@ -177,18 +218,25 @@ public class LabGoodsReceiptService {
     private GoodsReceiptLineRow toLineRow(StockTransaction txn) {
         BigDecimal quantity = txn.getQuantity().abs();
         BigDecimal unitCost = txn.getUnitCost() != null ? txn.getUnitCost() : BigDecimal.ZERO;
+        BigDecimal lineNet = quantity.multiply(unitCost).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal vatAmt = txn.getVatAmount() != null ? txn.getVatAmount() : BigDecimal.ZERO;
         return new GoodsReceiptLineRow(
                 txn.getItem().getId(), txn.getItem().getCode(), txn.getItem().getName(),
                 txn.getBatch() != null ? txn.getBatch().getBatchNumber() : null,
                 txn.getBatch() != null ? txn.getBatch().getExpiryDate() : null,
                 quantity, txn.getItem().getUnit(), unitCost,
-                quantity.multiply(unitCost).setScale(2, RoundingMode.HALF_UP));
+                txn.getDiscountType(), txn.getDiscountValue(),
+                txn.getDiscountAmount() != null ? txn.getDiscountAmount() : BigDecimal.ZERO,
+                txn.getVatRate(),
+                vatAmt,
+                lineNet.add(vatAmt).setScale(2, RoundingMode.HALF_UP));
     }
 
     private GoodsReceiptResponse toResponse(LabGoodsReceipt r, List<GoodsReceiptLineRow> lines) {
         return new GoodsReceiptResponse(r.getId(), r.getGrnNumber(), r.getSupplier().getId(),
                 r.getSupplier().getName(), r.getSupplierInvoiceNo(), r.getInvoiceDate(), r.getReceivedDate(),
-                r.getVatRate(), r.getSubtotalAmount(), r.getVatAmount(), r.getGrandTotal(), r.getNotes(), lines);
+                r.getVatRate(), r.getSubtotalAmount(), r.getDiscountAmount(), r.getVatAmount(), r.getGrandTotal(),
+                r.getNotes(), lines);
     }
 
     private LabGoodsReceipt require(Long id) {

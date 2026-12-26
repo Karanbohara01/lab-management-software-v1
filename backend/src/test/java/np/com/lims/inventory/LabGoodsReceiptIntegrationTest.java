@@ -198,4 +198,38 @@ class LabGoodsReceiptIntegrationTest {
                     assertThat(b.unitCost()).isEqualByComparingTo("50.00");
                 });
     }
+
+    /** Per-item VAT (0% exempt + 13% taxable on the same bill) and per-item % / flat discounts. */
+    @Test
+    void perItemVatAndPercentageOrFlatDiscountsPostExactNetAndTaxTotals() {
+        // Line A: 10 * 100 = 1000 gross, 10% discount = 100 -> 900 net, 13% VAT = 117 -> 1017 total
+        // Line B: 5 * 200 = 1000 gross, NPR 150 flat discount = 150 -> 850 net, 0% VAT = 0 -> 850 total
+        // Bill totals: netSubtotal = 1750, totalDiscount = 250, totalVat = 117, grandTotal = 1867
+        GoodsReceiptRequest req = new GoodsReceiptRequest(
+                supplierId, "INV-MIX-" + suffix, LocalDate.now(), LocalDate.now(),
+                BigDecimal.ZERO, "Mixed VAT & discounts",
+                List.of(
+                        new GoodsReceiptLineRequest(itemAId, "LOTM1-" + suffix, LocalDate.now().plusYears(1),
+                                new BigDecimal("10"), new BigDecimal("100.00"), null, null,
+                                "PERCENT", new BigDecimal("10"), new BigDecimal("13")),
+                        new GoodsReceiptLineRequest(itemBId, "LOTM2-" + suffix, LocalDate.now().plusYears(1),
+                                new BigDecimal("5"), new BigDecimal("200.00"), null, null,
+                                "FLAT", new BigDecimal("150"), BigDecimal.ZERO)
+                ));
+
+        GoodsReceiptResponse res = receipts.receive(req);
+
+        assertThat(res.subtotalAmount()).isEqualByComparingTo("1750.00");
+        assertThat(res.discountAmount()).isEqualByComparingTo("250.00");
+        assertThat(res.vatAmount()).isEqualByComparingTo("117.00");
+        assertThat(res.grandTotal()).isEqualByComparingTo("1867.00");
+
+        // Batch unit costs store net post-discount cost (90.00 and 170.00)
+        assertThat(items.get(itemAId).batches().get(0).unitCost()).isEqualByComparingTo("90.00");
+        assertThat(items.get(itemBId).batches().get(0).unitCost()).isEqualByComparingTo("170.00");
+
+        // Supplier ledger is charged the exact grand total once
+        assertThat(supplierLedger.statement(supplierId, null, null).closingBalance())
+                .isEqualByComparingTo("1867.00");
+    }
 }
