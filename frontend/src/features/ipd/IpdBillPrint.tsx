@@ -167,7 +167,7 @@ export function IpdBillPrint({ admission, charges, deposits, onClose }: IpdBillP
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => window.print()}
-                className="px-3.5 sm:px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
+                className="px-3.5 sm:px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
               >
                 {t('Print Bill')}
               </button>
