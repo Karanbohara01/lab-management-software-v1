@@ -282,10 +282,27 @@ export function DermatologyEmrPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Longitudinal comparison photos: combines patient's full photo timeline (Visit #1 BEFORE vs Visit #4 AFTER!)
+  const mergedPatientPhotos = useMemo(() => {
+    const visitPhotos = detail?.photos ?? [];
+    const map = new Map<number, (typeof visitPhotos)[number]>();
+    for (const p of patientAllPhotos ?? []) map.set(p.id, p);
+    for (const p of visitPhotos) map.set(p.id, p);
+    return Array.from(map.values()).sort((a, b) => {
+      const cmp = (a.takenDate || '').localeCompare(b.takenDate || '');
+      return cmp !== 0 ? cmp : a.id - b.id;
+    });
+  }, [patientAllPhotos, detail?.photos]);
+
+  const priorVisits = useMemo(
+    () => (patientAllVisits ?? []).filter((v) => v.id !== detail?.visit.id),
+    [patientAllVisits, detail?.visit.id],
+  );
+
   if (loading && !detail) return <LoadingState label={t('Loading Dermatology EMR…')} />;
   if (error || !detail) return <ErrorState message={error || t('Visit not found')} onRetry={refetch} />;
 
-  const { visit, sessions, photos, prescriptions } = detail;
+  const { visit, sessions, prescriptions } = detail;
 
   const applyTemplate = (tpl: DermClinicalTemplate) => {
     setActiveTemplateId(tpl.id);
@@ -460,22 +477,6 @@ export function DermatologyEmrPage() {
       setOrderingLab(false);
     }
   };
-
-  // Longitudinal comparison photos: combines patient's full photo timeline (Visit #1 BEFORE vs Visit #4 AFTER!)
-  const mergedPatientPhotos = useMemo(() => {
-    const map = new Map<number, (typeof photos)[number]>();
-    for (const p of patientAllPhotos ?? []) map.set(p.id, p);
-    for (const p of photos) map.set(p.id, p);
-    return Array.from(map.values()).sort((a, b) => {
-      const cmp = (a.takenDate || '').localeCompare(b.takenDate || '');
-      return cmp !== 0 ? cmp : a.id - b.id;
-    });
-  }, [patientAllPhotos, photos]);
-
-  const priorVisits = useMemo(
-    () => (patientAllVisits ?? []).filter((v) => v.id !== visit.id),
-    [patientAllVisits, visit.id],
-  );
 
   const copyFromPriorVisit = (prev: DermVisit) => {
     if (prev.fitzpatrickType) setFitzpatrickType(prev.fitzpatrickType);
