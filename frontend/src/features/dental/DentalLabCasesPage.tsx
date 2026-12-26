@@ -344,8 +344,8 @@ export function DentalLabCasesPage() {
           />
         ) : (
           <>
-            {/* Mobile Cards (< lg) */}
-            <div className="divide-y divide-border lg:hidden">
+            {/* Mobile / Tablet / Compact-Laptop Cards (< xl) */}
+            <div className="divide-y divide-border xl:hidden">
               {cases.map((c) => {
                 const stMeta = STAGES.find((s) => s.key === c.stage);
                 return (
@@ -381,28 +381,51 @@ export function DentalLabCasesPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
                       <span className="truncate">{c.labName}</span>
-                      {canWrite && stMeta?.next && (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          loading={advancingId === c.id}
-                          onClick={() => handleAdvanceStage(c, stMeta.next!)}
-                          className="h-7 gap-1 px-2.5 text-[11px] shrink-0"
-                        >
-                          {t(stMeta.nextLabel!)}
-                          <ArrowRight className="h-3 w-3" />
-                        </Button>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {(c.stage === 'RECEIVED' || c.stage === 'TRY_IN') && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              setRecallTarget({
+                                patientId: c.patientId,
+                                patientName: c.patientName,
+                                visitId: c.visitId,
+                                labCaseId: c.id,
+                                recallType: 'LAB_READY',
+                                doctorName: c.doctorName,
+                                itemDetail: `${c.material} ${c.prosthesisType.replace(/_/g, ' ')}${c.toothNumbers ? ` (#${c.toothNumbers})` : ''}`,
+                              })
+                            }
+                            className="h-7 gap-1 px-2 text-[11px]"
+                          >
+                            <MessageCircle className="h-3 w-3 text-emerald-600" />
+                            {t('Notify')}
+                          </Button>
+                        )}
+                        {canWrite && stMeta?.next && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={advancingId === c.id}
+                            onClick={() => handleAdvanceStage(c, stMeta.next!)}
+                            className="h-7 gap-1 px-2.5 text-[11px] shrink-0"
+                          >
+                            {t(stMeta.nextLabel!)}
+                            <ArrowRight className="h-3 w-3" />
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
 
-            {/* Desktop Table (lg+) */}
-            <div className="hidden lg:block overflow-x-auto">
+            {/* Wide Desktop Table (xl+) */}
+            <div className="hidden xl:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border bg-surface-muted/50 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <tr>

@@ -600,17 +600,22 @@ export function DentalQueuePage() {
             />
           ) : (
             <>
-              {/* Mobile / Tablet Responsive Cards */}
-              <div className="divide-y divide-border md:hidden">
+              {/* Mobile / Tablet / Compact-Laptop Responsive Cards */}
+              <div className="divide-y divide-border xl:hidden">
                 {visitsPage.content.map((v) => {
                   const balance = Math.max(0, v.consultationFee - v.paidAmount);
                   return (
-                    <div key={v.id} className="space-y-2.5 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
+                    <div key={v.id} className="space-y-2.5 p-3.5 sm:p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-primary">{v.visitNumber}</span>
+                            <span className="font-mono text-xs font-bold text-primary whitespace-nowrap">{v.visitNumber}</span>
                             <Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status.replace(/_/g, ' ')}</Badge>
+                            {v.chairName && (
+                              <span className="rounded-md border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground whitespace-nowrap">
+                                {v.chairName}{v.scheduledTime ? ` · ${v.scheduledTime}` : ''}
+                              </span>
+                            )}
                           </div>
                           <div className="mt-1 truncate text-sm font-bold text-foreground">{v.patientName}</div>
                           <div className="text-xs text-muted">
@@ -618,15 +623,26 @@ export function DentalQueuePage() {
                             {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''} · {v.doctorName}
                           </div>
                         </div>
-                        <div className="shrink-0 text-right">
-                          <div className="font-mono text-xs font-bold text-foreground">{formatMoney(v.consultationFee)}</div>
-                          <Badge tone={v.paymentStatus === 'PAID' ? 'success' : v.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
-                            {v.paymentStatus}
-                          </Badge>
+                        <div className="shrink-0 text-right space-y-1">
+                          <div className="font-mono text-xs font-bold text-foreground whitespace-nowrap">{formatMoney(v.consultationFee)}</div>
+                          <div className="flex items-center justify-end gap-1 flex-wrap">
+                            <Badge tone={v.paymentStatus === 'PAID' ? 'success' : v.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
+                              {v.paymentStatus}
+                            </Badge>
+                            {v.invoiceId && (
+                              <Link
+                                to={`/app/invoices/${v.invoiceId}`}
+                                className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline whitespace-nowrap dark:bg-indigo-950/40 dark:text-indigo-300"
+                              >
+                                <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden />
+                                {v.invoiceNumber}
+                              </Link>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="text-xs text-muted">{v.diagnosis || v.chiefComplaint || v.visitType.replace(/_/g, ' ')}</div>
+                      <div className="text-xs text-muted line-clamp-2">{v.diagnosis || v.chiefComplaint || v.visitType.replace(/_/g, ' ')}</div>
                       {v.medicalAlerts && (
                         <div className="rounded bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                           Alert: {v.medicalAlerts}
@@ -657,7 +673,7 @@ export function DentalQueuePage() {
                           <Printer className="h-3.5 w-3.5" aria-hidden />
                         </Button>
                         <Button size="sm" loading={startingVisitId === v.id} onClick={() => handleStartConsult(v)}>
-                          {v.status === 'CHECKED_IN' ? t('Start Consult') : t('Odontogram')}
+                          {v.status === 'CHECKED_IN' ? t('Start Consult') : t('Odontogram & EMR')}
                           <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                         </Button>
                       </div>
@@ -666,18 +682,16 @@ export function DentalQueuePage() {
                 })}
               </div>
 
-              {/* Desktop Table */}
-              <div className="hidden overflow-x-auto md:block">
+              {/* Wide Desktop Table (5 compact zero-clip columns) */}
+              <div className="hidden overflow-x-auto xl:block">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-border text-left text-label uppercase text-muted">
-                      <th className="px-4 py-3">{t('Visit #')}</th>
-                      <th className="px-4 py-3">{t('Patient')}</th>
-                      <th className="px-4 py-3">{t('Dental Surgeon & Type')}</th>
-                      <th className="px-4 py-3">{t('Complaint & Alerts')}</th>
-                      <th className="px-4 py-3">{t('Fee Status')}</th>
-                      <th className="px-4 py-3">{t('Status')}</th>
-                      <th className="px-4 py-3 text-right">{t('Workspace')}</th>
+                    <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <th className="px-3.5 py-2.5">{t('Patient & Visit')}</th>
+                      <th className="px-3 py-2.5">{t('Surgeon & Chair')}</th>
+                      <th className="px-3 py-2.5">{t('Complaint & Alerts')}</th>
+                      <th className="px-3 py-2.5">{t('Fee & Status')}</th>
+                      <th className="px-3.5 py-2.5 text-right">{t('Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70">
@@ -685,51 +699,65 @@ export function DentalQueuePage() {
                       const balance = Math.max(0, v.consultationFee - v.paidAmount);
                       return (
                         <tr key={v.id} className="hover:bg-surface-muted/40">
-                          <td className="px-4 py-3">
-                            <div className="font-mono text-xs font-semibold text-foreground">{v.visitNumber}</div>
-                            <div className="text-[11px] text-muted">{v.visitDate}</div>
-                          </td>
-                          <td className="px-4 py-3">
+                          <td className="px-3.5 py-3 align-top whitespace-nowrap">
                             <div className="font-semibold text-foreground">{v.patientName}</div>
-                            <div className="text-xs text-muted">
-                              {v.patientMrn || 'WALK-IN'}
-                              {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''}
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
+                              <span className="font-mono font-semibold text-primary">{v.visitNumber}</span>
+                              <span>·</span>
+                              <span className="font-mono">{v.patientMrn || 'WALK-IN'}</span>
+                              {v.patientAgeGender && (
+                                <>
+                                  <span>·</span>
+                                  <span>{v.patientAgeGender}</span>
+                                </>
+                              )}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-foreground">{v.doctorName}</div>
-                            <div className="text-xs text-muted">{v.visitType.replace(/_/g, ' ')}</div>
+                          <td className="px-3 py-3 align-top whitespace-nowrap">
+                            <div className="text-xs font-medium text-foreground">{v.doctorName}</div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
+                              <span>{v.visitType.replace(/_/g, ' ')}</span>
+                              {v.chairName && (
+                                <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium">
+                                  {v.chairName}{v.scheduledTime ? ` · ${v.scheduledTime}` : ''}
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td className="max-w-xs px-4 py-3">
-                            <div className="truncate text-xs text-foreground">{v.diagnosis || v.chiefComplaint || '—'}</div>
+                          <td className="max-w-[230px] 2xl:max-w-[320px] px-3 py-3 align-top">
+                            <div className="truncate text-xs text-foreground" title={v.diagnosis || v.chiefComplaint || ''}>
+                              {v.diagnosis || v.chiefComplaint || '—'}
+                            </div>
                             {v.medicalAlerts && (
-                              <div className="mt-0.5 truncate text-[11px] font-semibold text-rose-600">
+                              <div className="mt-0.5 truncate text-[11px] font-semibold text-rose-600" title={v.medicalAlerts}>
                                 Alert: {v.medicalAlerts}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="font-mono text-xs font-semibold text-foreground">{formatMoney(v.consultationFee)}</div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          <td className="px-3 py-3 align-top whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                                {formatMoney(v.consultationFee)}
+                              </span>
                               <Badge tone={v.paymentStatus === 'PAID' ? 'success' : v.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
                                 {v.paymentStatus}
                               </Badge>
+                            </div>
+                            <div className="mt-1 flex items-center gap-1.5">
+                              <Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status.replace(/_/g, ' ')}</Badge>
                               {v.invoiceId && (
                                 <Link
                                   to={`/app/invoices/${v.invoiceId}`}
-                                  className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
+                                  className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline whitespace-nowrap dark:bg-indigo-950/40 dark:text-indigo-300"
                                 >
-                                  <FileCheck2 className="h-3 w-3" aria-hidden />
+                                  <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden />
                                   {v.invoiceNumber}
                                 </Link>
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status.replace(/_/g, ' ')}</Badge>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
+                          <td className="px-3.5 py-3 align-top text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1">
                               {canBill && !v.invoiceId && v.patientId && v.consultationFee > 0 && v.status !== 'CANCELLED' && (
                                 <Button variant="secondary" size="sm" loading={issuingVisitId === v.id} onClick={() => handleIssueInvoice(v)}>
                                   <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
@@ -753,7 +781,7 @@ export function DentalQueuePage() {
                                 <Printer className="h-3.5 w-3.5" aria-hidden />
                               </Button>
                               <Button size="sm" loading={startingVisitId === v.id} onClick={() => handleStartConsult(v)}>
-                                {v.status === 'CHECKED_IN' ? t('Start Consult') : t('Odontogram & EMR')}
+                                {v.status === 'CHECKED_IN' ? t('Start') : t('EMR')}
                                 <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                               </Button>
                             </div>

@@ -367,83 +367,147 @@ export function DentalPayoutsPage() {
                 />
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-surface-subtle text-[11px] uppercase tracking-wider text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-2.5">{t('Dental Specialist')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('Tx / Labs')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('Gross Rev')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('Lab Deduct')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('Net Base')}</th>
-                      <th className="px-3 py-2.5 text-center">{t('Split %')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('Specialist Due')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('Clinic Net')}</th>
-                      <th className="px-4 py-2.5 text-right">{t('Actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {data.doctors.map((row) => (
-                      <tr key={row.doctorName} className="hover:bg-surface-subtle/50">
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-foreground">{row.doctorName}</p>
-                          <p className="text-[11px] text-muted-foreground">{row.specialization}</p>
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums text-muted-foreground">
-                          {row.sessionsCount} / {row.labCasesCount}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums font-medium text-foreground">
-                          {formatMoney(row.grossRevenue)}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
-                          {row.labCostDeducted > 0 ? `− ${formatMoney(row.labCostDeducted)}` : '—'}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums text-foreground">
-                          {formatMoney(row.netRevenue)}
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-semibold">
-                            {row.sharePercent}%
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums">
-                          <p className="font-bold text-sky-600 dark:text-sky-400">{formatMoney(row.specialistPayable)}</p>
-                          {row.alreadySettled > 0 && (
-                            <p className="text-[10px] text-emerald-600">
-                              {t('Paid')}: {formatMoney(row.alreadySettled)}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
-                          {formatMoney(row.clinicRetained)}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {canManage && (
-                              <Button size="sm" variant="ghost" onClick={() => openRuleEditor(row)} title={t('Edit split rule')}>
-                                <SlidersHorizontal className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            <Button size="sm" variant="ghost" onClick={() => triggerPrintDoctor(row)} title={t('Print Statement')}>
-                              <Printer className="h-3.5 w-3.5" />
-                            </Button>
-                            {canManage && (
-                              <Button
-                                size="sm"
-                                variant={row.balancePayable > 0 ? 'primary' : 'secondary'}
-                                onClick={() => openSettleModal(row)}
-                              >
-                                <Wallet className="h-3.5 w-3.5" />
-                                {row.balancePayable > 0 ? t('Settle') : t('Settled')}
-                              </Button>
-                            )}
-                          </div>
-                        </td>
+              <>
+                {/* Mobile / Tablet / Compact-Laptop Specialist Cards */}
+                <div className="divide-y divide-border xl:hidden">
+                  {data.doctors.map((row) => (
+                    <div key={row.doctorName} className="space-y-3 p-4 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-foreground truncate">{row.doctorName}</p>
+                          <p className="text-[11px] text-muted-foreground">{row.specialization} · {row.sessionsCount} Tx / {row.labCasesCount} Labs</p>
+                        </div>
+                        <span className="shrink-0 rounded-full border border-border bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-semibold">
+                          {row.sharePercent}% {row.deductLabCost ? 'net' : 'gross'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border bg-surface-subtle p-2.5 font-mono tabular-nums">
+                        <div>
+                          <span className="block font-sans text-[10px] text-muted-foreground">{t('Gross Rev')}</span>
+                          <strong className="text-foreground">{formatMoney(row.grossRevenue)}</strong>
+                        </div>
+                        <div>
+                          <span className="block font-sans text-[10px] text-muted-foreground">{t('Lab Deduct')}</span>
+                          <strong className="text-amber-600 dark:text-amber-400">
+                            {row.labCostDeducted > 0 ? `− ${formatMoney(row.labCostDeducted)}` : '—'}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="block font-sans text-[10px] text-muted-foreground">{t('Specialist Due')}</span>
+                          <strong className="text-sky-600 dark:text-sky-400">{formatMoney(row.specialistPayable)}</strong>
+                        </div>
+                        <div>
+                          <span className="block font-sans text-[10px] text-muted-foreground">{t('Hospital Net')}</span>
+                          <strong className="text-emerald-600 dark:text-emerald-400">{formatMoney(row.clinicRetained)}</strong>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {canManage && (
+                          <Button size="sm" variant="secondary" onClick={() => openRuleEditor(row)}>
+                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            {t('Split')}
+                          </Button>
+                        )}
+                        <Button size="sm" variant="secondary" onClick={() => triggerPrintDoctor(row)}>
+                          <Printer className="h-3.5 w-3.5" />
+                          {t('Statement')}
+                        </Button>
+                        {canManage && (
+                          <Button
+                            size="sm"
+                            variant={row.balancePayable > 0 ? 'primary' : 'secondary'}
+                            onClick={() => openSettleModal(row)}
+                          >
+                            <Wallet className="h-3.5 w-3.5" />
+                            {row.balancePayable > 0 ? t('Settle Payout') : t('Settled')}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Wide Desktop Table */}
+                <div className="hidden overflow-x-auto xl:block">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border bg-surface-subtle text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-2.5">{t('Dental Specialist')}</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Tx / Labs')}</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Gross Rev')}</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Lab Deduct')}</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Net Base')}</th>
+                        <th className="px-3 py-2.5 text-center whitespace-nowrap">{t('Split %')}</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Specialist Due')}</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Clinic Net')}</th>
+                        <th className="px-4 py-2.5 text-right whitespace-nowrap">{t('Actions')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {data.doctors.map((row) => (
+                        <tr key={row.doctorName} className="hover:bg-surface-subtle/50">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-semibold text-foreground">{row.doctorName}</p>
+                            <p className="text-[11px] text-muted-foreground">{row.specialization}</p>
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-muted-foreground">
+                            {row.sessionsCount} / {row.labCasesCount}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap font-medium text-foreground">
+                            {formatMoney(row.grossRevenue)}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-amber-600 dark:text-amber-400">
+                            {row.labCostDeducted > 0 ? `− ${formatMoney(row.labCostDeducted)}` : '—'}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-foreground">
+                            {formatMoney(row.netRevenue)}
+                          </td>
+                          <td className="px-3 py-3 text-center whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-semibold">
+                              {row.sharePercent}%
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                            <p className="font-bold text-sky-600 dark:text-sky-400">{formatMoney(row.specialistPayable)}</p>
+                            {row.alreadySettled > 0 && (
+                              <p className="text-[10px] text-emerald-600">
+                                {t('Paid')}: {formatMoney(row.alreadySettled)}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap font-semibold text-emerald-600 dark:text-emerald-400">
+                            {formatMoney(row.clinicRetained)}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              {canManage && (
+                                <Button size="sm" variant="ghost" onClick={() => openRuleEditor(row)} title={t('Edit split rule')}>
+                                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                              <Button size="sm" variant="ghost" onClick={() => triggerPrintDoctor(row)} title={t('Print Statement')}>
+                                <Printer className="h-3.5 w-3.5" />
+                              </Button>
+                              {canManage && (
+                                <Button
+                                  size="sm"
+                                  variant={row.balancePayable > 0 ? 'primary' : 'secondary'}
+                                  onClick={() => openSettleModal(row)}
+                                >
+                                  <Wallet className="h-3.5 w-3.5" />
+                                  {row.balancePayable > 0 ? t('Settle') : t('Settled')}
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 

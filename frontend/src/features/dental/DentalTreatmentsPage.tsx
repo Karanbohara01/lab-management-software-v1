@@ -523,8 +523,8 @@ export function DentalTreatmentsPage() {
             />
           ) : (
             <>
-              {/* Mobile / Tablet Chairside Cards */}
-              <div className="divide-y divide-border lg:hidden">
+              {/* Mobile / Tablet / Compact-Laptop Chairside Cards */}
+              <div className="divide-y divide-border xl:hidden">
                 {pageData.content.map((s) => {
                   const net = Math.max(0, s.feeAmount - s.discountAmount);
                   const due = Math.max(0, net - s.paidAmount);
@@ -626,8 +626,8 @@ export function DentalTreatmentsPage() {
                 })}
               </div>
 
-              {/* Desktop Table */}
-              <div className="hidden overflow-x-auto lg:block">
+              {/* Wide Desktop Table */}
+              <div className="hidden overflow-x-auto xl:block">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-label uppercase text-muted">
