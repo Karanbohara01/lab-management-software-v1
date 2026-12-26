@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowRightLeft,
+  ArrowUpRight,
   BookOpen,
   Building2,
   Calculator,
@@ -22,7 +24,6 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { PageHeader } from '@/components/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -46,10 +47,13 @@ import { JournalVoucherModal } from './JournalVoucherModal';
 import { JournalDetailModal } from './JournalDetailModal';
 import { ExpenseModal } from './ExpenseModal';
 import { ExpensePayModal } from './ExpensePayModal';
+import { AccountingAnalyticsPanel } from './AccountingAnalyticsPanel';
+import { QuickContraModal } from './QuickContraModal';
 import { FinancialStatementPrintDocument, type StatementPrintPayload } from './AccountingPrintDocuments';
 import type {
   Account,
   AccountLedgerReport,
+  AccountingAnalytics,
   AccountingOverview,
   AccountType,
   AgingReport,
@@ -116,6 +120,9 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
 
   // Shared master data
   const [overview, setOverview] = useState<AccountingOverview | null>(null);
+  const [analytics, setAnalytics] = useState<AccountingAnalytics | null>(null);
+  const [analyticsMonths, setAnalyticsMonths] = useState<number>(6);
+  const [showQuickContra, setShowQuickContra] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [fiscalYears, setFiscalYears] = useState<FiscalYear[]>([]);
   const [bridgeFailures, setBridgeFailures] = useState<BridgeFailureItem[]>([]);
@@ -196,16 +203,18 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
     setLoading(true);
     setError(null);
     try {
-      const [ov, accs, fys, failures] = await Promise.all([
+      const [ov, accs, fys, failures, an] = await Promise.all([
         accountingApi.overview(),
         accountingApi.listAccounts(),
         accountingApi.listFiscalYears(),
         accountingApi.listBridgeFailures().catch(() => [] as BridgeFailureItem[]),
+        accountingApi.analytics(analyticsMonths).catch(() => null),
       ]);
       setOverview(ov);
       setAccounts(accs);
       setFiscalYears(fys);
       setBridgeFailures(failures);
+      setAnalytics(an);
       if (!ledgerAccountId && accs[0]) {
         setLedgerAccountId(String(accs[0].id));
       }
@@ -218,7 +227,46 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
     } finally {
       setLoading(false);
     }
-  }, [ledgerAccountId, reconAccountId]);
+  }, [ledgerAccountId, reconAccountId, analyticsMonths]);
+
+  const drillToAccountLedger = useCallback(
+    (accountId: number) => {
+      setLedgerAccountId(String(accountId));
+      setReportTab('ledger');
+      switchTab('reports');
+    },
+    [],
+  );
+
+  const applyPeriodPreset = (preset: 'today' | 'month' | '30d' | 'quarter' | 'fy') => {
+    const now = new Date();
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const todayStr = iso(now);
+    if (preset === 'today') {
+      setFromDate(todayStr);
+      setToDate(todayStr);
+    } else if (preset === 'month') {
+      setFromDate(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`);
+      setToDate(todayStr);
+    } else if (preset === '30d') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 29);
+      setFromDate(iso(start));
+      setToDate(todayStr);
+    } else if (preset === 'quarter') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 89);
+      setFromDate(iso(start));
+      setToDate(todayStr);
+    } else if (preset === 'fy') {
+      const curFy = fiscalYears.find((f) => f.isCurrent) ?? fiscalYears[0];
+      if (curFy) {
+        setFromDate(curFy.startDate);
+        setToDate(curFy.endDate < todayStr ? curFy.endDate : todayStr);
+      }
+    }
+  };
 
   useEffect(() => {
     void loadCore();
@@ -581,16 +629,42 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
     bankRecon && bankStmtBalance !== '' ? Number(bankStmtBalance) - bankRecon.clearedBalance : null;
 
   return (
-    <div className="space-y-5 print:hidden">
-      <PageHeader
-        title="Accounting & General Ledger"
-        description={`CA & IRD-Ready Double-Entry Accounting, Tax Registers & Bank Reconciliation · FY ${overview?.currentFiscalYear ?? ''}`}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-4 print:hidden">
+      {/* Enterprise Monochrome Accounting Command Header */}
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-3 lg:px-5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-muted text-muted-foreground">
+              <Calculator className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="font-display text-base font-semibold tracking-tight text-foreground truncate">
+                  Accounting &amp; General Ledger
+                </h1>
+                {overview?.currentFiscalYear && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    FY {overview.currentFiscalYear} BS
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground truncate">
+                Double-Entry GL, IRD VAT &amp; e-TDS Registers, Department P&amp;L, Sub-Ledger Aging &amp; Bank Reconciliation
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {canWrite && (
               <>
+                {canPost && (
+                  <Button size="sm" variant="secondary" onClick={() => setShowQuickContra(true)}>
+                    <ArrowRightLeft className="h-3.5 w-3.5" /> Quick Transfer
+                  </Button>
+                )}
                 <Button size="sm" variant="secondary" onClick={() => setShowNewExpense(true)}>
-                  <Receipt className="h-4 w-4" /> Record Expense
+                  <Receipt className="h-3.5 w-3.5" /> Expense
                 </Button>
                 <Button
                   size="sm"
@@ -599,43 +673,47 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                     setShowNewJournal(true);
                   }}
                 >
-                  <Plus className="h-4 w-4" /> New Voucher
+                  <Plus className="h-3.5 w-3.5" /> New Voucher
                 </Button>
               </>
             )}
           </div>
-        }
-      />
+        </div>
 
-      {/* Top Navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
-        {(
-          [
-            { key: 'overview', label: 'Overview & Day Book', icon: Calculator },
-            { key: 'journals', label: 'Journal Vouchers', icon: BookOpen },
-            { key: 'expenses', label: 'Expenses & Payables', icon: Receipt },
-            { key: 'coa', label: 'Chart of Accounts & FY', icon: Building2 },
-            { key: 'reports', label: 'Financial Statements & Recon', icon: FileSpreadsheet },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => switchTab(item.key)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                active
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted hover:bg-surface-muted hover:text-foreground'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {item.label}
-            </button>
-          );
-        })}
+        {/* Clean Underline Tab Navigation */}
+        <nav className="flex items-center gap-1 overflow-x-auto bg-surface px-3 lg:px-4 [&::-webkit-scrollbar]:hidden">
+          {(
+            [
+              { key: 'overview', label: 'Overview & Analytics', icon: Calculator, badge: undefined },
+              { key: 'journals', label: 'Journal Vouchers', icon: BookOpen, badge: overview?.draftVouchersCount || undefined },
+              { key: 'expenses', label: 'Expenses & Payables', icon: Receipt, badge: overview?.pendingExpensesCount || undefined },
+              { key: 'coa', label: 'Chart of Accounts & FY', icon: Building2, badge: undefined },
+              { key: 'reports', label: 'Financial Statements & Recon', icon: FileSpreadsheet, badge: undefined },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => switchTab(item.key)}
+                className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs transition-colors cursor-pointer ${
+                  active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-primary' : 'text-muted-foreground'}`} />
+                <span>{item.label}</span>
+                {typeof item.badge === 'number' && item.badge > 0 && (
+                  <span className="rounded-md border border-border bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-muted-foreground">
+                    {item.badge}
+                  </span>
+                )}
+                {active && <span className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-primary" />}
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       {/* Integrity & Bridge Failure Alerts */}
@@ -741,6 +819,13 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
             </Card>
           </div>
 
+          <AccountingAnalyticsPanel
+            analytics={analytics}
+            months={analyticsMonths}
+            onMonthsChange={setAnalyticsMonths}
+            onDrillAccount={drillToAccountLedger}
+          />
+
           <Card>
             <CardHeader
               title="Recent Journal Vouchers (Day Book)"
@@ -755,51 +840,77 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                 </Button>
               }
             />
-            <CardBody className="p-0 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
-                  <tr>
-                    <th className="px-4 py-2.5 text-left">Voucher #</th>
-                    <th className="px-4 py-2.5 text-left">Date</th>
-                    <th className="px-4 py-2.5 text-left">Type</th>
-                    <th className="px-4 py-2.5 text-left">Narration</th>
-                    <th className="px-4 py-2.5 text-right">Amount</th>
-                    <th className="px-4 py-2.5 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {overview.recentVouchers.length === 0 ? (
+            <CardBody className="p-0">
+              {/* Mobile Cards (< lg) */}
+              <div className="divide-y divide-border lg:hidden">
+                {overview.recentVouchers.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-muted">No vouchers posted yet.</div>
+                ) : (
+                  overview.recentVouchers.map((v) => (
+                    <div
+                      key={v.id}
+                      onClick={() => setSelectedJournalId(v.id)}
+                      className="p-3.5 space-y-1 cursor-pointer hover:bg-surface-muted/40 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-primary">{v.voucherNumber}</span>
+                        <span className="font-mono font-bold tabular-nums">{formatMoney(v.totalDebit)}</span>
+                      </div>
+                      <p className="text-foreground truncate">{v.narration}</p>
+                      <div className="flex items-center justify-between text-[11px] text-muted">
+                        <span>{v.entryDate} · {v.voucherType}</span>
+                        <Badge tone={v.status === 'POSTED' ? 'success' : v.status === 'REVERSED' ? 'danger' : 'warning'}>{v.status}</Badge>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              {/* Zero-Scroll Fixed Desktop Table (lg+) */}
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-xs">
+                  <thead className="bg-surface-muted/50 text-[11px] uppercase text-muted">
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                        No vouchers posted yet.
-                      </td>
+                      <th className="w-[20%] px-3.5 py-2.5 text-left">Voucher &amp; Date</th>
+                      <th className="w-[15%] px-3 py-2.5 text-left">Type</th>
+                      <th className="w-[39%] px-3 py-2.5 text-left">Narration</th>
+                      <th className="w-[14%] px-3 py-2.5 text-right">Amount</th>
+                      <th className="w-[12%] px-3.5 py-2.5 text-center">Status</th>
                     </tr>
-                  ) : (
-                    overview.recentVouchers.map((v) => (
-                      <tr
-                        key={v.id}
-                        onClick={() => setSelectedJournalId(v.id)}
-                        className="cursor-pointer hover:bg-surface-muted/40"
-                      >
-                        <td className="px-4 py-2.5 font-mono text-xs font-semibold text-primary">
-                          {v.voucherNumber}
-                        </td>
-                        <td className="px-4 py-2.5 text-xs text-muted">{v.entryDate}</td>
-                        <td className="px-4 py-2.5 text-xs">{v.voucherType}</td>
-                        <td className="px-4 py-2.5 max-w-md truncate">{v.narration}</td>
-                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(v.totalDebit)}
-                        </td>
-                        <td className="px-4 py-2.5 text-center">
-                          <Badge tone={v.status === 'POSTED' ? 'success' : v.status === 'REVERSED' ? 'danger' : 'warning'}>
-                            {v.status}
-                          </Badge>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {overview.recentVouchers.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                          No vouchers posted yet.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      overview.recentVouchers.map((v) => (
+                        <tr
+                          key={v.id}
+                          onClick={() => setSelectedJournalId(v.id)}
+                          className="cursor-pointer hover:bg-surface-muted/40"
+                        >
+                          <td className="px-3.5 py-2.5">
+                            <div className="font-mono font-semibold text-primary truncate">{v.voucherNumber}</div>
+                            <div className="text-[10px] text-muted">{v.entryDate}</div>
+                          </td>
+                          <td className="px-3 py-2.5 text-muted truncate">{v.voucherType}</td>
+                          <td className="px-3 py-2.5 truncate" title={v.narration}>{v.narration}</td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums">
+                            {formatMoney(v.totalDebit)}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-center">
+                            <Badge tone={v.status === 'POSTED' ? 'success' : v.status === 'REVERSED' ? 'danger' : 'warning'}>
+                              {v.status}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </CardBody>
           </Card>
         </div>
@@ -882,43 +993,65 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
               </div>
             }
           />
-          <CardBody className="p-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
-                <tr>
-                  <th className="px-4 py-2.5 text-left">Voucher #</th>
-                  <th className="px-4 py-2.5 text-left">Date</th>
-                  <th className="px-4 py-2.5 text-left">Type</th>
-                  <th className="px-4 py-2.5 text-left">Narration</th>
-                  <th className="px-4 py-2.5 text-right">Debit</th>
-                  <th className="px-4 py-2.5 text-right">Credit</th>
-                  <th className="px-4 py-2.5 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {journals.map((v) => (
-                  <tr
-                    key={v.id}
-                    onClick={() => setSelectedJournalId(v.id)}
-                    className="cursor-pointer hover:bg-surface-muted/40"
-                  >
-                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-primary">
-                      {v.voucherNumber}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-muted">{v.entryDate}</td>
-                    <td className="px-4 py-2.5 text-xs">{v.voucherType}</td>
-                    <td className="px-4 py-2.5 max-w-md truncate">{v.narration}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{formatMoney(v.totalDebit)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{formatMoney(v.totalCredit)}</td>
-                    <td className="px-4 py-2.5 text-center">
-                      <Badge tone={v.status === 'POSTED' ? 'success' : v.status === 'REVERSED' ? 'danger' : 'warning'}>
-                        {v.status}
-                      </Badge>
-                    </td>
+          <CardBody className="p-0">
+            {/* Mobile Cards (< lg) */}
+            <div className="divide-y divide-border lg:hidden">
+              {journals.map((v) => (
+                <div
+                  key={v.id}
+                  onClick={() => setSelectedJournalId(v.id)}
+                  className="p-3.5 space-y-1 cursor-pointer hover:bg-surface-muted/40 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-primary">{v.voucherNumber}</span>
+                    <span className="font-mono font-bold tabular-nums">{formatMoney(v.totalDebit)}</span>
+                  </div>
+                  <p className="text-foreground truncate">{v.narration}</p>
+                  <div className="flex items-center justify-between text-[11px] text-muted">
+                    <span>{v.entryDate} · {v.voucherType}</span>
+                    <Badge tone={v.status === 'POSTED' ? 'success' : v.status === 'REVERSED' ? 'danger' : 'warning'}>{v.status}</Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {/* Zero-Scroll Desktop Table (lg+) */}
+            <div className="hidden lg:block">
+              <table className="w-full table-fixed text-xs">
+                <thead className="bg-surface-muted/50 text-[11px] uppercase text-muted">
+                  <tr>
+                    <th className="w-[18%] px-3.5 py-2.5 text-left">Voucher &amp; Date</th>
+                    <th className="w-[14%] px-3 py-2.5 text-left">Type</th>
+                    <th className="w-[34%] px-3 py-2.5 text-left">Narration</th>
+                    <th className="w-[12%] px-3 py-2.5 text-right">Debit</th>
+                    <th className="w-[12%] px-3 py-2.5 text-right">Credit</th>
+                    <th className="w-[10%] px-3.5 py-2.5 text-center">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {journals.map((v) => (
+                    <tr
+                      key={v.id}
+                      onClick={() => setSelectedJournalId(v.id)}
+                      className="cursor-pointer hover:bg-surface-muted/40"
+                    >
+                      <td className="px-3.5 py-2.5">
+                        <div className="font-mono font-semibold text-primary truncate">{v.voucherNumber}</div>
+                        <div className="text-[10px] text-muted">{v.entryDate}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-muted truncate">{v.voucherType}</td>
+                      <td className="px-3 py-2.5 truncate" title={v.narration}>{v.narration}</td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatMoney(v.totalDebit)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatMoney(v.totalCredit)}</td>
+                      <td className="px-3.5 py-2.5 text-center">
+                        <Badge tone={v.status === 'POSTED' ? 'success' : v.status === 'REVERSED' ? 'danger' : 'warning'}>
+                          {v.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <PaginationBar page={jPage} totalPages={jTotalPages} totalItems={jTotalItems} onPageChange={setJPage} />
           </CardBody>
         </Card>
@@ -980,100 +1113,148 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
               </div>
             }
           />
-          <CardBody className="p-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
-                <tr>
-                  <th className="px-3 py-2.5 text-left">Expense #</th>
-                  <th className="px-3 py-2.5 text-left">Bill / Due Date</th>
-                  <th className="px-3 py-2.5 text-left">Vendor</th>
-                  <th className="px-3 py-2.5 text-left">Account</th>
-                  <th className="px-3 py-2.5 text-right">Total / VAT</th>
-                  <th className="px-3 py-2.5 text-right">TDS</th>
-                  <th className="px-3 py-2.5 text-right">Due Balance</th>
-                  <th className="px-3 py-2.5 text-center">Status</th>
-                  <th className="px-3 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {expenses.map((exp) => (
-                  <tr key={exp.id} className="hover:bg-surface-muted/30">
-                    <td className="px-3 py-2.5 font-mono text-xs font-semibold">
-                      {exp.expenseNumber}
-                      {exp.attachmentDataUri && (
-                        <button
-                          type="button"
-                          title="View Attached Vendor Bill"
-                          onClick={() => setPreviewBill(exp)}
-                          className="ml-1.5 inline-flex text-primary hover:underline"
-                        >
-                          <Paperclip className="h-3.5 w-3.5" />
-                        </button>
+          <CardBody className="p-0">
+            {/* Mobile Expense Cards (< lg) */}
+            <div className="divide-y divide-border lg:hidden">
+              {expenses.map((exp) => (
+                <div key={exp.id} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-semibold text-primary">{exp.expenseNumber}</span>
+                        {exp.attachmentDataUri && (
+                          <button type="button" onClick={() => setPreviewBill(exp)} className="text-primary">
+                            <Paperclip className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <p className="font-semibold text-foreground truncate">{exp.vendorName}</p>
+                      <p className="text-[11px] text-muted truncate">{exp.categoryAccountCode} — {exp.categoryAccountName}</p>
+                    </div>
+                    <div className="text-right shrink-0 font-mono">
+                      <div className="font-bold text-foreground">{formatMoney(exp.totalAmount)}</div>
+                      {exp.remainingBalance > 0 && (
+                        <div className="text-[10px] text-rose-600">Due: {formatMoney(exp.remainingBalance)}</div>
                       )}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-muted">
-                      <div>{exp.expenseDate}</div>
-                      {exp.dueDate !== exp.expenseDate && (
-                        <div className="text-[10.5px]">Due: {exp.dueDate}</div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="font-medium text-xs">{exp.vendorName}</div>
-                      {exp.vendorPan && <div className="text-[10.5px] text-muted">PAN: {exp.vendorPan}</div>}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs">
-                      {exp.categoryAccountCode} — {exp.categoryAccountName}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-xs tabular-nums">
-                      <div className="font-semibold">{formatMoney(exp.totalAmount)}</div>
-                      {exp.vatAmount > 0 && (
-                        <div className="text-[10px] text-muted">
-                          VAT {formatMoney(exp.vatAmount)} {exp.vatRecoverable ? '(ITC)' : ''}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-xs tabular-nums">
-                      {exp.tdsAmount > 0 ? formatMoney(exp.tdsAmount) : '—'}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-xs font-mono font-bold tabular-nums">
-                      {exp.remainingBalance > 0 ? formatMoney(exp.remainingBalance) : '—'}
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <Badge
-                        tone={
-                          exp.status === 'PAID'
-                            ? 'success'
-                            : exp.status === 'APPROVED' || exp.status === 'PARTIALLY_PAID'
-                              ? 'info'
-                              : exp.status === 'CANCELLED'
-                                ? 'danger'
-                                : 'warning'
-                        }
-                      >
-                        {exp.status}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge tone={exp.status === 'PAID' ? 'success' : exp.status === 'APPROVED' || exp.status === 'PARTIALLY_PAID' ? 'info' : exp.status === 'CANCELLED' ? 'danger' : 'warning'}>
+                      {exp.status}
+                    </Badge>
+                    <div className="flex items-center gap-1">
                       {canPost && exp.status === 'DRAFT' && (
-                        <Button size="sm" variant="secondary" onClick={() => setApproveExpenseTarget(exp)}>
-                          Approve
-                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => setApproveExpenseTarget(exp)}>Approve</Button>
                       )}
                       {canPost && (exp.status === 'DRAFT' || exp.status === 'APPROVED' || exp.status === 'PARTIALLY_PAID') && (
-                        <Button size="sm" onClick={() => setPayExpenseTarget(exp)}>
-                          Pay
-                        </Button>
+                        <Button size="sm" onClick={() => setPayExpenseTarget(exp)}>Pay</Button>
                       )}
                       {canWrite && (exp.status === 'DRAFT' || exp.status === 'APPROVED') && (
-                        <Button size="sm" variant="ghost" title="Cancel Bill" onClick={() => void handleCancelExpense(exp)}>
+                        <Button size="sm" variant="ghost" onClick={() => void handleCancelExpense(exp)}>
                           <XCircle className="h-3.5 w-3.5 text-danger" />
                         </Button>
                       )}
-                    </td>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {/* Zero-Scroll Fixed Desktop Table (lg+) */}
+            <div className="hidden lg:block">
+              <table className="w-full table-fixed text-xs">
+                <thead className="bg-surface-muted/50 text-[11px] uppercase text-muted">
+                  <tr>
+                    <th className="w-[18%] px-3.5 py-2.5 text-left">Bill # &amp; Date</th>
+                    <th className="w-[24%] px-3 py-2.5 text-left">Vendor &amp; Account</th>
+                    <th className="w-[18%] px-3 py-2.5 text-right">Total, VAT &amp; TDS</th>
+                    <th className="w-[18%] px-3 py-2.5 text-right">Due &amp; Status</th>
+                    <th className="w-[22%] px-3.5 py-2.5 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {expenses.map((exp) => (
+                    <tr key={exp.id} className="hover:bg-surface-muted/30">
+                      <td className="px-3.5 py-2.5 align-top">
+                        <div className="font-mono font-semibold text-foreground flex items-center gap-1">
+                          <span className="truncate">{exp.expenseNumber}</span>
+                          {exp.attachmentDataUri && (
+                            <button
+                              type="button"
+                              title="View Attached Vendor Bill"
+                              onClick={() => setPreviewBill(exp)}
+                              className="inline-flex text-primary hover:underline shrink-0 cursor-pointer"
+                            >
+                              <Paperclip className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-muted">{exp.expenseDate}</div>
+                        {exp.dueDate !== exp.expenseDate && (
+                          <div className="text-[10px] text-amber-600">Due: {exp.dueDate}</div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 align-top">
+                        <div className="font-semibold text-foreground truncate" title={exp.vendorName}>{exp.vendorName}</div>
+                        <div className="text-[11px] text-muted truncate" title={`${exp.categoryAccountCode} — ${exp.categoryAccountName}`}>
+                          {exp.categoryAccountCode} — {exp.categoryAccountName}
+                        </div>
+                        {exp.vendorPan && <div className="text-[10px] font-mono text-muted">PAN: {exp.vendorPan}</div>}
+                      </td>
+                      <td className="px-3 py-2.5 align-top text-right font-mono tabular-nums">
+                        <div className="font-semibold text-foreground">{formatMoney(exp.totalAmount)}</div>
+                        {exp.vatAmount > 0 && (
+                          <div className="text-[10px] text-muted">
+                            VAT {formatMoney(exp.vatAmount)}{exp.vatRecoverable ? ' (ITC)' : ''}
+                          </div>
+                        )}
+                        {exp.tdsAmount > 0 && (
+                          <div className="text-[10px] text-rose-600">TDS {formatMoney(exp.tdsAmount)}</div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 align-top text-right">
+                        <div className="font-mono font-bold tabular-nums text-foreground">
+                          {exp.remainingBalance > 0 ? formatMoney(exp.remainingBalance) : 'Settled'}
+                        </div>
+                        <div className="mt-1 flex justify-end">
+                          <Badge
+                            tone={
+                              exp.status === 'PAID'
+                                ? 'success'
+                                : exp.status === 'APPROVED' || exp.status === 'PARTIALLY_PAID'
+                                  ? 'info'
+                                  : exp.status === 'CANCELLED'
+                                    ? 'danger'
+                                    : 'warning'
+                            }
+                          >
+                            {exp.status}
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 align-top text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-1">
+                          {canPost && exp.status === 'DRAFT' && (
+                            <Button size="sm" variant="secondary" className="h-7 px-2 text-[11px]" onClick={() => setApproveExpenseTarget(exp)}>
+                              Approve
+                            </Button>
+                          )}
+                          {canPost && (exp.status === 'DRAFT' || exp.status === 'APPROVED' || exp.status === 'PARTIALLY_PAID') && (
+                            <Button size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => setPayExpenseTarget(exp)}>
+                              Pay
+                            </Button>
+                          )}
+                          {canWrite && (exp.status === 'DRAFT' || exp.status === 'APPROVED') && (
+                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Cancel Bill" onClick={() => void handleCancelExpense(exp)}>
+                              <XCircle className="h-3.5 w-3.5 text-danger" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <PaginationBar page={ePage} totalPages={eTotalPages} totalItems={eTotalItems} onPageChange={setEPage} />
           </CardBody>
         </Card>
@@ -1116,56 +1297,68 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                 </div>
               }
             />
-            <CardBody className="p-0 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
+            <CardBody className="p-0">
+              <table className="w-full table-fixed text-xs">
+                <thead className="bg-surface-muted/50 text-[11px] uppercase text-muted">
                   <tr>
-                    <th className="px-3 py-2 text-left">Code</th>
-                    <th className="px-3 py-2 text-left">Account Name</th>
-                    <th className="px-3 py-2 text-left">Type</th>
-                    <th className="px-3 py-2 text-right">Opening Bal</th>
-                    <th className="px-3 py-2 text-center">Status</th>
-                    <th className="px-3 py-2 text-right">Actions</th>
+                    <th className="w-[13%] px-3 py-2 text-left">Code</th>
+                    <th className="w-[37%] px-3 py-2 text-left">Account Name</th>
+                    <th className="w-[15%] px-3 py-2 text-left">Type</th>
+                    <th className="w-[15%] px-3 py-2 text-right">Opening Bal</th>
+                    <th className="w-[10%] px-3 py-2 text-center">Status</th>
+                    <th className="w-[10%] px-3 py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filteredAccounts.map((a) => (
                     <tr key={a.id} className="hover:bg-surface-muted/30">
-                      <td className="px-3 py-2 font-mono text-xs font-semibold">{a.code}</td>
-                      <td className="px-3 py-2">
-                        <div className="font-medium text-xs text-foreground">
-                          {a.name}{' '}
-                          {a.isSystem && <span className="text-[10px] text-muted font-normal">(System)</span>}
-                        </div>
-                        {a.description && <div className="text-[11px] text-muted">{a.description}</div>}
+                      <td className="px-3 py-2 font-mono font-semibold text-primary">
+                        <button type="button" onClick={() => drillToAccountLedger(a.id)} className="hover:underline cursor-pointer" title="Open Ledger">
+                          {a.code}
+                        </button>
                       </td>
-                      <td className="px-3 py-2 text-xs">{a.accountType}</td>
-                      <td className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                      <td className="px-3 py-2">
+                        <button
+                          type="button"
+                          onClick={() => drillToAccountLedger(a.id)}
+                          className="group flex items-center gap-1 font-medium text-foreground hover:text-primary text-left max-w-full cursor-pointer"
+                        >
+                          <span className="truncate">{a.name}</span>
+                          {a.isSystem && <span className="text-[10px] text-muted font-normal shrink-0">(Sys)</span>}
+                          <ArrowUpRight className="h-3 w-3 opacity-0 group-hover:opacity-100 shrink-0" />
+                        </button>
+                        {a.description && <div className="text-[10px] text-muted truncate" title={a.description}>{a.description}</div>}
+                      </td>
+                      <td className="px-3 py-2 text-muted truncate">{a.accountType}</td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums">
                         {a.openingBalance !== 0 ? formatMoney(a.openingBalance) : '—'}
                       </td>
                       <td className="px-3 py-2 text-center">
-                        <Badge tone={a.active ? 'success' : 'neutral'}>{a.active ? 'Active' : 'Inactive'}</Badge>
+                        <Badge tone={a.active ? 'success' : 'neutral'}>{a.active ? 'Active' : 'Off'}</Badge>
                       </td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
-                        {canWrite && (
-                          <Button size="sm" variant="ghost" title="Edit Account" onClick={() => openAccountEditor(a)}>
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                        {canWrite && !a.isSystem && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title={a.active ? 'Deactivate Account' : 'Reactivate Account'}
-                            onClick={async () => {
-                              await accountingApi.toggleAccountActive(a.id);
-                              toast.success(`${a.active ? 'Deactivated' : 'Activated'} ${a.code}`);
-                              void loadCore();
-                            }}
-                          >
-                            <Power className={`h-3.5 w-3.5 ${a.active ? 'text-muted' : 'text-emerald-600'}`} />
-                          </Button>
-                        )}
+                      <td className="px-3 py-2 text-right">
+                        <div className="inline-flex items-center justify-end gap-0.5">
+                          {canWrite && (
+                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Edit Account" onClick={() => openAccountEditor(a)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                          {canWrite && !a.isSystem && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 w-7 p-0"
+                              title={a.active ? 'Deactivate Account' : 'Reactivate Account'}
+                              onClick={async () => {
+                                await accountingApi.toggleAccountActive(a.id);
+                                toast.success(`${a.active ? 'Deactivated' : 'Activated'} ${a.code}`);
+                                void loadCore();
+                              }}
+                            >
+                              <Power className={`h-3.5 w-3.5 ${a.active ? 'text-muted' : 'text-emerald-600'}`} />
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1267,6 +1460,28 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
             </div>
 
             <div className="flex flex-wrap items-end gap-2">
+              {reportTab !== 'balance-sheet' && reportTab !== 'aging' && (
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface-subtle p-0.5 text-[11px]">
+                  {(
+                    [
+                      { k: 'today', l: 'Today' },
+                      { k: 'month', l: 'Month' },
+                      { k: '30d', l: '30d' },
+                      { k: 'quarter', l: '90d' },
+                      { k: 'fy', l: 'Full FY' },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.k}
+                      type="button"
+                      onClick={() => applyPeriodPreset(p.k)}
+                      className="rounded-md px-2 py-1 font-medium text-muted-foreground hover:bg-surface hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      {p.l}
+                    </button>
+                  ))}
+                </div>
+              )}
               {reportTab === 'ledger' && (
                 <div className="w-full sm:w-60">
                   <Combobox
@@ -1298,23 +1513,29 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
               )}
               <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 w-full text-xs sm:w-36" />
 
-              {reportTab !== 'reconciliation' && reportTab !== 'aging' && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (reportTab === 'trial-balance' && trialBalance) triggerStatementPrint({ kind: 'trial-balance', data: trialBalance });
-                    else if (reportTab === 'profit-loss' && profitLoss) triggerStatementPrint({ kind: 'profit-loss', data: profitLoss });
-                    else if (reportTab === 'department-pl' && deptPl) triggerStatementPrint({ kind: 'department-pl', data: deptPl });
-                    else if (reportTab === 'balance-sheet' && balanceSheet) triggerStatementPrint({ kind: 'balance-sheet', data: balanceSheet });
-                    else if (reportTab === 'cash-flow' && cashFlow) triggerStatementPrint({ kind: 'cash-flow', data: cashFlow });
-                    else if (reportTab === 'ledger' && ledgerReport) triggerStatementPrint({ kind: 'ledger', data: ledgerReport });
-                    else if (reportTab === 'tax-summary' && taxSummary) triggerStatementPrint({ kind: 'tax-summary', data: taxSummary });
-                  }}
-                >
-                  <Printer className="h-3.5 w-3.5" /> Print
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  if (reportTab === 'trial-balance' && trialBalance) triggerStatementPrint({ kind: 'trial-balance', data: trialBalance });
+                  else if (reportTab === 'profit-loss' && profitLoss) triggerStatementPrint({ kind: 'profit-loss', data: profitLoss });
+                  else if (reportTab === 'department-pl' && deptPl) triggerStatementPrint({ kind: 'department-pl', data: deptPl });
+                  else if (reportTab === 'balance-sheet' && balanceSheet) triggerStatementPrint({ kind: 'balance-sheet', data: balanceSheet });
+                  else if (reportTab === 'cash-flow' && cashFlow) triggerStatementPrint({ kind: 'cash-flow', data: cashFlow });
+                  else if (reportTab === 'ledger' && ledgerReport) triggerStatementPrint({ kind: 'ledger', data: ledgerReport });
+                  else if (reportTab === 'tax-summary' && taxSummary) triggerStatementPrint({ kind: 'tax-summary', data: taxSummary });
+                  else if (reportTab === 'aging' && aging) triggerStatementPrint({ kind: 'aging', data: aging });
+                  else if (reportTab === 'reconciliation' && bankRecon) {
+                    triggerStatementPrint({
+                      kind: 'reconciliation',
+                      data: bankRecon,
+                      bankStmtBalance: bankStmtBalance !== '' ? Number(bankStmtBalance) : null,
+                    });
+                  }
+                }}
+              >
+                <Printer className="h-3.5 w-3.5" /> Print
+              </Button>
               {reportTab !== 'cash-flow' && reportTab !== 'reconciliation' && (
                 <Button size="sm" variant="secondary" onClick={handleExportCurrentCsv}>
                   <Download className="h-3.5 w-3.5" /> CSV
@@ -1351,8 +1572,13 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {trialBalance.rows.map((r) => (
-                      <tr key={r.accountId}>
-                        <td className="px-3 py-2 font-mono text-xs">{r.code}</td>
+                      <tr
+                        key={r.accountId}
+                        onClick={() => drillToAccountLedger(r.accountId)}
+                        className="cursor-pointer hover:bg-surface-muted/40 transition-colors"
+                        title="Click to inspect General Ledger for this account"
+                      >
+                        <td className="px-3 py-2 font-mono text-xs font-semibold text-primary">{r.code}</td>
                         <td className="px-3 py-2 font-medium text-xs">{r.name}</td>
                         <td className="px-3 py-2 text-right text-xs tabular-nums">{formatMoney(r.openingDebit)}</td>
                         <td className="px-3 py-2 text-right text-xs tabular-nums">{formatMoney(r.openingCredit)}</td>
@@ -1379,38 +1605,48 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
             </Card>
           )}
 
-          {/* 2. PROFIT & LOSS */}
+          {/* 2. PROFIT & LOSS (Click any row to drill down to Ledger) */}
           {reportTab === 'profit-loss' && profitLoss && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Card>
-                <CardHeader title="Operating Income" />
-                <CardBody className="space-y-2">
+                <CardHeader title="Operating Income" description="Click any line to view ledger entries" />
+                <CardBody className="space-y-1">
                   {profitLoss.incomeRows.map((r) => (
-                    <div key={r.accountId} className="flex justify-between text-sm">
-                      <span>{r.code} — {r.name}</span>
-                      <span className="font-semibold tabular-nums">{formatMoney(r.amount)}</span>
-                    </div>
+                    <button
+                      key={r.accountId}
+                      type="button"
+                      onClick={() => drillToAccountLedger(r.accountId)}
+                      className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-muted/50 cursor-pointer"
+                    >
+                      <span className="truncate"><span className="font-mono text-xs text-primary mr-1">{r.code}</span> — {r.name}</span>
+                      <span className="font-semibold tabular-nums shrink-0">{formatMoney(r.amount)}</span>
+                    </button>
                   ))}
-                  <div className="border-t border-border pt-2 flex justify-between font-bold">
+                  <div className="border-t border-border pt-2 px-2 flex justify-between font-bold">
                     <span>Total Income</span>
                     <span className="text-emerald-600 tabular-nums">{formatMoney(profitLoss.totalIncome)}</span>
                   </div>
                 </CardBody>
               </Card>
               <Card>
-                <CardHeader title="Expenses & Net Profit" />
-                <CardBody className="space-y-2">
+                <CardHeader title="Expenses & Net Profit" description="Click any line to view ledger entries" />
+                <CardBody className="space-y-1">
                   {profitLoss.expenseRows.map((r) => (
-                    <div key={r.accountId} className="flex justify-between text-sm">
-                      <span>{r.code} — {r.name}</span>
-                      <span className="font-semibold tabular-nums">{formatMoney(r.amount)}</span>
-                    </div>
+                    <button
+                      key={r.accountId}
+                      type="button"
+                      onClick={() => drillToAccountLedger(r.accountId)}
+                      className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-muted/50 cursor-pointer"
+                    >
+                      <span className="truncate"><span className="font-mono text-xs text-primary mr-1">{r.code}</span> — {r.name}</span>
+                      <span className="font-semibold tabular-nums shrink-0">{formatMoney(r.amount)}</span>
+                    </button>
                   ))}
-                  <div className="border-t border-border pt-2 flex justify-between font-bold">
+                  <div className="border-t border-border pt-2 px-2 flex justify-between font-bold">
                     <span>Total Expenses</span>
                     <span className="text-rose-600 tabular-nums">{formatMoney(profitLoss.totalExpense)}</span>
                   </div>
-                  <div className="border-t-2 border-border pt-2 flex justify-between text-base font-black">
+                  <div className="border-t-2 border-border pt-2 px-2 flex justify-between text-base font-black">
                     <span>Net Profit / (Loss)</span>
                     <span className={profitLoss.netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
                       {formatMoney(profitLoss.netProfit)}
@@ -1483,40 +1719,55 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Card>
-                  <CardHeader title={`Assets (as of ${balanceSheet.asOfDate})`} />
-                  <CardBody className="space-y-2">
+                  <CardHeader title={`Assets (as of ${balanceSheet.asOfDate})`} description="Click any account to open its ledger" />
+                  <CardBody className="space-y-1">
                     {balanceSheet.assetRows.map((r) => (
-                      <div key={r.accountId} className="flex justify-between text-sm">
-                        <span>{r.code} — {r.name}</span>
-                        <span className="font-semibold tabular-nums">{formatMoney(r.amount)}</span>
-                      </div>
+                      <button
+                        key={r.accountId}
+                        type="button"
+                        onClick={() => drillToAccountLedger(r.accountId)}
+                        className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-muted/50 cursor-pointer"
+                      >
+                        <span className="truncate"><span className="font-mono text-xs text-primary mr-1">{r.code}</span> — {r.name}</span>
+                        <span className="font-semibold tabular-nums shrink-0">{formatMoney(r.amount)}</span>
+                      </button>
                     ))}
-                    <div className="border-t-2 border-border pt-2 flex justify-between font-black">
+                    <div className="border-t-2 border-border pt-2 px-2 flex justify-between font-black">
                       <span>Total Assets</span>
                       <span className="tabular-nums">{formatMoney(balanceSheet.totalAssets)}</span>
                     </div>
                   </CardBody>
                 </Card>
                 <Card>
-                  <CardHeader title="Liabilities & Equity" />
-                  <CardBody className="space-y-2">
+                  <CardHeader title="Liabilities & Equity" description="Click any account to open its ledger" />
+                  <CardBody className="space-y-1">
                     {balanceSheet.liabilityRows.map((r) => (
-                      <div key={r.accountId} className="flex justify-between text-sm">
-                        <span>{r.code} — {r.name}</span>
-                        <span className="font-semibold tabular-nums">{formatMoney(r.amount)}</span>
-                      </div>
+                      <button
+                        key={r.accountId}
+                        type="button"
+                        onClick={() => drillToAccountLedger(r.accountId)}
+                        className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-muted/50 cursor-pointer"
+                      >
+                        <span className="truncate"><span className="font-mono text-xs text-primary mr-1">{r.code}</span> — {r.name}</span>
+                        <span className="font-semibold tabular-nums shrink-0">{formatMoney(r.amount)}</span>
+                      </button>
                     ))}
                     {balanceSheet.equityRows.map((r) => (
-                      <div key={r.accountId} className="flex justify-between text-sm">
-                        <span>{r.code} — {r.name}</span>
-                        <span className="font-semibold tabular-nums">{formatMoney(r.amount)}</span>
-                      </div>
+                      <button
+                        key={r.accountId}
+                        type="button"
+                        onClick={() => drillToAccountLedger(r.accountId)}
+                        className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm hover:bg-surface-muted/50 cursor-pointer"
+                      >
+                        <span className="truncate"><span className="font-mono text-xs text-primary mr-1">{r.code}</span> — {r.name}</span>
+                        <span className="font-semibold tabular-nums shrink-0">{formatMoney(r.amount)}</span>
+                      </button>
                     ))}
-                    <div className="flex justify-between text-sm font-medium text-primary">
+                    <div className="flex justify-between px-2 py-1 text-sm font-medium text-primary">
                       <span>Current Unclosed Earnings</span>
                       <span className="tabular-nums">{formatMoney(balanceSheet.currentEarnings)}</span>
                     </div>
-                    <div className="border-t-2 border-border pt-2 flex justify-between font-black">
+                    <div className="border-t-2 border-border pt-2 px-2 flex justify-between font-black">
                       <span>Total Liabilities &amp; Equity</span>
                       <span className="tabular-nums">{formatMoney(balanceSheet.totalEquityAndEarnings)}</span>
                     </div>
@@ -1623,35 +1874,48 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
             </Card>
           )}
 
-          {/* 7. AR & AP AGING REPORT */}
+          {/* 7. AR & AP AGING REPORT (includes Patients, B2B, Vendor Bills, Lab Suppliers & Pharmacy Wholesalers) */}
           {reportTab === 'aging' && aging && (
             <div className="space-y-4">
               {(
                 [
                   { title: 'Accounts Receivable (AR) Aging — Patients & B2B Partners', data: aging.receivableAging },
-                  { title: 'Accounts Payable (AP) Aging — Unpaid Vendor Bills', data: aging.payableAging },
+                  { title: 'Accounts Payable (AP) Aging — Vendors, Lab Suppliers & Pharmacy Wholesalers', data: aging.payableAging },
                 ] as const
-              ).map((sec) => (
-                <Card key={sec.title}>
-                  <CardHeader title={sec.title} description={`As of ${aging.asOfDate}`} />
-                  <CardBody className="space-y-3">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-xs">
-                      <AgingBox label="0–30 Days" value={sec.data.current0To30} />
-                      <AgingBox label="31–60 Days" value={sec.data.days31To60} />
-                      <AgingBox label="61–90 Days" value={sec.data.days61To90} />
-                      <AgingBox label="90+ Days" value={sec.data.over90Days} danger={sec.data.over90Days > 0} />
-                      <AgingBox label="Total Due" value={sec.data.totalDue} accent />
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs">
+              ).map((sec) => {
+                const tot = Math.max(1, sec.data.totalDue);
+                const w0 = Math.round((sec.data.current0To30 / tot) * 100);
+                const w31 = Math.round((sec.data.days31To60 / tot) * 100);
+                const w61 = Math.round((sec.data.days61To90 / tot) * 100);
+                const w90 = Math.max(0, 100 - w0 - w31 - w61);
+                return (
+                  <Card key={sec.title}>
+                    <CardHeader title={sec.title} description={`As of ${aging.asOfDate}`} />
+                    <CardBody className="space-y-3">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 text-xs">
+                        <AgingBox label="0–30 Days" value={sec.data.current0To30} />
+                        <AgingBox label="31–60 Days" value={sec.data.days31To60} />
+                        <AgingBox label="61–90 Days" value={sec.data.days61To90} />
+                        <AgingBox label="90+ Days" value={sec.data.over90Days} danger={sec.data.over90Days > 0} />
+                        <AgingBox label="Total Due" value={sec.data.totalDue} accent />
+                      </div>
+                      {sec.data.totalDue > 0 && (
+                        <div className="h-2.5 w-full rounded-full bg-surface-muted overflow-hidden flex">
+                          {sec.data.current0To30 > 0 && <div className="bg-emerald-500 h-full" style={{ width: `${w0}%` }} title={`0–30d: ${formatMoney(sec.data.current0To30)}`} />}
+                          {sec.data.days31To60 > 0 && <div className="bg-amber-400 h-full" style={{ width: `${w31}%` }} title={`31–60d: ${formatMoney(sec.data.days31To60)}`} />}
+                          {sec.data.days61To90 > 0 && <div className="bg-orange-500 h-full" style={{ width: `${w61}%` }} title={`61–90d: ${formatMoney(sec.data.days61To90)}`} />}
+                          {sec.data.over90Days > 0 && <div className="bg-rose-600 h-full" style={{ width: `${w90}%` }} title={`90+d: ${formatMoney(sec.data.over90Days)}`} />}
+                        </div>
+                      )}
+                      <table className="w-full table-fixed text-xs">
                         <thead className="bg-surface-muted/50 uppercase text-muted">
                           <tr>
-                            <th className="px-3 py-2 text-left">Type</th>
-                            <th className="px-3 py-2 text-left">Ref #</th>
-                            <th className="px-3 py-2 text-left">Party Name</th>
-                            <th className="px-3 py-2 text-left">Due Date</th>
-                            <th className="px-3 py-2 text-center">Bucket</th>
-                            <th className="px-3 py-2 text-right">Balance Due</th>
+                            <th className="w-[16%] px-3 py-2 text-left">Type</th>
+                            <th className="w-[17%] px-3 py-2 text-left">Ref #</th>
+                            <th className="w-[29%] px-3 py-2 text-left">Party Name</th>
+                            <th className="w-[16%] px-3 py-2 text-left">Due Date</th>
+                            <th className="w-[9%] px-2 py-2 text-center">Age</th>
+                            <th className="w-[13%] px-3 py-2 text-right">Balance</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -1660,29 +1924,29 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                           ) : (
                             sec.data.items.map((item, i) => (
                               <tr key={`${item.referenceNumber}-${i}`}>
-                                <td className="px-3 py-1.5"><Badge tone="neutral">{item.partyType}</Badge></td>
-                                <td className="px-3 py-1.5 font-mono font-semibold">{item.referenceNumber}</td>
-                                <td className="px-3 py-1.5 font-medium">{item.partyName}</td>
-                                <td className="px-3 py-1.5 text-muted">{item.dueDate} ({item.daysOverdue}d)</td>
-                                <td className="px-3 py-1.5 text-center">
+                                <td className="px-3 py-1.5"><Badge tone="neutral">{item.partyType.replace(/_/g, ' ')}</Badge></td>
+                                <td className="px-3 py-1.5 font-mono font-semibold truncate">{item.referenceNumber}</td>
+                                <td className="px-3 py-1.5 font-medium truncate" title={item.partyName}>{item.partyName}</td>
+                                <td className="px-3 py-1.5 text-muted truncate">{item.dueDate} ({item.daysOverdue}d)</td>
+                                <td className="px-2 py-1.5 text-center">
                                   <Badge tone={item.bucket === '90+' ? 'danger' : item.bucket === '0-30' ? 'success' : 'warning'}>
                                     {item.bucket}d
                                   </Badge>
                                 </td>
-                                <td className="px-3 py-1.5 text-right font-mono font-bold">{formatMoney(item.balanceDue)}</td>
+                                <td className="px-3 py-1.5 text-right font-mono font-bold tabular-nums">{formatMoney(item.balanceDue)}</td>
                               </tr>
                             ))
                           )}
                         </tbody>
                       </table>
-                    </div>
-                  </CardBody>
-                </Card>
-              ))}
+                    </CardBody>
+                  </Card>
+                );
+              })}
             </div>
           )}
 
-          {/* 8. IRD VAT SUMMARY & e-TDS REGISTER */}
+          {/* 8. IRD VAT SUMMARY, INPUT VAT PURCHASE REGISTER & e-TDS REGISTER */}
           {reportTab === 'tax-summary' && taxSummary && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1702,37 +1966,82 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
 
               <Card>
                 <CardHeader
+                  title="IRD Purchase VAT / Input Tax Credit (ITC) Register"
+                  description="Itemized 13% VAT vendor expenses & pharmacy wholesaler GRNs with Vendor PAN for monthly IRD Annex filing"
+                />
+                <CardBody className="p-0">
+                  <table className="w-full table-fixed text-xs">
+                    <thead className="bg-surface-muted/50 uppercase text-muted">
+                      <tr>
+                        <th className="w-[12%] px-3 py-2 text-left">Date</th>
+                        <th className="w-[20%] px-3 py-2 text-left">Source / Ref</th>
+                        <th className="w-[28%] px-3 py-2 text-left">Vendor &amp; PAN</th>
+                        <th className="w-[13%] px-3 py-2 text-right">Taxable</th>
+                        <th className="w-[13%] px-3 py-2 text-right">Input VAT</th>
+                        <th className="w-[14%] px-3 py-2 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {!taxSummary.vatPurchaseRegister || taxSummary.vatPurchaseRegister.length === 0 ? (
+                        <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">No VAT purchase bills in this period.</td></tr>
+                      ) : (
+                        taxSummary.vatPurchaseRegister.map((v, idx) => (
+                          <tr key={`${v.referenceNumber}-${idx}`}>
+                            <td className="px-3 py-2 font-mono">{v.billDate}</td>
+                            <td className="px-3 py-2 font-mono font-semibold truncate">
+                              {v.sourceType} · {v.referenceNumber}
+                            </td>
+                            <td className="px-3 py-2 truncate">
+                              <span className="font-medium text-foreground">{v.vendorName}</span>
+                              {v.vendorPan && <span className="ml-1.5 font-mono text-[10px] text-muted">PAN {v.vendorPan}</span>}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums">{formatMoney(v.taxableAmount)}</td>
+                            <td className="px-3 py-2 text-right font-mono font-bold text-emerald-600 tabular-nums">
+                              {formatMoney(v.vatAmount)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums">{formatMoney(v.totalAmount)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </CardBody>
+              </Card>
+
+              <Card>
+                <CardHeader
                   title="Vendor e-TDS Withholding Register (IRD)"
                   description={`Vendor TDS: ${formatMoney(taxSummary.vendorTdsWithheld)} · Payroll TDS: ${formatMoney(taxSummary.payrollTdsWithheld)} · Total TDS Payable (2110): ${formatMoney(taxSummary.totalTdsPayable)}`}
                 />
-                <CardBody className="p-0 overflow-x-auto">
-                  <table className="w-full text-xs">
+                <CardBody className="p-0">
+                  <table className="w-full table-fixed text-xs">
                     <thead className="bg-surface-muted/50 uppercase text-muted">
                       <tr>
-                        <th className="px-3 py-2 text-left">Date</th>
-                        <th className="px-3 py-2 text-left">Expense # / Bill Ref</th>
-                        <th className="px-3 py-2 text-left">Vendor Name</th>
-                        <th className="px-3 py-2 text-left">Vendor PAN</th>
-                        <th className="px-3 py-2 text-right">Subtotal</th>
-                        <th className="px-3 py-2 text-right">TDS Withheld</th>
-                        <th className="px-3 py-2 text-right">Net Payable</th>
+                        <th className="w-[12%] px-3 py-2 text-left">Date</th>
+                        <th className="w-[20%] px-3 py-2 text-left">Expense # / Ref</th>
+                        <th className="w-[28%] px-3 py-2 text-left">Vendor &amp; PAN</th>
+                        <th className="w-[13%] px-3 py-2 text-right">Subtotal</th>
+                        <th className="w-[13%] px-3 py-2 text-right">TDS</th>
+                        <th className="w-[14%] px-3 py-2 text-right">Net Payable</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {taxSummary.tdsRegister.length === 0 ? (
-                        <tr><td colSpan={7} className="px-4 py-6 text-center text-muted">No TDS withheld on vendor bills in this period.</td></tr>
+                        <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">No TDS withheld on vendor bills in this period.</td></tr>
                       ) : (
                         taxSummary.tdsRegister.map((t) => (
                           <tr key={t.expenseId}>
                             <td className="px-3 py-2 font-mono">{t.expenseDate}</td>
-                            <td className="px-3 py-2 font-mono font-semibold">
+                            <td className="px-3 py-2 font-mono font-semibold truncate">
                               {t.expenseNumber}{t.billReference ? ` (${t.billReference})` : ''}
                             </td>
-                            <td className="px-3 py-2 font-medium">{t.vendorName}</td>
-                            <td className="px-3 py-2 font-mono">{t.vendorPan || '—'}</td>
-                            <td className="px-3 py-2 text-right font-mono">{formatMoney(t.grossAmount)}</td>
-                            <td className="px-3 py-2 text-right font-mono font-bold text-rose-600">{formatMoney(t.tdsAmount)}</td>
-                            <td className="px-3 py-2 text-right font-mono">{formatMoney(t.netPayable)}</td>
+                            <td className="px-3 py-2 truncate">
+                              <span className="font-medium text-foreground">{t.vendorName}</span>
+                              {t.vendorPan && <span className="ml-1.5 font-mono text-[10px] text-muted">PAN {t.vendorPan}</span>}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums">{formatMoney(t.grossAmount)}</td>
+                            <td className="px-3 py-2 text-right font-mono font-bold text-rose-600 tabular-nums">{formatMoney(t.tdsAmount)}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums">{formatMoney(t.netPayable)}</td>
                           </tr>
                         ))
                       )}
@@ -1849,6 +2158,17 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
       )}
 
       {/* Modals */}
+      <QuickContraModal
+        open={showQuickContra}
+        onClose={() => setShowQuickContra(false)}
+        accounts={accounts}
+        onSaved={() => {
+          void loadCore();
+          if (tab === 'journals') void loadJournals();
+          if (tab === 'reports') void loadReports();
+        }}
+      />
+
       <JournalVoucherModal
         open={showNewJournal}
         onClose={() => {

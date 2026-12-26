@@ -336,6 +336,19 @@ export interface TdsRegisterRow {
   status: string;
 }
 
+export interface InputVatRegisterRow {
+  sourceType: string;
+  referenceNumber: string;
+  billDate: string;
+  vendorName: string;
+  vendorPan: string | null;
+  billReference: string | null;
+  taxableAmount: number;
+  vatAmount: number;
+  totalAmount: number;
+  recoverableItc: boolean;
+}
+
 export interface TaxSummaryReport {
   fromDate: string;
   toDate: string;
@@ -346,6 +359,7 @@ export interface TaxSummaryReport {
   payrollTdsWithheld: number;
   totalTdsPayable: number;
   tdsRegister: TdsRegisterRow[];
+  vatPurchaseRegister?: InputVatRegisterRow[];
 }
 
 export interface BankReconciliationReport {
@@ -385,4 +399,41 @@ export interface AccountingOverview {
   openingBalanceDifference: number;
   unresolvedBridgeFailures: number;
   recentVouchers: JournalSummary[];
+}
+
+export interface MonthlyTrendPoint {
+  monthKey: string;
+  label: string;
+  income: number;
+  expense: number;
+  netProfit: number;
+}
+
+export interface LiquidityAccountPoint {
+  accountId: number;
+  code: string;
+  name: string;
+  subType: string;
+  balance: number;
+}
+
+export interface CategoryBreakdownPoint {
+  accountId: number;
+  code: string;
+  name: string;
+  amount: number;
+  percent: number;
+}
+
+export interface AccountingAnalytics {
+  months: number;
+  fiscalYearCode: string;
+  totalCashAndBank: number;
+  ytdIncome: number;
+  ytdExpense: number;
+  ytdNetProfit: number;
+  monthlyTrend: MonthlyTrendPoint[];
+  liquidityAccounts: LiquidityAccountPoint[];
+  incomeBreakdown: CategoryBreakdownPoint[];
+  expenseBreakdown: CategoryBreakdownPoint[];
 }

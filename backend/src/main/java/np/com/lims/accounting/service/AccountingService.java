@@ -13,8 +13,13 @@ import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.inventory.SupplierRepository;
+import np.com.lims.inventory.entity.Supplier;
 import np.com.lims.pathologyops.entity.LabB2bPartner;
 import np.com.lims.pathologyops.repository.LabB2bPartnerRepository;
+import np.com.lims.pharmacy.entity.PharmacyPurchase;
+import np.com.lims.pharmacy.repository.PharmacyPurchaseRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -26,7 +31,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -44,9 +51,40 @@ public class AccountingService {
     private final AccountingBridgeFailureRepository bridgeFailureRepository;
     private final InvoiceRepository invoiceRepository;
     private final LabB2bPartnerRepository b2bPartnerRepository;
+    private final SupplierRepository supplierRepository;
+    private final PharmacyPurchaseRepository pharmacyPurchaseRepository;
     private final SequenceService sequenceService;
     private final AuditService auditService;
 
+    @Autowired
+    public AccountingService(
+            FiscalYearRepository fiscalYearRepository,
+            AccountRepository accountRepository,
+            JournalEntryRepository journalEntryRepository,
+            JournalLineRepository journalLineRepository,
+            ExpenseRepository expenseRepository,
+            AccountingBridgeFailureRepository bridgeFailureRepository,
+            InvoiceRepository invoiceRepository,
+            LabB2bPartnerRepository b2bPartnerRepository,
+            SupplierRepository supplierRepository,
+            PharmacyPurchaseRepository pharmacyPurchaseRepository,
+            SequenceService sequenceService,
+            AuditService auditService) {
+        this.fiscalYearRepository = fiscalYearRepository;
+        this.accountRepository = accountRepository;
+        this.journalEntryRepository = journalEntryRepository;
+        this.journalLineRepository = journalLineRepository;
+        this.expenseRepository = expenseRepository;
+        this.bridgeFailureRepository = bridgeFailureRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.b2bPartnerRepository = b2bPartnerRepository;
+        this.supplierRepository = supplierRepository;
+        this.pharmacyPurchaseRepository = pharmacyPurchaseRepository;
+        this.sequenceService = sequenceService;
+        this.auditService = auditService;
+    }
+
+    /** Backwards-compatible constructor for unit tests that omit supplier/pharmacy repositories. */
     public AccountingService(
             FiscalYearRepository fiscalYearRepository,
             AccountRepository accountRepository,
@@ -58,16 +96,9 @@ public class AccountingService {
             LabB2bPartnerRepository b2bPartnerRepository,
             SequenceService sequenceService,
             AuditService auditService) {
-        this.fiscalYearRepository = fiscalYearRepository;
-        this.accountRepository = accountRepository;
-        this.journalEntryRepository = journalEntryRepository;
-        this.journalLineRepository = journalLineRepository;
-        this.expenseRepository = expenseRepository;
-        this.bridgeFailureRepository = bridgeFailureRepository;
-        this.invoiceRepository = invoiceRepository;
-        this.b2bPartnerRepository = b2bPartnerRepository;
-        this.sequenceService = sequenceService;
-        this.auditService = auditService;
+        this(fiscalYearRepository, accountRepository, journalEntryRepository, journalLineRepository,
+                expenseRepository, bridgeFailureRepository, invoiceRepository, b2bPartnerRepository,
+                null, null, sequenceService, auditService);
     }
 
     /** Ensures any newly provisioned clinic has default fiscal years and Hospital Chart of Accounts. */
@@ -1255,6 +1286,54 @@ public class AccountingService {
             ));
         }
 
+        // 2b. Lab Inventory Suppliers with open AP balances (reconciles AP sub-ledger with GL 2010)
+        if (supplierRepository != null) {
+            for (Supplier s : supplierRepository.findAllByActiveTrueOrderByNameAsc()) {
+                BigDecimal bal = s.getCurrentBalance();
+                if (bal != null && bal.signum() > 0) {
+                    apItems.add(new AgingItemRow(
+                            "LAB_SUPPLIER",
+                            "SUP-" + s.getId(),
+                            s.getName(),
+                            asOf,
+                            asOf,
+                            0,
+                            "0-30",
+                            bal,
+                            BigDecimal.ZERO,
+                            bal
+                    ));
+                }
+            }
+        }
+
+        // 2c. Unpaid Pharmacy Wholesaler Purchases
+        if (pharmacyPurchaseRepository != null) {
+            for (PharmacyPurchase p : pharmacyPurchaseRepository.findAll()) {
+                if ("PAID".equalsIgnoreCase(p.getPaymentStatus())) continue;
+                BigDecimal net = p.getNetTotal();
+                if (net == null || net.signum() <= 0) continue;
+                LocalDate billDate = p.getInvoiceDate() != null ? p.getInvoiceDate()
+                        : (p.getReceivedDate() != null ? p.getReceivedDate() : asOf);
+                long days = Math.max(0, ChronoUnit.DAYS.between(billDate, asOf));
+                String ref = p.getWholesalerInvoiceNo() != null && !p.getWholesalerInvoiceNo().isBlank()
+                        ? p.getWholesalerInvoiceNo() : ("PHARM-" + p.getId());
+                String name = p.getWholesaler() != null ? p.getWholesaler().getName() : "Pharmacy Wholesaler";
+                apItems.add(new AgingItemRow(
+                        "PHARMACY_WHOLESALER",
+                        ref,
+                        name,
+                        billDate,
+                        billDate.plusDays(30),
+                        days,
+                        agingBucket(days),
+                        net,
+                        BigDecimal.ZERO,
+                        net
+                ));
+            }
+        }
+
         return new AgingReport(asOf, summarizeAging(arItems), summarizeAging(apItems));
     }
 
@@ -1299,8 +1378,23 @@ public class AccountingService {
         List<Expense> periodExpenses = expenseRepository.findByStatusInAndExpenseDateBetweenOrderByExpenseDateAsc(
                 List.of(ExpenseStatus.APPROVED, ExpenseStatus.PARTIALLY_PAID, ExpenseStatus.PAID), from, to);
         List<TdsRegisterRow> tdsRows = new ArrayList<>();
+        List<InputVatRegisterRow> vatRows = new ArrayList<>();
         BigDecimal vendorTds = BigDecimal.ZERO;
         for (Expense e : periodExpenses) {
+            if (e.getVatAmount() != null && e.getVatAmount().signum() > 0) {
+                vatRows.add(new InputVatRegisterRow(
+                        "EXPENSE",
+                        e.getExpenseNumber(),
+                        e.getExpenseDate(),
+                        e.getVendorName(),
+                        e.getVendorPan(),
+                        e.getBillReference(),
+                        e.getSubtotal(),
+                        e.getVatAmount(),
+                        e.getTotalAmount(),
+                        e.isVatRecoverable()
+                ));
+            }
             if (e.getTdsAmount() == null || e.getTdsAmount().signum() <= 0) continue;
             vendorTds = vendorTds.add(e.getTdsAmount());
             tdsRows.add(new TdsRegisterRow(
@@ -1311,12 +1405,118 @@ public class AccountingService {
                     e.getStatus().name()
             ));
         }
+        if (pharmacyPurchaseRepository != null) {
+            for (PharmacyPurchase p : pharmacyPurchaseRepository.findAll()) {
+                LocalDate pDate = p.getInvoiceDate() != null ? p.getInvoiceDate() : p.getReceivedDate();
+                if (pDate == null || pDate.isBefore(from) || pDate.isAfter(to)) continue;
+                if (p.getVatAmount() != null && p.getVatAmount().signum() > 0) {
+                    vatRows.add(new InputVatRegisterRow(
+                            "PHARMACY_GRN",
+                            p.getWholesalerInvoiceNo() != null ? p.getWholesalerInvoiceNo() : ("PHARM-" + p.getId()),
+                            pDate,
+                            p.getWholesaler() != null ? p.getWholesaler().getName() : "Pharmacy Wholesaler",
+                            p.getWholesaler() != null ? p.getWholesaler().getPanNumber() : null,
+                            p.getWholesalerInvoiceNo(),
+                            p.getTaxableAmount() != null ? p.getTaxableAmount() : BigDecimal.ZERO,
+                            p.getVatAmount(),
+                            p.getNetTotal() != null ? p.getNetTotal() : BigDecimal.ZERO,
+                            true
+                    ));
+                }
+            }
+        }
+        vatRows.sort(Comparator.comparing(InputVatRegisterRow::billDate));
         BigDecimal payrollTds = totalTdsAcc.subtract(vendorTds).max(BigDecimal.ZERO);
         return new TaxSummaryReport(
                 from, to,
                 outputVat, inputVat, outputVat.subtract(inputVat),
                 vendorTds, payrollTds, totalTdsAcc,
-                tdsRows
+                tdsRows,
+                vatRows
+        );
+    }
+
+    // --- Executive Visual Analytics (Monthly Trend, Liquidity & Category Breakdowns) ---
+
+    @Transactional
+    public AccountingAnalyticsResponse getAnalytics(int months) {
+        ensureInitialized();
+        int safeMonths = Math.max(3, Math.min(12, months));
+        FiscalYear fy = currentFiscalYear();
+        LocalDate today = LocalDate.now();
+        List<Account> accounts = accountRepository.findAllByOrderByCodeAsc();
+
+        // 1. Live Cash / Bank / Digital Wallet liquidity balances
+        Map<Long, BigDecimal[]> cumMap = movementMap(null, today, true);
+        List<LiquidityAccountPoint> liquidity = new ArrayList<>();
+        BigDecimal totalCash = BigDecimal.ZERO;
+        for (Account a : accounts) {
+            if (!a.isActive()) continue;
+            if ("CASH".equals(a.getSubType()) || "BANK".equals(a.getSubType()) || "WALLET".equals(a.getSubType())) {
+                BigDecimal bal = a.getOpeningBalance().add(netBalance(a, cumMap.get(a.getId()), true));
+                totalCash = totalCash.add(bal);
+                liquidity.add(new LiquidityAccountPoint(a.getId(), a.getCode(), a.getName(), a.getSubType(), bal));
+            }
+        }
+        liquidity.sort(Comparator.comparing(LiquidityAccountPoint::balance).reversed());
+
+        // 2. Monthly Income vs Expense vs Net Profit trend
+        DateTimeFormatter lblFmt = DateTimeFormatter.ofPattern("MMM yy");
+        YearMonth currentYm = YearMonth.from(today);
+        List<MonthlyTrendPoint> trend = new ArrayList<>();
+        for (int i = safeMonths - 1; i >= 0; i--) {
+            YearMonth ym = currentYm.minusMonths(i);
+            LocalDate mStart = ym.atDay(1);
+            LocalDate mEnd = ym.atEndOfMonth();
+            Map<Long, BigDecimal[]> mMap = movementMap(mStart, mEnd, false);
+            BigDecimal mInc = BigDecimal.ZERO;
+            BigDecimal mExp = BigDecimal.ZERO;
+            for (Account a : accounts) {
+                BigDecimal val = netBalance(a, mMap.get(a.getId()), false);
+                if (a.getAccountType() == AccountType.INCOME) mInc = mInc.add(val);
+                else if (a.getAccountType() == AccountType.EXPENSE) mExp = mExp.add(val);
+            }
+            trend.add(new MonthlyTrendPoint(ym.toString(), ym.format(lblFmt), mInc, mExp, mInc.subtract(mExp)));
+        }
+
+        // 3. Fiscal-Year-To-Date Income & Expense Category Breakdown
+        Map<Long, BigDecimal[]> fyMap = movementMap(fy.getStartDate(), today, false);
+        BigDecimal ytdInc = BigDecimal.ZERO;
+        BigDecimal ytdExp = BigDecimal.ZERO;
+        List<Map.Entry<Account, BigDecimal>> incList = new ArrayList<>();
+        List<Map.Entry<Account, BigDecimal>> expList = new ArrayList<>();
+        for (Account a : accounts) {
+            BigDecimal val = netBalance(a, fyMap.get(a.getId()), false);
+            if (a.getAccountType() == AccountType.INCOME && val.signum() > 0) {
+                ytdInc = ytdInc.add(val);
+                incList.add(Map.entry(a, val));
+            } else if (a.getAccountType() == AccountType.EXPENSE && val.signum() > 0) {
+                ytdExp = ytdExp.add(val);
+                expList.add(Map.entry(a, val));
+            }
+        }
+        incList.sort((x, y) -> y.getValue().compareTo(x.getValue()));
+        expList.sort((x, y) -> y.getValue().compareTo(x.getValue()));
+
+        final BigDecimal totalIncFinal = ytdInc;
+        final BigDecimal totalExpFinal = ytdExp;
+        List<CategoryBreakdownPoint> incBreakdown = incList.stream().limit(8).map(e -> new CategoryBreakdownPoint(
+                e.getKey().getId(), e.getKey().getCode(), e.getKey().getName(), e.getValue(),
+                totalIncFinal.signum() > 0
+                        ? e.getValue().multiply(BigDecimal.valueOf(100)).divide(totalIncFinal, 1, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO
+        )).toList();
+
+        List<CategoryBreakdownPoint> expBreakdown = expList.stream().limit(8).map(e -> new CategoryBreakdownPoint(
+                e.getKey().getId(), e.getKey().getCode(), e.getKey().getName(), e.getValue(),
+                totalExpFinal.signum() > 0
+                        ? e.getValue().multiply(BigDecimal.valueOf(100)).divide(totalExpFinal, 1, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO
+        )).toList();
+
+        return new AccountingAnalyticsResponse(
+                safeMonths, fy.getCode(), totalCash, ytdInc, ytdExp, ytdInc.subtract(ytdExp),
+                trend, liquidity, incBreakdown, expBreakdown
         );
     }
 

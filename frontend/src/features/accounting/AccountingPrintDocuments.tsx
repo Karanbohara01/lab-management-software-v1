@@ -4,7 +4,9 @@ import { adToBs } from '@/lib/nepaliDate';
 import { amountInWordsNpr } from '@/lib/numberToWords';
 import type {
   AccountLedgerReport,
+  AgingReport,
   BalanceSheetReport,
+  BankReconciliationReport,
   CashFlowReport,
   DepartmentPlReport,
   JournalDetail,
@@ -121,7 +123,9 @@ export type StatementPrintPayload =
   | { kind: 'balance-sheet'; data: BalanceSheetReport }
   | { kind: 'cash-flow'; data: CashFlowReport }
   | { kind: 'ledger'; data: AccountLedgerReport }
-  | { kind: 'tax-summary'; data: TaxSummaryReport };
+  | { kind: 'tax-summary'; data: TaxSummaryReport }
+  | { kind: 'aging'; data: AgingReport }
+  | { kind: 'reconciliation'; data: BankReconciliationReport; bankStmtBalance?: number | null };
 
 /** Official Printable Financial Statements for Statutory Audit & IRD Filing. */
 export function FinancialStatementPrintDocument({ payload }: { payload: StatementPrintPayload }) {
@@ -133,6 +137,8 @@ export function FinancialStatementPrintDocument({ payload }: { payload: Statemen
     'cash-flow': 'CASH FLOW STATEMENT',
     ledger: 'GENERAL LEDGER STATEMENT',
     'tax-summary': 'IRD VAT & TDS TAX REGISTER',
+    aging: 'ACCOUNTS RECEIVABLE & PAYABLE AGING REPORT',
+    reconciliation: 'BANK RECONCILIATION STATEMENT',
   };
 
   return (
@@ -474,6 +480,125 @@ export function FinancialStatementPrintDocument({ payload }: { payload: Statemen
                 <td className="border border-slate-400 px-2 py-1.5" />
               </tr>
             </tfoot>
+          </table>
+
+          {payload.data.vatPurchaseRegister && payload.data.vatPurchaseRegister.length > 0 && (
+            <div className="space-y-1.5 pt-2">
+              <div className="font-bold uppercase text-[11px]">IRD Purchase VAT / Input Tax Credit (ITC) Register</div>
+              <table className="w-full border-collapse border border-slate-400 text-[10.5px]">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-400 px-2 py-1 text-left">Date</th>
+                    <th className="border border-slate-400 px-2 py-1 text-left">Source / Ref</th>
+                    <th className="border border-slate-400 px-2 py-1 text-left">Vendor &amp; PAN</th>
+                    <th className="border border-slate-400 px-2 py-1 text-right">Taxable</th>
+                    <th className="border border-slate-400 px-2 py-1 text-right">Input VAT</th>
+                    <th className="border border-slate-400 px-2 py-1 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payload.data.vatPurchaseRegister.map((v, i) => (
+                    <tr key={`${v.referenceNumber}-${i}`}>
+                      <td className="border border-slate-300 px-2 py-1">{v.billDate}</td>
+                      <td className="border border-slate-300 px-2 py-1 font-mono">{v.sourceType} · {v.referenceNumber}</td>
+                      <td className="border border-slate-300 px-2 py-1">{v.vendorName}{v.vendorPan ? ` (PAN: ${v.vendorPan})` : ''}</td>
+                      <td className="border border-slate-300 px-2 py-1 text-right font-mono">{formatMoney(v.taxableAmount)}</td>
+                      <td className="border border-slate-300 px-2 py-1 text-right font-mono font-bold">{formatMoney(v.vatAmount)}</td>
+                      <td className="border border-slate-300 px-2 py-1 text-right font-mono">{formatMoney(v.totalAmount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {payload.kind === 'aging' && (
+        <div className="mt-4 space-y-5">
+          <div className="text-center font-semibold">As of: {fmtDateWithBs(payload.data.asOfDate)}</div>
+          {[
+            { title: 'Accounts Receivable (AR) Aging', summary: payload.data.receivableAging },
+            { title: 'Accounts Payable (AP) Aging (Vendors, Lab Suppliers & Pharmacy)', summary: payload.data.payableAging },
+          ].map((sec) => (
+            <div key={sec.title} className="space-y-2">
+              <div className="font-bold uppercase text-[11px]">{sec.title}</div>
+              <div className="grid grid-cols-5 gap-2 text-center text-[10px]">
+                <div className="border border-slate-300 rounded p-1.5">0–30d<div className="font-mono font-bold">{formatMoney(sec.summary.current0To30)}</div></div>
+                <div className="border border-slate-300 rounded p-1.5">31–60d<div className="font-mono font-bold">{formatMoney(sec.summary.days31To60)}</div></div>
+                <div className="border border-slate-300 rounded p-1.5">61–90d<div className="font-mono font-bold">{formatMoney(sec.summary.days61To90)}</div></div>
+                <div className="border border-slate-300 rounded p-1.5">90+d<div className="font-mono font-bold">{formatMoney(sec.summary.over90Days)}</div></div>
+                <div className="border border-slate-400 bg-slate-100 rounded p-1.5 font-bold">Total<div className="font-mono">{formatMoney(sec.summary.totalDue)}</div></div>
+              </div>
+              <table className="w-full border-collapse border border-slate-400 text-[10.5px]">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-400 px-2 py-1 text-left">Type</th>
+                    <th className="border border-slate-400 px-2 py-1 text-left">Ref #</th>
+                    <th className="border border-slate-400 px-2 py-1 text-left">Party Name</th>
+                    <th className="border border-slate-400 px-2 py-1 text-left">Due Date</th>
+                    <th className="border border-slate-400 px-2 py-1 text-center">Bucket</th>
+                    <th className="border border-slate-400 px-2 py-1 text-right">Balance Due</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sec.summary.items.map((it, idx) => (
+                    <tr key={`${it.referenceNumber}-${idx}`}>
+                      <td className="border border-slate-300 px-2 py-1">{it.partyType}</td>
+                      <td className="border border-slate-300 px-2 py-1 font-mono">{it.referenceNumber}</td>
+                      <td className="border border-slate-300 px-2 py-1">{it.partyName}</td>
+                      <td className="border border-slate-300 px-2 py-1">{it.dueDate} ({it.daysOverdue}d)</td>
+                      <td className="border border-slate-300 px-2 py-1 text-center">{it.bucket}d</td>
+                      <td className="border border-slate-300 px-2 py-1 text-right font-mono font-bold">{formatMoney(it.balanceDue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {payload.kind === 'reconciliation' && (
+        <div className="mt-4 space-y-4">
+          <div className="text-center font-semibold">
+            {payload.data.account.code} — {payload.data.account.name} · As of {fmtDateWithBs(payload.data.asOfDate)}
+          </div>
+          <div className="grid grid-cols-4 gap-2 text-center text-[10.5px]">
+            <div className="border border-slate-300 rounded p-2">Book Balance<div className="font-mono font-bold">{formatMoney(payload.data.bookBalance)}</div></div>
+            <div className="border border-slate-300 rounded p-2">Cleared ({payload.data.reconciledCount})<div className="font-mono font-bold">{formatMoney(payload.data.clearedBalance)}</div></div>
+            <div className="border border-slate-300 rounded p-2">Uncleared Deposits<div className="font-mono font-bold">{formatMoney(payload.data.unclearedDeposits)}</div></div>
+            <div className="border border-slate-300 rounded p-2">Uncleared Payments<div className="font-mono font-bold">{formatMoney(payload.data.unclearedPayments)}</div></div>
+          </div>
+          {payload.bankStmtBalance != null && (
+            <div className="border border-slate-400 bg-slate-100 rounded p-2 flex justify-between font-bold text-[11px]">
+              <span>Bank Statement Balance: {formatMoney(payload.bankStmtBalance)}</span>
+              <span>Variance: {formatMoney(payload.bankStmtBalance - payload.data.clearedBalance)}</span>
+            </div>
+          )}
+          <table className="w-full border-collapse border border-slate-400 text-[10.5px]">
+            <thead>
+              <tr className="bg-slate-100">
+                <th className="border border-slate-400 px-2 py-1 text-left">Date</th>
+                <th className="border border-slate-400 px-2 py-1 text-left">Voucher #</th>
+                <th className="border border-slate-400 px-2 py-1 text-left">Particulars</th>
+                <th className="border border-slate-400 px-2 py-1 text-right">Deposit (DR)</th>
+                <th className="border border-slate-400 px-2 py-1 text-right">Withdrawal (CR)</th>
+                <th className="border border-slate-400 px-2 py-1 text-center">Cleared</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payload.data.lines.map((l) => (
+                <tr key={l.lineId}>
+                  <td className="border border-slate-300 px-2 py-1">{l.entryDate}</td>
+                  <td className="border border-slate-300 px-2 py-1 font-mono">{l.voucherNumber}</td>
+                  <td className="border border-slate-300 px-2 py-1">{l.lineDescription || l.narration}</td>
+                  <td className="border border-slate-300 px-2 py-1 text-right font-mono">{l.debitAmount > 0 ? formatMoney(l.debitAmount) : ''}</td>
+                  <td className="border border-slate-300 px-2 py-1 text-right font-mono">{l.creditAmount > 0 ? formatMoney(l.creditAmount) : ''}</td>
+                  <td className="border border-slate-300 px-2 py-1 text-center">{l.reconciled ? `✓ ${l.reconciledDate || ''}` : 'Uncleared'}</td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       )}

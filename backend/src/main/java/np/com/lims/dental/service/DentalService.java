@@ -1,5 +1,6 @@
 package np.com.lims.dental.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.billing.InvoiceService;
 import np.com.lims.billing.dto.BillingDtos;
 import np.com.lims.billing.entity.Invoice;
@@ -103,6 +104,9 @@ public class DentalService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     @Autowired
     public DentalService(
@@ -1938,6 +1942,11 @@ public class DentalService {
         st.setSettledBy(CurrentUser.username());
         st.setNotes(req.notes());
         DentalPayoutSettlement saved = payoutSettlementRepository.save(st);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onDentalSpecialistPayoutSettled(
+                    saved.getId(), saved.getSettlementNumber(), saved.getDoctorName(),
+                    saved.getPayableAmount(), saved.getPaymentMethod(), appClock.today());
+        }
         PayoutSettlementResponse resp = toPayoutSettlementResponse(saved);
         auditService.record(MODULE, "PAYOUT_SETTLE", "DentalPayoutSettlement", saved.getId(),
                 "Settled dental specialist payout " + saved.getSettlementNumber() + " for " + saved.getDoctorName()

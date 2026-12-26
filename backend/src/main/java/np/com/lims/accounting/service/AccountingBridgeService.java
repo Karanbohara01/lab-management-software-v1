@@ -1167,6 +1167,51 @@ public class AccountingBridgeService {
         };
     }
 
+    /**
+     * Auto-posts a settled Dental Visiting Specialist payout to the General Ledger:
+     *   DR 5050 Visiting Specialist & Doctor Payouts (or 5040)
+     *   CR 1020 Bank / 1010 Cash / 1030 Digital Wallet
+     */
+    public Long onDentalSpecialistPayoutSettled(
+            Long settlementId, String settlementNumber, String doctorName,
+            BigDecimal amount, String paymentMethod, LocalDate entryDate) {
+        if (amount == null || amount.signum() <= 0) return null;
+        try {
+            if (settlementId != null && journalEntryRepository.existsByReferenceTypeAndReferenceId("DENTAL_PAYOUT", settlementId)) {
+                return null;
+            }
+            accountingService.ensureInitialized();
+            Account expenseAcc = accountingService.requireOrCreateSystemAccount(
+                    "5050", "Visiting Specialist & Doctor Payouts",
+                    AccountType.EXPENSE, "DIRECT_EXPENSE", NormalBalance.DEBIT,
+                    "Commission payouts to visiting dental, surgical, and consulting specialists");
+            String assetCode = assetCodeForB2bMethod(paymentMethod);
+            Account assetAcc = requireAccount(assetCode);
+
+            String narration = "Dental specialist payout " + settlementNumber + " to " + doctorName
+                    + (paymentMethod != null ? " via " + paymentMethod : "");
+            JournalDetailResponse posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    entryDate != null ? entryDate : LocalDate.now(),
+                    narration,
+                    "DENTAL",
+                    "DENTAL_PAYOUT",
+                    settlementId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(expenseAcc.getId(), amount, BigDecimal.ZERO,
+                                    "Specialist payout — " + doctorName + " (" + settlementNumber + ")", "DENTAL"),
+                            new JournalLineRequest(assetAcc.getId(), BigDecimal.ZERO, amount,
+                                    "Paid " + doctorName + " (" + settlementNumber + ")", "DENTAL")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DENTAL", "DENTAL_PAYOUT", settlementId, settlementNumber, amount, ex);
+            return null;
+        }
+    }
+
     private static String assetCodeForPaymentMethod(PaymentMethod method) {
         if (method == null) return "1010";
         return switch (method) {

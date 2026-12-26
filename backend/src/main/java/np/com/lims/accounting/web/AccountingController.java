@@ -31,6 +31,12 @@ public class AccountingController {
         return service.overview();
     }
 
+    @GetMapping("/analytics")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public AccountingAnalyticsResponse analytics(@RequestParam(defaultValue = "6") int months) {
+        return service.getAnalytics(months);
+    }
+
     // --- Fiscal Years ---
 
     @GetMapping("/fiscal-years")

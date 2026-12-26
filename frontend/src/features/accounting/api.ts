@@ -3,6 +3,7 @@ import type { PageResponse } from '@/types/api';
 import type {
   Account,
   AccountLedgerReport,
+  AccountingAnalytics,
   AccountingOverview,
   AccountRequest,
   AccountType,
@@ -31,6 +32,8 @@ import type {
 
 export const accountingApi = {
   overview: () => httpClient.get<AccountingOverview>('/accounting/overview').then((r) => r.data),
+  analytics: (months = 6) =>
+    httpClient.get<AccountingAnalytics>('/accounting/analytics', { params: { months } }).then((r) => r.data),
 
   listFiscalYears: () => httpClient.get<FiscalYear[]>('/accounting/fiscal-years').then((r) => r.data),
   createFiscalYear: (req: FiscalYearRequest) =>

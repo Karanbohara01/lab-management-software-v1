@@ -439,6 +439,19 @@ public final class AccountingDtos {
             String status
     ) {}
 
+    public record InputVatRegisterRow(
+            String sourceType,
+            String referenceNumber,
+            LocalDate billDate,
+            String vendorName,
+            String vendorPan,
+            String billReference,
+            BigDecimal taxableAmount,
+            BigDecimal vatAmount,
+            BigDecimal totalAmount,
+            boolean recoverableItc
+    ) {}
+
     public record TaxSummaryReport(
             LocalDate fromDate,
             LocalDate toDate,
@@ -448,8 +461,23 @@ public final class AccountingDtos {
             BigDecimal vendorTdsWithheld,
             BigDecimal payrollTdsWithheld,
             BigDecimal totalTdsPayable,
-            List<TdsRegisterRow> tdsRegister
-    ) {}
+            List<TdsRegisterRow> tdsRegister,
+            List<InputVatRegisterRow> vatPurchaseRegister
+    ) {
+        public TaxSummaryReport(
+                LocalDate fromDate,
+                LocalDate toDate,
+                BigDecimal outputVatCollected,
+                BigDecimal inputVatCredit,
+                BigDecimal netVatPayable,
+                BigDecimal vendorTdsWithheld,
+                BigDecimal payrollTdsWithheld,
+                BigDecimal totalTdsPayable,
+                List<TdsRegisterRow> tdsRegister) {
+            this(fromDate, toDate, outputVatCollected, inputVatCredit, netVatPayable,
+                    vendorTdsWithheld, payrollTdsWithheld, totalTdsPayable, tdsRegister, List.of());
+        }
+    }
 
     public record ReconcileToggleRequest(
             @NotNull Long lineId,
@@ -503,5 +531,44 @@ public final class AccountingDtos {
             BigDecimal openingBalanceDifference,
             long unresolvedBridgeFailures,
             List<JournalSummaryResponse> recentVouchers
+    ) {}
+
+    // --- Executive Financial Analytics ---
+
+    public record MonthlyTrendPoint(
+            String monthKey,
+            String label,
+            BigDecimal income,
+            BigDecimal expense,
+            BigDecimal netProfit
+    ) {}
+
+    public record LiquidityAccountPoint(
+            Long accountId,
+            String code,
+            String name,
+            String subType,
+            BigDecimal balance
+    ) {}
+
+    public record CategoryBreakdownPoint(
+            Long accountId,
+            String code,
+            String name,
+            BigDecimal amount,
+            BigDecimal percent
+    ) {}
+
+    public record AccountingAnalyticsResponse(
+            int months,
+            String fiscalYearCode,
+            BigDecimal totalCashAndBank,
+            BigDecimal ytdIncome,
+            BigDecimal ytdExpense,
+            BigDecimal ytdNetProfit,
+            List<MonthlyTrendPoint> monthlyTrend,
+            List<LiquidityAccountPoint> liquidityAccounts,
+            List<CategoryBreakdownPoint> incomeBreakdown,
+            List<CategoryBreakdownPoint> expenseBreakdown
     ) {}
 }
