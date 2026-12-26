@@ -11,8 +11,12 @@ import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.billing.entity.Refund;
 import np.com.lims.commission.entity.CommissionEntry;
 import np.com.lims.commission.entity.CommissionPayout;
+import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.pharmacy.entity.PharmacyPurchase;
+import np.com.lims.pharmacy.entity.PharmacySale;
+import np.com.lims.pharmacy.entity.PharmacySaleReturn;
+import np.com.lims.pharmacy.entity.PharmacySupplierReturn;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -1169,39 +1173,41 @@ public class AccountingBridgeService {
 
     /**
      * Auto-posts a settled Dental Visiting Specialist payout to the General Ledger:
-     *   DR 5050 Visiting Specialist & Doctor Payouts (or 5040)
+     *   DR 5045 Visiting Specialist & Doctor Payouts
      *   CR 1020 Bank / 1010 Cash / 1030 Digital Wallet
      */
+    @Transactional
     public Long onDentalSpecialistPayoutSettled(
             Long settlementId, String settlementNumber, String doctorName,
             BigDecimal amount, String paymentMethod, LocalDate entryDate) {
         if (amount == null || amount.signum() <= 0) return null;
         try {
-            if (settlementId != null && journalEntryRepository.existsByReferenceTypeAndReferenceId("DENTAL_PAYOUT", settlementId)) {
+            accountingService.ensureInitialized();
+            if (settlementId != null && journalEntryRepository
+                    .findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                            "DENTAL_PAYOUT", settlementId, JournalStatus.POSTED).isPresent()) {
                 return null;
             }
-            accountingService.ensureInitialized();
-            Account expenseAcc = accountingService.requireOrCreateSystemAccount(
-                    "5050", "Visiting Specialist & Doctor Payouts",
-                    AccountType.EXPENSE, "DIRECT_EXPENSE", NormalBalance.DEBIT,
+            Account expenseAcc = accountingService.ensureSystemAccount(
+                    "5045", "Visiting Specialist & Doctor Payouts",
+                    AccountType.EXPENSE, "OPERATING_EXPENSE", NormalBalance.DEBIT,
                     "Commission payouts to visiting dental, surgical, and consulting specialists");
-            String assetCode = assetCodeForB2bMethod(paymentMethod);
-            Account assetAcc = requireAccount(assetCode);
+            Optional<Account> assetAcc = findAccount(assetCodeForB2bMethod(paymentMethod));
+            if (assetAcc.isEmpty()) return null;
 
             String narration = "Dental specialist payout " + settlementNumber + " to " + doctorName
                     + (paymentMethod != null ? " via " + paymentMethod : "");
-            JournalDetailResponse posted = accountingService.createSystemJournal(new JournalCreateRequest(
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.PAYMENT,
                     entryDate != null ? entryDate : LocalDate.now(),
                     narration,
-                    "DENTAL",
                     "DENTAL_PAYOUT",
                     settlementId,
                     true,
                     List.of(
                             new JournalLineRequest(expenseAcc.getId(), amount, BigDecimal.ZERO,
                                     "Specialist payout — " + doctorName + " (" + settlementNumber + ")", "DENTAL"),
-                            new JournalLineRequest(assetAcc.getId(), BigDecimal.ZERO, amount,
+                            new JournalLineRequest(assetAcc.get().getId(), BigDecimal.ZERO, amount,
                                     "Paid " + doctorName + " (" + settlementNumber + ")", "DENTAL")
                     )
             ));
@@ -1210,6 +1216,568 @@ public class AccountingBridgeService {
             recordFailure("DENTAL", "DENTAL_PAYOUT", settlementId, settlementNumber, amount, ex);
             return null;
         }
+    }
+
+    /**
+     * Auto-posts an external dental prosthetics lab bill when a lab case is received/seated:
+     *   DR 5025 External Prosthetics & Dental Lab Cost
+     *   CR 2010 Accounts Payable (Suppliers)
+     */
+    @Transactional
+    public Long onDentalLabCaseReceived(
+            Long labCaseId, String caseNumber, String labName, BigDecimal labCost, LocalDate entryDate) {
+        if (labCaseId == null || labCost == null || labCost.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "DENTAL_LAB_CASE", labCaseId, JournalStatus.POSTED).isPresent()) {
+                return null;
+            }
+            Account labExp = accountingService.ensureSystemAccount(
+                    "5025", "External Prosthetics & Dental Lab Cost",
+                    AccountType.EXPENSE, "COGS", NormalBalance.DEBIT,
+                    "External dental lab fabrication charges (crowns, bridges, dentures, aligners)");
+            Optional<Account> ap = findAccount("2010");
+            if (ap.isEmpty()) return null;
+
+            String lab = (labName != null && !labName.isBlank()) ? labName : "External Dental Lab";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PURCHASE_AUTO,
+                    entryDate != null ? entryDate : LocalDate.now(),
+                    "Dental prosthetics lab case received: " + caseNumber + " — " + lab,
+                    "DENTAL_LAB_CASE",
+                    labCaseId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(labExp.getId(), labCost, BigDecimal.ZERO,
+                                    "Dental lab cost: " + caseNumber + " (" + lab + ")", "DENTAL"),
+                            new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, labCost,
+                                    "Dental lab payable: " + lab + " (" + caseNumber + ")", "DENTAL")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DENTAL", "DENTAL_LAB_CASE", labCaseId, caseNumber, labCost, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Auto-posts OPD consultation fee collection (registration payment or subsequent fee collection):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4020 OPD Consultation Revenue
+     */
+    @Transactional
+    public Long onOpdFeeCollected(
+            Long visitId, String visitNumber, String patientName, BigDecimal amount, String paymentMethod) {
+        if (visitId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Optional<Account> rev = findAccount("4020");
+            if (asset.isEmpty() || rev.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "OPD Patient";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "OPD consultation fee: " + visitNumber + " — " + patient + " via " + method,
+                    "OPD_FEE",
+                    visitId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "OPD receipt " + visitNumber + " (" + method + ")", "OPD"),
+                            new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, amount,
+                                    "OPD consultation revenue: " + visitNumber, "OPD")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("OPD", "OPD_FEE", visitId, visitNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Auto-posts standalone Radiology & Imaging payment (IPD-billed orders are excluded by caller):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4050 Radiology & Imaging Revenue
+     */
+    @Transactional
+    public Long onRadiologyPaymentReceived(
+            Long orderId, String orderNumber, String patientName, BigDecimal amount, String paymentMethod) {
+        if (orderId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Optional<Account> rev = findAccount("4050");
+            if (asset.isEmpty() || rev.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "Radiology Patient";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Radiology payment: " + orderNumber + " — " + patient + " via " + method,
+                    "RADIOLOGY_PAYMENT",
+                    orderId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Radiology receipt " + orderNumber + " (" + method + ")", "RADIOLOGY"),
+                            new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, amount,
+                                    "Radiology & imaging revenue: " + orderNumber, "RADIOLOGY")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("RADIOLOGY", "RADIOLOGY_PAYMENT", orderId, orderNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Auto-posts an IPD patient advance or settlement deposit as unearned liability:
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 2400 Patient Advance Deposits
+     *
+     * Revenue is recognized cleanly at discharge/final bill settlement via {@link #onIpdBillSettled},
+     * avoiding double-counting deposits against final billing.
+     */
+    @Transactional
+    public Long onIpdDepositReceived(
+            Long depositId, String receiptNumber, String admissionNumber, String patientName,
+            BigDecimal amount, String paymentMethod) {
+        if (depositId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "IPD_DEPOSIT", depositId, JournalStatus.POSTED).isPresent()) {
+                return null;
+            }
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Account depositLiability = accountingService.ensureSystemAccount(
+                    "2400", "Patient Advance Deposits", AccountType.LIABILITY, "ADVANCE_DEPOSIT",
+                    NormalBalance.CREDIT, "IPD admission advances and unapplied patient deposits");
+            if (asset.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "IPD Patient";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "IPD deposit " + receiptNumber + " (" + admissionNumber + ") — " + patient + " via " + method,
+                    "IPD_DEPOSIT",
+                    depositId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "IPD deposit " + receiptNumber + " (" + method + ")", "IPD"),
+                            new JournalLineRequest(depositLiability.getId(), BigDecimal.ZERO, amount,
+                                    "Patient advance deposit: " + admissionNumber, "IPD")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("IPD", "IPD_DEPOSIT", depositId, receiptNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Auto-posts IPD revenue recognition when the final inpatient bill is settled:
+     *   DR 2400 Patient Advance Deposits (deposits applied up to netBillable)
+     *   DR 1100 Accounts Receivable (if any unpaid balance remains)
+     *   CR 4030 IPD & Bed Revenue (netBillable)
+     *
+     * Any excess deposit over netBillable stays in 2400 as a refundable liability until disbursed.
+     */
+    @Transactional
+    public Long onIpdBillSettled(
+            Long admissionId, String finalBillNumber, String admissionNumber, String patientName,
+            BigDecimal netBillable, BigDecimal totalDepositsPaid) {
+        if (admissionId == null || netBillable == null || netBillable.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "IPD_SETTLEMENT", admissionId, JournalStatus.POSTED).isPresent()) {
+                return null;
+            }
+            Account depositLiability = accountingService.ensureSystemAccount(
+                    "2400", "Patient Advance Deposits", AccountType.LIABILITY, "ADVANCE_DEPOSIT",
+                    NormalBalance.CREDIT, "IPD admission advances and unapplied patient deposits");
+            Optional<Account> ipdRev = findAccount("4030");
+            Optional<Account> ar = findAccount("1100");
+            if (ipdRev.isEmpty()) return null;
+
+            BigDecimal deposits = totalDepositsPaid != null ? totalDepositsPaid.max(BigDecimal.ZERO) : BigDecimal.ZERO;
+            BigDecimal appliedDeposit = deposits.min(netBillable);
+            BigDecimal remainingAr = netBillable.subtract(appliedDeposit);
+
+            List<JournalLineRequest> lines = new ArrayList<>();
+            if (appliedDeposit.signum() > 0) {
+                lines.add(new JournalLineRequest(depositLiability.getId(), appliedDeposit, BigDecimal.ZERO,
+                        "Apply patient advance deposits (" + admissionNumber + ")", "IPD"));
+            }
+            if (remainingAr.signum() > 0) {
+                if (ar.isEmpty()) return null;
+                lines.add(new JournalLineRequest(ar.get().getId(), remainingAr, BigDecimal.ZERO,
+                        "IPD balance receivable (" + finalBillNumber + ")", "IPD"));
+            }
+            lines.add(new JournalLineRequest(ipdRev.get().getId(), BigDecimal.ZERO, netBillable,
+                    "IPD final bill revenue: " + finalBillNumber + " (" + admissionNumber + ")", "IPD"));
+
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "IPD Patient";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.SALES_AUTO,
+                    LocalDate.now(),
+                    "IPD final bill settled: " + finalBillNumber + " (" + admissionNumber + ") — " + patient,
+                    "IPD_SETTLEMENT",
+                    admissionId,
+                    true,
+                    lines
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("IPD", "IPD_SETTLEMENT", admissionId, finalBillNumber != null ? finalBillNumber : admissionNumber, netBillable, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Auto-posts a Pharmacy POS dispense:
+     * 1) Revenue + Output VAT + Cash/AR (skipped if BILLED_TO_IPD so IPD final settlement books revenue once):
+     *    DR 1010/1020/1030 Cash/Bank/Wallet (applied cash, excluding change given back)
+     *    DR 1100 Accounts Receivable (unpaid credit balance, if any)
+     *    CR 4040 Pharmacy Sales Revenue (netTotal - vatAmount)
+     *    CR 2100 VAT Payable (vatAmount, if > 0)
+     * 2) Cost of Goods Sold (always posted when totalCogs > 0, including IPD dispenses, because physical stock left inventory):
+     *    DR 5010 Cost of Medicines & Consumables
+     *    CR 1200 Pharmacy & Lab Inventory
+     */
+    @Transactional
+    public void onPharmacySaleDispensed(PharmacySale sale, BigDecimal totalCogs) {
+        if (sale == null || sale.getId() == null) return;
+        try {
+            accountingService.ensureInitialized();
+
+            // 1. Revenue + Cash/AR + Output VAT (non-IPD sales only)
+            boolean billedToIpd = "BILLED_TO_IPD".equalsIgnoreCase(sale.getStatus());
+            BigDecimal netTotal = sale.getNetTotal() != null ? sale.getNetTotal() : BigDecimal.ZERO;
+            if (!billedToIpd && netTotal.signum() > 0 && journalEntryRepository
+                    .findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                            "PHARMACY_SALE", sale.getId(), JournalStatus.POSTED).isEmpty()) {
+                Optional<Account> rev = findAccount("4040");
+                Optional<Account> ar = findAccount("1100");
+                Optional<Account> asset = findAccount(assetCodeForB2bMethod(sale.getPaymentMethod()));
+                if (rev.isPresent() && ar.isPresent() && asset.isPresent()) {
+                    BigDecimal paid = sale.getPaidAmount() != null ? sale.getPaidAmount().max(BigDecimal.ZERO) : BigDecimal.ZERO;
+                    BigDecimal appliedCash = "CREDIT".equalsIgnoreCase(sale.getPaymentMethod()) && paid.signum() == 0
+                            ? BigDecimal.ZERO : paid.min(netTotal);
+                    BigDecimal creditDue = netTotal.subtract(appliedCash);
+                    BigDecimal vat = sale.getVatAmount() != null ? sale.getVatAmount().max(BigDecimal.ZERO) : BigDecimal.ZERO;
+                    BigDecimal netRev = netTotal.subtract(vat).max(BigDecimal.ZERO);
+
+                    List<JournalLineRequest> lines = new ArrayList<>();
+                    if (appliedCash.signum() > 0) {
+                        lines.add(new JournalLineRequest(asset.get().getId(), appliedCash, BigDecimal.ZERO,
+                                "Pharmacy receipt " + sale.getInvoiceNumber() + " (" + sale.getPaymentMethod() + ")", "PHARMACY"));
+                    }
+                    if (creditDue.signum() > 0) {
+                        lines.add(new JournalLineRequest(ar.get().getId(), creditDue, BigDecimal.ZERO,
+                                "Pharmacy credit due: " + sale.getInvoiceNumber(), "PHARMACY"));
+                    }
+                    if (netRev.signum() > 0) {
+                        lines.add(new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, netRev,
+                                "Pharmacy sales revenue: " + sale.getInvoiceNumber(), "PHARMACY"));
+                    }
+                    if (vat.signum() > 0) {
+                        Optional<Account> vatAcc = findAccount("2100");
+                        if (vatAcc.isPresent()) {
+                            lines.add(new JournalLineRequest(vatAcc.get().getId(), BigDecimal.ZERO, vat,
+                                    "Output VAT on " + sale.getInvoiceNumber(), "PHARMACY"));
+                        } else {
+                            lines.add(new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, vat,
+                                    "Pharmacy sales (incl. VAT): " + sale.getInvoiceNumber(), "PHARMACY"));
+                        }
+                    }
+
+                    accountingService.createSystemJournal(new JournalCreateRequest(
+                            VoucherType.SALES_AUTO,
+                            LocalDate.now(),
+                            "Pharmacy sale: " + sale.getInvoiceNumber() + " — " + sale.getCustomerName(),
+                            "PHARMACY_SALE",
+                            sale.getId(),
+                            true,
+                            lines
+                    ));
+                }
+            }
+
+            // 2. Medicine COGS (DR 5010 / CR 1200)
+            if (totalCogs != null && totalCogs.signum() > 0 && journalEntryRepository
+                    .findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                            "PHARMACY_COGS", sale.getId(), JournalStatus.POSTED).isEmpty()) {
+                Optional<Account> cogs = findAccount("5010");
+                Optional<Account> inv = findAccount("1200");
+                if (cogs.isPresent() && inv.isPresent()) {
+                    accountingService.createSystemJournal(new JournalCreateRequest(
+                            VoucherType.JOURNAL,
+                            LocalDate.now(),
+                            "Pharmacy COGS: " + sale.getInvoiceNumber() + " (" + sale.getItems().size() + " item(s))",
+                            "PHARMACY_COGS",
+                            sale.getId(),
+                            true,
+                            List.of(
+                                    new JournalLineRequest(cogs.get().getId(), totalCogs, BigDecimal.ZERO,
+                                            "Cost of medicines dispensed: " + sale.getInvoiceNumber(), "PHARMACY"),
+                                    new JournalLineRequest(inv.get().getId(), BigDecimal.ZERO, totalCogs,
+                                            "Reduce pharmacy inventory: " + sale.getInvoiceNumber(), "PHARMACY")
+                            )
+                    ));
+                }
+            }
+        } catch (Exception ex) {
+            recordFailure("PHARMACY", "PHARMACY_SALE", sale.getId(), sale.getInvoiceNumber(), sale.getNetTotal(), ex);
+        }
+    }
+
+    /**
+     * Auto-posts subsequent collection against a credit/partial Pharmacy sale:
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 1100 Accounts Receivable
+     */
+    @Transactional
+    public void onPharmacySalePaymentCollected(PharmacySale sale, BigDecimal appliedAmount, String paymentMethod) {
+        if (sale == null || sale.getId() == null || appliedAmount == null || appliedAmount.signum() <= 0) return;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Optional<Account> ar = findAccount("1100");
+            if (asset.isEmpty() || ar.isEmpty()) return;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Pharmacy credit payment: " + sale.getInvoiceNumber() + " — " + sale.getCustomerName() + " via " + method,
+                    "PHARMACY_RECEIPT",
+                    sale.getId(),
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), appliedAmount, BigDecimal.ZERO,
+                                    "Pharmacy credit receipt " + sale.getInvoiceNumber() + " (" + method + ")", "PHARMACY"),
+                            new JournalLineRequest(ar.get().getId(), BigDecimal.ZERO, appliedAmount,
+                                    "Clear Pharmacy AR " + sale.getInvoiceNumber(), "PHARMACY")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("PHARMACY", "PHARMACY_RECEIPT", sale.getId(), sale.getInvoiceNumber(), appliedAmount, ex);
+        }
+    }
+
+    /**
+     * Auto-posts a Pharmacy Patient Sale Return (IRD Credit Note):
+     * 1) Revenue + VAT Reversal (skipped if refunded via IPD_FOLIO):
+     *    DR 4040 Pharmacy Sales Revenue (netRefund - vatAmount)
+     *    DR 2100 VAT Payable (vatAmount, if > 0)
+     *    CR 1010/1020/1030 Cash/Bank/Wallet (or 1100 AR if CREDIT/CREDIT_NOTE)
+     * 2) Inventory Restock / COGS Reversal (always posted when restoredCogs > 0):
+     *    DR 1200 Pharmacy & Lab Inventory
+     *    CR 5010 Cost of Medicines & Consumables
+     */
+    @Transactional
+    public void onPharmacySaleReturned(PharmacySaleReturn saleReturn, BigDecimal restoredCogs) {
+        if (saleReturn == null || saleReturn.getId() == null) return;
+        try {
+            accountingService.ensureInitialized();
+
+            boolean ipdFolio = "IPD_FOLIO".equalsIgnoreCase(saleReturn.getRefundMethod());
+            BigDecimal netRefund = saleReturn.getNetRefundAmount() != null ? saleReturn.getNetRefundAmount() : BigDecimal.ZERO;
+            if (!ipdFolio && netRefund.signum() > 0 && journalEntryRepository
+                    .findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                            "PHARMACY_SALE_RETURN", saleReturn.getId(), JournalStatus.POSTED).isEmpty()) {
+                Optional<Account> rev = findAccount("4040");
+                String creditCode = ("CREDIT".equalsIgnoreCase(saleReturn.getRefundMethod())
+                        || "CREDIT_NOTE".equalsIgnoreCase(saleReturn.getRefundMethod()))
+                        ? "1100" : assetCodeForB2bMethod(saleReturn.getRefundMethod());
+                Optional<Account> refundAcc = findAccount(creditCode);
+                if (rev.isPresent() && refundAcc.isPresent()) {
+                    BigDecimal vat = saleReturn.getVatAmount() != null ? saleReturn.getVatAmount().max(BigDecimal.ZERO) : BigDecimal.ZERO;
+                    BigDecimal base = netRefund.subtract(vat).max(BigDecimal.ZERO);
+
+                    List<JournalLineRequest> lines = new ArrayList<>();
+                    if (base.signum() > 0) {
+                        lines.add(new JournalLineRequest(rev.get().getId(), base, BigDecimal.ZERO,
+                                "Pharmacy sales return: " + saleReturn.getCreditNoteNumber(), "PHARMACY"));
+                    }
+                    if (vat.signum() > 0) {
+                        Optional<Account> vatAcc = findAccount("2100");
+                        if (vatAcc.isPresent()) {
+                            lines.add(new JournalLineRequest(vatAcc.get().getId(), vat, BigDecimal.ZERO,
+                                    "Output VAT reversed: " + saleReturn.getCreditNoteNumber(), "PHARMACY"));
+                        } else {
+                            lines.add(new JournalLineRequest(rev.get().getId(), vat, BigDecimal.ZERO,
+                                    "Pharmacy sales return (incl. VAT): " + saleReturn.getCreditNoteNumber(), "PHARMACY"));
+                        }
+                    }
+                    lines.add(new JournalLineRequest(refundAcc.get().getId(), BigDecimal.ZERO, netRefund,
+                            "Refund " + saleReturn.getCreditNoteNumber() + " via " + saleReturn.getRefundMethod(), "PHARMACY"));
+
+                    accountingService.createSystemJournal(new JournalCreateRequest(
+                            VoucherType.PAYMENT,
+                            LocalDate.now(),
+                            "Pharmacy credit note " + saleReturn.getCreditNoteNumber()
+                                    + " against " + saleReturn.getOriginalInvoiceNumber(),
+                            "PHARMACY_SALE_RETURN",
+                            saleReturn.getId(),
+                            true,
+                            lines
+                    ));
+                }
+            }
+
+            if (restoredCogs != null && restoredCogs.signum() > 0 && journalEntryRepository
+                    .findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                            "PHARMACY_RETURN_COGS", saleReturn.getId(), JournalStatus.POSTED).isEmpty()) {
+                Optional<Account> inv = findAccount("1200");
+                Optional<Account> cogs = findAccount("5010");
+                if (inv.isPresent() && cogs.isPresent()) {
+                    accountingService.createSystemJournal(new JournalCreateRequest(
+                            VoucherType.JOURNAL,
+                            LocalDate.now(),
+                            "Pharmacy return inventory restock: " + saleReturn.getCreditNoteNumber(),
+                            "PHARMACY_RETURN_COGS",
+                            saleReturn.getId(),
+                            true,
+                            List.of(
+                                    new JournalLineRequest(inv.get().getId(), restoredCogs, BigDecimal.ZERO,
+                                            "Restock returned medicines: " + saleReturn.getCreditNoteNumber(), "PHARMACY"),
+                                    new JournalLineRequest(cogs.get().getId(), BigDecimal.ZERO, restoredCogs,
+                                            "Reverse COGS on return: " + saleReturn.getCreditNoteNumber(), "PHARMACY")
+                            )
+                    ));
+                }
+            }
+        } catch (Exception ex) {
+            recordFailure("PHARMACY", "PHARMACY_SALE_RETURN", saleReturn.getId(),
+                    saleReturn.getCreditNoteNumber(), saleReturn.getNetRefundAmount(), ex);
+        }
+    }
+
+    /**
+     * Auto-posts a Pharmacy Wholesaler Debit Note (returning expired/damaged stock to supplier):
+     *   DR 2010 Accounts Payable (Suppliers)
+     *   CR 1200 Pharmacy & Lab Inventory
+     */
+    @Transactional
+    public void onPharmacySupplierReturned(PharmacySupplierReturn supReturn) {
+        if (supReturn == null || supReturn.getId() == null
+                || supReturn.getTotalAmount() == null || supReturn.getTotalAmount().signum() <= 0) {
+            return;
+        }
+        try {
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "PHARMACY_SUPPLIER_RETURN", supReturn.getId(), JournalStatus.POSTED).isPresent()) {
+                return;
+            }
+            Optional<Account> ap = findAccount("2010");
+            Optional<Account> inv = findAccount("1200");
+            if (ap.isEmpty() || inv.isEmpty()) return;
+
+            BigDecimal amount = supReturn.getTotalAmount();
+            String wholesaler = supReturn.getWholesalerName() != null ? supReturn.getWholesalerName() : "Wholesaler";
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.JOURNAL,
+                    supReturn.getReturnDate() != null ? supReturn.getReturnDate() : LocalDate.now(),
+                    "Pharmacy supplier return " + supReturn.getDebitNoteNumber() + " — " + wholesaler,
+                    "PHARMACY_SUPPLIER_RETURN",
+                    supReturn.getId(),
+                    true,
+                    List.of(
+                            new JournalLineRequest(ap.get().getId(), amount, BigDecimal.ZERO,
+                                    "Reduce wholesaler AP: " + wholesaler + " (" + supReturn.getDebitNoteNumber() + ")", "PHARMACY"),
+                            new JournalLineRequest(inv.get().getId(), BigDecimal.ZERO, amount,
+                                    "Stock returned to wholesaler: " + supReturn.getDebitNoteNumber(), "PHARMACY")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("PHARMACY", "PHARMACY_SUPPLIER_RETURN", supReturn.getId(),
+                    supReturn.getDebitNoteNumber(), supReturn.getTotalAmount(), ex);
+        }
+    }
+
+    /**
+     * Auto-posts a Lab Inventory Supplier payment recorded in {@code SupplierLedgerService}:
+     *   DR 2010 Accounts Payable (Suppliers)
+     *   CR 1020 Bank / 1010 Cash / 1030 Digital Wallet
+     */
+    @Transactional
+    public Long onSupplierPaymentRecorded(
+            Long ledgerEntryId, String supplierName, BigDecimal amount,
+            LocalDate entryDate, String referenceNo, String description) {
+        if (ledgerEntryId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "SUPPLIER_PAYMENT", ledgerEntryId, JournalStatus.POSTED).isPresent()) {
+                return null;
+            }
+            Optional<Account> ap = findAccount("2010");
+            String assetCode = inferSupplierPaymentAssetCode(referenceNo, description);
+            Optional<Account> asset = findAccount(assetCode);
+            if (ap.isEmpty() || asset.isEmpty()) return null;
+
+            String refNote = (referenceNo != null && !referenceNo.isBlank()) ? " [Ref: " + referenceNo + "]" : "";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    entryDate != null ? entryDate : LocalDate.now(),
+                    "Supplier payment to " + supplierName + refNote,
+                    "SUPPLIER_PAYMENT",
+                    ledgerEntryId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(ap.get().getId(), amount, BigDecimal.ZERO,
+                                    "Clear supplier payable: " + supplierName + refNote, "LAB"),
+                            new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, amount,
+                                    "Paid " + supplierName + " via " + asset.get().getName(), "LAB")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("INVENTORY", "SUPPLIER_PAYMENT", ledgerEntryId, supplierName, amount, ex);
+            return null;
+        }
+    }
+
+    private Optional<Account> findAccount(String code) {
+        Long org = TenantContext.get();
+        if (org != null) {
+            Optional<Account> scoped = accountRepository.findByOrganizationIdAndCode(org, code);
+            if (scoped.isPresent()) return scoped;
+        }
+        return accountRepository.findByCode(code);
+    }
+
+    private static String inferSupplierPaymentAssetCode(String referenceNo, String description) {
+        String combined = ((referenceNo != null ? referenceNo : "") + " " + (description != null ? description : ""))
+                .toUpperCase();
+        if (combined.contains("ESEWA") || combined.contains("KHALTI") || combined.contains("FONEPAY")
+                || combined.contains("WALLET") || combined.contains("QR") || combined.contains("CARD")) {
+            return "1030";
+        }
+        if (combined.contains("CASH")) {
+            return "1010";
+        }
+        if (combined.contains("BANK") || combined.contains("CHQ") || combined.contains("CHEQUE")
+                || combined.contains("IPS") || combined.contains("RTGS") || combined.contains("NEFT")
+                || (referenceNo != null && !referenceNo.isBlank())) {
+            return "1020";
+        }
+        return "1010";
     }
 
     private static String assetCodeForPaymentMethod(PaymentMethod method) {

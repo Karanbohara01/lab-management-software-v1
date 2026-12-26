@@ -1,5 +1,6 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.calendar.BikramSambatCalendar;
 import np.com.lims.common.exception.ApiException;
@@ -25,6 +26,7 @@ import np.com.lims.pharmacy.repository.PharmacyBatchRepository;
 import np.com.lims.pharmacy.repository.PharmacyItemRepository;
 import np.com.lims.pharmacy.repository.PharmacyResellerRepository;
 import np.com.lims.pharmacy.repository.PharmacySaleRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -53,6 +55,9 @@ public class PharmacyDispenseService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     public PharmacyDispenseService(PharmacySaleRepository saleRepository,
                                    PharmacyItemRepository itemRepository,
@@ -120,6 +125,11 @@ public class PharmacyDispenseService {
             sale.setPaymentMethod(req.paymentMethod().toUpperCase());
         }
         PharmacySale saved = saleRepository.save(sale);
+        BigDecimal netTotal = saved.getNetTotal() != null ? saved.getNetTotal() : BigDecimal.ZERO;
+        BigDecimal applied = updatedPaid.min(netTotal).subtract(currentPaid.min(netTotal));
+        if (accountingBridgeService != null && applied.signum() > 0) {
+            accountingBridgeService.onPharmacySalePaymentCollected(saved, applied, saved.getPaymentMethod());
+        }
         auditService.record(MODULE, "SALE_PAYMENT", "PharmacySale", saved.getId(),
                 "Collected " + saved.getPaymentMethod() + " payment of " + req.amount()
                         + " against pharmacy invoice " + saved.getInvoiceNumber()
@@ -191,6 +201,7 @@ public class PharmacyDispenseService {
         // base, and the discount can only be clamped once the full subtotal is known.
         List<PricedLine> lines = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal totalCogs = BigDecimal.ZERO;
 
         for (DispenseItemRequest itemReq : req.items()) {
             PharmacyItem item = TenantGuard.owned(itemRepository.findById(itemReq.itemId()), PharmacyItem::getOrganizationId)
@@ -224,6 +235,16 @@ public class PharmacyDispenseService {
             // Deduct stock safely
             batch.deductUnits(unitsToDeduct);
             batchRepository.save(batch);
+
+            BigDecimal unitCost = batch.getEffectiveCostPerUnit() != null && batch.getEffectiveCostPerUnit().signum() > 0
+                    ? batch.getEffectiveCostPerUnit()
+                    : (batch.getPurchaseRatePerPack() != null && batch.getPurchaseRatePerPack().signum() > 0
+                            ? batch.getPurchaseRatePerPack().divide(BigDecimal.valueOf(packSize), 4, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO);
+            if (unitCost.signum() > 0) {
+                totalCogs = totalCogs.add(unitCost.multiply(BigDecimal.valueOf(unitsToDeduct))
+                        .setScale(2, RoundingMode.HALF_UP));
+            }
 
             // Calculate Unit Price based on unit type and sale tier
             BigDecimal unitPrice;
@@ -318,6 +339,9 @@ public class PharmacyDispenseService {
                 sale.setChangeAmount(BigDecimal.ZERO);
                 sale.setStatus("BILLED_TO_IPD");
                 PharmacySale savedIpd = saleRepository.save(sale);
+                if (accountingBridgeService != null) {
+                    accountingBridgeService.onPharmacySaleDispensed(savedIpd, totalCogs);
+                }
                 recordDispenseAudit(savedIpd);
                 return toReceiptDto(savedIpd);
             }
@@ -332,6 +356,9 @@ public class PharmacyDispenseService {
         sale.setStatus(paid.compareTo(netTotal) >= 0 ? "COMPLETED" : "CREDIT_DUE");
 
         PharmacySale saved = saleRepository.save(sale);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onPharmacySaleDispensed(saved, totalCogs);
+        }
         recordDispenseAudit(saved);
         return toReceiptDto(saved);
     }

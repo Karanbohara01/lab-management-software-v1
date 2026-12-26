@@ -1,5 +1,8 @@
 package np.com.lims.ipd.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.scheduling.SchedulerLock;
@@ -88,6 +91,9 @@ public class IpdService {
      * one throws).
      */
     private final IpdService self;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     public IpdService(IpdWardRepository wardRepository,
                       IpdBedRepository bedRepository,
@@ -419,6 +425,12 @@ public class IpdService {
                 "Admitted " + a.getAdmissionNumber() + " to " + ward.getName() + " bed " + bed.getBedNumber(),
                 null, admissionSnapshot(a));
         if (initialDeposit != null) {
+            if (accountingBridgeService != null) {
+                accountingBridgeService.onIpdDepositReceived(
+                        initialDeposit.getId(), initialDeposit.getReceiptNumber(),
+                        a.getAdmissionNumber(), a.getPatientName(),
+                        initialDeposit.getAmount(), initialDeposit.getPaymentMethod());
+            }
             auditService.record(MODULE, "DEPOSIT", "IpdDeposit", initialDeposit.getId(),
                     "Initial deposit " + initialDeposit.getReceiptNumber() + " of " + initialDeposit.getAmount()
                             + " on " + a.getAdmissionNumber(),
@@ -795,6 +807,11 @@ public class IpdService {
         a.setTotalDepositsPaid(prev.add(req.amount()));
         recalculateBillingStatus(a);
         admissionRepository.save(a);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onIpdDepositReceived(
+                    d.getId(), d.getReceiptNumber(), a.getAdmissionNumber(), a.getPatientName(),
+                    d.getAmount(), d.getPaymentMethod());
+        }
         auditService.record(MODULE, "DEPOSIT", "IpdDeposit", d.getId(),
                 "Deposit " + d.getReceiptNumber() + " of " + d.getAmount() + " (" + d.getPaymentMethod() + ") on "
                         + a.getAdmissionNumber(),
@@ -856,6 +873,22 @@ public class IpdService {
         }
 
         IpdAdmission saved = admissionRepository.save(a);
+        if (accountingBridgeService != null) {
+            if (settlementDeposit != null) {
+                accountingBridgeService.onIpdDepositReceived(
+                        settlementDeposit.getId(), settlementDeposit.getReceiptNumber(),
+                        saved.getAdmissionNumber(), saved.getPatientName(),
+                        settlementDeposit.getAmount(), settlementDeposit.getPaymentMethod());
+            }
+            if ("SETTLED".equals(saved.getBillingStatus()) || "REFUND_DUE".equals(saved.getBillingStatus())) {
+                BigDecimal gross = saved.getRunningChargesTotal() != null ? saved.getRunningChargesTotal() : BigDecimal.ZERO;
+                BigDecimal disc = saved.getDiscountAmount() != null ? saved.getDiscountAmount() : BigDecimal.ZERO;
+                BigDecimal netBillable = gross.subtract(disc).max(BigDecimal.ZERO);
+                accountingBridgeService.onIpdBillSettled(
+                        saved.getId(), saved.getFinalBillNumber(), saved.getAdmissionNumber(),
+                        saved.getPatientName(), netBillable, saved.getTotalDepositsPaid());
+            }
+        }
         if (settlementDeposit != null) {
             auditService.record(MODULE, "DEPOSIT", "IpdDeposit", settlementDeposit.getId(),
                     "Settlement payment " + settlementDeposit.getReceiptNumber() + " of " + settlementDeposit.getAmount()

@@ -3,6 +3,7 @@ package np.com.lims.payment;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.Payment;
 import np.com.lims.billing.entity.PaymentMethod;
@@ -17,6 +18,7 @@ import np.com.lims.payment.entity.VatRefundReportStatus;
 import np.com.lims.payment.gateway.PaymentGateway;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +62,9 @@ public class OnlinePaymentTxSteps {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final EntityManager entityManager;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     public OnlinePaymentTxSteps(OnlinePaymentRepository repository,
                                 AuditService auditService,
@@ -131,6 +136,9 @@ public class OnlinePaymentTxSteps {
         Payment payment = invoice.recordPayment(onlinePayment.getAmount(), PaymentMethod.DIGITAL_WALLET,
                 reference, "Paid online via " + onlinePayment.getProvider(), "system:" + onlinePayment.getProvider());
         onlinePayment.markVerified(result.providerReference(), payment, toJson(result.rawResponse()));
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onPaymentReceived(invoice, onlinePayment.getAmount(), PaymentMethod.DIGITAL_WALLET);
+        }
         auditService.record(MODULE, "VERIFIED", "OnlinePayment", onlinePayment.getId(),
                 onlinePayment.getProvider() + " payment verified for invoice " + invoice.getInvoiceNumber()
                         + ", amount " + onlinePayment.getAmount(), null, null);

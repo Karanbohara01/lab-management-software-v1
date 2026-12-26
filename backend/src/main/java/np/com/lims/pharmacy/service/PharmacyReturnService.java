@@ -1,5 +1,6 @@
 package np.com.lims.pharmacy.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.calendar.BikramSambatCalendar;
 import np.com.lims.common.exception.ApiException;
@@ -10,6 +11,7 @@ import np.com.lims.common.time.AppClock;
 import np.com.lims.pharmacy.dto.PharmacyDtos.*;
 import np.com.lims.pharmacy.entity.*;
 import np.com.lims.pharmacy.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,9 @@ public class PharmacyReturnService {
     private final AuditService auditService;
     private final AppClock appClock;
     private final np.com.lims.ipd.service.IpdService ipdService;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     public PharmacyReturnService(
             PharmacySaleRepository saleRepository,
@@ -117,6 +122,7 @@ public class PharmacyReturnService {
         BigDecimal taxable = BigDecimal.ZERO;
         BigDecimal nonTaxable = BigDecimal.ZERO;
         BigDecimal vatTotal = BigDecimal.ZERO;
+        BigDecimal restoredCogs = BigDecimal.ZERO;
 
         List<PharmacySaleReturnItem> returnItems = new ArrayList<>();
 
@@ -196,6 +202,16 @@ public class PharmacyReturnService {
             batch.setRemainingUnits(batch.getRemainingUnits() + unitsToRestore);
             batchRepository.save(batch);
 
+            BigDecimal unitCost = batch.getEffectiveCostPerUnit() != null && batch.getEffectiveCostPerUnit().signum() > 0
+                    ? batch.getEffectiveCostPerUnit()
+                    : (batch.getPurchaseRatePerPack() != null && batch.getPurchaseRatePerPack().signum() > 0
+                            ? batch.getPurchaseRatePerPack().divide(BigDecimal.valueOf(packSize), 4, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO);
+            if (unitCost.signum() > 0) {
+                restoredCogs = restoredCogs.add(unitCost.multiply(BigDecimal.valueOf(unitsToRestore))
+                        .setScale(2, RoundingMode.HALF_UP));
+            }
+
             // Update sale item returned tracker
             saleItem.setReturnedQuantity(saleItem.getReturnedQuantity() + returnQty);
             saleItem.setReturnedUnits(saleItem.getReturnedUnits() + unitsToRestore);
@@ -263,6 +279,9 @@ public class PharmacyReturnService {
         }
 
         PharmacySaleReturn saved = saleReturnRepository.save(saleReturn);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onPharmacySaleReturned(saved, restoredCogs);
+        }
 
         Map<String, Object> before = new LinkedHashMap<>();
         before.put("returnedAmount", returnedBefore);
@@ -359,6 +378,9 @@ public class PharmacyReturnService {
         supReturn.setItems(items);
 
         PharmacySupplierReturn saved = supplierReturnRepository.save(supReturn);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onPharmacySupplierReturned(saved);
+        }
 
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("debitNoteNumber", saved.getDebitNoteNumber());

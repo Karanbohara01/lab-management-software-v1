@@ -1254,6 +1254,13 @@ public class DentalService {
         c.setNotes(req.notes());
 
         DentalLabCase saved = labCaseRepository.save(c);
+        if (accountingBridgeService != null
+                && ("RECEIVED".equals(saved.getStage()) || "SEATED".equals(saved.getStage()))
+                && saved.getLabCost() != null && saved.getLabCost().signum() > 0) {
+            accountingBridgeService.onDentalLabCaseReceived(
+                    saved.getId(), saved.getCaseNumber(), saved.getLabName(),
+                    saved.getLabCost(), saved.getReceivedDate() != null ? saved.getReceivedDate() : today);
+        }
         LabCaseResponse resp = toLabCaseResponse(saved);
         auditService.record(MODULE, "LAB_CASE_CREATE", "DentalLabCase", saved.getId(),
                 "Created prosthetic lab case " + saved.getCaseNumber() + " (" + saved.getMaterial() + " "
@@ -1293,6 +1300,13 @@ public class DentalService {
         }
 
         DentalLabCase saved = labCaseRepository.save(c);
+        if (accountingBridgeService != null
+                && ("RECEIVED".equals(saved.getStage()) || "SEATED".equals(saved.getStage()))
+                && saved.getLabCost() != null && saved.getLabCost().signum() > 0) {
+            accountingBridgeService.onDentalLabCaseReceived(
+                    saved.getId(), saved.getCaseNumber(), saved.getLabName(),
+                    saved.getLabCost(), saved.getReceivedDate() != null ? saved.getReceivedDate() : today);
+        }
         LabCaseResponse resp = toLabCaseResponse(saved);
         auditService.record(MODULE, "LAB_CASE_UPDATE", "DentalLabCase", id,
                 "Updated prosthetic lab case " + saved.getCaseNumber()

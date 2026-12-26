@@ -1,5 +1,6 @@
 package np.com.lims.opd.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.appointment.AppointmentRepository;
 import np.com.lims.appointment.entity.Appointment;
 import np.com.lims.appointment.entity.AppointmentStatus;
@@ -36,6 +37,7 @@ import np.com.lims.pharmacy.dto.PharmacyDtos;
 import np.com.lims.pharmacy.service.PharmacyPrescriptionService;
 import np.com.lims.radiology.dto.RadiologyDtos;
 import np.com.lims.radiology.service.RadiologyService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -93,6 +95,9 @@ public class OpdService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     public OpdService(
             OpdVisitRepository visitRepository,
@@ -299,6 +304,11 @@ public class OpdService {
         visit.setEncounterId(encounterService.openUnchecked(
                 EncounterType.OPD, visit.getPatientId(), now, visit.getDoctorId(), null, null).getId());
         OpdVisit saved = visitRepository.save(visit);
+        if (accountingBridgeService != null && saved.getPaidAmount() != null && saved.getPaidAmount().signum() > 0) {
+            accountingBridgeService.onOpdFeeCollected(
+                    saved.getId(), saved.getVisitNumber(), saved.getPatientName(),
+                    saved.getPaidAmount(), saved.getPaymentMethod());
+        }
         auditService.record(MODULE, "REGISTER", VISIT_ENTITY, saved.getId(),
                 "Registered OPD visit " + saved.getVisitNumber() + " (token " + saved.getTokenDisplay() + ") for "
                         + saved.getPatientName() + " with " + saved.getDoctorName(),
@@ -342,10 +352,12 @@ public class OpdService {
     public OpdVisitResponse collectFee(Long id, CollectFeeRequest req) {
         OpdVisit visit = requireVisit(id);
         Map<String, Object> before = visitSnapshot(visit);
-        BigDecimal totalPaid = visit.getPaidAmount().add(req.amount());
+        BigDecimal prevPaid = visit.getPaidAmount() != null ? visit.getPaidAmount() : BigDecimal.ZERO;
+        BigDecimal totalPaid = prevPaid.add(req.amount());
         if (totalPaid.compareTo(visit.getNetFee()) > 0) {
             totalPaid = visit.getNetFee();
         }
+        BigDecimal collected = totalPaid.subtract(prevPaid);
         visit.setPaidAmount(totalPaid);
         visit.setPaymentMethod(req.paymentMethod() != null ? req.paymentMethod() : "CASH");
         visit.setPaidAt(appClock.instant());
@@ -355,6 +367,11 @@ public class OpdService {
             visit.setPaymentStatus("PARTIAL");
         }
         OpdVisit saved = visitRepository.save(visit);
+        if (accountingBridgeService != null && collected.signum() > 0) {
+            accountingBridgeService.onOpdFeeCollected(
+                    saved.getId(), saved.getVisitNumber(), saved.getPatientName(),
+                    collected, saved.getPaymentMethod());
+        }
         auditService.record(MODULE, "FEE_COLLECT", VISIT_ENTITY, id,
                 "Collected " + req.amount() + " (" + saved.getPaymentMethod() + ") on OPD visit " + saved.getVisitNumber()
                         + "; paid " + saved.getPaidAmount() + " of " + saved.getNetFee(),

@@ -1,5 +1,6 @@
 package np.com.lims.radiology.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.sequence.SequenceService;
@@ -10,6 +11,7 @@ import np.com.lims.ipd.service.IpdService;
 import np.com.lims.radiology.dto.RadiologyDtos.*;
 import np.com.lims.radiology.entity.*;
 import np.com.lims.radiology.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -53,6 +55,9 @@ public class RadiologyService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+
+    @Autowired(required = false)
+    private AccountingBridgeService accountingBridgeService;
 
     public RadiologyService(
             RadiologyModalityRepository modalityRepository,
@@ -248,6 +253,11 @@ public class RadiologyService {
             order.setPaymentStatus("PARTIAL");
         }
         RadiologyOrder saved = orderRepository.save(order);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onRadiologyPaymentReceived(
+                    saved.getId(), saved.getOrderNumber(), saved.getPatientName(),
+                    req.amount(), saved.getPaymentMethod());
+        }
         auditService.record(MODULE, "PAYMENT_RECORD", "RadiologyOrder", saved.getId(),
                 "Recorded " + order.getPaymentMethod() + " payment of " + req.amount() + " on " + saved.getOrderNumber()
                         + " (now " + saved.getPaymentStatus() + ")",

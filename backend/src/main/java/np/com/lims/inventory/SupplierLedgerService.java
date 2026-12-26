@@ -83,6 +83,13 @@ public class SupplierLedgerService {
         SupplierLedgerEntry entry = post(supplier, SupplierLedgerEntry.PAYMENT,
                 amount.negate(), on, null, null, referenceNo,
                 StringUtils.hasText(description) ? description : "Payment to " + supplier.getName());
+        if (accountingBridgeService != null) {
+            Long journalId = accountingBridgeService.onSupplierPaymentRecorded(
+                    entry.getId(), supplier.getName(), amount, entry.getEntryDate(), referenceNo, description);
+            if (journalId != null) {
+                entry.setJournalEntryId(journalId);
+            }
+        }
         auditService.record(MODULE, "SUPPLIER_PAYMENT", "Supplier", supplier.getId(),
                 "Paid " + amount + " to " + supplier.getName()
                         + "; balance now " + supplier.getCurrentBalance(), null, null);

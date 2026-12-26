@@ -172,8 +172,14 @@ public class AccountingService {
     }
 
     Account ensureSystemAccount(String code, String name, AccountType type, String subType, NormalBalance nb, String desc) {
-        return accountRepository.findByCode(code)
-                .orElseGet(() -> accountRepository.save(makeAcc(code, name, type, subType, nb, true, desc)));
+        Long org = TenantContext.get();
+        Optional<Account> existing = org != null
+                ? accountRepository.findByOrganizationIdAndCode(org, code)
+                : Optional.empty();
+        if (existing.isEmpty()) {
+            existing = accountRepository.findByCode(code);
+        }
+        return existing.orElseGet(() -> accountRepository.save(makeAcc(code, name, type, subType, nb, true, desc)));
     }
 
     private static Account makeAcc(String code, String name, AccountType type, String subType, NormalBalance nb, boolean sys, String desc) {
@@ -1415,7 +1421,7 @@ public class AccountingService {
                             p.getWholesalerInvoiceNo() != null ? p.getWholesalerInvoiceNo() : ("PHARM-" + p.getId()),
                             pDate,
                             p.getWholesaler() != null ? p.getWholesaler().getName() : "Pharmacy Wholesaler",
-                            p.getWholesaler() != null ? p.getWholesaler().getPanNumber() : null,
+                            p.getWholesaler() != null ? p.getWholesaler().getPanVatNumber() : null,
                             p.getWholesalerInvoiceNo(),
                             p.getTaxableAmount() != null ? p.getTaxableAmount() : BigDecimal.ZERO,
                             p.getVatAmount(),
