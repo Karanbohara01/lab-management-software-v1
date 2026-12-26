@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Camera, Search, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, Download, Layers, Search, Upload, Video, X } from 'lucide-react';
+import { useBranding } from '@/hooks/useBranding';
 import { useQuery } from '@/hooks/useQuery';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -33,8 +34,19 @@ export function DermatologyGalleryPage() {
   const t = useT();
   usePageTitle(t('Dermatology Before / After Gallery'));
   const toast = useToast();
+  const { branding } = useBranding();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission(PERMISSIONS.DERMATOLOGY_WRITE) || hasPermission(PERMISSIONS.DERMATOLOGY_CLINICAL);
+
+  // Live USB Dermatoscope / Webcam + Ghost Overlay state
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [liveCameraOn, setLiveCameraOn] = useState(false);
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [selectedCameraId, setSelectedCameraId] = useState('');
+  const [ghostOpacity, setGhostOpacity] = useState(35);
+  const [ghostBlobUrl, setGhostBlobUrl] = useState<string | null>(null);
+  const [exportingCompare, setExportingCompare] = useState(false);
 
   const [phaseFilter, setPhaseFilter] = useState('');
   const [searchFilter, setSearchFilter] = useState('');
@@ -73,6 +85,205 @@ export function DermatologyGalleryPage() {
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  const stopLiveCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    }
+    setLiveCameraOn(false);
+  };
+
+  const startLiveCamera = async (deviceId?: string) => {
+    try {
+      stopLiveCamera();
+      const constraints: MediaStreamConstraints = {
+        video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } } : { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      streamRef.current = stream;
+      setLiveCameraOn(true);
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const vids = devices.filter((d) => d.kind === 'videoinput');
+      setCameras(vids);
+      if (!deviceId && vids[0]?.deviceId) setSelectedCameraId(vids[0].deviceId);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 60);
+    } catch {
+      toast.error(t('Camera / USB dermatoscope permission denied or unavailable'));
+    }
+  };
+
+  const snapLiveFrame = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const captured = new File([blob], `derm-capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        setFile(captured);
+        stopLiveCamera();
+        toast.success(t('Frame captured from camera / dermatoscope'));
+      },
+      'image/jpeg',
+      0.92,
+    );
+  };
+
+  // Stop camera when modal closes
+  useEffect(() => {
+    if (!uploadOpen) stopLiveCamera();
+    return () => stopLiveCamera();
+  }, [uploadOpen]);
+
+  // Ctrl+V clipboard paste support while upload modal is open
+  useEffect(() => {
+    if (!uploadOpen) return;
+    const onPaste = (ev: ClipboardEvent) => {
+      const items = ev.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const pasted = item.getAsFile();
+          if (pasted) {
+            setFile(new File([pasted], `clipboard-${Date.now()}.png`, { type: pasted.type }));
+            toast.success(t('Pasted clinical image from clipboard'));
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [uploadOpen, t, toast]);
+
+  // Load patient's latest BEFORE photo as a Ghost Alignment Overlay when capturing AFTER / FOLLOW_UP
+  const ghostSourcePhoto = useMemo(() => {
+    if (!selectedPatient || (phase !== 'AFTER' && phase !== 'FOLLOW_UP')) return null;
+    const list = (allPhotos ?? photos ?? []).filter((p) => p.patientId === selectedPatient.id);
+    return list.find((p) => p.phase === 'BEFORE') ?? list[0] ?? null;
+  }, [selectedPatient, phase, allPhotos, photos]);
+
+  useEffect(() => {
+    let active = true;
+    let objUrl: string | null = null;
+    if (!uploadOpen || !liveCameraOn || !ghostSourcePhoto) {
+      setGhostBlobUrl(null);
+      return;
+    }
+    dermatologyApi.photos
+      .getBlobUrl(ghostSourcePhoto.id)
+      .then((url) => {
+        if (!active) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        objUrl = url;
+        setGhostBlobUrl(url);
+      })
+      .catch(() => setGhostBlobUrl(null));
+    return () => {
+      active = false;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [uploadOpen, liveCameraOn, ghostSourcePhoto]);
+
+  const exportComparisonPng = async () => {
+    if (!activeGroup || !activeBefore || !activeAfter) return;
+    setExportingCompare(true);
+    try {
+      const [beforeUrl, afterUrl] = await Promise.all([
+        dermatologyApi.photos.getBlobUrl(activeBefore.id),
+        dermatologyApi.photos.getBlobUrl(activeAfter.id),
+      ]);
+      const loadImg = (src: string) =>
+        new Promise<HTMLImageElement>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      const [imgB, imgA] = await Promise.all([loadImg(beforeUrl), loadImg(afterUrl)]);
+      URL.revokeObjectURL(beforeUrl);
+      URL.revokeObjectURL(afterUrl);
+
+      const W = 1600;
+      const H = 920;
+      const headerH = 88;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.fillText(branding?.name || 'Dermatology & Laser Clinic', 36, 40);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '18px system-ui, sans-serif';
+      ctx.fillText(
+        `Before & After Clinical Comparison · ${activeGroup.patientName}${activeGroup.patientMrn ? ` (${activeGroup.patientMrn})` : ''}`,
+        36,
+        70,
+      );
+
+      const drawCover = (img: HTMLImageElement, dx: number, dy: number, dw: number, dh: number) => {
+        const ir = img.width / img.height;
+        const dr = dw / dh;
+        let sx = 0;
+        let sy = 0;
+        let sw = img.width;
+        let sh = img.height;
+        if (ir > dr) {
+          sw = img.height * dr;
+          sx = (img.width - sw) / 2;
+        } else {
+          sh = img.width / dr;
+          sy = (img.height - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+      };
+
+      const pad = 20;
+      const halfW = (W - pad * 3) / 2;
+      const imgH = H - headerH - pad * 2;
+      drawCover(imgB, pad, headerH, halfW, imgH);
+      drawCover(imgA, pad * 2 + halfW, headerH, halfW, imgH);
+
+      const drawTag = (text: string, x: number, y: number) => {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fillRect(x, y, 360, 42);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 18px system-ui, sans-serif';
+        ctx.fillText(text, x + 14, y + 27);
+      };
+      drawTag(`BEFORE · ${activeBefore.takenDate}`, pad + 16, headerH + 16);
+      drawTag(`AFTER · ${activeAfter.takenDate}`, pad * 2 + halfW + 16, headerH + 16);
+
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `before-after-${activeGroup.patientName.replace(/\s+/g, '-').toLowerCase()}.png`;
+      a.click();
+      toast.success(t('Exported branded Before / After comparison PNG'));
+    } catch {
+      toast.error(t('Could not export comparison collage'));
+    } finally {
+      setExportingCompare(false);
+    }
+  };
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,6 +440,10 @@ export function DermatologyGalleryPage() {
                 }))}
                 className="w-52"
               />
+              <Button size="sm" variant="secondary" onClick={exportComparisonPng} loading={exportingCompare}>
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                {t('Export Collage PNG')}
+              </Button>
             </div>
           </div>
 
@@ -365,11 +580,22 @@ export function DermatologyGalleryPage() {
           />
 
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-foreground">{t('Photo Source')}</label>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/5 px-3 py-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-500/10 dark:text-rose-300">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold text-foreground">{t('Photo Source (Webcam / USB Dermatoscope / Ctrl+V Paste)')}</label>
+              <span className="text-[11px] text-muted">{t('Tip: Press Ctrl+V to paste')}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => (liveCameraOn ? stopLiveCamera() : startLiveCamera(selectedCameraId || undefined))}
+                className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-primary/5 px-2.5 py-2.5 text-xs font-semibold text-primary hover:bg-primary/10"
+              >
+                <Video className="h-4 w-4" aria-hidden />
+                {liveCameraOn ? t('Stop Feed') : t('Live Scope')}
+              </button>
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-2.5 text-xs font-semibold text-foreground hover:bg-surface-muted">
                 <Camera className="h-4 w-4" aria-hidden />
-                {t('Camera Capture')}
+                {t('Mobile Cam')}
                 <input
                   type="file"
                   accept="image/*"
@@ -378,9 +604,9 @@ export function DermatologyGalleryPage() {
                   className="sr-only"
                 />
               </label>
-              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs font-semibold text-foreground hover:bg-surface-muted">
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-2.5 text-xs font-semibold text-foreground hover:bg-surface-muted">
                 <Upload className="h-4 w-4" aria-hidden />
-                {t('Choose Image')}
+                {t('Choose File')}
                 <input
                   type="file"
                   accept="image/*"
@@ -389,6 +615,62 @@ export function DermatologyGalleryPage() {
                 />
               </label>
             </div>
+
+            {liveCameraOn && (
+              <div className="space-y-2 rounded-xl border border-border bg-slate-950 p-2.5">
+                {cameras.length > 1 && (
+                  <select
+                    value={selectedCameraId}
+                    onChange={(e) => {
+                      setSelectedCameraId(e.target.value);
+                      startLiveCamera(e.target.value);
+                    }}
+                    className="h-8 w-full rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-white"
+                  >
+                    {cameras.map((cam, idx) => (
+                      <option key={cam.deviceId} value={cam.deviceId}>
+                        {cam.label || `Camera / USB Dermatoscope ${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div className="relative overflow-hidden rounded-lg bg-black">
+                  <video ref={videoRef} autoPlay playsInline muted className="h-56 w-full object-cover" />
+                  {ghostBlobUrl && (
+                    <img
+                      src={ghostBlobUrl}
+                      alt="Ghost alignment overlay"
+                      style={{ opacity: ghostOpacity / 100 }}
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                    />
+                  )}
+                </div>
+                {ghostBlobUrl && (
+                  <div className="flex items-center gap-2 text-[11px] text-slate-300">
+                    <Layers className="h-3.5 w-3.5 text-primary" aria-hidden />
+                    <span>{t('Before Ghost Overlay')}:</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={70}
+                      value={ghostOpacity}
+                      onChange={(e) => setGhostOpacity(Number(e.target.value))}
+                      className="flex-1"
+                    />
+                    <span className="font-mono">{ghostOpacity}%</span>
+                  </div>
+                )}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" size="sm" variant="secondary" onClick={stopLiveCamera}>
+                    {t('Cancel')}
+                  </Button>
+                  <Button type="button" size="sm" onClick={snapLiveFrame}>
+                    <Camera className="h-3.5 w-3.5" aria-hidden />
+                    {t('Capture Snapshot')}
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {previewUrl && (
               <div className="overflow-hidden rounded-xl border border-border bg-surface-muted">

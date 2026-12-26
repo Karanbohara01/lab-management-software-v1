@@ -467,19 +467,19 @@ export function DermatologyCatalogPage() {
               })}
             </div>
 
-            {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
+            {/* Desktop Zero-Scroll Table */}
+            <div className="hidden md:block">
+            <table className="w-full table-fixed text-xs">
               <thead>
                 <tr className="border-b border-border text-left text-label uppercase text-muted">
-                  <th className="px-4 py-3">{t('Code & Procedure')}</th>
-                  <th className="px-4 py-3">{t('Category')}</th>
-                  <th className="px-4 py-3">{t('Device / Wavelength')}</th>
-                  <th className="px-4 py-3">{t('Sessions / Time')}</th>
-                  <th className="px-4 py-3 text-right">{t('Per Session')}</th>
-                  <th className="px-4 py-3 text-right">{t('Package')}</th>
-                  <th className="px-4 py-3">{t('Status')}</th>
-                  <th className="px-4 py-3 text-right">{t('Actions')}</th>
+                  <th className="w-[26%] px-3 py-2.5">{t('Code & Procedure')}</th>
+                  <th className="w-[12%] px-3 py-2.5">{t('Category')}</th>
+                  <th className="w-[15%] px-3 py-2.5">{t('Device / λ')}</th>
+                  <th className="w-[12%] px-3 py-2.5">{t('Sessions')}</th>
+                  <th className="w-[11%] px-3 py-2.5 text-right">{t('Per Session')}</th>
+                  <th className="w-[11%] px-3 py-2.5 text-right">{t('Package')}</th>
+                  <th className="w-[6%] px-3 py-2.5">{t('State')}</th>
+                  <th className="w-[7%] px-3 py-2.5 text-right">{t('Act')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/70">

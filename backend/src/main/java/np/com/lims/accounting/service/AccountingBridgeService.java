@@ -1899,6 +1899,172 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Auto-posts direct Dermatology consultation fee collection (registration payment or desk fee collection
+     * before an official IRD invoice is issued):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4060 Dermatology & Aesthetics Revenue
+     */
+    @Transactional
+    public Long onDermVisitFeeCollected(
+            Long visitId, String visitNumber, String patientName, BigDecimal amount, String paymentMethod) {
+        if (visitId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Optional<Account> rev = findAccount("4060");
+            if (asset.isEmpty() || rev.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "Dermatology Patient";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Dermatology consultation fee: " + visitNumber + " — " + patient + " via " + method,
+                    "DERM_VISIT_FEE",
+                    visitId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Dermatology receipt " + visitNumber + " (" + method + ")", "DERMATOLOGY"),
+                            new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, amount,
+                                    "Dermatology consultation revenue: " + visitNumber, "DERMATOLOGY")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DERMATOLOGY", "DERM_VISIT_FEE", visitId, visitNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Reverses prior standalone DERM_VISIT_FEE receipt journals before an official IRD department
+     * invoice is issued via {@code InvoiceService}, guaranteeing zero double-counting.
+     */
+    @Transactional
+    public void reverseDermVisitFeeJournals(Long visitId, String invoiceNumber) {
+        if (visitId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        "DERM_VISIT_FEE", visitId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        "Superseded by official IRD Dermatology invoice " + (invoiceNumber != null ? invoiceNumber : ""));
+            }
+        } catch (Exception ex) {
+            recordFailure("DERMATOLOGY", "DERM_VISIT_FEE_SUPERSEDE", visitId, invoiceNumber, BigDecimal.ZERO, ex);
+        }
+    }
+
+    /**
+     * Auto-posts direct Dermatology laser / aesthetic procedure session payment (when no IRD invoice is linked yet):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4060 Dermatology & Aesthetics Revenue
+     */
+    @Transactional
+    public Long onDermSessionPaymentCollected(
+            Long sessionId, String sessionNumber, String patientName, String procedureName,
+            BigDecimal amount, String paymentMethod) {
+        if (sessionId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Optional<Account> rev = findAccount("4060");
+            if (asset.isEmpty() || rev.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "Dermatology Patient";
+            String proc = (procedureName != null && !procedureName.isBlank()) ? procedureName : "Procedure";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Dermatology procedure payment: " + sessionNumber + " (" + proc + ") — " + patient + " via " + method,
+                    "DERM_SESSION_FEE",
+                    sessionId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Dermatology procedure receipt " + sessionNumber + " (" + method + ")", "DERMATOLOGY"),
+                            new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, amount,
+                                    "Dermatology & laser revenue: " + proc + " (" + sessionNumber + ")", "DERMATOLOGY")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DERMATOLOGY", "DERM_SESSION_FEE", sessionId, sessionNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Reverses prior standalone DERM_SESSION_FEE receipt journals before an official IRD department
+     * invoice is issued for that procedure session, guaranteeing zero double-counting.
+     */
+    @Transactional
+    public void reverseDermSessionFeeJournals(Long sessionId, String invoiceNumber) {
+        if (sessionId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        "DERM_SESSION_FEE", sessionId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        "Superseded by official IRD Dermatology invoice " + (invoiceNumber != null ? invoiceNumber : ""));
+            }
+        } catch (Exception ex) {
+            recordFailure("DERMATOLOGY", "DERM_SESSION_FEE_SUPERSEDE", sessionId, invoiceNumber, BigDecimal.ZERO, ex);
+        }
+    }
+
+    /**
+     * Auto-posts a Dermatology / Hair Transplant / Laser Specialist commission payout settlement:
+     *   DR 5046 Dermatology & Aesthetic Specialist Payouts
+     *   CR 1010/1020/1030 Cash / Bank / Digital Wallet
+     */
+    @Transactional
+    public Long onDermProviderPayoutPaid(
+            Long payoutId, String payoutNumber, String providerName,
+            BigDecimal amount, String paymentMethod, LocalDate entryDate) {
+        if (payoutId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "DERM_PROVIDER_PAYOUT", payoutId, JournalStatus.POSTED).isPresent()) {
+                return null;
+            }
+            Account exp = accountingService.ensureSystemAccount(
+                    "5046", "Dermatology & Aesthetic Specialist Payouts",
+                    AccountType.EXPENSE, "PAYOUT", NormalBalance.DEBIT,
+                    "Commission payouts to visiting dermatologists, hair transplant surgeons & laser therapists");
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            if (asset.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "BANK_TRANSFER";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    entryDate != null ? entryDate : LocalDate.now(),
+                    "Dermatology specialist payout " + payoutNumber + " — " + providerName + " via " + method,
+                    "DERM_PROVIDER_PAYOUT",
+                    payoutId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(exp.getId(), amount, BigDecimal.ZERO,
+                                    "Dermatology payout: " + providerName + " (" + payoutNumber + ")", "DERMATOLOGY"),
+                            new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, amount,
+                                    "Paid " + providerName + " via " + method, "DERMATOLOGY")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DERMATOLOGY", "DERM_PROVIDER_PAYOUT", payoutId, payoutNumber, amount, ex);
+            return null;
+        }
+    }
+
     private Optional<Account> findAccount(String code) {
         Long org = TenantContext.get();
         if (org != null) {

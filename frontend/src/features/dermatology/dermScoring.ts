@@ -260,7 +260,7 @@ export function buildWhatsAppSkincareMessage(visit: DermVisit, clinicName?: stri
   return lines.join('\n');
 }
 
-export function buildWhatsAppPostLaserMessage(session: DermSession, clinicName?: string): string {
+export function buildWhatsAppPostLaserMessage(session: DermSession, clinicName?: string, bilingual = true): string {
   const lines: string[] = [];
   lines.push(`Hello ${session.patientName},`);
   lines.push(
@@ -274,9 +274,101 @@ export function buildWhatsAppPostLaserMessage(session: DermSession, clinicName?:
     lines.push('*Post-Procedure Care Instructions:*');
     lines.push(session.postCareNotes);
   }
-  lines.push('');
-  lines.push('Please contact the clinic immediately if you notice unexpected blistering, severe swelling, or dark spots.');
+  if (bilingual) {
+    lines.push('');
+    lines.push('*नेपाली स्याहार निर्देशन (Post-Care Guide):*');
+    lines.push('• कम्तिमा २ हप्तासम्म हरेक ३ घण्टामा SPF 50+ सनस्क्रिन लगाउनुहोस् र सिधा घामबाट जोगिनुहोस्।');
+    lines.push('• ४८ घण्टासम्म तातो पानीले नुहाउने, स्टिम/सौना, जिम र कडा स्क्रब नगर्नुहोस्।');
+    lines.push('• छालाको पाप्रा वा फ्लेक्स नउक्काउनुहोस्; चिकित्सकले दिएको मोइस्चराइजर मात्र प्रयोग गर्नुहोस्।');
+    lines.push('• असामान्य फोका, अत्यधिक सुन्निने वा कालो दाग देखिएमा तुरुन्तै क्लिनिकमा सम्पर्क गर्नुहोस्।');
+  } else {
+    lines.push('');
+    lines.push('Please contact the clinic immediately if you notice unexpected blistering, severe swelling, or dark spots.');
+  }
   return lines.join('\n');
+}
+
+/**
+ * Psoriasis Area and Severity Index (PASI, 0.0 – 72.0).
+ * Weights: Head (0.1), Upper Limbs (0.2), Trunk (0.3), Lower Limbs (0.4).
+ * Each region: (Erythema + Induration + Desquamation [0..4 each]) * Area [0..6].
+ */
+export interface PasiRegion {
+  erythema: number;
+  induration: number;
+  desquamation: number;
+  area: number; // 0..6
+}
+
+export interface PasiInput {
+  head: PasiRegion;
+  upperLimbs: PasiRegion;
+  trunk: PasiRegion;
+  lowerLimbs: PasiRegion;
+}
+
+export interface PasiResult {
+  score: number;
+  severity: 'Clear' | 'Mild (<5)' | 'Moderate (5–10)' | 'Severe (>10)';
+  summaryLine: string;
+}
+
+export function calculatePasi(input: PasiInput): PasiResult {
+  const c4 = (n: number) => Math.max(0, Math.min(4, Math.round(n || 0)));
+  const c6 = (n: number) => Math.max(0, Math.min(6, Math.round(n || 0)));
+  const reg = (r: PasiRegion, w: number) => w * (c4(r.erythema) + c4(r.induration) + c4(r.desquamation)) * c6(r.area);
+  const raw = reg(input.head, 0.1) + reg(input.upperLimbs, 0.2) + reg(input.trunk, 0.3) + reg(input.lowerLimbs, 0.4);
+  const score = Math.round(raw * 10) / 10;
+  let severity: PasiResult['severity'] = 'Clear';
+  if (score > 10) severity = 'Severe (>10)';
+  else if (score >= 5) severity = 'Moderate (5–10)';
+  else if (score > 0) severity = 'Mild (<5)';
+  return {
+    score,
+    severity,
+    summaryLine: `PASI Psoriasis Score: ${score.toFixed(1)}/72 (${severity})`,
+  };
+}
+
+/**
+ * Dermatology Life Quality Index (DLQI, 0 – 30) — Finlay & Khan.
+ * 10 questions scored 0..3 each.
+ */
+export interface DlqiResult {
+  score: number;
+  band: string;
+  summaryLine: string;
+}
+
+export function calculateDlqi(answers: number[]): DlqiResult {
+  const score = answers.slice(0, 10).reduce((s, v) => s + Math.max(0, Math.min(3, Math.round(v || 0))), 0);
+  let band = 'No effect on patient life';
+  if (score >= 21) band = 'Extremely large effect';
+  else if (score >= 11) band = 'Very large effect';
+  else if (score >= 6) band = 'Moderate effect';
+  else if (score >= 2) band = 'Small effect';
+  return {
+    score,
+    band,
+    summaryLine: `DLQI Quality-of-Life Score: ${score}/30 (${band})`,
+  };
+}
+
+/**
+ * Hair Loss Staging & Trichoscopy Follicular Density Assessment.
+ */
+export interface TrichoscopyInput {
+  stage: string;
+  frontalDensityFuCm2: number;
+  crownDensityFuCm2: number;
+  donorDensityFuCm2: number;
+  miniaturizationPct: number;
+  pullTestPositive: boolean;
+}
+
+export function formatTrichoscopySummary(input: TrichoscopyInput): string {
+  const pull = input.pullTestPositive ? 'Hair Pull Test: Positive' : 'Hair Pull Test: Negative';
+  return `Trichoscopy (${input.stage}) · Density FU/cm² — Frontal: ${input.frontalDensityFuCm2}, Crown: ${input.crownDensityFuCm2}, Donor: ${input.donorDensityFuCm2} · Miniaturization: ${input.miniaturizationPct}% · ${pull}`;
 }
 
 export function buildWhatsAppUrl(phone: string | null | undefined, message: string): string {

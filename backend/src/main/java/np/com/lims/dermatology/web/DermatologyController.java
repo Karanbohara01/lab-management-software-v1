@@ -3,6 +3,7 @@ package np.com.lims.dermatology.web;
 import jakarta.validation.Valid;
 import np.com.lims.common.api.PageResponse;
 import np.com.lims.dermatology.dto.DermatologyDtos.*;
+import np.com.lims.dermatology.service.DermatologyEnterpriseService;
 import np.com.lims.dermatology.service.DermatologyService;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
@@ -28,9 +29,11 @@ import java.util.List;
 public class DermatologyController {
 
     private final DermatologyService service;
+    private final DermatologyEnterpriseService enterpriseService;
 
-    public DermatologyController(DermatologyService service) {
+    public DermatologyController(DermatologyService service, DermatologyEnterpriseService enterpriseService) {
         this.service = service;
+        this.enterpriseService = enterpriseService;
     }
 
     @GetMapping("/stats")
@@ -287,5 +290,72 @@ public class DermatologyController {
     @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
     public void deletePhoto(@PathVariable Long id) {
         service.deletePhoto(id);
+    }
+
+    // --- Enterprise Analytics ---
+
+    @GetMapping("/analytics")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public DermAnalyticsResponse analytics(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return enterpriseService.getAnalytics(fromDate, toDate);
+    }
+
+    // --- Hair Transplant (FUE / DHI) Operative Registry ---
+
+    @GetMapping("/hair-transplants")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public List<HairTransplantResponse> listHairTransplants() {
+        return enterpriseService.listHairTransplants();
+    }
+
+    @PostMapping("/hair-transplants")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public HairTransplantResponse createHairTransplant(@Valid @RequestBody HairTransplantRequest req) {
+        return enterpriseService.createHairTransplant(req);
+    }
+
+    @PutMapping("/hair-transplants/{id}")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
+    public HairTransplantResponse updateHairTransplant(
+            @PathVariable Long id,
+            @Valid @RequestBody HairTransplantRequest req) {
+        return enterpriseService.updateHairTransplant(id, req);
+    }
+
+    // --- Provider Commission & Payout Ledger ---
+
+    @GetMapping("/payouts")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public List<DermPayoutResponse> listPayouts() {
+        return enterpriseService.listPayouts();
+    }
+
+    @GetMapping("/payouts/preview")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public DermPayoutPreviewResponse previewPayout(
+            @RequestParam String providerName,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) java.math.BigDecimal commissionPct,
+            @RequestParam(required = false) java.math.BigDecimal consumableDeduction) {
+        return enterpriseService.previewPayout(providerName, fromDate, toDate, commissionPct, consumableDeduction);
+    }
+
+    @PostMapping("/payouts")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public DermPayoutResponse createPayout(@Valid @RequestBody DermPayoutRequest req) {
+        return enterpriseService.createPayout(req);
+    }
+
+    @PostMapping("/payouts/{id}/pay")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public DermPayoutResponse payPayout(
+            @PathVariable Long id,
+            @RequestBody(required = false) PayDermPayoutRequest req) {
+        return enterpriseService.payPayout(id, req);
     }
 }

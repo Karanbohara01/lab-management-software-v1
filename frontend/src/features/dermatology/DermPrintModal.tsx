@@ -13,7 +13,7 @@ import {
 import { useT } from '@/i18n';
 import { ApiError } from '@/types/api';
 import { dermatologyApi } from './api';
-import { getAftercareProfileForCategory, getConsentProfileForCategory } from './dermConsentClauses';
+import { getAftercareProfileForCategory, getConsentProfileForCategory, getNepaliAftercareLines } from './dermConsentClauses';
 import { parseAmPmRegimen } from './dermPresets';
 import { parseInjectionMap } from './InjectionMapEditor';
 import type { DermSession, DermVisitDetail } from './types';
@@ -339,6 +339,7 @@ export function DermAftercarePrintModal({
   if (!session) return null;
 
   const profile = getAftercareProfileForCategory(session.category);
+  const nepaliLines = getNepaliAftercareLines(session.category);
   const sections: PrintSection[] = [];
 
   if (session.postCareNotes) {
@@ -372,6 +373,18 @@ export function DermAftercarePrintModal({
           </ul>
         </div>
       </div>
+    ),
+  });
+
+  sections.push({
+    key: 'nepali-care',
+    title: 'नेपाली स्याहार निर्देशन (Nepali Post-Procedure Care)',
+    content: (
+      <ul className="list-inside list-disc space-y-1 text-xs text-slate-800">
+        {nepaliLines.map((line, i) => (
+          <li key={i}>{line}</li>
+        ))}
+      </ul>
     ),
   });
 

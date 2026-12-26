@@ -7,13 +7,18 @@ import { Badge } from '@/components/ui/Badge';
 import { useT } from '@/i18n';
 import {
   calculateBsa,
+  calculateDlqi,
   calculateGags,
   calculateIsotretinoin,
   calculateMmasi,
+  calculatePasi,
+  formatTrichoscopySummary,
   type BsaInput,
   type GagsInput,
   type MmasiInput,
   type MmasiRegion,
+  type PasiInput,
+  type PasiRegion,
 } from './dermScoring';
 
 const GAGS_GRADES = [
@@ -42,7 +47,20 @@ const MMASI_DARKNESS = [
   { value: 4, label: '4 · Severe' },
 ];
 
-type ScoringTool = 'gags' | 'mmasi' | 'bsa' | 'iso' | 'itch';
+type ScoringTool = 'gags' | 'mmasi' | 'pasi' | 'dlqi' | 'tricho' | 'bsa' | 'iso' | 'itch';
+
+const DLQI_QUESTIONS = [
+  'Itchy, sore, painful or stinging skin',
+  'Embarrassed or self-conscious about skin/hair',
+  'Interfered with shopping / home / daily chores',
+  'Influenced choice of clothes / hairstyle',
+  'Affected social or leisure activities',
+  'Made sports / physical activity difficult',
+  'Prevented working or studying',
+  'Created problems with partner / family / friends',
+  'Caused sexual difficulties',
+  'Treatment itself caused mess or time burden',
+];
 
 interface DermScoringModalProps {
   open: boolean;
@@ -96,8 +114,36 @@ export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringMo
 
   const [itchVas, setItchVas] = useState(5);
 
+  const [pasi, setPasi] = useState<PasiInput>({
+    head: { erythema: 1, induration: 1, desquamation: 1, area: 1 },
+    upperLimbs: { erythema: 1, induration: 1, desquamation: 1, area: 1 },
+    trunk: { erythema: 2, induration: 1, desquamation: 2, area: 2 },
+    lowerLimbs: { erythema: 1, induration: 1, desquamation: 1, area: 1 },
+  });
+  const [dlqiAnswers, setDlqiAnswers] = useState<number[]>(Array(10).fill(1));
+  const [trichoStage, setTrichoStage] = useState('Norwood IV');
+  const [trichoFrontal, setTrichoFrontal] = useState('35');
+  const [trichoCrown, setTrichoCrown] = useState('42');
+  const [trichoDonor, setTrichoDonor] = useState('82');
+  const [trichoMiniPct, setTrichoMiniPct] = useState('35');
+  const [trichoPullPos, setTrichoPullPos] = useState(false);
+
   const gagsResult = useMemo(() => calculateGags(gags), [gags]);
   const mmasiResult = useMemo(() => calculateMmasi(mmasi), [mmasi]);
+  const pasiResult = useMemo(() => calculatePasi(pasi), [pasi]);
+  const dlqiResult = useMemo(() => calculateDlqi(dlqiAnswers), [dlqiAnswers]);
+  const trichoSummary = useMemo(
+    () =>
+      formatTrichoscopySummary({
+        stage: trichoStage,
+        frontalDensityFuCm2: Number(trichoFrontal) || 0,
+        crownDensityFuCm2: Number(trichoCrown) || 0,
+        donorDensityFuCm2: Number(trichoDonor) || 0,
+        miniaturizationPct: Number(trichoMiniPct) || 0,
+        pullTestPositive: trichoPullPos,
+      }),
+    [trichoStage, trichoFrontal, trichoCrown, trichoDonor, trichoMiniPct, trichoPullPos],
+  );
   const bsaResult = useMemo(() => calculateBsa(bsa), [bsa]);
   const isoResult = useMemo(
     () =>
@@ -119,11 +165,21 @@ export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringMo
       ? gagsResult.summaryLine
       : tool === 'mmasi'
         ? mmasiResult.summaryLine
-        : tool === 'bsa'
-          ? bsaResult.summaryLine
-          : tool === 'iso'
-            ? isoResult.summaryLine
-            : itchSummary;
+        : tool === 'pasi'
+          ? pasiResult.summaryLine
+          : tool === 'dlqi'
+            ? dlqiResult.summaryLine
+            : tool === 'tricho'
+              ? trichoSummary
+              : tool === 'bsa'
+                ? bsaResult.summaryLine
+                : tool === 'iso'
+                  ? isoResult.summaryLine
+                  : itchSummary;
+
+  const setPasiRegion = (key: keyof PasiInput, patch: Partial<PasiRegion>) => {
+    setPasi((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
+  };
 
   const setRegion = (key: keyof MmasiInput, patch: Partial<MmasiRegion>) => {
     setMmasi((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
@@ -144,9 +200,12 @@ export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringMo
             [
               { id: 'gags', label: t('Acne · GAGS') },
               { id: 'mmasi', label: t('Melasma · mMASI') },
-              { id: 'bsa', label: t('BSA % (Rule of 9s)') },
-              { id: 'iso', label: t('Isotretinoin Dose') },
-              { id: 'itch', label: t('Itch-VAS (0–10)') },
+              { id: 'pasi', label: t('Psoriasis · PASI') },
+              { id: 'dlqi', label: t('QoL · DLQI') },
+              { id: 'tricho', label: t('Hair · Trichoscopy') },
+              { id: 'bsa', label: t('BSA %') },
+              { id: 'iso', label: t('Isotretinoin') },
+              { id: 'itch', label: t('Itch-VAS') },
             ] as const
           ).map((item) => (
             <button
@@ -395,6 +454,127 @@ export function DermScoringModal({ open, onClose, onInsertScore }: DermScoringMo
 
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-[11px] text-amber-900 dark:text-amber-200">
               <strong>{t('Safety Reminder')}:</strong> {t('Check baseline & 6–8 wk LFT + Fasting Lipids · Strict pregnancy prevention (teratogenic) · Avoid ablative lasers / waxing for 6 months.')}
+            </div>
+          </div>
+        )}
+
+        {tool === 'pasi' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-xl border border-border bg-surface-muted/40 px-4 py-3">
+              <div>
+                <div className="text-xs font-semibold text-muted">{t('Psoriasis Area & Severity Index (PASI)')}</div>
+                <div className="mt-0.5 text-xl font-bold text-foreground">
+                  {pasiResult.score.toFixed(1)} <span className="text-xs font-normal text-muted">/ 72.0</span>
+                </div>
+              </div>
+              <Badge tone={pasiResult.score > 10 ? 'danger' : pasiResult.score >= 5 ? 'warning' : 'success'}>
+                {pasiResult.severity}
+              </Badge>
+            </div>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {(
+                [
+                  { key: 'head', label: 'Head & Neck (×0.1)' },
+                  { key: 'upperLimbs', label: 'Upper Limbs (×0.2)' },
+                  { key: 'trunk', label: 'Trunk (×0.3)' },
+                  { key: 'lowerLimbs', label: 'Lower Limbs (×0.4)' },
+                ] as const
+              ).map((r) => (
+                <div key={r.key} className="rounded-lg border border-border bg-surface p-3 space-y-2">
+                  <div className="text-xs font-bold text-foreground">{t(r.label)}</div>
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px]">
+                    {(
+                      [
+                        { f: 'erythema', l: 'Eryth (0-4)', max: 4 },
+                        { f: 'induration', l: 'Indur (0-4)', max: 4 },
+                        { f: 'desquamation', l: 'Scale (0-4)', max: 4 },
+                        { f: 'area', l: 'Area (0-6)', max: 6 },
+                      ] as const
+                    ).map((field) => (
+                      <label key={field.f} className="block">
+                        <span className="text-[10px] text-muted">{field.l}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={field.max}
+                          value={pasi[r.key][field.f]}
+                          onChange={(e) => setPasiRegion(r.key, { [field.f]: Number(e.target.value) || 0 })}
+                          className="mt-0.5 h-8 w-full rounded border border-border bg-surface-muted/30 px-2 font-mono text-xs"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tool === 'dlqi' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-xl border border-border bg-surface-muted/40 px-4 py-3">
+              <div>
+                <div className="text-xs font-semibold text-muted">{t('Dermatology Life Quality Index (DLQI)')}</div>
+                <div className="mt-0.5 text-xl font-bold text-foreground">
+                  {dlqiResult.score} <span className="text-xs font-normal text-muted">/ 30</span>
+                </div>
+              </div>
+              <Badge tone={dlqiResult.score >= 11 ? 'danger' : dlqiResult.score >= 6 ? 'warning' : 'success'}>
+                {dlqiResult.band}
+              </Badge>
+            </div>
+            <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
+              {DLQI_QUESTIONS.map((q, idx) => (
+                <div key={q} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+                  <span className="text-foreground">{idx + 1}. {t(q)}</span>
+                  <div className="flex gap-1">
+                    {['Not at all (0)', 'A little (1)', 'A lot (2)', 'Very much (3)'].map((lbl, val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        title={lbl}
+                        onClick={() => setDlqiAnswers((prev) => prev.map((x, i) => (i === idx ? val : x)))}
+                        className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                          dlqiAnswers[idx] === val
+                            ? 'border-primary bg-primary text-white'
+                            : 'border-border bg-surface-muted/50 text-muted'
+                        }`}
+                      >
+                        {val}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tool === 'tricho' && (
+          <div className="space-y-3 rounded-xl border border-border bg-surface-muted/30 p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-foreground">{t('Norwood-Hamilton / Ludwig Hair Loss Stage')}</label>
+                <select
+                  value={trichoStage}
+                  onChange={(e) => setTrichoStage(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
+                >
+                  {['Normal / Early Thinning', 'Norwood II', 'Norwood III', 'Norwood III-Vertex', 'Norwood IV', 'Norwood V', 'Norwood VI', 'Norwood VII', 'Ludwig I', 'Ludwig II', 'Ludwig III', 'Telogen Effluvium', 'Alopecia Areata'].map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-end gap-2 pb-2 text-xs font-semibold text-foreground">
+                <input type="checkbox" checked={trichoPullPos} onChange={(e) => setTrichoPullPos(e.target.checked)} />
+                {t('Hair Pull Test Positive (>10% shed)')}
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Input label={t('Frontal (FU/cm²)')} type="number" min="0" max="150" value={trichoFrontal} onChange={(e) => setTrichoFrontal(e.target.value)} />
+              <Input label={t('Crown (FU/cm²)')} type="number" min="0" max="150" value={trichoCrown} onChange={(e) => setTrichoCrown(e.target.value)} />
+              <Input label={t('Occipital Donor (FU/cm²)')} type="number" min="0" max="150" value={trichoDonor} onChange={(e) => setTrichoDonor(e.target.value)} />
+              <Input label={t('Miniaturization (%)')} type="number" min="0" max="100" value={trichoMiniPct} onChange={(e) => setTrichoMiniPct(e.target.value)} />
             </div>
           </div>
         )}

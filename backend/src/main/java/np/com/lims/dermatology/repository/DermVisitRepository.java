@@ -16,6 +16,8 @@ public interface DermVisitRepository extends JpaRepository<DermVisit, Long> {
 
     List<DermVisit> findByVisitDate(LocalDate visitDate);
 
+    List<DermVisit> findByVisitDateBetween(LocalDate from, LocalDate to);
+
     List<DermVisit> findByPatientIdOrderByVisitDateDescIdDesc(Long patientId);
 
     java.util.Optional<DermVisit> findFirstByEncounterId(Long encounterId);

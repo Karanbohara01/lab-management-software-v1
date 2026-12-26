@@ -6,14 +6,20 @@ import type {
   CreateDermPrescriptionRequest,
   CreateDermSessionRequest,
   CreateDermVisitRequest,
+  DermAnalytics,
   DermCatalogItem,
   DermCatalogRequest,
+  DermPayout,
+  DermPayoutCreatePayload,
+  DermPayoutPreview,
   DermPhoto,
   DermPrescriptionLink,
   DermSession,
   DermStats,
   DermVisit,
   DermVisitDetail,
+  HairTransplantCase,
+  HairTransplantPayload,
   IssueDermInvoiceRequest,
   UpdateDermEmrRequest,
   UpdateDermSessionRequest,
@@ -115,5 +121,34 @@ export const dermatologyApi = {
     },
     remove: (photoId: number) =>
       httpClient.delete(`/dermatology/photos/${photoId}`),
+  },
+
+  analytics: (params?: { fromDate?: string; toDate?: string }) =>
+    httpClient.get<DermAnalytics>('/dermatology/analytics', { params }).then((r) => r.data),
+
+  hairTransplants: {
+    list: () =>
+      httpClient.get<HairTransplantCase[]>('/dermatology/hair-transplants').then((r) => r.data),
+    create: (payload: HairTransplantPayload) =>
+      httpClient.post<HairTransplantCase>('/dermatology/hair-transplants', payload).then((r) => r.data),
+    update: (id: number, payload: HairTransplantPayload) =>
+      httpClient.put<HairTransplantCase>(`/dermatology/hair-transplants/${id}`, payload).then((r) => r.data),
+  },
+
+  payouts: {
+    list: () =>
+      httpClient.get<DermPayout[]>('/dermatology/payouts').then((r) => r.data),
+    preview: (params: {
+      providerName: string;
+      fromDate?: string;
+      toDate?: string;
+      commissionPct?: number;
+      consumableDeduction?: number;
+    }) =>
+      httpClient.get<DermPayoutPreview>('/dermatology/payouts/preview', { params }).then((r) => r.data),
+    create: (payload: DermPayoutCreatePayload) =>
+      httpClient.post<DermPayout>('/dermatology/payouts', payload).then((r) => r.data),
+    pay: (id: number, paymentMethod: string) =>
+      httpClient.post<DermPayout>(`/dermatology/payouts/${id}/pay`, { paymentMethod }).then((r) => r.data),
   },
 };

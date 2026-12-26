@@ -285,3 +285,169 @@ export interface CreateDermPrescriptionRequest {
     instructions?: string;
   }[];
 }
+
+export interface CategoryRevenueRow {
+  category: string;
+  sessions: number;
+  collected: number;
+  dues: number;
+}
+
+export interface ProcedurePerformanceRow {
+  procedureName: string;
+  category: string;
+  sessions: number;
+  collected: number;
+}
+
+export interface ProviderPerformanceRow {
+  providerName: string;
+  visits: number;
+  sessions: number;
+  collected: number;
+}
+
+export interface DailyRevenuePoint {
+  date: string;
+  visits: number;
+  sessions: number;
+  collected: number;
+}
+
+export interface DermAnalytics {
+  fromDate: string;
+  toDate: string;
+  totalVisits: number;
+  totalSessions: number;
+  completedSessions: number;
+  consultationRevenue: number;
+  procedureRevenue: number;
+  transplantRevenue: number;
+  totalCollected: number;
+  totalDues: number;
+  activePackages: number;
+  completedPackages: number;
+  packageCompletionRatePct: number;
+  hairTransplantCases: number;
+  totalTransplantGrafts: number;
+  revenueByCategory: CategoryRevenueRow[];
+  topProcedures: ProcedurePerformanceRow[];
+  providerPerformance: ProviderPerformanceRow[];
+  dailyTrend: DailyRevenuePoint[];
+}
+
+export interface HairTransplantCase {
+  id: number;
+  caseNumber: string;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  patientPhone: string | null;
+  visitId: number | null;
+  procedureDate: string;
+  technique: string;
+  norwoodStage: string | null;
+  leadSurgeon: string;
+  assistantTeam: string | null;
+  donorArea: string;
+  punchSizeMm: number | null;
+  anesthesiaType: string | null;
+  graftsSingle: number;
+  graftsDouble: number;
+  graftsTriple: number;
+  graftsQuad: number;
+  totalGrafts: number;
+  totalHairs: number;
+  transectionRatePct: number | null;
+  zoneBreakdownJson: string | null;
+  extractionStartTime: string | null;
+  extractionEndTime: string | null;
+  implantationStartTime: string | null;
+  implantationEndTime: string | null;
+  prpAdjunct: boolean;
+  graftPricePerUnit: number;
+  packageFee: number;
+  paidAmount: number;
+  status: string;
+  operativeNotes: string | null;
+  postOpInstructions: string | null;
+  createdAt: string;
+}
+
+export interface HairTransplantPayload {
+  patientId?: number | null;
+  patientName?: string;
+  patientMrn?: string;
+  patientPhone?: string;
+  visitId?: number | null;
+  procedureDate: string;
+  technique: string;
+  norwoodStage?: string;
+  leadSurgeon: string;
+  assistantTeam?: string;
+  donorArea: string;
+  punchSizeMm?: number | null;
+  anesthesiaType?: string;
+  graftsSingle: number;
+  graftsDouble: number;
+  graftsTriple: number;
+  graftsQuad: number;
+  transectionRatePct?: number | null;
+  zoneBreakdownJson?: string;
+  extractionStartTime?: string;
+  extractionEndTime?: string;
+  implantationStartTime?: string;
+  implantationEndTime?: string;
+  prpAdjunct: boolean;
+  graftPricePerUnit: number;
+  packageFee: number;
+  paidAmount: number;
+  status: string;
+  operativeNotes?: string;
+  postOpInstructions?: string;
+}
+
+export interface DermPayoutPreview {
+  providerName: string;
+  periodFrom: string;
+  periodTo: string;
+  sessionsCount: number;
+  grossProcedureRevenue: number;
+  consumableDeduction: number;
+  netCommissionableBase: number;
+  commissionPct: number;
+  payoutAmount: number;
+}
+
+export interface DermPayout {
+  id: number;
+  payoutNumber: string;
+  providerName: string;
+  providerRole: string;
+  periodFrom: string;
+  periodTo: string;
+  sessionsCount: number;
+  grossProcedureRevenue: number;
+  consumableDeduction: number;
+  netCommissionableBase: number;
+  commissionPct: number;
+  payoutAmount: number;
+  status: string;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  journalEntryId: number | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface DermPayoutCreatePayload {
+  providerName: string;
+  providerRole: string;
+  periodFrom: string;
+  periodTo: string;
+  sessionsCount?: number;
+  grossProcedureRevenue?: number;
+  consumableDeduction: number;
+  commissionPct: number;
+  notes?: string;
+}

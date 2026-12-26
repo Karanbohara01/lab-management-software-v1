@@ -3,13 +3,17 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Banknote,
+  BarChart3,
   CalendarClock,
+  Coins,
   CreditCard,
   FileCheck2,
+  FileText,
   MessageCircle,
   Plus,
   Printer,
   QrCode,
+  Scissors,
   Search,
   Sparkles,
   Wallet,
@@ -36,6 +40,9 @@ import { tOpts, useT } from '@/i18n';
 import { dermatologyApi } from './api';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermReceiptModal } from './DermPrintModal';
+import { DermAnalyticsPanel, DermProviderPayoutsPanel } from './DermAnalyticsAndPayoutsPanel';
+import { DermHairTransplantPanel } from './DermHairTransplantPanel';
+import { DermQuoteModal } from './DermQuoteModal';
 import { buildWhatsAppFollowUpReminder } from './dermConsentClauses';
 import { FITZPATRICK_SCALE } from './dermPresets';
 import { buildWhatsAppUrl } from './dermScoring';
@@ -85,8 +92,9 @@ export function DermatologyQueuePage() {
 
   const [visitDate, setVisitDate] = useState(localIsoToday());
   const [statusFilter, setStatusFilter] = useState('');
-  const [deskMode, setDeskMode] = useState<'queue' | 'followups'>('queue');
+  const [deskMode, setDeskMode] = useState<'queue' | 'followups' | 'transplant' | 'analytics' | 'payouts'>('queue');
   const [search, setSearch] = useState('');
+  const [quoteOpen, setQuoteOpen] = useState(false);
 
   // Register visit modal state
   const [registerOpen, setRegisterOpen] = useState(false);
@@ -276,12 +284,18 @@ export function DermatologyQueuePage() {
     <>
       <DermatologyHeader
         actions={
-          canWrite && (
-            <Button onClick={() => setRegisterOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t('Register Skin / Hair Visit')}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => setQuoteOpen(true)}>
+              <FileText className="h-4 w-4" aria-hidden />
+              {t('Cosmetic Quote')}
             </Button>
-          )
+            {canWrite && (
+              <Button onClick={() => setRegisterOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {t('Register Skin / Hair Visit')}
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -341,7 +355,7 @@ export function DermatologyQueuePage() {
       <Card className="mb-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-border bg-surface-muted/50 p-0.5">
+            <div className="inline-flex flex-wrap rounded-lg border border-border bg-surface-muted/50 p-0.5">
               <button
                 type="button"
                 onClick={() => setDeskMode('queue')}
@@ -355,11 +369,41 @@ export function DermatologyQueuePage() {
                 type="button"
                 onClick={() => setDeskMode('followups')}
                 className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
-                  deskMode === 'followups' ? 'bg-rose-600 text-white shadow-sm' : 'text-muted hover:text-foreground'
+                  deskMode === 'followups' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
                 }`}
               >
                 <CalendarClock className="h-3.5 w-3.5" aria-hidden />
-                {t('Follow-Ups Due')} ({dueFollowUps.length})
+                {t('Follow-Ups')} ({dueFollowUps.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeskMode('transplant')}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  deskMode === 'transplant' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                <Scissors className="h-3.5 w-3.5" aria-hidden />
+                {t('Hair Transplant')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeskMode('analytics')}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  deskMode === 'analytics' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                <BarChart3 className="h-3.5 w-3.5" aria-hidden />
+                {t('Analytics')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeskMode('payouts')}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  deskMode === 'payouts' ? 'bg-surface text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                <Coins className="h-3.5 w-3.5" aria-hidden />
+                {t('Payouts')}
               </button>
             </div>
             {deskMode === 'queue' && (
@@ -432,8 +476,14 @@ export function DermatologyQueuePage() {
         </div>
       </Card>
 
-      {/* Follow-Ups Due View vs Queue Table */}
-      {deskMode === 'followups' ? (
+      {/* Enterprise Panels vs Follow-Ups Due vs Queue Table */}
+      {deskMode === 'transplant' ? (
+        <DermHairTransplantPanel canWrite={canWrite} />
+      ) : deskMode === 'analytics' ? (
+        <DermAnalyticsPanel />
+      ) : deskMode === 'payouts' ? (
+        <DermProviderPayoutsPanel canBill={canBill} />
+      ) : deskMode === 'followups' ? (
         <Card>
           {dueFollowUps.length === 0 ? (
             <EmptyState
@@ -967,6 +1017,8 @@ export function DermatologyQueuePage() {
           paymentMethod={receiptVisit.paymentMethod}
         />
       )}
+
+      <DermQuoteModal open={quoteOpen} onClose={() => setQuoteOpen(false)} />
     </>
   );
 }

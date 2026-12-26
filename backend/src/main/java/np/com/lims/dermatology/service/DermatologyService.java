@@ -1,5 +1,6 @@
 package np.com.lims.dermatology.service;
 
+import np.com.lims.accounting.service.AccountingBridgeService;
 import np.com.lims.billing.InvoiceService;
 import np.com.lims.billing.dto.BillingDtos;
 import np.com.lims.billing.entity.Invoice;
@@ -43,6 +44,7 @@ import np.com.lims.pharmacy.dto.PharmacyDtos;
 import np.com.lims.pharmacy.service.PharmacyPrescriptionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
@@ -99,6 +101,7 @@ public class DermatologyService {
     private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
+    private final AccountingBridgeService accountingBridgeService;
 
     public DermatologyService(
             DermProcedureCatalogRepository catalogRepository,
@@ -119,6 +122,34 @@ public class DermatologyService {
             SequenceService sequenceService,
             AuditService auditService,
             AppClock appClock) {
+        this(catalogRepository, visitRepository, sessionRepository, photoRepository,
+                prescriptionLinkRepository, patientRepository, doctorRepository,
+                pharmacyPrescriptionService, labOrderService, invoiceService,
+                photoStorageService, photoRecordStore, patientFollowUpService,
+                inventoryItemService, encounterService, sequenceService, auditService, appClock, null);
+    }
+
+    @Autowired
+    public DermatologyService(
+            DermProcedureCatalogRepository catalogRepository,
+            DermVisitRepository visitRepository,
+            DermProcedureSessionRepository sessionRepository,
+            DermClinicalPhotoRepository photoRepository,
+            DermPrescriptionLinkRepository prescriptionLinkRepository,
+            PatientRepository patientRepository,
+            DoctorRepository doctorRepository,
+            PharmacyPrescriptionService pharmacyPrescriptionService,
+            LabOrderService labOrderService,
+            InvoiceService invoiceService,
+            DermPhotoStorageService photoStorageService,
+            DermPhotoRecordStore photoRecordStore,
+            PatientFollowUpService patientFollowUpService,
+            InventoryItemService inventoryItemService,
+            EncounterService encounterService,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock,
+            AccountingBridgeService accountingBridgeService) {
         this.catalogRepository = catalogRepository;
         this.visitRepository = visitRepository;
         this.sessionRepository = sessionRepository;
@@ -137,6 +168,7 @@ public class DermatologyService {
         this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.appClock = appClock;
+        this.accountingBridgeService = accountingBridgeService;
     }
 
     @Transactional(readOnly = true)
@@ -351,6 +383,11 @@ public class DermatologyService {
         visit.setEncounterId(encounterService.openUnchecked(
                 EncounterType.DERMATOLOGY, visit.getPatientId(), appClock.instant(), visit.getDoctorId(), null, null).getId());
         DermVisit saved = visitRepository.save(visit);
+        if (accountingBridgeService != null && saved.getPaidAmount() != null && saved.getPaidAmount().signum() > 0) {
+            accountingBridgeService.onDermVisitFeeCollected(
+                    saved.getId(), saved.getVisitNumber(), saved.getPatientName(),
+                    saved.getPaidAmount(), saved.getPaymentMethod());
+        }
         VisitResponse response = toVisitResponse(saved);
         auditService.record(MODULE, "VISIT_CREATE", "DermVisit", saved.getId(),
                 "Checked in dermatology visit " + saved.getVisitNumber() + " for " + saved.getPatientName()
@@ -433,7 +470,12 @@ public class DermatologyService {
         }
         DermVisit saved = visitRepository.save(visit);
         BigDecimal delta = newPaid.subtract(previousPaid);
-        syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getVisitNumber());
+        if (saved.getInvoiceId() != null) {
+            syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getVisitNumber());
+        } else if (accountingBridgeService != null && delta.signum() > 0) {
+            accountingBridgeService.onDermVisitFeeCollected(
+                    saved.getId(), saved.getVisitNumber(), saved.getPatientName(), delta, method);
+        }
         auditService.record(MODULE, "VISIT_PAYMENT", "DermVisit", id,
                 "Collected " + delta + " by " + method + " on visit " + saved.getVisitNumber(),
                 paymentSnapshot(previousPaid, previousStatus, null),
@@ -476,6 +518,9 @@ public class DermatologyService {
                 mapPaymentMethod(visit.getPaymentMethod()),
                 visit.getEncounterId());
 
+        if (accountingBridgeService != null) {
+            accountingBridgeService.reverseDermVisitFeeJournals(visit.getId(), invoice.getInvoiceNumber());
+        }
         visit.setInvoiceId(invoice.getId());
         visit.setInvoiceNumber(invoice.getInvoiceNumber());
         VisitResponse response = toVisitResponse(visitRepository.save(visit));
@@ -578,6 +623,11 @@ public class DermatologyService {
         }
 
         DermProcedureSession saved = sessionRepository.save(s);
+        if (accountingBridgeService != null && saved.getPaidAmount() != null && saved.getPaidAmount().signum() > 0) {
+            accountingBridgeService.onDermSessionPaymentCollected(
+                    saved.getId(), saved.getSessionNumber(), saved.getPatientName(),
+                    saved.getProcedureName(), saved.getPaidAmount(), saved.getPaymentMethod());
+        }
         if (saved.getScheduledDate() != null && saved.getScheduledDate().isAfter(appClock.today())) {
             LocalDate reminderDate = saved.getScheduledDate().minusDays(1);
             scheduleAutoFollowUpReminder(
@@ -762,7 +812,13 @@ public class DermatologyService {
         }
         DermProcedureSession saved = sessionRepository.save(s);
         BigDecimal delta = newPaid.subtract(previousPaid);
-        syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getSessionNumber());
+        if (saved.getInvoiceId() != null) {
+            syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getSessionNumber());
+        } else if (accountingBridgeService != null && delta.signum() > 0) {
+            accountingBridgeService.onDermSessionPaymentCollected(
+                    saved.getId(), saved.getSessionNumber(), saved.getPatientName(),
+                    saved.getProcedureName(), delta, method);
+        }
         auditService.record(MODULE, "SESSION_PAYMENT", "DermProcedureSession", id,
                 "Collected " + delta + " by " + method + " on session " + saved.getSessionNumber(),
                 paymentSnapshot(previousPaid, previousStatus, null),
@@ -813,6 +869,9 @@ public class DermatologyService {
                 mapPaymentMethod(s.getPaymentMethod()),
                 sessionEncounterId);
 
+        if (accountingBridgeService != null) {
+            accountingBridgeService.reverseDermSessionFeeJournals(s.getId(), invoice.getInvoiceNumber());
+        }
         s.setInvoiceId(invoice.getId());
         s.setInvoiceNumber(invoice.getInvoiceNumber());
         SessionResponse response = toSessionResponse(sessionRepository.save(s));

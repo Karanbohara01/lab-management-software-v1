@@ -298,4 +298,176 @@ public final class DermatologyDtos {
             @NotBlank String signatureDataUrl,
             String signedBy
     ) {}
+
+    // ================= ENTERPRISE ANALYTICS, HAIR TRANSPLANT & PROVIDER PAYOUTS =================
+
+    public record CategoryRevenueRow(
+            String category,
+            long sessions,
+            BigDecimal collected,
+            BigDecimal dues
+    ) {}
+
+    public record ProcedurePerformanceRow(
+            String procedureName,
+            String category,
+            long sessions,
+            BigDecimal collected
+    ) {}
+
+    public record ProviderPerformanceRow(
+            String providerName,
+            long visits,
+            long sessions,
+            BigDecimal collected
+    ) {}
+
+    public record DailyRevenuePoint(
+            LocalDate date,
+            long visits,
+            long sessions,
+            BigDecimal collected
+    ) {}
+
+    public record DermAnalyticsResponse(
+            LocalDate fromDate,
+            LocalDate toDate,
+            long totalVisits,
+            long totalSessions,
+            long completedSessions,
+            BigDecimal consultationRevenue,
+            BigDecimal procedureRevenue,
+            BigDecimal transplantRevenue,
+            BigDecimal totalCollected,
+            BigDecimal totalDues,
+            long activePackages,
+            long completedPackages,
+            double packageCompletionRatePct,
+            long hairTransplantCases,
+            long totalTransplantGrafts,
+            List<CategoryRevenueRow> revenueByCategory,
+            List<ProcedurePerformanceRow> topProcedures,
+            List<ProviderPerformanceRow> providerPerformance,
+            List<DailyRevenuePoint> dailyTrend
+    ) {}
+
+    public record HairTransplantRequest(
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            Long visitId,
+            LocalDate procedureDate,
+            String technique,
+            String norwoodStage,
+            @NotBlank String leadSurgeon,
+            String assistantTeam,
+            String donorArea,
+            BigDecimal punchSizeMm,
+            String anesthesiaType,
+            Integer graftsSingle,
+            Integer graftsDouble,
+            Integer graftsTriple,
+            Integer graftsQuad,
+            BigDecimal transectionRatePct,
+            String zoneBreakdownJson,
+            String extractionStartTime,
+            String extractionEndTime,
+            String implantationStartTime,
+            String implantationEndTime,
+            Boolean prpAdjunct,
+            BigDecimal graftPricePerUnit,
+            BigDecimal packageFee,
+            BigDecimal paidAmount,
+            String status,
+            String operativeNotes,
+            String postOpInstructions
+    ) {}
+
+    public record HairTransplantResponse(
+            Long id,
+            String caseNumber,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            Long visitId,
+            LocalDate procedureDate,
+            String technique,
+            String norwoodStage,
+            String leadSurgeon,
+            String assistantTeam,
+            String donorArea,
+            BigDecimal punchSizeMm,
+            String anesthesiaType,
+            int graftsSingle,
+            int graftsDouble,
+            int graftsTriple,
+            int graftsQuad,
+            int totalGrafts,
+            int totalHairs,
+            BigDecimal transectionRatePct,
+            String zoneBreakdownJson,
+            String extractionStartTime,
+            String extractionEndTime,
+            String implantationStartTime,
+            String implantationEndTime,
+            boolean prpAdjunct,
+            BigDecimal graftPricePerUnit,
+            BigDecimal packageFee,
+            BigDecimal paidAmount,
+            String status,
+            String operativeNotes,
+            String postOpInstructions,
+            Instant createdAt
+    ) {}
+
+    public record DermPayoutPreviewResponse(
+            String providerName,
+            LocalDate periodFrom,
+            LocalDate periodTo,
+            int sessionsCount,
+            BigDecimal grossProcedureRevenue,
+            BigDecimal consumableDeduction,
+            BigDecimal netCommissionableBase,
+            BigDecimal commissionPct,
+            BigDecimal payoutAmount
+    ) {}
+
+    public record DermPayoutRequest(
+            @NotBlank String providerName,
+            String providerRole,
+            @NotNull LocalDate periodFrom,
+            @NotNull LocalDate periodTo,
+            Integer sessionsCount,
+            BigDecimal grossProcedureRevenue,
+            BigDecimal consumableDeduction,
+            @NotNull BigDecimal commissionPct,
+            String notes
+    ) {}
+
+    public record PayDermPayoutRequest(
+            String paymentMethod
+    ) {}
+
+    public record DermPayoutResponse(
+            Long id,
+            String payoutNumber,
+            String providerName,
+            String providerRole,
+            LocalDate periodFrom,
+            LocalDate periodTo,
+            int sessionsCount,
+            BigDecimal grossProcedureRevenue,
+            BigDecimal consumableDeduction,
+            BigDecimal netCommissionableBase,
+            BigDecimal commissionPct,
+            BigDecimal payoutAmount,
+            String status,
+            String paymentMethod,
+            Instant paidAt,
+            Long journalEntryId,
+            String notes,
+            Instant createdAt
+    ) {}
 }
