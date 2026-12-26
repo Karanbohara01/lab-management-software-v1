@@ -1,15 +1,26 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  FaBedPulse,
-  FaBed,
-  FaHospitalUser,
-  FaArrowRightArrowLeft,
-  FaPrint,
-  FaMagnifyingGlass,
-  FaCircleCheck,
-  FaWrench,
-} from 'react-icons/fa6';
+  Activity,
+  AlertTriangle,
+  ArrowRightLeft,
+  BedDouble,
+  CheckCircle2,
+  Clock,
+  GripVertical,
+  LayoutGrid,
+  Plus,
+  Printer,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { FaHospitalUser, FaArrowRightArrowLeft } from 'react-icons/fa6';
+import { cn } from '@/lib/cn';
+import { AnimatedNumber, isTestEnv } from '@/components/ui/motion';
 import { useT } from '@/i18n';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -21,11 +32,13 @@ import { ipdApi } from './api';
 import { patientsApi } from '@/features/patients/api';
 import { doctorsApi } from '@/features/doctors/api';
 import { IpdHeader } from './IpdHeader';
+import { IpdBedQuickPeekDrawer } from './IpdBedQuickPeekDrawer';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
 import { IPD_INPUT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
 import type {
   IpdWard,
   IpdBed,
+  IpdAdmission,
   IpdStats,
   BedStatus,
   TriageLevel,
@@ -35,6 +48,61 @@ import type {
 import type { PatientListItem } from '@/features/patients/types';
 import type { Doctor } from '@/features/doctors/types';
 
+type CensusViewMode = 'CARDS' | 'COMPACT' | 'ACUITY';
+
+const PILL_SPRING = { type: 'spring' as const, stiffness: 440, damping: 34, mass: 0.7 };
+const CARD_LAYOUT_TRANSITION = { type: 'spring' as const, stiffness: 380, damping: 34, mass: 0.8 };
+
+const TRIAGE_PRIORITY: Record<TriageLevel, number> = {
+  CRITICAL: 0,
+  URGENT: 1,
+  ROUTINE: 2,
+};
+
+function getBedRailClass(bed: IpdBed, admission?: IpdAdmission): string {
+  if (bed.status === 'OCCUPIED') {
+    if (admission?.triageLevel === 'CRITICAL') return 'bg-rose-600';
+    if (admission?.triageLevel === 'URGENT') return 'bg-amber-500';
+    return 'bg-primary';
+  }
+  if (bed.status === 'VACANT') return 'bg-emerald-500';
+  if (bed.status === 'RESERVED') return 'bg-sky-500';
+  return 'bg-amber-500';
+}
+
+function CensusSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading bed census">
+      {[0, 1].map((wardIdx) => (
+        <div key={wardIdx} className="rounded-xl border border-border bg-surface overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-border flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="h-6 w-14 rounded-md bg-surface-muted animate-pulse" />
+              <div className="space-y-1.5">
+                <div className="h-4 w-40 rounded bg-surface-muted animate-pulse" />
+                <div className="h-3 w-28 rounded bg-surface-muted/80 animate-pulse" />
+              </div>
+            </div>
+            <div className="h-5 w-32 rounded bg-surface-muted animate-pulse" />
+          </div>
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-44 rounded-xl border border-border bg-surface-muted/30 p-3.5 space-y-3 animate-pulse">
+                <div className="flex items-center justify-between">
+                  <div className="h-4 w-20 rounded bg-surface-muted" />
+                  <div className="h-4 w-14 rounded-full bg-surface-muted" />
+                </div>
+                <div className="h-16 rounded-lg bg-surface-muted/70" />
+                <div className="h-7 rounded-lg bg-surface-muted/60" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function IpdBedCensusPage() {
   const t = useT();
   const navigate = useNavigate();
@@ -42,23 +110,33 @@ export function IpdBedCensusPage() {
   const toast = useToast();
   const { user } = useAuth();
   const currentUserName = user?.fullName || user?.username || 'Staff';
+  const skipMotion = isTestEnv();
 
   // Core Data
   const [stats, setStats] = useState<IpdStats | null>(null);
   const [wards, setWards] = useState<IpdWard[]>([]);
   const [beds, setBeds] = useState<IpdBed[]>([]);
+  const [activeAdmissions, setActiveAdmissions] = useState<IpdAdmission[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Filters
+  // Filters & View Mode
   const [selectedWardFilter, setSelectedWardFilter] = useState<string>('ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
+  const [criticalOnly, setCriticalOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<CensusViewMode>('CARDS');
 
-  // Modals
+  // Drag-and-Drop Bed Transfer State
+  const [draggingBed, setDraggingBed] = useState<IpdBed | null>(null);
+  const [dropTargetBedId, setDropTargetBedId] = useState<number | null>(null);
+
+  // Quick-Peek Drawer & Modals
+  const [peekBedId, setPeekBedId] = useState<number | null>(null);
   const [isAdmitModalOpen, setIsAdmitModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [selectedBedForTransfer, setSelectedBedForTransfer] = useState<IpdBed | null>(null);
   const [wristbandData, setWristbandData] = useState<WristbandData | null>(null);
+  const [updatingBedId, setUpdatingBedId] = useState<number | null>(null);
 
   // Patients & Doctors for Dropdowns
   const [patientsList, setPatientsList] = useState<PatientListItem[]>([]);
@@ -94,27 +172,31 @@ export function IpdBedCensusPage() {
     transferredBy: currentUserName,
   });
 
-  // Load Data
-  const loadCensus = async () => {
+  // Load Data (including active admissions for live clinical acuity & safety overlays)
+  const loadCensus = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
-      const [statsData, wardsData, bedsData] = await Promise.all([
+      if (!silent) setLoading(true);
+      const [statsData, wardsData, bedsData, admPage] = await Promise.all([
         ipdApi.stats(),
         ipdApi.wards.list(),
         ipdApi.beds.list(),
+        ipdApi.admissions.list({ status: 'ADMITTED', size: 100 }).catch(() => ({
+          content: [] as IpdAdmission[],
+        })),
       ]);
       setStats(statsData);
       setWards(wardsData);
       setBeds(bedsData);
+      setActiveAdmissions(admPage.content ?? []);
     } catch (err) {
       console.error('Failed to load IPD census:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadCensus();
+    void loadCensus();
     doctorsApi
       .list({ size: 100, activeOnly: true })
       .then((res) => setDoctorsList(res.content || []))
@@ -124,31 +206,91 @@ export function IpdBedCensusPage() {
       .list({ size: 100, activeOnly: true })
       .then((res) => setPatientsList(res.content || []))
       .catch(console.error);
-  }, []);
+  }, [loadCensus]);
 
-  // Group beds by ward + apply filters
+  const admissionsById = useMemo(() => {
+    const map = new Map<number, IpdAdmission>();
+    for (const adm of activeAdmissions) {
+      map.set(adm.id, adm);
+    }
+    return map;
+  }, [activeAdmissions]);
+
+  const wardsById = useMemo(() => {
+    const map = new Map<number, IpdWard>();
+    for (const w of wards) map.set(w.id, w);
+    return map;
+  }, [wards]);
+
+  const peekBed = useMemo(
+    () => (peekBedId != null ? beds.find((b) => b.id === peekBedId) ?? null : null),
+    [beds, peekBedId],
+  );
+  const peekAdmission = useMemo(
+    () =>
+      peekBed?.currentAdmissionId ? admissionsById.get(peekBed.currentAdmissionId) ?? null : null,
+    [peekBed, admissionsById],
+  );
+
+  // Filter beds by ward, status, critical-only, and query (bed, patient, MRN, diagnosis, doctor)
+  const matchesFilters = useCallback(
+    (b: IpdBed): boolean => {
+      if (selectedStatusFilter !== 'ALL' && b.status !== selectedStatusFilter) return false;
+      const adm = b.currentAdmissionId ? admissionsById.get(b.currentAdmissionId) : undefined;
+      const ward = wardsById.get(b.wardId);
+
+      if (criticalOnly) {
+        const isCriticalPatient = adm?.triageLevel === 'CRITICAL';
+        const isIcuBed =
+          b.status === 'OCCUPIED' &&
+          (ward?.category === 'ICU' || ward?.category === 'CCU' || ward?.category === 'NICU' || b.bedType === 'ICU_VENTILATOR');
+        if (!isCriticalPatient && !isIcuBed) return false;
+      }
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchBed = b.bedNumber.toLowerCase().includes(q);
+        const matchPatient = b.patientName ? b.patientName.toLowerCase().includes(q) : false;
+        const matchMrn = b.patientMrn ? b.patientMrn.toLowerCase().includes(q) : false;
+        const matchDoctor = (adm?.attendingDoctorName || b.admittingDoctorName || '').toLowerCase().includes(q);
+        const matchDx = (adm?.admittingDiagnosis || '').toLowerCase().includes(q);
+        return matchBed || matchPatient || matchMrn || matchDoctor || matchDx;
+      }
+      return true;
+    },
+    [selectedStatusFilter, criticalOnly, searchQuery, admissionsById, wardsById],
+  );
+
   const filteredWards = useMemo(() => {
     return wards
       .filter((w) => selectedWardFilter === 'ALL' || w.id.toString() === selectedWardFilter)
       .map((w) => {
-        const wardBeds = beds.filter((b) => {
-          if (b.wardId !== w.id) return false;
-          if (selectedStatusFilter !== 'ALL' && b.status !== selectedStatusFilter) return false;
-          if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            const matchBed = b.bedNumber.toLowerCase().includes(q);
-            const matchPatient = b.patientName ? b.patientName.toLowerCase().includes(q) : false;
-            const matchMrn = b.patientMrn ? b.patientMrn.toLowerCase().includes(q) : false;
-            return matchBed || matchPatient || matchMrn;
-          }
-          return true;
-        });
+        const wardBeds = beds.filter((b) => b.wardId === w.id && matchesFilters(b));
         return { ward: w, beds: wardBeds };
       })
-      .filter(({ beds: wb }) => wb.length > 0 || selectedStatusFilter === 'ALL');
-  }, [wards, beds, selectedWardFilter, selectedStatusFilter, searchQuery]);
+      .filter(({ beds: wb }) => wb.length > 0 || (selectedStatusFilter === 'ALL' && !criticalOnly && !searchQuery.trim()));
+  }, [wards, beds, selectedWardFilter, selectedStatusFilter, criticalOnly, searchQuery, matchesFilters]);
 
-  // Vacant Beds for Dropdown
+  // Acuity-sorted list of occupied beds for Acuity view
+  const acuityRows = useMemo(() => {
+    return beds
+      .filter((b) => {
+        if (b.status !== 'OCCUPIED') return false;
+        if (selectedWardFilter !== 'ALL' && b.wardId.toString() !== selectedWardFilter) return false;
+        return matchesFilters(b);
+      })
+      .map((bed) => ({
+        bed,
+        admission: bed.currentAdmissionId ? admissionsById.get(bed.currentAdmissionId) : undefined,
+      }))
+      .sort((a, b) => {
+        const pa = TRIAGE_PRIORITY[a.admission?.triageLevel ?? 'ROUTINE'];
+        const pb = TRIAGE_PRIORITY[b.admission?.triageLevel ?? 'ROUTINE'];
+        if (pa !== pb) return pa - pb;
+        return (b.admission?.losDays ?? 0) - (a.admission?.losDays ?? 0);
+      });
+  }, [beds, selectedWardFilter, matchesFilters, admissionsById]);
+
   const vacantBeds = useMemo(() => beds.filter((b) => b.status === 'VACANT'), [beds]);
 
   // Deep link support: `/app/ipd?patientId=123` opens the Admit Patient modal pre-filled for that patient.
@@ -261,14 +403,14 @@ export function IpdBedCensusPage() {
     }));
   };
 
-  const handleOpenTransferModal = (bed: IpdBed) => {
+  const handleOpenTransferModal = (bed: IpdBed, destinationBed?: IpdBed) => {
     if (!bed.currentAdmissionId) return;
     setSelectedBedForTransfer(bed);
-    const firstVacant = vacantBeds[0];
+    const target = destinationBed ?? vacantBeds[0];
     setTransferForm({
       admissionId: bed.currentAdmissionId,
-      toWardId: firstVacant ? firstVacant.wardId : 0,
-      toBedId: firstVacant ? firstVacant.id : 0,
+      toWardId: target ? target.wardId : 0,
+      toBedId: target ? target.id : 0,
       transferReason: '',
       transferredBy: currentUserName,
     });
@@ -276,13 +418,23 @@ export function IpdBedCensusPage() {
   };
 
   const handleBedStatusChange = async (bedId: number, status: BedStatus) => {
+    const previousBeds = beds;
+    setUpdatingBedId(bedId);
+    setBeds((prev) => prev.map((b) => (b.id === bedId ? { ...b, status } : b)));
     try {
       await ipdApi.beds.updateStatus(bedId, status);
-      await loadCensus();
-      toast.success(`Bed status updated to ${status.replace(/_/g, ' ')}.`);
+      await loadCensus(true);
+      toast.success(
+        status === 'VACANT'
+          ? t('Bed marked clean and ready for admission.')
+          : t('Bed status updated to {status}.', { status: status.replace(/_/g, ' ') }),
+      );
     } catch (err) {
+      setBeds(previousBeds);
       console.error('Failed to change bed status:', err);
-      toast.error('Failed to update bed status.');
+      toast.error(t('Failed to update bed status.'));
+    } finally {
+      setUpdatingBedId(null);
     }
   };
 
@@ -296,7 +448,7 @@ export function IpdBedCensusPage() {
           `Posted ${res.postedCount} daily bed tariff(s) totaling NPR ${res.totalAmountPosted.toLocaleString()}.`,
         );
       }
-      await loadCensus();
+      await loadCensus(true);
     } catch {
       toast.error('Failed to run daily bed tariff posting.');
     }
@@ -319,7 +471,7 @@ export function IpdBedCensusPage() {
     try {
       const created = await ipdApi.admissions.admit(admitForm);
       setIsAdmitModalOpen(false);
-      await loadCensus();
+      await loadCensus(true);
       toast.success(`Admitted ${created.patientName} (${created.admissionNumber}).`);
     } catch (err) {
       console.error('Admission failed:', err);
@@ -336,7 +488,7 @@ export function IpdBedCensusPage() {
     try {
       await ipdApi.transfers.create(transferForm);
       setIsTransferModalOpen(false);
-      await loadCensus();
+      await loadCensus(true);
       toast.success('Bed transfer completed successfully.');
     } catch (err) {
       console.error('Transfer failed:', err);
@@ -346,379 +498,914 @@ export function IpdBedCensusPage() {
 
   const handleOpenWristband = (bed: IpdBed) => {
     if (!bed.currentAdmissionId || !bed.patientName) return;
+    const adm = admissionsById.get(bed.currentAdmissionId);
     setWristbandData({
       patientName: bed.patientName,
       patientMrn: bed.patientMrn || `ADM-${bed.currentAdmissionId}`,
-      admissionNumber: `IPD-${bed.currentAdmissionId}`,
+      admissionNumber: adm?.admissionNumber || `IPD-${bed.currentAdmissionId}`,
       ageGender: bed.patientAgeGender || 'N/A',
       wardName: bed.wardName,
       bedNumber: bed.bedNumber,
-      doctorName: bed.admittingDoctorName || undefined,
-      admittedAt: bed.admissionDate || new Date().toISOString(),
+      doctorName: adm?.attendingDoctorName || bed.admittingDoctorName || undefined,
+      admittedAt: adm?.admissionDate || bed.admissionDate || new Date().toISOString(),
     });
   };
 
+  // Drag-and-drop handlers for bed transfer
+  const handleBedDragStart = (e: React.DragEvent, bed: IpdBed) => {
+    if (bed.status !== 'OCCUPIED' || !bed.currentAdmissionId) return;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(bed.id));
+    setDraggingBed(bed);
+  };
+
+  const handleBedDragEnd = () => {
+    setDraggingBed(null);
+    setDropTargetBedId(null);
+  };
+
+  const handleVacantDragOver = (e: React.DragEvent, targetBed: IpdBed) => {
+    if (!draggingBed || targetBed.status !== 'VACANT') return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dropTargetBedId !== targetBed.id) {
+      setDropTargetBedId(targetBed.id);
+    }
+  };
+
+  const handleVacantDrop = (e: React.DragEvent, targetBed: IpdBed) => {
+    e.preventDefault();
+    if (!draggingBed || targetBed.status !== 'VACANT') return;
+    const source = draggingBed;
+    setDraggingBed(null);
+    setDropTargetBedId(null);
+    handleOpenTransferModal(source, targetBed);
+  };
+
+  // Interactive KPI click filter
+  const applyKpiFilter = (status: string, crit = false) => {
+    if (crit) {
+      const nextCrit = !criticalOnly;
+      setCriticalOnly(nextCrit);
+      setSelectedStatusFilter(nextCrit ? 'OCCUPIED' : 'ALL');
+      return;
+    }
+    setCriticalOnly(false);
+    setSelectedStatusFilter((prev) => (prev === status ? 'ALL' : status));
+  };
+
+  const hasActiveFilters =
+    selectedWardFilter !== 'ALL' || selectedStatusFilter !== 'ALL' || criticalOnly || searchQuery.trim().length > 0;
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <IpdHeader stats={stats} onAdmitClick={() => handleOpenAdmitModal()} onPostDailyTariffs={handlePostDailyTariffs} />
+      <IpdHeader
+        stats={stats}
+        onAdmitClick={() => handleOpenAdmitModal()}
+        onPostDailyTariffs={handlePostDailyTariffs}
+      />
 
-      <main className="flex-1 p-4 lg:p-6 space-y-6">
-        {/* KPI Cards Row */}
+      <main className="flex-1 p-4 lg:p-6 space-y-5">
+        {/* Uniform 6-Column Executive KPI Strip (Clickable Quick Filters) */}
         {stats && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-surface p-4 rounded-xl border border-border shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
-                Total Capacity
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-foreground">{stats.totalBeds}</span>
-                <span className="text-xs text-muted-foreground font-medium">Beds</span>
-              </div>
-            </div>
-
-            <div className="bg-surface p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/30 shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700 block">
-                Occupied Beds
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-rose-700 dark:text-rose-300">{stats.occupiedBeds}</span>
-                <span className="text-xs font-bold text-rose-700">({stats.occupancyRate}%)</span>
-              </div>
-            </div>
-
-            <div className="bg-surface p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/30 shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block">
-                Vacant Available
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-emerald-700 dark:text-emerald-300">{stats.vacantBeds}</span>
-                <span className="text-xs text-emerald-700 font-semibold">Ready</span>
-              </div>
-            </div>
-
-            <div className="bg-surface p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/30 shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 block">
-                Cleaning / Maint.
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-amber-700 dark:text-amber-300">{stats.cleaningBeds}</span>
-                <span className="text-xs text-amber-700 font-semibold">Beds</span>
-              </div>
-            </div>
-
-            <div className="bg-surface p-4 rounded-xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/30 shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700 block">
-                Active Admissions
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-teal-700 dark:text-teal-300">{stats.activeAdmissionsCount}</span>
-                <span className="text-xs text-teal-700 font-semibold">Patients</span>
-              </div>
-            </div>
-
-            <div className="bg-surface p-4 rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/40 dark:bg-purple-950/30 shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 block">
-                Critical / ICU
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-2xl font-black text-purple-700 dark:text-purple-300">{stats.criticalIcuBeds}</span>
-                <span className="text-xs text-purple-700 font-semibold">Occupied</span>
-              </div>
-            </div>
+            {[
+              {
+                key: 'ALL',
+                label: t('Total Capacity'),
+                value: stats.totalBeds,
+                sub: `${wards.length} ${t('wards')}`,
+                accentTop: 'border-t-border',
+                dot: 'bg-muted-foreground',
+                active: selectedStatusFilter === 'ALL' && !criticalOnly,
+                onClick: () => {
+                  setSelectedStatusFilter('ALL');
+                  setCriticalOnly(false);
+                },
+              },
+              {
+                key: 'OCCUPIED',
+                label: t('Occupied'),
+                value: stats.occupiedBeds,
+                sub: `${stats.occupancyRate}% ${t('occupancy')}`,
+                accentTop: 'border-t-primary',
+                dot: 'bg-primary',
+                active: selectedStatusFilter === 'OCCUPIED' && !criticalOnly,
+                onClick: () => applyKpiFilter('OCCUPIED'),
+              },
+              {
+                key: 'VACANT',
+                label: t('Vacant Ready'),
+                value: stats.vacantBeds,
+                sub: t('Ready to admit'),
+                accentTop: 'border-t-emerald-500',
+                dot: 'bg-emerald-500',
+                active: selectedStatusFilter === 'VACANT',
+                onClick: () => applyKpiFilter('VACANT'),
+              },
+              {
+                key: 'CLEANING_MAINTENANCE',
+                label: t('Turnover / Maint.'),
+                value: stats.cleaningBeds,
+                sub: stats.cleaningBeds > 0 ? t('Needs housekeeping') : t('All clean'),
+                accentTop: stats.cleaningBeds > 0 ? 'border-t-amber-500' : 'border-t-border',
+                dot: stats.cleaningBeds > 0 ? 'bg-amber-500' : 'bg-muted-foreground/50',
+                active: selectedStatusFilter === 'CLEANING_MAINTENANCE',
+                onClick: () => applyKpiFilter('CLEANING_MAINTENANCE'),
+              },
+              {
+                key: 'ACTIVE',
+                label: t('Active Inpatients'),
+                value: stats.activeAdmissionsCount,
+                sub: t('Open clinical charts'),
+                accentTop: 'border-t-border',
+                dot: 'bg-sky-500',
+                active: false,
+                onClick: () => navigate('/app/ipd/admissions'),
+              },
+              {
+                key: 'CRITICAL',
+                label: t('Critical / ICU'),
+                value: stats.criticalIcuBeds,
+                sub: stats.criticalIcuBeds > 0 ? t('High-acuity watch') : t('No ICU criticals'),
+                accentTop: stats.criticalIcuBeds > 0 ? 'border-t-rose-600' : 'border-t-border',
+                dot: stats.criticalIcuBeds > 0 ? 'bg-rose-600' : 'bg-muted-foreground/50',
+                active: criticalOnly,
+                onClick: () => applyKpiFilter('OCCUPIED', true),
+              },
+            ].map((kpi) => (
+              <button
+                key={kpi.key}
+                type="button"
+                onClick={kpi.onClick}
+                className={cn(
+                  'group text-left rounded-xl border border-t-2 bg-surface px-3.5 py-3 transition-all cursor-pointer',
+                  kpi.accentTop,
+                  kpi.active
+                    ? 'border-primary/60 ring-1 ring-primary/20 shadow-xs'
+                    : 'border-border hover:border-foreground/25',
+                )}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-medium text-muted-foreground truncate">{kpi.label}</span>
+                  <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', kpi.dot)} />
+                </div>
+                <div className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                  <AnimatedNumber value={kpi.value} duration={0.45} />
+                </div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground truncate">{kpi.sub}</div>
+              </button>
+            ))}
           </div>
         )}
 
-        {/* Filters & Search Toolbar */}
-        <div className="bg-surface p-4 rounded-xl border border-border shadow-xs flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-wrap flex-1 w-full">
-            <div className="relative w-full sm:w-auto sm:min-w-[240px] flex-1 sm:max-w-sm">
-              <FaMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-xs" />
+        {/* Command Toolbar: Search, Ward, Status, Semantic Legend & Animated View Switcher */}
+        <div className="rounded-xl border border-border bg-surface px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
+            <div className="relative w-full sm:w-64 lg:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <input
                 type="text"
-                placeholder={t('Search bed #, patient name, MRN...')}
+                placeholder={t('Search bed, patient, MRN, diagnosis...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-9 pl-9 pr-3 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+                className="w-full h-8 pl-8.5 pr-7 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t('Clear search')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="min-w-[165px]">
+              <Select
+                size="sm"
+                value={selectedWardFilter}
+                onChange={(e) => setSelectedWardFilter(e.target.value)}
+                options={[
+                  { value: 'ALL', label: t('All Wards') },
+                  ...wards.map((w) => ({
+                    value: w.id.toString(),
+                    label: `${w.name} (${w.occupiedBedsCount}/${w.totalBeds})`,
+                  })),
+                ]}
               />
             </div>
 
-            <div className="flex items-center gap-1.5 min-w-[180px]">
-              <span className="text-xs font-semibold text-muted-foreground shrink-0">{t('Ward')}:</span>
-              <div className="flex-1">
-                <Select
-                  size="sm"
-                  value={selectedWardFilter}
-                  onChange={(e) => setSelectedWardFilter(e.target.value)}
-                  options={[
-                    { value: 'ALL', label: t('All Wards') },
-                    ...wards.map((w) => ({
-                      value: w.id.toString(),
-                      label: `${w.name} (${w.occupiedBedsCount}/${w.totalBeds})`,
-                    })),
-                  ]}
-                />
-              </div>
+            <div className="min-w-[155px]">
+              <Select
+                size="sm"
+                value={selectedStatusFilter}
+                onChange={(e) => {
+                  setCriticalOnly(false);
+                  setSelectedStatusFilter(e.target.value);
+                }}
+                options={[
+                  { value: 'ALL', label: t('All Statuses') },
+                  { value: 'OCCUPIED', label: t('Occupied') },
+                  { value: 'VACANT', label: t('Vacant Ready') },
+                  { value: 'CLEANING_MAINTENANCE', label: t('Turnover / Maint.') },
+                  { value: 'RESERVED', label: t('Reserved') },
+                ]}
+              />
             </div>
 
-            <div className="flex items-center gap-1.5 min-w-[170px]">
-              <span className="text-xs font-semibold text-muted-foreground shrink-0">{t('Status')}:</span>
-              <div className="flex-1">
-                <Select
-                  size="sm"
-                  value={selectedStatusFilter}
-                  onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                  options={[
-                    { value: 'ALL', label: t('All Statuses') },
-                    { value: 'VACANT', label: t('Vacant Available') },
-                    { value: 'OCCUPIED', label: t('Occupied') },
-                    { value: 'CLEANING_MAINTENANCE', label: t('Cleaning / Maintenance') },
-                    { value: 'RESERVED', label: t('Reserved') },
-                  ]}
-                />
-              </div>
-            </div>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedWardFilter('ALL');
+                  setSelectedStatusFilter('ALL');
+                  setCriticalOnly(false);
+                  setSearchQuery('');
+                }}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+                {t('Reset')}
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground flex-wrap">
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-emerald-500 shadow-xs" />
-              {t('Vacant')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-rose-500 shadow-xs" />
-              {t('Occupied')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-amber-500 shadow-xs" />
-              {t('Cleaning / Maint.')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-sky-500 shadow-xs" />
-              {t('Reserved')}
-            </span>
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Restrained Semantic Rail Legend */}
+            <div className="hidden xl:flex items-center gap-3 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-1 rounded-full bg-primary" />
+                {t('Occupied')}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-1 rounded-full bg-emerald-500" />
+                {t('Vacant')}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-1 rounded-full bg-amber-500" />
+                {t('Turnover')}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-1 rounded-full bg-rose-600" />
+                {t('Critical')}
+              </span>
+            </div>
+
+            {/* Animated Segmented View Mode Switcher */}
+            <div
+              role="group"
+              aria-label={t('Bed census view mode')}
+              className="inline-flex items-center rounded-lg border border-border bg-surface-muted/70 p-0.5"
+            >
+              {(
+                [
+                  { id: 'CARDS', label: t('Cards'), icon: LayoutGrid },
+                  { id: 'COMPACT', label: t('Floorplan'), icon: BedDouble },
+                  { id: 'ACUITY', label: t('Acuity'), icon: Activity },
+                ] as const
+              ).map((m) => {
+                const Icon = m.icon;
+                const active = viewMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setViewMode(m.id)}
+                    aria-pressed={active}
+                    className={cn(
+                      'relative inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer',
+                      active ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {active &&
+                      (skipMotion ? (
+                        <span className="absolute inset-0 rounded-md bg-surface shadow-xs border border-border/80" />
+                      ) : (
+                        <motion.span
+                          layoutId="ipd-census-view-pill"
+                          transition={PILL_SPRING}
+                          className="absolute inset-0 rounded-md bg-surface shadow-xs border border-border/80"
+                        />
+                      ))}
+                    <Icon className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Wards Matrix Grid */}
+        {/* Active Drag-to-Transfer Command Banner */}
+        <AnimatePresence>
+          {draggingBed && (
+            <motion.div
+              initial={skipMotion ? false : { opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={skipMotion ? undefined : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.14 }}
+              className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/8 px-4 py-2.5 text-xs"
+            >
+              <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-medium">
+                <ArrowRightLeft className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>
+                  {t('Transferring')}{' '}
+                  <strong className="font-semibold">{draggingBed.patientName}</strong> ({draggingBed.wardName} ·{' '}
+                  {draggingBed.bedNumber}) — {t('drop onto any highlighted vacant bed to transfer.')}
+                </span>
+              </div>
+              <span className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 tabular-nums shrink-0">
+                {vacantBeds.length} {t('vacant targets')}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Content Area */}
         {loading ? (
-          <div className="p-12 text-center text-muted-foreground text-sm">
-            <div className="w-8 h-8 border-3 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-            {t('Loading ward census matrix...')}
+          <CensusSkeleton />
+        ) : viewMode === 'ACUITY' ? (
+          /* ACUITY-SORTED CLINICAL PRIORITY TABLE */
+          <div className="rounded-xl border border-border bg-surface overflow-hidden">
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-semibold text-foreground">
+                  {t('Acuity-Sorted Inpatient Queue')}
+                </h2>
+                <p className="text-[11px] text-muted-foreground">
+                  {t('Ordered automatically by triage severity (Critical → Urgent → Routine) and length of stay')}
+                </p>
+              </div>
+              <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                {acuityRows.length} {t('occupied')}
+              </span>
+            </div>
+
+            {acuityRows.length === 0 ? (
+              <div className="py-14 text-center text-muted-foreground text-xs">
+                {t('No occupied beds match the current filters.')}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-muted/50 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="py-2.5 px-4">{t('Acuity')}</th>
+                      <th className="py-2.5 px-3">{t('Bed / Ward')}</th>
+                      <th className="py-2.5 px-3">{t('Patient & Diagnosis')}</th>
+                      <th className="py-2.5 px-3">{t('Safety Flags')}</th>
+                      <th className="py-2.5 px-3">{t('LOS')}</th>
+                      <th className="py-2.5 px-3">{t('Attending')}</th>
+                      <th className="py-2.5 px-3 text-right">{t('Folio Due')}</th>
+                      <th className="py-2.5 px-4 text-right">{t('Actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {acuityRows.map(({ bed, admission }) => {
+                      const triage = admission?.triageLevel ?? 'ROUTINE';
+                      const paid = admission ? admission.totalDepositsPaid ?? admission.initialDepositAmount : 0;
+                      const due = admission
+                        ? Math.max(0, admission.runningChargesTotal - (admission.discountAmount ?? 0) - paid)
+                        : 0;
+
+                      return (
+                        <tr
+                          key={bed.id}
+                          onClick={() => setPeekBedId(bed.id)}
+                          className="hover:bg-surface-muted/50 transition-colors cursor-pointer"
+                        >
+                          <td className="py-2.5 px-4">
+                            {triage === 'CRITICAL' ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600/12 border border-rose-500/30 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                                <span className="relative flex h-2 w-2">
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-60 [animation-duration:2.4s]" />
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600" />
+                                </span>
+                                {t('Critical')}
+                              </span>
+                            ) : triage === 'URGENT' ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                                {t('Urgent')}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-muted border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                                {t('Routine')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="font-semibold text-foreground block">{bed.bedNumber}</span>
+                            <span className="text-[11px] text-muted-foreground">{bed.wardName}</span>
+                          </td>
+                          <td className="py-2.5 px-3 max-w-[260px]">
+                            <span className="font-semibold text-foreground block truncate">{bed.patientName}</span>
+                            <span className="text-[11px] text-muted-foreground block truncate">
+                              {admission?.admittingDiagnosis || bed.patientMrn || '—'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="flex flex-wrap gap-1">
+                              {admission?.allergies && (
+                                <span className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                                  <AlertTriangle className="h-2.5 w-2.5" />
+                                  {t('Allergy')}
+                                </span>
+                              )}
+                              {admission?.codeStatus && admission.codeStatus !== 'FULL_CODE' && (
+                                <span className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                  {admission.codeStatus.replace(/_/g, ' ')}
+                                </span>
+                              )}
+                              {admission?.dietOrder && (
+                                <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] text-muted-foreground truncate max-w-[110px]">
+                                  {admission.dietOrder}
+                                </span>
+                              )}
+                              {!admission?.allergies &&
+                                (!admission?.codeStatus || admission.codeStatus === 'FULL_CODE') &&
+                                !admission?.dietOrder && <span className="text-muted-foreground/60">—</span>}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap tabular-nums text-foreground font-medium">
+                            {admission ? `${Math.max(1, admission.losDays)}d` : '—'}
+                          </td>
+                          <td className="py-2.5 px-3 max-w-[160px] truncate text-muted-foreground">
+                            {admission?.attendingDoctorName || bed.admittingDoctorName || '—'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap tabular-nums font-mono">
+                            {due > 0 ? (
+                              <span className="font-semibold text-amber-700 dark:text-amber-300">
+                                NPR {due.toLocaleString()}
+                              </span>
+                            ) : (
+                              <span className="text-emerald-700 dark:text-emerald-400 text-[11px] font-medium">
+                                {t('Cleared')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPeekBedId(bed.id)}
+                                className="h-7 px-2.5 rounded-md border border-border bg-surface hover:bg-surface-muted text-[11px] font-medium text-foreground cursor-pointer"
+                              >
+                                {t('Peek')}
+                              </button>
+                              {bed.currentAdmissionId && (
+                                <button
+                                  type="button"
+                                  onClick={() => navigate(`/app/ipd/patient/${bed.currentAdmissionId}`)}
+                                  className="h-7 px-2.5 rounded-md bg-primary hover:bg-primary/90 text-[11px] font-semibold text-primary-foreground cursor-pointer"
+                                >
+                                  {t('Chart')}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         ) : filteredWards.length === 0 ? (
-          <div className="p-12 bg-surface rounded-xl border border-border text-center text-muted-foreground">
-            <FaBedPulse className="text-4xl text-border mx-auto mb-2" />
-            <p className="text-sm font-semibold">{t('No beds found matching your filters.')}</p>
+          <div className="p-14 bg-surface rounded-xl border border-border text-center text-muted-foreground">
+            <BedDouble className="h-8 w-8 text-muted-foreground/40 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-foreground">{t('No beds match your filters')}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {t('Try clearing the ward, status, or search filter to inspect the full census.')}
+            </p>
           </div>
         ) : (
-          <div className="space-y-6">
+          /* WARD-GROUPED CARDS OR COMPACT FLOORPLAN MATRIX */
+          <div className="space-y-5">
             {filteredWards.map(({ ward, beds: wardBeds }) => {
               const occRate = ward.totalBeds > 0 ? Math.round((ward.occupiedBedsCount / ward.totalBeds) * 100) : 0;
 
               return (
-                <div
+                <section
                   key={ward.id}
-                  className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden"
+                  className="rounded-xl border border-border bg-surface overflow-hidden"
                 >
                   {/* Ward Header */}
-                  <div className="px-5 py-3.5 bg-surface-muted/80 border-b border-border flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="px-2.5 py-1 rounded-lg text-xs font-black tracking-wider bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-200 uppercase">
+                  <div className="px-4 lg:px-5 py-3 bg-surface-muted/40 border-b border-border flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-wider bg-surface text-foreground border border-border uppercase font-mono">
                         {ward.code}
                       </span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-bold text-foreground">{ward.name}</h3>
-                          <span className="text-[11px] text-muted-foreground font-medium">
-                            • {ward.category.replace(/_/g, ' ')}
-                            {ward.floorNumber ? ` • ${ward.floorNumber}` : ''}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-sm font-semibold text-foreground truncate">{ward.name}</h2>
+                          <span className="text-[11px] text-muted-foreground">
+                            {ward.category.replace(/_/g, ' ')}
+                            {ward.floorNumber ? ` · ${ward.floorNumber}` : ''}
                           </span>
                         </div>
                         {ward.inChargeNurse && (
-                          <p className="text-[11px] text-muted-foreground">
-                            {t('Nurse-in-Charge')}: <strong className="text-foreground/90">{ward.inChargeNurse}</strong>
-                            {ward.contactExt ? ` (Ext ${ward.contactExt})` : ''}
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            {t('In-charge')}: <span className="font-medium text-foreground/85">{ward.inChargeNurse}</span>
+                            {ward.contactExt ? ` · Ext ${ward.contactExt}` : ''}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    {/* Ward Occupancy Progress */}
-                    <div className="flex items-center gap-4">
+                    {/* Ward Capacity Telemetry */}
+                    <div className="flex items-center gap-3 tabular-nums">
                       <div className="text-right">
-                        <span className="text-xs font-bold text-foreground">
-                          {ward.occupiedBedsCount} / {ward.totalBeds} {t('Beds Occupied')}
+                        <span className="text-xs font-medium text-foreground">
+                          {ward.occupiedBedsCount} / {ward.totalBeds}{' '}
+                          <span className="text-muted-foreground font-normal">{t('occupied')}</span>
                         </span>
-                        <div className="w-32 h-2 bg-surface-muted rounded-full overflow-hidden mt-1">
+                        <div className="w-28 h-1.5 bg-surface-muted rounded-full overflow-hidden mt-1">
                           <div
-                            className={`h-full rounded-full transition-all ${
-                              occRate > 85 ? 'bg-rose-500' : occRate > 50 ? 'bg-amber-500' : 'bg-emerald-500'
-                            }`}
+                            className={cn(
+                              'h-full rounded-full transition-all duration-300',
+                              occRate >= 90 ? 'bg-rose-600' : occRate >= 70 ? 'bg-amber-500' : 'bg-primary',
+                            )}
                             style={{ width: `${occRate}%` }}
                           />
                         </div>
                       </div>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-surface-muted text-foreground/90">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-border bg-surface text-foreground">
                         {occRate}%
                       </span>
                     </div>
                   </div>
 
-                  {/* Bed Tiles Grid */}
-                  <div className="p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                    {wardBeds.map((bed) => {
-                      const isOccupied = bed.status === 'OCCUPIED';
-                      const isVacant = bed.status === 'VACANT';
-                      const isReserved = bed.status === 'RESERVED';
+                  {/* Bed Grid: Compact Floorplan vs. Clinical Cards */}
+                  {viewMode === 'COMPACT' ? (
+                    <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2.5">
+                      {wardBeds.map((bed) => {
+                        const isOccupied = bed.status === 'OCCUPIED';
+                        const isVacant = bed.status === 'VACANT';
+                        const adm = bed.currentAdmissionId ? admissionsById.get(bed.currentAdmissionId) : undefined;
+                        const isCritical = isOccupied && adm?.triageLevel === 'CRITICAL';
+                        const isDropTarget = Boolean(draggingBed && isVacant);
+                        const isDropHovered = dropTargetBedId === bed.id;
 
-                      return (
-                        <div
-                          key={bed.id}
-                          className={`rounded-xl border p-4 flex flex-col justify-between transition-all shadow-xs ${
-                            isOccupied
-                              ? 'bg-rose-50/40 dark:bg-rose-950/25 border-rose-300 dark:border-rose-800/70'
-                              : isVacant
-                              ? 'bg-emerald-50/40 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800/70'
-                              : isReserved
-                              ? 'bg-sky-50/40 dark:bg-sky-950/25 border-sky-300 dark:border-sky-800/70'
-                              : 'bg-amber-50/40 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800/70'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <FaBed
-                                  className={`text-sm shrink-0 ${
-                                    isOccupied
-                                      ? 'text-rose-600'
-                                      : isVacant
-                                      ? 'text-emerald-600'
-                                      : isReserved
-                                      ? 'text-sky-600'
-                                      : 'text-amber-600'
-                                  }`}
-                                />
-                                <span
-                                  title={bed.bedNumber}
-                                  className="font-extrabold text-sm text-foreground truncate"
-                                >
-                                  {bed.bedNumber}
+                        return (
+                          <motion.div
+                            key={bed.id}
+                            layout={skipMotion ? undefined : 'position'}
+                            transition={CARD_LAYOUT_TRANSITION}
+                            draggable={isOccupied && Boolean(bed.currentAdmissionId)}
+                            onDragStart={(e) => handleBedDragStart(e as unknown as React.DragEvent, bed)}
+                            onDragEnd={handleBedDragEnd}
+                            onDragOver={(e) => handleVacantDragOver(e as unknown as React.DragEvent, bed)}
+                            onDragLeave={() => {
+                              if (dropTargetBedId === bed.id) setDropTargetBedId(null);
+                            }}
+                            onDrop={(e) => handleVacantDrop(e as unknown as React.DragEvent, bed)}
+                            onClick={() => {
+                              if (isOccupied) setPeekBedId(bed.id);
+                              else if (isVacant) handleOpenAdmitModal(bed);
+                              else void handleBedStatusChange(bed.id, 'VACANT');
+                            }}
+                            className={cn(
+                              'relative overflow-hidden rounded-lg border bg-surface p-2.5 pl-3.5 text-left transition-all cursor-pointer select-none',
+                              isDropHovered
+                                ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/8 scale-[1.02]'
+                                : isDropTarget
+                                ? 'border-dashed border-emerald-500/70 bg-emerald-500/[0.03]'
+                                : 'border-border hover:border-foreground/30 hover:shadow-xs',
+                              draggingBed?.id === bed.id && 'opacity-50 scale-[0.98]',
+                            )}
+                          >
+                            <span
+                              className={cn('absolute inset-y-0 left-0 w-1', getBedRailClass(bed, adm))}
+                              aria-hidden
+                            />
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-semibold text-foreground truncate">{bed.bedNumber}</span>
+                              {isCritical ? (
+                                <span className="relative flex h-2 w-2 shrink-0" title={t('Critical triage')}>
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-60 [animation-duration:2.4s]" />
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600" />
                                 </span>
-                              </div>
-                              <span
-                                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full shrink-0 ${
-                                  isOccupied
-                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200'
-                                    : isVacant
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200'
-                                    : isReserved
-                                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200'
-                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200'
-                                }`}
-                              >
-                                {bed.status === 'CLEANING_MAINTENANCE' ? 'CLEANING' : bed.status}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 flex-wrap mb-3 text-[10px]">
-                              <span className="px-1.5 py-0.5 rounded bg-surface/80 border border-border font-semibold text-muted-foreground">
-                                {bed.bedType.replace(/_/g, ' ')}
-                              </span>
-                              {bed.roomNumber && (
-                                <span className="px-1.5 py-0.5 rounded bg-surface/80 border border-border font-semibold text-muted-foreground">
-                                  Rm {bed.roomNumber}
+                              ) : (
+                                <span className="text-[10px] text-muted-foreground tabular-nums">
+                                  {isOccupied && adm ? `D${Math.max(1, adm.losDays)}` : isVacant ? t('Free') : t('Clean')}
                                 </span>
                               )}
-                              <span className="px-1.5 py-0.5 rounded bg-surface-muted font-mono font-bold text-foreground/90">
-                                NPR {bed.dailyRate}/d
-                              </span>
                             </div>
+                            <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                              {isOccupied
+                                ? bed.patientName || t('Occupied')
+                                : isDropTarget
+                                ? t('Drop to transfer')
+                                : isVacant
+                                ? `NPR ${bed.dailyRate}/d`
+                                : bed.status === 'RESERVED'
+                                ? t('Reserved')
+                                : t('Tap → Ready')}
+                            </p>
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5">
+                      {wardBeds.map((bed) => {
+                        const isOccupied = bed.status === 'OCCUPIED';
+                        const isVacant = bed.status === 'VACANT';
+                        const isReserved = bed.status === 'RESERVED';
+                        const adm = bed.currentAdmissionId ? admissionsById.get(bed.currentAdmissionId) : undefined;
+                        const isCritical = isOccupied && adm?.triageLevel === 'CRITICAL';
+                        const isUrgent = isOccupied && adm?.triageLevel === 'URGENT';
+                        const isDropTarget = Boolean(draggingBed && isVacant);
+                        const isDropHovered = dropTargetBedId === bed.id;
+                        const paid = adm ? adm.totalDepositsPaid ?? adm.initialDepositAmount : 0;
+                        const due = adm
+                          ? Math.max(0, adm.runningChargesTotal - (adm.discountAmount ?? 0) - paid)
+                          : 0;
 
-                            {isOccupied && bed.patientName ? (
-                              <div className="p-2.5 rounded-lg bg-surface/95 border border-rose-200/80 mb-3 space-y-0.5">
-                                <p className="text-xs font-bold text-foreground uppercase truncate">
-                                  {bed.patientName}
-                                </p>
-                                <p className="text-[10px] text-muted-foreground font-mono">
-                                  {bed.patientMrn || `ADM-${bed.currentAdmissionId}`}
-                                  {bed.patientAgeGender ? ` • ${bed.patientAgeGender}` : ''}
-                                </p>
-                                {bed.admittingDoctorName && (
-                                  <p className="text-[10px] text-muted-foreground truncate">
-                                    {bed.admittingDoctorName}
-                                  </p>
+                        return (
+                          <motion.article
+                            key={bed.id}
+                            layout={skipMotion ? undefined : 'position'}
+                            transition={CARD_LAYOUT_TRANSITION}
+                            draggable={isOccupied && Boolean(bed.currentAdmissionId)}
+                            onDragStart={(e) => handleBedDragStart(e as unknown as React.DragEvent, bed)}
+                            onDragEnd={handleBedDragEnd}
+                            onDragOver={(e) => handleVacantDragOver(e as unknown as React.DragEvent, bed)}
+                            onDragLeave={() => {
+                              if (dropTargetBedId === bed.id) setDropTargetBedId(null);
+                            }}
+                            onDrop={(e) => handleVacantDrop(e as unknown as React.DragEvent, bed)}
+                            className={cn(
+                              'group relative overflow-hidden rounded-xl border bg-surface flex flex-col justify-between transition-all',
+                              isDropHovered
+                                ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/[0.06] shadow-md'
+                                : isDropTarget
+                                ? 'border-dashed border-emerald-500/70 bg-emerald-500/[0.02]'
+                                : isCritical
+                                ? 'border-rose-500/45 hover:border-rose-500/70 hover:shadow-sm'
+                                : 'border-border hover:border-foreground/25 hover:shadow-xs',
+                              draggingBed?.id === bed.id && 'opacity-50 scale-[0.98]',
+                            )}
+                          >
+                            {/* 3px Semantic Status Rail */}
+                            <span
+                              className={cn('absolute inset-y-0 left-0 w-[3px]', getBedRailClass(bed, adm))}
+                              aria-hidden
+                            />
+
+                            {/* Card Top + Body (clickable to Quick-Peek when occupied) */}
+                            <div
+                              onClick={() => {
+                                if (isOccupied && bed.currentAdmissionId) setPeekBedId(bed.id);
+                              }}
+                              className={cn('p-3.5 pl-4 flex-1 flex flex-col', isOccupied && 'cursor-pointer')}
+                            >
+                              {/* Bed Header Row */}
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {isOccupied && (
+                                    <span
+                                      title={t('Drag onto any vacant bed to transfer')}
+                                      className="text-muted-foreground/50 group-hover:text-muted-foreground transition-colors cursor-grab active:cursor-grabbing shrink-0"
+                                    >
+                                      <GripVertical className="h-3.5 w-3.5" />
+                                    </span>
+                                  )}
+                                  <span
+                                    title={bed.bedNumber}
+                                    className="text-sm font-semibold tracking-tight text-foreground truncate"
+                                  >
+                                    {bed.bedNumber}
+                                  </span>
+                                  {bed.roomNumber && (
+                                    <span className="text-[10px] text-muted-foreground shrink-0">
+                                      · {t('Rm')} {bed.roomNumber}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Status / Clinical Acuity Pill */}
+                                {isCritical ? (
+                                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600/12 border border-rose-500/30 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300 shrink-0">
+                                    <span className="relative flex h-1.5 w-1.5">
+                                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-60 [animation-duration:2.4s]" />
+                                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-600" />
+                                    </span>
+                                    {t('Critical')}
+                                  </span>
+                                ) : isUrgent ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300 shrink-0">
+                                    {t('Urgent')}
+                                  </span>
+                                ) : isOccupied ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
+                                    <Clock className="h-2.5 w-2.5" />
+                                    {adm ? `Day ${Math.max(1, adm.losDays)}` : t('Occupied')}
+                                  </span>
+                                ) : isVacant ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                                    {t('Vacant')}
+                                  </span>
+                                ) : isReserved ? (
+                                  <span className="inline-flex items-center rounded-full bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300 shrink-0">
+                                    {t('Reserved')}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300 shrink-0">
+                                    {t('Cleaning')}
+                                  </span>
                                 )}
                               </div>
-                            ) : (
-                              <div className="p-2.5 rounded-lg bg-surface/50 border border-dashed border-input text-center mb-3 text-[11px] text-muted-foreground">
-                                {isVacant
-                                  ? t('Available for Admission')
-                                  : isReserved
-                                  ? t('Bed Reserved')
-                                  : t('Bed Under Cleaning/Maint.')}
-                              </div>
-                            )}
-                          </div>
 
-                          <div className="pt-2 border-t border-border flex items-center gap-1.5 flex-wrap">
-                            {isOccupied && bed.currentAdmissionId ? (
-                              <>
-                                <button
-                                  onClick={() => navigate(`/app/ipd/patient/${bed.currentAdmissionId}`)}
-                                  className="flex-1 py-1 px-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold shadow-xs text-center cursor-pointer"
+                              {/* Bed Meta */}
+                              <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                                <span className="truncate">{bed.bedType.replace(/_/g, ' ')}</span>
+                                <span className="font-mono tabular-nums shrink-0">NPR {bed.dailyRate}/d</span>
+                              </div>
+
+                              {/* Patient Clinical Snapshot or Empty State */}
+                              {isOccupied && bed.patientName ? (
+                                <div className="mt-3 pt-2.5 border-t border-border/70 flex-1 space-y-1.5">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <p className="text-xs font-semibold text-foreground truncate leading-snug">
+                                      {bed.patientName}
+                                    </p>
+                                    {isCritical && adm && (
+                                      <span className="text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
+                                        D{Math.max(1, adm.losDays)}
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <p className="text-[11px] text-muted-foreground truncate">
+                                    {adm?.admittingDiagnosis ||
+                                      `${bed.patientMrn || `ADM-${bed.currentAdmissionId}`}${
+                                        bed.patientAgeGender ? ` · ${bed.patientAgeGender}` : ''
+                                      }`}
+                                  </p>
+
+                                  <p className="text-[10px] text-muted-foreground/90 truncate">
+                                    {adm?.attendingDoctorName || bed.admittingDoctorName || t('Unassigned doctor')}
+                                  </p>
+
+                                  {/* Safety & Folio Micro-Indicators */}
+                                  {(adm?.allergies ||
+                                    (adm?.codeStatus && adm.codeStatus !== 'FULL_CODE') ||
+                                    due > 0) && (
+                                    <div className="flex flex-wrap items-center gap-1 pt-1">
+                                      {adm?.allergies && (
+                                        <span
+                                          title={`${t('Allergy')}: ${adm.allergies}`}
+                                          className="inline-flex items-center gap-0.5 rounded bg-rose-500/10 border border-rose-500/25 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300"
+                                        >
+                                          <AlertTriangle className="h-2.5 w-2.5" />
+                                          {t('Allergy')}
+                                        </span>
+                                      )}
+                                      {adm?.codeStatus && adm.codeStatus !== 'FULL_CODE' && (
+                                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                          <ShieldAlert className="h-2.5 w-2.5" />
+                                          {adm.codeStatus.replace(/_/g, ' ')}
+                                        </span>
+                                      )}
+                                      {due > 0 && (
+                                        <span className="ml-auto text-[10px] font-mono font-medium text-muted-foreground tabular-nums">
+                                          {t('Due')} {due.toLocaleString()}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div
+                                  className={cn(
+                                    'mt-3 flex-1 rounded-lg border border-dashed px-3 py-4 flex flex-col items-center justify-center text-center transition-colors',
+                                    isDropHovered
+                                      ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                      : isDropTarget
+                                      ? 'border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-border/80 bg-surface-muted/25 text-muted-foreground',
+                                  )}
                                 >
-                                  {t('Workstation')}
-                                </button>
+                                  {isDropTarget ? (
+                                    <>
+                                      <ArrowRightLeft className="h-4 w-4 mb-1" />
+                                      <span className="text-[11px] font-semibold">{t('Drop here to transfer')}</span>
+                                    </>
+                                  ) : isVacant ? (
+                                    <>
+                                      <Sparkles className="h-3.5 w-3.5 text-emerald-600/80 mb-1" />
+                                      <span className="text-[11px] font-medium text-foreground/80">
+                                        {t('Clean & Ready')}
+                                      </span>
+                                    </>
+                                  ) : isReserved ? (
+                                    <span className="text-[11px] font-medium">{t('Reserved for incoming patient')}</span>
+                                  ) : (
+                                    <span className="text-[11px] font-medium">{t('Housekeeping / Maintenance')}</span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Card Footer Actions */}
+                            <div className="px-3.5 pl-4 py-2 border-t border-border/70 bg-surface-muted/25 flex items-center gap-1.5">
+                              {isOccupied && bed.currentAdmissionId ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/app/ipd/patient/${bed.currentAdmissionId}`)}
+                                    className="flex-1 h-7 px-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] font-semibold transition-colors cursor-pointer"
+                                  >
+                                    {t('Workstation')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPeekBedId(bed.id)}
+                                    title={t('Quick-Peek Vitals & eMAR')}
+                                    className="h-7 px-2 rounded-md border border-border bg-surface hover:bg-surface-muted text-foreground text-[11px] font-medium transition-colors cursor-pointer"
+                                  >
+                                    {t('Peek')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenTransferModal(bed)}
+                                    title={t('Transfer Bed')}
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                  >
+                                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenWristband(bed)}
+                                    title={t('Print Wristband')}
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                  >
+                                    <Printer className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              ) : isVacant ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenAdmitModal(bed)}
+                                    className="flex-1 h-7 inline-flex items-center justify-center gap-1 px-2.5 rounded-md border border-emerald-600/35 bg-emerald-600/10 hover:bg-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    {t('Admit Here')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={updatingBedId === bed.id}
+                                    onClick={() => void handleBedStatusChange(bed.id, 'CLEANING_MAINTENANCE')}
+                                    title={t('Mark Cleaning / Maintenance')}
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    <Wrench className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              ) : (
                                 <button
-                                  onClick={() => handleOpenTransferModal(bed)}
-                                  title={t('Transfer Bed')}
-                                  className="p-1.5 rounded-lg bg-surface hover:bg-surface-muted text-foreground/90 border border-border text-xs cursor-pointer"
+                                  type="button"
+                                  disabled={updatingBedId === bed.id}
+                                  onClick={() => void handleBedStatusChange(bed.id, 'VACANT')}
+                                  className="w-full h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-md border border-amber-600/35 bg-amber-500/10 hover:bg-amber-600 hover:text-white text-amber-800 dark:text-amber-300 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                  <FaArrowRightArrowLeft />
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {t('Mark Clean & Ready')}
                                 </button>
-                                <button
-                                  onClick={() => handleOpenWristband(bed)}
-                                  title={t('Print Wristband')}
-                                  className="p-1.5 rounded-lg bg-surface hover:bg-surface-muted text-foreground/90 border border-border text-xs cursor-pointer"
-                                >
-                                  <FaPrint />
-                                </button>
-                              </>
-                            ) : isVacant ? (
-                              <>
-                                <button
-                                  onClick={() => handleOpenAdmitModal(bed)}
-                                  className="flex-1 py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs text-center cursor-pointer"
-                                >
-                                  {t('Admit Here')}
-                                </button>
-                                <button
-                                  onClick={() => handleBedStatusChange(bed.id, 'CLEANING_MAINTENANCE')}
-                                  title={t('Mark Cleaning / Maintenance')}
-                                  className="p-1.5 rounded-lg bg-surface hover:bg-surface-muted text-muted-foreground border border-border text-xs cursor-pointer"
-                                >
-                                  <FaWrench />
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                onClick={() => handleBedStatusChange(bed.id, 'VACANT')}
-                                className="w-full py-1 px-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-xs text-center cursor-pointer flex items-center justify-center gap-1"
-                              >
-                                <FaCircleCheck /> {t('Mark Ready')}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                              )}
+                            </div>
+                          </motion.article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               );
             })}
           </div>
         )}
       </main>
+
+      {/* COMMAND-CENTER QUICK-PEEK DRAWER */}
+      <IpdBedQuickPeekDrawer
+        bed={peekBed}
+        admission={peekAdmission}
+        onClose={() => setPeekBedId(null)}
+        onOpenWorkstation={(admissionId, tab) => {
+          setPeekBedId(null);
+          navigate(tab ? `/app/ipd/patient/${admissionId}?tab=${tab}` : `/app/ipd/patient/${admissionId}`);
+        }}
+        onTransferBed={(bed) => handleOpenTransferModal(bed)}
+        onPrintWristband={(bed) => handleOpenWristband(bed)}
+      />
 
       {/* ADMIT INPATIENT MODAL */}
       <Modal
@@ -740,225 +1427,228 @@ export function IpdBedCensusPage() {
         }
       >
         <form id="admit-inpatient-form" onSubmit={handleSubmitAdmit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Select Registered Patient')}</label>
-                  <Combobox
-                    value={admitForm.patientId ? String(admitForm.patientId) : ''}
-                    onChange={(val) => handleSelectPatient(val)}
-                    placeholder={t('-- Choose Patient (or type below) --')}
-                    options={patientsList.map((p) => ({
-                      value: String(p.id),
-                      label: p.fullName,
-                      badge: p.mrn || `ID:${p.id}`,
-                      description: p.phone || undefined,
-                    }))}
-                  />
-                </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Select Registered Patient')}</label>
+              <Combobox
+                value={admitForm.patientId ? String(admitForm.patientId) : ''}
+                onChange={(val) => handleSelectPatient(val)}
+                placeholder={t('-- Choose Patient (or type below) --')}
+                options={patientsList.map((p) => ({
+                  value: String(p.id),
+                  label: p.fullName,
+                  badge: p.mrn || `ID:${p.id}`,
+                  description: p.phone || undefined,
+                }))}
+              />
+            </div>
 
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Allocate Bed')} *</label>
-                  <Combobox
-                    value={admitForm.bedId ? String(admitForm.bedId) : ''}
-                    onChange={(val) => handleSelectBedForAdmit(val)}
-                    clearable={false}
-                    placeholder={t('-- Select Vacant Bed --')}
-                    options={vacantBeds.map((bed) => ({
-                      value: String(bed.id),
-                      label: `${bed.wardName} - ${bed.bedNumber}`,
-                      badge: bed.bedType.replace(/_/g, ' '),
-                    }))}
-                  />
-                </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Allocate Bed')} *</label>
+              <Combobox
+                value={admitForm.bedId ? String(admitForm.bedId) : ''}
+                onChange={(val) => handleSelectBedForAdmit(val)}
+                clearable={false}
+                placeholder={t('-- Select Vacant Bed --')}
+                options={vacantBeds.map((bed) => ({
+                  value: String(bed.id),
+                  label: `${bed.wardName} - ${bed.bedNumber}`,
+                  badge: bed.bedType.replace(/_/g, ' '),
+                }))}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Patient Name')} *</label>
+              <input
+                type="text"
+                required
+                placeholder="Full patient name"
+                value={admitForm.patientName}
+                onChange={(e) => setAdmitForm({ ...admitForm, patientName: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('MRN')}</label>
+              <input
+                type="text"
+                placeholder="e.g. MRN-1001"
+                value={admitForm.patientMrn || ''}
+                onChange={(e) => setAdmitForm({ ...admitForm, patientMrn: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Age / Gender')}</label>
+              <input
+                type="text"
+                placeholder="e.g. 42Y / MALE"
+                value={admitForm.patientAgeGender || ''}
+                onChange={(e) => setAdmitForm({ ...admitForm, patientAgeGender: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Triage Level')}</label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    {
+                      value: 'ROUTINE',
+                      label: 'Routine',
+                      dot: 'bg-emerald-500',
+                      activeClass:
+                        'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20',
+                    },
+                    {
+                      value: 'URGENT',
+                      label: 'Urgent',
+                      dot: 'bg-amber-500',
+                      activeClass:
+                        'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/20',
+                    },
+                    {
+                      value: 'CRITICAL',
+                      label: 'Critical',
+                      dot: 'bg-rose-500',
+                      activeClass:
+                        'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/25',
+                    },
+                  ] as const
+                ).map((lvl) => {
+                  const active = (admitForm.triageLevel || 'ROUTINE') === lvl.value;
+                  return (
+                    <button
+                      key={lvl.value}
+                      type="button"
+                      onClick={() => setAdmitForm({ ...admitForm, triageLevel: lvl.value as TriageLevel })}
+                      aria-pressed={active}
+                      className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-all cursor-pointer ${
+                        active
+                          ? lvl.activeClass
+                          : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
+                      }`}
+                    >
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${lvl.dot}`} aria-hidden />
+                      {t(lvl.label)}
+                    </button>
+                  );
+                })}
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Patient Name')} *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Full patient name"
-                    value={admitForm.patientName}
-                    onChange={(e) => setAdmitForm({ ...admitForm, patientName: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('MRN')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. MRN-1001"
-                    value={admitForm.patientMrn || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, patientMrn: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Age / Gender')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 42Y / MALE"
-                    value={admitForm.patientAgeGender || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, patientAgeGender: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-              </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Attending Doctor')}</label>
+              <Combobox
+                value={admitForm.attendingDoctorId ? String(admitForm.attendingDoctorId) : ''}
+                onChange={(val) => handleSelectDoctor(val)}
+                placeholder={t('-- Select Doctor --')}
+                options={doctorsList.map((d) => ({
+                  value: String(d.id),
+                  label: d.fullName,
+                  badge: d.specialization || 'General',
+                }))}
+              />
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Triage Level')}</label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        {
-                          value: 'ROUTINE',
-                          label: 'Routine',
-                          dot: 'bg-emerald-500',
-                          activeClass: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20',
-                        },
-                        {
-                          value: 'URGENT',
-                          label: 'Urgent',
-                          dot: 'bg-amber-500',
-                          activeClass: 'border-amber-500/50 bg-amber-500/12 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/20',
-                        },
-                        {
-                          value: 'CRITICAL',
-                          label: 'Critical',
-                          dot: 'bg-rose-500',
-                          activeClass: 'border-rose-500/50 bg-rose-500/12 text-rose-700 dark:text-rose-300 ring-1 ring-rose-500/25',
-                        },
-                      ] as const
-                    ).map((lvl) => {
-                      const active = (admitForm.triageLevel || 'ROUTINE') === lvl.value;
-                      return (
-                        <button
-                          key={lvl.value}
-                          type="button"
-                          onClick={() => setAdmitForm({ ...admitForm, triageLevel: lvl.value as TriageLevel })}
-                          aria-pressed={active}
-                          className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-all ${
-                            active
-                              ? lvl.activeClass
-                              : 'border-border bg-surface text-muted-foreground hover:bg-surface-muted/60 hover:text-foreground'
-                          }`}
-                        >
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${lvl.dot}`} aria-hidden />
-                          {t(lvl.label)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Doctor Name')} *</label>
+              <input
+                type="text"
+                required
+                placeholder="Dr. Full Name"
+                value={admitForm.attendingDoctorName}
+                onChange={(e) => setAdmitForm({ ...admitForm, attendingDoctorName: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+          </div>
 
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Attending Doctor')}</label>
-                  <Combobox
-                    value={admitForm.attendingDoctorId ? String(admitForm.attendingDoctorId) : ''}
-                    onChange={(val) => handleSelectDoctor(val)}
-                    placeholder={t('-- Select Doctor --')}
-                    options={doctorsList.map((d) => ({
-                      value: String(d.id),
-                      label: d.fullName,
-                      badge: d.specialization || 'General',
-                    }))}
-                  />
-                </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Admitting Diagnosis')} *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Acute Appendicitis / COPD Exacerbation"
+                value={admitForm.admittingDiagnosis}
+                onChange={(e) => setAdmitForm({ ...admitForm, admittingDiagnosis: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Initial Vitals')}</label>
+              <input
+                type="text"
+                placeholder="e.g. BP 120/80, HR 82, SpO2 98%, T 37.2C"
+                value={admitForm.initialVitals || ''}
+                onChange={(e) => setAdmitForm({ ...admitForm, initialVitals: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+          </div>
 
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Doctor Name')} *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Dr. Full Name"
-                    value={admitForm.attendingDoctorName}
-                    onChange={(e) => setAdmitForm({ ...admitForm, attendingDoctorName: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-rose-600 mb-1.5">{t('Known Allergies (Optional)')}</label>
+              <input
+                type="text"
+                placeholder="e.g. Penicillin, Sulfa (leave blank if NKDA)"
+                value={admitForm.allergies || ''}
+                onChange={(e) => setAdmitForm({ ...admitForm, allergies: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Diet Order')}</label>
+              <input
+                type="text"
+                placeholder="e.g. Regular Diet / NPO / Soft Diet"
+                value={admitForm.dietOrder || ''}
+                onChange={(e) => setAdmitForm({ ...admitForm, dietOrder: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+          </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Admitting Diagnosis')} *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Acute Appendicitis / COPD Exacerbation"
-                    value={admitForm.admittingDiagnosis}
-                    onChange={(e) => setAdmitForm({ ...admitForm, admittingDiagnosis: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Initial Vitals')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. BP 120/80, HR 82, SpO2 98%, T 37.2C"
-                    value={admitForm.initialVitals || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, initialVitals: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-bold text-rose-600 mb-1.5">{t('Known Allergies (Optional)')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Penicillin, Sulfa (leave blank if NKDA)"
-                    value={admitForm.allergies || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, allergies: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Diet Order')}</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Regular Diet / NPO / Soft Diet"
-                    value={admitForm.dietOrder || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, dietOrder: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-              </div>
-
-              <div className="p-3.5 bg-surface-muted rounded-xl border border-border grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Emergency Contact Name')}</label>
-                  <input
-                    type="text"
-                    placeholder="Next of Kin"
-                    value={admitForm.emergencyContactName || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, emergencyContactName: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Emergency Phone')}</label>
-                  <input
-                    type="text"
-                    placeholder="98XXXXXXXX"
-                    value={admitForm.emergencyContactPhone || ''}
-                    onChange={(e) => setAdmitForm({ ...admitForm, emergencyContactPhone: e.target.value })}
-                    className={IPD_INPUT_CLASS}
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-foreground/90 mb-1.5">{t('Advance Deposit (NPR)')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={admitForm.initialDepositAmount || 0}
-                    onChange={(e) => setAdmitForm({ ...admitForm, initialDepositAmount: Number(e.target.value) })}
-                    className={`${IPD_INPUT_CLASS} font-bold`}
-                  />
-                </div>
-              </div>
+          <div className="p-3.5 bg-surface-muted rounded-xl border border-border grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Emergency Contact Name')}</label>
+              <input
+                type="text"
+                placeholder="Next of Kin"
+                value={admitForm.emergencyContactName || ''}
+                onChange={(e) => setAdmitForm({ ...admitForm, emergencyContactName: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Emergency Phone')}</label>
+              <input
+                type="text"
+                placeholder="98XXXXXXXX"
+                value={admitForm.emergencyContactPhone || ''}
+                onChange={(e) => setAdmitForm({ ...admitForm, emergencyContactPhone: e.target.value })}
+                className={IPD_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-foreground/90 mb-1.5">{t('Advance Deposit (NPR)')}</label>
+              <input
+                type="number"
+                min="0"
+                value={admitForm.initialDepositAmount || 0}
+                onChange={(e) => setAdmitForm({ ...admitForm, initialDepositAmount: Number(e.target.value) })}
+                className={`${IPD_INPUT_CLASS} font-bold`}
+              />
+            </div>
+          </div>
         </form>
       </Modal>
 
@@ -990,7 +1680,7 @@ export function IpdBedCensusPage() {
               </p>
               <p className="text-muted-foreground">
                 {t('Current Bed')}:{' '}
-                <strong className="text-danger">
+                <strong className="text-foreground">
                   {selectedBedForTransfer.wardName} - {selectedBedForTransfer.bedNumber}
                 </strong>
               </p>
@@ -1020,7 +1710,9 @@ export function IpdBedCensusPage() {
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-foreground/90 mb-1.5">{t('Clinical Transfer Reason')} *</label>
+              <label className="block text-[13px] font-medium text-foreground/90 mb-1.5">
+                {t('Clinical Transfer Reason')} *
+              </label>
               <textarea
                 rows={2}
                 required
