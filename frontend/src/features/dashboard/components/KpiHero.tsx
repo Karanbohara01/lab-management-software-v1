@@ -1,14 +1,7 @@
 import type { ComponentType } from 'react';
-import { motion } from 'framer-motion';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/money';
-import {
-  AnimatedNumber,
-  SPRING_SNAPPY,
-  isTestEnv,
-  staggerContainerVariants,
-  staggerItemVariants,
-} from '@/components/ui/motion';
+import { AnimatedNumber } from '@/components/ui/motion';
 import { useAuth } from '@/features/auth/useAuth';
 import type { DashboardSummary } from '../api';
 import { useNavigateFrom } from '@/lib/navigation';
@@ -22,152 +15,159 @@ import {
 } from './DashboardFlatIcons';
 
 interface Metric {
+  id: string;
   label: string;
   rawValue: number;
   format?: (n: number) => string;
   isZero?: boolean;
-  caption?: string;
+  caption: string;
+  captionTone?: 'muted' | 'success' | 'warning';
   icon: ComponentType<{ className?: string }>;
   to?: string;
   permission?: string;
-  tone?: 'neutral' | 'warning';
 }
 
-function MetricIcon({ icon: Icon, size = 'h-11 w-11' }: { icon: ComponentType<{ className?: string }>; size?: string }) {
-  const skipMotion = isTestEnv();
-  return (
-    <motion.span
-      whileHover={skipMotion ? undefined : { rotate: [-4, 4, 0], scale: 1.1 }}
-      transition={{ duration: 0.35 }}
-      className="flex shrink-0 items-center justify-center"
-    >
-      <Icon className={size} />
-    </motion.span>
-  );
-}
-
-/** The dominant "today at a glance" row — one primary metric, four supporting ones, with spring entrances and animated counters. */
+/**
+ * Balanced 5-column executive KPI strip.
+ * Uniform clean card surfaces, disciplined 3-line internal rhythm, tabular numerals,
+ * and restrained semantic cues only where action or attention is warranted.
+ */
 export function KpiHero({ summary }: { summary: DashboardSummary }) {
   const navigate = useNavigateFrom();
   const { hasPermission } = useAuth();
   const t = useT();
-  const skipMotion = isTestEnv();
 
-  const secondary = ([
-    {
-      label: t("Today's orders"),
-      rawValue: summary.todayOrders,
-      isZero: summary.todayOrders === 0,
-      icon: FlatDashOrdersIcon,
-      to: '/app/orders',
-      permission: 'LAB_ORDER_READ',
-    },
-    {
-      label: t('Samples in lab'),
-      rawValue: summary.samplesInLab,
-      isZero: summary.samplesInLab === 0,
-      caption:
-        summary.pendingCollection > 0
-          ? t('{count} awaiting collection', { count: summary.pendingCollection })
-          : t('All collected'),
-      icon: FlatDashSamplesIcon,
-      to: '/app/samples',
-      permission: 'SAMPLE_READ',
-      tone: summary.pendingCollection > 0 ? 'warning' : 'neutral',
-    },
-    {
-      label: t('Reports issued'),
-      rawValue: summary.reportsToday,
-      isZero: summary.reportsToday === 0,
-      icon: FlatDashReportsIcon,
-      to: '/app/reports',
-      permission: 'REPORT_READ',
-    },
-    {
-      label: t("Today's revenue"),
-      rawValue: summary.todayRevenue,
-      format: formatMoney,
-      isZero: summary.todayRevenue === 0,
-      caption:
-        summary.outstandingBalance > 0
-          ? t('{amount} outstanding', { amount: formatMoney(summary.outstandingBalance) })
-          : t('Fully collected'),
-      icon: FlatDashRevenueIcon,
-      to: '/app/invoices',
-      permission: 'PAYMENT_READ',
-      tone: summary.outstandingBalance > 0 ? 'warning' : 'neutral',
-    },
-  ] as Metric[]).filter((m) => !m.permission || hasPermission(m.permission));
+  const avgOrderValue =
+    summary.todayOrders > 0 && summary.todayRevenue > 0
+      ? Math.round(summary.todayRevenue / summary.todayOrders)
+      : 0;
+  const reportPct =
+    summary.todayOrders > 0 ? Math.min(100, Math.round((summary.reportsToday / summary.todayOrders) * 100)) : 0;
+
+  const metrics: Metric[] = (
+    [
+      {
+        id: 'patients',
+        label: t('Patients today'),
+        rawValue: summary.todayPatients,
+        isZero: summary.todayPatients === 0,
+        caption:
+          summary.todayAppointments > 0
+            ? t('{count} appointments booked', { count: summary.todayAppointments })
+            : t('{count} orders placed today', { count: summary.todayOrders }),
+        captionTone: 'muted',
+        icon: FlatDashPatientsIcon,
+        to: '/app/patients',
+      },
+      {
+        id: 'orders',
+        label: t("Today's orders"),
+        rawValue: summary.todayOrders,
+        isZero: summary.todayOrders === 0,
+        caption:
+          avgOrderValue > 0
+            ? t('Avg {amount} / order', { amount: formatMoney(avgOrderValue) })
+            : t('Requisitions today'),
+        captionTone: 'muted',
+        icon: FlatDashOrdersIcon,
+        to: '/app/orders',
+        permission: 'LAB_ORDER_READ',
+      },
+      {
+        id: 'samples',
+        label: t('Samples in lab'),
+        rawValue: summary.samplesInLab,
+        isZero: summary.samplesInLab === 0,
+        caption:
+          summary.pendingCollection > 0
+            ? t('{count} awaiting collection', { count: summary.pendingCollection })
+            : t('All collected'),
+        captionTone: summary.pendingCollection > 0 ? 'warning' : 'success',
+        icon: FlatDashSamplesIcon,
+        to: '/app/samples',
+        permission: 'SAMPLE_READ',
+      },
+      {
+        id: 'reports',
+        label: t('Reports issued'),
+        rawValue: summary.reportsToday,
+        isZero: summary.reportsToday === 0,
+        caption:
+          summary.todayOrders > 0
+            ? t('{pct}% of today\'s orders', { pct: reportPct })
+            : t('Released today'),
+        captionTone: reportPct >= 80 && summary.reportsToday > 0 ? 'success' : 'muted',
+        icon: FlatDashReportsIcon,
+        to: '/app/reports',
+        permission: 'REPORT_READ',
+      },
+      {
+        id: 'revenue',
+        label: t("Today's revenue"),
+        rawValue: summary.todayRevenue,
+        format: formatMoney,
+        isZero: summary.todayRevenue === 0,
+        caption:
+          summary.outstandingBalance > 0
+            ? t('{amount} outstanding', { amount: formatMoney(summary.outstandingBalance) })
+            : t('Fully collected'),
+        captionTone: summary.outstandingBalance > 0 ? 'warning' : 'success',
+        icon: FlatDashRevenueIcon,
+        to: '/app/invoices',
+        permission: 'PAYMENT_READ',
+      },
+    ] satisfies Metric[]
+  ).filter((m) => !m.permission || hasPermission(m.permission));
 
   return (
-    <motion.div
-      variants={staggerContainerVariants}
-      initial={skipMotion ? false : 'hidden'}
-      animate="show"
-      className="mb-5 flex flex-wrap gap-3"
-    >
-      <motion.button
-        variants={staggerItemVariants}
-        whileHover={skipMotion ? undefined : { y: -3 }}
-        whileTap={skipMotion ? undefined : { scale: 0.985 }}
-        transition={SPRING_SNAPPY}
-        type="button"
-        onClick={() => navigate('/app/patients')}
-        className="group flex flex-[2_2_20rem] items-center gap-4 rounded-xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-primary/[0.04] to-surface px-4 py-3.5 text-left shadow-card transition-all duration-150 hover:border-primary/45 hover:shadow-card-hover"
-      >
-        <MetricIcon icon={FlatDashPatientsIcon} size="h-12 w-12" />
-        <div className="min-w-0">
-          <span className="block text-sm font-medium text-muted">{t('Patients registered today')}</span>
-          <p
-            className={cn(
-              'my-0.5 text-price tabular-nums',
-              summary.todayPatients > 0 ? 'text-foreground' : 'text-muted-foreground/50',
-            )}
+    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {metrics.map((m) => {
+        const Icon = m.icon;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            onClick={m.to ? () => navigate(m.to!) : undefined}
+            className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors hover:border-primary/40 hover:bg-surface-muted/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
-            <AnimatedNumber value={summary.todayPatients} />
-          </p>
-          <p className="text-xs text-muted">
-            {t('{count} order(s) placed so far today', { count: summary.todayOrders })}
-          </p>
-        </div>
-        {summary.todayPatients > 0 && (
-          <span className="relative ml-auto flex h-2.5 w-2.5 shrink-0" aria-hidden>
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary/85 ring-4 ring-primary/15" />
-          </span>
-        )}
-      </motion.button>
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-xs font-medium text-muted">{m.label}</span>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-muted/50">
+                <Icon className="h-5 w-5" />
+              </span>
+            </div>
 
-      {secondary.map((m) => (
-        <motion.button
-          key={m.label}
-          variants={staggerItemVariants}
-          whileHover={skipMotion ? undefined : { y: -3 }}
-          whileTap={skipMotion ? undefined : { scale: 0.985 }}
-          transition={SPRING_SNAPPY}
-          type="button"
-          onClick={m.to ? () => navigate(m.to!) : undefined}
-          className={cn(
-            'group flex flex-[1_1_11rem] items-center gap-3 rounded-xl border bg-surface px-3.5 py-3 text-left shadow-card transition-all duration-150 hover:border-primary/35 hover:shadow-card-hover',
-            m.tone === 'warning' ? 'border-warning/35 bg-warning/[0.02]' : 'border-border',
-          )}
-        >
-          <MetricIcon icon={m.icon} />
-          <div className="min-w-0">
-            <span className="block text-xs font-medium text-muted">{m.label}</span>
-            <p
-              className={cn(
-                'my-0.5 text-2xl font-semibold leading-none tracking-tight tabular-nums',
-                m.isZero ? 'text-muted-foreground/50' : 'text-foreground',
-              )}
-            >
-              <AnimatedNumber value={m.rawValue} format={m.format} />
-            </p>
-            {m.caption && (
-              <p className={cn('text-xs', m.tone === 'warning' ? 'text-warning' : 'text-muted')}>{m.caption}</p>
-            )}
-          </div>
-        </motion.button>
-      ))}
-    </motion.div>
+            <div className="mt-3">
+              <p
+                className={cn(
+                  'truncate text-2xl font-semibold leading-tight tracking-tight tabular-nums',
+                  m.isZero ? 'text-muted-foreground/60' : 'text-foreground',
+                )}
+              >
+                <AnimatedNumber value={m.rawValue} format={m.format} />
+              </p>
+              <p
+                className={cn(
+                  'mt-1.5 flex items-center gap-1.5 truncate text-xs tabular-nums',
+                  m.captionTone === 'warning'
+                    ? 'font-medium text-amber-600 dark:text-amber-400'
+                    : m.captionTone === 'success'
+                      ? 'font-medium text-emerald-700 dark:text-emerald-400'
+                      : 'text-muted',
+                )}
+              >
+                {m.captionTone === 'success' && (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+                )}
+                {m.captionTone === 'warning' && (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+                )}
+                <span className="truncate">{m.caption}</span>
+              </p>
+            </div>
+          </button>
+        );
+      })}
+    </div>
   );
 }

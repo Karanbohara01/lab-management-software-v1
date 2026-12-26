@@ -1,12 +1,9 @@
 import type { ComponentType } from 'react';
 import { RotateCw } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
-import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/features/auth/useAuth';
 import { getLocale, LOCALE_TAG, translate, useT } from '@/i18n';
-import { FlatDashPatientsIcon } from './DashboardFlatIcons';
 
 export type DashboardRange = 1 | 7 | 30;
 const RANGES: { value: DashboardRange; label: string }[] = [
@@ -23,13 +20,24 @@ function greeting(): string {
   return t('Good evening');
 }
 
+function displayGreetingName(fullName?: string | null): string {
+  if (!fullName) return '';
+  const trimmed = fullName.trim();
+  const parts = trimmed.split(/\s+/);
+  // Avoid awkward 2-letter acronyms like "Good afternoon, GM." when account name is "GM Diagnostic Lab Admin"
+  if (parts.length > 1 && (parts[0]?.length ?? 0) <= 2) {
+    return parts.slice(0, 2).join(' ');
+  }
+  return parts[0] ?? '';
+}
+
 export interface PrimaryAction {
   label: string;
   icon: ComponentType<{ className?: string }>;
   onClick: () => void;
 }
 
-/** Shared dashboard header — greeting, date, an optional spring-animated range switcher, refresh, and one primary action. */
+/** Clean executive dashboard header — crisp greeting, date, segmented range control, refresh, and primary CTA. */
 export function DashboardHeader({
   subtitle,
   range,
@@ -49,7 +57,7 @@ export function DashboardHeader({
 }) {
   const t = useT();
   const { user } = useAuth();
-  const skipMotion = isTestEnv();
+  const name = displayGreetingName(user?.fullName);
   const today = new Date().toLocaleDateString(LOCALE_TAG[getLocale()], {
     weekday: 'long',
     year: 'numeric',
@@ -58,29 +66,20 @@ export function DashboardHeader({
   });
 
   return (
-    <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="flex min-w-0 items-center gap-3">
-        <motion.span
-          whileHover={skipMotion ? undefined : { rotate: [-5, 5, 0], scale: 1.08 }}
-          transition={{ duration: 0.4 }}
-          className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-surface shadow-card sm:flex"
-        >
-          <FlatDashPatientsIcon className="h-9 w-9" />
-        </motion.span>
-        <div className="min-w-0">
-          <h1 className="font-display text-heading-2 font-bold text-foreground">
-            {greeting()}
-            {user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}.
-          </h1>
-          <p className="mt-1 text-caption text-muted">
-            {today} · {t(subtitle)}
-          </p>
-        </div>
+    <div className="mb-5 flex flex-col gap-3 border-b border-border/70 pb-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0">
+        <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+          {greeting()}
+          {name ? `, ${name}` : ''}
+        </h1>
+        <p className="mt-0.5 text-xs text-muted sm:text-sm">
+          {today} · {t(subtitle)}
+        </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {range != null && onRangeChange && (
-          <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+          <div className="inline-flex rounded-lg border border-border bg-surface-muted/60 p-0.5">
             {RANGES.map((r) => {
               const active = range === r.value;
               return (
@@ -90,21 +89,13 @@ export function DashboardHeader({
                   onClick={() => onRangeChange(r.value)}
                   aria-pressed={active}
                   className={cn(
-                    'relative rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                    'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                     active
-                      ? 'text-primary-foreground'
-                      : 'text-muted hover:bg-surface-muted hover:text-foreground',
+                      ? 'bg-surface text-foreground shadow-xs ring-1 ring-border/70 font-semibold'
+                      : 'text-muted hover:text-foreground',
                   )}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId={skipMotion ? undefined : 'dashboard-range-pill'}
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-md bg-primary"
-                      aria-hidden
-                    />
-                  )}
-                  <span className="relative z-10">{t(r.label)}</span>
+                  {t(r.label)}
                 </button>
               );
             })}
@@ -115,19 +106,19 @@ export function DashboardHeader({
           type="button"
           onClick={onRefresh}
           disabled={refreshing}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted hover:bg-surface-muted hover:text-foreground disabled:opacity-50"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-muted hover:text-foreground disabled:opacity-50"
           title={t('Refresh dashboard data')}
         >
           <RotateCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} aria-hidden />
-          {lastUpdated
-            ? t('Updated {time}', {
-                time: lastUpdated.toLocaleTimeString(LOCALE_TAG[getLocale()], { hour: '2-digit', minute: '2-digit' }),
-              })
-            : t('Refresh')}
+          <span className="tabular-nums">
+            {lastUpdated
+              ? lastUpdated.toLocaleTimeString(LOCALE_TAG[getLocale()], { hour: '2-digit', minute: '2-digit' })
+              : t('Refresh')}
+          </span>
         </button>
 
         {primaryAction && (
-          <Button onClick={primaryAction.onClick}>
+          <Button size="sm" onClick={primaryAction.onClick} className="h-8">
             <primaryAction.icon className="h-4 w-4" aria-hidden />
             {t(primaryAction.label)}
           </Button>
