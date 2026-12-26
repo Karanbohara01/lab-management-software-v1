@@ -86,18 +86,28 @@ export function PrintLetterhead({
   return (
     <header
       className={cn(
-        'flex items-start gap-4 border-b-2 border-[hsl(var(--brand-700))] text-black',
-        compact ? 'pb-2' : 'pb-3',
-        documentTitle ? 'justify-between' : 'justify-start',
+        'flex border-b-2 border-[hsl(var(--brand-700))] text-black',
+        compact
+          ? 'flex-col gap-2.5 pb-2.5'
+          : cn(
+              'flex-col gap-2.5 pb-3 sm:flex-row sm:items-start sm:gap-4 print:flex-row print:items-start print:gap-4',
+              documentTitle ? 'sm:justify-between print:justify-between' : 'sm:justify-start print:justify-start',
+            ),
         className,
       )}
     >
       {/* The clinic block. Kept in the flow (not conditionally unmounted) in every state so the
           title band and everything below sit at the same place on the page whether the clinic
           prints its own letterhead, is still loading, or has nothing on file. */}
-      <div className={cn('flex flex-1 min-w-0 items-center gap-3', compact ? 'min-h-[2.5rem]' : 'min-h-[3rem]')} aria-hidden={preprinted || undefined}>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-3',
+          compact ? 'w-full min-h-[2.5rem]' : 'flex-1 min-h-[3rem]',
+        )}
+        aria-hidden={preprinted || undefined}
+      >
         {!preprinted && branding?.logoDataUri && (
-          <img src={branding.logoDataUri} alt="" className={cn('shrink-0 object-contain', compact ? 'h-9 w-9' : 'h-12 w-12')} />
+          <img src={branding.logoDataUri} alt="" className={cn('shrink-0 object-contain', compact ? 'h-10 w-10' : 'h-12 w-12')} />
         )}
         {preprinted ? (
           <span className="invisible">{NBSP}</span>
@@ -107,19 +117,21 @@ export function PrintLetterhead({
             <p className="text-xs">{NBSP}</p>
           </div>
         ) : branding ? (
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p
               className={cn(
-                'font-bold uppercase leading-tight tracking-wide text-[hsl(var(--brand-900))]',
-                compact ? 'text-sm' : 'text-base',
+                'font-bold uppercase leading-tight tracking-wide text-[hsl(var(--brand-900))] break-words',
+                compact ? 'text-[13px]' : 'text-base',
               )}
             >
               {branding.name}
             </p>
-            {lines?.address && <p className="text-xs leading-snug text-gray-600">{lines.address}</p>}
-            {lines?.contact && <p className="text-xs leading-snug text-gray-600">{lines.contact}</p>}
+            {lines?.address && <p className="mt-0.5 text-[11px] leading-snug text-gray-600 break-words sm:text-xs">{lines.address}</p>}
+            {lines?.contact && <p className="text-[11px] leading-snug text-gray-600 break-words sm:text-xs">{lines.contact}</p>}
             {!compact && branding.accreditationNumber && (
-              <p className="text-xs leading-snug text-gray-600">Accreditation No: {branding.accreditationNumber}</p>
+              <p className="text-[11px] leading-snug text-gray-600 break-words sm:text-xs">
+                Accreditation No: {branding.accreditationNumber}
+              </p>
             )}
           </div>
         ) : (
@@ -129,11 +141,19 @@ export function PrintLetterhead({
       </div>
 
       {documentTitle && (
-        <div className="max-w-[54%] shrink-0 text-right">
+        <div
+          className={cn(
+            compact
+              ? 'w-full text-center'
+              : 'w-full text-left sm:w-auto sm:max-w-[50%] sm:shrink-0 sm:text-right print:w-auto print:max-w-[50%] print:shrink-0 print:text-right',
+          )}
+        >
           <p
             className={cn(
-              'inline-block rounded bg-[hsl(var(--brand-700))] px-2.5 py-1 font-bold uppercase tracking-wide text-white whitespace-nowrap',
-              compact ? 'text-xs' : 'text-sm sm:text-base',
+              'rounded bg-[hsl(var(--brand-700))] px-2.5 py-1 font-bold uppercase tracking-wide text-white break-words',
+              compact
+                ? 'block w-full text-[11px] tracking-wider'
+                : 'inline-block max-w-full text-xs sm:text-sm sm:whitespace-nowrap print:text-sm print:whitespace-nowrap',
             )}
           >
             {documentTitle}

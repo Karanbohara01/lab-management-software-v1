@@ -376,7 +376,7 @@ function ProcedureReceiptDocument(props: ProcedureReceiptModalProps) {
   const due = Math.max(0, net - props.paidAmount);
 
   return (
-    <div className="mx-auto max-w-[400px] rounded-xl border border-gray-300 bg-white p-5 text-black shadow-sm print:max-w-none print:border-0 print:shadow-none">
+    <div className="mx-auto max-w-[400px] overflow-hidden rounded-xl border border-gray-300 bg-white p-4 sm:p-5 text-black shadow-sm print:max-w-none print:border-0 print:shadow-none">
       <PrintLetterhead branding={props.branding} variant="compact" documentTitle={props.documentTitle} />
 
       <dl className="mt-3 space-y-1.5 border-b border-gray-200 pb-3 text-xs">
