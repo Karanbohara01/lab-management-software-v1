@@ -84,6 +84,10 @@ export interface IpdBed {
   patientAgeGender?: string | null;
   admittingDoctorName?: string | null;
   admissionDate?: string | null;
+  latestNews2Score?: number | null;
+  latestNews2Risk?: News2Risk | null;
+  lastVitalAt?: string | null;
+  pendingMedsCount?: number;
 }
 
 export interface IpdBedTransfer {
@@ -275,6 +279,46 @@ export interface DailyBillingRunResponse {
   postedCount: number;
   totalAmountPosted: number;
   runDate: string;
+}
+
+export interface NursingMedTask {
+  medId: number;
+  admissionId: number;
+  admissionNumber: string;
+  patientName: string;
+  wardName: string;
+  bedNumber: string;
+  triageLevel: TriageLevel;
+  allergies?: string | null;
+  medicationName: string;
+  dose: string;
+  route: MedicationRoute;
+  frequency: MedicationFrequency;
+  scheduledTime?: string | null;
+  overdue: boolean;
+}
+
+export interface NursingVitalTask {
+  admissionId: number;
+  admissionNumber: string;
+  patientName: string;
+  wardName: string;
+  bedNumber: string;
+  triageLevel: TriageLevel;
+  admittingDiagnosis?: string | null;
+  allergies?: string | null;
+  latestNews2Score?: number | null;
+  latestNews2Risk?: News2Risk | null;
+  lastVitalAt?: string | null;
+  hoursSinceVital?: number | null;
+  vitalsOverdue: boolean;
+  pendingMedsCount: number;
+  hasRecentHandover: boolean;
+}
+
+export interface NursingWorklistResponse {
+  dueMedications: NursingMedTask[];
+  patientTasks: NursingVitalTask[];
 }
 
 // ---- Requests ----

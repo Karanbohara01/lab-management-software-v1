@@ -42,6 +42,12 @@ public class IpdController {
         return service.createWard(req);
     }
 
+    @PutMapping("/wards/{id}")
+    @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
+    public WardResponse updateWard(@PathVariable Long id, @Valid @RequestBody WardRequest req) {
+        return service.updateWard(id, req);
+    }
+
     @GetMapping("/beds")
     @PreAuthorize("hasAuthority('PERM_IPD_READ')")
     public List<BedResponse> beds(@RequestParam(required = false) Long wardId) {
@@ -53,6 +59,18 @@ public class IpdController {
     @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
     public BedResponse createBed(@Valid @RequestBody BedRequest req) {
         return service.createBed(req);
+    }
+
+    @PutMapping("/beds/{id}")
+    @PreAuthorize("hasAuthority('PERM_IPD_WRITE')")
+    public BedResponse updateBed(@PathVariable Long id, @Valid @RequestBody BedRequest req) {
+        return service.updateBed(id, req);
+    }
+
+    @GetMapping("/nursing-worklist")
+    @PreAuthorize("hasAuthority('PERM_IPD_READ')")
+    public NursingWorklistResponse nursingWorklist(@RequestParam(required = false) Long wardId) {
+        return service.getNursingWorklist(wardId);
     }
 
     @PatchMapping("/beds/{id}/status")

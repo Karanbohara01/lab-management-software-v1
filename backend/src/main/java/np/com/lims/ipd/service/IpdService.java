@@ -166,6 +166,32 @@ public class IpdService {
         return toWardResponse(wardRepository.save(w));
     }
 
+    public WardResponse updateWard(Long wardId, WardRequest req) {
+        IpdWard w = findWard(wardId);
+        Map<String, Object> before = Map.of(
+                "name", w.getName(),
+                "category", w.getCategory(),
+                "floorNumber", w.getFloorNumber() != null ? w.getFloorNumber() : "",
+                "inChargeNurse", w.getInChargeNurse() != null ? w.getInChargeNurse() : "");
+        if (req.code() != null && !req.code().isBlank()) {
+            w.setCode(req.code().trim().toUpperCase());
+        }
+        w.setName(req.name().trim());
+        w.setCategory(req.category());
+        w.setFloorNumber(req.floorNumber());
+        w.setInChargeNurse(req.inChargeNurse());
+        w.setContactExt(req.contactExt());
+        if (req.totalBeds() != null) {
+            w.setTotalBeds(req.totalBeds());
+        }
+        IpdWard saved = wardRepository.save(w);
+        auditService.record(MODULE, "UPDATE_WARD", "IpdWard", saved.getId(),
+                "Updated ward " + saved.getCode() + " (" + saved.getName() + ")",
+                before,
+                Map.of("name", saved.getName(), "category", saved.getCategory()));
+        return toWardResponse(saved);
+    }
+
     // ----------------------------------------------------------------- beds
     @Transactional(readOnly = true)
     public List<BedResponse> getBeds(Long wardId) {
@@ -196,6 +222,91 @@ public class IpdService {
         }
         bed.setStatus(status);
         return toBedResponse(bedRepository.save(bed));
+    }
+
+    public BedResponse updateBed(Long bedId, BedRequest req) {
+        IpdBed bed = findBed(bedId);
+        Map<String, Object> before = Map.of(
+                "bedNumber", bed.getBedNumber(),
+                "bedType", bed.getBedType(),
+                "dailyRate", bed.getDailyRate());
+        if (req.bedNumber() != null && !req.bedNumber().isBlank()) {
+            bed.setBedNumber(req.bedNumber().trim().toUpperCase());
+        }
+        bed.setRoomNumber(req.roomNumber());
+        if (req.bedType() != null && !req.bedType().isBlank()) {
+            bed.setBedType(req.bedType());
+        }
+        if (req.dailyRate() != null) {
+            bed.setDailyRate(req.dailyRate());
+        }
+        IpdBed saved = bedRepository.save(bed);
+        auditService.record(MODULE, "UPDATE_BED", "IpdBed", saved.getId(),
+                "Updated bed " + saved.getBedNumber() + " tariff to NPR " + saved.getDailyRate(),
+                before,
+                Map.of("bedNumber", saved.getBedNumber(), "bedType", saved.getBedType(), "dailyRate", saved.getDailyRate()));
+        return toBedResponse(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public NursingWorklistResponse getNursingWorklist(Long wardId) {
+        List<IpdAdmission> active = wardId == null
+                ? admissionRepository.findByStatus(STATUS_ADMITTED)
+                : admissionRepository.findByWard_IdAndStatus(wardId, STATUS_ADMITTED);
+
+        Instant now = Instant.now();
+        List<NursingMedTask> medTasks = new java.util.ArrayList<>();
+        List<NursingVitalTask> patientTasks = new java.util.ArrayList<>();
+
+        for (IpdAdmission a : active) {
+            String wardName = a.getWard() != null ? a.getWard().getName() : "";
+            String bedNo = a.getBed() != null ? a.getBed().getBedNumber() : "";
+
+            List<IpdMedicationAdmin> scheduled = medicationRepository.findByAdmissionIdAndStatus(a.getId(), "SCHEDULED");
+            for (IpdMedicationAdmin m : scheduled) {
+                boolean overdue = m.getScheduledTime() != null && m.getScheduledTime().isBefore(now);
+                medTasks.add(new NursingMedTask(
+                        m.getId(), a.getId(), a.getAdmissionNumber(), a.getPatientName(),
+                        wardName, bedNo, a.getTriageLevel(), a.getAllergies(),
+                        m.getMedicationName(), m.getDose(), m.getRoute(), m.getFrequency(),
+                        m.getScheduledTime(), overdue));
+            }
+
+            Optional<IpdVitalSign> latestVital = vitalRepository.findFirstByAdmissionIdOrderByRecordedAtDesc(a.getId());
+            Integer news2Score = latestVital.map(this::computeNews2).orElse(null);
+            String news2Risk = news2Score != null ? news2Risk(news2Score) : null;
+            Instant lastVitalAt = latestVital.map(IpdVitalSign::getRecordedAt).orElse(null);
+            Long hoursSince = lastVitalAt != null ? Duration.between(lastVitalAt, now).toHours() : null;
+            boolean vitalsOverdue = lastVitalAt == null || hoursSince >= 4;
+
+            Optional<IpdHandover> latestHandover = handoverRepository.findFirstByAdmissionIdOrderByHandedOverAtDesc(a.getId());
+            boolean hasRecentHandover = latestHandover
+                    .map(h -> Duration.between(h.getHandedOverAt(), now).toHours() < 12)
+                    .orElse(false);
+
+            patientTasks.add(new NursingVitalTask(
+                    a.getId(), a.getAdmissionNumber(), a.getPatientName(), wardName, bedNo,
+                    a.getTriageLevel(), a.getAdmittingDiagnosis(), a.getAllergies(),
+                    news2Score, news2Risk, lastVitalAt, hoursSince, vitalsOverdue,
+                    scheduled.size(), hasRecentHandover));
+        }
+
+        medTasks.sort((x, y) -> {
+            if (x.overdue() != y.overdue()) return x.overdue() ? -1 : 1;
+            Instant sx = x.scheduledTime() != null ? x.scheduledTime() : Instant.MAX;
+            Instant sy = y.scheduledTime() != null ? y.scheduledTime() : Instant.MAX;
+            return sx.compareTo(sy);
+        });
+
+        patientTasks.sort((x, y) -> {
+            int sx = x.latestNews2Score() != null ? x.latestNews2Score() : -1;
+            int sy = y.latestNews2Score() != null ? y.latestNews2Score() : -1;
+            if (sx != sy) return Integer.compare(sy, sx);
+            if (x.vitalsOverdue() != y.vitalsOverdue()) return x.vitalsOverdue() ? -1 : 1;
+            return Long.compare(y.pendingMedsCount(), x.pendingMedsCount());
+        });
+
+        return new NursingWorklistResponse(medTasks, patientTasks);
     }
 
     // ----------------------------------------------------------- admissions
@@ -1057,11 +1168,26 @@ public class IpdService {
                 ? TenantGuard.owned(admissionRepository.findById(b.getCurrentAdmissionId()), IpdAdmission::getOrganizationId)
                         .orElse(null)
                 : null;
+        Integer news2Score = null;
+        String news2Risk = null;
+        Instant lastVitalAt = null;
+        long pendingMedsCount = 0L;
+        if (a != null) {
+            Optional<IpdVitalSign> latest = vitalRepository.findFirstByAdmissionIdOrderByRecordedAtDesc(a.getId());
+            if (latest.isPresent()) {
+                int s = computeNews2(latest.get());
+                news2Score = s;
+                news2Risk = news2Risk(s);
+                lastVitalAt = latest.get().getRecordedAt();
+            }
+            pendingMedsCount = medicationRepository.countByAdmissionIdAndStatus(a.getId(), "SCHEDULED");
+        }
         return new BedResponse(b.getId(), b.getWard().getId(), b.getWard().getName(), b.getBedNumber(),
                 b.getRoomNumber(), b.getBedType(), b.getDailyRate(), b.getStatus(), b.getCurrentAdmissionId(),
                 a != null ? a.getPatientName() : null, a != null ? a.getPatientMrn() : null,
                 a != null ? a.getPatientAgeGender() : null, a != null ? a.getAttendingDoctorName() : null,
-                a != null ? a.getAdmissionDate() : null);
+                a != null ? a.getAdmissionDate() : null,
+                news2Score, news2Risk, lastVitalAt, pendingMedsCount);
     }
 
     private BedTransferResponse toTransferResponse(IpdBedTransfer t) {

@@ -14,6 +14,7 @@ import type {
   IpdHandover,
   IpdDischargeSummary,
   DailyBillingRunResponse,
+  NursingWorklistResponse,
   WardRequest,
   BedRequest,
   BedStatus,
@@ -37,15 +38,24 @@ export const ipdApi = {
   wards: {
     list: () => httpClient.get<IpdWard[]>('/ipd/wards').then((r) => r.data),
     create: (payload: WardRequest) => httpClient.post<IpdWard>('/ipd/wards', payload).then((r) => r.data),
+    update: (wardId: number, payload: WardRequest) =>
+      httpClient.put<IpdWard>(`/ipd/wards/${wardId}`, payload).then((r) => r.data),
   },
 
   beds: {
     list: (wardId?: number) =>
       httpClient.get<IpdBed[]>('/ipd/beds', { params: wardId ? { wardId } : undefined }).then((r) => r.data),
     create: (payload: BedRequest) => httpClient.post<IpdBed>('/ipd/beds', payload).then((r) => r.data),
+    update: (bedId: number, payload: BedRequest) =>
+      httpClient.put<IpdBed>(`/ipd/beds/${bedId}`, payload).then((r) => r.data),
     updateStatus: (bedId: number, status: BedStatus) =>
       httpClient.patch<IpdBed>(`/ipd/beds/${bedId}/status`, null, { params: { status } }).then((r) => r.data),
   },
+
+  nursingWorklist: (wardId?: number) =>
+    httpClient
+      .get<NursingWorklistResponse>('/ipd/nursing-worklist', { params: wardId ? { wardId } : undefined })
+      .then((r) => r.data),
 
   admissions: {
     list: (params?: { status?: string; wardId?: number; search?: string; page?: number; size?: number }) =>

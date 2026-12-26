@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 public class IpdDtos {
 
@@ -47,7 +48,11 @@ public class IpdDtos {
             String patientMrn,
             String patientAgeGender,
             String admittingDoctorName,
-            Instant admissionDate
+            Instant admissionDate,
+            Integer latestNews2Score,
+            String latestNews2Risk,
+            Instant lastVitalAt,
+            long pendingMedsCount
     ) {}
 
     public record BedRequest(
@@ -391,5 +396,45 @@ public class IpdDtos {
             int postedCount,
             BigDecimal totalAmountPosted,
             LocalDate runDate
+    ) {}
+
+    public record NursingMedTask(
+            Long medId,
+            Long admissionId,
+            String admissionNumber,
+            String patientName,
+            String wardName,
+            String bedNumber,
+            String triageLevel,
+            String allergies,
+            String medicationName,
+            String dose,
+            String route,
+            String frequency,
+            Instant scheduledTime,
+            boolean overdue
+    ) {}
+
+    public record NursingVitalTask(
+            Long admissionId,
+            String admissionNumber,
+            String patientName,
+            String wardName,
+            String bedNumber,
+            String triageLevel,
+            String admittingDiagnosis,
+            String allergies,
+            Integer latestNews2Score,
+            String latestNews2Risk,
+            Instant lastVitalAt,
+            Long hoursSinceVital,
+            boolean vitalsOverdue,
+            long pendingMedsCount,
+            boolean hasRecentHandover
+    ) {}
+
+    public record NursingWorklistResponse(
+            List<NursingMedTask> dueMedications,
+            List<NursingVitalTask> patientTasks
     ) {}
 }

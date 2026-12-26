@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, Layers, Plus } from 'lucide-react';
+import { Building2, Layers, Pencil, Plus } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n';
 import { useToast } from '@/components/ui/toast';
@@ -35,7 +35,9 @@ export function IpdWardsPage() {
 
   // Modals
   const [isWardModalOpen, setIsWardModalOpen] = useState(false);
+  const [editingWardId, setEditingWardId] = useState<number | null>(null);
   const [isBedModalOpen, setIsBedModalOpen] = useState(false);
+  const [editingBedId, setEditingBedId] = useState<number | null>(null);
   const [bedModalMode, setBedModalMode] = useState<'SINGLE' | 'BULK'>('SINGLE');
   const [submittingBeds, setSubmittingBeds] = useState(false);
 
@@ -91,26 +93,64 @@ export function IpdWardsPage() {
     void loadData();
   }, []);
 
-  const handleCreateWard = async (e: React.FormEvent) => {
+  const handleOpenCreateWard = () => {
+    setEditingWardId(null);
+    setWardForm({
+      code: '',
+      name: '',
+      category: 'GENERAL_MALE',
+      floorNumber: '1st Floor',
+      inChargeNurse: '',
+      contactExt: '',
+      totalBeds: 6,
+    });
+    setIsWardModalOpen(true);
+  };
+
+  const handleOpenEditWard = (ward: IpdWard) => {
+    setEditingWardId(ward.id);
+    setWardForm({
+      code: ward.code,
+      name: ward.name,
+      category: ward.category,
+      floorNumber: ward.floorNumber || '',
+      inChargeNurse: ward.inChargeNurse || '',
+      contactExt: ward.contactExt || '',
+      totalBeds: ward.totalBeds,
+    });
+    setIsWardModalOpen(true);
+  };
+
+  const handleSaveWard = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await ipdApi.wards.create(wardForm);
+      if (editingWardId != null) {
+        await ipdApi.wards.update(editingWardId, wardForm);
+        toast.success(t('Ward details updated.'));
+      } else {
+        await ipdApi.wards.create(wardForm);
+        toast.success(t('Ward created successfully.'));
+      }
       setIsWardModalOpen(false);
-      setWardForm({
-        code: '',
-        name: '',
-        category: 'GENERAL_MALE',
-        floorNumber: '1st Floor',
-        inChargeNurse: '',
-        contactExt: '',
-        totalBeds: 6,
-      });
+      setEditingWardId(null);
       await loadData(true);
-      toast.success(t('Ward created successfully.'));
     } catch (err) {
       console.error(err);
-      toast.error(t('Failed to create ward.'));
+      toast.error(editingWardId != null ? t('Failed to update ward.') : t('Failed to create ward.'));
     }
+  };
+
+  const handleOpenEditBed = (bed: IpdBed) => {
+    setEditingBedId(bed.id);
+    setBedModalMode('SINGLE');
+    setBedForm({
+      wardId: bed.wardId,
+      bedNumber: bed.bedNumber,
+      roomNumber: bed.roomNumber || '',
+      bedType: bed.bedType,
+      dailyRate: bed.dailyRate,
+    });
+    setIsBedModalOpen(true);
   };
 
   const handleOpenBedModal = (ward: IpdWard, mode: 'SINGLE' | 'BULK' = 'SINGLE') => {
@@ -125,6 +165,7 @@ export function IpdWardsPage() {
         : 'STANDARD';
     const defaultRate = defaultType === 'ICU_VENTILATOR' ? 5000 : defaultType === 'ELECTRIC_CABIN' ? 3500 : 1500;
 
+    setEditingBedId(null);
     setBedModalMode(mode);
     setBedForm({
       wardId: ward.id,
@@ -156,7 +197,10 @@ export function IpdWardsPage() {
 
     try {
       setSubmittingBeds(true);
-      if (bedModalMode === 'SINGLE') {
+      if (editingBedId != null) {
+        await ipdApi.beds.update(editingBedId, bedForm);
+        toast.success(t('Updated bed {bed} (NPR {rate}/day).', { bed: bedForm.bedNumber, rate: bedForm.dailyRate }));
+      } else if (bedModalMode === 'SINGLE') {
         await ipdApi.beds.create(bedForm);
         toast.success(t('Bed {bed} added to ward.', { bed: bedForm.bedNumber }));
       } else {
@@ -211,7 +255,7 @@ export function IpdWardsPage() {
           </div>
           <button
             type="button"
-            onClick={() => setIsWardModalOpen(true)}
+            onClick={handleOpenCreateWard}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs shadow-xs cursor-pointer transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -272,6 +316,14 @@ export function IpdWardsPage() {
                       </span>
                       <button
                         type="button"
+                        onClick={() => handleOpenEditWard(ward)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground font-medium text-xs cursor-pointer transition-colors"
+                      >
+                        <Pencil className="h-3 w-3 text-muted-foreground" />
+                        {t('Edit Ward')}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleOpenBedModal(ward, 'SINGLE')}
                         className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground font-medium text-xs cursor-pointer transition-colors"
                       >
@@ -309,14 +361,21 @@ export function IpdWardsPage() {
                           return (
                             <div
                               key={b.id}
-                              className="p-3 rounded-xl border border-border bg-surface flex flex-col justify-between gap-2 text-xs hover:border-foreground/25 transition-colors"
+                              className="group relative p-3 rounded-xl border border-border bg-surface flex flex-col justify-between gap-2 text-xs hover:border-foreground/25 transition-colors"
                             >
                               <div className="flex items-center justify-between gap-1.5">
                                 <span className="font-semibold text-foreground truncate">{b.bedNumber}</span>
-                                <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground shrink-0">
-                                  <span className={cn('h-1.5 w-1.5 rounded-full', dotClass)} />
-                                  {b.status === 'CLEANING_MAINTENANCE' ? t('Clean') : b.status.toLowerCase()}
-                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <span className={cn('h-1.5 w-1.5 rounded-full', dotClass)} title={b.status} />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditBed(b)}
+                                    title={t('Edit bed tariff & type')}
+                                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </button>
+                                </div>
                               </div>
 
                               <div className="flex items-center justify-center py-0.5">
@@ -345,12 +404,12 @@ export function IpdWardsPage() {
         )}
       </main>
 
-      {/* CREATE WARD MODAL */}
+      {/* CREATE OR EDIT WARD MODAL */}
       <Modal
         open={isWardModalOpen}
         onClose={() => setIsWardModalOpen(false)}
-        title={t('Create New Hospital Ward')}
-        description={t('Define a new inpatient ward, bed capacity, floor level, and nurse-in-charge.')}
+        title={editingWardId != null ? t('Edit Hospital Ward') : t('Create New Hospital Ward')}
+        description={t('Configure ward name, category, floor level, contact extension, and nurse-in-charge.')}
         size="md"
         footer={
           <>
@@ -358,12 +417,12 @@ export function IpdWardsPage() {
               {t('Cancel')}
             </Button>
             <Button type="submit" form="create-ward-form">
-              {t('Create Ward')}
+              {editingWardId != null ? t('Save Changes') : t('Create Ward')}
             </Button>
           </>
         }
       >
-        <form id="create-ward-form" onSubmit={handleCreateWard} className="space-y-4">
+        <form id="create-ward-form" onSubmit={handleSaveWard} className="space-y-4">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <Input
               label={`${t('Ward Code')} *`}
@@ -417,12 +476,22 @@ export function IpdWardsPage() {
         </form>
       </Modal>
 
-      {/* ADD SINGLE OR BULK BEDS MODAL */}
+      {/* ADD OR EDIT BEDS MODAL */}
       <Modal
         open={isBedModalOpen}
         onClose={() => setIsBedModalOpen(false)}
-        title={activeWardName ? `${t('Provision Beds')} — ${activeWardName}` : t('Add Bed to Ward')}
-        description={t('Add one bed or generate a numbered series with a shared equipment tier and daily tariff.')}
+        title={
+          editingBedId != null
+            ? `${t('Edit Bed & Tariff')} — ${bedForm.bedNumber}`
+            : activeWardName
+            ? `${t('Provision Beds')} — ${activeWardName}`
+            : t('Add Bed to Ward')
+        }
+        description={
+          editingBedId != null
+            ? t('Tariff updates apply to future daily bed postings without modifying past folio charges.')
+            : t('Add one bed or generate a numbered series with a shared equipment tier and daily tariff.')
+        }
         size="md"
         footer={
           <>
@@ -431,7 +500,9 @@ export function IpdWardsPage() {
             </Button>
             <Button type="submit" form="create-bed-form" disabled={submittingBeds}>
               {submittingBeds
-                ? t('Provisioning...')
+                ? t('Saving...')
+                : editingBedId != null
+                ? t('Save Tariff')
                 : bedModalMode === 'SINGLE'
                 ? t('Add Bed')
                 : t('Create {count} Beds', { count: bulkPreviewNumbers.length })}
@@ -440,33 +511,35 @@ export function IpdWardsPage() {
         }
       >
         <form id="create-bed-form" onSubmit={handleSubmitBeds} className="space-y-4">
-          {/* Mode Toggle */}
-          <div className="inline-flex rounded-lg border border-border bg-surface-muted/70 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setBedModalMode('SINGLE')}
-              className={cn(
-                'px-3 py-1 rounded-md font-medium transition-colors cursor-pointer',
-                bedModalMode === 'SINGLE'
-                  ? 'bg-surface text-foreground font-semibold shadow-xs border border-border/80'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t('Single Bed')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setBedModalMode('BULK')}
-              className={cn(
-                'px-3 py-1 rounded-md font-medium transition-colors cursor-pointer',
-                bedModalMode === 'BULK'
-                  ? 'bg-surface text-foreground font-semibold shadow-xs border border-border/80'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t('Bulk Series')}
-            </button>
-          </div>
+          {/* Mode Toggle (hidden when editing an existing bed) */}
+          {editingBedId == null && (
+            <div className="inline-flex rounded-lg border border-border bg-surface-muted/70 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setBedModalMode('SINGLE')}
+                className={cn(
+                  'px-3 py-1 rounded-md font-medium transition-colors cursor-pointer',
+                  bedModalMode === 'SINGLE'
+                    ? 'bg-surface text-foreground font-semibold shadow-xs border border-border/80'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {t('Single Bed')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBedModalMode('BULK')}
+                className={cn(
+                  'px-3 py-1 rounded-md font-medium transition-colors cursor-pointer',
+                  bedModalMode === 'BULK'
+                    ? 'bg-surface text-foreground font-semibold shadow-xs border border-border/80'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {t('Bulk Series')}
+              </button>
+            </div>
+          )}
 
           {bedModalMode === 'SINGLE' ? (
             <>

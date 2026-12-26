@@ -44,6 +44,12 @@ export function IpdHeader({ stats, onAdmitClick, onPostDailyTariffs }: IpdHeader
       icon: FlatIpdCensusIcon,
     },
     {
+      to: '/app/ipd/rounds',
+      label: t('Nursing Rounds'),
+      hint: t('Due eMAR & vitals'),
+      icon: FlatIpdRosterIcon,
+    },
+    {
       to: '/app/ipd/admissions',
       label: t('Admitted Roster'),
       hint: t('Active inpatients'),

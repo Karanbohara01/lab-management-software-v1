@@ -112,6 +112,7 @@ export const router = createBrowserRouter([
       route('radiology/catalog', lazyPage(() => import('@/features/radiology/RadiologyCatalogPage'), 'RadiologyCatalogPage'), [P.RADIOLOGY_READ]),
 
       route('ipd', lazyPage(() => import('@/features/ipd/IpdBedCensusPage'), 'IpdBedCensusPage'), [P.IPD_READ]),
+      route('ipd/rounds', lazyPage(() => import('@/features/ipd/IpdNursingRoundsPage'), 'IpdNursingRoundsPage'), [P.IPD_READ]),
       route('ipd/admissions', lazyPage(() => import('@/features/ipd/IpdAdmissionsPage'), 'IpdAdmissionsPage'), [P.IPD_READ]),
       route('ipd/patient/:admissionId', lazyPage(() => import('@/features/ipd/IpdPatientWorkspacePage'), 'IpdPatientWorkspacePage'), [P.IPD_READ]),
       route('ipd/discharge', lazyPage(() => import('@/features/ipd/IpdDischargePage'), 'IpdDischargePage'), [P.IPD_READ]),

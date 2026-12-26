@@ -10,4 +10,5 @@ import java.util.List;
 public interface IpdMedicationAdminRepository extends JpaRepository<IpdMedicationAdmin, Long> {
     List<IpdMedicationAdmin> findByAdmissionIdOrderByScheduledTimeDesc(Long admissionId);
     List<IpdMedicationAdmin> findByAdmissionIdAndStatus(Long admissionId, String status);
+    long countByAdmissionIdAndStatus(Long admissionId, String status);
 }

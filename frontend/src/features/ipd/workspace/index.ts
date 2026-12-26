@@ -12,6 +12,8 @@ export { NotesPanel, SoapNoteDialog } from './NotesPanel';
 export type { NotesPanelProps } from './NotesPanel';
 export { MedicationAdminPanel, ScheduleMedicationDialog } from './MedicationAdminPanel';
 export type { MedicationAdminPanelProps, MedicationAdminStatus } from './MedicationAdminPanel';
+export { DiagnosticsPanel } from './DiagnosticsPanel';
+export type { DiagnosticsPanelProps } from './DiagnosticsPanel';
 export { ChargesPanel, AddChargeDialog } from './ChargesPanel';
 export type { ChargesPanelProps, FolioTotals } from './ChargesPanel';
 export { DepositsPanel, RecordDepositDialog } from './DepositsPanel';

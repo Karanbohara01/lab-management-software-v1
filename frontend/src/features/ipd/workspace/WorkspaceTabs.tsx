@@ -6,6 +6,7 @@ import {
   CreditCard,
   FileCheck2,
   FileText,
+  FlaskConical,
   Pill,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -48,10 +49,11 @@ export function WorkspaceTabs({ activeTab, counts, onSelect }: WorkspaceTabsProp
       alertCount: counts.pendingMeds ?? 0,
       shortcut: '3',
     },
-    { key: 'FOLIO' as const, label: 'Folio & Billing', icon: CreditCard, count: counts.charges, shortcut: '4' },
-    { key: 'HANDOVER' as const, label: 'SBAR Handover', icon: ClipboardList, count: counts.handovers, shortcut: '5' },
-    { key: 'TRANSFERS' as const, label: 'Transfers', icon: ArrowRightLeft, count: counts.transfers, shortcut: '6' },
-    { key: 'DISCHARGE' as const, label: 'Discharge', icon: FileCheck2, count: counts.dischargeSummary, shortcut: '7' },
+    { key: 'DIAGNOSTICS' as const, label: 'Lab & Radiology', icon: FlaskConical, count: null, shortcut: '4' },
+    { key: 'FOLIO' as const, label: 'Folio & Billing', icon: CreditCard, count: counts.charges, shortcut: '5' },
+    { key: 'HANDOVER' as const, label: 'SBAR Handover', icon: ClipboardList, count: counts.handovers, shortcut: '6' },
+    { key: 'TRANSFERS' as const, label: 'Transfers', icon: ArrowRightLeft, count: counts.transfers, shortcut: '7' },
+    { key: 'DISCHARGE' as const, label: 'Discharge', icon: FileCheck2, count: counts.dischargeSummary, shortcut: '8' },
   ];
 
   return (
@@ -79,19 +81,21 @@ export function WorkspaceTabs({ activeTab, counts, onSelect }: WorkspaceTabsProp
           >
             <Icon className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
             <span>{t(tab.label)}</span>
-            <span
-              className={cn(
-                'px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums leading-none',
-                hasPending
-                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                  : active
-                  ? 'bg-primary/12 text-primary'
-                  : 'bg-surface-muted text-muted-foreground',
-              )}
-              title={hasPending ? t('{count} scheduled dose(s) pending', { count: tab.alertCount ?? 0 }) : undefined}
-            >
-              {hasPending ? `${tab.alertCount} ${t('due')}` : tab.count}
-            </span>
+            {tab.count !== null && (
+              <span
+                className={cn(
+                  'px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums leading-none',
+                  hasPending
+                    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    : active
+                    ? 'bg-primary/12 text-primary'
+                    : 'bg-surface-muted text-muted-foreground',
+                )}
+                title={hasPending ? t('{count} scheduled dose(s) pending', { count: tab.alertCount ?? 0 }) : undefined}
+              >
+                {hasPending ? `${tab.alertCount} ${t('due')}` : tab.count}
+              </span>
+            )}
 
             {active &&
               (skipMotion ? (

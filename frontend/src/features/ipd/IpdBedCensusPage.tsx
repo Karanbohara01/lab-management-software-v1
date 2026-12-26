@@ -9,8 +9,10 @@ import {
   CheckCircle2,
   GripVertical,
   LayoutGrid,
+  Pill,
   Plus,
   Printer,
+  ScanLine,
   Search,
   ShieldAlert,
   Wrench,
@@ -33,6 +35,7 @@ import { IpdHeader } from './IpdHeader';
 import { IpdBedIllustration } from './IpdBedIllustration';
 import { IpdBedQuickPeekDrawer } from './IpdBedQuickPeekDrawer';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
+import { PharmacyCameraScannerModal } from '@/features/pharmacy/PharmacyCameraScannerModal';
 import { IPD_INPUT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
 import type {
   IpdWard,
@@ -60,8 +63,8 @@ const TRIAGE_PRIORITY: Record<TriageLevel, number> = {
 
 function getStatusDotClass(bed: IpdBed, admission?: IpdAdmission): string {
   if (bed.status === 'OCCUPIED') {
-    if (admission?.triageLevel === 'CRITICAL') return 'bg-rose-600';
-    if (admission?.triageLevel === 'URGENT') return 'bg-amber-500';
+    if (admission?.triageLevel === 'CRITICAL' || bed.latestNews2Risk === 'HIGH') return 'bg-rose-600';
+    if (admission?.triageLevel === 'URGENT' || bed.latestNews2Risk === 'MEDIUM') return 'bg-amber-500';
     return 'bg-primary';
   }
   if (bed.status === 'VACANT') return 'bg-emerald-500';
@@ -135,6 +138,7 @@ export function IpdBedCensusPage() {
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [selectedBedForTransfer, setSelectedBedForTransfer] = useState<IpdBed | null>(null);
   const [wristbandData, setWristbandData] = useState<WristbandData | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [updatingBedId, setUpdatingBedId] = useState<number | null>(null);
 
   // Patients & Doctors for Dropdowns
@@ -206,6 +210,15 @@ export function IpdBedCensusPage() {
       .then((res) => setPatientsList(res.content || []))
       .catch(console.error);
   }, [loadCensus]);
+
+  // 30-second gentle background sync so ward station monitors reflect live admissions, transfers & NEWS2 spikes
+  useEffect(() => {
+    if (isAdmitModalOpen || isTransferModalOpen || draggingBed) return;
+    const id = window.setInterval(() => {
+      void loadCensus(true);
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, [loadCensus, isAdmitModalOpen, isTransferModalOpen, draggingBed]);
 
   const admissionsById = useMemo(() => {
     const map = new Map<number, IpdAdmission>();
@@ -283,6 +296,9 @@ export function IpdBedCensusPage() {
         admission: bed.currentAdmissionId ? admissionsById.get(bed.currentAdmissionId) : undefined,
       }))
       .sort((a, b) => {
+        const na = a.bed.latestNews2Score ?? -1;
+        const nb = b.bed.latestNews2Score ?? -1;
+        if (na !== nb) return nb - na;
         const pa = TRIAGE_PRIORITY[a.admission?.triageLevel ?? 'ROUTINE'];
         const pb = TRIAGE_PRIORITY[b.admission?.triageLevel ?? 'ROUTINE'];
         if (pa !== pb) return pa - pb;
@@ -541,6 +557,34 @@ export function IpdBedCensusPage() {
     handleOpenTransferModal(source, targetBed);
   };
 
+  const handleWristbandDetected = (rawCode: string) => {
+    const q = rawCode.trim().toLowerCase();
+    setScannerOpen(false);
+    if (!q) return;
+    const matchedAdm = activeAdmissions.find(
+      (a) =>
+        a.admissionNumber.toLowerCase() === q ||
+        (a.patientMrn && a.patientMrn.toLowerCase() === q) ||
+        a.bedNumber.toLowerCase() === q,
+    );
+    if (matchedAdm) {
+      toast.success(
+        t('Opening chart for {name} ({bed})', { name: matchedAdm.patientName, bed: matchedAdm.bedNumber }),
+      );
+      navigate(`/app/ipd/patient/${matchedAdm.id}`);
+      return;
+    }
+    const matchedBed = beds.find(
+      (b) => b.bedNumber.toLowerCase() === q || (b.patientMrn && b.patientMrn.toLowerCase() === q),
+    );
+    if (matchedBed?.currentAdmissionId) {
+      navigate(`/app/ipd/patient/${matchedBed.currentAdmissionId}`);
+      return;
+    }
+    setSearchQuery(rawCode.trim());
+    toast.info(t('Filtered census for scanned code "{code}".', { code: rawCode.trim() }));
+  };
+
   // Interactive KPI click filter
   const applyKpiFilter = (status: string, crit = false) => {
     if (crit) {
@@ -714,6 +758,16 @@ export function IpdBedCensusPage() {
                 ]}
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground text-xs font-medium transition-colors cursor-pointer"
+              title={t('Scan patient wristband barcode to open bedside chart')}
+            >
+              <ScanLine className="h-3.5 w-3.5 text-primary" />
+              <span className="hidden sm:inline">{t('Scan Wristband')}</span>
+            </button>
 
             {hasActiveFilters && (
               <button
@@ -1125,8 +1179,8 @@ export function IpdBedCensusPage() {
                         const isVacant = bed.status === 'VACANT';
                         const isReserved = bed.status === 'RESERVED';
                         const adm = bed.currentAdmissionId ? admissionsById.get(bed.currentAdmissionId) : undefined;
-                        const isCritical = isOccupied && adm?.triageLevel === 'CRITICAL';
-                        const isUrgent = isOccupied && adm?.triageLevel === 'URGENT';
+                        const isCritical = isOccupied && (adm?.triageLevel === 'CRITICAL' || bed.latestNews2Risk === 'HIGH');
+                        const isUrgent = isOccupied && (adm?.triageLevel === 'URGENT' || bed.latestNews2Risk === 'MEDIUM');
                         const isDropTarget = Boolean(draggingBed && isVacant);
                         const isDropHovered = dropTargetBedId === bed.id;
                         const paid = adm ? adm.totalDepositsPaid ?? adm.initialDepositAmount : 0;
@@ -1256,10 +1310,32 @@ export function IpdBedCensusPage() {
                                     </div>
                                   </div>
 
-                                  {(adm?.allergies ||
+                                  {(bed.latestNews2Score != null ||
+                                    (bed.pendingMedsCount ?? 0) > 0 ||
+                                    adm?.allergies ||
                                     (adm?.codeStatus && adm.codeStatus !== 'FULL_CODE') ||
                                     due > 0) && (
-                                    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] tabular-nums">
+                                      {bed.latestNews2Score != null && (
+                                        <span
+                                          className={cn(
+                                            'inline-flex items-center rounded px-1.5 py-0.5 font-semibold',
+                                            bed.latestNews2Risk === 'HIGH'
+                                              ? 'bg-rose-600 text-white'
+                                              : bed.latestNews2Risk === 'MEDIUM'
+                                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                                              : 'bg-surface-muted text-muted-foreground',
+                                          )}
+                                        >
+                                          NEWS2 {bed.latestNews2Score}
+                                        </span>
+                                      )}
+                                      {(bed.pendingMedsCount ?? 0) > 0 && (
+                                        <span className="inline-flex items-center gap-0.5 rounded bg-surface-muted px-1.5 py-0.5 font-medium text-foreground">
+                                          <Pill className="h-2.5 w-2.5 text-amber-600" />
+                                          {bed.pendingMedsCount} {t('due')}
+                                        </span>
+                                      )}
                                       {adm?.allergies && (
                                         <span
                                           title={`${t('Allergy')}: ${adm.allergies}`}
@@ -1712,8 +1788,15 @@ export function IpdBedCensusPage() {
         )}
       </Modal>
 
-      {/* WRISTBAND PRINT MODAL */}
+      {/* WRISTBAND PRINT & BARCODE SCANNER MODALS */}
       <IpdWristbandPrint data={wristbandData} onClose={() => setWristbandData(null)} />
+      <PharmacyCameraScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={handleWristbandDetected}
+        title={t('Scan Patient Wristband')}
+        subtitle={t('Scan the printed IPD wristband barcode to jump directly to the bedside chart')}
+      />
     </div>
   );
 }

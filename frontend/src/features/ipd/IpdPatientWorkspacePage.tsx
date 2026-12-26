@@ -24,6 +24,7 @@ import {
   SoapNoteDialog,
   MedicationAdminPanel,
   ScheduleMedicationDialog,
+  DiagnosticsPanel,
   ChargesPanel,
   AddChargeDialog,
   RecordDepositDialog,
@@ -610,7 +611,7 @@ export function IpdPatientWorkspacePage() {
       ) {
         return;
       }
-      if (e.key >= '1' && e.key <= '7') {
+      if (e.key >= '1' && e.key <= '8') {
         const idx = Number(e.key) - 1;
         const nextTab = VALID_TABS[idx];
         if (nextTab) {
@@ -784,6 +785,16 @@ export function IpdPatientWorkspacePage() {
                     medications={medications}
                     onSchedule={() => setIsMarModalOpen(true)}
                     onAdminister={handleAdministerMed}
+                  />
+                )}
+
+                {activeTab === 'DIAGNOSTICS' && (
+                  <DiagnosticsPanel
+                    patientId={admission.patientId}
+                    onOrderLab={(patientId) => navigate(`/app/orders/new?patientId=${patientId}&chargeToIpd=1`)}
+                    onOrderImaging={(patientId) => navigate(`/app/radiology?patientId=${patientId}&chargeToIpd=1`)}
+                    onOpenLabOrder={(orderId) => navigate(`/app/orders/${orderId}`)}
+                    onOpenRadiology={() => navigate('/app/radiology')}
                   />
                 )}
 
