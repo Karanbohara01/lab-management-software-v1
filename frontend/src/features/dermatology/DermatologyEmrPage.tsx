@@ -13,6 +13,7 @@ import {
   Link2,
   MessageCircle,
   Moon,
+  PenTool,
   Pill,
   Plus,
   Printer,
@@ -20,6 +21,7 @@ import {
   Sparkles,
   Sun,
   Upload,
+  UserRound,
   Wand2,
 } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
@@ -46,10 +48,10 @@ import { dermatologyApi } from './api';
 import { BeforeAfterSlider } from './BeforeAfterSlider';
 import { DermatologyHeader } from './DermatologyHeader';
 import { DermPhotoCard } from './DermPhotoCard';
-import { DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
+import { DermAftercarePrintModal, DermConsentPrintModal, DermReceiptModal, DermSummaryPrintModal } from './DermPrintModal';
 import { DermScoringModal } from './DermScoringModal';
-import { buildWhatsAppSkincareMessage, buildWhatsAppUrl } from './dermScoring';
-import type { DermVisit } from './types';
+import { buildWhatsAppPostLaserMessage, buildWhatsAppSkincareMessage, buildWhatsAppUrl } from './dermScoring';
+import type { DermSession, DermVisit } from './types';
 import {
   DERM_CLINICAL_TEMPLATES,
   DERM_LAB_BUNDLES,
@@ -100,6 +102,9 @@ export function DermatologyEmrPage() {
   const [printSummaryOpen, setPrintSummaryOpen] = useState(false);
   const [printReceiptOpen, setPrintReceiptOpen] = useState(false);
   const [scoringOpen, setScoringOpen] = useState(false);
+  const [consentSession, setConsentSession] = useState<DermSession | null>(null);
+  const [aftercareSession, setAftercareSession] = useState<DermSession | null>(null);
+  const [bookingNextId, setBookingNextId] = useState<number | null>(null);
   const [issuingVisitInvoice, setIssuingVisitInvoice] = useState(false);
 
   const { data: detail, loading, error, refetch } = useQuery(
@@ -503,6 +508,25 @@ export function DermatologyEmrPage() {
     window.open(buildWhatsAppUrl(visit.patientPhone, msg), '_blank', 'noopener,noreferrer');
   };
 
+  const handleBookNextSession = async (s: DermSession) => {
+    setBookingNextId(s.id);
+    try {
+      const created = await dermatologyApi.sessions.bookNextSession(s.id);
+      toast.success(
+        t('Booked session {idx}/{total} ({num})', {
+          idx: created.sessionIndex,
+          total: created.totalSessions,
+          num: created.sessionNumber,
+        }),
+      );
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Could not schedule next package session'));
+    } finally {
+      setBookingNextId(null);
+    }
+  };
+
   const chronologicalPhotos = mergedPatientPhotos;
   const defaultBefore = chronologicalPhotos.find((p) => p.phase === 'BEFORE') ?? chronologicalPhotos[0];
   const defaultAfter =
@@ -523,6 +547,14 @@ export function DermatologyEmrPage() {
         description={`${visit.doctorName} · ${visit.patientMrn || 'WALK-IN'}${visit.patientAgeGender ? ` · ${visit.patientAgeGender}` : ''}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {visit.patientId && (
+              <Link to={`/app/patients/${visit.patientId}`}>
+                <Button variant="secondary" size="sm" title={t('Open Patient 360° Chart & Lab Results')}>
+                  <UserRound className="h-4 w-4" aria-hidden />
+                  {t('Patient 360°')}
+                </Button>
+              </Link>
+            )}
             <Button variant="secondary" size="sm" onClick={handleShareWhatsApp} title={t('Send AM/PM skincare & follow-up plan via WhatsApp')}>
               <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden />
               {t('WhatsApp Regimen')}
@@ -1123,6 +1155,47 @@ export function DermatologyEmrPage() {
                               .join(' · ')}
                           </div>
                         )}
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setConsentSession(s)}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              s.consentSigned
+                                ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300'
+                            }`}
+                          >
+                            <PenTool className="h-3 w-3" aria-hidden />
+                            {s.consentSignedAt ? t('Digital Consent ✓') : s.consentSigned ? t('Consent ✓') : t('Sign Consent')}
+                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Button size="sm" variant="secondary" onClick={() => setAftercareSession(s)}>
+                              <FileText className="h-3.5 w-3.5 text-rose-600" aria-hidden />
+                              {t('Aftercare')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                const msg = buildWhatsAppPostLaserMessage(s);
+                                window.open(buildWhatsAppUrl(visit.patientPhone, msg), '_blank', 'noopener,noreferrer');
+                              }}
+                            >
+                              <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                              {t('WhatsApp')}
+                            </Button>
+                            {canWrite && s.packageCode && s.sessionIndex < s.totalSessions && (
+                              <Button
+                                size="sm"
+                                loading={bookingNextId === s.id}
+                                onClick={() => handleBookNextSession(s)}
+                              >
+                                <Plus className="h-3.5 w-3.5" aria-hidden />
+                                {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -1724,6 +1797,17 @@ export function DermatologyEmrPage() {
       />
 
       <DermSummaryPrintModal open={printSummaryOpen} onClose={() => setPrintSummaryOpen(false)} detail={detail} />
+
+      <DermConsentPrintModal
+        session={consentSession}
+        onClose={() => setConsentSession(null)}
+        onConsentSigned={() => refetch()}
+      />
+
+      <DermAftercarePrintModal
+        session={aftercareSession}
+        onClose={() => setAftercareSession(null)}
+      />
 
       <DermReceiptModal
         open={printReceiptOpen}

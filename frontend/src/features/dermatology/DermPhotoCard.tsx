@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Eye, Trash2 } from 'lucide-react';
+import { Download, Eye, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 import { useT } from '@/i18n';
@@ -69,12 +70,32 @@ export function DermPhotoCard({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      const url = await dermatologyApi.photos.getBlobUrl(photo.id);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = `${photo.patientName.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${photo.phase}_${photo.takenDate}.jpg`;
+      a.download = safeName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <>
       <div className="group overflow-hidden rounded-xl border border-border bg-surface shadow-sm transition-shadow hover:shadow-md">
         <div
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setZoom(1);
+            setOpen(true);
+          }}
           className="relative h-48 cursor-pointer overflow-hidden bg-surface-muted"
         >
           <DermBlobImage
@@ -88,7 +109,7 @@ export function DermPhotoCard({
           <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-slate-900 shadow">
               <Eye className="h-3.5 w-3.5" />
-              {t('Inspect full view')}
+              {t('Inspect & Zoom')}
             </span>
           </div>
         </div>
@@ -116,13 +137,74 @@ export function DermPhotoCard({
         </div>
       </div>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={`${photo.phase} · ${photo.bodyArea || photo.patientName}`} size="lg">
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`${photo.phase.replace('_', ' ')} · ${photo.bodyArea || photo.patientName}`}
+        size="xl"
+      >
         <div className="space-y-3">
-          <div className="overflow-hidden rounded-xl border border-border bg-black/90">
-            <DermBlobImage photoId={photo.id} alt={photo.caption || photo.fileName} className="max-h-[70vh] w-full object-contain" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-muted/50 p-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={zoom <= 1}
+                onClick={() => setZoom((z) => Math.max(1, Math.round((z - 0.5) * 10) / 10))}
+                title={t('Zoom out')}
+              >
+                <ZoomOut className="h-3.5 w-3.5" aria-hidden />
+              </Button>
+              {[1, 1.5, 2, 3].map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => setZoom(level)}
+                  className={`rounded px-2 py-0.5 font-mono text-[11px] font-bold transition-colors ${
+                    zoom === level ? 'bg-rose-600 text-white' : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  {level}×
+                </button>
+              ))}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={zoom >= 3}
+                onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.5) * 10) / 10))}
+                title={t('Zoom in')}
+              >
+                <ZoomIn className="h-3.5 w-3.5" aria-hidden />
+              </Button>
+            </div>
+
+            <Button type="button" size="sm" variant="secondary" loading={downloading} onClick={handleDownload}>
+              <Download className="h-3.5 w-3.5" aria-hidden />
+              {t('Download Image')}
+            </Button>
           </div>
+
+          <div className="max-h-[70vh] overflow-auto rounded-xl border border-border bg-black/95">
+            <div
+              className="flex min-h-[320px] items-center justify-center transition-transform duration-150 origin-top-left"
+              style={{
+                width: `${zoom * 100}%`,
+              }}
+            >
+              <DermBlobImage
+                photoId={photo.id}
+                alt={photo.caption || photo.fileName}
+                className="max-h-[68vh] w-full object-contain"
+              />
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-            <span>{photo.patientName} ({photo.patientMrn}) · {photo.takenDate}</span>
+            <span>
+              {photo.patientName} ({photo.patientMrn || 'WALK-IN'}) · {photo.takenDate}
+            </span>
             <span>{photo.caption || photo.fileName}</span>
           </div>
         </div>

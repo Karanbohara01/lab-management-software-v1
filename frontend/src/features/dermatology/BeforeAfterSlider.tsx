@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Columns2, Maximize2, MoveHorizontal } from 'lucide-react';
+import { Columns2, Download, Maximize2, MoveHorizontal } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -58,9 +58,96 @@ export function BeforeAfterSlider({ before, after, heightClass = 'h-72 sm:h-80' 
   const [position, setPosition] = useState(50);
   const [mode, setMode] = useState<'slider' | 'side-by-side'>('slider');
   const [fullscreen, setFullscreen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const beforeBlob = usePhotoBlobUrl(before.id);
   const afterBlob = usePhotoBlobUrl(after.id);
+
+  const handleExportCollage = async () => {
+    if (!beforeBlob.url || !afterBlob.url) return;
+    setExporting(true);
+    try {
+      const loadImg = (src: string) =>
+        new Promise<HTMLImageElement>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+
+      const [imgB, imgA] = await Promise.all([loadImg(beforeBlob.url), loadImg(afterBlob.url)]);
+      const panelW = 640;
+      const panelH = 640;
+      const headerH = 56;
+      const gap = 16;
+      const canvas = document.createElement('canvas');
+      canvas.width = panelW * 2 + gap * 3;
+      canvas.height = panelH + headerH + gap * 2;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // Clean dark clinical frame
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Header metadata bar
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+      ctx.fillText(
+        `${before.patientName}${before.bodyArea ? ` · ${before.bodyArea}` : ''}`,
+        gap,
+        36,
+      );
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('Clinical Before & After Comparison', canvas.width - gap, 36);
+      ctx.textAlign = 'left';
+
+      const drawCover = (img: HTMLImageElement, x: number, y: number, w: number, h: number) => {
+        const imgRatio = img.width / Math.max(1, img.height);
+        const boxRatio = w / h;
+        let sx = 0;
+        let sy = 0;
+        let sw = img.width;
+        let sh = img.height;
+        if (imgRatio > boxRatio) {
+          sw = img.height * boxRatio;
+          sx = (img.width - sw) / 2;
+        } else {
+          sh = img.width / boxRatio;
+          sy = (img.height - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+      };
+
+      const yTop = headerH + gap;
+      drawCover(imgB, gap, yTop, panelW, panelH);
+      drawCover(imgA, gap * 2 + panelW, yTop, panelW, panelH);
+
+      // Phase badges
+      const drawPill = (x: number, y: number, label: string, bg: string) => {
+        ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
+        const w = ctx.measureText(label).width + 24;
+        ctx.fillStyle = bg;
+        ctx.fillRect(x, y, w, 30);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, x + 12, y + 20);
+      };
+
+      drawPill(gap + 14, yTop + 14, `${before.phase.replace('_', ' ')} · ${before.takenDate}`, 'rgba(217, 119, 6, 0.92)');
+      drawPill(gap * 2 + panelW + 14, yTop + 14, `${after.phase.replace('_', ' ')} · ${after.takenDate}`, 'rgba(5, 150, 105, 0.92)');
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      const safe = before.patientName.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      a.download = `Before_After_${safe}_${before.takenDate}_vs_${after.takenDate}.jpg`;
+      a.click();
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const renderSliderStage = (stageHeight: string) => (
     <InteractiveCurtain
@@ -114,6 +201,17 @@ export function BeforeAfterSlider({ before, after, heightClass = 'h-72 sm:h-80' 
               {t('Side-by-Side')}
             </button>
           </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={exporting}
+            disabled={!beforeBlob.url || !afterBlob.url}
+            onClick={handleExportCollage}
+            title={t('Export Side-by-Side Before & After Collage')}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">{t('Collage')}</span>
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => setFullscreen(true)} title={t('Full-screen compare')}>
             <Maximize2 className="h-3.5 w-3.5" aria-hidden />
           </Button>

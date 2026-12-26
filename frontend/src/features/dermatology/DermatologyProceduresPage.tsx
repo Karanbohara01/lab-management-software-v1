@@ -103,6 +103,12 @@ export function DermatologyProceduresPage() {
   const [consumableQty, setConsumableQty] = useState('');
   const [injectionPoints, setInjectionPoints] = useState<InjectionPoint[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [safetyChecks, setSafetyChecks] = useState({
+    noIsotretinoin: false,
+    notPregnant: false,
+    eyeShields: false,
+    noInfection: false,
+  });
   const [savingEdit, setSavingEdit] = useState(false);
 
   const { data: inventoryPage } = useQuery(
@@ -269,6 +275,12 @@ export function DermatologyProceduresPage() {
     setConsumableItemId(s.consumableItemId != null ? String(s.consumableItemId) : '');
     setConsumableQty(s.consumableQty != null ? String(s.consumableQty) : '');
     setInjectionPoints(parseInjectionMap(s.injectionMapJson));
+    setSafetyChecks({
+      noIsotretinoin: s.status === 'COMPLETED',
+      notPregnant: s.status === 'COMPLETED',
+      eyeShields: s.status === 'COMPLETED',
+      noInfection: s.status === 'COMPLETED',
+    });
   };
 
   const applyLaserPreset = (preset: LaserParameterPreset) => {
@@ -1078,6 +1090,42 @@ export function DermatologyProceduresPage() {
             <Input label={t('Spot Size (mm)')} value={spotSizeMm} onChange={(e) => setSpotSizeMm(e.target.value)} placeholder="8 mm / 12x12" />
             <Input label={t('Passes Count')} type="number" min="1" value={passesCount} onChange={(e) => setPassesCount(e.target.value)} placeholder="2" />
             <Input label={t('Cooling Method')} value={coolingMethod} onChange={(e) => setCoolingMethod(e.target.value)} placeholder="Sapphire chill tip" />
+          </div>
+
+          <div className="space-y-2.5 rounded-lg border border-border bg-surface-muted/40 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
+                {t('Pre-Procedure Clinical Safety Time-Out')}
+              </span>
+              {(() => {
+                const done = Object.values(safetyChecks).filter(Boolean).length;
+                return (
+                  <Badge tone={done === 4 ? 'success' : 'warning'}>
+                    {done}/4 {done === 4 ? t('Verified') : t('Checks')}
+                  </Badge>
+                );
+              })()}
+            </div>
+            <div className="grid gap-2 text-xs sm:grid-cols-2">
+              {(
+                [
+                  { key: 'noIsotretinoin', label: 'No oral Isotretinoin in last 6 months' },
+                  { key: 'notPregnant', label: 'Pregnancy / lactation contraindication screened' },
+                  { key: 'eyeShields', label: 'Laser safety goggles / eye shields in place' },
+                  { key: 'noInfection', label: 'No active herpes, open wound, or sunburn' },
+                ] as const
+              ).map((chk) => (
+                <label key={chk.key} className="flex cursor-pointer items-center gap-2 text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={safetyChecks[chk.key]}
+                    onChange={(e) => setSafetyChecks((prev) => ({ ...prev, [chk.key]: e.target.checked }))}
+                    className="h-3.5 w-3.5 rounded text-emerald-600"
+                  />
+                  <span>{t(chk.label)}</span>
+                </label>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface-muted/40 p-3">
