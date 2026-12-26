@@ -1,7 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Printer, X } from 'lucide-react';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
+import { Code128Barcode } from '@/components/print/ReportCodes';
 import { PrintPortal } from '@/components/ui/PrintPortal';
+import { adToBs } from '@/lib/nepaliDate';
 import { useT } from '@/i18n';
 import type { IpdAdmission, IpdDischargeSummary } from './types';
 
@@ -11,6 +13,8 @@ interface IpdDischargeSummaryPrintProps {
   onClose: () => void;
 }
 
+const HOSPITAL_TZ = 'Asia/Kathmandu';
+
 function formatDischargeType(raw: string): string {
   return raw
     .replace(/_/g, ' ')
@@ -18,11 +22,46 @@ function formatDischargeType(raw: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function formatDualDate(iso?: string | null): string {
+  const target = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(target.getTime())) return '—';
+  const ad = target.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: HOSPITAL_TZ,
+  });
+  const bs = adToBs(target);
+  return bs ? `${ad} (${bs.formatted} BS)` : ad;
+}
+
+function formatDualDateTime(iso?: string | null): string {
+  const target = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(target.getTime())) return '—';
+  const ad = target.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: HOSPITAL_TZ,
+  });
+  const bs = adToBs(target);
+  return bs ? `${ad} (${bs.formatted} BS)` : ad;
+}
+
+function parseMedicationLines(raw?: string | null): string[] {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*\d+[.)]\s*/, '').trim())
+    .filter(Boolean);
+}
+
 /**
- * Formal A4 medico-legal Inpatient Discharge Summary.
- * Styled as an authentic teaching-hospital clinical record: crisp demographic grid table,
- * hairline-ruled editorial sections on pure white paper, formal Rx medication block,
- * ink-safe advisory split, and physician + patient acknowledgment signatures.
+ * Authoritative A4 Inpatient Discharge Summary aligned with the hospital's flagship
+ * clinical report print system (PrintLetterhead, Code128Barcode, AD+BS dual dates,
+ * brand-accented section bars, structured Rx table, and bottom-anchored signatures).
  */
 export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDischargeSummaryPrintProps) {
   const t = useT();
@@ -37,261 +76,313 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [admission, summary, onClose]);
 
+  const medLines = useMemo(
+    () => parseMedicationLines(summary?.dischargeMedications),
+    [summary?.dischargeMedications],
+  );
+
   if (!admission || !summary) return null;
 
   const stayDays = Math.max(1, admission.losDays);
   const stayLabel = stayDays === 1 ? t('1 Day') : t('{days} Days', { days: stayDays });
 
   const summarySheet = (
-    <div className="bg-white px-6 py-7 sm:px-10 sm:py-9 text-slate-900 text-[11.5px] leading-[1.55] border border-slate-200 shadow-sm print:border-0 print:shadow-none print:p-0">
-      {/* Hospital Letterhead */}
-      <PrintLetterhead
-        documentTitle={t('Discharge Summary')}
-        documentSubtitle={t('Ref: {number} · Printed: {when}', {
-          number: summary.dischargeNumber,
-          when: new Date().toLocaleString(),
-        })}
-        className="mb-3"
-      />
+    <div className="bg-white min-h-[268mm] print:min-h-[265mm] px-7 py-7 sm:px-9 sm:py-8 text-slate-900 text-[12px] leading-[1.6] border border-slate-200 shadow-sm flex flex-col justify-between print:border-0 print:shadow-none print:p-0">
+      {/* === TOP + BODY CONTENT === */}
+      <div>
+        <PrintLetterhead
+          documentTitle={t('Discharge Summary')}
+          documentSubtitle={t('Department of Inpatient Services · Printed {when}', {
+            when: formatDualDateTime(new Date().toISOString()),
+          })}
+          className="mb-4"
+        />
 
-      {/* Department & Record Identifier Hairline */}
-      <div className="flex items-center justify-between gap-2 pb-2.5 mb-4 border-b border-slate-300 text-[10.5px] text-slate-600">
-        <span className="font-medium tracking-wide uppercase">
-          {t('Department of Inpatient Services')}
-        </span>
-        <span className="font-mono font-semibold text-slate-800">
-          {summary.dischargeNumber}
-        </span>
-      </div>
-
-      {/* Formal Ruled Patient & Admission Demographics Table */}
-      <table className="w-full border-collapse border border-slate-300 mb-5 text-[11px]">
-        <tbody>
-          <tr className="border-b border-slate-300">
-            <th className="w-[17%] bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('Patient Name')}
-            </th>
-            <td className="w-[33%] px-2.5 py-1.5 font-bold text-slate-950 uppercase border-r border-slate-300">
-              {admission.patientName}
-            </td>
-            <th className="w-[17%] bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('IPD No. / MRN')}
-            </th>
-            <td className="w-[33%] px-2.5 py-1.5 font-mono font-semibold text-slate-900">
-              {admission.admissionNumber}
-              {admission.patientMrn ? ` / ${admission.patientMrn}` : ''}
-            </td>
-          </tr>
-
-          <tr className="border-b border-slate-300">
-            <th className="bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('Age / Gender')}
-            </th>
-            <td className="px-2.5 py-1.5 font-medium text-slate-900 border-r border-slate-300">
-              {admission.patientAgeGender || t('N/A')}
-            </td>
-            <th className="bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('Ward & Bed')}
-            </th>
-            <td className="px-2.5 py-1.5 font-medium text-slate-900">
-              {admission.wardName} — {admission.bedNumber}
-            </td>
-          </tr>
-
-          <tr className="border-b border-slate-300">
-            <th className="bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('Admitted On')}
-            </th>
-            <td className="px-2.5 py-1.5 font-medium text-slate-900 tabular-nums border-r border-slate-300">
-              {new Date(admission.admissionDate).toLocaleDateString()}
-            </td>
-            <th className="bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('Discharged On')}
-            </th>
-            <td className="px-2.5 py-1.5 font-medium text-slate-900 tabular-nums">
-              {summary.dischargeDate ? new Date(summary.dischargeDate).toLocaleDateString() : new Date().toLocaleDateString()}
-            </td>
-          </tr>
-
-          <tr className={admission.allergies ? 'border-b border-slate-300' : undefined}>
-            <th className="bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('Stay / Outcome')}
-            </th>
-            <td className="px-2.5 py-1.5 font-medium text-slate-900 border-r border-slate-300">
-              {stayLabel} · {formatDischargeType(summary.dischargeType)}
-            </td>
-            <th className="bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-semibold uppercase tracking-wider text-slate-500 border-r border-slate-300">
-              {t('Consultant')}
-            </th>
-            <td className="px-2.5 py-1.5 font-semibold text-slate-950">
-              {admission.attendingDoctorName || t('Attending Physician')}
-            </td>
-          </tr>
-
-          {admission.allergies && (
-            <tr>
-              <th className="bg-slate-50 px-2.5 py-1.5 text-left text-[9.5px] font-bold uppercase tracking-wider text-red-800 border-r border-slate-300">
-                {t('Known Allergies')}
-              </th>
-              <td colSpan={3} className="px-2.5 py-1.5 font-bold text-red-800">
-                {admission.allergies}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-
-      {/* Editorial Clinical Record Body — Pure White Paper + Crisp Hairline Dividers */}
-      <div className="space-y-4">
-        {/* 1. Final Diagnosis */}
-        <section className="pb-3.5 border-b border-slate-200">
-          <div className="flex items-baseline justify-between gap-2 mb-1">
-            <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
-              1. {t('Final Diagnosis')}
-            </h4>
-            {summary.icd10Code && (
-              <span className="text-[10px] font-mono font-semibold text-slate-700">
-                ICD-10: {summary.icd10Code}
-              </span>
-            )}
-          </div>
-          <p className="text-[13px] font-bold text-slate-950">
-            {summary.finalDiagnosis || admission.admittingDiagnosis || t('Pending final diagnosis')}
-          </p>
-        </section>
-
-        {/* 2. Clinical Summary */}
-        {summary.clinicalSummary && (
-          <section className="pb-3.5 border-b border-slate-200">
-            <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mb-1">
-              2. {t('Clinical Summary & Presentation')}
-            </h4>
-            <p className="whitespace-pre-line text-slate-800">{summary.clinicalSummary}</p>
-          </section>
-        )}
-
-        {/* 3. Hospital Course & Procedures */}
-        {(summary.hospitalCourse || summary.proceduresPerformed) && (
-          <section className="pb-3.5 border-b border-slate-200 space-y-2.5">
-            {summary.hospitalCourse && (
-              <div>
-                <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mb-1">
-                  3. {t('Hospital Course & Clinical Management')}
-                </h4>
-                <p className="whitespace-pre-line text-slate-800">{summary.hospitalCourse}</p>
+        {/* Patient Demographics + Right-Aligned Code-128 Barcode Block (Flagship Hospital Style) */}
+        <div className="mb-5 rounded border border-slate-300 bg-slate-50/40 overflow-hidden">
+          <div className="flex flex-col sm:flex-row items-stretch">
+            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 px-3.5 py-3 text-[11.5px]">
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Patient')}</span>
+                <span className="font-bold text-slate-950 uppercase">{admission.patientName}</span>
               </div>
-            )}
-            {summary.proceduresPerformed && (
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500 block mb-0.5">
-                  {t('Procedures / Interventions Performed')}
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Consultant')}</span>
+                <span className="font-semibold text-slate-950">
+                  {admission.attendingDoctorName || t('Attending Physician')}
                 </span>
-                <p className="whitespace-pre-line text-slate-800">{summary.proceduresPerformed}</p>
               </div>
-            )}
-          </section>
-        )}
 
-        {/* Investigations Summary (only if documented) */}
-        {(summary.labInvestigationsSummary || summary.radiologySummary) && (
-          <section className="pb-3.5 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {summary.labInvestigationsSummary && (
-              <div>
-                <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mb-1">
-                  {t('Laboratory Investigations')}
-                </h4>
-                <p className="whitespace-pre-line text-slate-800">{summary.labInvestigationsSummary}</p>
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('MRN / IPD')}</span>
+                <span className="font-mono font-semibold text-slate-900">
+                  {admission.patientMrn ? `${admission.patientMrn} · ` : ''}
+                  {admission.admissionNumber}
+                </span>
               </div>
-            )}
-            {summary.radiologySummary && (
-              <div>
-                <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mb-1">
-                  {t('Radiology & Imaging')}
-                </h4>
-                <p className="whitespace-pre-line text-slate-800">{summary.radiologySummary}</p>
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Ward & Bed')}</span>
+                <span className="font-medium text-slate-900">
+                  {admission.wardName} — {admission.bedNumber}
+                </span>
               </div>
-            )}
-          </section>
-        )}
 
-        {/* 4. Condition at Discharge & Diet */}
-        <section className="pb-3.5 border-b border-slate-200">
-          <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mb-1">
-            4. {t('Condition at Discharge')}
-          </h4>
-          <p className="text-slate-800">{summary.conditionAtDischarge || t('Not recorded')}</p>
-          {admission.dietOrder && (
-            <p className="mt-1 text-slate-700">
-              <strong className="font-semibold text-slate-900">{t('Diet Advice')}:</strong> {admission.dietOrder}
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Age / Sex')}</span>
+                <span className="font-medium text-slate-900">{admission.patientAgeGender || t('N/A')}</span>
+              </div>
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Stay / Type')}</span>
+                <span className="font-medium text-slate-900">
+                  {stayLabel} · {formatDischargeType(summary.dischargeType)}
+                </span>
+              </div>
+
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Admitted')}</span>
+                <span className="text-slate-900 tabular-nums">{formatDualDate(admission.admissionDate)}</span>
+              </div>
+              <div className="flex gap-2">
+                <span className="w-24 shrink-0 font-semibold text-slate-500">{t('Discharged')}</span>
+                <span className="text-slate-900 tabular-nums">
+                  {formatDualDate(summary.dischargeDate || new Date().toISOString())}
+                </span>
+              </div>
+            </div>
+
+            {/* Right-aligned Official Barcode */}
+            <div className="sm:w-[190px] shrink-0 border-t sm:border-t-0 sm:border-l border-slate-300 bg-white px-3 py-2.5 flex flex-col items-center justify-center">
+              <Code128Barcode
+                value={summary.dischargeNumber}
+                label={`IPD: ${admission.admissionNumber}`}
+                height={36}
+              />
+            </div>
+          </div>
+
+          {/* Clinical Safety & Diet Strip */}
+          <div className="border-t border-slate-300 bg-white px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+            <div>
+              <span className="font-semibold text-slate-500 mr-1.5">{t('Allergies')}:</span>
+              {admission.allergies ? (
+                <span className="font-bold text-red-800 uppercase">{admission.allergies}</span>
+              ) : (
+                <span className="font-medium text-slate-800">{t('No Known Drug Allergies (NKDA)')}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-4 text-slate-700">
+              <span>
+                <strong className="font-semibold text-slate-500">{t('Diet')}:</strong>{' '}
+                <strong className="font-medium text-slate-900">{admission.dietOrder || t('Regular Diet')}</strong>
+              </span>
+              <span>
+                <strong className="font-semibold text-slate-500">{t('Code')}:</strong>{' '}
+                <strong className="font-medium text-slate-900">
+                  {(admission.codeStatus || 'FULL_CODE').replace(/_/g, ' ')}
+                </strong>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* === CLINICAL SECTIONS (Matching Flagship Brand-Bar Hierarchy) === */}
+        <div className="space-y-4">
+          {/* 1. FINAL DIAGNOSIS */}
+          <section className="break-inside-avoid">
+            <div className="flex items-center justify-between border-l-4 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] px-3 py-1.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
+                {t('Final Diagnosis')}
+              </h4>
+              {summary.icd10Code && (
+                <span className="font-mono text-[10.5px] font-semibold text-[hsl(var(--brand-900))]">
+                  ICD-10: {summary.icd10Code}
+                </span>
+              )}
+            </div>
+            <p className="px-1 pt-2 text-[13.5px] font-bold text-slate-950">
+              {summary.finalDiagnosis || admission.admittingDiagnosis || t('Pending final diagnosis')}
             </p>
-          )}
-        </section>
+          </section>
 
-        {/* 5. Formal Rx Take-Home Medications Block */}
-        <section className="pb-3.5 border-b border-slate-200">
-          <div className="flex items-baseline gap-2 mb-1.5">
-            <span className="font-serif italic text-base font-bold text-slate-900 leading-none">Rx</span>
-            <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
-              5. {t('Discharge Medications (Take-Home Regimen)')}
-            </h4>
-          </div>
-          <div className="border-l-2 border-slate-800 pl-3.5 py-1 whitespace-pre-line font-mono text-[11px] text-slate-900">
-            {summary.dischargeMedications?.trim() || t('No take-home medications prescribed.')}
-          </div>
-        </section>
+          {/* 2. CLINICAL SUMMARY & HOSPITAL COURSE */}
+          <section className="break-inside-avoid">
+            <div className="border-l-4 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] px-3 py-1.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
+                {t('Clinical Summary & Hospital Course')}
+              </h4>
+            </div>
+            <div className="px-1 pt-2 space-y-2.5 text-[12px] text-slate-800">
+              {summary.clinicalSummary && (
+                <div>
+                  <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 block">
+                    {t('Presenting Summary')}
+                  </span>
+                  <p className="whitespace-pre-line text-slate-900 mt-0.5">{summary.clinicalSummary}</p>
+                </div>
+              )}
 
-        {/* 6. Follow-Up & Emergency Warning Signs — Crisp Ink-Safe 2-Column Split */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-0.5">
+              {summary.hospitalCourse && (
+                <div>
+                  <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 block">
+                    {t('Hospital Course & Treatment')}
+                  </span>
+                  <p className="whitespace-pre-line text-slate-900 mt-0.5">{summary.hospitalCourse}</p>
+                </div>
+              )}
+
+              {summary.proceduresPerformed && (
+                <div>
+                  <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 block">
+                    {t('Procedures / Interventions Performed')}
+                  </span>
+                  <p className="whitespace-pre-line text-slate-900 mt-0.5">{summary.proceduresPerformed}</p>
+                </div>
+              )}
+
+              {(summary.labInvestigationsSummary || summary.radiologySummary) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-slate-200">
+                  {summary.labInvestigationsSummary && (
+                    <div>
+                      <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 block">
+                        {t('Key Laboratory Findings')}
+                      </span>
+                      <p className="whitespace-pre-line text-slate-900 mt-0.5">{summary.labInvestigationsSummary}</p>
+                    </div>
+                  )}
+                  {summary.radiologySummary && (
+                    <div>
+                      <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500 block">
+                        {t('Radiology & Imaging')}
+                      </span>
+                      <p className="whitespace-pre-line text-slate-900 mt-0.5">{summary.radiologySummary}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 3. CONDITION AT DISCHARGE */}
+          <section className="break-inside-avoid">
+            <div className="border-l-4 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] px-3 py-1.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
+                {t('Condition at Discharge')}
+              </h4>
+            </div>
+            <p className="px-1 pt-2 text-[12px] text-slate-900 whitespace-pre-line">
+              {summary.conditionAtDischarge || t('Not recorded')}
+            </p>
+          </section>
+
+          {/* 4. DISCHARGE MEDICATIONS — FORMAL RX TABLE */}
+          <section className="break-inside-avoid">
+            <div className="flex items-center justify-between border-l-4 border-[hsl(var(--brand-700))] bg-[hsl(var(--brand-50))] px-3 py-1.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[hsl(var(--brand-900))]">
+                {t('Discharge Medications (Take-Home Regimen)')}
+              </h4>
+              <span className="font-serif italic text-sm font-bold text-[hsl(var(--brand-900))] leading-none">Rx</span>
+            </div>
+
+            <div className="mt-2">
+              {medLines.length > 0 ? (
+                <table className="w-full border-collapse border border-slate-300 text-[11.5px]">
+                  <thead>
+                    <tr className="border-b border-slate-300 bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                      <th className="w-10 px-2.5 py-1.5 text-center border-r border-slate-300">#</th>
+                      <th className="px-3 py-1.5">{t('Medication, Dosage, Route & Duration')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {medLines.map((line, idx) => (
+                      <tr key={idx}>
+                        <td className="px-2.5 py-1.5 text-center font-mono text-slate-500 border-r border-slate-300">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-1.5 font-medium text-slate-900">{line}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="border border-slate-200 px-3 py-2 text-[11.5px] italic text-slate-500">
+                  {t('No take-home medications prescribed at discharge.')}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 5. FOLLOW-UP & EMERGENCY WARNING SIGNS — STRUCTURED 2-COLUMN CLINICAL TABLE */}
+          <section className="break-inside-avoid">
+            <table className="w-full table-fixed border-collapse border border-slate-300 text-[11.5px]">
+              <thead>
+                <tr className="border-b border-slate-300 bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider">
+                  <th className="w-1/2 px-3 py-1.5 text-[hsl(var(--brand-900))] border-r border-slate-300">
+                    {t('Follow-Up & Diet Instructions')}
+                  </th>
+                  <th className="w-1/2 px-3 py-1.5 text-red-800">
+                    {t('Emergency Warning Signs (Return Immediately)')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="px-3 py-2.5 align-top text-slate-900 border-r border-slate-300 whitespace-pre-line">
+                    {summary.followUpInstructions?.trim() || t('Review in Outpatient Department as advised.')}
+                  </td>
+                  <td className="px-3 py-2.5 align-top text-slate-900 whitespace-pre-line">
+                    {summary.warningSigns?.trim() ||
+                      t('Seek immediate Emergency care for high fever, severe pain, chest pain, shortness of breath, bleeding, or sudden deterioration.')}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </div>
+
+      {/* === BOTTOM-ANCHORED CLOSING & MEDICO-LEGAL SIGNATURES === */}
+      <footer className="mt-8 pt-4 break-inside-avoid">
+        <div className="mb-6 flex items-center gap-3 text-[9.5px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+          <div className="h-px flex-1 bg-slate-300" />
+          <span>*** {t('End of Discharge Summary')} ***</span>
+          <div className="h-px flex-1 bg-slate-300" />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-center text-[10.5px]">
           <div>
-            <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 mb-1">
-              6. {t('Follow-Up Instructions')}
-            </h4>
-            <p className="whitespace-pre-line text-slate-800">
-              {summary.followUpInstructions?.trim() || t('Follow up in Outpatient Department as advised.')}
-            </p>
+            <div className="mx-auto max-w-[175px] h-11 border-b border-slate-500 mb-1.5" />
+            <p className="font-bold text-slate-950">{summary.verifiedByDoctor || t('Medical Officer')}</p>
+            <p className="text-[10px] text-slate-600">{t('Prepared & Verified By')}</p>
           </div>
-
-          <div className="sm:border-l sm:border-slate-200 sm:pl-5">
-            <h4 className="text-[10px] font-bold uppercase tracking-[0.12em] text-red-800 mb-1">
-              {t('Emergency Warning Signs')}
-            </h4>
-            <p className="whitespace-pre-line text-slate-800">
-              {summary.warningSigns?.trim() ||
-                t('Return to Emergency immediately for high fever, chest pain, shortness of breath, bleeding, or worsening symptoms.')}
-            </p>
+          <div>
+            <div className="mx-auto max-w-[175px] h-11 border-b border-slate-500 mb-1.5" />
+            <p className="font-bold text-slate-950">{admission.attendingDoctorName || t('Attending Consultant')}</p>
+            <p className="text-[10px] text-slate-600">{t('Attending Consultant')}</p>
           </div>
-        </section>
-      </div>
+          <div>
+            <div className="mx-auto max-w-[175px] h-11 border-b border-slate-500 mb-1.5" />
+            <p className="font-bold text-slate-950">{t('Patient / Attendant')}</p>
+            <p className="text-[10px] text-slate-500">{t('Summary & Rx explained and received')}</p>
+          </div>
+        </div>
 
-      {/* Formal Medico-Legal Signature & Acknowledgment Footer */}
-      <div className="mt-10 pt-4 border-t border-slate-300 grid grid-cols-1 sm:grid-cols-3 gap-6 text-[10px]">
-        <div>
-          <div className="h-10 border-b border-slate-400 mb-1.5" />
-          <p className="font-bold text-slate-900 uppercase tracking-wide">{t('Prepared / Verified By')}</p>
-          <p className="text-slate-600">{summary.verifiedByDoctor || t('Medical Officer')}</p>
+        <div className="mt-5 pt-2 border-t border-slate-300 flex flex-wrap items-center justify-between gap-2 text-[9.5px] text-slate-500">
+          <span>
+            {branding?.reportFooter ||
+              `${branding?.name || t('Hospital Medical Record')} · ${t('Electronically generated clinical discharge summary')}`}
+          </span>
+          <span className="font-mono">
+            {summary.dischargeNumber} · {admission.patientName}
+            {admission.patientMrn ? ` · ${admission.patientMrn}` : ''}
+          </span>
         </div>
-        <div>
-          <div className="h-10 border-b border-slate-400 mb-1.5" />
-          <p className="font-bold text-slate-900 uppercase tracking-wide">{t('Attending Consultant')}</p>
-          <p className="text-slate-600">{admission.attendingDoctorName || t('Consultant Physician')}</p>
-        </div>
-        <div>
-          <div className="h-10 border-b border-slate-400 mb-1.5" />
-          <p className="font-bold text-slate-900 uppercase tracking-wide">{t('Patient / Attendant')}</p>
-          <p className="text-slate-500">{t('Summary & medication instructions received')}</p>
-        </div>
-      </div>
-
-      {/* Quiet Medico-Legal Footer Line */}
-      <div className="mt-5 pt-2 border-t border-slate-200 flex items-center justify-between text-[9px] text-slate-400">
-        <span>{branding?.name || t('Inpatient Medical Record')} · {t('Confidential Clinical Document')}</span>
-        <span className="font-mono">{summary.dischargeNumber}</span>
-      </div>
+      </footer>
     </div>
   );
 
   return (
     <>
+      <style>{'@media print { @page { size: A4 portrait; margin: 10mm; } }'}</style>
       <div
         data-print-hide
         className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-2 sm:p-4"
@@ -307,7 +398,7 @@ export function IpdDischargeSummaryPrint({ admission, summary, onClose }: IpdDis
                 {t('Discharge Summary')} — {summary.dischargeNumber}
               </h3>
               <p className="text-[11px] text-muted-foreground hidden sm:block">
-                {t('A4 Hospital Clinical Record · Ready for print or PDF export')}
+                {t('A4 Official Hospital Clinical Record · Print or Save as PDF')}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
