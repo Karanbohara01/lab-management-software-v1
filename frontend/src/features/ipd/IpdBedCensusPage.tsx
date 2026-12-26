@@ -7,7 +7,6 @@ import {
   ArrowRightLeft,
   BedDouble,
   CheckCircle2,
-  Clock,
   GripVertical,
   LayoutGrid,
   Plus,
@@ -59,7 +58,7 @@ const TRIAGE_PRIORITY: Record<TriageLevel, number> = {
   ROUTINE: 2,
 };
 
-function getBedRailClass(bed: IpdBed, admission?: IpdAdmission): string {
+function getStatusDotClass(bed: IpdBed, admission?: IpdAdmission): string {
   if (bed.status === 'OCCUPIED') {
     if (admission?.triageLevel === 'CRITICAL') return 'bg-rose-600';
     if (admission?.triageLevel === 'URGENT') return 'bg-amber-500';
@@ -1071,20 +1070,18 @@ export function IpdBedCensusPage() {
                               else void handleBedStatusChange(bed.id, 'VACANT');
                             }}
                             className={cn(
-                              'group relative overflow-hidden rounded-xl border bg-surface p-2.5 pl-3.5 text-left transition-all duration-200 cursor-pointer select-none flex flex-col justify-between gap-1.5 hover:-translate-y-0.5 hover:shadow-md',
+                              'group relative rounded-xl border bg-surface p-3 text-left transition-all duration-150 cursor-pointer select-none flex flex-col justify-between gap-2',
                               isDropHovered
-                                ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/8 scale-[1.02]'
+                                ? 'border-emerald-500 ring-2 ring-emerald-500/35 bg-emerald-500/[0.04]'
                                 : isDropTarget
-                                ? 'border-dashed border-emerald-500/70 bg-emerald-500/[0.03]'
-                                : 'border-border hover:border-foreground/25',
+                                ? 'border-dashed border-emerald-500/70'
+                                : isCritical
+                                ? 'border-rose-500/45 hover:border-rose-500/70'
+                                : 'border-border hover:border-foreground/25 hover:shadow-xs',
                               draggingBed?.id === bed.id && 'opacity-50 scale-[0.98]',
                             )}
                           >
-                            <span
-                              className={cn('absolute inset-y-0 left-0 w-1', getBedRailClass(bed, adm))}
-                              aria-hidden
-                            />
-                            <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center justify-between gap-1.5">
                               <span className="text-xs font-semibold text-foreground truncate">{bed.bedNumber}</span>
                               {isCritical ? (
                                 <span className="relative flex h-2 w-2 shrink-0" title={t('Critical triage')}>
@@ -1092,19 +1089,17 @@ export function IpdBedCensusPage() {
                                   <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600" />
                                 </span>
                               ) : (
-                                <span className="text-[10px] text-muted-foreground tabular-nums">
-                                  {isOccupied && adm ? `D${Math.max(1, adm.losDays)}` : isVacant ? t('Free') : t('Clean')}
-                                </span>
+                                <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', getStatusDotClass(bed, adm))} />
                               )}
                             </div>
 
-                            <div className="flex items-center justify-center rounded-lg bg-gradient-to-b from-surface-muted/60 to-surface-muted/20 py-1.5">
+                            <div className="flex items-center justify-center py-0.5">
                               <IpdBedIllustration
                                 status={bed.status}
                                 bedType={bed.bedType}
                                 triageLevel={adm?.triageLevel}
                                 size="compact"
-                                className="transition-transform duration-200 group-hover:scale-[1.05]"
+                                className="transition-transform duration-200 group-hover:scale-[1.04]"
                               />
                             </div>
 
@@ -1114,10 +1109,10 @@ export function IpdBedCensusPage() {
                                 : isDropTarget
                                 ? t('Drop to transfer')
                                 : isVacant
-                                ? `NPR ${bed.dailyRate}/d`
+                                ? `NPR ${bed.dailyRate.toLocaleString()}/d`
                                 : bed.status === 'RESERVED'
                                 ? t('Reserved')
-                                : t('Tap → Ready')}
+                                : t('Cleaning')}
                             </p>
                           </motion.div>
                         );
@@ -1139,6 +1134,20 @@ export function IpdBedCensusPage() {
                           ? Math.max(0, adm.runningChargesTotal - (adm.discountAmount ?? 0) - paid)
                           : 0;
 
+                        const statusLabel = isCritical
+                          ? t('Critical')
+                          : isUrgent
+                          ? t('Urgent')
+                          : isOccupied
+                          ? adm
+                            ? `Day ${Math.max(1, adm.losDays)}`
+                            : t('Occupied')
+                          : isVacant
+                          ? t('Vacant')
+                          : isReserved
+                          ? t('Reserved')
+                          : t('Cleaning');
+
                         return (
                           <motion.article
                             key={bed.id}
@@ -1153,97 +1162,77 @@ export function IpdBedCensusPage() {
                             }}
                             onDrop={(e) => handleVacantDrop(e as unknown as React.DragEvent, bed)}
                             className={cn(
-                              'group relative overflow-hidden rounded-2xl border bg-surface flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5',
+                              'group relative rounded-xl border bg-surface flex flex-col justify-between transition-all duration-150',
                               isDropHovered
-                                ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/[0.06] shadow-lg'
+                                ? 'border-emerald-500 ring-2 ring-emerald-500/35 bg-emerald-500/[0.03] shadow-sm'
                                 : isDropTarget
-                                ? 'border-dashed border-emerald-500/70 bg-emerald-500/[0.02]'
+                                ? 'border-dashed border-emerald-500/70'
                                 : isCritical
-                                ? 'border-rose-500/45 hover:border-rose-500/70 hover:shadow-md'
-                                : 'border-border/90 hover:border-foreground/20 hover:shadow-md',
+                                ? 'border-rose-500/45 hover:border-rose-500/70 hover:shadow-sm'
+                                : 'border-border hover:border-foreground/25 hover:shadow-sm',
                               draggingBed?.id === bed.id && 'opacity-50 scale-[0.98]',
                             )}
                           >
-                            {/* 3px Semantic Status Rail */}
-                            <span
-                              className={cn('absolute inset-y-0 left-0 w-[3px]', getBedRailClass(bed, adm))}
-                              aria-hidden
-                            />
-
-                            {/* Card Top + Body (clickable to Quick-Peek when occupied) */}
+                            {/* Clean Open Card Canvas — No Box-Inside-a-Box, No Left Stripe */}
                             <div
                               onClick={() => {
                                 if (isOccupied && bed.currentAdmissionId) setPeekBedId(bed.id);
                               }}
-                              className={cn('p-3.5 pl-4 flex-1 flex flex-col', isOccupied && 'cursor-pointer')}
+                              className={cn('p-4 flex-1 flex flex-col', isOccupied && 'cursor-pointer')}
                             >
-                              {/* Bed Header Row */}
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {isOccupied && (
+                              {/* Top Row: Bed Title + Quiet Single Status Indicator */}
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    {isOccupied && (
+                                      <span
+                                        title={t('Drag onto any vacant bed to transfer')}
+                                        className="text-muted-foreground/45 group-hover:text-muted-foreground transition-colors cursor-grab active:cursor-grabbing shrink-0"
+                                      >
+                                        <GripVertical className="h-3.5 w-3.5" />
+                                      </span>
+                                    )}
                                     <span
-                                      title={t('Drag onto any vacant bed to transfer')}
-                                      className="text-muted-foreground/50 group-hover:text-muted-foreground transition-colors cursor-grab active:cursor-grabbing shrink-0"
+                                      title={bed.bedNumber}
+                                      className="text-sm font-semibold tracking-tight text-foreground truncate"
                                     >
-                                      <GripVertical className="h-3.5 w-3.5" />
+                                      {bed.bedNumber}
                                     </span>
-                                  )}
-                                  <span
-                                    title={bed.bedNumber}
-                                    className="text-sm font-semibold tracking-tight text-foreground truncate"
-                                  >
-                                    {bed.bedNumber}
-                                  </span>
-                                  {bed.roomNumber && (
-                                    <span className="text-[10px] text-muted-foreground shrink-0">
-                                      · {t('Rm')} {bed.roomNumber}
-                                    </span>
-                                  )}
+                                  </div>
+                                  <p className="mt-0.5 text-[11px] text-muted-foreground truncate tabular-nums">
+                                    {bed.bedType
+                                      .replace(/_/g, ' ')
+                                      .toLowerCase()
+                                      .replace(/\b\w/g, (c) => c.toUpperCase())}
+                                    {bed.roomNumber ? ` · ${t('Rm')} ${bed.roomNumber}` : ''}
+                                    {` · NPR ${bed.dailyRate.toLocaleString()}/d`}
+                                  </p>
                                 </div>
 
-                                {/* Status / Clinical Acuity Pill */}
-                                {isCritical ? (
-                                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600/12 border border-rose-500/30 px-2 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300 shrink-0">
-                                    <span className="relative flex h-1.5 w-1.5">
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center gap-1.5 text-[11px] font-medium shrink-0 tabular-nums pt-0.5',
+                                    isCritical
+                                      ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                      : 'text-muted-foreground',
+                                  )}
+                                >
+                                  {isCritical ? (
+                                    <span className="relative flex h-2 w-2">
                                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-60 [animation-duration:2.4s]" />
-                                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-600" />
+                                      <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600" />
                                     </span>
-                                    {t('Critical')}
-                                  </span>
-                                ) : isUrgent ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300 shrink-0">
-                                    {t('Urgent')}
-                                  </span>
-                                ) : isOccupied ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
-                                    <Clock className="h-2.5 w-2.5" />
-                                    {adm ? `Day ${Math.max(1, adm.losDays)}` : t('Occupied')}
-                                  </span>
-                                ) : isVacant ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
-                                    {t('Vacant')}
-                                  </span>
-                                ) : isReserved ? (
-                                  <span className="inline-flex items-center rounded-full bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300 shrink-0">
-                                    {t('Reserved')}
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center rounded-full bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300 shrink-0">
-                                    {t('Cleaning')}
-                                  </span>
-                                )}
+                                  ) : (
+                                    <span className={cn('h-1.5 w-1.5 rounded-full', getStatusDotClass(bed, adm))} />
+                                  )}
+                                  {statusLabel}
+                                </span>
                               </div>
 
-                              {/* Bed Meta */}
-                              <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-                                <span className="truncate">{bed.bedType.replace(/_/g, ' ')}</span>
-                                <span className="font-mono tabular-nums shrink-0">NPR {bed.dailyRate}/d</span>
-                              </div>
-
-                              {/* Patient Clinical Snapshot or Sculpted 3/4 Hospital Room Bay */}
+                              {/* Hero 3/4 Hospital Bed Floating Directly on Clean Surface */}
                               {isOccupied && bed.patientName ? (
-                                <div className="mt-2.5 flex-1 space-y-2">
-                                  <div className="relative rounded-xl border border-border/70 bg-gradient-to-b from-surface-muted/70 via-surface-muted/35 to-surface px-2.5 py-2 flex items-center gap-2.5 overflow-hidden">
+                                <div className="mt-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                                  <div className="flex items-center gap-3">
                                     <IpdBedIllustration
                                       status={bed.status}
                                       bedType={bed.bedType}
@@ -1252,50 +1241,42 @@ export function IpdBedCensusPage() {
                                       className="transition-transform duration-200 group-hover:scale-[1.04]"
                                     />
                                     <div className="min-w-0 flex-1 space-y-0.5">
-                                      <div className="flex items-center justify-between gap-1">
-                                        <p className="text-xs font-semibold text-foreground truncate leading-snug">
-                                          {bed.patientName}
-                                        </p>
-                                        {isCritical && adm && (
-                                          <span className="text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
-                                            D{Math.max(1, adm.losDays)}
-                                          </span>
-                                        )}
-                                      </div>
+                                      <p className="text-xs font-semibold text-foreground truncate leading-snug">
+                                        {bed.patientName}
+                                      </p>
                                       <p className="text-[11px] text-muted-foreground truncate">
                                         {adm?.admittingDiagnosis ||
                                           `${bed.patientMrn || `ADM-${bed.currentAdmissionId}`}${
                                             bed.patientAgeGender ? ` · ${bed.patientAgeGender}` : ''
                                           }`}
                                       </p>
-                                      <p className="text-[10px] text-muted-foreground/90 truncate">
-                                        {adm?.attendingDoctorName || bed.admittingDoctorName || t('Unassigned doctor')}
+                                      <p className="text-[11px] text-muted-foreground/80 truncate">
+                                        {adm?.attendingDoctorName || bed.admittingDoctorName || t('Unassigned')}
                                       </p>
                                     </div>
                                   </div>
 
-                                  {/* Safety & Folio Micro-Indicators */}
                                   {(adm?.allergies ||
                                     (adm?.codeStatus && adm.codeStatus !== 'FULL_CODE') ||
                                     due > 0) && (
-                                    <div className="flex flex-wrap items-center gap-1">
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
                                       {adm?.allergies && (
                                         <span
                                           title={`${t('Allergy')}: ${adm.allergies}`}
-                                          className="inline-flex items-center gap-0.5 rounded bg-rose-500/10 border border-rose-500/25 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300"
+                                          className="inline-flex items-center gap-1 rounded bg-rose-500/10 px-1.5 py-0.5 font-semibold text-rose-700 dark:text-rose-300"
                                         >
                                           <AlertTriangle className="h-2.5 w-2.5" />
                                           {t('Allergy')}
                                         </span>
                                       )}
                                       {adm?.codeStatus && adm.codeStatus !== 'FULL_CODE' && (
-                                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 font-semibold text-amber-800 dark:text-amber-300">
                                           <ShieldAlert className="h-2.5 w-2.5" />
                                           {adm.codeStatus.replace(/_/g, ' ')}
                                         </span>
                                       )}
                                       {due > 0 && (
-                                        <span className="ml-auto text-[10px] font-mono font-medium text-muted-foreground tabular-nums">
+                                        <span className="ml-auto font-mono font-medium text-muted-foreground tabular-nums">
                                           {t('Due')} {due.toLocaleString()}
                                         </span>
                                       )}
@@ -1303,55 +1284,30 @@ export function IpdBedCensusPage() {
                                   )}
                                 </div>
                               ) : (
-                                <div
-                                  className={cn(
-                                    'relative mt-2.5 flex-1 rounded-xl border px-3 py-2.5 flex flex-col items-center justify-center text-center transition-colors overflow-hidden',
-                                    isDropHovered
-                                      ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                      : isDropTarget
-                                      ? 'border-dashed border-emerald-500/60 bg-emerald-500/[0.04] text-emerald-700 dark:text-emerald-300'
-                                      : 'border-border/60 bg-gradient-to-b from-surface-muted/65 via-surface-muted/25 to-surface text-muted-foreground',
-                                  )}
-                                >
+                                <div className="my-2 flex-1 flex flex-col items-center justify-center py-2">
                                   <IpdBedIllustration
                                     status={bed.status}
                                     bedType={bed.bedType}
                                     size="card"
-                                    className="transition-transform duration-300 ease-out group-hover:scale-[1.05]"
+                                    className="transition-transform duration-200 ease-out group-hover:scale-[1.04]"
                                   />
-                                  <span className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                                    <span
-                                      className={cn(
-                                        'h-1.5 w-1.5 rounded-full',
-                                        isDropTarget
-                                          ? 'bg-emerald-500'
-                                          : isVacant
-                                          ? 'bg-emerald-500'
-                                          : isReserved
-                                          ? 'bg-sky-500'
-                                          : 'bg-amber-500',
-                                      )}
-                                    />
-                                    {isDropTarget
-                                      ? t('Drop here to transfer')
-                                      : isVacant
-                                      ? t('Clean & Ready')
-                                      : isReserved
-                                      ? t('Reserved for incoming')
-                                      : t('Housekeeping turnover')}
-                                  </span>
+                                  {isDropTarget && (
+                                    <span className="mt-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                                      {t('Drop here to transfer')}
+                                    </span>
+                                  )}
                                 </div>
                               )}
                             </div>
 
-                            {/* Card Footer Actions */}
-                            <div className="px-3.5 pl-4 py-2 border-t border-border/70 bg-surface-muted/25 flex items-center gap-1.5">
+                            {/* Quiet Monochrome Footer Actions */}
+                            <div className="px-4 py-2.5 border-t border-border/60 flex items-center gap-1.5">
                               {isOccupied && bed.currentAdmissionId ? (
                                 <>
                                   <button
                                     type="button"
                                     onClick={() => navigate(`/app/ipd/patient/${bed.currentAdmissionId}`)}
-                                    className="flex-1 h-7 px-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] font-semibold transition-colors cursor-pointer"
+                                    className="flex-1 h-7 px-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] font-medium transition-colors cursor-pointer"
                                   >
                                     {t('Workstation')}
                                   </button>
@@ -1367,7 +1323,7 @@ export function IpdBedCensusPage() {
                                     type="button"
                                     onClick={() => handleOpenTransferModal(bed)}
                                     title={t('Transfer Bed')}
-                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors cursor-pointer"
                                   >
                                     <ArrowRightLeft className="h-3.5 w-3.5" />
                                   </button>
@@ -1375,7 +1331,7 @@ export function IpdBedCensusPage() {
                                     type="button"
                                     onClick={() => handleOpenWristband(bed)}
                                     title={t('Print Wristband')}
-                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors cursor-pointer"
                                   >
                                     <Printer className="h-3.5 w-3.5" />
                                   </button>
@@ -1385,17 +1341,17 @@ export function IpdBedCensusPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleOpenAdmitModal(bed)}
-                                    className="flex-1 h-7 inline-flex items-center justify-center gap-1 px-2.5 rounded-md border border-emerald-600/35 bg-emerald-600/10 hover:bg-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                                    className="flex-1 h-7 inline-flex items-center justify-center gap-1 px-2.5 rounded-md border border-border bg-surface hover:bg-primary hover:border-primary hover:text-primary-foreground text-foreground text-[11px] font-medium transition-colors cursor-pointer"
                                   >
                                     <Plus className="h-3 w-3" />
-                                    {t('Admit Here')}
+                                    {t('Admit')}
                                   </button>
                                   <button
                                     type="button"
                                     disabled={updatingBedId === bed.id}
                                     onClick={() => void handleBedStatusChange(bed.id, 'CLEANING_MAINTENANCE')}
                                     title={t('Mark Cleaning / Maintenance')}
-                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
                                   >
                                     <Wrench className="h-3.5 w-3.5" />
                                   </button>
@@ -1405,10 +1361,10 @@ export function IpdBedCensusPage() {
                                   type="button"
                                   disabled={updatingBedId === bed.id}
                                   onClick={() => void handleBedStatusChange(bed.id, 'VACANT')}
-                                  className="w-full h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-md border border-amber-600/35 bg-amber-500/10 hover:bg-amber-600 hover:text-white text-amber-800 dark:text-amber-300 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                  className="w-full h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-md border border-border bg-surface hover:bg-surface-muted text-foreground text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50"
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  {t('Mark Clean & Ready')}
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+                                  {t('Mark Ready')}
                                 </button>
                               )}
                             </div>
