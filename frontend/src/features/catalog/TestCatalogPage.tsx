@@ -70,13 +70,22 @@ export function TestCatalogPage() {
   };
 
   const columns: Column<TestListItem>[] = [
-    { key: 'code', header: t('Code'), cell: (row) => <span className="font-mono text-xs">{row.code}</span> },
+    {
+      key: 'code',
+      header: t('Code'),
+      cell: (row) => <span className="whitespace-nowrap font-mono text-xs">{row.code}</span>,
+    },
     {
       key: 'name',
       header: t('Test'),
       cell: (row) => (
         <span className="inline-flex flex-wrap items-center gap-1.5">
           <span className="font-medium">{row.name}</span>
+          {row.type === 'PROFILE' && (
+            <Badge tone="warning" variant="subtle">
+              {t('Package')}
+            </Badge>
+          )}
           {row.hasInterpretation && (
             <Badge tone="info" variant="subtle">
               {t('Interpretation')}
@@ -87,7 +96,19 @@ export function TestCatalogPage() {
     },
     { key: 'dept', header: t('Department'), cell: (row) => row.departmentName, hideOnMobile: true },
     { key: 'specimen', header: t('Specimen'), cell: (row) => t(SPECIMEN_LABELS[row.specimenType]), hideOnMobile: true },
-    { key: 'params', header: t('Params'), cell: (row) => row.parameterCount, hideOnMobile: true },
+    {
+      key: 'params',
+      header: t('Params / Tests'),
+      cell: (row) =>
+        row.type === 'PROFILE' ? (
+          <span className="whitespace-nowrap font-medium text-sky-700 dark:text-sky-300">
+            {row.memberCount} {row.memberCount === 1 ? t('test') : t('tests')}
+          </span>
+        ) : (
+          row.parameterCount
+        ),
+      hideOnMobile: true,
+    },
     {
       key: 'price',
       header: t('Price / B2B / Comm.'),
