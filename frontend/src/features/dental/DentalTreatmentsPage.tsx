@@ -523,8 +523,8 @@ export function DentalTreatmentsPage() {
             />
           ) : (
             <>
-              {/* Mobile / Tablet / Compact-Laptop Chairside Cards */}
-              <div className="divide-y divide-border xl:hidden">
+              {/* Mobile / Tablet Chairside Cards (< lg) */}
+              <div className="divide-y divide-border lg:hidden">
                 {pageData.content.map((s) => {
                   const net = Math.max(0, s.feeAmount - s.discountAmount);
                   const due = Math.max(0, net - s.paidAmount);
@@ -626,18 +626,15 @@ export function DentalTreatmentsPage() {
                 })}
               </div>
 
-              {/* Wide Desktop Table */}
-              <div className="hidden overflow-x-auto xl:block">
-                <table className="w-full text-sm">
+              {/* Zero-Scroll Fixed-Width Desktop Table (lg+) */}
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-sm">
                   <thead>
-                    <tr className="border-b border-border text-left text-label uppercase text-muted">
-                      <th className="px-4 py-3">{t('Session / Package')}</th>
-                      <th className="px-4 py-3">{t('Patient')}</th>
-                      <th className="px-4 py-3">{t('Procedure & FDI Tooth')}</th>
-                      <th className="px-4 py-3">{t('Consent')}</th>
-                      <th className="px-4 py-3">{t('Fee & IRD')}</th>
-                      <th className="px-4 py-3">{t('Status')}</th>
-                      <th className="px-4 py-3 text-right">{t('Actions')}</th>
+                    <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <th className="w-[22%] px-3.5 py-2.5">{t('Patient & Session')}</th>
+                      <th className="w-[28%] px-3 py-2.5">{t('Procedure, FDI & Consent')}</th>
+                      <th className="w-[22%] px-3 py-2.5">{t('Fee & Status')}</th>
+                      <th className="w-[28%] px-3.5 py-2.5 text-right">{t('Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70">
@@ -647,115 +644,113 @@ export function DentalTreatmentsPage() {
                       const pct = Math.min(100, Math.round((s.sessionIndex / Math.max(1, s.totalSessions)) * 100));
                       return (
                         <tr key={s.id} className="hover:bg-surface-muted/40">
-                          <td className="px-4 py-3">
-                            <div className="font-mono text-xs font-semibold text-foreground">{s.sessionNumber}</div>
-                            <div className="text-[11px] text-muted">{s.scheduledDate}</div>
+                          <td className="px-3.5 py-3 align-top">
+                            <div className="font-semibold text-foreground truncate" title={s.patientName}>{s.patientName}</div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+                              <span className="font-mono font-semibold text-primary">{s.sessionNumber}</span>
+                              <span className="font-mono">{s.patientMrn || '—'}</span>
+                            </div>
                             {s.totalSessions > 1 ? (
-                              <div className="mt-1 w-28 space-y-0.5">
+                              <div className="mt-1.5 max-w-[140px] space-y-0.5">
                                 <div className="flex items-center justify-between text-[10px] font-semibold">
                                   <span className="text-sky-600 dark:text-sky-400">
                                     #{s.sessionIndex}/{s.totalSessions}
                                   </span>
-                                  <span className="font-mono text-muted">{s.packageCode || `${pct}%`}</span>
+                                  <span className="font-mono text-muted">{pct}%</span>
                                 </div>
                                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
                                   <div className="h-full rounded-full bg-sky-600" style={{ width: `${pct}%` }} />
                                 </div>
                               </div>
                             ) : (
-                              s.packageCode && (
-                                <div className="mt-0.5 inline-block rounded bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-                                  {s.packageCode}
-                                </div>
-                              )
+                              <div className="mt-0.5 text-[10px] text-muted">{s.scheduledDate}</div>
                             )}
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="font-semibold text-foreground">{s.patientName}</div>
-                            <div className="text-xs text-muted">{s.patientMrn || '—'}</div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-foreground">{s.procedureName}</div>
-                            <div className="text-xs text-muted">
-                              {s.category.replace('_', ' ')}
+                          <td className="px-3 py-3 align-top">
+                            <div className="text-xs font-semibold text-foreground truncate" title={s.procedureName}>
+                              {s.procedureName}
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] text-muted">
+                              {s.category.replace(/_/g, ' ')}
                               {s.toothNumbers ? ` · FDI #${s.toothNumbers}` : s.arch ? ` · ${s.arch}` : ''}
-                              {s.toothSurfaces ? ` (${s.toothSurfaces})` : ''}
+                            </div>
+                            <div className="mt-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setConsentItem(s)}
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                  s.consentSigned
+                                    ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                    : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300'
+                                }`}
+                              >
+                                <PenTool className="h-3 w-3" aria-hidden />
+                                {s.consentSignedAt ? t('Digital Consent ✓') : s.consentSigned ? t('Consent ✓') : t('Sign Consent')}
+                              </button>
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => setConsentItem(s)}
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                                s.consentSigned
-                                  ? 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
-                                  : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300'
-                              }`}
-                            >
-                              <PenTool className="h-3 w-3" aria-hidden />
-                              {s.consentSignedAt ? t('Digital ✓') : s.consentSigned ? t('Consent ✓') : t('Sign Consent')}
-                            </button>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-mono text-xs font-semibold">{formatMoney(net)}</div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          <td className="px-3 py-3 align-top">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">{formatMoney(net)}</span>
                               <Badge tone={s.paymentStatus === 'PAID' ? 'success' : s.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
                                 {s.paymentStatus}
                               </Badge>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <Badge tone={STATUS_TONE[s.status] ?? 'neutral'}>{s.status.replace(/_/g, ' ')}</Badge>
                               {s.invoiceId && (
                                 <Link
                                   to={`/app/invoices/${s.invoiceId}`}
-                                  className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
+                                  title={s.invoiceNumber || ''}
+                                  className="inline-flex max-w-full items-center gap-0.5 truncate rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
                                 >
-                                  <FileCheck2 className="h-3 w-3" aria-hidden />
-                                  {s.invoiceNumber}
+                                  <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden />
+                                  <span className="truncate">{s.invoiceNumber}</span>
                                 </Link>
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <Badge tone={STATUS_TONE[s.status] ?? 'neutral'}>{s.status.replace('_', ' ')}</Badge>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex items-center gap-1">
+                          <td className="px-3.5 py-3 align-top text-right">
+                            <div className="flex flex-wrap items-center justify-end gap-1">
                               {canBill && !s.invoiceId && s.patientId && net > 0 && s.status !== 'CANCELLED' && (
-                                <Button variant="secondary" size="sm" loading={issuingId === s.id} onClick={() => handleIssueInvoice(s)}>
-                                  <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
-                                  {t('IRD Bill')}
+                                <Button variant="secondary" size="sm" className="h-7 px-2 text-[11px]" loading={issuingId === s.id} onClick={() => handleIssueInvoice(s)}>
+                                  <FileCheck2 className="h-3 w-3" aria-hidden />
+                                  {t('IRD')}
                                 </Button>
                               )}
                               {canBill && due > 0 && (
                                 <Button
                                   variant="secondary"
                                   size="sm"
+                                  className="h-7 px-2 text-[11px]"
                                   onClick={() => {
                                     setPayItem(s);
                                     setPayAmount(String(due));
                                   }}
                                 >
-                                  <Wallet className="h-3.5 w-3.5" aria-hidden />
+                                  <Wallet className="h-3 w-3" aria-hidden />
                                   {t('Pay')}
                                 </Button>
                               )}
-                              <Button variant="ghost" size="sm" onClick={() => setPostOpItem(s)} title={t('Print Post-Op Care Sheet')}>
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setPostOpItem(s)} title={t('Print Post-Op Care Sheet')}>
                                 <FileText className="h-3.5 w-3.5 text-sky-600" aria-hidden />
                               </Button>
-                              <Button variant="ghost" size="sm" onClick={() => sharePostOpWhatsApp(s)} title={t('Share Post-Op via WhatsApp')}>
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => sharePostOpWhatsApp(s)} title={t('Share Post-Op via WhatsApp')}>
                                 <MessageCircle className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
                               </Button>
-                              <Button variant="ghost" size="sm" onClick={() => setReceiptItem(s)} title={t('Print Receipt')}>
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setReceiptItem(s)} title={t('Print Receipt')}>
                                 <Printer className="h-3.5 w-3.5" aria-hidden />
                               </Button>
                               {canWrite && s.packageCode && s.sessionIndex < s.totalSessions && (
-                                <Button size="sm" variant="secondary" loading={bookingNextId === s.id} onClick={() => handleBookNext(s)}>
-                                  <Plus className="h-3.5 w-3.5" aria-hidden />
-                                  {t('Book #{n}/{total}', { n: s.sessionIndex + 1, total: s.totalSessions })}
+                                <Button size="sm" variant="secondary" className="h-7 px-2 text-[11px]" loading={bookingNextId === s.id} onClick={() => handleBookNext(s)}>
+                                  <Plus className="h-3 w-3" aria-hidden />
+                                  #{s.sessionIndex + 1}/{s.totalSessions}
                                 </Button>
                               )}
                               {canWrite && (
-                                <Button size="sm" variant="secondary" onClick={() => openEditModal(s)}>
-                                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-                                  {s.status === 'COMPLETED' ? t('View Log') : t('Log & Complete')}
+                                <Button size="sm" variant="secondary" className="h-7 px-2 text-[11px]" onClick={() => openEditModal(s)}>
+                                  <SlidersHorizontal className="h-3 w-3" aria-hidden />
+                                  {s.status === 'COMPLETED' ? t('Log') : t('Complete')}
                                 </Button>
                               )}
                             </div>

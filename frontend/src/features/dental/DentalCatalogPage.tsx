@@ -388,8 +388,8 @@ export function DentalCatalogPage() {
           />
         ) : (
           <>
-            {/* Mobile / Tablet Responsive Cards */}
-            <div className="divide-y divide-border md:hidden">
+            {/* Mobile / Tablet Responsive Cards (< lg) */}
+            <div className="divide-y divide-border lg:hidden">
               {filteredItems.map((item) => {
                 const savings = computeDentalPackageSavings(item.unitPrice, item.defaultSessions, item.packagePrice);
                 return (
@@ -444,18 +444,16 @@ export function DentalCatalogPage() {
               })}
             </div>
 
-            {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-sm">
+            {/* Zero-Scroll Fixed-Width Desktop Table (lg+) */}
+            <div className="hidden lg:block">
+              <table className="w-full table-fixed text-sm">
                 <thead>
-                  <tr className="border-b border-border text-left text-label uppercase text-muted">
-                    <th className="px-4 py-3">{t('Code & Procedure')}</th>
-                    <th className="px-4 py-3">{t('Category')}</th>
-                    <th className="px-4 py-3">{t('Visits / Duration')}</th>
-                    <th className="px-4 py-3 text-right">{t('Per Visit')}</th>
-                    <th className="px-4 py-3 text-right">{t('Package')}</th>
-                    <th className="px-4 py-3">{t('Status')}</th>
-                    <th className="px-4 py-3 text-right">{t('Actions')}</th>
+                  <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    <th className="w-[34%] px-3.5 py-2.5">{t('Procedure & Code')}</th>
+                    <th className="w-[18%] px-3 py-2.5">{t('Category & Duration')}</th>
+                    <th className="w-[16%] px-3 py-2.5 text-right">{t('Per Visit')}</th>
+                    <th className="w-[16%] px-3 py-2.5 text-right">{t('Package')}</th>
+                    <th className="w-[16%] px-3.5 py-2.5 text-right">{t('Status & Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
@@ -463,23 +461,25 @@ export function DentalCatalogPage() {
                     const savings = computeDentalPackageSavings(item.unitPrice, item.defaultSessions, item.packagePrice);
                     return (
                       <tr key={item.id} className="hover:bg-surface-muted/40">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-foreground">{item.name}</div>
+                        <td className="px-3.5 py-3 align-top">
+                          <div className="font-semibold text-foreground truncate" title={item.name}>{item.name}</div>
                           <div className="font-mono text-xs text-muted">{item.code}</div>
                           {item.contraindications && (
-                            <div className="mt-0.5 text-[11px] text-rose-600 dark:text-rose-400">
+                            <div className="mt-0.5 truncate text-[11px] text-rose-600 dark:text-rose-400" title={item.contraindications}>
                               {t('Caution')}: {item.contraindications}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3">
-                          <Badge tone="info">{item.category.replace('_', ' ')}</Badge>
+                        <td className="px-3 py-3 align-top">
+                          <Badge tone="info">{item.category.replace(/_/g, ' ')}</Badge>
+                          <div className="mt-1 text-[11px] text-muted">
+                            {item.defaultSessions} visit(s) · {item.durationMinutes}m
+                          </div>
                         </td>
-                        <td className="px-4 py-3 text-xs text-muted">
-                          {item.defaultSessions} visit(s) · {item.durationMinutes}m
+                        <td className="px-3 py-3 align-top text-right font-mono text-xs font-semibold tabular-nums">
+                          {formatMoney(item.unitPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold">{formatMoney(item.unitPrice)}</td>
-                        <td className="px-4 py-3 text-right font-mono">
+                        <td className="px-3 py-3 align-top text-right font-mono text-xs tabular-nums">
                           {item.packagePrice != null ? (
                             <div>
                               <div className="font-semibold text-foreground">{formatMoney(item.packagePrice)}</div>
@@ -493,23 +493,23 @@ export function DentalCatalogPage() {
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
-                          <Badge tone={item.active ? 'success' : 'neutral'}>{item.active ? t('Active') : t('Inactive')}</Badge>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {canEdit && (
-                            <div className="inline-flex items-center gap-1">
-                              <Button variant="ghost" size="sm" onClick={() => openDuplicate(item)} title={t('Clone as new variant')}>
-                                <Copy className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => openEdit(item)} title={t('Edit')}>
-                                <Edit2 className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => handleToggle(item.id)} title={t('Toggle active')}>
-                                <Power className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          )}
+                        <td className="px-3.5 py-3 align-top text-right">
+                          <div className="flex flex-col items-end gap-1">
+                            <Badge tone={item.active ? 'success' : 'neutral'}>{item.active ? t('Active') : t('Inactive')}</Badge>
+                            {canEdit && (
+                              <div className="inline-flex items-center gap-0.5">
+                                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openDuplicate(item)} title={t('Clone as new variant')}>
+                                  <Copy className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEdit(item)} title={t('Edit')}>
+                                  <Edit2 className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleToggle(item.id)} title={t('Toggle active')}>
+                                  <Power className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

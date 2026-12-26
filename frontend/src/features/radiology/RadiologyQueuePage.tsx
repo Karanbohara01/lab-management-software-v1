@@ -479,189 +479,247 @@ export function RadiologyQueuePage() {
               {t('No radiology orders match the selected filters.')}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-neutral-50/75 border-b border-neutral-200 text-neutral-500 font-semibold">
-                    <th className="py-3 px-4">{t('Order # / Date')}</th>
-                    <th className="py-3 px-4">{t('Patient Demographics')}</th>
-                    <th className="py-3 px-4">{t('Procedure & Modality')}</th>
-                    <th className="py-3 px-4">{t('Urgency')}</th>
-                    <th className="py-3 px-4">{t('Referring Doctor')}</th>
-                    <th className="py-3 px-4">{t('Status')}</th>
-                    <th className="py-3 px-4 text-right">{t('Workstation Actions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {displayedOrders.map((order) => {
-                    const isStat = order.urgency === 'STAT_EMERGENCY';
-                    const isUrgent = order.urgency === 'URGENT';
-
-                    return (
-                      <tr
-                        key={order.id}
-                        className={`hover:bg-neutral-50/70 transition-colors ${
-                          isStat ? 'bg-red-50/20' : ''
-                        }`}
-                      >
-                        {/* Order # / Date */}
-                        <td className="py-3 px-4">
-                          <div className="font-mono font-bold text-neutral-900">{order.orderNumber}</div>
-                          <div className="text-[11px] text-neutral-500">
-                            {new Date(order.createdAt).toLocaleDateString()}
+            <>
+              {/* Mobile / Tablet Radiology Cards (< lg) */}
+              <div className="divide-y divide-neutral-200 lg:hidden">
+                {displayedOrders.map((order) => {
+                  const isStat = order.urgency === 'STAT_EMERGENCY';
+                  const isUrgent = order.urgency === 'URGENT';
+                  return (
+                    <div
+                      key={order.id}
+                      className={`p-3.5 space-y-2.5 text-xs ${isStat ? 'bg-red-50/30 border-l-4 border-l-red-500' : ''}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-bold text-neutral-900">{order.orderNumber}</span>
+                            {isStat ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-700">STAT</span>
+                            ) : isUrgent ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Urgent</span>
+                            ) : null}
                           </div>
-                        </td>
-
-                        {/* Patient Demographics */}
-                        <td className="py-3 px-4">
-                          <div className="font-bold text-neutral-900">{order.patientName}</div>
+                          <div className="mt-0.5 font-bold text-sm text-neutral-900 truncate">{order.patientName}</div>
                           <div className="text-[11px] text-neutral-500">
                             {order.patientMrn ? `MRN: ${order.patientMrn}` : ''}{' '}
-                            {order.patientAgeGender ? `• ${order.patientAgeGender}` : ''}
+                            {order.patientAgeGender ? `· ${order.patientAgeGender}` : ''} · {order.referringDoctorName || t('Self / Hospital OPD')}
                           </div>
-                          {order.isPregnant && (
-                            <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-pink-100 text-pink-700">
-                              ⚠️ {t('Pregnant (Shielding Req)')}
-                            </span>
-                          )}
-                        </td>
+                        </div>
+                        <span
+                          className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            order.status === 'REPORTED' || order.status === 'VERIFIED'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : order.status === 'ACQUIRED'
+                              ? 'bg-cyan-100 text-cyan-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {order.status}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {order.items.map((it) => (
+                          <div key={it.id || it.procedureCode} className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-100 text-cyan-800">{it.modalityCode}</span>
+                            <span className="font-semibold text-neutral-900 truncate">{it.procedureName}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                        {(order.status === 'ORDERED' || order.status === 'SCHEDULED') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedOrderForAcquire(order);
+                              setIsAcquireModalOpen(true);
+                            }}
+                            className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
+                          >
+                            <FaXRay className="text-[10px]" />
+                            {t('Acquire')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/app/radiology/reporting?orderId=${order.id}`)}
+                          className="px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
+                        >
+                          <FaFileWaveform className="text-[10px]" />
+                          {t('Report')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLabelOrder(order)}
+                          className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg border border-neutral-200"
+                          title={t('Print Thermal Film Jacket Label')}
+                        >
+                          <FaTag className="text-[11px]" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-                        {/* Procedure & Modality */}
-                        <td className="py-3 px-4">
-                          {order.items.map((it) => (
-                            <div key={it.id || it.procedureCode} className="space-y-0.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-100 text-cyan-800">
+              {/* Zero-Scroll Fixed-Width Desktop Table (lg+) */}
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-neutral-50/75 border-b border-neutral-200 text-neutral-500 font-semibold uppercase text-[10px] tracking-wider">
+                      <th className="w-[24%] py-2.5 px-3.5">{t('Order & Patient')}</th>
+                      <th className="w-[30%] py-2.5 px-3">{t('Modality, Procedure & Ref')}</th>
+                      <th className="w-[20%] py-2.5 px-3">{t('Urgency & Status')}</th>
+                      <th className="w-[26%] py-2.5 px-3.5 text-right">{t('Workstation Actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100">
+                    {displayedOrders.map((order) => {
+                      const isStat = order.urgency === 'STAT_EMERGENCY';
+                      const isUrgent = order.urgency === 'URGENT';
+
+                      return (
+                        <tr
+                          key={order.id}
+                          className={`hover:bg-neutral-50/70 transition-colors ${
+                            isStat ? 'bg-red-50/20' : ''
+                          }`}
+                        >
+                          <td className="py-3 px-3.5 align-top">
+                            <div className="font-bold text-neutral-900 truncate" title={order.patientName}>{order.patientName}</div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-neutral-500">
+                              <span className="font-mono font-semibold text-neutral-800">{order.orderNumber}</span>
+                              {order.patientMrn && <span className="font-mono">{order.patientMrn}</span>}
+                            </div>
+                            <div className="text-[10px] text-neutral-500">
+                              {new Date(order.createdAt).toLocaleDateString()}
+                              {order.patientAgeGender ? ` · ${order.patientAgeGender}` : ''}
+                            </div>
+                            {order.isPregnant && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-pink-100 text-pink-700">
+                                {t('Pregnant (Shielding Req)')}
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-3 align-top">
+                            {order.items.map((it) => (
+                              <div key={it.id || it.procedureCode} className="flex items-center gap-1.5 min-w-0 mb-0.5">
+                                <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-100 text-cyan-800">
                                   {it.modalityCode}
                                 </span>
-                                <span className="font-semibold text-neutral-900">{it.procedureName}</span>
+                                <span className="font-semibold text-neutral-900 truncate" title={it.procedureName}>{it.procedureName}</span>
                               </div>
+                            ))}
+                            <div className="text-[11px] text-neutral-600 truncate">
+                              {order.referringDoctorName || t('Self / Hospital OPD')}
                             </div>
-                          ))}
-                          {order.clinicalIndication && (
-                            <div className="text-[11px] text-neutral-500 italic mt-0.5 truncate max-w-[220px]">
-                              {t('Ind')}: {order.clinicalIndication}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Urgency */}
-                        <td className="py-3 px-4">
-                          {isStat ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-red-100 text-red-700 border border-red-300 animate-pulse">
-                              <span className="w-2 h-2 rounded-full bg-red-600" />
-                              {t('STAT EMERGENCY')}
-                            </span>
-                          ) : isUrgent ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-                              {t('Urgent Priority')}
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-neutral-100 text-neutral-700">
-                              {t('Routine')}
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Referring Doctor */}
-                        <td className="py-3 px-4">
-                          <div className="text-neutral-800 font-medium">
-                            {order.referringDoctorName || t('Self / Hospital OPD')}
-                          </div>
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-3 px-4">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                              order.status === 'REPORTED' || order.status === 'VERIFIED'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : order.status === 'ACQUIRED'
-                                ? 'bg-cyan-100 text-cyan-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {order.status}
-                          </span>
-                        </td>
-
-                        {/* Workstation Actions */}
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {/* Acquire Scan button if ORDERED / SCHEDULED */}
-                            {(order.status === 'ORDERED' || order.status === 'SCHEDULED') && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedOrderForAcquire(order);
-                                  setIsAcquireModalOpen(true);
-                                }}
-                                className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1 transition-colors"
-                                title={t('Acquire Scan & Upload Images')}
-                              >
-                                <FaXRay className="text-[10px]" />
-                                {t('Acquire')}
-                              </button>
+                            {order.clinicalIndication && (
+                              <div className="text-[11px] text-neutral-500 italic mt-0.5 truncate" title={order.clinicalIndication}>
+                                {t('Ind')}: {order.clinicalIndication}
+                              </div>
                             )}
+                          </td>
 
-                            {/* DICOM Viewer button if ACQUIRED or REPORTED */}
-                            {(order.status === 'ACQUIRED' || order.status === 'REPORTED' || order.status === 'VERIFIED') && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    const studiesRes = await radiologyApi.studies.list({ search: order.orderNumber });
-                                    if (studiesRes.content && studiesRes.content.length > 0) {
-                                      setViewerStudy(studiesRes.content[0] || null);
-                                    } else {
-                                      // No study in PACS: say so. This used to open the viewer on a
-                                      // fabricated study — invented accession, exposure factors and a
-                                      // stock photograph — carrying this patient's name and MRN.
-                                      toast.error(
-                                        t('No acquired imaging study found in PACS for this order.'),
-                                      );
+                          <td className="py-3 px-3 align-top">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  order.status === 'REPORTED' || order.status === 'VERIFIED'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : order.status === 'ACQUIRED'
+                                    ? 'bg-cyan-100 text-cyan-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {order.status}
+                              </span>
+                              {isStat ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-700 border border-red-300">
+                                  {t('STAT')}
+                                </span>
+                              ) : isUrgent ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                  {t('Urgent')}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral-100 text-neutral-700">
+                                  {t('Routine')}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-3.5 align-top text-right">
+                            <div className="flex flex-wrap items-center justify-end gap-1">
+                              {(order.status === 'ORDERED' || order.status === 'SCHEDULED') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedOrderForAcquire(order);
+                                    setIsAcquireModalOpen(true);
+                                  }}
+                                  className="px-2 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                  title={t('Acquire Scan & Upload Images')}
+                                >
+                                  <FaXRay className="text-[10px]" />
+                                  {t('Acquire')}
+                                </button>
+                              )}
+
+                              {(order.status === 'ACQUIRED' || order.status === 'REPORTED' || order.status === 'VERIFIED') && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      const studiesRes = await radiologyApi.studies.list({ search: order.orderNumber });
+                                      if (studiesRes.content && studiesRes.content.length > 0) {
+                                        setViewerStudy(studiesRes.content[0] || null);
+                                      } else {
+                                        toast.error(
+                                          t('No acquired imaging study found in PACS for this order.'),
+                                        );
+                                      }
+                                    } catch (err) {
+                                      console.error('Error fetching study:', err);
+                                      toast.error(t('Could not load the imaging study for this order.'));
                                     }
-                                  } catch (err) {
-                                    console.error('Error fetching study:', err);
-                                    toast.error(t('Could not load the imaging study for this order.'));
-                                  }
-                                }}
-                                className="px-2.5 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1 transition-colors"
-                                title={t('Launch PACS / DICOM Viewer')}
+                                  }}
+                                  className="px-2 py-1 bg-neutral-900 hover:bg-black text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                  title={t('Launch PACS / DICOM Viewer')}
+                                >
+                                  <FaFilm className="text-[10px]" />
+                                  {t('PACS')}
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/app/radiology/reporting?orderId=${order.id}`)}
+                                className="px-2 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                title={t('Open Diagnostic Reporting Workstation')}
                               >
-                                <FaFilm className="text-[10px]" />
-                                {t('PACS View')}
+                                <FaFileWaveform className="text-[10px]" />
+                                {t('Report')}
                               </button>
-                            )}
 
-                            {/* Reporting Workstation button */}
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/app/radiology/reporting?orderId=${order.id}`)}
-                              className="px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1 transition-colors"
-                              title={t('Open Diagnostic Reporting Workstation')}
-                            >
-                              <FaFileWaveform className="text-[10px]" />
-                              {t('Report')}
-                            </button>
-
-                            {/* Print Film Envelope Label */}
-                            <button
-                              type="button"
-                              onClick={() => setLabelOrder(order)}
-                              className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors border border-neutral-200"
-                              title={t('Print Thermal Film Jacket Label')}
-                            >
-                              <FaTag className="text-[11px]" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              <button
+                                type="button"
+                                onClick={() => setLabelOrder(order)}
+                                className="p-1.5 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors border border-neutral-200 cursor-pointer"
+                                title={t('Print Thermal Film Jacket Label')}
+                              >
+                                <FaTag className="text-[11px]" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </main>

@@ -515,246 +515,235 @@ export function OpdQueuePage() {
         )}
       </div>
 
-      {/* Live OPD Queue Table (Desktop lg+) */}
+      {/* Zero-Scroll Fixed-Width OPD Queue Table (Desktop lg+) */}
       <div className="hidden lg:block overflow-hidden rounded-xl border border-border bg-surface shadow-card">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
+        <table className="w-full table-fixed text-left text-xs">
+          <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">
+            <tr>
+              <th className="w-[26%] px-3.5 py-2.5">{t('Token, Patient & Visit')}</th>
+              <th className="w-[26%] px-3 py-2.5">{t('Consultant, Priority & Vitals')}</th>
+              <th className="w-[24%] px-3 py-2.5">{t('Fee & Flow Status')}</th>
+              <th className="w-[24%] px-3.5 py-2.5 text-right">{t('Next Direction')}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/60">
+            {visitsLoading && !visitsPage ? (
+              <OpdTableSkeleton columns={4} rows={6} />
+            ) : visits.length === 0 ? (
               <tr>
-                <th className="px-4 py-3">{t('Token & Visit')}</th>
-                <th className="px-4 py-3">{t('Patient')}</th>
-                <th className="px-4 py-3">{t('Consultant & Room')}</th>
-                <th className="px-4 py-3">{t('Priority & Vitals')}</th>
-                <th className="px-4 py-3">{t('OPD Fee')}</th>
-                <th className="px-4 py-3">{t('Flow & Status')}</th>
-                <th className="px-4 py-3 text-right">{t('Next Direction')}</th>
+                <td colSpan={4}>
+                  <OpdEmptyState
+                    icon={<FlatTokenTicketIcon className="h-7 w-7" />}
+                    title={t('No OPD visits found')}
+                    description={t(
+                      'Register a new outpatient visit to assign a queue token, record nursing triage vitals, and start doctor consultation.',
+                    )}
+                    action={
+                      <Button size="sm" onClick={() => setRegisterOpen(true)} className="gap-1.5">
+                        <FlatReceptionDeskIcon className="h-4 w-4" />
+                        {t('Register First OPD Visit')}
+                      </Button>
+                    }
+                  />
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60">
-              {visitsLoading && !visitsPage ? (
-                <OpdTableSkeleton columns={7} rows={6} />
-              ) : visits.length === 0 ? (
-                <tr>
-                  <td colSpan={7}>
-                    <OpdEmptyState
-                      icon={<FlatTokenTicketIcon className="h-7 w-7" />}
-                      title={t('No OPD visits found')}
-                      description={t(
-                        'Register a new outpatient visit to assign a queue token, record nursing triage vitals, and start doctor consultation.',
+            ) : (
+              visits.map((v, idx) => {
+                const vital = v.latestVital;
+                const abnormal = isVitalAbnormal(vital);
+                const due = Math.max(0, (v.netFee || 0) - (v.paidAmount || 0));
+
+                const RowTag = skipMotion ? 'tr' : motion.tr;
+                const rowProps = skipMotion
+                  ? {}
+                  : {
+                      initial: { opacity: 0, y: 4 },
+                      animate: { opacity: 1, y: 0 },
+                      transition: { duration: 0.2, delay: Math.min(idx * 0.025, 0.25) },
+                    };
+
+                const priorityRowClass =
+                  v.triagePriority === 'EMERGENCY'
+                    ? 'border-l-4 border-l-rose-500 bg-rose-500/[0.025]'
+                    : v.triagePriority === 'URGENT'
+                      ? 'border-l-4 border-l-amber-400 bg-amber-500/[0.02]'
+                      : '';
+
+                return (
+                  <RowTag
+                    key={v.id}
+                    {...rowProps}
+                    className={`transition-colors hover:bg-surface-muted/40 ${priorityRowClass}`}
+                  >
+                    <td className="px-3.5 py-3 align-top">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="inline-flex shrink-0 items-center justify-center rounded-md bg-primary px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-primary-foreground tabular-nums">
+                          {v.tokenDisplay}
+                        </span>
+                        <span className="font-bold text-foreground truncate" title={v.patientName}>{v.patientName}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+                        <span className="font-mono">{v.patientMrn || t('WALK-IN')}</span>
+                        {v.patientAgeGender && <span>· {v.patientAgeGender}</span>}
+                        <span className="font-mono text-[10px]">· {v.visitNumber}</span>
+                      </div>
+                      {v.chiefComplaint && (
+                        <div className="mt-0.5 truncate text-[11px] text-muted-foreground" title={v.chiefComplaint}>
+                          {v.chiefComplaint}
+                        </div>
                       )}
-                      action={
-                        <Button size="sm" onClick={() => setRegisterOpen(true)} className="gap-1.5">
-                          <FlatReceptionDeskIcon className="h-4 w-4" />
-                          {t('Register First OPD Visit')}
-                        </Button>
-                      }
-                    />
-                  </td>
-                </tr>
-              ) : (
-                visits.map((v, idx) => {
-                  const vital = v.latestVital;
-                  const abnormal = isVitalAbnormal(vital);
-                  const due = Math.max(0, (v.netFee || 0) - (v.paidAmount || 0));
+                    </td>
 
-                  const RowTag = skipMotion ? 'tr' : motion.tr;
-                  const rowProps = skipMotion
-                    ? {}
-                    : {
-                        initial: { opacity: 0, y: 4 },
-                        animate: { opacity: 1, y: 0 },
-                        transition: { duration: 0.2, delay: Math.min(idx * 0.025, 0.25) },
-                      };
-
-                  const priorityRowClass =
-                    v.triagePriority === 'EMERGENCY'
-                      ? 'border-l-4 border-l-rose-500 bg-rose-500/[0.025]'
-                      : v.triagePriority === 'URGENT'
-                        ? 'border-l-4 border-l-amber-400 bg-amber-500/[0.02]'
-                        : '';
-
-                  return (
-                    <RowTag
-                      key={v.id}
-                      {...rowProps}
-                      className={`transition-colors hover:bg-surface-muted/40 ${priorityRowClass}`}
-                    >
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex min-w-[68px] items-center justify-center rounded-lg bg-primary px-2 py-1 font-mono text-xs font-extrabold text-primary-foreground tabular-nums">
-                            {v.tokenDisplay}
-                          </span>
-                        </div>
-                        <div className="mt-1 font-mono text-[10px] text-muted">{v.visitNumber}</div>
-                      </td>
-
-                      <td className="px-4 py-3">
-                        <div className="font-bold text-foreground">{v.patientName}</div>
-                        <div className="mt-0.5 text-[11px] text-muted">
-                          <span className="font-mono">{v.patientMrn || t('WALK-IN')}</span>
-                          {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''}
-                        </div>
-                        {v.chiefComplaint && (
-                          <div className="mt-0.5 line-clamp-1 max-w-[230px] text-[11px] text-muted-foreground">
-                            {v.chiefComplaint}
+                    <td className="px-3 py-3 align-top">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-foreground truncate">{v.doctorName}</span>
+                        <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
+                          {v.roomNumber || 'OPD-101'}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <OpdPriorityBadge priority={v.triagePriority} />
+                        {vital ? (
+                          <div
+                            className={`inline-flex flex-wrap items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                              abnormal
+                                ? 'border-danger/30 bg-danger/10 text-danger'
+                                : 'border-border bg-surface-muted text-foreground'
+                            }`}
+                          >
+                            {vital.bpSystolic != null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <FlatBloodPressureIcon className="h-3 w-3" />
+                                {vital.bpSystolic}/{vital.bpDiastolic ?? '--'}
+                              </span>
+                            )}
+                            {vital.spo2Percent != null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <FlatSpO2OximeterIcon className="h-3 w-3" />
+                                {vital.spo2Percent}%
+                              </span>
+                            )}
+                            {vital.temperatureC != null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <FlatThermometerIcon className="h-3 w-3" />
+                                {vital.temperatureC}°C
+                              </span>
+                            )}
                           </div>
+                        ) : (
+                          <span className="text-[10px] italic text-muted">{t('Awaiting vitals')}</span>
                         )}
-                      </td>
+                      </div>
+                    </td>
 
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-foreground">{v.doctorName}</div>
-                        <div className="mt-0.5 text-[11px] text-muted">
-                          {v.departmentName || t('General Medicine')} ·{' '}
-                          <span className="font-semibold text-foreground">{v.roomNumber || 'OPD-101'}</span>
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <OpdPriorityBadge priority={v.triagePriority} />
-                          {vital ? (
-                            <div
-                              className={`inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                                abnormal
-                                  ? 'border-danger/30 bg-danger/10 text-danger'
-                                  : 'border-border bg-surface-muted text-foreground'
-                              }`}
-                            >
-                              {vital.bpSystolic != null && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <FlatBloodPressureIcon className="h-3.5 w-3.5" />
-                                  {vital.bpSystolic}/{vital.bpDiastolic ?? '--'}
-                                </span>
-                              )}
-                              {vital.spo2Percent != null && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <FlatSpO2OximeterIcon className="h-3.5 w-3.5" />
-                                  {vital.spo2Percent}%
-                                </span>
-                              )}
-                              {vital.temperatureC != null && (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <FlatThermometerIcon className="h-3.5 w-3.5" />
-                                  {vital.temperatureC}°C
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-[11px] italic text-muted">{t('Awaiting vitals')}</span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                        <div className="font-bold text-foreground">{formatMoney(v.netFee)}</div>
+                    <td className="px-3 py-3 align-top tabular-nums">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold text-foreground">{formatMoney(v.netFee)}</span>
                         {v.paymentStatus === 'PAID' ? (
                           <span className="text-[10px] font-semibold text-success">
-                            {t('Paid ({method})', { method: v.paymentMethod || 'CASH' })}
+                            {t('Paid')} ({v.paymentMethod || 'CASH'})
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => openCollectModal(v)}
-                            className="mt-0.5 inline-flex items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning hover:bg-warning/25"
+                            className="inline-flex items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold text-warning hover:bg-warning/25 cursor-pointer"
                           >
                             <Wallet className="h-3 w-3" />
-                            {t('Collect {amount}', { amount: formatMoney(due) })}
+                            {t('Pay')} {formatMoney(due)}
                           </button>
                         )}
-                      </td>
+                      </div>
+                      <div className="mt-1 space-y-1">
+                        <OpdStatusBadge status={v.status} />
+                        <OpdVisitJourneyBar status={v.status} variant="compact" />
+                      </div>
+                    </td>
 
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="space-y-1">
-                          <OpdStatusBadge status={v.status} />
-                          <OpdVisitJourneyBar status={v.status} variant="compact" />
-                        </div>
-                      </td>
-
-                      <td className="px-4 py-3 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {v.status === 'WAITING' ? (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
-                                className="h-7 gap-1 px-2.5 text-[11px]"
-                              >
-                                <FlatTriageVitalsIcon className="h-3.5 w-3.5" />
-                                {t('Triage Vitals')}
-                                <ArrowRight className="h-3 w-3" aria-hidden />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleCallFromQueue(v)}
-                                className="h-7 px-2 text-[11px]"
-                              >
-                                {t('Consult')}
-                              </Button>
-                            </>
-                          ) : v.status === 'VITALS_DONE' ? (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
-                                className="h-7 px-2 text-[11px]"
-                              >
-                                {t('Vitals')}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                onClick={() => handleCallFromQueue(v)}
-                                className="h-7 gap-1 px-2.5 text-[11px]"
-                              >
-                                <FlatDoctorDeskIcon className="h-3.5 w-3.5" />
-                                {t('Call Doctor')}
-                                <ArrowRight className="h-3 w-3" aria-hidden />
-                              </Button>
-                            </>
-                          ) : v.status === 'IN_CONSULTATION' ? (
+                    <td className="px-3.5 py-3 align-top text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        {v.status === 'WAITING' ? (
+                          <>
                             <Button
                               size="sm"
                               variant="primary"
-                              onClick={() => navigate(`/app/opd/consult/${v.id}`)}
-                              className="h-7 gap-1 px-2.5 text-[11px]"
+                              onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
+                              className="h-7 gap-1 px-2 text-[11px]"
                             >
-                              <FlatStethoscopeIcon className="h-3.5 w-3.5" />
-                              {t('Continue EMR')}
+                              <FlatTriageVitalsIcon className="h-3.5 w-3.5" />
+                              {t('Triage')}
                               <ArrowRight className="h-3 w-3" aria-hidden />
                             </Button>
-                          ) : (
                             <Button
                               size="sm"
                               variant="secondary"
-                              onClick={() => navigate(`/app/opd/consult/${v.id}`)}
-                              className="h-7 gap-1 px-2.5 text-[11px]"
+                              onClick={() => handleCallFromQueue(v)}
+                              className="h-7 px-2 text-[11px]"
                             >
-                              <FlatClipboardNoteIcon className="h-3.5 w-3.5" />
-                              {t('View Summary')}
+                              {t('Consult')}
                             </Button>
-                          )}
+                          </>
+                        ) : v.status === 'VITALS_DONE' ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
+                              className="h-7 px-2 text-[11px]"
+                            >
+                              {t('Vitals')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => handleCallFromQueue(v)}
+                              className="h-7 gap-1 px-2 text-[11px]"
+                            >
+                              <FlatDoctorDeskIcon className="h-3.5 w-3.5" />
+                              {t('Call')}
+                              <ArrowRight className="h-3 w-3" aria-hidden />
+                            </Button>
+                          </>
+                        ) : v.status === 'IN_CONSULTATION' ? (
                           <Button
                             size="sm"
-                            variant="ghost"
-                            title={t('Print Token Slip')}
-                            aria-label={t('Print Token Slip')}
-                            onClick={() => setSlipVisit(v)}
-                            className="h-7 w-7 p-0"
+                            variant="primary"
+                            onClick={() => navigate(`/app/opd/consult/${v.id}`)}
+                            className="h-7 gap-1 px-2.5 text-[11px]"
                           >
-                            <FlatPrinterReceiptIcon className="h-4 w-4" />
+                            <FlatStethoscopeIcon className="h-3.5 w-3.5" />
+                            {t('EMR')}
+                            <ArrowRight className="h-3 w-3" aria-hidden />
                           </Button>
-                        </div>
-                      </td>
-                    </RowTag>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => navigate(`/app/opd/consult/${v.id}`)}
+                            className="h-7 gap-1 px-2 text-[11px]"
+                          >
+                            <FlatClipboardNoteIcon className="h-3.5 w-3.5" />
+                            {t('Summary')}
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title={t('Print Token Slip')}
+                          aria-label={t('Print Token Slip')}
+                          onClick={() => setSlipVisit(v)}
+                          className="h-7 w-7 p-0"
+                        >
+                          <FlatPrinterReceiptIcon className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </td>
+                  </RowTag>
+                );
+              })
+            )}
+          </tbody>
+        </table>
       </div>
 
       {/* Registration Modal */}

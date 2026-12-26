@@ -501,8 +501,8 @@ export function DermatologyQueuePage() {
           />
         ) : (
           <>
-            {/* Mobile / Tablet Responsive Cards */}
-            <div className="divide-y divide-border md:hidden">
+            {/* Mobile / Tablet Responsive Cards (< lg) */}
+            <div className="divide-y divide-border lg:hidden">
               {visitsPage.content.map((v) => {
                 const balance = Math.max(0, v.consultationFee - v.paidAmount);
                 const fitz = FITZPATRICK_SCALE.find((f) => f.value === v.fitzpatrickType);
@@ -571,18 +571,15 @@ export function DermatologyQueuePage() {
               })}
             </div>
 
-            {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-sm">
+            {/* Zero-Scroll Fixed-Width Desktop Table (lg+) */}
+            <div className="hidden lg:block">
+            <table className="w-full table-fixed text-sm">
               <thead>
-                <tr className="border-b border-border text-left text-label uppercase text-muted">
-                  <th className="px-4 py-3">{t('Visit #')}</th>
-                  <th className="px-4 py-3">{t('Patient')}</th>
-                  <th className="px-4 py-3">{t('Dermatologist & Type')}</th>
-                  <th className="px-4 py-3">{t('Fitzpatrick & Complaint')}</th>
-                  <th className="px-4 py-3">{t('Fee Status')}</th>
-                  <th className="px-4 py-3">{t('Status')}</th>
-                  <th className="px-4 py-3 text-right">{t('Workspace')}</th>
+                <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <th className="w-[23%] px-3.5 py-2.5">{t('Patient & Visit')}</th>
+                  <th className="w-[33%] px-3 py-2.5">{t('Doctor, Skin & Clinical')}</th>
+                  <th className="w-[22%] px-3 py-2.5">{t('Fee & Status')}</th>
+                  <th className="w-[22%] px-3.5 py-2.5 text-right">{t('Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/70">
@@ -591,96 +588,94 @@ export function DermatologyQueuePage() {
                   const fitz = FITZPATRICK_SCALE.find((f) => f.value === v.fitzpatrickType);
                   return (
                     <tr key={v.id} className="hover:bg-surface-muted/40">
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-foreground">{v.visitNumber}</div>
-                        <div className="text-[11px] text-muted">{v.visitDate}</div>
+                      <td className="px-3.5 py-3 align-top">
+                        <div className="font-semibold text-foreground truncate" title={v.patientName}>{v.patientName}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+                          <span className="font-mono font-semibold text-primary">{v.visitNumber}</span>
+                          <span className="font-mono">{v.patientMrn || 'WALK-IN'}</span>
+                        </div>
+                        <div className="text-[10px] text-muted">{v.visitDate}{v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''}</div>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-foreground">{v.patientName}</div>
-                        <div className="text-xs text-muted">
-                          {v.patientMrn || 'WALK-IN'}
-                          {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''}
+                      <td className="px-3 py-3 align-top">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-foreground truncate">{v.doctorName}</span>
+                          {fitz ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface-muted/60 px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
+                              <span className="h-2 w-2 rounded-full border border-black/15" style={{ backgroundColor: fitz.swatch }} />
+                              Fitz {fitz.shortLabel}
+                            </span>
+                          ) : v.fitzpatrickType ? (
+                            <Badge tone="neutral">{v.fitzpatrickType.replace('_', ' ')}</Badge>
+                          ) : null}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs text-muted" title={v.diagnosis || v.chiefComplaint || ''}>
+                          {v.diagnosis || v.chiefComplaint || v.visitType.replace(/_/g, ' ')}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-foreground">{v.doctorName}</div>
-                        <div className="text-xs text-muted">{v.visitType.replace('_', ' ')}</div>
-                      </td>
-                      <td className="px-4 py-3 max-w-xs">
-                        {fitz ? (
-                          <span className="mb-1 mr-1.5 inline-flex items-center gap-1 rounded-full border border-border bg-surface-muted/60 px-2 py-0.5 text-[11px] font-semibold text-foreground">
-                            <span className="h-2.5 w-2.5 rounded-full border border-black/15" style={{ backgroundColor: fitz.swatch }} />
-                            Type {fitz.shortLabel}
+                      <td className="px-3 py-3 align-top">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                            {formatMoney(v.consultationFee)}
                           </span>
-                        ) : v.fitzpatrickType ? (
-                          <Badge tone="neutral" className="mb-1 mr-1.5">
-                            {v.fitzpatrickType.replace('_', ' ')}
-                          </Badge>
-                        ) : null}
-                        <div className="truncate text-xs text-foreground">
-                          {v.diagnosis || v.chiefComplaint || '—'}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-foreground">
-                          {formatMoney(v.consultationFee)}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
                           <Badge tone={v.paymentStatus === 'PAID' ? 'success' : v.paymentStatus === 'PARTIAL' ? 'warning' : 'danger'}>
                             {v.paymentStatus}
                           </Badge>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status.replace(/_/g, ' ')}</Badge>
                           {v.invoiceId && (
                             <Link
                               to={`/app/invoices/${v.invoiceId}`}
-                              className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
+                              title={v.invoiceNumber || ''}
+                              className="inline-flex max-w-full items-center gap-0.5 truncate rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 hover:underline dark:bg-indigo-950/40 dark:text-indigo-300"
                             >
-                              <FileCheck2 className="h-3 w-3" aria-hidden />
-                              {v.invoiceNumber}
+                              <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden />
+                              <span className="truncate">{v.invoiceNumber}</span>
                             </Link>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
-                        <Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status.replace(/_/g, ' ')}</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                      <td className="px-3.5 py-3 align-top text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-1">
                           {canBill && !v.invoiceId && v.patientId && v.consultationFee > 0 && v.status !== 'CANCELLED' && (
                             <Button
                               variant="secondary"
                               size="sm"
+                              className="h-7 px-2 text-[11px]"
                               loading={issuingVisitId === v.id}
                               onClick={() => handleIssueInvoice(v)}
                               title={t('Issue formal IRD / CBMS Tax Invoice')}
                             >
-                              <FileCheck2 className="h-3.5 w-3.5" aria-hidden />
-                              {t('IRD Bill')}
+                              <FileCheck2 className="h-3 w-3" aria-hidden />
+                              {t('IRD')}
                             </Button>
                           )}
                           {canBill && balance > 0 && (
                             <Button
                               variant="secondary"
                               size="sm"
+                              className="h-7 px-2 text-[11px]"
                               onClick={() => {
                                 setFeeVisit(v);
                                 setPayAmount(String(balance));
                               }}
                             >
-                              <Wallet className="h-3.5 w-3.5" aria-hidden />
-                              {t('Collect')}
+                              <Wallet className="h-3 w-3" aria-hidden />
+                              {t('Pay')}
                             </Button>
                           )}
                           <Button
                             variant="ghost"
                             size="sm"
+                            className="h-7 w-7 p-0"
                             onClick={() => setReceiptVisit(v)}
                             title={t('Print Receipt')}
                           >
                             <Printer className="h-3.5 w-3.5" aria-hidden />
                           </Button>
-                          <Button size="sm" loading={startingVisitId === v.id} onClick={() => handleStartConsult(v)}>
-                            {v.status === 'CHECKED_IN' ? t('Start Consult') : t('Open EMR')}
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                          <Button size="sm" className="h-7 px-2.5 text-[11px]" loading={startingVisitId === v.id} onClick={() => handleStartConsult(v)}>
+                            {v.status === 'CHECKED_IN' ? t('Start') : t('EMR')}
+                            <ArrowRight className="h-3 w-3" aria-hidden />
                           </Button>
                         </div>
                       </td>

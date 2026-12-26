@@ -200,8 +200,8 @@ export function IpdAdmissionsPage() {
           </span>
         </div>
 
-        {/* Mobile Touch-First Roster Cards (< md) */}
-        <div className="md:hidden space-y-2.5">
+        {/* Mobile / Tablet Touch-First Roster Cards (< lg) */}
+        <div className="lg:hidden space-y-2.5">
           {loading ? (
             Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="h-32 rounded-xl border border-border bg-surface animate-pulse" />
@@ -303,148 +303,131 @@ export function IpdAdmissionsPage() {
           )}
         </div>
 
-        {/* Desktop Executive Admissions Table (md+) */}
-        <div className="hidden md:block bg-surface rounded-xl border border-border overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-surface-muted/50 border-b border-border text-muted-foreground font-semibold uppercase text-[10px] tracking-wider">
-                  <th className="py-2.5 px-4">{t('IPD # / Patient')}</th>
-                  <th className="py-2.5 px-3">{t('Ward & Bed')}</th>
-                  <th className="py-2.5 px-3">{t('Acuity')}</th>
-                  <th className="py-2.5 px-3">{t('Admitted / LOS')}</th>
-                  <th className="py-2.5 px-3">{t('Attending')}</th>
-                  <th className="py-2.5 px-3">{t('Diagnosis')}</th>
-                  <th className="py-2.5 px-3 text-right">{t('Charges / Balance')}</th>
-                  <th className="py-2.5 px-3 text-center">{t('Status')}</th>
-                  <th className="py-2.5 px-4 text-right">{t('Action')}</th>
+        {/* Zero-Scroll Fixed-Width Admissions Table (lg+) */}
+        <div className="hidden lg:block bg-surface rounded-xl border border-border overflow-hidden">
+          <table className="w-full table-fixed text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-surface-muted/50 border-b border-border text-muted-foreground font-semibold uppercase text-[10px] tracking-wider">
+                <th className="w-[24%] py-2.5 px-3.5">{t('Patient & IPD #')}</th>
+                <th className="w-[20%] py-2.5 px-3">{t('Ward, Bed & LOS')}</th>
+                <th className="w-[23%] py-2.5 px-3">{t('Attending & Diagnosis')}</th>
+                <th className="w-[18%] py-2.5 px-3 text-right">{t('Charges & Status')}</th>
+                <th className="w-[15%] py-2.5 px-3.5 text-right">{t('Action')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {loading ? (
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td colSpan={5} className="py-3 px-4">
+                      <div className="h-8 rounded-lg bg-surface-muted/50 animate-pulse" />
+                    </td>
+                  </tr>
+                ))
+              ) : error ? (
+                <tr>
+                  <td colSpan={5} className="p-0">
+                    <ErrorState message={error} onRetry={() => void loadData()} />
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {loading ? (
-                  Array.from({ length: 6 }).map((_, idx) => (
-                    <tr key={idx}>
-                      <td colSpan={9} className="py-3 px-4">
-                        <div className="h-8 rounded-lg bg-surface-muted/50 animate-pulse" />
+              ) : admissions.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-muted-foreground">
+                    <Users className="h-7 w-7 text-muted-foreground/40 mx-auto mb-2" />
+                    <p className="font-semibold text-foreground">{t('No admissions found matching criteria.')}</p>
+                  </td>
+                </tr>
+              ) : (
+                admissions.map((item) => {
+                  const netBalance = calcNetBalance(item);
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() => navigate(`/app/ipd/patient/${item.id}`)}
+                      className="hover:bg-surface-muted/50 transition-colors cursor-pointer"
+                    >
+                      <td className="py-3 px-3.5 align-top">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-semibold text-foreground truncate" title={item.patientName}>
+                            {item.patientName}
+                          </span>
+                          {item.allergies && (
+                            <span title={`${t('Allergy')}: ${item.allergies}`} className="shrink-0">
+                              <AlertTriangle className="h-3 w-3 text-rose-600" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground font-mono">
+                          <span>{item.admissionNumber}</span>
+                          {item.patientAgeGender && <span className="font-sans">· {item.patientAgeGender}</span>}
+                        </div>
+                        <div className="mt-1">{renderTriageBadge(item.triageLevel)}</div>
+                      </td>
+
+                      <td className="py-3 px-3 align-top tabular-nums">
+                        <span className="font-semibold text-foreground block truncate">{item.wardName}</span>
+                        <span className="text-[11px] font-mono text-muted-foreground block">
+                          {t('Bed')} {item.bedNumber}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground inline-flex items-center gap-1 mt-0.5">
+                          <Clock className="h-3 w-3" /> {new Date(item.admissionDate).toLocaleDateString()} · {Math.max(1, item.losDays)}d
+                        </span>
+                      </td>
+
+                      <td className="py-3 px-3 align-top">
+                        <div className="font-medium text-foreground inline-flex items-center gap-1.5 max-w-full">
+                          <Stethoscope className="h-3.5 w-3.5 text-primary shrink-0" />
+                          <span className="truncate">{item.attendingDoctorName || 'N/A'}</span>
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-muted-foreground" title={item.admittingDiagnosis || ''}>
+                          {item.admittingDiagnosis || '—'}
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3 align-top text-right tabular-nums">
+                        <span className="font-semibold text-foreground block font-mono">
+                          NPR {item.runningChargesTotal.toLocaleString()}
+                        </span>
+                        <span
+                          className={cn(
+                            'text-[10px] font-semibold block',
+                            netBalance > 0
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-emerald-700 dark:text-emerald-400',
+                          )}
+                        >
+                          {netBalance > 0
+                            ? `${t('Due')}: NPR ${netBalance.toLocaleString()}`
+                            : `${t('Credit')}: NPR ${Math.abs(netBalance).toLocaleString()}`}
+                        </span>
+                        <div className="mt-1 flex justify-end">{renderStatusBadge(item.status)}</div>
+                      </td>
+
+                      <td className="py-3 px-3.5 align-top text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/app/ipd/patient/${item.id}`)}
+                            className="h-7 px-2 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-[11px] cursor-pointer transition-colors"
+                          >
+                            {t('Chart')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openWristband(item)}
+                            title={t('Print Wristband')}
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))
-                ) : error ? (
-                  <tr>
-                    <td colSpan={9} className="p-0">
-                      <ErrorState message={error} onRetry={() => void loadData()} />
-                    </td>
-                  </tr>
-                ) : admissions.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="py-12 text-center text-muted-foreground">
-                      <Users className="h-7 w-7 text-muted-foreground/40 mx-auto mb-2" />
-                      <p className="font-semibold text-foreground">{t('No admissions found matching criteria.')}</p>
-                    </td>
-                  </tr>
-                ) : (
-                  admissions.map((item) => {
-                    const netBalance = calcNetBalance(item);
-                    return (
-                      <tr
-                        key={item.id}
-                        onClick={() => navigate(`/app/ipd/patient/${item.id}`)}
-                        className="hover:bg-surface-muted/50 transition-colors cursor-pointer"
-                      >
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2">
-                            <div>
-                              <span className="font-semibold text-foreground flex items-center gap-1.5">
-                                {item.patientName}
-                                {item.allergies && (
-                                  <span title={`${t('Allergy')}: ${item.allergies}`}>
-                                    <AlertTriangle className="h-3 w-3 text-rose-600" />
-                                  </span>
-                                )}
-                              </span>
-                              <span className="text-[11px] text-muted-foreground font-mono">
-                                {item.admissionNumber}
-                                {item.patientAgeGender ? ` · ${item.patientAgeGender}` : ''}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <span className="font-semibold text-foreground block">{item.wardName}</span>
-                          <span className="text-[11px] font-mono text-muted-foreground">
-                            {t('Bed')} {item.bedNumber}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3">{renderTriageBadge(item.triageLevel)}</td>
-
-                        <td className="py-3 px-3 whitespace-nowrap tabular-nums">
-                          <span className="text-foreground block">
-                            {new Date(item.admissionDate).toLocaleDateString()}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
-                            <Clock className="h-3 w-3" /> {Math.max(1, item.losDays)}d
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3">
-                          <span className="font-medium text-foreground inline-flex items-center gap-1.5">
-                            <Stethoscope className="h-3.5 w-3.5 text-primary shrink-0" />
-                            <span className="truncate max-w-[140px]">{item.attendingDoctorName || 'N/A'}</span>
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3 max-w-[200px] truncate text-muted-foreground">
-                          {item.admittingDiagnosis || '—'}
-                        </td>
-
-                        <td className="py-3 px-3 text-right whitespace-nowrap tabular-nums">
-                          <span className="font-semibold text-foreground block font-mono">
-                            NPR {item.runningChargesTotal.toLocaleString()}
-                          </span>
-                          <span
-                            className={cn(
-                              'text-[10px] font-semibold',
-                              netBalance > 0
-                                ? 'text-amber-700 dark:text-amber-300'
-                                : 'text-emerald-700 dark:text-emerald-400',
-                            )}
-                          >
-                            {netBalance > 0
-                              ? `${t('Due')}: NPR ${netBalance.toLocaleString()}`
-                              : `${t('Credit')}: NPR ${Math.abs(netBalance).toLocaleString()}`}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3 text-center">{renderStatusBadge(item.status)}</td>
-
-                        <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/app/ipd/patient/${item.id}`)}
-                              className="h-7 px-2.5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-[11px] cursor-pointer transition-colors"
-                            >
-                              {t('Workstation')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openWristband(item)}
-                              title={t('Print Wristband')}
-                              className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
-                            >
-                              <Printer className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
 
           {totalPages > 1 && (
             <div className="px-4 py-3 border-t border-border bg-surface-muted/30 flex items-center justify-between text-xs">
