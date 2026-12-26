@@ -1043,7 +1043,7 @@ export function IpdBedCensusPage() {
 
                   {/* Bed Grid: Compact Floorplan vs. Clinical Cards */}
                   {viewMode === 'COMPACT' ? (
-                    <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3">
+                    <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
                       {wardBeds.map((bed) => {
                         const isOccupied = bed.status === 'OCCUPIED';
                         const isVacant = bed.status === 'VACANT';
@@ -1071,12 +1071,12 @@ export function IpdBedCensusPage() {
                               else void handleBedStatusChange(bed.id, 'VACANT');
                             }}
                             className={cn(
-                              'relative overflow-hidden rounded-xl border bg-surface p-2.5 pl-3.5 text-left transition-all cursor-pointer select-none flex flex-col justify-between gap-1.5',
+                              'group relative overflow-hidden rounded-xl border bg-surface p-2.5 pl-3.5 text-left transition-all duration-200 cursor-pointer select-none flex flex-col justify-between gap-1.5 hover:-translate-y-0.5 hover:shadow-md',
                               isDropHovered
                                 ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/8 scale-[1.02]'
                                 : isDropTarget
                                 ? 'border-dashed border-emerald-500/70 bg-emerald-500/[0.03]'
-                                : 'border-border hover:border-foreground/30 hover:shadow-xs',
+                                : 'border-border hover:border-foreground/25',
                               draggingBed?.id === bed.id && 'opacity-50 scale-[0.98]',
                             )}
                           >
@@ -1098,12 +1098,13 @@ export function IpdBedCensusPage() {
                               )}
                             </div>
 
-                            <div className="flex items-center justify-center py-0.5">
+                            <div className="flex items-center justify-center rounded-lg bg-gradient-to-b from-surface-muted/60 to-surface-muted/20 py-1.5">
                               <IpdBedIllustration
                                 status={bed.status}
                                 bedType={bed.bedType}
                                 triageLevel={adm?.triageLevel}
                                 size="compact"
+                                className="transition-transform duration-200 group-hover:scale-[1.05]"
                               />
                             </div>
 
@@ -1152,14 +1153,14 @@ export function IpdBedCensusPage() {
                             }}
                             onDrop={(e) => handleVacantDrop(e as unknown as React.DragEvent, bed)}
                             className={cn(
-                              'group relative overflow-hidden rounded-xl border bg-surface flex flex-col justify-between transition-all',
+                              'group relative overflow-hidden rounded-2xl border bg-surface flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5',
                               isDropHovered
-                                ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/[0.06] shadow-md'
+                                ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/[0.06] shadow-lg'
                                 : isDropTarget
                                 ? 'border-dashed border-emerald-500/70 bg-emerald-500/[0.02]'
                                 : isCritical
-                                ? 'border-rose-500/45 hover:border-rose-500/70 hover:shadow-sm'
-                                : 'border-border hover:border-foreground/25 hover:shadow-xs',
+                                ? 'border-rose-500/45 hover:border-rose-500/70 hover:shadow-md'
+                                : 'border-border/90 hover:border-foreground/20 hover:shadow-md',
                               draggingBed?.id === bed.id && 'opacity-50 scale-[0.98]',
                             )}
                           >
@@ -1239,15 +1240,16 @@ export function IpdBedCensusPage() {
                                 <span className="font-mono tabular-nums shrink-0">NPR {bed.dailyRate}/d</span>
                               </div>
 
-                              {/* Patient Clinical Snapshot or Architectural Hospital Bed Visual */}
+                              {/* Patient Clinical Snapshot or Sculpted 3/4 Hospital Room Bay */}
                               {isOccupied && bed.patientName ? (
-                                <div className="mt-2.5 pt-2.5 border-t border-border/70 flex-1 space-y-2">
-                                  <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-surface-muted/30 px-2.5 py-2">
+                                <div className="mt-2.5 flex-1 space-y-2">
+                                  <div className="relative rounded-xl border border-border/70 bg-gradient-to-b from-surface-muted/70 via-surface-muted/35 to-surface px-2.5 py-2 flex items-center gap-2.5 overflow-hidden">
                                     <IpdBedIllustration
                                       status={bed.status}
                                       bedType={bed.bedType}
                                       triageLevel={adm?.triageLevel}
                                       size="compact"
+                                      className="transition-transform duration-200 group-hover:scale-[1.04]"
                                     />
                                     <div className="min-w-0 flex-1 space-y-0.5">
                                       <div className="flex items-center justify-between gap-1">
@@ -1303,21 +1305,33 @@ export function IpdBedCensusPage() {
                               ) : (
                                 <div
                                   className={cn(
-                                    'mt-2.5 flex-1 rounded-lg border px-2.5 py-2.5 flex flex-col items-center justify-center text-center transition-colors',
+                                    'relative mt-2.5 flex-1 rounded-xl border px-3 py-2.5 flex flex-col items-center justify-center text-center transition-colors overflow-hidden',
                                     isDropHovered
                                       ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                                       : isDropTarget
-                                      ? 'border-dashed border-emerald-500/60 bg-emerald-500/[0.03] text-emerald-700 dark:text-emerald-300'
-                                      : 'border-border/60 bg-surface-muted/30 text-muted-foreground',
+                                      ? 'border-dashed border-emerald-500/60 bg-emerald-500/[0.04] text-emerald-700 dark:text-emerald-300'
+                                      : 'border-border/60 bg-gradient-to-b from-surface-muted/65 via-surface-muted/25 to-surface text-muted-foreground',
                                   )}
                                 >
                                   <IpdBedIllustration
                                     status={bed.status}
                                     bedType={bed.bedType}
                                     size="card"
-                                    className="transition-transform duration-200 group-hover:scale-[1.03]"
+                                    className="transition-transform duration-300 ease-out group-hover:scale-[1.05]"
                                   />
-                                  <span className="mt-1 text-[11px] font-medium text-muted-foreground">
+                                  <span className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                                    <span
+                                      className={cn(
+                                        'h-1.5 w-1.5 rounded-full',
+                                        isDropTarget
+                                          ? 'bg-emerald-500'
+                                          : isVacant
+                                          ? 'bg-emerald-500'
+                                          : isReserved
+                                          ? 'bg-sky-500'
+                                          : 'bg-amber-500',
+                                      )}
+                                    />
                                     {isDropTarget
                                       ? t('Drop here to transfer')
                                       : isVacant
