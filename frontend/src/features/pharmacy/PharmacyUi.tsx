@@ -101,17 +101,17 @@ export function PharmacyKpiCard({
         whileHover={skipMotion ? undefined : { y: -2 }}
         transition={SPRING_SNAPPY}
         className={cn(
-          'relative h-full overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-card transition-colors hover:border-border/80',
+          'relative h-full overflow-hidden rounded-2xl border border-border bg-surface p-3 sm:rounded-xl sm:p-4 shadow-card transition-colors hover:border-border/80',
           className
         )}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted truncate">
+          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted truncate">
             {label}
           </span>
           <div
             className={cn(
-              'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
+              'flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border',
               TONE_ICON_STYLES[tone]
             )}
           >
@@ -120,15 +120,15 @@ export function PharmacyKpiCard({
         </div>
 
         {loading ? (
-          <div className="mt-2.5 space-y-2">
-            <Skeleton className="h-7 w-24" />
-            <Skeleton className="h-3.5 w-36" />
+          <div className="mt-2 space-y-1.5 sm:mt-2.5 sm:space-y-2">
+            <Skeleton className="h-6 sm:h-7 w-20 sm:w-24" />
+            <Skeleton className="h-3 sm:h-3.5 w-28 sm:w-36" />
           </div>
         ) : (
           <>
             <div
               className={cn(
-                'mt-2 text-2xl font-bold tracking-tight tabular-nums',
+                'mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold tracking-tight tabular-nums leading-tight',
                 highlight ? TONE_VALUE_STYLES[tone] : 'text-foreground'
               )}
             >
@@ -139,7 +139,7 @@ export function PharmacyKpiCard({
               )}
             </div>
             {subtitle && (
-              <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+              <div className="mt-1 flex items-center gap-1 text-[11px] sm:text-xs text-muted line-clamp-1">
                 {subtitle}
               </div>
             )}
@@ -171,7 +171,7 @@ export function PharmacySectionBar({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-card',
+        'flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 rounded-2xl sm:rounded-xl border border-border bg-surface px-3.5 py-3 sm:px-4 shadow-card',
         tone === 'danger' && 'border-l-4 border-l-danger',
         className
       )}

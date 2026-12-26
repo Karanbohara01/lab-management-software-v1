@@ -1,4 +1,6 @@
 import { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ScanLine } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { PharmacyItem, CreatePharmacyItemRequest, PharmacyItemCategory, PharmacyDosageForm } from './types';
@@ -43,6 +45,7 @@ import {
   FlatCheckShieldIcon,
 } from './PharmacyFlatIcons';
 import { PharmacyThermalLabelModal } from './PharmacyThermalLabelModal';
+import { PharmacyCameraScannerModal } from './PharmacyCameraScannerModal';
 import type { PharmacyThermalLabelData } from './PharmacyThermalLabel';
 
 const CATEGORIES: PharmacyItemCategory[] = [
@@ -73,7 +76,9 @@ const DOSAGE_FORMS: PharmacyDosageForm[] = [
 export function PharmacyMedicinesPage() {
   const t = useT();
   const toast = useToast();
-  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [scanTarget, setScanTarget] = useState<'search' | 'form' | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'TABLE' | 'GRID'>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'GRID' : 'TABLE'
@@ -303,23 +308,35 @@ export function PharmacyMedicinesPage() {
       {/* Search and Category Filter Tabs */}
       <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-3">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1">
-            <FaMagnifyingGlass className="absolute left-3.5 top-3 h-3.5 w-3.5 text-muted pointer-events-none" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('Search by brand name, generic chemical composition, HS code, manufacturer, barcode...')}
-              className="pl-9 text-xs h-9"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                className="absolute right-3 top-2.5 text-xs text-muted hover:text-foreground cursor-pointer"
-              >
-                <FaXmark className="h-3.5 w-3.5" />
-              </button>
-            )}
+          <div className="flex flex-1 items-center gap-2">
+            <div className="relative flex-1">
+              <FaMagnifyingGlass className="absolute left-3.5 top-3 h-3.5 w-3.5 text-muted pointer-events-none" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t('Search by brand name, generic, HS code, barcode...')}
+                className="pl-9 text-xs h-10 sm:h-9 rounded-xl"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-3 top-2.5 text-xs text-muted hover:text-foreground cursor-pointer"
+                >
+                  <FaXmark className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setScanTarget('search')}
+              className="inline-flex h-10 sm:h-9 shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 text-xs font-bold text-primary transition-transform active:scale-95 hover:bg-primary/15 cursor-pointer"
+              title={t('Scan barcode with camera')}
+              aria-label={t('Scan barcode')}
+            >
+              <ScanLine className="h-4 w-4" />
+              <span>{t('Scan')}</span>
+            </button>
           </div>
 
           <div className="inline-flex rounded-lg border border-border bg-surface-muted/60 p-0.5 shrink-0">
@@ -923,12 +940,23 @@ export function PharmacyMedicinesPage() {
                   <label className="font-bold text-foreground block mb-1">
                     {t('Barcode (Optional)')}
                   </label>
-                  <Input
-                    value={formData.barcode || ''}
-                    onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                    placeholder={t('Scan or enter barcode')}
-                    className="text-xs font-mono h-8 rounded-xl"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      value={formData.barcode || ''}
+                      onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
+                      placeholder={t('Scan or enter barcode')}
+                      className="text-xs font-mono h-8 rounded-xl flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setScanTarget('form')}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary active:scale-95"
+                      title={t('Scan box barcode')}
+                      aria-label={t('Scan box barcode')}
+                    >
+                      <ScanLine className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -956,6 +984,21 @@ export function PharmacyMedicinesPage() {
           initialItems={thermalItems}
         />
       )}
+
+      {/* Camera Barcode Scanner for Stock Search & Product Entry */}
+      <PharmacyCameraScannerModal
+        open={scanTarget !== null}
+        onClose={() => setScanTarget(null)}
+        onDetected={(code) => {
+          if (scanTarget === 'form') {
+            setFormData((prev) => ({ ...prev, barcode: code }));
+            toast.success(t('Barcode captured: {code}', { code }));
+          } else {
+            setSearch(code);
+          }
+        }}
+        title={scanTarget === 'form' ? t('Scan Product Barcode') : t('Scan Medicine to Inspect Stock')}
+      />
     </PharmacyPageMotion>
   );
 }

@@ -53,9 +53,11 @@ import {
   CheckCircle2,
   Receipt,
   Percent,
+  ScanLine,
 } from 'lucide-react';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { PharmacyHeader } from './PharmacyHeader';
+import { PharmacyCameraScannerModal } from './PharmacyCameraScannerModal';
 import {
   PharmacyCardGridSkeleton,
   PharmacyEmptyState,
@@ -119,6 +121,7 @@ export function PharmacyPosPage() {
   const [showShiftSummary, setShowShiftSummary] = useState(false);
   const [editingDosageId, setEditingDosageId] = useState<number | null>(null);
   const [mobilePane, setMobilePane] = useState<'catalog' | 'cart'>('catalog');
+  const [cameraScanOpen, setCameraScanOpen] = useState(false);
 
   // Live shift summary telemetry
   const { data: posStats, refetch: refetchPosStats } = useQuery(
@@ -690,6 +693,16 @@ export function PharmacyPosPage() {
     [itemsPage, isSoundEnabled, addToCart, t, toast]
   );
 
+  // Auto-handle barcode forwarded from Pharmacy Mobile Home Hub (?scan=CODE)
+  useEffect(() => {
+    const scanParam = searchParams.get('scan');
+    if (!scanParam || !itemsPage) return;
+    handleBarcodeScanned(scanParam);
+    const next = new URLSearchParams(searchParams);
+    next.delete('scan');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, itemsPage, handleBarcodeScanned, setSearchParams]);
+
   // Global Keyboard Shortcuts & Hardware Barcode Scanner Wedge Listener
   useEffect(() => {
     let buffer = '';
@@ -773,13 +786,13 @@ export function PharmacyPosPage() {
       {/* Shared Pharmacy Sub-Navigation */}
       <PharmacyHeader />
 
-      {/* POS Toolbar & Hotkeys Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 sm:px-4 sm:py-2.5 shadow-card" data-print-hide>
+      {/* POS Toolbar & Hotkeys Header (on mobile, collapses into a sleek 1-row quick-action pill bar) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl sm:rounded-xl border border-border bg-surface px-3 py-2 sm:px-4 sm:py-2.5 shadow-card" data-print-hide>
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface-muted/60 shrink-0">
             <FlatPosRegisterIcon className="h-5 w-5" />
           </span>
-          <span className="text-sm font-bold text-foreground truncate">
+          <span className="hidden sm:inline text-sm font-bold text-foreground truncate">
             {t('Counter Billing & Dispensing Desk')}
           </span>
           <Badge tone="info" variant="subtle" className="hidden sm:inline-flex">
@@ -792,12 +805,12 @@ export function PharmacyPosPage() {
             <span>{lastScannedCode ? `Last: ${lastScannedCode}` : t('Scanner Ready')}</span>
           </span>
 
-          {/* Live Shift Counter Summary Pill */}
+          {/* Live Shift Counter Summary Pill (now tappable on mobile too!) */}
           {posStats && (
             <button
               type="button"
               onClick={() => setShowShiftSummary((v) => !v)}
-              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted/70 px-2.5 py-0.5 text-[11px] font-semibold text-foreground hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer tabular-nums"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-muted/70 px-2.5 py-1 sm:py-0.5 text-[11px] font-semibold text-foreground hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-pointer tabular-nums"
               title={t("Today's pharmacy shift summary")}
             >
               <Receipt className="h-3 w-3 text-primary" />
@@ -924,15 +937,15 @@ export function PharmacyPosPage() {
         </div>
       )}
 
-      {/* Mobile / Tablet Pane Switcher (< lg): instant 1-tap toggle between Medicine Catalog and Cart/Checkout */}
+      {/* Mobile / Tablet Pane Switcher (< lg): native app segmented control */}
       <div
-        className="sticky top-14 z-20 grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-surface/95 p-1.5 shadow-card backdrop-blur-md lg:hidden"
+        className="sticky top-14 z-20 grid grid-cols-2 gap-1.5 rounded-2xl border border-border bg-surface/95 p-1.5 shadow-card backdrop-blur-md lg:hidden"
         data-print-hide
       >
         <button
           type="button"
           onClick={() => setMobilePane('catalog')}
-          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition-all ${
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98] ${
             mobilePane === 'catalog'
               ? 'bg-primary text-primary-foreground shadow-sm'
               : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
@@ -944,7 +957,7 @@ export function PharmacyPosPage() {
         <button
           type="button"
           onClick={() => setMobilePane('cart')}
-          className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-bold transition-all ${
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98] ${
             mobilePane === 'cart'
               ? 'bg-primary text-primary-foreground shadow-sm'
               : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
@@ -1021,6 +1034,18 @@ export function PharmacyPosPage() {
                   </button>
                 )}
               </div>
+
+              {/* Phone Camera Barcode Scanner button */}
+              <button
+                type="button"
+                onClick={() => setCameraScanOpen(true)}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-2.5 text-xs font-bold text-primary transition-transform active:scale-95 hover:bg-primary/15 cursor-pointer"
+                title={t('Scan medicine barcode with phone camera')}
+                aria-label={t('Scan barcode')}
+              >
+                <ScanLine className="h-4 w-4" />
+                <span className="hidden sm:inline">{t('Scan')}</span>
+              </button>
 
               {/* In-Stock-Only quick filter */}
               <button
@@ -2140,7 +2165,7 @@ export function PharmacyPosPage() {
       {mobilePane === 'catalog' && cart.length > 0 && (
         <div
           data-print-hide
-          className="fixed inset-x-3 bottom-[68px] z-20 sm:bottom-4 lg:hidden"
+          className="fixed inset-x-3 bottom-[74px] z-20 sm:bottom-4 lg:hidden"
         >
           <button
             type="button"
@@ -2148,10 +2173,10 @@ export function PharmacyPosPage() {
               setMobilePane('cart');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="flex w-full items-center justify-between gap-3 rounded-xl bg-primary px-4 py-3 text-primary-foreground shadow-xl ring-1 ring-primary-foreground/15 active:scale-[0.99] transition-transform"
+            className="flex w-full items-center justify-between gap-3 rounded-2xl bg-primary px-4 py-3 text-primary-foreground shadow-xl ring-1 ring-primary-foreground/15 active:scale-[0.98] transition-transform"
           >
             <div className="flex items-center gap-2.5 text-left">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 font-mono text-xs font-extrabold tabular-nums">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 font-mono text-xs font-extrabold tabular-nums">
                 {cart.reduce((sum, l) => sum + l.quantity, 0)}
               </span>
               <div>
@@ -2163,12 +2188,21 @@ export function PharmacyPosPage() {
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold">
+            <span className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold">
               {t('Checkout')} →
             </span>
           </button>
         </div>
       )}
+
+      {/* Phone Camera Barcode Scanner Sheet */}
+      <PharmacyCameraScannerModal
+        open={cameraScanOpen}
+        onClose={() => setCameraScanOpen(false)}
+        onDetected={handleBarcodeScanned}
+        title={t('Scan Medicine to Add to Bill')}
+        subtitle={t('Point rear camera at strip/box barcode or QR code')}
+      />
 
       {/* Bedside & POS Thermal Medication Label Modal */}
       {labelModalItems && (

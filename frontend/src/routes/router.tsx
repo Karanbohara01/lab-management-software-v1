@@ -167,6 +167,7 @@ export const router = createBrowserRouter([
       route('purchase-orders', lazyPage(() => import('@/features/inventory/PurchaseOrdersPage'), 'PurchaseOrdersPage'), [P.INVENTORY_READ]),
       route('purchase-orders/:id', lazyPage(() => import('@/features/inventory/PurchaseOrderDetailPage'), 'PurchaseOrderDetailPage'), [P.INVENTORY_READ]),
 
+      route('pharmacy', lazyPage(() => import('@/features/pharmacy/PharmacyMobileHomePage'), 'PharmacyMobileHomePage'), [P.PHARMACY_READ, P.PHARMACY_DISPENSE, P.PHARMACY_PURCHASE, P.PHARMACY_CATALOG, P.PHARMACY_WARD_INDENT, P.PHARMACY_NARCOTICS, P.PHARMACY_MANAGE]),
       route('pharmacy/pos', lazyPage(() => import('@/features/pharmacy/PharmacyPosPage'), 'PharmacyPosPage'), [P.PHARMACY_DISPENSE, P.PHARMACY_MANAGE]),
       route('pharmacy/sales', lazyPage(() => import('@/features/pharmacy/PharmacySalesPage'), 'PharmacySalesPage'), [P.PHARMACY_DISPENSE, P.PHARMACY_PURCHASE, P.PHARMACY_MANAGE]),
       route('pharmacy/prescriptions', lazyPage(() => import('@/features/pharmacy/PharmacyPrescriptionsPage'), 'PharmacyPrescriptionsPage'), [P.PHARMACY_DISPENSE, P.PHARMACY_MANAGE, P.PHARMACY_READ]),
