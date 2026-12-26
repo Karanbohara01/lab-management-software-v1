@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Banknote,
   CalendarCheck,
+  CalendarClock,
   CheckCheck,
   CheckCircle2,
   Clock,
@@ -13,6 +14,8 @@ import {
   FileText,
   History,
   Landmark,
+  LogIn,
+  LogOut,
   Moon,
   Plus,
   Printer,
@@ -46,6 +49,9 @@ import { ApiError } from '@/types/api';
 import { hrApi } from './api';
 import { EmployeeModal } from './EmployeeModal';
 import { BulkPayslipsPrint, PayslipModal } from './PayslipModal';
+import { HrAnalyticsPanel } from './HrAnalyticsPanel';
+import { HrEnterprisePanel } from './HrEnterprisePanel';
+import { HrLettersModal } from './HrLettersModal';
 import {
   BiometricImportModal,
   EditPayrollItemModal,
@@ -56,6 +62,7 @@ import type {
   AttendanceStatus,
   EmployeeSelfPortal,
   EmployeeStatus,
+  HrAnalytics,
   HrAttendance,
   HrComplianceAlert,
   HrEmployee,
@@ -72,7 +79,7 @@ import type {
   ShiftCode,
 } from './types';
 
-type TabKey = 'directory' | 'attendance' | 'leaves' | 'advances' | 'payroll' | 'portal';
+type TabKey = 'directory' | 'roster' | 'attendance' | 'leaves' | 'advances' | 'payroll' | 'portal';
 
 const LEAVE_TYPE_OPTIONS: { value: LeaveType; label: string }[] = [
   { value: 'ANNUAL', label: 'Annual Home Leave (18d/yr)' },
@@ -195,6 +202,9 @@ export function HrPage() {
 
   // Self-Service Portal state
   const [portal, setPortal] = useState<EmployeeSelfPortal | null>(null);
+  const [analytics, setAnalytics] = useState<HrAnalytics | null>(null);
+  const [lettersEmp, setLettersEmp] = useState<HrEmployee | null>(null);
+  const [clockBusy, setClockBusy] = useState<'IN' | 'OUT' | null>(null);
   const [showMyLeaveModal, setShowMyLeaveModal] = useState(false);
   const [myLeaveType, setMyLeaveType] = useState<LeaveType>('ANNUAL');
   const [myLeaveStart, setMyLeaveStart] = useState(() => new Date().toISOString().slice(0, 10));
@@ -205,14 +215,16 @@ export function HrPage() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, emps, al] = await Promise.all([
+      const [ov, emps, al, an] = await Promise.all([
         hrApi.overview(),
         hrApi.listEmployees(),
         hrApi.complianceAlerts(),
+        hrApi.analytics().catch(() => null),
       ]);
       setOverview(ov);
       setEmployees(emps);
       setAlerts(al);
+      if (an) setAnalytics(an);
       if (canReadAcc) {
         accountingApi
           .listAccounts({ type: 'ASSET', activeOnly: true })
@@ -762,7 +774,8 @@ export function HrPage() {
       <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
         {(
           [
-            { key: 'directory', label: 'Staff & Credentials', icon: Users },
+            { key: 'directory', label: 'Staff & Analytics', icon: Users },
+            { key: 'roster', label: 'Roster, Holidays & Exit', icon: CalendarClock },
             { key: 'attendance', label: 'Attendance & Shifts', icon: CalendarCheck },
             { key: 'leaves', label: 'Leaves & Quotas', icon: Clock },
             { key: 'advances', label: 'Advances & Loans', icon: Wallet },
@@ -793,6 +806,7 @@ export function HrPage() {
       {/* ════════════════ TAB 1: DIRECTORY & CREDENTIALS ════════════════ */}
       {tab === 'directory' && (
         <div className="space-y-4">
+          <HrAnalyticsPanel analytics={analytics} />
           {alerts.length > 0 && (
             <Card className="border-amber-500/40 bg-amber-500/5">
               <CardHeader
@@ -863,102 +877,153 @@ export function HrPage() {
                 </div>
               }
             />
-            <CardBody className="p-0 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
-                  <tr>
-                    <th className="px-4 py-2.5 text-left">Code</th>
-                    <th className="px-4 py-2.5 text-left">Employee</th>
-                    <th className="px-4 py-2.5 text-left">Role & Cost Center</th>
-                    <th className="px-4 py-2.5 text-left">License / Statutory</th>
-                    <th className="px-4 py-2.5 text-right">Monthly Gross</th>
-                    <th className="px-4 py-2.5 text-center">Status</th>
-                    <th className="px-4 py-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredEmployees.length === 0 ? (
+            <CardBody className="p-0">
+              <div className="hidden lg:block">
+                <table className="w-full table-fixed text-xs">
+                  <thead className="bg-surface-muted/50 text-[10px] uppercase text-muted">
                     <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-muted">
-                        No matching employees found.
-                      </td>
+                      <th className="w-[21%] px-3 py-2.5 text-left">Employee &amp; Code</th>
+                      <th className="w-[20%] px-3 py-2.5 text-left">Role &amp; Cost Center</th>
+                      <th className="w-[23%] px-3 py-2.5 text-left">License / Statutory</th>
+                      <th className="w-[14%] px-3 py-2.5 text-right">Monthly Gross</th>
+                      <th className="w-[9%] px-3 py-2.5 text-center">Status</th>
+                      <th className="w-[13%] px-3 py-2.5 text-right">Actions</th>
                     </tr>
-                  ) : (
-                    filteredEmployees.map((emp) => (
-                      <tr key={emp.id} className="hover:bg-surface-muted/30">
-                        <td className="px-4 py-2.5 font-mono text-xs font-semibold">{emp.employeeCode}</td>
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium text-foreground">
-                            {emp.fullName}{' '}
-                            {emp.gender === 'FEMALE' && emp.maritalStatus === 'SINGLE' && (
-                              <span className="text-[10px] rounded bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 px-1.5 py-0.5">
-                                10% Rebate
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted">{emp.phone || emp.email || '—'}</div>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium">{emp.designation}</div>
-                          <div className="text-xs text-muted">
-                            <span className="font-mono font-semibold text-primary">{emp.departmentCode || 'HR'}</span>
-                            {emp.departmentName ? ` · ${emp.departmentName}` : ''} · {emp.employmentType} · {emp.defaultShift}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5 text-xs">
-                          <div>
-                            {emp.employmentType === 'CONSULTANT'
-                              ? `Consultant (${emp.consultantTdsRate}% Flat TDS)`
-                              : emp.ssfEnrolled
-                                ? `${emp.maritalStatus} · SSF (11%+20%)`
-                                : emp.pfEnrolled
-                                  ? `${emp.maritalStatus} · EPF (10%+10%)`
-                                  : `${emp.maritalStatus} · 1% SST`}
-                            {emp.citMonthly > 0 ? ` · CIT ${formatMoney(emp.citMonthly)}` : ''}
-                          </div>
-                          <div className="text-muted">
-                            {emp.panNumber ? `PAN: ${emp.panNumber}` : 'No PAN'}
-                            {emp.licenseNumber ? ` · ${emp.licenseCouncil ?? 'Lic'}: ${emp.licenseNumber}` : ''}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                          {formatMoney(emp.basicSalary + emp.allowances)}
-                          {emp.nightShiftAllowanceRate > 0 && (
-                            <div className="text-[11px] font-normal text-muted">
-                              +{formatMoney(emp.nightShiftAllowanceRate)}/night
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-2.5 text-center">
-                          <Badge tone={emp.status === 'ACTIVE' ? 'success' : emp.status === 'ON_LEAVE' ? 'warning' : 'neutral'}>
-                            {emp.status}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
-                          <Button size="sm" variant="ghost" onClick={() => openRevisions(emp)} title="Salary Revision History">
-                            <History className="h-3.5 w-3.5" />
-                          </Button>
-                          {canWrite && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setEditingEmp(emp);
-                                setShowEmpModal(true);
-                              }}
-                            >
-                              Edit
-                            </Button>
-                          )}
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredEmployees.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                          No matching employees found.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      filteredEmployees.map((emp) => (
+                        <tr key={emp.id} className="hover:bg-surface-muted/30">
+                          <td className="px-3 py-2.5">
+                            <div className="font-semibold text-foreground truncate">
+                              {emp.fullName}{' '}
+                              {emp.gender === 'FEMALE' && emp.maritalStatus === 'SINGLE' && (
+                                <span className="text-[9px] rounded bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 px-1 py-0.5">
+                                  10%
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-muted truncate">
+                              <span className="font-mono font-semibold">{emp.employeeCode}</span> · {emp.phone || emp.email || '—'}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="font-medium truncate">{emp.designation}</div>
+                            <div className="text-[11px] text-muted truncate">
+                              <span className="font-mono font-semibold text-primary">{emp.departmentCode || 'HR'}</span>
+                              {emp.departmentName ? ` · ${emp.departmentName}` : ''} · {emp.defaultShift}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-[11px]">
+                            <div className="truncate">
+                              {emp.employmentType === 'CONSULTANT'
+                                ? `Consultant (${emp.consultantTdsRate}% TDS)`
+                                : emp.ssfEnrolled
+                                  ? `${emp.maritalStatus} · SSF 31%`
+                                  : emp.pfEnrolled
+                                    ? `${emp.maritalStatus} · EPF 20%`
+                                    : `${emp.maritalStatus} · 1% SST`}
+                              {emp.citMonthly > 0 ? ` · CIT ${formatMoney(emp.citMonthly)}` : ''}
+                            </div>
+                            <div className="text-muted truncate">
+                              {emp.panNumber ? `PAN ${emp.panNumber}` : 'No PAN'}
+                              {emp.licenseNumber ? ` · ${emp.licenseCouncil ?? 'Lic'} ${emp.licenseNumber}` : ''}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold tabular-nums">
+                            {formatMoney(emp.basicSalary + emp.allowances)}
+                            {emp.nightShiftAllowanceRate > 0 && (
+                              <div className="text-[10px] font-normal text-muted">
+                                +{formatMoney(emp.nightShiftAllowanceRate)}/ngt
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            <Badge tone={emp.status === 'ACTIVE' ? 'success' : emp.status === 'ON_LEAVE' ? 'warning' : 'neutral'}>
+                              {emp.status}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-0.5">
+                              <Button size="sm" variant="ghost" onClick={() => setLettersEmp(emp)} title="Official HR Letters & IRD Tax Certificate">
+                                <FileText className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => openRevisions(emp)} title="Salary Revision History">
+                                <History className="h-3.5 w-3.5" />
+                              </Button>
+                              {canWrite && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    setEditingEmp(emp);
+                                    setShowEmpModal(true);
+                                  }}
+                                >
+                                  Edit
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="divide-y divide-border lg:hidden">
+                {filteredEmployees.map((emp) => (
+                  <div key={emp.id} className="p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm truncate">{emp.fullName}</div>
+                        <div className="text-xs text-muted truncate">
+                          <span className="font-mono">{emp.employeeCode}</span> · {emp.designation}
+                        </div>
+                      </div>
+                      <Badge tone={emp.status === 'ACTIVE' ? 'success' : 'warning'}>{emp.status}</Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted">{emp.departmentName || emp.departmentCode || 'HR'} · {emp.ssfEnrolled ? 'SSF 31%' : 'Standard'}</span>
+                      <span className="font-mono font-bold">{formatMoney(emp.basicSalary + emp.allowances)}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      <Button size="sm" variant="secondary" onClick={() => setLettersEmp(emp)}>
+                        <FileText className="h-3.5 w-3.5" /> Letters / Tax Cert
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => openRevisions(emp)}>
+                        <History className="h-3.5 w-3.5" /> History
+                      </Button>
+                      {canWrite && (
+                        <Button size="sm" variant="ghost" onClick={() => { setEditingEmp(emp); setShowEmpModal(true); }}>
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </CardBody>
           </Card>
         </div>
+      )}
+
+      {/* ════════════════ TAB: 24/7 DUTY ROSTER, NEPAL HOLIDAYS & F&F EXIT ════════════════ */}
+      {tab === 'roster' && (
+        <HrEnterprisePanel
+          employees={employees}
+          canManage={canWrite}
+          canPayroll={canPayroll}
+          onHrChanged={() => {
+            void loadCore();
+          }}
+        />
       )}
 
       {/* ════════════════ TAB 2: ATTENDANCE, SHIFTS & BIOMETRIC ════════════════ */}
@@ -1033,16 +1098,16 @@ export function HrPage() {
               </div>
             }
           />
-          <CardBody className="p-0 overflow-x-auto">
+          <CardBody className="p-0">
             {attView === 'daily' ? (
-              <table className="w-full text-sm">
-                <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
+              <table className="w-full table-fixed text-xs">
+                <thead className="bg-surface-muted/50 text-[10px] uppercase text-muted">
                   <tr>
-                    <th className="px-4 py-2 text-left">Employee</th>
-                    <th className="px-4 py-2 text-center">Shift</th>
-                    <th className="px-4 py-2 text-center">Status & Timing</th>
-                    <th className="px-4 py-2 text-right">OT Hrs</th>
-                    <th className="px-4 py-2 text-right">Quick Mark / Details</th>
+                    <th className="w-[26%] px-3 py-2 text-left">Employee</th>
+                    <th className="w-[12%] px-2 py-2 text-center">Shift</th>
+                    <th className="w-[24%] px-2 py-2 text-center">Status &amp; Timing</th>
+                    <th className="w-[8%] px-2 py-2 text-right">OT</th>
+                    <th className="w-[30%] px-3 py-2 text-right">Quick Mark / Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1182,17 +1247,17 @@ export function HrPage() {
                 </div>
               }
             />
-            <CardBody className="p-0 overflow-x-auto max-h-[540px]">
-              <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-surface-muted/80 backdrop-blur uppercase text-muted">
+            <CardBody className="p-0 max-h-[540px] overflow-y-auto">
+              <table className="w-full table-fixed text-xs">
+                <thead className="sticky top-0 bg-surface-muted/80 backdrop-blur text-[10px] uppercase text-muted">
                   <tr>
-                    <th className="px-3 py-2 text-left">Employee</th>
-                    <th className="px-3 py-2 text-left">Leave Type</th>
-                    <th className="px-3 py-2 text-right">Allocated</th>
-                    <th className="px-3 py-2 text-right">Carry Fwd</th>
-                    <th className="px-3 py-2 text-right">Used</th>
-                    <th className="px-3 py-2 text-right">Remaining</th>
-                    {canWrite && <th className="px-3 py-2 text-right">Adjust</th>}
+                    <th className="w-[30%] px-3 py-2 text-left">Employee</th>
+                    <th className="w-[14%] px-2 py-2 text-left">Type</th>
+                    <th className="w-[11%] px-2 py-2 text-right">Alloc</th>
+                    <th className="w-[11%] px-2 py-2 text-right">Carry</th>
+                    <th className="w-[11%] px-2 py-2 text-right">Used</th>
+                    <th className="w-[12%] px-2 py-2 text-right">Rem</th>
+                    {canWrite && <th className="w-[11%] px-3 py-2 text-right">Adjust</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border tabular-nums">
@@ -1347,18 +1412,18 @@ export function HrPage() {
               )
             }
           />
-          <CardBody className="p-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-muted/50 text-xs uppercase text-muted">
+          <CardBody className="p-0">
+            <table className="w-full table-fixed text-xs">
+              <thead className="bg-surface-muted/50 text-[10px] uppercase text-muted">
                 <tr>
-                  <th className="px-4 py-2.5 text-left">Advance #</th>
-                  <th className="px-4 py-2.5 text-left">Employee</th>
-                  <th className="px-4 py-2.5 text-left">Date / Reason</th>
-                  <th className="px-4 py-2.5 text-right">Principal</th>
-                  <th className="px-4 py-2.5 text-right">Monthly EMI</th>
-                  <th className="px-4 py-2.5 text-right">Recovered / Remaining</th>
-                  <th className="px-4 py-2.5 text-center">Status</th>
-                  <th className="px-4 py-2.5 text-right">Action</th>
+                  <th className="w-[12%] px-3 py-2.5 text-left">Adv #</th>
+                  <th className="w-[16%] px-2 py-2.5 text-left">Employee</th>
+                  <th className="w-[16%] px-2 py-2.5 text-left">Date / Reason</th>
+                  <th className="w-[12%] px-2 py-2.5 text-right">Principal</th>
+                  <th className="w-[11%] px-2 py-2.5 text-right">EMI</th>
+                  <th className="w-[14%] px-2 py-2.5 text-right">Rec / Rem</th>
+                  <th className="w-[9%] px-2 py-2.5 text-center">Status</th>
+                  <th className="w-[10%] px-3 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border tabular-nums">
@@ -1585,17 +1650,17 @@ export function HrPage() {
                   )}
                 </div>
 
-                <CardBody className="p-0 overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead className="bg-surface-muted/50 uppercase text-muted">
+                <CardBody className="p-0">
+                  <table className="w-full table-fixed text-xs">
+                    <thead className="bg-surface-muted/50 text-[10px] uppercase text-muted">
                       <tr>
-                        <th className="px-3 py-2 text-left">Employee</th>
-                        <th className="px-3 py-2 text-right">Gross</th>
-                        <th className="px-3 py-2 text-right">SSF/PF/CIT</th>
-                        <th className="px-3 py-2 text-right">TDS / SST</th>
-                        <th className="px-3 py-2 text-right">Adv / Ded</th>
-                        <th className="px-3 py-2 text-right">Net Pay</th>
-                        <th className="px-3 py-2 text-right">Actions</th>
+                        <th className="w-[26%] px-3 py-2 text-left">Employee</th>
+                        <th className="w-[12%] px-2 py-2 text-right">Gross</th>
+                        <th className="w-[12%] px-2 py-2 text-right">SSF/PF/CIT</th>
+                        <th className="w-[12%] px-2 py-2 text-right">TDS / SST</th>
+                        <th className="w-[11%] px-2 py-2 text-right">Adv / Ded</th>
+                        <th className="w-[13%] px-2 py-2 text-right">Net Pay</th>
+                        <th className="w-[14%] px-3 py-2 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border tabular-nums">
@@ -1678,9 +1743,52 @@ export function HrPage() {
                   title={`${portal.employee.fullName} (${portal.employee.employeeCode})`}
                   description={`${portal.employee.designation} · ${portal.employee.departmentName || portal.employee.departmentCode || 'General'} · PAN: ${portal.employee.panNumber || '—'}`}
                   action={
-                    <Button size="sm" onClick={() => setShowMyLeaveModal(true)}>
-                      <Plus className="h-4 w-4" /> Apply For Leave
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={clockBusy !== null}
+                        onClick={async () => {
+                          setClockBusy('IN');
+                          try {
+                            const res = await hrApi.selfClock('IN');
+                            toast.success(`Clocked IN at ${res.checkInTime || 'now'}`);
+                          } catch (err) {
+                            toast.error(err instanceof ApiError ? err.message : 'Unable to clock in');
+                          } finally {
+                            setClockBusy(null);
+                          }
+                        }}
+                      >
+                        <LogIn className="h-3.5 w-3.5 text-emerald-600" /> {clockBusy === 'IN' ? 'Clocking…' : 'Clock In'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={clockBusy !== null}
+                        onClick={async () => {
+                          setClockBusy('OUT');
+                          try {
+                            const res = await hrApi.selfClock('OUT');
+                            toast.success(
+                              `Clocked OUT at ${res.checkOutTime || 'now'}${res.overtimeHours > 0 ? ` (${res.overtimeHours}h OT)` : ''}`,
+                            );
+                          } catch (err) {
+                            toast.error(err instanceof ApiError ? err.message : 'Unable to clock out');
+                          } finally {
+                            setClockBusy(null);
+                          }
+                        }}
+                      >
+                        <LogOut className="h-3.5 w-3.5 text-amber-600" /> {clockBusy === 'OUT' ? 'Clocking…' : 'Clock Out'}
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => setLettersEmp(portal.employee)}>
+                        <FileText className="h-3.5 w-3.5" /> Tax Cert
+                      </Button>
+                      <Button size="sm" onClick={() => setShowMyLeaveModal(true)}>
+                        <Plus className="h-4 w-4" /> Apply For Leave
+                      </Button>
+                    </div>
                   }
                 />
                 <CardBody className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 pt-0">
@@ -2128,6 +2236,9 @@ export function HrPage() {
           </label>
         </div>
       </Modal>
+
+      {/* Official A4 HR Letters & Annual IRD Tax Certificate Modal */}
+      <HrLettersModal employee={lettersEmp} onClose={() => setLettersEmp(null)} />
     </div>
   );
 }

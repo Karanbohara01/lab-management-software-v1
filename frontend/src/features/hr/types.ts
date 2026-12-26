@@ -333,3 +333,125 @@ export interface HrOverview {
   monthlyPayrollCommitment: number;
   latestPayroll: PayrollRunSummary | null;
 }
+
+export type RosterShiftCode = 'MORNING' | 'DAY' | 'EVENING' | 'NIGHT' | 'ON_CALL' | 'WEEK_OFF';
+
+export interface DutyRosterEntry {
+  id: number;
+  employeeId: number;
+  employeeCode: string;
+  employeeName: string;
+  designation: string;
+  departmentName: string | null;
+  rosterDate: string;
+  shiftCode: RosterShiftCode | string;
+  wardOrStation: string | null;
+  notes: string | null;
+}
+
+export interface HrHoliday {
+  id: number;
+  holidayDate: string;
+  name: string;
+  holidayType: 'NATIONAL' | 'FESTIVAL' | 'CLINIC' | string;
+  paidHoliday: boolean;
+  notes: string | null;
+}
+
+export interface ExitSettlementPreview {
+  employeeId: number;
+  employeeCode: string;
+  employeeName: string;
+  designation: string;
+  joinDate: string;
+  exitDate: string;
+  completedMonths: number;
+  ssfEnrolled: boolean;
+  finalMonthSalary: number;
+  unusedLeaveDays: number;
+  leaveEncashmentAmount: number;
+  gratuityAmount: number;
+  outstandingAdvance: number;
+  suggestedTds: number;
+  netPayable: number;
+}
+
+export interface ExitSettlement {
+  id: number;
+  settlementNumber: string;
+  employeeId: number;
+  employeeCode: string;
+  employeeName: string;
+  designation: string;
+  departmentName: string | null;
+  exitDate: string;
+  exitType: string;
+  finalMonthSalary: number;
+  unusedLeaveDays: number;
+  leaveEncashmentAmount: number;
+  gratuityAmount: number;
+  otherDues: number;
+  advanceDeduction: number;
+  tdsDeduction: number;
+  otherDeductions: number;
+  netPayable: number;
+  paymentMethod: string | null;
+  status: 'DRAFT' | 'SETTLED' | string;
+  settledAt: string | null;
+  settledBy: string | null;
+  journalEntryId: number | null;
+  notes: string | null;
+}
+
+export interface HrAnalytics {
+  activeHeadcount: number;
+  totalHeadcount: number;
+  monthlyBasicTotal: number;
+  monthlyAllowanceTotal: number;
+  averageSalary: number;
+  departmentBreakdown: {
+    department: string;
+    headcount: number;
+    monthlyPayroll: number;
+    percent: number;
+  }[];
+  payrollTrend: {
+    periodLabel: string;
+    headcount: number;
+    grossSalary: number;
+    netSalary: number;
+    employerStatutory: number;
+    totalCost: number;
+  }[];
+  employmentMix: {
+    employmentType: string;
+    count: number;
+  }[];
+}
+
+export interface AnnualTaxCertificate {
+  year: number;
+  employee: HrEmployee;
+  monthsPaid: number;
+  totalBasic: number;
+  totalAllowances: number;
+  totalBonusAndOt: number;
+  totalGross: number;
+  totalSsfEmployee: number;
+  totalSsfEmployer: number;
+  totalPfEmployee: number;
+  totalCit: number;
+  totalSst: number;
+  totalIncomeTax: number;
+  totalTaxWithheld: number;
+  totalNetPaid: number;
+  monthlyBreakdown: {
+    periodLabel: string;
+    grossSalary: number;
+    ssfOrPfEmployee: number;
+    citDeduction: number;
+    sstTax: number;
+    incomeTaxTds: number;
+    netSalary: number;
+  }[];
+}

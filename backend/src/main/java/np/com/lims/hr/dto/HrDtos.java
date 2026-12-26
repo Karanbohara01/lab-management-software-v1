@@ -540,4 +540,199 @@ public final class HrDtos {
             BigDecimal monthlyPayrollCommitment,
             PayrollRunSummary latestPayroll
     ) {}
+
+    // --- 24/7 Duty Roster Planner ---
+
+    public record DutyRosterAssignItem(
+            @NotNull Long employeeId,
+            @NotNull LocalDate rosterDate,
+            @NotBlank String shiftCode,
+            String wardOrStation,
+            String notes
+    ) {}
+
+    public record DutyRosterBatchRequest(
+            @NotNull List<DutyRosterAssignItem> entries
+    ) {}
+
+    public record DutyRosterResponse(
+            Long id,
+            Long employeeId,
+            String employeeCode,
+            String employeeName,
+            String designation,
+            String departmentName,
+            LocalDate rosterDate,
+            String shiftCode,
+            String wardOrStation,
+            String notes
+    ) {}
+
+    public record RosterSyncResult(
+            LocalDate date,
+            int syncedCount,
+            int skippedExisting
+    ) {}
+
+    // --- Nepal Public & Clinic Holidays ---
+
+    public record HolidayRequest(
+            @NotNull LocalDate holidayDate,
+            @NotBlank String name,
+            String holidayType,
+            Boolean paidHoliday,
+            String notes
+    ) {}
+
+    public record HolidayResponse(
+            Long id,
+            LocalDate holidayDate,
+            String name,
+            String holidayType,
+            boolean paidHoliday,
+            String notes
+    ) {
+        public static HolidayResponse from(HrHoliday h) {
+            return new HolidayResponse(
+                    h.getId(), h.getHolidayDate(), h.getName(),
+                    h.getHolidayType(), h.isPaidHoliday(), h.getNotes()
+            );
+        }
+    }
+
+    // --- Full & Final (F&F) Exit Settlement ---
+
+    public record ExitSettlementPreview(
+            Long employeeId,
+            String employeeCode,
+            String employeeName,
+            String designation,
+            LocalDate joinDate,
+            LocalDate exitDate,
+            long completedMonths,
+            boolean ssfEnrolled,
+            BigDecimal finalMonthSalary,
+            BigDecimal unusedLeaveDays,
+            BigDecimal leaveEncashmentAmount,
+            BigDecimal gratuityAmount,
+            BigDecimal outstandingAdvance,
+            BigDecimal suggestedTds,
+            BigDecimal netPayable
+    ) {}
+
+    public record ExitSettlementRequest(
+            @NotNull Long employeeId,
+            @NotNull LocalDate exitDate,
+            String exitType,
+            BigDecimal finalMonthSalary,
+            BigDecimal unusedLeaveDays,
+            BigDecimal leaveEncashmentAmount,
+            BigDecimal gratuityAmount,
+            BigDecimal otherDues,
+            BigDecimal advanceDeduction,
+            BigDecimal tdsDeduction,
+            BigDecimal otherDeductions,
+            String paymentMethod,
+            Boolean settleImmediately,
+            String notes
+    ) {}
+
+    public record ExitSettlementResponse(
+            Long id,
+            String settlementNumber,
+            Long employeeId,
+            String employeeCode,
+            String employeeName,
+            String designation,
+            String departmentName,
+            LocalDate exitDate,
+            String exitType,
+            BigDecimal finalMonthSalary,
+            BigDecimal unusedLeaveDays,
+            BigDecimal leaveEncashmentAmount,
+            BigDecimal gratuityAmount,
+            BigDecimal otherDues,
+            BigDecimal advanceDeduction,
+            BigDecimal tdsDeduction,
+            BigDecimal otherDeductions,
+            BigDecimal netPayable,
+            String paymentMethod,
+            String status,
+            Instant settledAt,
+            String settledBy,
+            Long journalEntryId,
+            String notes
+    ) {}
+
+    // --- Employee Self-Service Clock-In / Clock-Out ---
+
+    public record SelfClockRequest(
+            @NotBlank String action, // IN or OUT
+            String remarks
+    ) {}
+
+    // --- HR & Payroll Analytics ---
+
+    public record HrDepartmentCostPoint(
+            String department,
+            int headcount,
+            BigDecimal monthlyPayroll,
+            BigDecimal percent
+    ) {}
+
+    public record HrPayrollTrendPoint(
+            String periodLabel,
+            int headcount,
+            BigDecimal grossSalary,
+            BigDecimal netSalary,
+            BigDecimal employerStatutory,
+            BigDecimal totalCost
+    ) {}
+
+    public record HrEmploymentMixPoint(
+            String employmentType,
+            int count
+    ) {}
+
+    public record HrAnalyticsResponse(
+            int activeHeadcount,
+            int totalHeadcount,
+            BigDecimal monthlyBasicTotal,
+            BigDecimal monthlyAllowanceTotal,
+            BigDecimal averageSalary,
+            List<HrDepartmentCostPoint> departmentBreakdown,
+            List<HrPayrollTrendPoint> payrollTrend,
+            List<HrEmploymentMixPoint> employmentMix
+    ) {}
+
+    // --- Annual IRD Salary & Tax Withheld Certificate ---
+
+    public record AnnualTaxCertificateMonthRow(
+            String periodLabel,
+            BigDecimal grossSalary,
+            BigDecimal ssfOrPfEmployee,
+            BigDecimal citDeduction,
+            BigDecimal sstTax,
+            BigDecimal incomeTaxTds,
+            BigDecimal netSalary
+    ) {}
+
+    public record AnnualTaxCertificateResponse(
+            int year,
+            EmployeeResponse employee,
+            int monthsPaid,
+            BigDecimal totalBasic,
+            BigDecimal totalAllowances,
+            BigDecimal totalBonusAndOt,
+            BigDecimal totalGross,
+            BigDecimal totalSsfEmployee,
+            BigDecimal totalSsfEmployer,
+            BigDecimal totalPfEmployee,
+            BigDecimal totalCit,
+            BigDecimal totalSst,
+            BigDecimal totalIncomeTax,
+            BigDecimal totalTaxWithheld,
+            BigDecimal totalNetPaid,
+            List<AnnualTaxCertificateMonthRow> monthlyBreakdown
+    ) {}
 }

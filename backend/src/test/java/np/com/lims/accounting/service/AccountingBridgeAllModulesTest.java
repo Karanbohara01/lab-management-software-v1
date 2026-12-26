@@ -75,6 +75,7 @@ class AccountingBridgeAllModulesTest {
         register(1020L, "1020", "Bank Accounts", AccountType.ASSET, NormalBalance.DEBIT);
         register(1030L, "1030", "Digital Wallets", AccountType.ASSET, NormalBalance.DEBIT);
         register(1100L, "1100", "Accounts Receivable", AccountType.ASSET, NormalBalance.DEBIT);
+        register(1160L, "1160", "Employee Salary Advances", AccountType.ASSET, NormalBalance.DEBIT);
         register(1200L, "1200", "Pharmacy & Lab Inventory", AccountType.ASSET, NormalBalance.DEBIT);
         register(2010L, "2010", "Accounts Payable", AccountType.LIABILITY, NormalBalance.CREDIT);
         register(2100L, "2100", "VAT Payable", AccountType.LIABILITY, NormalBalance.CREDIT);
@@ -86,6 +87,7 @@ class AccountingBridgeAllModulesTest {
         register(4050L, "4050", "Radiology Revenue", AccountType.INCOME, NormalBalance.CREDIT);
         register(5010L, "5010", "Pharmacy COGS", AccountType.EXPENSE, NormalBalance.DEBIT);
         register(5025L, "5025", "Dental Lab Cost", AccountType.EXPENSE, NormalBalance.DEBIT);
+        register(5030L, "5030", "Staff Salaries & Benefits", AccountType.EXPENSE, NormalBalance.DEBIT);
         register(5045L, "5045", "Visiting Specialist Payouts", AccountType.EXPENSE, NormalBalance.DEBIT);
 
         lenient().when(jeRepo.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(any(), any(), any()))
@@ -232,8 +234,12 @@ class AccountingBridgeAllModulesTest {
         grn.setWholesalerInvoiceNo("WS-991");
         bridge.onPharmacyPurchasePaid(grn, new BigDecimal("20000.00"), new BigDecimal("300.00"), "BANK_TRANSFER", "IPS-55");
 
+        bridge.onExitSettlementPaid(901L, "FNF-2026-0001", "Nurse Rita Shrestha", "IPD",
+                new BigDecimal("50000.00"), new BigDecimal("5000.00"), new BigDecimal("1500.00"),
+                new BigDecimal("43500.00"), "BANK_TRANSFER", LocalDate.of(2026, 12, 26));
+
         ArgumentCaptor<JournalCreateRequest> cap = ArgumentCaptor.forClass(JournalCreateRequest.class);
-        verify(acctService, times(7)).createSystemJournal(cap.capture());
+        verify(acctService, times(8)).createSystemJournal(cap.capture());
 
         assertBalanced(cap.getAllValues().get(0), "226.00");   // PHARMACY_SALE_RETURN
         assertBalanced(cap.getAllValues().get(1), "110.00");   // PHARMACY_RETURN_COGS
@@ -258,6 +264,13 @@ class AccountingBridgeAllModulesTest {
         assertThat(pharmPay.lines().get(1).creditAmount()).isEqualByComparingTo("300.00");
         assertThat(pharmPay.lines().get(2).accountId()).isEqualTo(1020L);
         assertThat(pharmPay.lines().get(2).creditAmount()).isEqualByComparingTo("19700.00");
+        var fnf = cap.getAllValues().get(7);
+        assertBalanced(fnf, "50000.00");
+        assertThat(fnf.lines()).hasSize(4);
+        assertThat(fnf.lines().get(0).accountId()).isEqualTo(5030L);
+        assertThat(fnf.lines().get(1).accountId()).isEqualTo(1160L);
+        assertThat(fnf.lines().get(2).accountId()).isEqualTo(2110L);
+        assertThat(fnf.lines().get(3).accountId()).isEqualTo(1020L);
 
         verify(failRepo, never()).save(any());
     }

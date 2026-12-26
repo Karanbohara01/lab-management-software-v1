@@ -1,14 +1,20 @@
 import { httpClient } from '@/api/client';
 import type {
+  AnnualTaxCertificate,
   AttendanceStatus,
   BiometricImportResult,
   BiometricPunchRow,
+  DutyRosterEntry,
   EmployeeRequest,
   EmployeeSelfPortal,
   EmployeeStatus,
+  ExitSettlement,
+  ExitSettlementPreview,
+  HrAnalytics,
   HrAttendance,
   HrComplianceAlert,
   HrEmployee,
+  HrHoliday,
   HrLeaveRequest,
   HrOverview,
   LeaveBalance,
@@ -152,4 +158,84 @@ export const hrApi = {
     httpClient.post<PayrollRunDetail>(`/hr/payroll/${id}/remit-ssf`, req).then((r) => r.data),
   remitTds: (id: number, req: { paymentAccountId?: number; voucherRef: string }) =>
     httpClient.post<PayrollRunDetail>(`/hr/payroll/${id}/remit-tds`, req).then((r) => r.data),
+
+  // Enterprise HR: Self Clock-In/Out, Analytics & Annual IRD Tax Certificate
+  selfClock: (action: 'IN' | 'OUT', remarks?: string) =>
+    httpClient.post<HrAttendance>('/hr/my-portal/clock', { action, remarks }).then((r) => r.data),
+  analytics: () => httpClient.get<HrAnalytics>('/hr/analytics').then((r) => r.data),
+  annualTaxCertificate: (employeeId: number, year?: number) =>
+    httpClient
+      .get<AnnualTaxCertificate>(`/hr/employees/${employeeId}/tax-certificate`, { params: year ? { year } : undefined })
+      .then((r) => r.data),
+
+  // 24/7 Duty Roster Planner
+  listRoster: (fromDate?: string, toDate?: string) =>
+    httpClient
+      .get<DutyRosterEntry[]>('/hr/roster', { params: { fromDate, toDate } })
+      .then((r) => r.data),
+  assignRosterBatch: (
+    entries: {
+      employeeId: number;
+      rosterDate: string;
+      shiftCode: string;
+      wardOrStation?: string;
+      notes?: string;
+    }[],
+  ) => httpClient.post<DutyRosterEntry[]>('/hr/roster/assign', { entries }).then((r) => r.data),
+  copyPreviousWeekRoster: (targetWeekStart: string) =>
+    httpClient
+      .post<DutyRosterEntry[]>('/hr/roster/copy-previous-week', null, { params: { targetWeekStart } })
+      .then((r) => r.data),
+  syncRosterToAttendance: (date: string) =>
+    httpClient
+      .post<{ date: string; syncedCount: number; skippedExisting: number }>('/hr/roster/sync-attendance', null, {
+        params: { date },
+      })
+      .then((r) => r.data),
+
+  // Nepal Public & Clinic Holidays
+  listHolidays: (year?: number) =>
+    httpClient.get<HrHoliday[]>('/hr/holidays', { params: year ? { year } : undefined }).then((r) => r.data),
+  saveHoliday: (req: {
+    holidayDate: string;
+    name: string;
+    holidayType?: string;
+    paidHoliday?: boolean;
+    notes?: string;
+  }) => httpClient.post<HrHoliday>('/hr/holidays', req).then((r) => r.data),
+  seedNepalHolidays: (year?: number) =>
+    httpClient
+      .post<HrHoliday[]>('/hr/holidays/seed-nepal', null, { params: year ? { year } : undefined })
+      .then((r) => r.data),
+  deleteHoliday: (id: number) => httpClient.delete(`/hr/holidays/${id}`).then(() => undefined),
+
+  // Full & Final (F&F) Exit Settlements
+  listExitSettlements: () =>
+    httpClient.get<ExitSettlement[]>('/hr/exit-settlements').then((r) => r.data),
+  previewExitSettlement: (employeeId: number, exitDate?: string) =>
+    httpClient
+      .get<ExitSettlementPreview>('/hr/exit-settlements/preview', { params: { employeeId, exitDate } })
+      .then((r) => r.data),
+  createExitSettlement: (req: {
+    employeeId: number;
+    exitDate: string;
+    exitType?: string;
+    finalMonthSalary: number;
+    unusedLeaveDays: number;
+    leaveEncashmentAmount: number;
+    gratuityAmount: number;
+    otherDues?: number;
+    advanceDeduction: number;
+    tdsDeduction: number;
+    otherDeductions?: number;
+    paymentMethod?: string;
+    settleImmediately?: boolean;
+    notes?: string;
+  }) => httpClient.post<ExitSettlement>('/hr/exit-settlements', req).then((r) => r.data),
+  settleExitSettlement: (id: number, paymentMethod?: string) =>
+    httpClient
+      .post<ExitSettlement>(`/hr/exit-settlements/${id}/settle`, null, {
+        params: paymentMethod ? { paymentMethod } : undefined,
+      })
+      .then((r) => r.data),
 };

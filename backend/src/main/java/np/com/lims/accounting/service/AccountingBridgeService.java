@@ -825,6 +825,74 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Auto-posts a Full & Final (F&F) staff exit settlement (final salary + leave encashment + gratuity):
+     *   DR 5030 Staff Salaries & Benefits (grossExpense = netPayable + advanceDeduction + tdsDeduction)
+     *   CR 1160 Employee Salary Advances (advanceDeduction, if > 0)
+     *   CR 2110 TDS Payable (tdsDeduction, if > 0)
+     *   CR 1020 Bank / 1010 Cash / 1030 Wallet (netPayable, if > 0)
+     */
+    @Transactional
+    public Long onExitSettlementPaid(
+            Long settlementId, String settlementNumber, String employeeName, String departmentCode,
+            BigDecimal grossExpense, BigDecimal advanceDeduction, BigDecimal tdsDeduction,
+            BigDecimal netPayable, String paymentMethod, LocalDate entryDate) {
+        if (settlementId == null || grossExpense == null || grossExpense.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                    "HR_EXIT_FNF", settlementId, JournalStatus.POSTED).isPresent()) {
+                return null;
+            }
+            Optional<Account> salaryExp = findAccount("5030");
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            if (salaryExp.isEmpty() || asset.isEmpty()) return null;
+
+            BigDecimal adv = advanceDeduction != null && advanceDeduction.signum() > 0 ? advanceDeduction : BigDecimal.ZERO;
+            BigDecimal tds = tdsDeduction != null && tdsDeduction.signum() > 0 ? tdsDeduction : BigDecimal.ZERO;
+            BigDecimal net = netPayable != null && netPayable.signum() > 0 ? netPayable : BigDecimal.ZERO;
+            BigDecimal totalCredits = adv.add(tds).add(net);
+            if (totalCredits.signum() <= 0) return null;
+
+            String dept = (departmentCode != null && !departmentCode.isBlank()) ? departmentCode : "HR";
+            List<JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new JournalLineRequest(salaryExp.get().getId(), totalCredits, BigDecimal.ZERO,
+                    "Full & Final exit settlement: " + employeeName + " (" + settlementNumber + ")", dept));
+            if (adv.signum() > 0) {
+                Account advAsset = accountingService.ensureSystemAccount(
+                        "1160", "Employee Salary Advances", AccountType.ASSET, "RECEIVABLE", NormalBalance.DEBIT,
+                        "Staff salary advances & loans recoverable via monthly payroll EMI");
+                lines.add(new JournalLineRequest(advAsset.getId(), BigDecimal.ZERO, adv,
+                        "Recover outstanding advance on exit: " + employeeName, dept));
+            }
+            if (tds.signum() > 0) {
+                Account tdsPay = accountingService.ensureSystemAccount(
+                        "2110", "TDS Payable", AccountType.LIABILITY, "TAX_PAYABLE", NormalBalance.CREDIT,
+                        "Tax Deducted at Source payable to IRD");
+                lines.add(new JournalLineRequest(tdsPay.getId(), BigDecimal.ZERO, tds,
+                        "F&F exit TDS withheld: " + employeeName, dept));
+            }
+            if (net.signum() > 0) {
+                lines.add(new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, net,
+                        "Net F&F paid to " + employeeName + " via " + asset.get().getName(), dept));
+            }
+
+            var created = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    entryDate != null ? entryDate : LocalDate.now(),
+                    "Full & Final exit settlement " + settlementNumber + " — " + employeeName,
+                    "HR_EXIT_FNF",
+                    settlementId,
+                    true,
+                    lines
+            ));
+            return created.id();
+        } catch (Exception ex) {
+            recordFailure("HR", "HR_EXIT_FNF", settlementId, settlementNumber, grossExpense, ex);
+            return null;
+        }
+    }
+
     @Transactional
     public void onB2bChargePosted(Long partnerId, String partnerCode, String partnerName,
                                   Long transferId, String transferNumber, BigDecimal amount) {

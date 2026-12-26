@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import np.com.lims.hr.dto.HrDtos.*;
 import np.com.lims.hr.entity.HrEmployee;
 import np.com.lims.hr.entity.HrLeaveRequest;
+import np.com.lims.hr.service.HrEnterpriseService;
 import np.com.lims.hr.service.HrService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -18,9 +19,11 @@ import java.util.List;
 public class HrController {
 
     private final HrService service;
+    private final HrEnterpriseService enterpriseService;
 
-    public HrController(HrService service) {
+    public HrController(HrService service, HrEnterpriseService enterpriseService) {
         this.service = service;
+        this.enterpriseService = enterpriseService;
     }
 
     @GetMapping("/overview")
@@ -48,6 +51,26 @@ public class HrController {
     @PreAuthorize("isAuthenticated()")
     public LeaveResponse createMyLeave(@Valid @RequestBody SelfLeaveCreateRequest req) {
         return service.createMyLeave(req);
+    }
+
+    @PostMapping("/my-portal/clock")
+    @PreAuthorize("isAuthenticated()")
+    public AttendanceResponse selfClock(@Valid @RequestBody SelfClockRequest req) {
+        return enterpriseService.selfClock(req);
+    }
+
+    @GetMapping("/analytics")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public HrAnalyticsResponse analytics() {
+        return enterpriseService.getAnalytics();
+    }
+
+    @GetMapping("/employees/{id}/tax-certificate")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public AnnualTaxCertificateResponse annualTaxCertificate(
+            @PathVariable Long id,
+            @RequestParam(required = false) Integer year) {
+        return enterpriseService.getAnnualTaxCertificate(id, year);
     }
 
     // --- Employees & Salary History ---
@@ -255,5 +278,94 @@ public class HrController {
     @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
     public PayrollRunDetail remitTds(@PathVariable Long id, @Valid @RequestBody StatutoryRemitRequest req) {
         return service.remitTds(id, req);
+    }
+
+    // --- 24/7 Duty Roster Planner ---
+
+    @GetMapping("/roster")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<DutyRosterResponse> listRoster(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return enterpriseService.listRoster(fromDate, toDate);
+    }
+
+    @PostMapping("/roster/assign")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public List<DutyRosterResponse> assignRosterBatch(@Valid @RequestBody DutyRosterBatchRequest req) {
+        return enterpriseService.assignRosterBatch(req);
+    }
+
+    @PostMapping("/roster/copy-previous-week")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public List<DutyRosterResponse> copyPreviousWeekRoster(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate targetWeekStart) {
+        return enterpriseService.copyPreviousWeekRoster(targetWeekStart);
+    }
+
+    @PostMapping("/roster/sync-attendance")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public RosterSyncResult syncRosterToAttendance(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return enterpriseService.syncRosterToAttendance(date);
+    }
+
+    // --- Nepal Public & Clinic Holiday Calendar ---
+
+    @GetMapping("/holidays")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<HolidayResponse> listHolidays(@RequestParam(required = false) Integer year) {
+        return enterpriseService.listHolidays(year);
+    }
+
+    @PostMapping("/holidays")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public HolidayResponse saveHoliday(@Valid @RequestBody HolidayRequest req) {
+        return enterpriseService.saveHoliday(req);
+    }
+
+    @PostMapping("/holidays/seed-nepal")
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public List<HolidayResponse> seedNepalHolidays(@RequestParam(required = false) Integer year) {
+        return enterpriseService.seedNepalHolidays(year);
+    }
+
+    @DeleteMapping("/holidays/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_HR_WRITE')")
+    public void deleteHoliday(@PathVariable Long id) {
+        enterpriseService.deleteHoliday(id);
+    }
+
+    // --- Full & Final (F&F) Exit Settlements ---
+
+    @GetMapping("/exit-settlements")
+    @PreAuthorize("hasAuthority('PERM_HR_READ')")
+    public List<ExitSettlementResponse> listExitSettlements() {
+        return enterpriseService.listExitSettlements();
+    }
+
+    @GetMapping("/exit-settlements/preview")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public ExitSettlementPreview previewExitSettlement(
+            @RequestParam Long employeeId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate exitDate) {
+        return enterpriseService.previewExitSettlement(employeeId, exitDate);
+    }
+
+    @PostMapping("/exit-settlements")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public ExitSettlementResponse createExitSettlement(@Valid @RequestBody ExitSettlementRequest req) {
+        return enterpriseService.createExitSettlement(req);
+    }
+
+    @PostMapping("/exit-settlements/{id}/settle")
+    @PreAuthorize("hasAuthority('PERM_HR_PAYROLL_MANAGE')")
+    public ExitSettlementResponse settleExitSettlement(
+            @PathVariable Long id,
+            @RequestParam(required = false) String paymentMethod) {
+        return enterpriseService.settleExitSettlement(id, paymentMethod);
     }
 }
