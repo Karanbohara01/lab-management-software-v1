@@ -703,70 +703,84 @@ export function IpdBedCensusPage() {
         )}
 
         {/* Command Toolbar: Search, Ward, Status, Semantic Legend & Animated View Switcher */}
-        <div className="rounded-xl border border-border bg-surface px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
-            <div className="relative w-full sm:w-64 lg:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder={t('Search bed, patient, MRN, diagnosis...')}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-9 pl-9 pr-8 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={t('Clear search')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
+        <div className="rounded-xl border border-border bg-surface p-3 sm:px-3.5 sm:py-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:flex-1 lg:min-w-0">
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 lg:flex-none">
+              <div className="relative flex-1 min-w-0 sm:w-60 lg:w-64 xl:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder={t('Search bed, patient, MRN, diagnosis...')}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full h-9 pl-9 pr-8 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={t('Clear search')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="sm:hidden shrink-0 inline-flex items-center justify-center h-9 w-9 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground transition-colors cursor-pointer"
+                title={t('Scan patient wristband barcode to open bedside chart')}
+                aria-label={t('Scan Wristband')}
+              >
+                <ScanLine className="h-4 w-4 text-primary" />
+              </button>
             </div>
 
-            <div className="min-w-[165px]">
-              <Select
-                size="sm"
-                value={selectedWardFilter}
-                onChange={(e) => setSelectedWardFilter(e.target.value)}
-                options={[
-                  { value: 'ALL', label: t('All Wards') },
-                  ...wards.map((w) => ({
-                    value: w.id.toString(),
-                    label: `${w.name} (${w.occupiedBedsCount}/${w.totalBeds})`,
-                  })),
-                ]}
-              />
-            </div>
+            <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
+              <div className="min-w-0 sm:w-44">
+                <Select
+                  size="sm"
+                  value={selectedWardFilter}
+                  onChange={(e) => setSelectedWardFilter(e.target.value)}
+                  options={[
+                    { value: 'ALL', label: t('All Wards') },
+                    ...wards.map((w) => ({
+                      value: w.id.toString(),
+                      label: `${w.name} (${w.occupiedBedsCount}/${w.totalBeds})`,
+                    })),
+                  ]}
+                />
+              </div>
 
-            <div className="min-w-[155px]">
-              <Select
-                size="sm"
-                value={selectedStatusFilter}
-                onChange={(e) => {
-                  setCriticalOnly(false);
-                  setSelectedStatusFilter(e.target.value);
-                }}
-                options={[
-                  { value: 'ALL', label: t('All Statuses') },
-                  { value: 'OCCUPIED', label: t('Occupied') },
-                  { value: 'VACANT', label: t('Vacant Ready') },
-                  { value: 'CLEANING_MAINTENANCE', label: t('Turnover / Maint.') },
-                  { value: 'RESERVED', label: t('Reserved') },
-                ]}
-              />
+              <div className="min-w-0 sm:w-40">
+                <Select
+                  size="sm"
+                  value={selectedStatusFilter}
+                  onChange={(e) => {
+                    setCriticalOnly(false);
+                    setSelectedStatusFilter(e.target.value);
+                  }}
+                  options={[
+                    { value: 'ALL', label: t('All Statuses') },
+                    { value: 'OCCUPIED', label: t('Occupied') },
+                    { value: 'VACANT', label: t('Vacant Ready') },
+                    { value: 'CLEANING_MAINTENANCE', label: t('Turnover / Maint.') },
+                    { value: 'RESERVED', label: t('Reserved') },
+                  ]}
+                />
+              </div>
             </div>
 
             <button
               type="button"
               onClick={() => setScannerOpen(true)}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground text-xs font-medium transition-colors cursor-pointer"
+              className="hidden sm:inline-flex shrink-0 items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground text-xs font-medium transition-colors cursor-pointer"
               title={t('Scan patient wristband barcode to open bedside chart')}
             >
               <ScanLine className="h-3.5 w-3.5 text-primary" />
-              <span className="hidden sm:inline">{t('Scan Wristband')}</span>
+              <span>{t('Scan Wristband')}</span>
             </button>
 
             {hasActiveFilters && (
@@ -778,7 +792,7 @@ export function IpdBedCensusPage() {
                   setCriticalOnly(false);
                   setSearchQuery('');
                 }}
-                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                className="self-start sm:self-auto inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
               >
                 <X className="h-3 w-3" />
                 {t('Reset')}
@@ -786,7 +800,7 @@ export function IpdBedCensusPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
             {/* Restrained Semantic Rail Legend */}
             <div className="hidden xl:flex items-center gap-3 text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
@@ -811,7 +825,7 @@ export function IpdBedCensusPage() {
             <div
               role="group"
               aria-label={t('Bed census view mode')}
-              className="inline-flex items-center rounded-lg border border-border bg-surface-muted/70 p-0.5"
+              className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex items-center rounded-lg border border-border bg-surface-muted/70 p-0.5"
             >
               {(
                 [
@@ -829,7 +843,7 @@ export function IpdBedCensusPage() {
                     onClick={() => setViewMode(m.id)}
                     aria-pressed={active}
                     className={cn(
-                      'relative inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer',
+                      'relative inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 sm:py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer',
                       active ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -1072,13 +1086,13 @@ export function IpdBedCensusPage() {
                     </div>
 
                     {/* Ward Capacity Telemetry */}
-                    <div className="flex items-center gap-3 tabular-nums">
-                      <div className="text-right">
+                    <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3 tabular-nums">
+                      <div className="flex-1 sm:flex-none text-left sm:text-right">
                         <span className="text-xs font-medium text-foreground">
                           {ward.occupiedBedsCount} / {ward.totalBeds}{' '}
                           <span className="text-muted-foreground font-normal">{t('occupied')}</span>
                         </span>
-                        <div className="w-28 h-1.5 bg-surface-muted rounded-full overflow-hidden mt-1">
+                        <div className="w-full sm:w-28 h-1.5 bg-surface-muted rounded-full overflow-hidden mt-1">
                           <div
                             className={cn(
                               'h-full rounded-full transition-all duration-300',
@@ -1088,7 +1102,7 @@ export function IpdBedCensusPage() {
                           />
                         </div>
                       </div>
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-border bg-surface text-foreground">
+                      <span className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-md border border-border bg-surface text-foreground">
                         {occRate}%
                       </span>
                     </div>

@@ -22,10 +22,10 @@ export function RevenueFilters({
   const t = useT();
   const skipMotion = isTestEnv();
   return (
-    <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0">
+    <div className="flex flex-col gap-3.5 border-b border-border p-3.5 sm:p-4 xl:flex-row xl:items-end xl:justify-between">
+      <div className="min-w-0 flex-1">
         <p className="mb-2 text-label text-muted">{t('Reporting period')}</p>
-        <div className="no-scrollbar touch-scroll -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1">
+        <div className="flex flex-wrap gap-1.5">
           {PRESETS.map((p) => {
             const active = window.preset === p;
             return (
@@ -35,7 +35,7 @@ export function RevenueFilters({
                 aria-pressed={active}
                 onClick={() => window.setPreset(p)}
                 className={cn(
-                  'relative shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+                  'relative shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors sm:px-3 sm:py-1.5 sm:text-[13px] cursor-pointer',
                   active
                     ? 'border-primary text-primary'
                     : 'border-border text-muted-foreground hover:bg-surface-muted hover:text-foreground',
@@ -56,10 +56,10 @@ export function RevenueFilters({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row sm:items-end">
         <DateRangePicker
           label={t('Custom range')}
-          className="sm:w-64"
+          className="w-full sm:w-60"
           align="right"
           value={window.range}
           onChange={window.setRange}
@@ -67,7 +67,7 @@ export function RevenueFilters({
           placeholder={t('Pick any two dates')}
         />
         {showBranch && (
-          <div className="sm:w-48">
+          <div className="w-full sm:w-48">
             <Select
               label={t('Branch')}
               value={String(window.branchId ?? '')}
