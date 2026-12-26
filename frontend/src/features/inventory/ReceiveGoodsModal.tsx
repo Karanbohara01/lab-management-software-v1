@@ -10,9 +10,12 @@ import { ApiError } from '@/types/api';
 import { useToast } from '@/components/ui/toast';
 import { useQuery } from '@/hooks/useQuery';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useAuth } from '@/features/auth/useAuth';
+import { PERMISSIONS } from '@/features/auth/permissions';
 import { formatMoney } from '@/lib/money';
 import { useT } from '@/i18n';
 import { goodsReceiptsApi, inventoryApi, suppliersApi } from './api';
+import { QuickCreateInventoryItemInline } from './QuickCreateInventoryItemInline';
 
 interface DraftLine {
   itemId: number;
@@ -38,6 +41,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const t = useT();
   const toast = useToast();
+  const { hasPermission } = useAuth();
+  const canCreateItem = hasPermission(PERMISSIONS.INVENTORY_WRITE);
   const suppliers = useQuery(() => suppliersApi.active(), [open]);
 
   const [supplierId, setSupplierId] = useState('');
@@ -53,6 +58,8 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
   const [term, setTerm] = useState('');
   const debounced = useDebouncedValue(term, 300);
   const [results, setResults] = useState<{ id: number; code: string; name: string; unit: string; latestUnitCost: number }[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -65,17 +72,31 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
     setLines([]);
     setTerm('');
     setResults([]);
+    setSearching(false);
+    setQuickCreateOpen(false);
     setErr(null);
   }, [open]);
 
   useEffect(() => {
     if (debounced.trim().length < 1) {
       setResults([]);
+      setSearching(false);
       return;
     }
-    inventoryApi.list({ query: debounced, activeOnly: true, size: 8 }).then((r) =>
-      setResults(r.content.map((i) => ({ id: i.id, code: i.code, name: i.name, unit: i.unit, latestUnitCost: i.latestUnitCost }))),
-    );
+    let active = true;
+    setSearching(true);
+    inventoryApi
+      .list({ query: debounced, activeOnly: true, size: 8 })
+      .then((r) => {
+        if (!active) return;
+        setResults(r.content.map((i) => ({ id: i.id, code: i.code, name: i.name, unit: i.unit, latestUnitCost: i.latestUnitCost })));
+      })
+      .finally(() => {
+        if (active) setSearching(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [debounced]);
 
   const subtotal = lines.reduce((sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0);
@@ -175,14 +196,26 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
         </div>
 
         <div>
-          <p className="mb-1.5 text-sm font-medium text-foreground">{t('Items on this bill')}</p>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-foreground">{t('Items on this bill')}</p>
+            {canCreateItem && !quickCreateOpen && (
+              <button
+                type="button"
+                onClick={() => setQuickCreateOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                {t('New inventory item')}
+              </button>
+            )}
+          </div>
           <Input
             leadingIcon={<Search className="h-4 w-4" aria-hidden />}
             placeholder={t('Search reagents and kits to add')}
             value={term}
             onChange={(e) => setTerm(e.target.value)}
           />
-          {results.length > 0 && (
+          {!quickCreateOpen && term.trim().length > 0 && (
             <ul className="mt-2 divide-y divide-border rounded-md border border-border">
               {results.map((r) => {
                 const added = lines.some((l) => l.itemId === r.id);
@@ -219,7 +252,65 @@ export function ReceiveGoodsModal({ open, onClose, onDone }: { open: boolean; on
                   </li>
                 );
               })}
+              {!searching && results.length === 0 && (
+                <li className="flex flex-wrap items-center justify-between gap-2 bg-surface-muted/35 px-3 py-2.5 text-xs">
+                  <span className="text-muted">
+                    {t('No inventory item matches "{q}".', { q: term.trim() })}
+                  </span>
+                  {canCreateItem && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setQuickCreateOpen(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                      {t('Create "{q}" & add', { q: term.trim() })}
+                    </Button>
+                  )}
+                </li>
+              )}
+              {!searching && results.length > 0 && canCreateItem && (
+                <li className="flex items-center justify-between gap-2 bg-surface-muted/25 px-3 py-2 text-xs">
+                  <span className="text-muted">{t("Don't see the right item?")}</span>
+                  <button
+                    type="button"
+                    onClick={() => setQuickCreateOpen(true)}
+                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden />
+                    {t('Create "{q}" as new item', { q: term.trim() })}
+                  </button>
+                </li>
+              )}
             </ul>
+          )}
+
+          {quickCreateOpen && (
+            <QuickCreateInventoryItemInline
+              initialName={term}
+              preferredSupplierId={supplierId ? Number(supplierId) : null}
+              onCancel={() => setQuickCreateOpen(false)}
+              onCreated={(created) => {
+                setLines((prev) => [
+                  ...prev,
+                  {
+                    itemId: created.id,
+                    itemCode: created.code,
+                    itemName: created.name,
+                    unit: created.unit,
+                    batchNumber: '',
+                    expiryDate: '',
+                    quantity: '1',
+                    unitCost: '',
+                    storageLocation: '',
+                  },
+                ]);
+                setTerm('');
+                setResults([]);
+                setQuickCreateOpen(false);
+              }}
+            />
           )}
 
           {lines.length > 0 && (
