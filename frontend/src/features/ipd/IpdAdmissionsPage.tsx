@@ -155,12 +155,12 @@ export function IpdAdmissionsPage() {
                 placeholder={t('Search patient, IPD #, MRN, doctor...')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-8.5 pl-8.5 pr-3 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                className="w-full h-9 pl-9 pr-3 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
               />
             </div>
             <button
               type="submit"
-              className="h-8.5 px-3.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              className="h-9 px-3.5 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-lg transition-colors cursor-pointer"
             >
               {t('Search')}
             </button>
@@ -171,7 +171,7 @@ export function IpdAdmissionsPage() {
                 setStatusFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-8.5 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-primary"
+              className="h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-primary"
             >
               <option value="ALL">{t('All Statuses')}</option>
               <option value="ADMITTED">{t('Currently Admitted')}</option>
@@ -184,7 +184,7 @@ export function IpdAdmissionsPage() {
                 setWardFilter(e.target.value ? Number(e.target.value) : undefined);
                 setPage(0);
               }}
-              className="h-8.5 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-primary"
+              className="h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-primary"
             >
               <option value="">{t('All Wards')}</option>
               {wards.map((w) => (

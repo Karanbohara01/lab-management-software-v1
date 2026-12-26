@@ -14,7 +14,6 @@ import {
   Printer,
   Search,
   ShieldAlert,
-  Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
@@ -32,6 +31,7 @@ import { ipdApi } from './api';
 import { patientsApi } from '@/features/patients/api';
 import { doctorsApi } from '@/features/doctors/api';
 import { IpdHeader } from './IpdHeader';
+import { IpdBedIllustration } from './IpdBedIllustration';
 import { IpdBedQuickPeekDrawer } from './IpdBedQuickPeekDrawer';
 import { IpdWristbandPrint, type WristbandData } from './IpdWristbandPrint';
 import { IPD_INPUT_CLASS, IPD_TEXTAREA_CLASS } from './ui';
@@ -669,7 +669,7 @@ export function IpdBedCensusPage() {
                 placeholder={t('Search bed, patient, MRN, diagnosis...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-8 pl-8.5 pr-7 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                className="w-full h-9 pl-9 pr-8 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
               />
               {searchQuery && (
                 <button
@@ -1043,7 +1043,7 @@ export function IpdBedCensusPage() {
 
                   {/* Bed Grid: Compact Floorplan vs. Clinical Cards */}
                   {viewMode === 'COMPACT' ? (
-                    <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2.5">
+                    <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3">
                       {wardBeds.map((bed) => {
                         const isOccupied = bed.status === 'OCCUPIED';
                         const isVacant = bed.status === 'VACANT';
@@ -1071,7 +1071,7 @@ export function IpdBedCensusPage() {
                               else void handleBedStatusChange(bed.id, 'VACANT');
                             }}
                             className={cn(
-                              'relative overflow-hidden rounded-lg border bg-surface p-2.5 pl-3.5 text-left transition-all cursor-pointer select-none',
+                              'relative overflow-hidden rounded-xl border bg-surface p-2.5 pl-3.5 text-left transition-all cursor-pointer select-none flex flex-col justify-between gap-1.5',
                               isDropHovered
                                 ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-emerald-500/8 scale-[1.02]'
                                 : isDropTarget
@@ -1097,7 +1097,17 @@ export function IpdBedCensusPage() {
                                 </span>
                               )}
                             </div>
-                            <p className="mt-1 text-[11px] text-muted-foreground truncate">
+
+                            <div className="flex items-center justify-center py-0.5">
+                              <IpdBedIllustration
+                                status={bed.status}
+                                bedType={bed.bedType}
+                                triageLevel={adm?.triageLevel}
+                                size="compact"
+                              />
+                            </div>
+
+                            <p className="text-[11px] font-medium text-muted-foreground truncate text-center">
                               {isOccupied
                                 ? bed.patientName || t('Occupied')
                                 : isDropTarget
@@ -1229,36 +1239,44 @@ export function IpdBedCensusPage() {
                                 <span className="font-mono tabular-nums shrink-0">NPR {bed.dailyRate}/d</span>
                               </div>
 
-                              {/* Patient Clinical Snapshot or Empty State */}
+                              {/* Patient Clinical Snapshot or Architectural Hospital Bed Visual */}
                               {isOccupied && bed.patientName ? (
-                                <div className="mt-3 pt-2.5 border-t border-border/70 flex-1 space-y-1.5">
-                                  <div className="flex items-start justify-between gap-2">
-                                    <p className="text-xs font-semibold text-foreground truncate leading-snug">
-                                      {bed.patientName}
-                                    </p>
-                                    {isCritical && adm && (
-                                      <span className="text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
-                                        D{Math.max(1, adm.losDays)}
-                                      </span>
-                                    )}
+                                <div className="mt-2.5 pt-2.5 border-t border-border/70 flex-1 space-y-2">
+                                  <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-surface-muted/30 px-2.5 py-2">
+                                    <IpdBedIllustration
+                                      status={bed.status}
+                                      bedType={bed.bedType}
+                                      triageLevel={adm?.triageLevel}
+                                      size="compact"
+                                    />
+                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                      <div className="flex items-center justify-between gap-1">
+                                        <p className="text-xs font-semibold text-foreground truncate leading-snug">
+                                          {bed.patientName}
+                                        </p>
+                                        {isCritical && adm && (
+                                          <span className="text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
+                                            D{Math.max(1, adm.losDays)}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-[11px] text-muted-foreground truncate">
+                                        {adm?.admittingDiagnosis ||
+                                          `${bed.patientMrn || `ADM-${bed.currentAdmissionId}`}${
+                                            bed.patientAgeGender ? ` · ${bed.patientAgeGender}` : ''
+                                          }`}
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground/90 truncate">
+                                        {adm?.attendingDoctorName || bed.admittingDoctorName || t('Unassigned doctor')}
+                                      </p>
+                                    </div>
                                   </div>
-
-                                  <p className="text-[11px] text-muted-foreground truncate">
-                                    {adm?.admittingDiagnosis ||
-                                      `${bed.patientMrn || `ADM-${bed.currentAdmissionId}`}${
-                                        bed.patientAgeGender ? ` · ${bed.patientAgeGender}` : ''
-                                      }`}
-                                  </p>
-
-                                  <p className="text-[10px] text-muted-foreground/90 truncate">
-                                    {adm?.attendingDoctorName || bed.admittingDoctorName || t('Unassigned doctor')}
-                                  </p>
 
                                   {/* Safety & Folio Micro-Indicators */}
                                   {(adm?.allergies ||
                                     (adm?.codeStatus && adm.codeStatus !== 'FULL_CODE') ||
                                     due > 0) && (
-                                    <div className="flex flex-wrap items-center gap-1 pt-1">
+                                    <div className="flex flex-wrap items-center gap-1">
                                       {adm?.allergies && (
                                         <span
                                           title={`${t('Allergy')}: ${adm.allergies}`}
@@ -1285,31 +1303,29 @@ export function IpdBedCensusPage() {
                               ) : (
                                 <div
                                   className={cn(
-                                    'mt-3 flex-1 rounded-lg border border-dashed px-3 py-4 flex flex-col items-center justify-center text-center transition-colors',
+                                    'mt-2.5 flex-1 rounded-lg border px-2.5 py-2.5 flex flex-col items-center justify-center text-center transition-colors',
                                     isDropHovered
                                       ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                                       : isDropTarget
-                                      ? 'border-emerald-500/60 text-emerald-700 dark:text-emerald-300'
-                                      : 'border-border/80 bg-surface-muted/25 text-muted-foreground',
+                                      ? 'border-dashed border-emerald-500/60 bg-emerald-500/[0.03] text-emerald-700 dark:text-emerald-300'
+                                      : 'border-border/60 bg-surface-muted/30 text-muted-foreground',
                                   )}
                                 >
-                                  {isDropTarget ? (
-                                    <>
-                                      <ArrowRightLeft className="h-4 w-4 mb-1" />
-                                      <span className="text-[11px] font-semibold">{t('Drop here to transfer')}</span>
-                                    </>
-                                  ) : isVacant ? (
-                                    <>
-                                      <Sparkles className="h-3.5 w-3.5 text-emerald-600/80 mb-1" />
-                                      <span className="text-[11px] font-medium text-foreground/80">
-                                        {t('Clean & Ready')}
-                                      </span>
-                                    </>
-                                  ) : isReserved ? (
-                                    <span className="text-[11px] font-medium">{t('Reserved for incoming patient')}</span>
-                                  ) : (
-                                    <span className="text-[11px] font-medium">{t('Housekeeping / Maintenance')}</span>
-                                  )}
+                                  <IpdBedIllustration
+                                    status={bed.status}
+                                    bedType={bed.bedType}
+                                    size="card"
+                                    className="transition-transform duration-200 group-hover:scale-[1.03]"
+                                  />
+                                  <span className="mt-1 text-[11px] font-medium text-muted-foreground">
+                                    {isDropTarget
+                                      ? t('Drop here to transfer')
+                                      : isVacant
+                                      ? t('Clean & Ready')
+                                      : isReserved
+                                      ? t('Reserved for incoming')
+                                      : t('Housekeeping turnover')}
+                                  </span>
                                 </div>
                               )}
                             </div>
