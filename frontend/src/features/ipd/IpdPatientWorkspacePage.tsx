@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Activity, CreditCard, FileText, Pill } from 'lucide-react';
+import { isTestEnv } from '@/components/ui/motion';
 import { useT } from '@/i18n';
 import { useAuth } from '@/features/auth/useAuth';
 import { useToast } from '@/components/ui/toast';
@@ -13,6 +16,7 @@ import {
   AdmissionHeader,
   ClinicalSafetyBanner,
   AdmissionStatsBanner,
+  PatientStoryboard,
   WorkspaceTabs,
   VitalsPanel,
   RecordVitalsDialog,
@@ -88,6 +92,8 @@ export function IpdPatientWorkspacePage() {
   const [dischargeSummary, setDischargeSummary] = useState<IpdDischargeSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTabState] = useState<WorkspaceTab>(initialTab);
+  const [storyboardOpen, setStoryboardOpen] = useState(true);
+  const skipMotion = isTestEnv();
 
   const setActiveTab = (next: WorkspaceTab) => {
     setActiveTabState(next);
@@ -358,19 +364,27 @@ export function IpdPatientWorkspacePage() {
   };
 
   const handleAdministerMed = async (mar: IpdMedicationAdmin, status: MedicationAdminStatus) => {
+    const previous = medications;
+    const nowIso = new Date().toISOString();
+    setMedications((prev) =>
+      prev.map((m) =>
+        m.id === mar.id ? { ...m, status, administeredBy: currentUserName, administeredTime: nowIso } : m,
+      ),
+    );
     try {
-      await ipdApi.medications.administer(mar.id, {
+      const updated = await ipdApi.medications.administer(mar.id, {
         medicationName: mar.medicationName,
         dose: mar.dose,
         route: mar.route,
         frequency: mar.frequency,
         status,
         administeredBy: currentUserName,
-        administeredTime: new Date().toISOString(),
+        administeredTime: nowIso,
       });
-      await loadAdmission();
+      setMedications((prev) => prev.map((m) => (m.id === mar.id ? updated : m)));
       toast.success(t('Marked {name} as {status}.', { name: mar.medicationName, status }));
     } catch (err) {
+      setMedications(previous);
       toast.error(err instanceof ApiError ? err.message : t('Failed to update MAR status.'));
     }
   };
@@ -565,12 +579,96 @@ export function IpdPatientWorkspacePage() {
     });
   };
 
+  const anyModalOpen =
+    isVitalsModalOpen ||
+    isSoapModalOpen ||
+    isMarModalOpen ||
+    isChargeModalOpen ||
+    isDepositModalOpen ||
+    isSettleModalOpen ||
+    isTransferModalOpen ||
+    isHandoverModalOpen ||
+    isProfileModalOpen ||
+    isFinalizeDialogOpen ||
+    Boolean(voidTargetCharge) ||
+    isBillPrintOpen ||
+    isDischargePrintOpen ||
+    Boolean(wristbandData);
+
+  // Keyboard shortcuts for rapid clinician charting: 1-7 switch tabs, V=Vitals, N=SOAP Note, M=eMAR, [=Storyboard
+  useEffect(() => {
+    if (anyModalOpen || !admission) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key >= '1' && e.key <= '7') {
+        const idx = Number(e.key) - 1;
+        const nextTab = VALID_TABS[idx];
+        if (nextTab) {
+          e.preventDefault();
+          setActiveTab(nextTab);
+        }
+        return;
+      }
+      const lower = e.key.toLowerCase();
+      if (lower === 'v') {
+        e.preventDefault();
+        setIsVitalsModalOpen(true);
+      } else if (lower === 'n') {
+        e.preventDefault();
+        setIsSoapModalOpen(true);
+      } else if (lower === 'm') {
+        e.preventDefault();
+        setIsMarModalOpen(true);
+      } else if (e.key === '[') {
+        e.preventDefault();
+        setStoryboardOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [anyModalOpen, admission]);
+
   if (loading || !admission) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center text-sm text-muted-foreground">
-          <div className="w-8 h-8 border-3 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-          {t('Loading Inpatient Clinical Workstation...')}
+      <div className="min-h-screen bg-background text-foreground flex flex-col" aria-busy="true">
+        <div className="h-14 border-b border-border bg-surface px-6 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-lg bg-surface-muted animate-pulse" />
+            <div className="space-y-1.5">
+              <div className="h-4 w-48 rounded bg-surface-muted animate-pulse" />
+              <div className="h-3 w-32 rounded bg-surface-muted/80 animate-pulse" />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <div className="h-8 w-24 rounded-lg bg-surface-muted animate-pulse" />
+            <div className="h-8 w-24 rounded-lg bg-surface-muted animate-pulse" />
+          </div>
+        </div>
+        <div className="flex flex-1">
+          <div className="hidden xl:block w-[276px] border-r border-border bg-surface p-4 space-y-4">
+            <div className="h-24 rounded-xl bg-surface-muted/60 animate-pulse" />
+            <div className="h-36 rounded-xl bg-surface-muted/60 animate-pulse" />
+            <div className="h-32 rounded-xl bg-surface-muted/60 animate-pulse" />
+          </div>
+          <div className="flex-1 p-6 space-y-4">
+            <div className="h-10 w-full rounded-xl bg-surface-muted/50 animate-pulse" />
+            <div className="h-56 w-full rounded-xl bg-surface-muted/50 animate-pulse" />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="h-36 rounded-xl bg-surface-muted/50 animate-pulse" />
+              <div className="h-36 rounded-xl bg-surface-muted/50 animate-pulse" />
+              <div className="h-36 rounded-xl bg-surface-muted/50 animate-pulse" />
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -606,16 +704,21 @@ export function IpdPatientWorkspacePage() {
     : '';
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col pb-16 sm:pb-0">
       <AdmissionHeader
         admission={admission}
         latestVital={latestVital}
         netBalance={netBalance}
+        storyboardOpen={storyboardOpen}
+        onToggleStoryboard={() => setStoryboardOpen((v) => !v)}
         onBack={() => navigate('/app/ipd')}
         onOpenPatient={(patientId) => navigate(`/app/patients/${patientId}`)}
         onOrderLab={(patientId) => navigate(`/app/orders/new?patientId=${patientId}&chargeToIpd=1`)}
         onOrderImaging={(patientId) => navigate(`/app/radiology?patientId=${patientId}&chargeToIpd=1`)}
         onOrderMeds={(patientId) => navigate(`/app/pharmacy/pos?patientId=${patientId}&chargeToIpd=1`)}
+        onRecordVitals={() => setIsVitalsModalOpen(true)}
+        onAddSoap={() => setIsSoapModalOpen(true)}
+        onScheduleMar={() => setIsMarModalOpen(true)}
         onSettleBill={openSettleModal}
         onPrintBill={() => setIsBillPrintOpen(true)}
         onTransferBed={openTransferModal}
@@ -624,74 +727,154 @@ export function IpdPatientWorkspacePage() {
         onDischarge={() => setActiveTab('DISCHARGE')}
       />
 
-      <ClinicalSafetyBanner admission={admission} creditLimitExceeded={creditLimitExceeded} />
+      {/* Compact safety & telemetry strips when Storyboard isn't visible (< xl or collapsed) */}
+      <div className={storyboardOpen ? 'xl:hidden' : ''}>
+        <ClinicalSafetyBanner admission={admission} creditLimitExceeded={creditLimitExceeded} />
+        <AdmissionStatsBanner admission={admission} netBalance={netBalance} netFluidBalance={netFluidBalance} />
+      </div>
 
-      <AdmissionStatsBanner admission={admission} netBalance={netBalance} netFluidBalance={netFluidBalance} />
-
-      <WorkspaceTabs
-        activeTab={activeTab}
-        counts={{
-          vitals: vitals.length,
-          notes: notes.length,
-          medications: medications.length,
-          charges: charges.length,
-          handovers: handovers.length,
-          transfers: transfers.length,
-          dischargeSummary: dischargeSummary ? 1 : 0,
-        }}
-        onSelect={setActiveTab}
-      />
-
-      <main className="flex-1 p-4 lg:p-6 space-y-6">
-        {activeTab === 'VITALS' && <VitalsPanel vitals={vitals} onRecord={() => setIsVitalsModalOpen(true)} />}
-
-        {activeTab === 'SOAP_ROUNDS' && <NotesPanel notes={notes} onAdd={() => setIsSoapModalOpen(true)} />}
-
-        {activeTab === 'MAR' && (
-          <MedicationAdminPanel
-            medications={medications}
-            onSchedule={() => setIsMarModalOpen(true)}
-            onAdminister={handleAdministerMed}
-          />
-        )}
-
-        {activeTab === 'FOLIO' && (
-          <ChargesPanel
+      <div className="flex flex-1 min-w-0">
+        {storyboardOpen && (
+          <PatientStoryboard
             admission={admission}
-            charges={charges}
-            deposits={deposits}
-            totals={{ totalDeposits, discountAmt, netBillable, netBalance }}
-            onSettleBill={openSettleModal}
-            onAddDeposit={() => setIsDepositModalOpen(true)}
-            onPrintBill={() => setIsBillPrintOpen(true)}
-            onAddCharge={() => setIsChargeModalOpen(true)}
-            onVoidCharge={setVoidTargetCharge}
-          />
-        )}
-
-        {activeTab === 'HANDOVER' && <HandoverPanel handovers={handovers} onLog={() => setIsHandoverModalOpen(true)} />}
-
-        {activeTab === 'TRANSFERS' && (
-          <TransfersPanel admission={admission} transfers={transfers} onTransfer={openTransferModal} />
-        )}
-
-        {activeTab === 'DISCHARGE' && (
-          <DischargePanel
-            admission={admission}
-            dischargeSummary={dischargeSummary}
-            form={summaryForm}
-            onChange={setSummaryForm}
-            onSaveSummary={handleSaveSummary}
-            isBillSettled={isBillSettled}
+            latestVital={latestVital}
             netBalance={netBalance}
+            totalDeposits={totalDeposits}
+            netFluidBalance={netFluidBalance}
             pendingMedsCount={pendingMedsCount}
+            creditLimitExceeded={creditLimitExceeded}
+            onEditProfile={() => setIsProfileModalOpen(true)}
             onSettleBill={openSettleModal}
-            onPrintBill={() => setIsBillPrintOpen(true)}
-            onPrintDischargeCard={() => setIsDischargePrintOpen(true)}
-            onRequestFinalize={requestFinalizeDischarge}
+            onRecordVitals={() => setIsVitalsModalOpen(true)}
           />
         )}
-      </main>
+
+        <div className="flex-1 min-w-0 flex flex-col">
+          <WorkspaceTabs
+            activeTab={activeTab}
+            counts={{
+              vitals: vitals.length,
+              notes: notes.length,
+              medications: medications.length,
+              pendingMeds: pendingMedsCount,
+              charges: charges.length,
+              handovers: handovers.length,
+              transfers: transfers.length,
+              dischargeSummary: dischargeSummary ? 1 : 0,
+            }}
+            onSelect={setActiveTab}
+          />
+
+          <main className="flex-1 p-4 lg:p-6 min-w-0">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeTab}
+                initial={skipMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={skipMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-6"
+              >
+                {activeTab === 'VITALS' && <VitalsPanel vitals={vitals} onRecord={() => setIsVitalsModalOpen(true)} />}
+
+                {activeTab === 'SOAP_ROUNDS' && <NotesPanel notes={notes} onAdd={() => setIsSoapModalOpen(true)} />}
+
+                {activeTab === 'MAR' && (
+                  <MedicationAdminPanel
+                    medications={medications}
+                    onSchedule={() => setIsMarModalOpen(true)}
+                    onAdminister={handleAdministerMed}
+                  />
+                )}
+
+                {activeTab === 'FOLIO' && (
+                  <ChargesPanel
+                    admission={admission}
+                    charges={charges}
+                    deposits={deposits}
+                    totals={{ totalDeposits, discountAmt, netBillable, netBalance }}
+                    onSettleBill={openSettleModal}
+                    onAddDeposit={() => setIsDepositModalOpen(true)}
+                    onPrintBill={() => setIsBillPrintOpen(true)}
+                    onAddCharge={() => setIsChargeModalOpen(true)}
+                    onVoidCharge={setVoidTargetCharge}
+                  />
+                )}
+
+                {activeTab === 'HANDOVER' && <HandoverPanel handovers={handovers} onLog={() => setIsHandoverModalOpen(true)} />}
+
+                {activeTab === 'TRANSFERS' && (
+                  <TransfersPanel admission={admission} transfers={transfers} onTransfer={openTransferModal} />
+                )}
+
+                {activeTab === 'DISCHARGE' && (
+                  <DischargePanel
+                    admission={admission}
+                    dischargeSummary={dischargeSummary}
+                    form={summaryForm}
+                    onChange={setSummaryForm}
+                    onSaveSummary={handleSaveSummary}
+                    isBillSettled={isBillSettled}
+                    netBalance={netBalance}
+                    pendingMedsCount={pendingMedsCount}
+                    latestVital={latestVital}
+                    medications={medications}
+                    onSettleBill={openSettleModal}
+                    onPrintBill={() => setIsBillPrintOpen(true)}
+                    onPrintDischargeCard={() => setIsDischargePrintOpen(true)}
+                    onRequestFinalize={requestFinalizeDischarge}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+        </div>
+      </div>
+
+      {/* Mobile Bedside Rounds Quick-Action Bar (< sm) */}
+      <nav
+        aria-label={t('Bedside quick actions')}
+        className="sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur-md px-2 py-2 grid grid-cols-4 gap-1.5"
+        data-print-hide
+      >
+        <button
+          type="button"
+          onClick={() => setIsVitalsModalOpen(true)}
+          className="flex flex-col items-center justify-center gap-0.5 rounded-lg bg-primary/10 text-primary py-1.5 text-[10px] font-semibold active:scale-[0.97]"
+        >
+          <Activity className="h-4 w-4" />
+          <span>+ {t('Vitals')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('MAR')}
+          className="relative flex flex-col items-center justify-center gap-0.5 rounded-lg bg-surface-muted/70 text-foreground py-1.5 text-[10px] font-semibold active:scale-[0.97]"
+        >
+          <Pill className="h-4 w-4" />
+          <span>{t('eMAR')}</span>
+          {pendingMedsCount > 0 && (
+            <span className="absolute top-1 right-2 h-4 min-w-[16px] px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center">
+              {pendingMedsCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsSoapModalOpen(true)}
+          className="flex flex-col items-center justify-center gap-0.5 rounded-lg bg-surface-muted/70 text-foreground py-1.5 text-[10px] font-semibold active:scale-[0.97]"
+        >
+          <FileText className="h-4 w-4" />
+          <span>+ {t('SOAP')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('FOLIO')}
+          className="flex flex-col items-center justify-center gap-0.5 rounded-lg bg-surface-muted/70 text-foreground py-1.5 text-[10px] font-semibold active:scale-[0.97]"
+        >
+          <CreditCard className="h-4 w-4" />
+          <span>{t('Folio')}</span>
+        </button>
+      </nav>
 
       {isProfileModalOpen && (
         <ClinicalProfileDialog

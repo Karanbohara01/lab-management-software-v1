@@ -4,6 +4,8 @@ export { WorkspaceTabs } from './WorkspaceTabs';
 export type { WorkspaceTabsProps, WorkspaceTabCounts } from './WorkspaceTabs';
 export { AdmissionHeader, ClinicalSafetyBanner, AdmissionStatsBanner } from './AdmissionHeader';
 export type { AdmissionHeaderProps, ClinicalSafetyBannerProps, AdmissionStatsBannerProps } from './AdmissionHeader';
+export { PatientStoryboard } from './PatientStoryboard';
+export type { PatientStoryboardProps } from './PatientStoryboard';
 export { VitalsPanel, RecordVitalsDialog } from './VitalsPanel';
 export type { VitalsPanelProps } from './VitalsPanel';
 export { NotesPanel, SoapNoteDialog } from './NotesPanel';
