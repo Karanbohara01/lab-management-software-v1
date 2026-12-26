@@ -344,8 +344,8 @@ export function DentalLabCasesPage() {
           />
         ) : (
           <>
-            {/* Mobile / Tablet / Compact-Laptop Cards (< xl) */}
-            <div className="divide-y divide-border xl:hidden">
+            {/* Mobile / Tablet Cards (< lg) */}
+            <div className="divide-y divide-border lg:hidden">
               {cases.map((c) => {
                 const stMeta = STAGES.find((s) => s.key === c.stage);
                 return (
@@ -424,19 +424,16 @@ export function DentalLabCasesPage() {
               })}
             </div>
 
-            {/* Wide Desktop Table (xl+) */}
-            <div className="hidden xl:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            {/* Zero-Scroll Fixed-Width Desktop Table (lg+) */}
+            <div className="hidden lg:block">
+              <table className="w-full table-fixed text-left text-xs">
                 <thead className="border-b border-border bg-surface-muted/50 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <tr>
-                    <th className="py-2.5 px-4">{t('Case & Patient')}</th>
-                    <th className="py-2.5 px-3">{t('Prosthesis & Material')}</th>
-                    <th className="py-2.5 px-3">{t('Teeth & Shade')}</th>
-                    <th className="py-2.5 px-3">{t('Dental Lab')}</th>
-                    <th className="py-2.5 px-3">{t('Dates')}</th>
-                    <th className="py-2.5 px-3 text-right">{t('Lab Cost')}</th>
-                    <th className="py-2.5 px-3">{t('Stage')}</th>
-                    <th className="py-2.5 px-4 text-right">{t('Action')}</th>
+                    <th className="w-[22%] py-2.5 px-3.5">{t('Case & Patient')}</th>
+                    <th className="w-[24%] py-2.5 px-3">{t('Prosthesis, Teeth & Shade')}</th>
+                    <th className="w-[21%] py-2.5 px-3">{t('Dental Lab & Dates')}</th>
+                    <th className="w-[14%] py-2.5 px-3">{t('Stage & Cost')}</th>
+                    <th className="w-[19%] py-2.5 px-3.5 text-right">{t('Action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
@@ -445,26 +442,23 @@ export function DentalLabCasesPage() {
                     const shadeSwatch = VITA_SHADES.find((v) => v.code === c.shade);
                     return (
                       <tr key={c.id} className="hover:bg-surface-muted/40 transition-colors">
-                        <td className="py-3 px-4">
-                          <div className="font-mono text-[11px] font-semibold text-foreground">{c.caseNumber}</div>
-                          <div className="font-semibold text-foreground">{c.patientName}</div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {c.patientMrn || '—'} · {c.doctorName}
+                        <td className="py-3 px-3.5 align-top">
+                          <div className="font-semibold text-foreground truncate">{c.patientName}</div>
+                          <div className="mt-0.5 font-mono text-[11px] font-semibold text-primary truncate">{c.caseNumber}</div>
+                          <div className="text-[11px] text-muted-foreground truncate">{c.doctorName}</div>
+                        </td>
+                        <td className="py-3 px-3 align-top">
+                          <div className="font-semibold text-foreground truncate">
+                            {c.prosthesisType.replace(/_/g, ' ')} · {c.material.replace(/_/g, ' ')}
                           </div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <div className="font-semibold text-foreground">{c.prosthesisType.replace(/_/g, ' ')}</div>
-                          <div className="text-[11px] text-muted-foreground">{c.material.replace(/_/g, ' ')}</div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                             {c.toothNumbers && (
-                              <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                              <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
                                 #{c.toothNumbers}
                               </span>
                             )}
                             {c.shade && (
-                              <span className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                              <span className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
                                 {shadeSwatch && (
                                   <span
                                     className="h-2.5 w-2.5 rounded-full border border-slate-400/60"
@@ -476,29 +470,26 @@ export function DentalLabCasesPage() {
                             )}
                           </div>
                         </td>
-                        <td className="py-3 px-3">
-                          <div className="font-medium text-foreground">{c.labName}</div>
-                          {c.labContact && <div className="text-[11px] text-muted-foreground">{c.labContact}</div>}
-                        </td>
-                        <td className="py-3 px-3 tabular-nums">
-                          {c.sentDate && <div className="text-[11px] text-muted-foreground">Sent: {c.sentDate}</div>}
+                        <td className="py-3 px-3 align-top tabular-nums">
+                          <div className="font-medium text-foreground truncate" title={c.labName}>{c.labName}</div>
                           {c.dueDate && (
-                            <div className={cn('text-[11px] font-medium', c.overdue ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-foreground')}>
+                            <div className={cn('mt-0.5 text-[11px] font-medium truncate', c.overdue ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-muted-foreground')}>
                               Due: {c.dueDate} {c.overdue ? `(${t('Overdue')})` : ''}
                             </div>
                           )}
+                          {c.sentDate && <div className="text-[10px] text-muted-foreground">Sent: {c.sentDate}</div>}
                         </td>
-                        <td className="py-3 px-3 text-right font-mono font-semibold text-foreground tabular-nums">
-                          {formatMoney(c.labCost)}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-foreground">
+                        <td className="py-3 px-3 align-top tabular-nums">
+                          <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-foreground">
                             <span className={cn('h-1.5 w-1.5 rounded-full', stMeta?.dot ?? 'bg-slate-400')} />
                             {t(stMeta?.label ?? c.stage)}
                           </span>
+                          <div className="mt-1 font-mono text-xs font-semibold text-foreground">
+                            {formatMoney(c.labCost)}
+                          </div>
                         </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                        <td className="py-3 px-3.5 align-top text-right">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
                             {(c.stage === 'RECEIVED' || c.stage === 'TRY_IN') && (
                               <Button
                                 size="sm"
@@ -527,7 +518,7 @@ export function DentalLabCasesPage() {
                                 variant="primary"
                                 loading={advancingId === c.id}
                                 onClick={() => handleAdvanceStage(c, stMeta.next!)}
-                                className="h-7 gap-1 px-2.5 text-[11px]"
+                                className="h-7 gap-1 px-2 text-[11px]"
                               >
                                 {stMeta.next === 'SENT_TO_LAB' ? (
                                   <Send className="h-3 w-3" />

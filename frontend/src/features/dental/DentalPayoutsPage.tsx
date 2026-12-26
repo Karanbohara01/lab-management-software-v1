@@ -368,8 +368,8 @@ export function DentalPayoutsPage() {
               </div>
             ) : (
               <>
-                {/* Mobile / Tablet / Compact-Laptop Specialist Cards */}
-                <div className="divide-y divide-border xl:hidden">
+                {/* Mobile / Tablet Specialist Cards (< lg) */}
+                <div className="divide-y divide-border lg:hidden">
                   {data.doctors.map((row) => (
                     <div key={row.doctorName} className="space-y-3 p-4 text-xs">
                       <div className="flex items-start justify-between gap-2">
@@ -429,47 +429,41 @@ export function DentalPayoutsPage() {
                   ))}
                 </div>
 
-                {/* Wide Desktop Table */}
-                <div className="hidden overflow-x-auto xl:block">
-                  <table className="w-full text-left text-xs">
+                {/* Zero-Scroll Fixed-Width Desktop Table (lg+) */}
+                <div className="hidden lg:block">
+                  <table className="w-full table-fixed text-left text-xs">
                     <thead className="border-b border-border bg-surface-subtle text-[11px] uppercase tracking-wider text-muted-foreground">
                       <tr>
-                        <th className="px-4 py-2.5">{t('Dental Specialist')}</th>
-                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Tx / Labs')}</th>
-                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Gross Rev')}</th>
-                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Lab Deduct')}</th>
-                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Net Base')}</th>
-                        <th className="px-3 py-2.5 text-center whitespace-nowrap">{t('Split %')}</th>
-                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Specialist Due')}</th>
-                        <th className="px-3 py-2.5 text-right whitespace-nowrap">{t('Clinic Net')}</th>
-                        <th className="px-4 py-2.5 text-right whitespace-nowrap">{t('Actions')}</th>
+                        <th className="w-[24%] px-4 py-2.5">{t('Dental Specialist')}</th>
+                        <th className="w-[18%] px-3 py-2.5 text-right">{t('Gross & Lab Cost')}</th>
+                        <th className="w-[16%] px-3 py-2.5 text-right">{t('Net Base & Split')}</th>
+                        <th className="w-[15%] px-3 py-2.5 text-right">{t('Specialist Due')}</th>
+                        <th className="w-[13%] px-3 py-2.5 text-right">{t('Clinic Net')}</th>
+                        <th className="w-[14%] px-4 py-2.5 text-right">{t('Actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {data.doctors.map((row) => (
                         <tr key={row.doctorName} className="hover:bg-surface-subtle/50">
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <p className="font-semibold text-foreground">{row.doctorName}</p>
-                            <p className="text-[11px] text-muted-foreground">{row.specialization}</p>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-foreground truncate">{row.doctorName}</p>
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              {row.specialization} · {row.sessionsCount} Tx / {row.labCasesCount} Labs
+                            </p>
                           </td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-muted-foreground">
-                            {row.sessionsCount} / {row.labCasesCount}
+                          <td className="px-3 py-3 text-right font-mono tabular-nums">
+                            <p className="font-medium text-foreground">{formatMoney(row.grossRevenue)}</p>
+                            <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                              {row.labCostDeducted > 0 ? `Lab − ${formatMoney(row.labCostDeducted)}` : 'Lab: 0'}
+                            </p>
                           </td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap font-medium text-foreground">
-                            {formatMoney(row.grossRevenue)}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-amber-600 dark:text-amber-400">
-                            {row.labCostDeducted > 0 ? `− ${formatMoney(row.labCostDeducted)}` : '—'}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-foreground">
-                            {formatMoney(row.netRevenue)}
-                          </td>
-                          <td className="px-3 py-3 text-center whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-subtle px-2 py-0.5 font-mono text-[11px] font-semibold">
-                              {row.sharePercent}%
+                          <td className="px-3 py-3 text-right font-mono tabular-nums">
+                            <p className="text-foreground">{formatMoney(row.netRevenue)}</p>
+                            <span className="mt-0.5 inline-flex items-center rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-[10px] font-semibold">
+                              {row.sharePercent}% {row.deductLabCost ? 'net' : 'gross'}
                             </span>
                           </td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          <td className="px-3 py-3 text-right font-mono tabular-nums">
                             <p className="font-bold text-sky-600 dark:text-sky-400">{formatMoney(row.specialistPayable)}</p>
                             {row.alreadySettled > 0 && (
                               <p className="text-[10px] text-emerald-600">
@@ -477,27 +471,28 @@ export function DentalPayoutsPage() {
                               </p>
                             )}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap font-semibold text-emerald-600 dark:text-emerald-400">
+                          <td className="px-3 py-3 text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                             {formatMoney(row.clinicRetained)}
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex flex-wrap items-center justify-end gap-1">
                               {canManage && (
-                                <Button size="sm" variant="ghost" onClick={() => openRuleEditor(row)} title={t('Edit split rule')}>
+                                <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => openRuleEditor(row)} title={t('Edit split rule')}>
                                   <SlidersHorizontal className="h-3.5 w-3.5" />
                                 </Button>
                               )}
-                              <Button size="sm" variant="ghost" onClick={() => triggerPrintDoctor(row)} title={t('Print Statement')}>
+                              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => triggerPrintDoctor(row)} title={t('Print Statement')}>
                                 <Printer className="h-3.5 w-3.5" />
                               </Button>
                               {canManage && (
                                 <Button
                                   size="sm"
+                                  className="h-7 px-2 text-[11px]"
                                   variant={row.balancePayable > 0 ? 'primary' : 'secondary'}
                                   onClick={() => openSettleModal(row)}
                                 >
-                                  <Wallet className="h-3.5 w-3.5" />
-                                  {row.balancePayable > 0 ? t('Settle') : t('Settled')}
+                                  <Wallet className="h-3 w-3" />
+                                  {row.balancePayable > 0 ? t('Settle') : t('Paid')}
                                 </Button>
                               )}
                             </div>
