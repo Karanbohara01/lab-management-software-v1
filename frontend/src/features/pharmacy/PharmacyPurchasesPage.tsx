@@ -50,6 +50,43 @@ export function PharmacyPurchasesPage() {
   const [labelModalOpen, setLabelModalOpen] = useState(false);
   const [labelItems, setLabelItems] = useState<PharmacyThermalLabelData[]>([]);
 
+  // Wholesaler Bill Settlement Modal state
+  const [payingPurchase, setPayingPurchase] = useState<PurchaseWithItems | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payTds, setPayTds] = useState('0');
+  const [payMethod, setPayMethod] = useState('BANK_TRANSFER');
+  const [payRef, setPayRef] = useState('');
+  const [paySubmitting, setPaySubmitting] = useState(false);
+
+  const openPayModal = (p: PurchaseWithItems) => {
+    const due = p.balanceDue != null ? p.balanceDue : Math.max(0, p.netTotal - (p.paidAmount ?? 0));
+    setPayingPurchase(p);
+    setPayAmount(due.toFixed(2));
+    setPayTds('0');
+    setPayMethod('BANK_TRANSFER');
+    setPayRef('');
+  };
+
+  const handlePayWholesaler = async () => {
+    if (!payingPurchase) return;
+    setPaySubmitting(true);
+    try {
+      await pharmacyApi.purchases.pay(payingPurchase.id, {
+        amount: Number(payAmount),
+        tdsAmount: Number(payTds || 0),
+        paymentMethod: payMethod,
+        paymentReference: payRef.trim() || undefined,
+      });
+      toast.success(`Recorded wholesaler payment for ${payingPurchase.purchaseNumber}`);
+      setPayingPurchase(null);
+      void refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Unable to settle wholesaler bill');
+    } finally {
+      setPaySubmitting(false);
+    }
+  };
+
   const { data: purchasesPage, loading, refetch } = useQuery(() => pharmacyApi.purchases.list({ size: 50 }), []);
   const { data: wholesalers } = useQuery(() => pharmacyApi.wholesalers.list(), []);
   const { data: itemsPage } = useQuery(() => pharmacyApi.items.list({ size: 300 }), []);
@@ -338,13 +375,34 @@ export function PharmacyPurchasesPage() {
                   <div className="font-mono text-sm font-extrabold tabular-nums text-foreground">
                     Rs. {p.netTotal.toFixed(2)}
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                    <FaCircleCheck className="h-2.5 w-2.5" />
-                    {p.itemCount} {t('batches')}
-                  </span>
+                  <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                        p.paymentStatus === 'PAID'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : p.paymentStatus === 'PARTIAL'
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {p.paymentStatus}
+                    </span>
+                    <span className="text-[10px] font-bold text-muted">
+                      {p.itemCount} {t('batches')}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 border-t border-border/70 pt-2.5">
+              <div className="grid grid-cols-3 gap-2 border-t border-border/70 pt-2.5">
+                {p.paymentStatus !== 'PAID' && (
+                  <Button
+                    size="sm"
+                    className="h-9 text-xs font-bold gap-1 justify-center"
+                    onClick={() => openPayModal(p)}
+                  >
+                    {t('Pay')}
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   size="sm"
@@ -352,7 +410,7 @@ export function PharmacyPurchasesPage() {
                   onClick={() => handleOpenGrnModal(p)}
                 >
                   <FaPrint className="h-3 w-3 text-primary" />
-                  {t('Print GRN')}
+                  {t('GRN')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -361,7 +419,7 @@ export function PharmacyPurchasesPage() {
                   onClick={() => handleGenerateInwardLabels(p)}
                 >
                   <FaTags className="h-3 w-3 text-amber-600" />
-                  {t('Batch Labels')}
+                  {t('Labels')}
                 </Button>
               </div>
             </div>
@@ -440,17 +498,41 @@ export function PharmacyPurchasesPage() {
                     </td>
 
                     <td className="px-4 py-3 text-right">
-                      <div className="font-extrabold text-foreground text-xs">
+                      <div className="font-extrabold text-foreground text-xs font-mono tabular-nums">
                         Rs. {p.netTotal.toFixed(2)}
                       </div>
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center justify-end gap-1">
-                        <FaCircleCheck className="h-2.5 w-2.5" />
-                        {t('Inward Verified')}
-                      </span>
+                      <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                            p.paymentStatus === 'PAID'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : p.paymentStatus === 'PARTIAL'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                          }`}
+                        >
+                          {p.paymentStatus}
+                        </span>
+                        {p.paymentStatus !== 'PAID' && (p.balanceDue ?? p.netTotal) > 0 && (
+                          <span className="font-mono text-[10px] text-rose-600">
+                            Due Rs. {(p.balanceDue ?? p.netTotal).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {p.paymentStatus !== 'PAID' && (
+                          <Button
+                            size="sm"
+                            className="h-6.5 px-2 text-[10px] font-bold gap-1 cursor-pointer"
+                            onClick={() => openPayModal(p)}
+                            title={t('Settle wholesaler payable and auto-post GL voucher')}
+                          >
+                            {t('Pay')}
+                          </Button>
+                        )}
                         {/* Print GRN Button */}
                         <Button
                           variant="secondary"
@@ -842,6 +924,60 @@ export function PharmacyPurchasesPage() {
               <Button onClick={handlePrintGrn} className="gap-1.5 bg-primary text-primary-foreground font-extrabold cursor-pointer">
                 <FaPrint className="h-3 w-3" />
                 {t('Print Official GRN Voucher')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Pay Wholesaler AP Settlement Modal */}
+      {payingPurchase && (
+        <Modal
+          open={Boolean(payingPurchase)}
+          onClose={() => setPayingPurchase(null)}
+          title={`Settle Wholesaler Bill · ${payingPurchase.purchaseNumber}`}
+        >
+          <div className="space-y-3">
+            <div className="rounded-lg border border-border bg-surface-muted/40 p-3 text-xs space-y-1">
+              <div className="font-bold text-foreground">{payingPurchase.wholesalerName}</div>
+              <div className="text-muted">
+                Invoice <span className="font-mono">{payingPurchase.wholesalerInvoiceNo}</span> · Total Rs.{' '}
+                {payingPurchase.netTotal.toFixed(2)} · Paid Rs. {(payingPurchase.paidAmount ?? 0).toFixed(2)}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-semibold text-muted">Settlement Amount (NPR)</label>
+                <Input type="number" step="0.01" min="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted">TDS Withheld (Optional)</label>
+                <Input type="number" step="0.01" min="0" value={payTds} onChange={(e) => setPayTds(e.target.value)} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-xs font-semibold text-muted">Payment Mode</label>
+                <select
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-xs"
+                >
+                  <option value="BANK_TRANSFER">Bank Transfer / IPS (1020)</option>
+                  <option value="CHEQUE">Cheque (1020)</option>
+                  <option value="CASH">Cash in Hand (1010)</option>
+                  <option value="DIGITAL_WALLET">eSewa / Khalti / QR (1030)</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-muted">Cheque / IPS Reference</label>
+                <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="CHQ / IPS Ref #" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="ghost" onClick={() => setPayingPurchase(null)}>Cancel</Button>
+              <Button onClick={() => void handlePayWholesaler()} disabled={paySubmitting || !Number(payAmount)}>
+                {paySubmitting ? 'Posting…' : 'Confirm Settlement & Post GL'}
               </Button>
             </div>
           </div>

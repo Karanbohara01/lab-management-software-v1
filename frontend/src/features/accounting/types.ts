@@ -25,6 +25,7 @@ export interface FiscalYear {
   closedAt: string | null;
   closedBy: string | null;
   closingJournalEntryId: number | null;
+  booksLockedThrough?: string | null;
 }
 
 export interface FiscalYearRequest {
@@ -436,4 +437,103 @@ export interface AccountingAnalytics {
   liquidityAccounts: LiquidityAccountPoint[];
   incomeBreakdown: CategoryBreakdownPoint[];
   expenseBreakdown: CategoryBreakdownPoint[];
+}
+
+export interface CashierShift {
+  id: number;
+  shiftNumber: string;
+  counterName: string;
+  cashierUsername: string;
+  cashierName: string;
+  openedAt: string;
+  closedAt: string | null;
+  status: 'OPEN' | 'CLOSED' | 'VERIFIED' | string;
+  openingFloat: number;
+  expectedCash: number;
+  expectedBank: number;
+  expectedWallet: number;
+  countedCash: number | null;
+  varianceAmount: number;
+  denominationsJson: string | null;
+  varianceJournalId: number | null;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  notes: string | null;
+}
+
+export interface FixedAsset {
+  id: number;
+  assetCode: string;
+  name: string;
+  depreciationPool: 'POOL_A' | 'POOL_B' | 'POOL_C' | 'POOL_D' | string;
+  depreciationRate: number;
+  purchaseDate: string;
+  purchaseCost: number;
+  salvageValue: number;
+  accumulatedDepreciation: number;
+  netBookValue: number;
+  lastDepreciationDate: string | null;
+  departmentCode: string;
+  vendorName: string | null;
+  serialNumber: string | null;
+  status: 'ACTIVE' | 'FULLY_DEPRECIATED' | 'DISPOSED' | string;
+  disposedDate: string | null;
+  disposalValue: number | null;
+  notes: string | null;
+}
+
+export interface FixedAssetSummary {
+  totalPurchaseCost: number;
+  totalAccumulatedDepreciation: number;
+  totalNetBookValue: number;
+  activeCount: number;
+  assets: FixedAsset[];
+}
+
+export interface DepreciationRunResult {
+  runDate: string;
+  months: number;
+  assetsDepreciated: number;
+  totalDepreciationPosted: number;
+  journalEntryId: number;
+}
+
+export interface BudgetVsActualRow {
+  id: number;
+  fiscalYearId: number;
+  accountId: number;
+  accountCode: string;
+  accountName: string;
+  accountType: AccountType;
+  departmentCode: string;
+  periodMonth: number;
+  budgetAmount: number;
+  actualAmount: number;
+  varianceAmount: number;
+  utilizationPct: number;
+  status: 'ON_TRACK' | 'WARNING' | 'OVER_BUDGET' | string;
+  notes: string | null;
+}
+
+export interface RecurringExpense {
+  id: number;
+  templateName: string;
+  vendorName: string;
+  vendorPan: string | null;
+  expenseAccountId: number;
+  expenseAccountLabel: string;
+  departmentCode: string;
+  subtotal: number;
+  vatApplicable: boolean;
+  vatAmount: number;
+  tdsRate: number;
+  tdsAmount: number;
+  totalAmount: number;
+  frequency: 'MONTHLY' | 'QUARTERLY' | 'YEARLY' | string;
+  dayOfMonth: number;
+  nextRunDate: string;
+  lastRunDate: string | null;
+  active: boolean;
+  dueNow: boolean;
+  notes: string | null;
 }

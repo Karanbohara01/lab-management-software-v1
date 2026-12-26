@@ -222,6 +222,12 @@ public class PharmacyController {
         return purchaseService.createPurchase(req);
     }
 
+    @PostMapping("/purchases/{id}/pay")
+    @PreAuthorize("hasAnyAuthority('PERM_PHARMACY_PURCHASE', 'PERM_PHARMACY_MANAGE', 'PERM_ACCOUNTING_WRITE', 'PERM_ACCOUNTING_POST')")
+    public PurchaseSummaryDto payPurchase(@PathVariable Long id, @Valid @RequestBody PayPurchaseRequest req) {
+        return purchaseService.payPurchase(id, req);
+    }
+
     // --- Dispense / Counter Sales (POS) ---
     @GetMapping("/sales")
     @PreAuthorize("hasAuthority('PERM_PHARMACY_READ')")

@@ -186,6 +186,18 @@ export interface PurchaseSummary {
   netTotal: number;
   paymentStatus: string;
   itemCount: number;
+  paidAmount?: number;
+  balanceDue?: number;
+  paymentMethod?: string | null;
+  paymentReference?: string | null;
+}
+
+export interface PayPurchaseRequest {
+  amount: number;
+  tdsAmount?: number;
+  paymentMethod: string;
+  paymentReference?: string;
+  notes?: string;
 }
 
 export interface DispenseItemRequest {

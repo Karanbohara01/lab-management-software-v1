@@ -60,6 +60,16 @@ export const pharmacyApi = {
       httpClient.get<PageResponse<PurchaseSummary>>('/pharmacy/purchases', { params }).then((r) => r.data),
     create: (payload: CreatePurchaseRequest) =>
       httpClient.post<PurchaseSummary>('/pharmacy/purchases', payload).then((r) => r.data),
+    pay: (
+      id: number,
+      payload: {
+        amount: number;
+        tdsAmount?: number;
+        paymentMethod: string;
+        paymentReference?: string;
+        notes?: string;
+      },
+    ) => httpClient.post<PurchaseSummary>(`/pharmacy/purchases/${id}/pay`, payload).then((r) => r.data),
   },
 
   dispense: {

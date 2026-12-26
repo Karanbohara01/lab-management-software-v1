@@ -165,6 +165,14 @@ public final class PharmacyDtos {
             @NotNull List<PurchaseItemRequest> items
     ) {}
 
+    public record PayPurchaseRequest(
+            @NotNull BigDecimal amount,
+            BigDecimal tdsAmount,
+            String paymentMethod,
+            String paymentReference,
+            String notes
+    ) {}
+
     public record PurchaseSummaryDto(
             Long id,
             String purchaseNumber,
@@ -179,8 +187,23 @@ public final class PharmacyDtos {
             BigDecimal vatAmount,
             BigDecimal netTotal,
             String paymentStatus,
-            int itemCount
-    ) {}
+            int itemCount,
+            BigDecimal paidAmount,
+            BigDecimal balanceDue,
+            String paymentMethod,
+            String paymentReference
+    ) {
+        public PurchaseSummaryDto(
+                Long id, String purchaseNumber, Long wholesalerId, String wholesalerName,
+                String wholesalerInvoiceNo, LocalDate invoiceDate, LocalDate receivedDate,
+                BigDecimal subtotal, BigDecimal discountAmount, BigDecimal carrierCharges,
+                BigDecimal vatAmount, BigDecimal netTotal, String paymentStatus, int itemCount) {
+            this(id, purchaseNumber, wholesalerId, wholesalerName, wholesalerInvoiceNo,
+                    invoiceDate, receivedDate, subtotal, discountAmount, carrierCharges,
+                    vatAmount, netTotal, paymentStatus, itemCount,
+                    BigDecimal.ZERO, netTotal != null ? netTotal : BigDecimal.ZERO, null, null);
+        }
+    }
 
     public record DispenseItemRequest(
             @NotNull Long itemId,

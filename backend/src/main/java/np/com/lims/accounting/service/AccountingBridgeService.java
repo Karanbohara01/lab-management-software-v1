@@ -528,6 +528,63 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Auto-posts settlement of a Pharmacy Wholesaler GRN bill (full or partial, with optional TDS):
+     *   DR 2010 Accounts Payable (Suppliers) = grossSettlement
+     *   CR 2110 TDS Payable = tdsAmount (if > 0)
+     *   CR 1010/1020/1030 Cash/Bank/Wallet = grossSettlement - tdsAmount
+     */
+    @Transactional
+    public Long onPharmacyPurchasePaid(
+            PharmacyPurchase purchase, BigDecimal grossSettlement, BigDecimal tdsAmount,
+            String paymentMethod, String paymentReference) {
+        if (purchase == null || purchase.getId() == null
+                || grossSettlement == null || grossSettlement.signum() <= 0) {
+            return null;
+        }
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> ap = findAccount("2010");
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            if (ap.isEmpty() || asset.isEmpty()) return null;
+
+            BigDecimal tds = tdsAmount != null && tdsAmount.signum() > 0 ? tdsAmount.min(grossSettlement) : BigDecimal.ZERO;
+            BigDecimal netOutflow = grossSettlement.subtract(tds);
+            String supplier = purchase.getWholesaler() != null ? purchase.getWholesaler().getName() : "Wholesaler";
+            String refNote = (paymentReference != null && !paymentReference.isBlank()) ? " [Ref: " + paymentReference + "]" : "";
+
+            List<JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new JournalLineRequest(ap.get().getId(), grossSettlement, BigDecimal.ZERO,
+                    "Clear wholesaler payable: " + supplier + " (" + purchase.getWholesalerInvoiceNo() + ")", "PHARMACY"));
+            if (tds.signum() > 0) {
+                Account tdsAcc = accountingService.ensureSystemAccount(
+                        "2110", "TDS Payable", AccountType.LIABILITY, "TAX_PAYABLE", NormalBalance.CREDIT,
+                        "Tax Deducted at Source payable to IRD");
+                lines.add(new JournalLineRequest(tdsAcc.getId(), BigDecimal.ZERO, tds,
+                        "TDS withheld on pharmacy bill " + purchase.getWholesalerInvoiceNo(), "PHARMACY"));
+            }
+            if (netOutflow.signum() > 0) {
+                lines.add(new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, netOutflow,
+                        "Paid " + supplier + " via " + asset.get().getName() + refNote, "PHARMACY"));
+            }
+
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "Pharmacy wholesaler payment: " + purchase.getPurchaseNumber() + " — " + supplier + refNote,
+                    "PHARMACY_PURCHASE_PAY",
+                    purchase.getId(),
+                    true,
+                    lines
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("PHARMACY", "PHARMACY_PURCHASE_PAY", purchase.getId(),
+                    purchase.getPurchaseNumber(), grossSettlement, ex);
+            return null;
+        }
+    }
+
     @Transactional
     public Long onPayrollApproved(
             Long payrollRunId,

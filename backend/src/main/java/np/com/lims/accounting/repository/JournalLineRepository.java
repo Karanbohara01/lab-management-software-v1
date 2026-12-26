@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -98,6 +99,54 @@ public interface JournalLineRepository extends JpaRepository<JournalLine, Long> 
             GROUP BY COALESCE(NULLIF(TRIM(l.departmentCode), ''), 'GENERAL'), l.account.accountType
             """)
     List<DepartmentMovement> sumDepartmentPlBetween(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
+
+    interface ShiftAccountFlow {
+        String getAccountCode();
+        BigDecimal getTotalDebit();
+        BigDecimal getTotalCredit();
+    }
+
+    interface AccountDepartmentMovement {
+        Long getAccountId();
+        String getDepartmentCode();
+        BigDecimal getTotalDebit();
+        BigDecimal getTotalCredit();
+    }
+
+    @Query("""
+            SELECT l.account.code AS accountCode,
+                   COALESCE(SUM(l.debitAmount), 0) AS totalDebit,
+                   COALESCE(SUM(l.creditAmount), 0) AS totalCredit
+            FROM JournalLine l
+            JOIN l.journalEntry j
+            WHERE j.status IN (np.com.lims.accounting.entity.JournalStatus.POSTED,
+                               np.com.lims.accounting.entity.JournalStatus.REVERSED)
+              AND l.account.code IN ('1010', '1020', '1030')
+              AND j.createdAt >= :fromInstant
+              AND j.createdAt <= :toInstant
+            GROUP BY l.account.code
+            """)
+    List<ShiftAccountFlow> sumCashFlowsBetweenInstants(
+            @Param("fromInstant") Instant fromInstant,
+            @Param("toInstant") Instant toInstant);
+
+    @Query("""
+            SELECT l.account.id AS accountId,
+                   COALESCE(NULLIF(TRIM(l.departmentCode), ''), 'GENERAL') AS departmentCode,
+                   COALESCE(SUM(l.debitAmount), 0) AS totalDebit,
+                   COALESCE(SUM(l.creditAmount), 0) AS totalCredit
+            FROM JournalLine l
+            JOIN l.journalEntry j
+            WHERE j.status IN (np.com.lims.accounting.entity.JournalStatus.POSTED,
+                               np.com.lims.accounting.entity.JournalStatus.REVERSED)
+              AND j.voucherType <> np.com.lims.accounting.entity.VoucherType.CLOSING
+              AND (:fromDate IS NULL OR j.entryDate >= :fromDate)
+              AND (:toDate IS NULL OR j.entryDate <= :toDate)
+            GROUP BY l.account.id, COALESCE(NULLIF(TRIM(l.departmentCode), ''), 'GENERAL')
+            """)
+    List<AccountDepartmentMovement> sumPostedByAccountAndDepartmentBetween(
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate);
 }

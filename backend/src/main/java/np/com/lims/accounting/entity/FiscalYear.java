@@ -46,6 +46,9 @@ public class FiscalYear extends BaseEntity {
     @Column(name = "closing_journal_entry_id")
     private Long closingJournalEntryId;
 
+    @Column(name = "books_locked_through")
+    private LocalDate booksLockedThrough;
+
     @PrePersist
     void assignTenant() {
         if (organizationId == null) {
@@ -72,4 +75,6 @@ public class FiscalYear extends BaseEntity {
     public void setClosedBy(String closedBy) { this.closedBy = closedBy; }
     public Long getClosingJournalEntryId() { return closingJournalEntryId; }
     public void setClosingJournalEntryId(Long closingJournalEntryId) { this.closingJournalEntryId = closingJournalEntryId; }
+    public LocalDate getBooksLockedThrough() { return booksLockedThrough; }
+    public void setBooksLockedThrough(LocalDate booksLockedThrough) { this.booksLockedThrough = booksLockedThrough; }
 }

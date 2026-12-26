@@ -8,6 +8,7 @@ import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.time.AppClock;
 import np.com.lims.pharmacy.dto.PharmacyDtos.CreatePurchaseRequest;
+import np.com.lims.pharmacy.dto.PharmacyDtos.PayPurchaseRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.PurchaseItemRequest;
 import np.com.lims.pharmacy.dto.PharmacyDtos.PurchaseSummaryDto;
 import np.com.lims.pharmacy.entity.PharmacyBatch;
@@ -236,7 +237,53 @@ public class PharmacyPurchaseService {
         return summary;
     }
 
+    @Transactional
+    public PurchaseSummaryDto payPurchase(Long id, PayPurchaseRequest req) {
+        if (req.amount() == null || req.amount().signum() <= 0) {
+            throw ApiException.badRequest("Settlement amount must be greater than zero");
+        }
+        PharmacyPurchase p = TenantGuard.owned(purchaseRepository.findById(id), PharmacyPurchase::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Pharmacy purchase", id));
+        BigDecimal net = p.getNetTotal() != null ? p.getNetTotal() : BigDecimal.ZERO;
+        BigDecimal prevPaid = p.getPaidAmount() != null ? p.getPaidAmount() : BigDecimal.ZERO;
+        BigDecimal remaining = net.subtract(prevPaid);
+        if (remaining.signum() <= 0) {
+            throw ApiException.conflict("This pharmacy purchase bill is already fully settled.");
+        }
+        if (req.amount().compareTo(remaining) > 0) {
+            throw ApiException.badRequest("Payment amount (" + req.amount() + ") exceeds remaining balance (" + remaining + ").");
+        }
+        BigDecimal tds = req.tdsAmount() != null && req.tdsAmount().signum() > 0 ? req.tdsAmount() : BigDecimal.ZERO;
+        if (tds.compareTo(req.amount()) > 0) {
+            throw ApiException.badRequest("TDS amount cannot exceed settlement amount.");
+        }
+        String method = req.paymentMethod() != null && !req.paymentMethod().isBlank()
+                ? req.paymentMethod().trim().toUpperCase() : "BANK_TRANSFER";
+        BigDecimal updatedPaid = prevPaid.add(req.amount());
+        p.setPaidAmount(updatedPaid);
+        p.setPaymentMethod(method);
+        if (req.paymentReference() != null && !req.paymentReference().isBlank()) {
+            p.setPaymentReference(req.paymentReference().trim());
+        }
+        p.setPaidAt(java.time.Instant.now());
+        p.setPaymentStatus(updatedPaid.compareTo(net) >= 0 ? "PAID" : "PARTIAL");
+        PharmacyPurchase saved = purchaseRepository.save(p);
+
+        if (accountingBridgeService != null) {
+            accountingBridgeService.onPharmacyPurchasePaid(saved, req.amount(), tds, method, req.paymentReference());
+        }
+        PurchaseSummaryDto summary = toSummary(saved);
+        auditService.record(MODULE, "PURCHASE_PAY", "PharmacyPurchase", saved.getId(),
+                "Paid " + req.amount() + " (" + method + ") toward GRN " + saved.getPurchaseNumber()
+                        + " (" + saved.getWholesaler().getName() + "), status: " + saved.getPaymentStatus(),
+                null, summary);
+        return summary;
+    }
+
     private PurchaseSummaryDto toSummary(PharmacyPurchase p) {
+        BigDecimal net = p.getNetTotal() != null ? p.getNetTotal() : BigDecimal.ZERO;
+        BigDecimal paid = p.getPaidAmount() != null ? p.getPaidAmount() : BigDecimal.ZERO;
+        BigDecimal bal = net.subtract(paid).max(BigDecimal.ZERO);
         return new PurchaseSummaryDto(
                 p.getId(),
                 p.getPurchaseNumber(),
@@ -251,7 +298,11 @@ public class PharmacyPurchaseService {
                 p.getVatAmount(),
                 p.getNetTotal(),
                 p.getPaymentStatus(),
-                p.getItems() != null ? p.getItems().size() : 0
+                p.getItems() != null ? p.getItems().size() : 0,
+                paid,
+                bal,
+                p.getPaymentMethod(),
+                p.getPaymentReference()
         );
     }
 }

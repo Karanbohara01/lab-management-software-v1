@@ -24,6 +24,10 @@ public final class AccountingDtos {
             @NotNull LocalDate endDate
     ) {}
 
+    public record FiscalYearLockRequest(
+            LocalDate lockThroughDate
+    ) {}
+
     public record FiscalYearResponse(
             Long id,
             String code,
@@ -34,7 +38,8 @@ public final class AccountingDtos {
             boolean isClosed,
             Instant closedAt,
             String closedBy,
-            Long closingJournalEntryId
+            Long closingJournalEntryId,
+            LocalDate booksLockedThrough
     ) {
         public static FiscalYearResponse from(FiscalYear fy) {
             return new FiscalYearResponse(
@@ -42,7 +47,8 @@ public final class AccountingDtos {
                     fy.getStartDate(), fy.getEndDate(),
                     fy.isCurrent(), fy.isClosed(),
                     fy.getClosedAt(), fy.getClosedBy(),
-                    fy.getClosingJournalEntryId()
+                    fy.getClosingJournalEntryId(),
+                    fy.getBooksLockedThrough()
             );
         }
     }
@@ -570,5 +576,198 @@ public final class AccountingDtos {
             List<LiquidityAccountPoint> liquidityAccounts,
             List<CategoryBreakdownPoint> incomeBreakdown,
             List<CategoryBreakdownPoint> expenseBreakdown
+    ) {}
+
+    // --- Cashier Shift Handover & Z-Report ---
+
+    public record OpenShiftRequest(
+            @NotBlank String counterName,
+            @NotNull BigDecimal openingFloat,
+            String notes
+    ) {}
+
+    public record CloseShiftRequest(
+            @NotNull BigDecimal countedCash,
+            String denominationsJson,
+            Boolean postVarianceJournal,
+            String notes
+    ) {}
+
+    public record CashierShiftResponse(
+            Long id,
+            String shiftNumber,
+            String counterName,
+            String cashierUsername,
+            String cashierName,
+            Instant openedAt,
+            Instant closedAt,
+            String status,
+            BigDecimal openingFloat,
+            BigDecimal expectedCash,
+            BigDecimal expectedBank,
+            BigDecimal expectedWallet,
+            BigDecimal countedCash,
+            BigDecimal varianceAmount,
+            String denominationsJson,
+            Long varianceJournalId,
+            String verifiedBy,
+            Instant verifiedAt,
+            String notes
+    ) {
+        public static CashierShiftResponse from(CashierShift s) {
+            return new CashierShiftResponse(
+                    s.getId(), s.getShiftNumber(), s.getCounterName(),
+                    s.getCashierUsername(), s.getCashierName(),
+                    s.getOpenedAt(), s.getClosedAt(), s.getStatus(),
+                    s.getOpeningFloat(), s.getExpectedCash(), s.getExpectedBank(), s.getExpectedWallet(),
+                    s.getCountedCash(), s.getVarianceAmount(), s.getDenominationsJson(),
+                    s.getVarianceJournalId(), s.getVerifiedBy(), s.getVerifiedAt(), s.getNotes()
+            );
+        }
+    }
+
+    // --- Fixed Asset Register & Nepal Pool Depreciation ---
+
+    public record FixedAssetRequest(
+            @NotBlank String name,
+            @NotBlank String depreciationPool,
+            BigDecimal depreciationRate,
+            @NotNull LocalDate purchaseDate,
+            @NotNull BigDecimal purchaseCost,
+            BigDecimal salvageValue,
+            String departmentCode,
+            String vendorName,
+            String serialNumber,
+            Boolean capitalizeToGl,
+            String paymentMethod,
+            String notes
+    ) {}
+
+    public record RunDepreciationRequest(
+            LocalDate asOfDate,
+            Integer months
+    ) {}
+
+    public record DisposeAssetRequest(
+            LocalDate disposedDate,
+            @NotNull BigDecimal disposalValue,
+            String paymentMethod,
+            String notes
+    ) {}
+
+    public record FixedAssetResponse(
+            Long id,
+            String assetCode,
+            String name,
+            String depreciationPool,
+            BigDecimal depreciationRate,
+            LocalDate purchaseDate,
+            BigDecimal purchaseCost,
+            BigDecimal salvageValue,
+            BigDecimal accumulatedDepreciation,
+            BigDecimal netBookValue,
+            LocalDate lastDepreciationDate,
+            String departmentCode,
+            String vendorName,
+            String serialNumber,
+            String status,
+            LocalDate disposedDate,
+            BigDecimal disposalValue,
+            String notes
+    ) {
+        public static FixedAssetResponse from(FixedAsset a) {
+            return new FixedAssetResponse(
+                    a.getId(), a.getAssetCode(), a.getName(),
+                    a.getDepreciationPool(), a.getDepreciationRate(),
+                    a.getPurchaseDate(), a.getPurchaseCost(), a.getSalvageValue(),
+                    a.getAccumulatedDepreciation(), a.getNetBookValue(), a.getLastDepreciationDate(),
+                    a.getDepartmentCode(), a.getVendorName(), a.getSerialNumber(),
+                    a.getStatus(), a.getDisposedDate(), a.getDisposalValue(), a.getNotes()
+            );
+        }
+    }
+
+    public record FixedAssetSummaryResponse(
+            BigDecimal totalPurchaseCost,
+            BigDecimal totalAccumulatedDepreciation,
+            BigDecimal totalNetBookValue,
+            int activeCount,
+            List<FixedAssetResponse> assets
+    ) {}
+
+    public record DepreciationRunResult(
+            LocalDate runDate,
+            int months,
+            int assetsDepreciated,
+            BigDecimal totalDepreciationPosted,
+            Long journalEntryId
+    ) {}
+
+    // --- Budgets vs Actuals ---
+
+    public record BudgetRequest(
+            Long fiscalYearId,
+            @NotNull Long accountId,
+            String departmentCode,
+            Integer periodMonth,
+            @NotNull BigDecimal budgetAmount,
+            String notes
+    ) {}
+
+    public record BudgetVsActualRow(
+            Long id,
+            Long fiscalYearId,
+            Long accountId,
+            String accountCode,
+            String accountName,
+            AccountType accountType,
+            String departmentCode,
+            int periodMonth,
+            BigDecimal budgetAmount,
+            BigDecimal actualAmount,
+            BigDecimal varianceAmount,
+            BigDecimal utilizationPct,
+            String status,
+            String notes
+    ) {}
+
+    // --- Recurring Expenses ---
+
+    public record RecurringExpenseRequest(
+            @NotBlank String templateName,
+            @NotBlank String vendorName,
+            String vendorPan,
+            @NotNull Long expenseAccountId,
+            String departmentCode,
+            @NotNull BigDecimal subtotal,
+            boolean vatApplicable,
+            BigDecimal tdsRate,
+            String frequency,
+            Integer dayOfMonth,
+            LocalDate nextRunDate,
+            String notes
+    ) {}
+
+    public record RecurringExpenseResponse(
+            Long id,
+            String templateName,
+            String vendorName,
+            String vendorPan,
+            Long expenseAccountId,
+            String expenseAccountLabel,
+            String departmentCode,
+            BigDecimal subtotal,
+            boolean vatApplicable,
+            BigDecimal vatAmount,
+            BigDecimal tdsRate,
+            BigDecimal tdsAmount,
+            BigDecimal totalAmount,
+            String frequency,
+            int dayOfMonth,
+            LocalDate nextRunDate,
+            LocalDate lastRunDate,
+            boolean active,
+            boolean dueNow,
+            String notes
     ) {}
 }

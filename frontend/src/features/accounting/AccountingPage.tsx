@@ -48,6 +48,7 @@ import { JournalDetailModal } from './JournalDetailModal';
 import { ExpenseModal } from './ExpenseModal';
 import { ExpensePayModal } from './ExpensePayModal';
 import { AccountingAnalyticsPanel } from './AccountingAnalyticsPanel';
+import { AccountingOperationsPanel } from './AccountingOperationsPanel';
 import { QuickContraModal } from './QuickContraModal';
 import { FinancialStatementPrintDocument, type StatementPrintPayload } from './AccountingPrintDocuments';
 import type {
@@ -74,7 +75,7 @@ import type {
   VoucherType,
 } from './types';
 
-type TabKey = 'overview' | 'journals' | 'expenses' | 'coa' | 'reports';
+type TabKey = 'overview' | 'journals' | 'expenses' | 'coa' | 'reports' | 'operations';
 type ReportTabKey =
   | 'trial-balance'
   | 'profit-loss'
@@ -99,13 +100,15 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
 
   const derivedTab: TabKey = useMemo(() => {
     if (initialTab) return initialTab;
+    const params = new URLSearchParams(location.search);
+    if (params.get('tab') === 'operations') return 'operations';
     const p = location.pathname;
     if (p.endsWith('/journals')) return 'journals';
     if (p.endsWith('/expenses')) return 'expenses';
     if (p.endsWith('/coa')) return 'coa';
     if (p.endsWith('/reports')) return 'reports';
     return 'overview';
-  }, [initialTab, location.pathname]);
+  }, [initialTab, location.pathname, location.search]);
 
   const [tab, setTab] = useState<TabKey>(derivedTab);
   useEffect(() => {
@@ -114,8 +117,13 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
 
   const switchTab = (next: TabKey) => {
     setTab(next);
-    const target = next === 'overview' ? '/app/accounting' : `/app/accounting/${next}`;
-    if (location.pathname !== target) navigate(target);
+    const target =
+      next === 'overview'
+        ? '/app/accounting'
+        : next === 'operations'
+          ? '/app/accounting?tab=operations'
+          : `/app/accounting/${next}`;
+    if (`${location.pathname}${location.search}` !== target) navigate(target);
   };
 
   // Shared master data
@@ -125,6 +133,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
   const [showQuickContra, setShowQuickContra] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [fiscalYears, setFiscalYears] = useState<FiscalYear[]>([]);
+  const [fyLockDrafts, setFyLockDrafts] = useState<Record<number, string>>({});
   const [bridgeFailures, setBridgeFailures] = useState<BridgeFailureItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -689,6 +698,7 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
               { key: 'expenses', label: 'Expenses & Payables', icon: Receipt, badge: overview?.pendingExpensesCount || undefined },
               { key: 'coa', label: 'Chart of Accounts & FY', icon: Building2, badge: undefined },
               { key: 'reports', label: 'Financial Statements & Recon', icon: FileSpreadsheet, badge: undefined },
+              { key: 'operations', label: 'Treasury & Controls', icon: Wallet, badge: undefined },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -1404,23 +1414,78 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                     </div>
                   </div>
                   {canAdmin && (
-                    <div className="flex items-center gap-2 pt-1">
-                      {!fy.isCurrent && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={async () => {
-                            await accountingApi.setCurrentFiscalYear(fy.id);
-                            void loadCore();
-                          }}
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Set Current
+                    <div className="space-y-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!fy.isCurrent && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={async () => {
+                              await accountingApi.setCurrentFiscalYear(fy.id);
+                              void loadCore();
+                            }}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Set Current
+                          </Button>
+                        )}
+                        <Button size="sm" variant="ghost" onClick={() => void handleToggleCloseFy(fy)}>
+                          {fy.isClosed ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                          {fy.isClosed ? 'Reopen FY' : 'Close & Carry Forward'}
                         </Button>
+                      </div>
+                      {!fy.isClosed && (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 bg-surface p-2">
+                          <span className="text-[11px] font-medium text-muted">VAT Soft-Lock Through:</span>
+                          <Input
+                            type="date"
+                            min={fy.startDate}
+                            max={fy.endDate}
+                            value={fyLockDrafts[fy.id] ?? fy.booksLockedThrough ?? ''}
+                            onChange={(e) => setFyLockDrafts((prev) => ({ ...prev, [fy.id]: e.target.value }))}
+                            className="h-7 w-36 text-xs"
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={async () => {
+                              const dateVal = fyLockDrafts[fy.id] ?? fy.booksLockedThrough ?? '';
+                              if (!dateVal) return;
+                              try {
+                                await accountingApi.updateBooksLockThrough(fy.id, dateVal);
+                                toast.success(`Locked ${fy.code} books through ${dateVal}`);
+                                void loadCore();
+                              } catch (err) {
+                                toast.error(err instanceof ApiError ? err.message : 'Unable to set soft-lock');
+                              }
+                            }}
+                          >
+                            <Lock className="h-3 w-3" /> Lock
+                          </Button>
+                          {fy.booksLockedThrough && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={async () => {
+                                try {
+                                  await accountingApi.updateBooksLockThrough(fy.id, null);
+                                  setFyLockDrafts((prev) => ({ ...prev, [fy.id]: '' }));
+                                  toast.success(`Cleared VAT soft-lock on ${fy.code}`);
+                                  void loadCore();
+                                } catch (err) {
+                                  toast.error(err instanceof ApiError ? err.message : 'Unable to clear lock');
+                                }
+                              }}
+                            >
+                              <Unlock className="h-3 w-3" /> Clear
+                            </Button>
+                          )}
+                        </div>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => void handleToggleCloseFy(fy)}>
-                        {fy.isClosed ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-                        {fy.isClosed ? 'Reopen FY' : 'Close & Carry Forward'}
-                      </Button>
+                    </div>
+                  )}
+                  {!canAdmin && fy.booksLockedThrough && (
+                    <div className="text-[11px] font-medium text-amber-700">
+                      VAT Period Locked Through: <span className="font-mono">{fy.booksLockedThrough}</span>
                     </div>
                   )}
                 </div>
@@ -1968,6 +2033,33 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
                 <CardHeader
                   title="IRD Purchase VAT / Input Tax Credit (ITC) Register"
                   description="Itemized 13% VAT vendor expenses & pharmacy wholesaler GRNs with Vendor PAN for monthly IRD Annex filing"
+                  action={
+                    taxSummary.vatPurchaseRegister && taxSummary.vatPurchaseRegister.length > 0 ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          exportCsv(
+                            (taxSummary.vatPurchaseRegister ?? []).map((v) => ({ ...v })),
+                            [
+                              { key: 'billDate', header: 'Date' },
+                              { key: 'sourceType', header: 'Source' },
+                              { key: 'referenceNumber', header: 'Ref #' },
+                              { key: 'vendorName', header: 'Vendor Name' },
+                              { key: 'vendorPan', header: 'Vendor PAN' },
+                              { key: 'billReference', header: 'Bill Ref' },
+                              { key: 'taxableAmount', header: 'Taxable Amount' },
+                              { key: 'vatAmount', header: 'Input VAT (13%)' },
+                              { key: 'totalAmount', header: 'Total' },
+                            ],
+                            `ird-purchase-vat-itc-${taxSummary.fromDate}-to-${taxSummary.toDate}.csv`,
+                          )
+                        }
+                      >
+                        <Download className="h-3.5 w-3.5" /> Export IRD VAT CSV
+                      </Button>
+                    ) : undefined
+                  }
                 />
                 <CardBody className="p-0">
                   <table className="w-full table-fixed text-xs">
@@ -2155,6 +2247,21 @@ export function AccountingPage({ initialTab }: { initialTab?: TabKey }) {
             </Card>
           )}
         </div>
+      )}
+
+      {/* TAB 6: TREASURY & CONTROLS (CASHIER Z-REPORT, FIXED ASSETS, BUDGETS, RECURRING BILLS) */}
+      {tab === 'operations' && (
+        <AccountingOperationsPanel
+          accounts={accounts}
+          fiscalYears={fiscalYears}
+          canWrite={canWrite}
+          canPost={canPost}
+          canAdmin={canAdmin}
+          onAccountingChanged={() => {
+            void loadCore();
+            if (tab === 'operations') void loadJournals();
+          }}
+        />
       )}
 
       {/* Modals */}

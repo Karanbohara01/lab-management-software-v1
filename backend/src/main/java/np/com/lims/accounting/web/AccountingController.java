@@ -3,6 +3,7 @@ package np.com.lims.accounting.web;
 import jakarta.validation.Valid;
 import np.com.lims.accounting.dto.AccountingDtos.*;
 import np.com.lims.accounting.entity.*;
+import np.com.lims.accounting.service.AccountingEnterpriseService;
 import np.com.lims.accounting.service.AccountingService;
 import np.com.lims.common.api.PageResponse;
 import org.springframework.data.domain.Pageable;
@@ -20,9 +21,11 @@ import java.util.List;
 public class AccountingController {
 
     private final AccountingService service;
+    private final AccountingEnterpriseService enterpriseService;
 
-    public AccountingController(AccountingService service) {
+    public AccountingController(AccountingService service, AccountingEnterpriseService enterpriseService) {
         this.service = service;
+        this.enterpriseService = enterpriseService;
     }
 
     @GetMapping("/overview")
@@ -62,6 +65,14 @@ public class AccountingController {
     @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
     public FiscalYearResponse toggleCloseFiscalYear(@PathVariable Long id) {
         return service.toggleCloseFiscalYear(id);
+    }
+
+    @PostMapping("/fiscal-years/{id}/lock-through")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
+    public FiscalYearResponse updateBooksLockThrough(
+            @PathVariable Long id,
+            @RequestBody FiscalYearLockRequest req) {
+        return service.updateBooksLockThrough(id, req != null ? req.lockThroughDate() : null);
     }
 
     // --- Chart of Accounts ---
@@ -285,5 +296,116 @@ public class AccountingController {
     @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
     public BridgeFailureResponse resolveBridgeFailure(@PathVariable Long id) {
         return service.resolveBridgeFailure(id);
+    }
+
+    // --- Cashier Shift Handover & Daily Z-Report ---
+
+    @GetMapping("/shifts")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public List<CashierShiftResponse> listShifts() {
+        return enterpriseService.listShifts();
+    }
+
+    @PostMapping("/shifts/open")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public CashierShiftResponse openShift(@Valid @RequestBody OpenShiftRequest req) {
+        return enterpriseService.openShift(req);
+    }
+
+    @PostMapping("/shifts/{id}/close")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public CashierShiftResponse closeShift(@PathVariable Long id, @Valid @RequestBody CloseShiftRequest req) {
+        return enterpriseService.closeShift(id, req);
+    }
+
+    @PostMapping("/shifts/{id}/verify")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public CashierShiftResponse verifyShift(@PathVariable Long id) {
+        return enterpriseService.verifyShift(id);
+    }
+
+    // --- Fixed Asset Register & Nepal Pool Depreciation ---
+
+    @GetMapping("/fixed-assets")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public FixedAssetSummaryResponse listFixedAssets() {
+        return enterpriseService.listFixedAssets();
+    }
+
+    @PostMapping("/fixed-assets")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public FixedAssetResponse createFixedAsset(@Valid @RequestBody FixedAssetRequest req) {
+        return enterpriseService.createFixedAsset(req);
+    }
+
+    @PostMapping("/fixed-assets/depreciate")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public DepreciationRunResult runDepreciation(@RequestBody(required = false) RunDepreciationRequest req) {
+        return enterpriseService.runDepreciation(req);
+    }
+
+    @PostMapping("/fixed-assets/{id}/dispose")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_POST')")
+    public FixedAssetResponse disposeFixedAsset(@PathVariable Long id, @Valid @RequestBody DisposeAssetRequest req) {
+        return enterpriseService.disposeFixedAsset(id, req);
+    }
+
+    // --- Budgets vs Actuals ---
+
+    @GetMapping("/budgets")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public List<BudgetVsActualRow> listBudgets(@RequestParam(required = false) Long fiscalYearId) {
+        return enterpriseService.listBudgets(fiscalYearId);
+    }
+
+    @PostMapping("/budgets")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public BudgetVsActualRow saveBudget(@Valid @RequestBody BudgetRequest req) {
+        return enterpriseService.saveBudget(req);
+    }
+
+    @DeleteMapping("/budgets/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
+    public void deleteBudget(@PathVariable Long id) {
+        enterpriseService.deleteBudget(id);
+    }
+
+    // --- Recurring Monthly Expenses ---
+
+    @GetMapping("/recurring-expenses")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_READ')")
+    public List<RecurringExpenseResponse> listRecurringExpenses() {
+        return enterpriseService.listRecurringExpenses();
+    }
+
+    @PostMapping("/recurring-expenses")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public RecurringExpenseResponse createRecurringExpense(@Valid @RequestBody RecurringExpenseRequest req) {
+        return enterpriseService.createRecurringExpense(req);
+    }
+
+    @PatchMapping("/recurring-expenses/{id}/toggle")
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public RecurringExpenseResponse toggleRecurringExpense(@PathVariable Long id) {
+        return enterpriseService.toggleRecurringExpense(id);
+    }
+
+    @PostMapping("/recurring-expenses/{id}/generate")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_WRITE')")
+    public ExpenseResponse generateRecurringExpenseBill(@PathVariable Long id) {
+        return enterpriseService.generateRecurringExpenseBill(id);
+    }
+
+    @DeleteMapping("/recurring-expenses/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('PERM_ACCOUNTING_ADMIN')")
+    public void deleteRecurringExpense(@PathVariable Long id) {
+        enterpriseService.deleteRecurringExpense(id);
     }
 }

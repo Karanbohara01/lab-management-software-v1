@@ -9,6 +9,7 @@ import np.com.lims.accounting.entity.NormalBalance;
 import np.com.lims.accounting.repository.AccountRepository;
 import np.com.lims.accounting.repository.AccountingBridgeFailureRepository;
 import np.com.lims.accounting.repository.JournalEntryRepository;
+import np.com.lims.pharmacy.entity.PharmacyPurchase;
 import np.com.lims.pharmacy.entity.PharmacySale;
 import np.com.lims.pharmacy.entity.PharmacySaleReturn;
 import np.com.lims.pharmacy.entity.PharmacySupplierReturn;
@@ -77,6 +78,7 @@ class AccountingBridgeAllModulesTest {
         register(1200L, "1200", "Pharmacy & Lab Inventory", AccountType.ASSET, NormalBalance.DEBIT);
         register(2010L, "2010", "Accounts Payable", AccountType.LIABILITY, NormalBalance.CREDIT);
         register(2100L, "2100", "VAT Payable", AccountType.LIABILITY, NormalBalance.CREDIT);
+        register(2110L, "2110", "TDS Payable", AccountType.LIABILITY, NormalBalance.CREDIT);
         register(2400L, "2400", "Patient Advance Deposits", AccountType.LIABILITY, NormalBalance.CREDIT);
         register(4020L, "4020", "OPD Revenue", AccountType.INCOME, NormalBalance.CREDIT);
         register(4030L, "4030", "IPD Revenue", AccountType.INCOME, NormalBalance.CREDIT);
@@ -224,8 +226,14 @@ class AccountingBridgeAllModulesTest {
         bridge.onDentalLabCaseReceived(701L, "DLAB-001", "Kathmandu Dental Lab",
                 new BigDecimal("4500.00"), LocalDate.of(2026, 12, 26));
 
+        PharmacyPurchase grn = new PharmacyPurchase();
+        setField(grn, "id", 801L);
+        grn.setPurchaseNumber("GRN-2026-0001");
+        grn.setWholesalerInvoiceNo("WS-991");
+        bridge.onPharmacyPurchasePaid(grn, new BigDecimal("20000.00"), new BigDecimal("300.00"), "BANK_TRANSFER", "IPS-55");
+
         ArgumentCaptor<JournalCreateRequest> cap = ArgumentCaptor.forClass(JournalCreateRequest.class);
-        verify(acctService, times(6)).createSystemJournal(cap.capture());
+        verify(acctService, times(7)).createSystemJournal(cap.capture());
 
         assertBalanced(cap.getAllValues().get(0), "226.00");   // PHARMACY_SALE_RETURN
         assertBalanced(cap.getAllValues().get(1), "110.00");   // PHARMACY_RETURN_COGS
@@ -242,6 +250,14 @@ class AccountingBridgeAllModulesTest {
         assertBalanced(dentalLab, "4500.00");
         assertThat(dentalLab.lines().get(0).accountId()).isEqualTo(5025L);
         assertThat(dentalLab.lines().get(1).accountId()).isEqualTo(2010L);
+        var pharmPay = cap.getAllValues().get(6);
+        assertBalanced(pharmPay, "20000.00");
+        assertThat(pharmPay.lines()).hasSize(3);
+        assertThat(pharmPay.lines().get(0).accountId()).isEqualTo(2010L);
+        assertThat(pharmPay.lines().get(1).accountId()).isEqualTo(2110L);
+        assertThat(pharmPay.lines().get(1).creditAmount()).isEqualByComparingTo("300.00");
+        assertThat(pharmPay.lines().get(2).accountId()).isEqualTo(1020L);
+        assertThat(pharmPay.lines().get(2).creditAmount()).isEqualByComparingTo("19700.00");
 
         verify(failRepo, never()).save(any());
     }

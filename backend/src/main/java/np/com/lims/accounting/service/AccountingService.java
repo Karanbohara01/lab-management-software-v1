@@ -309,6 +309,23 @@ public class AccountingService {
      * Reopening automatically reverses the closing voucher so re-closing never double-counts.
      */
     @Transactional
+    public FiscalYearResponse updateBooksLockThrough(Long id, LocalDate lockThroughDate) {
+        FiscalYear fy = TenantGuard.owned(fiscalYearRepository.findById(id), FiscalYear::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("FiscalYear", id));
+        if (lockThroughDate != null && (lockThroughDate.isBefore(fy.getStartDate()) || lockThroughDate.isAfter(fy.getEndDate()))) {
+            throw ApiException.badRequest("Lock date must fall within fiscal year " + fy.getCode()
+                    + " (" + fy.getStartDate() + " to " + fy.getEndDate() + ")");
+        }
+        fy.setBooksLockedThrough(lockThroughDate);
+        fiscalYearRepository.save(fy);
+        auditService.record(MODULE, "FY_SOFT_LOCK", "FiscalYear", id,
+                lockThroughDate != null
+                        ? "Soft-locked books for " + fy.getCode() + " through " + lockThroughDate
+                        : "Cleared VAT period soft-lock on " + fy.getCode(),
+                null, fy);
+        return FiscalYearResponse.from(fy);
+    }
+
     public FiscalYearResponse toggleCloseFiscalYear(Long id) {
         FiscalYear fy = TenantGuard.owned(fiscalYearRepository.findById(id), FiscalYear::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("FiscalYear", id));
@@ -1319,6 +1336,9 @@ public class AccountingService {
                 if ("PAID".equalsIgnoreCase(p.getPaymentStatus())) continue;
                 BigDecimal net = p.getNetTotal();
                 if (net == null || net.signum() <= 0) continue;
+                BigDecimal paid = p.getPaidAmount() != null ? p.getPaidAmount() : BigDecimal.ZERO;
+                BigDecimal unpaid = net.subtract(paid);
+                if (unpaid.signum() <= 0) continue;
                 LocalDate billDate = p.getInvoiceDate() != null ? p.getInvoiceDate()
                         : (p.getReceivedDate() != null ? p.getReceivedDate() : asOf);
                 long days = Math.max(0, ChronoUnit.DAYS.between(billDate, asOf));
@@ -1334,8 +1354,8 @@ public class AccountingService {
                         days,
                         agingBucket(days),
                         net,
-                        BigDecimal.ZERO,
-                        net
+                        paid,
+                        unpaid
                 ));
             }
         }
@@ -1650,6 +1670,10 @@ public class AccountingService {
                 .orElseGet(this::currentFiscalYear);
         if (fy.isClosed()) {
             throw ApiException.conflict("Fiscal year " + fy.getCode() + " is closed for posting");
+        }
+        if (fy.getBooksLockedThrough() != null && !date.isAfter(fy.getBooksLockedThrough())) {
+            throw ApiException.conflict("Books are locked through " + fy.getBooksLockedThrough()
+                    + " (VAT period soft-close). Unlock or use a later entry date.");
         }
         return fy;
     }
