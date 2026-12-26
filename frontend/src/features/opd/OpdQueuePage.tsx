@@ -267,27 +267,29 @@ export function OpdQueuePage() {
           </OpdFilterPill>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            value={visitDate}
-            onChange={(e) => setVisitDate(e.target.value)}
-            aria-label={t('Visit date')}
-            className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          <select
-            value={doctorFilter}
-            onChange={(e) => setDoctorFilter(e.target.value)}
-            aria-label={t('Doctor')}
-            className="h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          >
-            <option value="">{t('All Doctors')}</option>
-            {doctors.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.fullName}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
+            <input
+              type="date"
+              value={visitDate}
+              onChange={(e) => setVisitDate(e.target.value)}
+              aria-label={t('Visit date')}
+              className="h-9 w-full sm:w-auto rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <select
+              value={doctorFilter}
+              onChange={(e) => setDoctorFilter(e.target.value)}
+              aria-label={t('Doctor')}
+              className="h-9 w-full sm:w-auto rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="">{t('All Doctors')}</option>
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.fullName}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="w-full sm:w-56">
             <Input
               leadingIcon={<Search className="h-3.5 w-3.5" aria-hidden />}
@@ -299,8 +301,222 @@ export function OpdQueuePage() {
         </div>
       </div>
 
-      {/* Live OPD Queue Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+      {/* Mobile / Tablet OPD Queue Cards (< lg) */}
+      <div className="space-y-3 lg:hidden">
+        {visitsLoading && !visitsPage ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-36 rounded-xl border border-border bg-surface animate-pulse" />
+          ))
+        ) : visits.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface shadow-card">
+            <OpdEmptyState
+              icon={<FlatTokenTicketIcon className="h-7 w-7" />}
+              title={t('No OPD visits found')}
+              description={t(
+                'Register a new outpatient visit to assign a queue token, record nursing triage vitals, and start doctor consultation.',
+              )}
+              action={
+                <Button size="sm" onClick={() => setRegisterOpen(true)} className="gap-1.5">
+                  <FlatReceptionDeskIcon className="h-4 w-4" />
+                  {t('Register First OPD Visit')}
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          visits.map((v) => {
+            const vital = v.latestVital;
+            const abnormal = isVitalAbnormal(vital);
+            const due = Math.max(0, (v.netFee || 0) - (v.paidAmount || 0));
+            const priorityCardClass =
+              v.triagePriority === 'EMERGENCY'
+                ? 'border-l-4 border-l-rose-500'
+                : v.triagePriority === 'URGENT'
+                  ? 'border-l-4 border-l-amber-400'
+                  : '';
+
+            return (
+              <div
+                key={v.id}
+                className={`rounded-xl border border-border bg-surface p-3.5 shadow-card space-y-3 ${priorityCardClass}`}
+              >
+                {/* Row 1: Token + Priority + Status */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span className="inline-flex items-center justify-center rounded-lg bg-primary px-2.5 py-1 font-mono text-xs font-extrabold text-primary-foreground tabular-nums shrink-0">
+                      {v.tokenDisplay}
+                    </span>
+                    <OpdPriorityBadge priority={v.triagePriority} />
+                  </div>
+                  <div className="shrink-0">
+                    <OpdStatusBadge status={v.status} />
+                  </div>
+                </div>
+
+                {/* Row 2: Patient + Consultant */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-foreground truncate">{v.patientName}</div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      <span className="font-mono">{v.patientMrn || t('WALK-IN')}</span>
+                      {v.patientAgeGender ? ` · ${v.patientAgeGender}` : ''}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[10px] text-muted">{v.visitNumber}</div>
+                  </div>
+                  <div className="text-right shrink-0 max-w-[46%]">
+                    <div className="text-xs font-semibold text-foreground truncate">{v.doctorName}</div>
+                    <div className="mt-0.5 text-[11px] text-muted truncate">
+                      {v.departmentName || t('General Medicine')}
+                    </div>
+                    <div className="text-[11px] font-semibold text-foreground">{v.roomNumber || 'OPD-101'}</div>
+                  </div>
+                </div>
+
+                {v.chiefComplaint && (
+                  <p className="text-xs text-muted-foreground line-clamp-2 rounded-lg bg-surface-muted/50 px-2.5 py-1.5">
+                    {v.chiefComplaint}
+                  </p>
+                )}
+
+                {/* Row 3: Vitals + Fee */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+                  <div>
+                    {vital ? (
+                      <div
+                        className={`inline-flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-[11px] font-semibold tabular-nums ${
+                          abnormal
+                            ? 'border-danger/30 bg-danger/10 text-danger'
+                            : 'border-border bg-surface-muted text-foreground'
+                        }`}
+                      >
+                        {vital.bpSystolic != null && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <FlatBloodPressureIcon className="h-3.5 w-3.5" />
+                            {vital.bpSystolic}/{vital.bpDiastolic ?? '--'}
+                          </span>
+                        )}
+                        {vital.spo2Percent != null && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <FlatSpO2OximeterIcon className="h-3.5 w-3.5" />
+                            {vital.spo2Percent}%
+                          </span>
+                        )}
+                        {vital.temperatureC != null && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <FlatThermometerIcon className="h-3.5 w-3.5" />
+                            {vital.temperatureC}°C
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] italic text-muted">{t('Awaiting vitals')}</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <span className="text-xs font-bold text-foreground">{formatMoney(v.netFee)}</span>
+                    {v.paymentStatus === 'PAID' ? (
+                      <span className="rounded bg-success/12 px-1.5 py-0.5 text-[10px] font-semibold text-success">
+                        {t('Paid ({method})', { method: v.paymentMethod || 'CASH' })}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openCollectModal(v)}
+                        className="inline-flex items-center gap-1 rounded bg-warning/15 px-2 py-1 text-[10px] font-bold text-warning hover:bg-warning/25 cursor-pointer"
+                      >
+                        <Wallet className="h-3 w-3" />
+                        {t('Collect {amount}', { amount: formatMoney(due) })}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Row 4: Action Buttons */}
+                <div className="flex items-center gap-2 pt-1">
+                  {v.status === 'WAITING' ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
+                        className="flex-1 h-8 gap-1 text-xs"
+                      >
+                        <FlatTriageVitalsIcon className="h-3.5 w-3.5" />
+                        {t('Triage Vitals')}
+                        <ArrowRight className="h-3 w-3" aria-hidden />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleCallFromQueue(v)}
+                        className="h-8 px-3 text-xs"
+                      >
+                        {t('Consult')}
+                      </Button>
+                    </>
+                  ) : v.status === 'VITALS_DONE' ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => navigate(`/app/opd/triage?visitId=${v.id}`)}
+                        className="h-8 px-3 text-xs"
+                      >
+                        {t('Vitals')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => handleCallFromQueue(v)}
+                        className="flex-1 h-8 gap-1 text-xs"
+                      >
+                        <FlatDoctorDeskIcon className="h-3.5 w-3.5" />
+                        {t('Call Doctor')}
+                        <ArrowRight className="h-3 w-3" aria-hidden />
+                      </Button>
+                    </>
+                  ) : v.status === 'IN_CONSULTATION' ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => navigate(`/app/opd/consult/${v.id}`)}
+                      className="flex-1 h-8 gap-1 text-xs"
+                    >
+                      <FlatStethoscopeIcon className="h-3.5 w-3.5" />
+                      {t('Continue EMR')}
+                      <ArrowRight className="h-3 w-3" aria-hidden />
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => navigate(`/app/opd/consult/${v.id}`)}
+                      className="flex-1 h-8 gap-1 text-xs"
+                    >
+                      <FlatClipboardNoteIcon className="h-3.5 w-3.5" />
+                      {t('View Summary')}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    title={t('Print Token Slip')}
+                    aria-label={t('Print Token Slip')}
+                    onClick={() => setSlipVisit(v)}
+                    className="h-8 w-8 p-0 shrink-0"
+                  >
+                    <FlatPrinterReceiptIcon className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Live OPD Queue Table (Desktop lg+) */}
+      <div className="hidden lg:block overflow-hidden rounded-xl border border-border bg-surface shadow-card">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border bg-surface-muted/60 text-[11px] font-bold uppercase tracking-wider text-muted">

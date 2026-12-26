@@ -263,53 +263,68 @@ export function IpdNursingRoundsPage() {
         </div>
 
         {/* Toolbar */}
-        <div className="rounded-xl border border-border bg-surface px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('Search patient, bed, medication...')}
-                className="w-full h-9 pl-9 pr-3 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
-              />
+        <div className="rounded-xl border border-border bg-surface p-3 sm:px-3.5 sm:py-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:flex-1 lg:min-w-0">
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 lg:flex-none">
+              <div className="relative flex-1 min-w-0 sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t('Search patient, bed, medication...')}
+                  className="w-full h-9 pl-9 pr-3 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void loadWorklist(true)}
+                className="sm:hidden shrink-0 inline-flex items-center justify-center h-9 w-9 rounded-lg border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                title={t('Refresh worklist')}
+                aria-label={t('Refresh worklist')}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
             </div>
 
-            <select
-              value={selectedWardId ?? ''}
-              onChange={(e) => setSelectedWardId(e.target.value ? Number(e.target.value) : undefined)}
-              className="h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-primary"
-            >
-              <option value="">{t('All Wards')}</option>
-              {wards.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+            <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
+              <select
+                value={selectedWardId ?? ''}
+                onChange={(e) => setSelectedWardId(e.target.value ? Number(e.target.value) : undefined)}
+                className="w-full sm:w-auto h-9 px-2.5 text-xs rounded-lg border border-input bg-surface text-foreground focus:outline-none focus:border-primary"
+              >
+                <option value="">{t('All Wards')}</option>
+                {wards.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
 
-            <button
-              type="button"
-              onClick={() => setScannerOpen(true)}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground text-xs font-medium cursor-pointer transition-colors"
-            >
-              <ScanLine className="h-3.5 w-3.5 text-primary" />
-              {t('Scan Wristband')}
-            </button>
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-surface hover:bg-surface-muted text-foreground text-xs font-medium whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <ScanLine className="h-3.5 w-3.5 text-primary shrink-0" />
+                <span>{t('Scan Wristband')}</span>
+              </button>
+            </div>
 
             <button
               type="button"
               onClick={() => void loadWorklist(true)}
-              className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+              className="hidden sm:inline-flex shrink-0 items-center justify-center h-9 w-9 rounded-lg border border-border bg-surface hover:bg-surface-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
               title={t('Refresh worklist')}
+              aria-label={t('Refresh worklist')}
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {/* Animated Worklist Tab Switcher */}
-          <div className="inline-flex items-center rounded-lg border border-border bg-surface-muted/70 p-0.5">
+          <div className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex shrink-0 items-center rounded-lg border border-border bg-surface-muted/70 p-0.5">
             {(
               [
                 { id: 'MEDS' as const, label: t('Due eMAR ({count})', { count: filteredMeds.length }), icon: Pill },
@@ -324,7 +339,7 @@ export function IpdNursingRoundsPage() {
                   type="button"
                   onClick={() => setTab(opt.id)}
                   className={cn(
-                    'relative inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer',
+                    'relative inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[11px] font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer',
                     active ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
@@ -338,7 +353,7 @@ export function IpdNursingRoundsPage() {
                         className="absolute inset-0 rounded-md bg-surface border border-border/80 shadow-xs"
                       />
                     ))}
-                  <Icon className="relative z-10 h-3.5 w-3.5" />
+                  <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
                   <span className="relative z-10">{opt.label}</span>
                 </button>
               );
