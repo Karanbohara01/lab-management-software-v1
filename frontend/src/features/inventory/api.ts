@@ -76,6 +76,21 @@ export interface ItemQuery {
 export const inventoryApi = {
   list: (params: ItemQuery) =>
     httpClient.get<PageResponse<InventoryItemListItem>>('/inventory/items', { params }).then((r) => r.data),
+  /**
+   * Fetches every matching inventory item across all pages (Spring caps `size` at `max-page-size=100`),
+   * so BOM and requisition pickers always include the entire lab inventory (not just the first 100 A-S items).
+   */
+  listAll: async (params: Omit<ItemQuery, 'page' | 'size'> = {}): Promise<InventoryItemListItem[]> => {
+    const first = await inventoryApi.list({ ...params, page: 0, size: 100 });
+    const totalPages = first.totalPages ?? 1;
+    if (totalPages <= 1) return first.content;
+    const rest = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, idx) =>
+        inventoryApi.list({ ...params, page: idx + 1, size: 100 }).then((p) => p.content),
+      ),
+    );
+    return [...first.content, ...rest.flat()];
+  },
   summary: () => httpClient.get<InventorySummary>('/inventory/summary').then((r) => r.data),
   get: (id: number) => httpClient.get<InventoryItemDetail>(`/inventory/items/${id}`).then((r) => r.data),
   transactions: (id: number, page = 0) =>

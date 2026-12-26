@@ -173,11 +173,11 @@ export function InventoryPage() {
 
   const loadBomAndCpt = useCallback(async () => {
     try {
-      const [b, c, testsAll, itemsRes, shorts] = await Promise.all([
+      const [b, c, testsAll, itemsAll, shorts] = await Promise.all([
         inventoryApi.listBom(),
         inventoryApi.costPerTest(),
         testCatalogApi.listAll({ activeOnly: true }),
-        inventoryApi.list({ activeOnly: true, page: 0, size: 300 }),
+        inventoryApi.listAll({ activeOnly: true }),
         inventoryApi.listShortfalls(7),
       ]);
       setBoms(b);
@@ -189,7 +189,7 @@ export function InventoryPage() {
           .filter((x) => x.type !== 'PROFILE')
           .map((x) => ({ id: x.id, code: x.code, name: x.name, departmentName: x.departmentName })),
       );
-      setAllItems(itemsRes.content);
+      setAllItems(itemsAll);
       setShortfalls(shorts);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to load BOM & CPT analytics');
@@ -198,12 +198,12 @@ export function InventoryPage() {
 
   const loadRequisitions = useCallback(async () => {
     try {
-      const [reqs, itemsRes] = await Promise.all([
+      const [reqs, itemsAll] = await Promise.all([
         inventoryApi.listRequisitions(),
-        inventoryApi.list({ activeOnly: true, page: 0, size: 300 }),
+        inventoryApi.listAll({ activeOnly: true }),
       ]);
       setRequisitions(reqs);
-      setAllItems(itemsRes.content);
+      setAllItems(itemsAll);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to load requisitions');
     }
@@ -1156,8 +1156,13 @@ export function InventoryPage() {
                 <Combobox
                   value={bomItemId}
                   onChange={setBomItemId}
-                  placeholder="Search inventory item…"
-                  options={allItems.map((i) => ({ value: String(i.id), label: i.name, badge: i.code, description: `Unit: ${i.unit}` }))}
+                  placeholder={`Search inventory item (${allItems.length})…`}
+                  options={allItems.map((i) => ({
+                    value: String(i.id),
+                    label: i.name,
+                    badge: i.code,
+                    description: `${i.quantityOnHand} ${i.unit} usable · Unit: ${i.unit}`,
+                  }))}
                 />
               </div>
               <Input label="Qty Per Test *" type="number" step="0.001" min="0.0001" value={bomQty} onChange={(e) => setBomQty(e.target.value)} />
