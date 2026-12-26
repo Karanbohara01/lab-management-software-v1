@@ -7,6 +7,7 @@ import { PERMISSIONS } from '@/features/auth/permissions';
 import { samplesApi } from '@/features/samples/api';
 import { resultsApi } from '@/features/results/api';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import { useT } from '@/i18n';
 import {
   FlatLabOrderIcon,
@@ -94,8 +95,40 @@ export function PathologyHeader({
     },
   ].filter((item) => item.anyPermission.length === 0 || hasAnyPermission(item.anyPermission));
 
+  const activeNav = navItems.find((item) => location.pathname.startsWith(item.to));
+  const pendingSamplesCount =
+    (liveSampleCounts?.PENDING_COLLECTION ?? 0) + (liveSampleCounts?.COLLECTED ?? 0);
+  const pendingResultsCount =
+    (liveResultCounts?.PENDING ?? 0) +
+    (liveResultCounts?.ENTERED ?? 0) +
+    (liveResultCounts?.VERIFIED ?? 0);
+
   return (
-    <div className="mb-4 overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:mb-5" data-print-hide>
+    <>
+      {/* Mobile-Native 1-Row App Header + Icon-Card Section Switcher (< sm) */}
+      <MobileSectionAppBar
+        department={t('Pathology Lab')}
+        title={activeNav?.label ?? t('Pathology & Laboratory')}
+        icon={activeNav?.icon ?? FlatMicroscopeIcon}
+        actions={rightSlot}
+        items={navItems.map((item) => ({
+          to: item.to,
+          label: item.label,
+          hint: item.title,
+          icon: item.icon,
+          active: location.pathname.startsWith(item.to),
+          badge:
+            item.to === '/app/samples'
+              ? pendingSamplesCount
+              : item.to === '/app/results'
+                ? pendingResultsCount
+                : undefined,
+          badgeTone: item.to === '/app/results' ? 'warning' : 'primary',
+        }))}
+      />
+
+      {/* Desktop / Tablet Full Pathology Header + Pipeline (sm+) */}
+      <div className="mb-4 hidden overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:mb-5 sm:block" data-print-hide>
       <div className="flex flex-col justify-between gap-3 border-b border-border/80 bg-surface-muted/40 px-3.5 py-3 sm:flex-row sm:items-center sm:px-4">
         <div className="flex min-w-0 items-start gap-3 sm:items-center">
           <motion.div
@@ -166,6 +199,7 @@ export function PathologyHeader({
         sampleCounts={liveSampleCounts}
         resultCounts={liveResultCounts}
       />
-    </div>
+      </div>
+    </>
   );
 }

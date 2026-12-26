@@ -85,10 +85,10 @@ export function ReportViewPage() {
     <PathologyPageMotion>
       <PathologyHeader />
       <div data-print-hide>
-        <BackLink to={back.href} className="mb-3">
+        <BackLink to={back.href} className="mb-3 hidden sm:inline-flex">
           {t('Back to {label}', { label: back.label })}
         </BackLink>
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <PathologyJourneyBar mode="report" status={report.status} variant="full" />
         </div>
 
@@ -192,8 +192,14 @@ export function ReportViewPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-border shadow-card">
-        <ReportDocument report={report} pageLayout={pageLayout} />
+      <div className="mb-2 flex items-center justify-between px-1 text-[11px] font-medium text-muted sm:hidden" data-print-hide>
+        <span>{t('A4 Report Preview')}</span>
+        <span>{t('Swipe left/right to inspect →')}</span>
+      </div>
+      <div className="touch-scroll overflow-x-auto rounded-2xl border border-border bg-white shadow-card sm:rounded-lg print:overflow-visible print:border-0 print:shadow-none">
+        <div className="min-w-[720px] sm:min-w-0">
+          <ReportDocument report={report} pageLayout={pageLayout} />
+        </div>
       </div>
 
       <DeliverReportModal

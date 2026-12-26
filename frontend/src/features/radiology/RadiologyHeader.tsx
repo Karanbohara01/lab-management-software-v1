@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import {
   FlatRadMachinesIcon,
   FlatRadPacsIcon,
@@ -60,8 +61,31 @@ export function RadiologyHeader() {
     },
   ];
 
+  const isItemActive = (to: string) =>
+    to === '/app/radiology' ? location.pathname === '/app/radiology' : location.pathname.startsWith(to);
+  const activeNav = navItems.find((item) => isItemActive(item.to));
+
   return (
-    <div className="bg-surface border-b border-border" data-print-hide>
+    <>
+      <div className="px-3 pt-2 sm:hidden" data-print-hide>
+        <MobileSectionAppBar
+          department={t('Radiology & Imaging')}
+          title={activeNav?.label ?? t('Worklist Queue')}
+          icon={activeNav?.icon ?? FlatRadWorklistIcon}
+          className="mb-2"
+          items={navItems.map((item) => ({
+            to: item.to,
+            label: item.label,
+            hint: item.hint,
+            icon: item.icon,
+            active: isItemActive(item.to),
+            badge: item.badge,
+            badgeTone: item.badgeTone,
+          }))}
+        />
+      </div>
+
+      <div className="hidden bg-surface border-b border-border sm:block" data-print-hide>
       {/* Top Header & Status Bar */}
       <div className="px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-border/70">
         <div className="flex items-center gap-3">
@@ -157,6 +181,7 @@ export function RadiologyHeader() {
           );
         })}
       </nav>
-    </div>
+      </div>
+    </>
   );
 }

@@ -79,8 +79,8 @@ export function ReportPreviewModal({
           </div>
         }
       >
-        <div className="max-h-[75vh] overflow-y-auto rounded-lg border border-border bg-neutral-100 p-4 dark:bg-neutral-900">
-          <div className="mx-auto max-w-4xl rounded-md bg-white p-6 shadow-md text-neutral-900">
+        <div className="touch-scroll max-h-[75vh] overflow-auto rounded-lg border border-border bg-neutral-100 p-2 sm:p-4 dark:bg-neutral-900">
+          <div className="mx-auto min-w-[680px] max-w-4xl rounded-md bg-white p-4 sm:min-w-0 sm:p-6 shadow-md text-neutral-900">
             <ReportDocument report={report} isPreview />
           </div>
         </div>

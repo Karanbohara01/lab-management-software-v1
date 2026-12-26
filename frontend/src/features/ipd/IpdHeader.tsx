@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import { FaHeartPulse, FaHospitalUser, FaFileInvoiceDollar } from 'react-icons/fa6';
 import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import {
   FlatIpdCensusIcon,
   FlatIpdDischargeIcon,
@@ -65,8 +66,59 @@ export function IpdHeader({ stats, onAdmitClick, onPostDailyTariffs }: IpdHeader
     },
   ];
 
+  const activeNav = navItems.find((item) => location.pathname === item.to);
+  const mobileActions =
+    onAdmitClick || onPostDailyTariffs ? (
+      <>
+        {onAdmitClick && (
+          <button
+            type="button"
+            onClick={onAdmitClick}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground shadow-sm active:scale-[0.98]"
+          >
+            <FaHospitalUser className="text-sm" />
+            {t('Admit Inpatient')}
+          </button>
+        )}
+        {onPostDailyTariffs && (
+          <button
+            type="button"
+            onClick={onPostDailyTariffs}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs font-semibold text-foreground shadow-xs active:scale-[0.98]"
+          >
+            <FaFileInvoiceDollar className="text-primary text-sm" />
+            {t('Daily Tariffs')}
+          </button>
+        )}
+      </>
+    ) : undefined;
+
   return (
-    <div className="bg-surface border-b border-border" data-print-hide>
+    <>
+      <div className="px-3 pt-2 sm:hidden" data-print-hide>
+        <MobileSectionAppBar
+          department={
+            stats
+              ? `${t('Inpatient (IPD)')} · ${stats.occupiedBeds}/${stats.occupiedBeds + stats.vacantBeds} ${t('beds')}`
+              : t('Inpatient (IPD)')
+          }
+          title={activeNav?.label ?? t('Bed Census Matrix')}
+          icon={activeNav?.icon ?? FlatIpdCensusIcon}
+          actions={mobileActions}
+          className="mb-2"
+          items={navItems.map((item) => ({
+            to: item.to,
+            label: item.label,
+            hint: item.hint,
+            icon: item.icon,
+            active: location.pathname === item.to,
+            badge: item.badge,
+            badgeTone: item.badgeTone,
+          }))}
+        />
+      </div>
+
+      <div className="hidden bg-surface border-b border-border sm:block" data-print-hide>
       {/* Top Header & Telemetry Status Bar */}
       <div className="px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b border-border/70">
         <div className="flex items-center gap-3">
@@ -208,6 +260,7 @@ export function IpdHeader({ stats, onAdmitClick, onPostDailyTariffs }: IpdHeader
           );
         })}
       </nav>
-    </div>
+      </div>
+    </>
   );
 }

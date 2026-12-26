@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { cn } from '@/lib/cn';
+import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import {
   FlatDentalCatalogIcon,
   FlatDentalDeskIcon,
@@ -60,8 +61,27 @@ export function DentalHeader({ title, description, actions }: DentalHeaderProps)
     return location.pathname === to || location.pathname.startsWith(`${to}/`);
   };
 
+  const activeStep = steps.find((s) => isStepActive(s.to));
+
   return (
-    <div className="mb-4 overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
+    <>
+      <MobileSectionAppBar
+        department={t('Dental & Oral Surgery')}
+        title={title ?? activeStep?.label ?? t('Dental & Oral Surgery')}
+        icon={activeStep?.icon ?? FlatDentalDeskIcon}
+        actions={actions}
+        items={steps.map((step) => ({
+          to: step.to,
+          label: step.label,
+          hint: step.hint,
+          icon: step.icon,
+          active: isStepActive(step.to),
+          badge: step.badge,
+          badgeTone: 'primary',
+        }))}
+      />
+
+      <div className="mb-4 hidden overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:block" data-print-hide>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-surface-muted/35 px-4 py-2.5 lg:px-5">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
@@ -124,6 +144,7 @@ export function DentalHeader({ title, description, actions }: DentalHeaderProps)
           );
         })}
       </nav>
-    </div>
+      </div>
+    </>
   );
 }

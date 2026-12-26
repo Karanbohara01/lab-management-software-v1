@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import { useT } from '@/i18n';
 import { opdApi } from './api';
 import {
@@ -69,8 +70,36 @@ export function OpdHeader({
     },
   ];
 
+  const activeNav = navItems.find((item) =>
+    item.exact ? location.pathname === item.to : location.pathname.startsWith(item.to),
+  );
+
   return (
-    <div className="mb-3.5 overflow-hidden rounded-xl border border-border bg-surface shadow-card" data-print-hide>
+    <>
+      <MobileSectionAppBar
+        department={t('Outpatient (OPD)')}
+        title={activeNav?.label ?? t('OPD Queue & Desk')}
+        icon={activeNav?.icon ?? FlatStethoscopeIcon}
+        actions={rightSlot}
+        items={navItems.map((item) => ({
+          to: item.to,
+          label: item.label,
+          hint: item.title,
+          icon: item.icon,
+          active: item.exact ? location.pathname === item.to : location.pathname.startsWith(item.to),
+          badge:
+            item.to === '/app/opd'
+              ? liveStats?.waitingCount
+              : item.to === '/app/opd/triage'
+                ? liveStats?.waitingCount
+                : item.to === '/app/opd/doctor-desk'
+                  ? liveStats?.vitalsDoneCount
+                  : undefined,
+          badgeTone: item.to === '/app/opd/doctor-desk' ? 'warning' : 'primary',
+        }))}
+      />
+
+      <div className="mb-3.5 hidden overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:block" data-print-hide>
       <div className="flex flex-col justify-between gap-2.5 border-b border-border/80 bg-surface-muted/40 px-4 py-2.5 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
@@ -129,6 +158,7 @@ export function OpdHeader({
 
       {/* Live Directional OPD Workflow Pipeline */}
       <OpdFlowPipeline currentPath={location.pathname} stats={liveStats} />
-    </div>
+      </div>
+    </>
   );
 }

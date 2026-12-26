@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
@@ -78,7 +79,24 @@ export function PlatformHeader({
   const HeroIcon = activeDestination?.icon ?? FlatPlatformCrownIcon;
 
   return (
-    <div className="mb-5">
+    <>
+      <MobileSectionAppBar
+        department={t('Platform Console')}
+        title={title}
+        icon={HeroIcon}
+        backTo="/app/platform"
+        actions={actions}
+        items={DESTINATIONS.map((d) => ({
+          to: d.to,
+          label: t(d.label),
+          hint: t(d.hint),
+          icon: d.icon,
+          active: d.key === active,
+          onClick: () => navigate(d.to),
+        }))}
+      />
+
+      <div className="mb-5 hidden sm:block">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
@@ -130,6 +148,7 @@ export function PlatformHeader({
           );
         })}
       </nav>
-    </div>
+      </div>
+    </>
   );
 }

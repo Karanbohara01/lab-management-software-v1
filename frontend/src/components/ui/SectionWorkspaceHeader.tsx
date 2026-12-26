@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { cn } from '@/lib/cn';
 import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
 import { BackLink } from '@/components/BackLink';
+import { MobileSectionAppBar } from './MobileSectionAppBar';
 import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
@@ -204,6 +205,26 @@ export function SectionWorkspaceHeader({
 
   return (
     <div className={cn('mb-4 space-y-2', className)} data-print-hide>
+      {/* Mobile-Native 1-Row App Header + Icon-Card Section Drawer (< sm) */}
+      <MobileSectionAppBar
+        department={t(badgeLabel)}
+        title={title}
+        icon={HeroIcon}
+        backTo={back?.href ?? '/app'}
+        actions={actions}
+        className="mb-0"
+        items={visibleSteps.map((s) => ({
+          to: s.to,
+          label: t(s.label),
+          hint: t(s.hint),
+          icon: s.icon,
+          active: s.key === active,
+          onClick: () => navigate(s.to),
+        }))}
+      />
+
+      {/* Desktop / Tablet Workspace Header (sm+) */}
+      <div className="hidden space-y-2 sm:block">
       {back && (
         <BackLink to={back.href} className="mb-1">
           {t('Back to {label}', { label: back.label })}
@@ -270,6 +291,7 @@ export function SectionWorkspaceHeader({
             })}
           </nav>
         )}
+      </div>
       </div>
     </div>
   );
