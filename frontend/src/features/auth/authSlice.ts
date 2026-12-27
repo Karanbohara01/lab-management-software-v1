@@ -3,6 +3,7 @@ import { authApi } from '@/api/auth';
 import { ApiError } from '@/types/api';
 import type { CurrentUser, LoginRequest } from '@/types/auth';
 import { setStorageScope } from '@/lib/userScopedStorage';
+import { clearOfflineReadCache } from '@/lib/offline/offlineSync';
 import { tokenStorage } from './tokenStorage';
 
 type AuthStatus = 'idle' | 'bootstrapping' | 'authenticated' | 'unauthenticated';
@@ -67,6 +68,7 @@ export const logout = createAsyncThunk('auth/logout', async () => {
     await authApi.logout();
   } finally {
     tokenStorage.clear();
+    clearOfflineReadCache().catch(() => undefined);
   }
 });
 
@@ -108,8 +110,14 @@ const authSlice = createSlice({
         state.status = action.payload ? 'authenticated' : 'unauthenticated';
         scopeTo(action.payload);
       })
-      .addCase(bootstrapAuth.rejected, (state) => {
-        tokenStorage.clear();
+      .addCase(bootstrapAuth.rejected, (state, action) => {
+        const isOfflineError =
+          (typeof navigator !== 'undefined' && !navigator.onLine) ||
+          action.error.message?.includes('Unable to reach the server') ||
+          action.error.message?.includes('Network Error');
+        if (!isOfflineError) {
+          tokenStorage.clear();
+        }
         state.status = 'unauthenticated';
         state.user = null;
         scopeTo(null);

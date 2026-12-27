@@ -6,6 +6,14 @@ import axios, {
 import { ApiError, type ApiErrorBody } from '@/types/api';
 import { tokenStorage } from '@/features/auth/tokenStorage';
 import { ACTIVE_BRANCH_HEADER, getActiveBranchId } from '@/features/branches/activeBranch';
+import {
+  enqueueOfflineMutation,
+  initOfflineEngine,
+  isCacheableGet,
+  isQueueableMutation,
+  readCachedGetResponse,
+  rememberGetResponse,
+} from '@/lib/offline/offlineSync';
 import type { CurrentUser, TokenResponse } from '@/types/auth';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
@@ -87,11 +95,59 @@ function rateLimitedError(err: AxiosError<ApiErrorBody>, path: string | undefine
 }
 
 httpClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const cfg = response.config as InternalAxiosRequestConfig | undefined;
+    if (cfg && isCacheableGet(cfg) && response.data !== undefined) {
+      rememberGetResponse(cfg.url ?? '', cfg.params, getActiveBranchId(), response.data).catch(() => undefined);
+    }
+    return response;
+  },
   async (error: AxiosError<ApiErrorBody>) => {
     const original = error.config as RetriableConfig | undefined;
     const status = error.response?.status;
     const isAuthEndpoint = original?.url?.includes('/auth/');
+    const isNetworkOutage = !error.response && (error.code === 'ERR_NETWORK' || (typeof navigator !== 'undefined' && !navigator.onLine));
+
+    // Offline / transient ISP outage handling:
+    // 1) For GET requests, serve the most recent IndexedDB cached snapshot so staff can keep browsing.
+    if (isNetworkOutage && original && isCacheableGet(original)) {
+      const cached = await readCachedGetResponse(original.url ?? '', original.params, getActiveBranchId());
+      if (cached !== undefined) {
+        return {
+          data: cached,
+          status: 200,
+          statusText: 'OK (Offline Cache)',
+          headers: { 'x-lims-offline-cache': '1' },
+          config: original,
+        };
+      }
+    }
+
+    // 2) For JSON writes (POST/PUT/PATCH, non-auth, non-multipart), queue in IndexedDB FIFO outbox
+    //    so zero clinical/POS work is lost during an outage and auto-syncs on reconnect.
+    if (isNetworkOutage && original && isQueueableMutation(original)) {
+      const method = (original.method ?? 'POST').toUpperCase() as 'POST' | 'PUT' | 'PATCH';
+      const queued = await enqueueOfflineMutation(method, original.url ?? '', original.data, getActiveBranchId());
+      const payloadObj =
+        queued.data && typeof queued.data === 'object' && !Array.isArray(queued.data)
+          ? (queued.data as Record<string, unknown>)
+          : {};
+      return {
+        data: {
+          ...payloadObj,
+          id: -Date.now(),
+          __offlineQueued: true,
+          provisionalRef: queued.provisionalRef,
+          invoiceNumber: queued.provisionalRef,
+          orderNumber: queued.provisionalRef,
+          visitNumber: queued.provisionalRef,
+        },
+        status: 202,
+        statusText: 'Accepted (Queued Offline)',
+        headers: { 'x-lims-offline-queued': queued.provisionalRef },
+        config: original,
+      };
+    }
 
     if (status === 401 && original && !original._retry && !isAuthEndpoint && tokenStorage.getRefresh()) {
       original._retry = true;
@@ -138,3 +194,5 @@ function sessionExpiredBody(path?: string): ApiErrorBody {
     timestamp: new Date().toISOString(),
   };
 }
+
+initOfflineEngine(httpClient);

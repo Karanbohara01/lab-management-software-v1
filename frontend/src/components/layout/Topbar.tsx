@@ -37,6 +37,7 @@ import { useTheme, type ThemePreference } from '@/hooks/useTheme';
 import { useTableDensity } from '@/hooks/useTableDensity';
 import { useT, useLocale, LOCALES } from '@/i18n';
 import { CommandSearch } from './CommandSearch';
+import { OfflineStatusControl } from './OfflineStatusControl';
 
 const THEME_ORDER: ThemePreference[] = ['light', 'dark', 'system'];
 const THEME_ICON: Record<ThemePreference, typeof Sun> = { light: Sun, dark: Moon, system: SunMoon };
@@ -334,6 +335,8 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
 
         <ThemeToggle />
       </div>
+
+      <OfflineStatusControl />
 
       <BranchSwitcher />
 

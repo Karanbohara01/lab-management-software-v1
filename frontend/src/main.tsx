@@ -6,7 +6,10 @@ import { store } from '@/store';
 import { App } from '@/app/App';
 import { ToastProvider } from '@/components/ui/toast';
 import { LocaleProvider } from '@/i18n';
+import { registerOfflineServiceWorker } from '@/lib/offline/registerSw';
 import '@/styles/index.css';
+
+registerOfflineServiceWorker();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
