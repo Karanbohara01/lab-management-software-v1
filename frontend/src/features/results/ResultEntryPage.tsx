@@ -1121,6 +1121,11 @@ export function ResultEntryPage() {
                               {t('calculated')}
                             </span>
                           )}
+                          {!editable && isCalculated && v.valueNumeric == null && !v.valueText && liveComputed != null && (
+                            <span className="ml-1.5 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning">
+                              {t('preview · click Regenerate or Amend')}
+                            </span>
+                          )}
                           {v.method && <span className="ml-2 text-[11px] text-muted">· {v.method}</span>}
                         </td>
                         <td className="px-5 py-2.5">

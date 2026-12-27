@@ -628,6 +628,71 @@ public class TestResultService {
         }
     }
 
+    /**
+     * Backfills any calculated parameters whose stored value is still blank (e.g. when a catalog
+     * formula was added or edited after a result was already entered or approved). Never overwrites
+     * an already-stored calculated value.
+     */
+    @Transactional
+    public boolean backfillMissingCalculatedValues(TestResult result) {
+        if (result == null) return false;
+        boolean hasBlankCalculated = result.getValues().stream()
+                .anyMatch(v -> v.getParameter() != null
+                        && v.getParameter().isCalculated()
+                        && v.getValueNumeric() == null
+                        && !StringUtils.hasText(v.getValueText()));
+        if (!hasBlankCalculated) {
+            return false;
+        }
+        Patient patient = result.getPatient();
+        if (patient == null) {
+            return false;
+        }
+        Integer ageYears = patient.ageYears();
+        Integer ageDays = patient.ageInDays();
+
+        Map<String, BigDecimal> vars = new java.util.HashMap<>();
+        for (ResultValue v : result.getValues()) {
+            if (v.getParameter() != null && v.getParameter().getCode() != null && v.getValueNumeric() != null) {
+                vars.put(v.getParameter().getCode(), v.getValueNumeric());
+            }
+        }
+        if (ageYears != null) vars.put("age", BigDecimal.valueOf(ageYears));
+        if (ageDays != null) vars.put("ageDays", BigDecimal.valueOf(ageDays));
+        var gender = patient.getGender();
+        vars.put("sexM", BigDecimal.valueOf(gender == np.com.lims.patient.entity.Gender.MALE ? 1 : 0));
+        vars.put("sexF", BigDecimal.valueOf(gender == np.com.lims.patient.entity.Gender.FEMALE ? 1 : 0));
+
+        boolean anyUpdated = false;
+        for (int pass = 0; pass < 4; pass++) {
+            boolean changed = false;
+            for (ResultValue v : result.getValues()) {
+                TestParameter p = v.getParameter();
+                if (p == null || !p.isCalculated()) continue;
+                if (v.getValueNumeric() != null || StringUtils.hasText(v.getValueText())) continue;
+
+                BigDecimal computed = np.com.lims.common.formula.FormulaEvaluator
+                        .evaluate(p.getCalculationFormula(), vars);
+                if (computed != null) {
+                    computed = round(p, computed);
+                    var interp = rangeResolver.interpret(p, gender, ageYears, ageDays,
+                            ParameterDataType.NUMERIC, computed, null);
+                    v.setValue(computed, null, interp.flag(), interp.referenceText());
+                    if (p.getCode() != null) {
+                        vars.put(p.getCode(), computed);
+                    }
+                    changed = true;
+                    anyUpdated = true;
+                }
+            }
+            if (!changed) break;
+        }
+        if (anyUpdated) {
+            resultRepository.save(result);
+        }
+        return anyUpdated;
+    }
+
     private void computeDerived(TestResult result, Patient patient, Integer ageYears, Integer ageDays,
                                 String amendReason, String actor) {
         boolean anyCalculated = result.getValues().stream().anyMatch(v -> v.getParameter().isCalculated());

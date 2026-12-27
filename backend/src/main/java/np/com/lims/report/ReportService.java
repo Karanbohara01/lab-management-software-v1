@@ -22,12 +22,14 @@ import np.com.lims.report.entity.ReportStatus;
 import np.com.lims.report.entity.ReportType;
 import np.com.lims.report.entity.ReportTest;
 import np.com.lims.result.TestResultRepository;
+import np.com.lims.result.TestResultService;
 import np.com.lims.result.entity.ResultStatus;
 import np.com.lims.result.entity.ResultValue;
 import np.com.lims.result.entity.TestResult;
 import np.com.lims.settings.LaboratoryProfileService;
 import np.com.lims.settings.ReportSignatoryRepository;
 import np.com.lims.settings.entity.LaboratoryProfile;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -63,6 +65,7 @@ public class ReportService {
     private final ApplicationEventPublisher eventPublisher;
     private final np.com.lims.report.pdf.ReportPdfService reportPdfService;
     private final ReportEmailSender reportEmailSender;
+    private final TestResultService testResultService;
 
     public ReportService(ReportRepository reportRepository,
                          LabOrderRepository orderRepository,
@@ -78,6 +81,28 @@ public class ReportService {
                          ApplicationEventPublisher eventPublisher,
                          np.com.lims.report.pdf.ReportPdfService reportPdfService,
                          ReportEmailSender reportEmailSender) {
+        this(reportRepository, orderRepository, resultRepository, testRepository,
+                laboratoryProfileService, signatoryRepository, criticalValueCallbackRepository,
+                sequenceService, auditService, messagingService, smsAutomationTriggerService,
+                eventPublisher, reportPdfService, reportEmailSender, null);
+    }
+
+    @Autowired
+    public ReportService(ReportRepository reportRepository,
+                         LabOrderRepository orderRepository,
+                         TestResultRepository resultRepository,
+                         LabTestRepository testRepository,
+                         LaboratoryProfileService laboratoryProfileService,
+                         ReportSignatoryRepository signatoryRepository,
+                         np.com.lims.result.CriticalValueCallbackRepository criticalValueCallbackRepository,
+                         SequenceService sequenceService,
+                         AuditService auditService,
+                         PatientMessagingService messagingService,
+                         SmsAutomationTriggerService smsAutomationTriggerService,
+                         ApplicationEventPublisher eventPublisher,
+                         np.com.lims.report.pdf.ReportPdfService reportPdfService,
+                         ReportEmailSender reportEmailSender,
+                         TestResultService testResultService) {
         this.reportRepository = reportRepository;
         this.orderRepository = orderRepository;
         this.resultRepository = resultRepository;
@@ -92,6 +117,7 @@ public class ReportService {
         this.eventPublisher = eventPublisher;
         this.reportPdfService = reportPdfService;
         this.reportEmailSender = reportEmailSender;
+        this.testResultService = testResultService;
     }
 
     /** Every {@link Detail} needs the same two cross-cutting reads — the letterhead and the
@@ -301,6 +327,9 @@ public class ReportService {
         }
 
         for (TestResult result : selected) {
+            if (testResultService != null) {
+                testResultService.backfillMissingCalculatedValues(result);
+            }
             LabTest test = testsById.get(result.getTestId());
             String cultureJson = buildCultureJson(result);
             ReportTest block = report.addTest(
