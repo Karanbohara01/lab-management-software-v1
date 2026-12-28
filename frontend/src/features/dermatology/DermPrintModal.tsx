@@ -301,25 +301,48 @@ export function DermConsentPrintModal({
       }}
     >
       {!activeSession.consentSignatureData && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 dark:border-rose-900/50 dark:bg-rose-950/20">
-          <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-rose-700 dark:text-rose-300">
-            <PenTool className="h-3.5 w-3.5" aria-hidden />
-            {t('Digital Touch-Signature Capture (Paperless Tablet / Kiosk Mode)')}
-          </div>
-          <div className="mb-3 max-w-xs">
+        <div className="flex h-full flex-col justify-between space-y-5">
+          <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <PenTool className="h-4 w-4" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-foreground">{t('Digital Consent Signature')}</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t('Capture paperless patient or guardian consent via tablet, stylus, or mouse.')}
+                </p>
+              </div>
+            </div>
+
             <Input
               label={t('Signatory Name')}
               value={signedBy}
               onChange={(e) => setSignedBy(e.target.value)}
               placeholder={t('Patient or Legal Guardian Name')}
             />
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-foreground">
+                {t('Signature')}
+              </label>
+              <SignaturePad onChange={setSigDataUrl} height={160} />
+            </div>
           </div>
-          <SignaturePad onChange={setSigDataUrl} />
-          <div className="mt-2 flex justify-end">
-            <Button size="sm" onClick={handleSaveSignature} loading={saving} disabled={!sigDataUrl}>
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+
+          <div className="space-y-2.5 border-t border-border/70 pt-4">
+            <Button
+              className="w-full"
+              onClick={handleSaveSignature}
+              loading={saving}
+              disabled={!sigDataUrl}
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden />
               {t('Save Digital Signature')}
             </Button>
+            <p className="text-center text-[11px] text-muted-foreground">
+              {t('Signature is recorded with timestamp and embedded directly on the printable A4 form.')}
+            </p>
           </div>
         </div>
       )}

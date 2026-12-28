@@ -89,27 +89,33 @@ export function SignaturePad({ onChange, height = 140 }: SignaturePadProps) {
   };
 
   return (
-    <div className="space-y-1.5">
-      <div className="relative overflow-hidden rounded-lg border-2 border-dashed border-slate-300 bg-white">
+    <div className="space-y-2">
+      <div className="relative overflow-hidden rounded-xl border border-dashed border-slate-300 bg-white shadow-inner transition-colors focus-within:border-primary/60 dark:border-slate-600">
         <canvas
           ref={canvasRef}
           style={{ height }}
-          className="block w-full cursor-crosshair touch-none"
+          className="relative z-10 block w-full cursor-crosshair touch-none"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
         />
+        <div className="pointer-events-none absolute inset-x-5 bottom-6 flex items-end gap-2 border-b border-slate-200 pb-1">
+          <span className="select-none font-serif text-sm leading-none text-slate-300">×</span>
+        </div>
         {!hasStroke && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-slate-400">
             {t('Sign here with mouse, finger, or stylus')}
           </div>
         )}
       </div>
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-muted-foreground">
+          {hasStroke ? t('Signature captured') : t('Draw inside the box above')}
+        </span>
         <Button type="button" variant="ghost" size="sm" onClick={clear} disabled={!hasStroke}>
           <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-          {t('Clear Signature')}
+          {t('Clear')}
         </Button>
       </div>
     </div>

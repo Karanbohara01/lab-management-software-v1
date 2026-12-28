@@ -224,159 +224,208 @@ export function DentalConsentPrintModal({
         open={Boolean(treatment)}
         onClose={onClose}
         title={t('Medico-Legal Dental Informed Consent Form')}
-        size="xl"
+        description={`${treatment.sessionNumber} · ${treatment.patientName}`}
+        icon={<FileCheck2 className="h-4 w-4" aria-hidden />}
+        badge={
+          effectiveSig ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="h-3 w-3" aria-hidden />
+              {t('Signed')} · {effectiveDate}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+              <ShieldCheck className="h-3 w-3" aria-hidden />
+              {t('Awaiting Signature')}
+            </span>
+          )
+        }
+        size="2xl"
+        flush
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              {treatment.procedureName}
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              <Button type="button" variant="secondary" onClick={onClose}>
+                {t('Close')}
+              </Button>
+              <Button type="button" variant="primary" onClick={handlePrint}>
+                <Printer className="h-4 w-4" aria-hidden />
+                {t('Print A4 Consent PDF')}
+              </Button>
+            </div>
+          </div>
+        }
       >
-        <div className="space-y-4 text-xs">
-          {/* Template Selector Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {TEMPLATES.map((item) => (
-              <button
-                key={item.type}
-                type="button"
-                onClick={() => setTemplateType(item.type)}
-                className={cn(
-                  'rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer',
-                  templateType === item.type
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border bg-surface text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {item.type.replace(/_/g, ' ')}
-              </button>
-            ))}
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* Left: Template Picker + Paper Preview */}
+          <div className="space-y-4 bg-surface-muted/50 p-4 sm:p-6 dark:bg-black/25 lg:col-span-7 lg:max-h-[68vh] lg:overflow-y-auto">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TEMPLATES.map((item) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  onClick={() => setTemplateType(item.type)}
+                  className={cn(
+                    'rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                    templateType === item.type
+                      ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                      : 'border-border/80 bg-surface text-muted-foreground hover:border-border hover:text-foreground',
+                  )}
+                >
+                  {item.type.replace(/_/g, ' ')}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-4 rounded-xl border border-slate-200/90 bg-white p-5 sm:p-6 text-slate-900 shadow-sm ring-1 ring-black/[0.04]">
+              <div className="border-b border-slate-200 pb-3">
+                <h3 className="text-sm font-bold text-slate-900">{tpl.titleEn}</h3>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-500">{tpl.titleNe}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px]">
+                <div>
+                  <span className="block text-slate-500">{t('Patient')}</span>
+                  <strong className="text-slate-900">{treatment.patientName}</strong>
+                  {treatment.patientMrn && <span className="ml-1 font-mono text-slate-500">({treatment.patientMrn})</span>}
+                </div>
+                <div>
+                  <span className="block text-slate-500">{t('Procedure')}</span>
+                  <strong className="text-slate-900">{treatment.procedureName}</strong>
+                </div>
+                <div>
+                  <span className="block text-slate-500">{t('Tooth / Site')}</span>
+                  <strong className="font-mono text-slate-900">{treatment.toothNumbers || treatment.arch || 'Full Arch'}</strong>
+                </div>
+                <div>
+                  <span className="block text-slate-500">{t('Dental Surgeon')}</span>
+                  <strong className="text-slate-900">{treatment.performedBy || 'Attending Dentist'}</strong>
+                </div>
+              </div>
+
+              <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-slate-800">
+                {tpl.clauses.map((c, idx) => (
+                  <li key={idx}>{c}</li>
+                ))}
+              </ol>
+
+              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-800">
+                {tpl.postOpAck}
+              </p>
+            </div>
           </div>
 
-          {/* Live Document Preview */}
-          <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-2.5">
+          {/* Right: Signatory Details + Digital Signature Panel */}
+          <div className="flex flex-col justify-between space-y-5 border-t border-border/70 bg-surface p-5 sm:p-6 lg:col-span-5 lg:border-l lg:border-t-0">
+            <div className="space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-foreground">{tpl.titleEn}</h3>
-                <p className="text-[11px] font-medium text-muted-foreground">{tpl.titleNe}</p>
+                <h3 className="text-sm font-semibold text-foreground">{t('Consent Verification & Signature')}</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t('Record signatory details and capture digital consent for the medico-legal record.')}
+                </p>
               </div>
+
+              <div className="space-y-3">
+                <Input
+                  label={t('Signatory Name (Patient / Legal Guardian)')}
+                  value={signedBy}
+                  onChange={(e) => setSignedBy(e.target.value)}
+                />
+                <Input
+                  label={t('Witness / Chair-Side Assistant (Optional)')}
+                  placeholder={t('e.g. Dental Assistant Name')}
+                  value={witnessName}
+                  onChange={(e) => setWitnessName(e.target.value)}
+                />
+              </div>
+
               {effectiveSig ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {t('Signed')} · {effectiveDate}
-                </span>
+                <div className="space-y-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                      {t('Verified Digital Signature')}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setLocalSignature(null);
+                        setHasInk(false);
+                      }}
+                    >
+                      {t('Re-sign')}
+                    </Button>
+                  </div>
+                  <div className="flex items-center justify-center rounded-lg border border-slate-200 bg-white p-3">
+                    <img
+                      src={effectiveSig}
+                      alt="Patient signature"
+                      className="h-16 w-full object-contain"
+                    />
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    <p className="font-medium text-foreground">{t('Signed by')}: {signedBy || treatment.consentSignedBy}</p>
+                    <p>{t('Session')}: {treatment.sessionNumber} · {effectiveDate}</p>
+                  </div>
+                </div>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  {t('Awaiting Signature')}
-                </span>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-foreground">{t('Patient / Guardian Signature')}</span>
+                    <button
+                      type="button"
+                      onClick={clearPad}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <Eraser className="h-3 w-3" />
+                      {t('Clear')}
+                    </button>
+                  </div>
+                  <div className="relative overflow-hidden rounded-xl border border-dashed border-slate-300 bg-white shadow-inner dark:border-slate-600">
+                    <canvas
+                      ref={canvasRef}
+                      width={640}
+                      height={160}
+                      onPointerDown={onPointerDown}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={onPointerUp}
+                      onPointerLeave={onPointerUp}
+                      className="relative z-10 block h-36 w-full touch-none cursor-crosshair"
+                    />
+                    <div className="pointer-events-none absolute inset-x-5 bottom-6 flex items-end border-b border-slate-200 pb-1">
+                      <span className="select-none font-serif text-sm leading-none text-slate-300">×</span>
+                    </div>
+                    {!hasInk && (
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-slate-400">
+                        {t('Sign here with mouse, finger, or stylus')}
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border bg-surface-subtle p-2.5 text-[11px]">
-              <div>
-                <span className="text-muted-foreground block">{t('Patient')}</span>
-                <strong className="text-foreground">{treatment.patientName}</strong>
-                {treatment.patientMrn && <span className="ml-1 font-mono text-muted-foreground">({treatment.patientMrn})</span>}
-              </div>
-              <div>
-                <span className="text-muted-foreground block">{t('Procedure')}</span>
-                <strong className="text-foreground">{treatment.procedureName}</strong>
-              </div>
-              <div>
-                <span className="text-muted-foreground block">{t('Tooth / Site')}</span>
-                <strong className="font-mono text-foreground">{treatment.toothNumbers || treatment.arch || 'Full Arch'}</strong>
-              </div>
-              <div>
-                <span className="text-muted-foreground block">{t('Dental Surgeon')}</span>
-                <strong className="text-foreground">{treatment.performedBy || 'Attending Dentist'}</strong>
-              </div>
-            </div>
-
-            <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-foreground">
-              {tpl.clauses.map((c, idx) => (
-                <li key={idx}>{c}</li>
-              ))}
-            </ol>
-
-            <p className="rounded-lg border border-border bg-surface-subtle px-3 py-2 text-[11px] font-medium text-foreground">
-              {tpl.postOpAck}
-            </p>
-          </div>
-
-          {/* Signature Capture or Signed Display */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input
-              label={t('Signatory Name (Patient / Legal Guardian)')}
-              value={signedBy}
-              onChange={(e) => setSignedBy(e.target.value)}
-            />
-            <Input
-              label={t('Witness / Chair-Side Assistant Name (Optional)')}
-              placeholder={t('e.g. Dental Assistant Name')}
-              value={witnessName}
-              onChange={(e) => setWitnessName(e.target.value)}
-            />
-          </div>
-
-          {effectiveSig ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
-              <div className="flex items-center gap-3">
-                <img
-                  src={effectiveSig}
-                  alt="Patient signature"
-                  className="h-14 w-44 rounded border border-border bg-white object-contain p-1"
-                />
-                <div className="text-[11px]">
-                  <p className="font-semibold text-foreground">{t('Signed by')}: {signedBy || treatment.consentSignedBy}</p>
-                  <p className="text-muted-foreground">{t('Session')}: {treatment.sessionNumber} · {effectiveDate}</p>
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setLocalSignature(null);
-                  setHasInk(false);
-                }}
-              >
-                {t('Re-sign')}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-foreground">{t('Digital Touch / Mouse Signature Pad')}</span>
-                <button
-                  type="button"
-                  onClick={clearPad}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  <Eraser className="h-3 w-3" />
-                  {t('Clear')}
-                </button>
-              </div>
-              <canvas
-                ref={canvasRef}
-                width={640}
-                height={150}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerLeave={onPointerUp}
-                className="w-full h-32 touch-none rounded-xl border border-dashed border-input bg-white cursor-crosshair"
-              />
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-              {t('Close')}
-            </Button>
             {!effectiveSig && (
-              <Button type="button" variant="primary" size="sm" onClick={handleSignSave} disabled={saving || !hasInk}>
-                <FileCheck2 className="h-3.5 w-3.5" />
-                {saving ? t('Saving...') : t('Save Digital Consent')}
-              </Button>
+              <div className="space-y-2.5 border-t border-border/70 pt-4">
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="w-full"
+                  onClick={handleSignSave}
+                  disabled={saving || !hasInk}
+                >
+                  <FileCheck2 className="h-4 w-4" aria-hidden />
+                  {saving ? t('Saving...') : t('Save Digital Consent')}
+                </Button>
+                <p className="text-center text-[11px] text-muted-foreground">
+                  {t('Signature is recorded with timestamp and embedded directly on the printable A4 form.')}
+                </p>
+              </div>
             )}
-            <Button type="button" variant="primary" size="sm" onClick={handlePrint}>
-              <Printer className="h-3.5 w-3.5" />
-              {t('Print A4 Consent PDF')}
-            </Button>
           </div>
         </div>
       </Modal>

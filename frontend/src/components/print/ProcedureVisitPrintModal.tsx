@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Printer } from 'lucide-react';
+import { CheckCircle2, Clock, FileText, Printer, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { Modal } from '@/components/ui/Modal';
+import { Modal, type ModalSize } from '@/components/ui/Modal';
 import { PrintPortal } from '@/components/ui/PrintPortal';
 import type { Branding } from '@/features/settings/api';
 import { useT } from '@/i18n';
@@ -117,7 +117,7 @@ export interface ProcedureVisitPrintModalProps<TSession> {
   children?: ReactNode;
   /** Forwarded to {@link PrintLetterhead}; omit to print the signed-in clinic. */
   branding?: Branding | null;
-  size?: 'lg' | 'xl';
+  size?: ModalSize;
 }
 
 function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
@@ -141,7 +141,7 @@ function ProcedureVisitDocument<TSession>({
 }: Omit<ProcedureVisitPrintModalProps<TSession>, 'open' | 'onClose' | 'modalTitle' | 'printLabel' | 'children' | 'size'>) {
   const t = useT();
   return (
-    <div className="mx-auto max-w-2xl space-y-4 rounded-xl border border-gray-300 bg-white p-6 text-black print:max-w-none print:border-0">
+    <div className="mx-auto max-w-2xl space-y-4 rounded-xl border border-slate-200/90 bg-white p-6 sm:p-7 text-black shadow-sm ring-1 ring-black/[0.04] print:max-w-none print:rounded-none print:border-0 print:shadow-none print:ring-0">
       <PrintLetterhead branding={branding} documentTitle={documentTitle} documentSubtitle={`${refNumber} · ${date}`} />
       {departmentLine && (
         <p className="-mt-2 text-xs font-semibold text-[hsl(var(--brand-700))]">{departmentLine}</p>
@@ -308,8 +308,25 @@ function ProcedureVisitDocument<TSession>({
  */
 export function ProcedureVisitPrintModal<TSession>(props: ProcedureVisitPrintModalProps<TSession>) {
   const t = useT();
-  const { open, onClose, modalTitle, printLabel, children, size = 'xl', ...document } = props;
+  const { open, onClose, modalTitle, printLabel, children, size, ...document } = props;
   if (!open) return null;
+
+  const hasSidePanel = Boolean(children);
+  const resolvedSize: ModalSize = size ?? (hasSidePanel ? '2xl' : 'xl');
+
+  const consentBadge = document.consent ? (
+    document.consent.signature.dataUrl ? (
+      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+        <CheckCircle2 className="h-3 w-3" aria-hidden />
+        {t('Signed')}
+      </span>
+    ) : (
+      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+        <Clock className="h-3 w-3" aria-hidden />
+        {t('Awaiting Signature')}
+      </span>
+    )
+  ) : undefined;
 
   return (
     <>
@@ -317,23 +334,42 @@ export function ProcedureVisitPrintModal<TSession>(props: ProcedureVisitPrintMod
         open={open}
         onClose={onClose}
         title={modalTitle}
-        size={size}
+        description={document.departmentLine}
+        icon={<FileText className="h-4 w-4" aria-hidden />}
+        badge={consentBadge}
+        size={resolvedSize}
+        flush
         footer={
-          <div className="flex w-full justify-end gap-2">
-            <Button variant="secondary" onClick={onClose}>
-              {t('Close')}
-            </Button>
-            <Button onClick={() => window.print()}>
-              <Printer className="h-4 w-4" aria-hidden />
-              {printLabel}
-            </Button>
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              {document.refNumber} · {document.date}
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="secondary" onClick={onClose}>
+                {t('Close')}
+              </Button>
+              <Button onClick={() => window.print()}>
+                <Printer className="h-4 w-4" aria-hidden />
+                {printLabel}
+              </Button>
+            </div>
           </div>
         }
       >
-        <div className="space-y-4">
-          <ProcedureVisitDocument {...document} />
-          {children}
-        </div>
+        {hasSidePanel ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12">
+            <div className="bg-surface-muted/50 p-4 sm:p-6 dark:bg-black/25 lg:col-span-7 lg:max-h-[68vh] lg:overflow-y-auto">
+              <ProcedureVisitDocument {...document} />
+            </div>
+            <div className="border-t border-border/70 bg-surface p-5 sm:p-6 lg:col-span-5 lg:border-l lg:border-t-0">
+              {children}
+            </div>
+          </div>
+        ) : (
+          <div className="bg-surface-muted/50 p-4 sm:p-6 dark:bg-black/25">
+            <ProcedureVisitDocument {...document} />
+          </div>
+        )}
       </Modal>
       <PrintPortal>
         <div className="p-4">
@@ -458,7 +494,9 @@ export function ProcedureReceiptModal(props: ProcedureReceiptModalProps) {
         open={props.open}
         onClose={props.onClose}
         title={props.modalTitle}
+        icon={<Receipt className="h-4 w-4" aria-hidden />}
         size="md"
+        flush
         footer={
           <div className="flex w-full justify-end gap-2">
             <Button variant="secondary" onClick={props.onClose}>
@@ -471,7 +509,9 @@ export function ProcedureReceiptModal(props: ProcedureReceiptModalProps) {
           </div>
         }
       >
-        <ProcedureReceiptDocument {...props} />
+        <div className="bg-surface-muted/50 p-5 sm:p-6 dark:bg-black/25">
+          <ProcedureReceiptDocument {...props} />
+        </div>
       </Modal>
       <PrintPortal>
         <div className="p-4">
