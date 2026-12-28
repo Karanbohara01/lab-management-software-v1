@@ -73,8 +73,8 @@ export function PharmacyPrescriptionsPage() {
       batchNumber: 'CURRENT_LOT',
       expiryDate: '12/2026',
       dispenseDate: (rx.createdAt || new Date().toISOString()).split('T')[0],
-      instructionsEn: it.dosage || it.instructions || '1 Tablet Twice Daily After Meals',
-      instructionsNp: 'बिहान-बेलुका १-१ चक्की खानापछि',
+      instructionsEn: it.dosage || it.instructions || '',
+      instructionsNp: '',
     }));
     setLabelModalItems(labelItems);
   };

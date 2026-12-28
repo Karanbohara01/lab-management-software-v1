@@ -330,8 +330,8 @@ export function PharmacyPosPage() {
       batchNumber: line.item.barcode || 'CURRENT_LOT',
       expiryDate: '12/2026',
       dispenseDate: new Date().toISOString().split('T')[0],
-      instructionsEn: line.dosageInstruction?.trim() || '1 Tablet Twice Daily After Meals',
-      instructionsNp: 'बिहान-बेलुका १-१ चक्की खानापछि',
+      instructionsEn: line.dosageInstruction?.trim() || '',
+      instructionsNp: '',
       advisoryNote: line.item.isNarcotic ? 'Schedule Controlled Medicine (विशेष निगरानी)' : undefined,
     };
     setLabelModalItems([labelItem]);
@@ -349,8 +349,8 @@ export function PharmacyPosPage() {
       batchNumber: it.batchNumber || 'NA',
       expiryDate: it.expiryDate || 'NA',
       dispenseDate: (receipt.createdAt || new Date().toISOString()).split('T')[0],
-      instructionsEn: it.dosageInstruction || '1 Tablet Twice Daily After Meals',
-      instructionsNp: 'बिहान-बेलुका १-१ चक्की खानापछि',
+      instructionsEn: it.dosageInstruction || '',
+      instructionsNp: '',
     }));
     setLabelModalItems(items);
   };

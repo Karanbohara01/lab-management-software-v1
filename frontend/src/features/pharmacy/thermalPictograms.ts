@@ -110,8 +110,12 @@ export function inferVisualSchedule(input: VisualScheduleInput): VisualDosageSch
  */
 export function resolveNepaliInstruction(input: VisualScheduleInput, schedule: VisualDosageSchedule): string {
   const raw = (input.instructionsNp || '').trim();
+  const activeCount = [schedule.morning, schedule.noon, schedule.night].filter((v) => v !== '0').length;
+  const isStaleDefault =
+    raw === 'बिहान-बेलुका १-१ चक्की खानापछि' &&
+    (schedule.form !== 'tablet' || activeCount !== 2 || schedule.morning === '0' || schedule.night === '0' || schedule.meal !== 'after');
   const isStaleOralText = schedule.form === 'topical' && /चक्की|खाना|पेट/.test(raw);
-  if (!raw || isStaleOralText) {
+  if (!raw || isStaleDefault || isStaleOralText) {
     return scheduleToInstructions(schedule).np;
   }
   return raw;
