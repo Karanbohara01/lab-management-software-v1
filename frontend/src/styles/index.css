@@ -10,8 +10,8 @@
     --surface: 0 0% 100%;
     --surface-muted: 210 34% 95%;
 
-    --muted: 215 16% 45%;
-    --muted-foreground: 215 20% 34%;
+    --muted: 215 16% 47%;
+    --muted-foreground: 215 15% 43%;
 
     --border: 214 28% 89.5%;
     --input: 214 26% 86%;
@@ -64,13 +64,13 @@
      not prefers-color-scheme alone, so a user can override the OS setting explicitly. */
   .dark {
     --background: 222 45% 6.5%;
-    --foreground: 210 34% 94%;
+    --foreground: 210 34% 96%;
 
     --surface: 222 38% 10.5%;
     --surface-muted: 222 33% 14.5%;
 
-    --muted: 215 16% 65%;
-    --muted-foreground: 215 20% 76%;
+    --muted: 215 16% 64%;
+    --muted-foreground: 215 18% 68%;
 
     --border: 217 26% 20%;
     --input: 217 26% 25%;
@@ -110,12 +110,15 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    /* Distinct clinical glyphs: open 4/6/9, single-story a, clear I/l/1, tabular figures */
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01', 'tnum';
+    /* Inter's optical-size tracking + crisp clinical apertures (open 4/6/9, single-story a) */
+    letter-spacing: -0.011em;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'tnum';
     font-variant-numeric: tabular-nums;
     font-optical-sizing: auto;
   }
@@ -125,6 +128,7 @@
   .font-mono,
   code,
   kbd {
+    letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums slashed-zero;
     font-feature-settings: 'tnum', 'zero';
   }
@@ -132,7 +136,20 @@
   h1,
   h2,
   h3 {
+    @apply font-display;
     text-wrap: balance;
+  }
+
+  h1 {
+    letter-spacing: -0.025em;
+  }
+
+  h2 {
+    letter-spacing: -0.02em;
+  }
+
+  h3 {
+    letter-spacing: -0.014em;
   }
 
   p {
