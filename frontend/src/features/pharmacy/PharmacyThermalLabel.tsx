@@ -3,6 +3,12 @@ import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 import { PrintLetterhead, usePrintBranding } from '@/components/print';
 import { useT } from '@/i18n';
+import {
+  inferVisualSchedule,
+  type DoseAmount,
+  type VisualDosageSchedule,
+  type VisualForm,
+} from './thermalPictograms';
 
 export type ThermalLabelSize = '100x50' | '50x25' | '50x35' | '75x50';
 export type LabelCodeType = 'QR' | 'BARCODE';
@@ -27,6 +33,7 @@ export interface PharmacyThermalLabelData {
   instructionsEn: string;
   instructionsNp?: string;
   advisoryNote?: string;
+  visualSchedule?: VisualDosageSchedule;
   size?: ThermalLabelSize;
   codeType?: LabelCodeType;
 }
@@ -126,6 +133,154 @@ export const ADVISORY_WARNING_PRESETS = [
   'Avoid Alcohol (मदिरा सेवन नगर्नुहोस्)',
 ];
 
+function ThermalDoseGlyph({ amount, form }: { amount: DoseAmount; form: VisualForm }) {
+  if (amount === '0') {
+    return <span className="text-[3mm] font-black leading-none text-gray-400">—</span>;
+  }
+  if (form === 'topical' || amount === 'apply') {
+    return (
+      <span className="inline-flex items-center gap-[0.6mm] text-[2mm] font-black text-black">
+        <svg viewBox="0 0 24 24" className="h-[3mm] w-[3mm]" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 4l6 6-9 9-6-6 9-9z" />
+          <path d="M5 13l-2 6 6-2" />
+        </svg>
+        APPLY
+      </span>
+    );
+  }
+  if (form === 'syrup' || amount === '5ml' || amount === '10ml') {
+    return (
+      <span className="inline-flex items-center gap-[0.6mm] text-[2.2mm] font-black text-black">
+        <svg viewBox="0 0 24 24" className="h-[3mm] w-[3mm]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+          <path d="M6 12c0-2.5 2.5-4.5 5-4.5s5 2 5 4.5-2.5 4.5-5 4.5S6 14.5 6 12z" fill="currentColor" />
+          <path d="M16 12h6" />
+        </svg>
+        {amount === '10ml' ? '10ml' : '5ml'}
+      </span>
+    );
+  }
+  if (form === 'drops') {
+    const count = amount === '2' ? 2 : 1;
+    return (
+      <span className="inline-flex items-center gap-[0.5mm]">
+        {Array.from({ length: count }).map((_, i) => (
+          <svg key={i} viewBox="0 0 16 16" className="h-[2.6mm] w-[2.6mm] fill-black">
+            <path d="M8 1.5C8 1.5 3 7.2 3 10.5a5 5 0 0 0 10 0C13 7.2 8 1.5 8 1.5z" />
+          </svg>
+        ))}
+      </span>
+    );
+  }
+  if (amount === '0.5') {
+    return (
+      <span className="inline-flex items-center gap-[0.6mm] text-[2.1mm] font-black text-black">
+        <svg viewBox="0 0 18 18" className="h-[2.8mm] w-[2.8mm]">
+          <circle cx="9" cy="9" r="7.5" fill="#fff" stroke="#000" strokeWidth="2" />
+          <path d="M9 1.5a7.5 7.5 0 0 0 0 15z" fill="#000" />
+        </svg>
+        ½
+      </span>
+    );
+  }
+  const count = amount === '2' ? 2 : 1;
+  return (
+    <span className="inline-flex items-center gap-[0.5mm]">
+      {Array.from({ length: count }).map((_, i) => (
+        <svg key={i} viewBox="0 0 22 14" className="h-[2.3mm] w-[3.5mm]">
+          <rect x="1" y="1" width="20" height="12" rx="6" fill="#000" />
+          <line x1="11" y1="1.5" x2="11" y2="12.5" stroke="#fff" strokeWidth="1.6" />
+        </svg>
+      ))}
+    </span>
+  );
+}
+
+function ThermalVisualDosageGrid({
+  schedule,
+  instructionsNp,
+}: {
+  schedule: VisualDosageSchedule;
+  instructionsNp?: string;
+}) {
+  const slots: Array<{ key: string; labelNp: string; amt: DoseAmount; icon: 'morn' | 'noon' | 'night' }> = [
+    { key: 'morn', labelNp: 'बिहान', amt: schedule.morning, icon: 'morn' },
+    { key: 'noon', labelNp: 'दिउँसो', amt: schedule.noon, icon: 'noon' },
+    { key: 'night', labelNp: 'बेलुका', amt: schedule.night, icon: 'night' },
+  ];
+
+  return (
+    <div className="mt-[0.8mm]">
+      <div className="mb-[0.6mm] flex items-center justify-between gap-1">
+        <span className="text-[1.7mm] font-black uppercase tracking-wider text-gray-700">
+          HOW TO USE (प्रयोग विधि)
+        </span>
+        {schedule.meal === 'before' && (
+          <span className="inline-flex items-center gap-[0.7mm] rounded-[0.5mm] border border-black bg-white px-[1.2mm] py-[0.2mm] text-[1.8mm] font-black text-black">
+            BEFORE FOOD · खाली पेट
+          </span>
+        )}
+        {schedule.meal === 'after' && (
+          <span className="inline-flex items-center gap-[0.7mm] rounded-[0.5mm] bg-black px-[1.2mm] py-[0.2mm] text-[1.8mm] font-black text-white">
+            AFTER FOOD · खानापछि
+          </span>
+        )}
+        {schedule.meal === 'external' && (
+          <span className="inline-flex items-center gap-[0.7mm] rounded-[0.5mm] bg-black px-[1.2mm] py-[0.2mm] text-[1.8mm] font-black text-white">
+            EXTERNAL USE · बाहिरी प्रयोग
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-3 gap-[1.1mm]">
+        {slots.map((slot) => {
+          const active = slot.amt !== '0';
+          return (
+            <div
+              key={slot.key}
+              className={`flex flex-col items-center justify-center rounded-[0.7mm] px-[0.8mm] py-[0.6mm] text-center ${
+                active
+                  ? 'border-[0.4mm] border-black bg-white'
+                  : 'border-[0.25mm] border-dashed border-gray-400 bg-gray-50 opacity-55'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-[0.6mm] text-[1.8mm] font-black leading-none text-black">
+                {slot.icon === 'morn' && (
+                  <svg viewBox="0 0 24 24" className="h-[2.6mm] w-[2.6mm]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 3v3" />
+                    <path d="M5.6 6.6l2.1 2.1" />
+                    <path d="M18.4 6.6l-2.1 2.1" />
+                    <path d="M3 16h18" />
+                    <path d="M7 16a5 5 0 0 1 10 0" />
+                  </svg>
+                )}
+                {slot.icon === 'noon' && (
+                  <svg viewBox="0 0 24 24" className="h-[2.6mm] w-[2.6mm]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                    <circle cx="12" cy="12" r="4" fill="currentColor" />
+                    <path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+                  </svg>
+                )}
+                {slot.icon === 'night' && (
+                  <svg viewBox="0 0 24 24" className="h-[2.6mm] w-[2.6mm] fill-black stroke-black" strokeWidth="1.8">
+                    <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+                  </svg>
+                )}
+                <span>{slot.labelNp}</span>
+              </div>
+              <div className="mt-[0.5mm] flex min-h-[3.2mm] items-center justify-center">
+                <ThermalDoseGlyph amount={slot.amt} form={schedule.form} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {instructionsNp && (
+        <p className="mt-[0.5mm] truncate text-[2.1mm] font-bold text-gray-900">{instructionsNp}</p>
+      )}
+    </div>
+  );
+}
+
 export function PharmacyThermalLabel({
   data,
   scale = 1,
@@ -142,6 +297,7 @@ export function PharmacyThermalLabel({
 
   const size = data.size || '50x25';
   const codeType = data.codeType || 'QR';
+  const visualSchedule = inferVisualSchedule(data);
   const today = data.dispenseDate || new Date().toISOString().split('T')[0];
   // The line under the clinic name on the wide formats: the unit, then the clinic's own phone if it has one.
   const unitLine = [t('Bedside & inpatient dispense unit'), branding?.phone ? `${t('Tel')}: ${branding.phone}` : null]
@@ -388,16 +544,8 @@ export function PharmacyThermalLabel({
               <div className="text-[2.2mm] italic text-gray-700 truncate">{data.genericName}</div>
             )}
 
-            {/* Directions / Sig Box */}
-            <div className="mt-[1mm] rounded border-2 border-black p-[1mm] bg-gray-50/70">
-              <span className="block text-[1.8mm] font-black uppercase tracking-wider text-gray-700">
-                {t('Dosage instructions')} (प्रयोग विधि):
-              </span>
-              <p className="text-[2.8mm] font-black leading-snug">{data.instructionsEn}</p>
-              {data.instructionsNp && (
-                <p className="text-[2.6mm] font-bold text-gray-900 mt-[0.3mm]">{data.instructionsNp}</p>
-              )}
-            </div>
+            {/* Visual Pictographic Dosage Grid */}
+            <ThermalVisualDosageGrid schedule={visualSchedule} instructionsNp={data.instructionsNp} />
           </div>
 
           {/* Verification QR Code */}
@@ -475,16 +623,8 @@ export function PharmacyThermalLabel({
             <div className="text-[2.2mm] italic text-gray-700">{data.genericName}</div>
           )}
 
-          {/* Directions / Sig Box */}
-          <div className="mt-[1mm] rounded border-2 border-black p-[1mm] bg-gray-50/70">
-            <span className="block text-[1.8mm] font-black uppercase tracking-wider text-gray-700">
-              {t('Dosage instructions')} (प्रयोग विधि):
-            </span>
-            <p className="text-[2.7mm] font-black leading-snug">{data.instructionsEn}</p>
-            {data.instructionsNp && (
-              <p className="text-[2.5mm] font-bold text-gray-900 mt-[0.3mm]">{data.instructionsNp}</p>
-            )}
-          </div>
+          {/* Visual Pictographic Dosage Grid */}
+          <ThermalVisualDosageGrid schedule={visualSchedule} instructionsNp={data.instructionsNp} />
         </div>
 
         {/* Verification QR Code */}

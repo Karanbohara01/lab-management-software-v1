@@ -44,6 +44,15 @@ import {
   DOSAGE_INSTRUCTION_PRESETS,
   ADVISORY_WARNING_PRESETS,
 } from './PharmacyThermalLabel';
+import {
+  inferVisualSchedule,
+  renderVisualDosagePrintHtml,
+  scheduleToInstructions,
+  type DoseAmount,
+  type MealTiming,
+  type VisualDosageSchedule,
+  type VisualForm,
+} from './thermalPictograms';
 import { useT } from '@/i18n';
 import { usePrintBranding } from '@/components/print';
 
@@ -220,9 +229,45 @@ export function PharmacyThermalLabelModal({
   };
 
   const handleApplyPreset = (preset: { en: string; np: string }) => {
+    const inferred = inferVisualSchedule({
+      drugName: currentItem?.drugName,
+      dosageForm: currentItem?.dosageForm,
+      instructionsEn: preset.en,
+      instructionsNp: preset.np,
+    });
     updateCurrentItem({
       instructionsEn: preset.en,
       instructionsNp: preset.np,
+      visualSchedule: inferred,
+    });
+  };
+
+  const activeSchedule: VisualDosageSchedule = currentItem
+    ? inferVisualSchedule(currentItem)
+    : { morning: '1', noon: '0', night: '1', form: 'tablet', meal: 'after' };
+
+  const updateVisualSchedule = (patch: Partial<VisualDosageSchedule>) => {
+    const next: VisualDosageSchedule = { ...activeSchedule, ...patch };
+    // Keep slot amounts compatible when switching form
+    if (patch.form) {
+      const normalize = (v: DoseAmount): DoseAmount => {
+        if (v === '0') return '0';
+        if (patch.form === 'topical') return 'apply';
+        if (patch.form === 'syrup') return v === '10ml' ? '10ml' : '5ml';
+        if (patch.form === 'drops') return v === '2' ? '2' : '1';
+        return v === '0.5' || v === '2' ? v : '1';
+      };
+      next.morning = normalize(next.morning);
+      next.noon = normalize(next.noon);
+      next.night = normalize(next.night);
+      if (patch.form === 'topical') next.meal = 'external';
+      else if (next.meal === 'external') next.meal = 'after';
+    }
+    const text = scheduleToInstructions(next);
+    updateCurrentItem({
+      visualSchedule: next,
+      instructionsEn: text.en,
+      instructionsNp: text.np,
     });
   };
 
@@ -264,66 +309,65 @@ export function PharmacyThermalLabelModal({
       });
 
       const today = item.dispenseDate || new Date().toISOString().split('T')[0];
+      const visualSched = inferVisualSchedule(item);
+      const visualDosageHtml = renderVisualDosagePrintHtml(visualSched);
 
       let singleLabelInnerHtml = '';
       if (widthMm >= 75) {
-        // 100x50mm or 75x50mm Wide Format
+        // 100x50mm or 75x50mm Wide Format with Visual Pictographic Dosage Grid
         singleLabelInnerHtml = `
-          <div style="width: 100%; height: 100%; box-sizing: border-box; padding: 2.5mm 3.5mm; display: flex; flex-direction: column; justify-content: space-between; font-family: system-ui, -apple-system, sans-serif; color: #000; background: #fff;">
+          <div style="width: 100%; height: 100%; box-sizing: border-box; padding: 2.2mm 3.2mm; display: flex; flex-direction: column; justify-content: space-between; font-family: system-ui, -apple-system, sans-serif; color: #000; background: #fff;">
             <!-- Header -->
-            <div style="border-bottom: 0.4mm solid #000; padding-bottom: 0.8mm; display: flex; justify-content: space-between; align-items: flex-start;">
+            <div style="border-bottom: 0.4mm solid #000; padding-bottom: 0.6mm; display: flex; justify-content: space-between; align-items: flex-start;">
               <div>
-                <div style="font-size: 3.2mm; font-weight: 900; text-transform: uppercase; letter-spacing: -0.2px;">${hospital}</div>
-                <div style="font-size: 2.1mm; font-weight: 600; color: #333;">${unitLine}</div>
+                <div style="font-size: 3.1mm; font-weight: 900; text-transform: uppercase; letter-spacing: -0.2px;">${hospital}</div>
+                <div style="font-size: 2.0mm; font-weight: 600; color: #333;">${unitLine}</div>
               </div>
-              <div style="text-align: right; font-family: monospace; font-size: 2.2mm;">
+              <div style="text-align: right; font-family: monospace; font-size: 2.1mm;">
                 <div>${t('Date')}: ${today}</div>
-                <div style="font-weight: 900; font-size: 2.5mm;">${t('MRN')}: ${item.patientMrn || 'NA'}</div>
+                <div style="font-weight: 900; font-size: 2.4mm;">${t('MRN')}: ${escapeHtml(item.patientMrn || 'NA')}</div>
               </div>
             </div>
 
             <!-- Patient Row -->
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 0.25mm solid #666; padding: 0.6mm 0; font-size: 2.5mm;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 0.25mm solid #666; padding: 0.5mm 0; font-size: 2.4mm;">
               <div>
                 <span style="color: #444; font-weight: 600;">${t('Patient')}: </span>
-                <strong style="font-size: 2.9mm; font-weight: 900;">${item.patientName || t('Walk-in Patient')}</strong>
-                ${item.patientAgeGender ? `<span style="font-weight: bold; margin-left: 1mm;">(${item.patientAgeGender})</span>` : ''}
+                <strong style="font-size: 2.8mm; font-weight: 900;">${escapeHtml(item.patientName || t('Walk-in Patient'))}</strong>
+                ${item.patientAgeGender ? `<span style="font-weight: bold; margin-left: 1mm;">(${escapeHtml(item.patientAgeGender)})</span>` : ''}
               </div>
-              ${item.doctorName ? `<div style="font-size: 2.3mm;"><span style="color: #444;">${t('Prescriber')}: </span><strong>${item.doctorName}</strong></div>` : ''}
+              ${item.doctorName ? `<div style="font-size: 2.2mm;"><span style="color: #444;">${t('Prescriber')}: </span><strong>${escapeHtml(item.doctorName)}</strong></div>` : ''}
             </div>
 
-            <!-- Middle: Drug & Directions + QR Code -->
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 3mm; margin: auto 0; padding: 0.8mm 0;">
+            <!-- Middle: Drug & Visual Pictograms + QR Code -->
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 3mm; margin: auto 0; padding: 0.6mm 0;">
               <div style="flex: 1; min-width: 0;">
                 <div style="display: flex; justify-content: space-between; align-items: baseline;">
-                  <span style="font-size: 3.8mm; font-weight: 900; letter-spacing: -0.2px;">${item.drugName}</span>
-                  <span style="font-size: 2.5mm; font-weight: 900; background: #000; color: #fff; padding: 0.3mm 1mm; border-radius: 0.4mm; margin-left: 2mm;">
-                    ${t('Qty')}: ${item.dispensedQty} ${item.dosageForm || t('Units')}
+                  <span style="font-size: 3.6mm; font-weight: 900; letter-spacing: -0.2px;">${escapeHtml(item.drugName)}</span>
+                  <span style="font-size: 2.4mm; font-weight: 900; background: #000; color: #fff; padding: 0.25mm 1mm; border-radius: 0.4mm; margin-left: 2mm; white-space: nowrap;">
+                    ${t('Qty')}: ${escapeHtml(String(item.dispensedQty))} ${escapeHtml(item.dosageForm || t('Units'))}
                   </span>
                 </div>
-                ${item.genericName ? `<div style="font-size: 2.2mm; font-style: italic; color: #444;">${item.genericName}</div>` : ''}
+                ${item.genericName ? `<div style="font-size: 2.1mm; font-style: italic; color: #444;">${escapeHtml(item.genericName)}</div>` : ''}
 
-                <div style="margin-top: 1mm; border: 0.35mm solid #000; border-radius: 0.6mm; padding: 0.8mm 1.2mm; background: #f9f9f9;">
-                  <div style="font-size: 1.8mm; font-weight: 900; text-transform: uppercase; color: #444;">${t('Dosage directions')} (प्रयोग विधि):</div>
-                  <div style="font-size: 2.8mm; font-weight: 900; line-height: 1.15;">${item.instructionsEn}</div>
-                  ${item.instructionsNp ? `<div style="font-size: 2.6mm; font-weight: 800; color: #111; margin-top: 0.3mm;">${item.instructionsNp}</div>` : ''}
-                </div>
+                ${visualDosageHtml}
+                ${item.instructionsNp ? `<div style="font-size: 2.1mm; font-weight: 800; color: #111; margin-top: 0.5mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.instructionsNp)}</div>` : ''}
               </div>
 
               <!-- 5-Rights QR Code -->
               <div style="flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 0.3mm solid #000; border-radius: 0.6mm; padding: 1mm; background: #fff;">
-                <img src="${qrDataUri}" style="width: 19mm; height: 19mm; object-fit: contain; display: block;" alt="QR" />
-                <span style="font-size: 1.7mm; font-weight: 900; text-transform: uppercase; margin-top: 0.4mm; letter-spacing: 0.2px;">${t('5-Rights Scan')}</span>
+                <img src="${qrDataUri}" style="width: 18.5mm; height: 18.5mm; object-fit: contain; display: block;" alt="QR" />
+                <span style="font-size: 1.6mm; font-weight: 900; text-transform: uppercase; margin-top: 0.4mm; letter-spacing: 0.2px;">${t('5-Rights Scan')}</span>
               </div>
             </div>
 
             <!-- Footer -->
-            <div style="border-top: 0.35mm solid #000; padding-top: 0.6mm; display: flex; justify-content: space-between; align-items: center; font-size: 2.3mm;">
+            <div style="border-top: 0.35mm solid #000; padding-top: 0.5mm; display: flex; justify-content: space-between; align-items: center; font-size: 2.2mm;">
               <div style="font-family: monospace; font-weight: bold; display: flex; gap: 4mm;">
-                <span>${t('Batch')}: ${item.batchNumber || 'NA'}</span>
-                <span>${t('Exp')}: ${item.expiryDate || 'NA'}</span>
+                <span>${t('Batch')}: ${escapeHtml(item.batchNumber || 'NA')}</span>
+                <span>${t('Exp')}: ${escapeHtml(item.expiryDate || 'NA')}</span>
               </div>
-              ${item.advisoryNote ? `<div style="font-weight: 900; font-size: 2.2mm;">⚠️ ${item.advisoryNote}</div>` : ''}
+              ${item.advisoryNote ? `<div style="font-weight: 900; font-size: 2.1mm;">⚠️ ${escapeHtml(item.advisoryNote)}</div>` : ''}
             </div>
           </div>
         `;
@@ -676,8 +720,131 @@ export function PharmacyThermalLabelModal({
             </div>
           </div>
 
-          {/* Right Column: Clean Structured Form with Flaticons */}
+          {/* Right Column: Visual Pictogram Builder + Structured Form */}
           <div className="flex flex-col gap-2.5 lg:col-span-7">
+            {/* Group 0: Visual Pictogram Builder (Form + Morning/Noon/Night + Meal Timing) */}
+            <div className="space-y-2.5 rounded-xl border border-border/80 bg-surface p-3 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <FaSun className="h-3.5 w-3.5 text-amber-500" />
+                  {t('Visual Dosage Pictograms (चित्रमा प्रयोग विधि)')}
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      ['tablet', t('Tablet / Cap')],
+                      ['syrup', t('Syrup')],
+                      ['drops', t('Drops')],
+                      ['topical', t('Gel / Cream')],
+                    ] as Array<[VisualForm, string]>
+                  ).map(([formKey, label]) => (
+                    <button
+                      key={formKey}
+                      type="button"
+                      onClick={() => updateVisualSchedule({ form: formKey })}
+                      className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
+                        activeSchedule.form === formKey
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border/80 bg-surface-muted/40 text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3 Interactive Time-of-Day Slot Pickers */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    ['morning', t('Morning'), 'बिहान'],
+                    ['noon', t('Noon'), 'दिउँसो'],
+                    ['night', t('Night'), 'बेलुका'],
+                  ] as const
+                ).map(([slotKey, labelEn, labelNp]) => {
+                  const val = activeSchedule[slotKey];
+                  const options: Array<[DoseAmount, string]> =
+                    activeSchedule.form === 'topical'
+                      ? [
+                          ['0', t('Off')],
+                          ['apply', t('Apply')],
+                        ]
+                      : activeSchedule.form === 'syrup'
+                        ? [
+                            ['0', t('Off')],
+                            ['5ml', '5ml'],
+                            ['10ml', '10ml'],
+                          ]
+                        : activeSchedule.form === 'drops'
+                          ? [
+                              ['0', '0'],
+                              ['1', '1'],
+                              ['2', '2'],
+                            ]
+                          : [
+                              ['0', '0'],
+                              ['0.5', '½'],
+                              ['1', '1'],
+                              ['2', '2'],
+                            ];
+                  return (
+                    <div
+                      key={slotKey}
+                      className="rounded-lg border border-border/80 bg-surface-muted/30 p-2"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-foreground">
+                        <span>{labelEn}</span>
+                        <span className="text-muted-foreground">{labelNp}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {options.map(([amt, text]) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            onClick={() => updateVisualSchedule({ [slotKey]: amt })}
+                            className={`flex-1 cursor-pointer rounded-md border px-1.5 py-1 text-[11px] font-semibold transition ${
+                              val === amt
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border/70 bg-surface text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            {text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Meal / Usage Timing Toggle */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[11px] font-medium text-muted-foreground">{t('Timing')}:</span>
+                {(
+                  [
+                    ['after', t('After Food (खानापछि)')],
+                    ['before', t('Before Food (खाली पेट)')],
+                    ['external', t('External Use (बाहिरी प्रयोग)')],
+                    ['none', t('None')],
+                  ] as Array<[MealTiming, string]>
+                ).map(([mealKey, label]) => (
+                  <button
+                    key={mealKey}
+                    type="button"
+                    onClick={() => updateVisualSchedule({ meal: mealKey })}
+                    className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
+                      activeSchedule.meal === mealKey
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border/70 bg-surface text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Group 1: Bilingual Quick Dosage Presets with Flat Medical Icons */}
             <div className="rounded-xl border border-border/80 bg-surface p-2.5 shadow-sm">
               <div className="flex items-center justify-between mb-2">
