@@ -552,7 +552,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             </motion.button>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid items-start gap-4 lg:grid-cols-3">
             <div className="min-w-0 space-y-4 lg:col-span-2">
               <ActionCenter
                 summary={summary}
@@ -585,7 +585,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
 
           <WorkflowPipeline summary={summary} samplesCounts={samplesCounts} resultCounts={resultCounts} />
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid items-start gap-4 lg:grid-cols-3">
             <div className="min-w-0 space-y-4 lg:col-span-2">
               {hasPermission(PERMISSIONS.RESULT_READ) && <TurnaroundPanel resultCounts={resultCounts} />}
               <ActionCenter

@@ -89,7 +89,7 @@ export function RevenueTrend({
   const hovered = hoverIdx != null ? coords[hoverIdx] : null;
 
   return (
-    <Card className="flex h-full min-w-0 flex-col justify-between p-5">
+    <Card className="flex min-w-0 flex-col p-5">
       <div>
         <SectionHeader
           icon={FlatDashTrendIcon}
@@ -204,10 +204,10 @@ export function RevenueTrend({
                     {detailed && few && c.value > 0 && (
                       <text
                         x={c.x}
-                        y={c.y - 9}
+                        y={Math.max(padTop + 4, c.y - 11)}
                         textAnchor="middle"
                         className="fill-foreground stroke-surface"
-                        strokeWidth={3}
+                        strokeWidth={3.5}
                         strokeLinejoin="round"
                         style={{ fontSize: 9.5, fontWeight: 600, paintOrder: 'stroke' }}
                       >
