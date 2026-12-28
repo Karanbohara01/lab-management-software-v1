@@ -11,7 +11,7 @@ import np.com.lims.billing.dto.BillingCounterDtos.QuickBillRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.ShiftSummary;
 import np.com.lims.billing.dto.BillingCounterDtos.SplitPaymentTender;
 import np.com.lims.billing.dto.BillingDtos;
-import np.com.lims.billing.entity.CashierShift;
+import np.com.lims.billing.entity.BillingCounterShift;
 import np.com.lims.billing.entity.Invoice;
 import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.catalog.LabTestRepository;
@@ -52,7 +52,7 @@ public class BillingCounterService {
 
     private final InvoiceService invoiceService;
     private final InvoiceRepository invoiceRepository;
-    private final CashierShiftRepository shiftRepository;
+    private final BillingCounterShiftRepository shiftRepository;
     private final PatientRepository patientRepository;
     private final LabTestRepository labTestRepository;
     private final DoctorRepository doctorRepository;
@@ -63,7 +63,7 @@ public class BillingCounterService {
 
     public BillingCounterService(InvoiceService invoiceService,
                                  InvoiceRepository invoiceRepository,
-                                 CashierShiftRepository shiftRepository,
+                                 BillingCounterShiftRepository shiftRepository,
                                  PatientRepository patientRepository,
                                  LabTestRepository labTestRepository,
                                  DoctorRepository doctorRepository,
@@ -321,18 +321,18 @@ public class BillingCounterService {
     @Transactional(readOnly = true)
     public ShiftSummary activeShift() {
         String username = CurrentUser.username();
-        Optional<CashierShift> opt = shiftRepository
-                .findFirstByCashierUsernameAndStatusOrderByOpenedAtDesc(username, CashierShift.STATUS_OPEN);
+        Optional<BillingCounterShift> opt = shiftRepository
+                .findFirstByCashierUsernameAndStatusOrderByOpenedAtDesc(username, BillingCounterShift.STATUS_OPEN);
         return opt.map(this::toLiveSummary).orElse(null);
     }
 
     @Transactional
     public ShiftSummary openShift(OpenShiftRequest req) {
         String username = CurrentUser.username();
-        if (shiftRepository.findFirstByCashierUsernameAndStatusOrderByOpenedAtDesc(username, CashierShift.STATUS_OPEN).isPresent()) {
+        if (shiftRepository.findFirstByCashierUsernameAndStatusOrderByOpenedAtDesc(username, BillingCounterShift.STATUS_OPEN).isPresent()) {
             throw ApiException.conflict("You already have an open cashier shift. Close it before opening a new one.");
         }
-        CashierShift shift = CashierShift.open(
+        BillingCounterShift shift = BillingCounterShift.open(
                 CurrentUser.branchId(),
                 req.counterName().trim(),
                 username,
@@ -340,17 +340,17 @@ public class BillingCounterService {
                 req.openingFloat(),
                 appClock.instant()
         );
-        CashierShift saved = shiftRepository.save(shift);
-        auditService.record("BILLING_COUNTER", "SHIFT_OPEN", "CashierShift", saved.getId(),
+        BillingCounterShift saved = shiftRepository.save(shift);
+        auditService.record("BILLING_COUNTER", "SHIFT_OPEN", "BillingCounterShift", saved.getId(),
                 "Opened " + saved.getCounterName() + " shift with float " + saved.getOpeningFloat(), null, null);
         return toLiveSummary(saved);
     }
 
     @Transactional
     public ShiftSummary closeShift(Long shiftId, CloseShiftRequest req) {
-        CashierShift shift = shiftRepository.findById(shiftId)
+        BillingCounterShift shift = shiftRepository.findById(shiftId)
                 .orElseThrow(() -> ApiException.notFound("Cashier shift", shiftId));
-        if (!CashierShift.STATUS_OPEN.equals(shift.getStatus())) {
+        if (!BillingCounterShift.STATUS_OPEN.equals(shift.getStatus())) {
             throw ApiException.conflict("This cashier shift is already closed.");
         }
         Instant now = appClock.instant();
@@ -362,8 +362,8 @@ public class BillingCounterService {
                 StringUtils.hasText(req.closingNotes()) ? req.closingNotes().trim() : null,
                 now
         );
-        CashierShift saved = shiftRepository.save(shift);
-        auditService.record("BILLING_COUNTER", "SHIFT_CLOSE", "CashierShift", saved.getId(),
+        BillingCounterShift saved = shiftRepository.save(shift);
+        auditService.record("BILLING_COUNTER", "SHIFT_CLOSE", "BillingCounterShift", saved.getId(),
                 "Closed " + saved.getCounterName() + " shift. Expected cash: " + saved.getExpectedCash()
                         + ", Counted: " + saved.getCountedCash() + ", Variance: " + saved.getCashVariance(),
                 null, null);
@@ -373,7 +373,7 @@ public class BillingCounterService {
     @Transactional(readOnly = true)
     public List<ShiftSummary> shiftHistory() {
         return shiftRepository.findTop50ByOrderByOpenedAtDesc().stream()
-                .map(s -> CashierShift.STATUS_OPEN.equals(s.getStatus()) ? toLiveSummary(s) : toClosedSummary(s))
+                .map(s -> BillingCounterShift.STATUS_OPEN.equals(s.getStatus()) ? toLiveSummary(s) : toClosedSummary(s))
                 .toList();
     }
 
@@ -410,7 +410,7 @@ public class BillingCounterService {
         return new ShiftTotals(cash, card, wallet, bank, cheque, refunds != null ? refunds : BigDecimal.ZERO, txCount);
     }
 
-    private ShiftSummary toLiveSummary(CashierShift s) {
+    private ShiftSummary toLiveSummary(BillingCounterShift s) {
         ShiftTotals t = computeShiftTotals(s.getCashierUsername(), s.getOpenedAt(), null);
         BigDecimal total = t.cash().add(t.card()).add(t.wallet()).add(t.bank()).add(t.cheque());
         BigDecimal net = total.subtract(t.refunds());
@@ -424,7 +424,7 @@ public class BillingCounterService {
         );
     }
 
-    private ShiftSummary toClosedSummary(CashierShift s) {
+    private ShiftSummary toClosedSummary(BillingCounterShift s) {
         BigDecimal total = s.getTotalCashCollected()
                 .add(s.getTotalCardCollected())
                 .add(s.getTotalWalletCollected())

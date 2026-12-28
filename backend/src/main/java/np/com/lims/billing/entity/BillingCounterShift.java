@@ -12,9 +12,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
-@Table(name = "cashier_shift")
+@Table(name = "billing_counter_shift")
 @Filter(name = "tenantFilter", condition = "organization_id = :tenantId")
-public class CashierShift extends BaseEntity {
+public class BillingCounterShift extends BaseEntity {
 
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_CLOSED = "CLOSED";
@@ -82,12 +82,12 @@ public class CashierShift extends BaseEntity {
     @Column(name = "closing_notes", length = 500)
     private String closingNotes;
 
-    protected CashierShift() {
+    protected BillingCounterShift() {
     }
 
-    public static CashierShift open(Long branchId, String counterName, String cashierUsername,
-                                    String cashierName, BigDecimal openingFloat, Instant now) {
-        CashierShift s = new CashierShift();
+    public static BillingCounterShift open(Long branchId, String counterName, String cashierUsername,
+                                           String cashierName, BigDecimal openingFloat, Instant now) {
+        BillingCounterShift s = new BillingCounterShift();
         s.branchId = branchId;
         s.counterName = counterName;
         s.cashierUsername = cashierUsername;

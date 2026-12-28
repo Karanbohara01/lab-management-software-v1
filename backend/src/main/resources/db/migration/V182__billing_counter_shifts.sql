@@ -1,4 +1,4 @@
-CREATE TABLE cashier_shift (
+CREATE TABLE billing_counter_shift (
     id BIGINT NOT NULL AUTO_INCREMENT,
     organization_id BIGINT NOT NULL,
     branch_id BIGINT NULL,
@@ -27,6 +27,6 @@ CREATE TABLE cashier_shift (
     updated_by VARCHAR(100) NULL,
     version BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
-    KEY idx_cashier_shift_org_user_status (organization_id, cashier_username, status),
-    KEY idx_cashier_shift_org_opened (organization_id, opened_at DESC)
+    KEY idx_bc_shift_org_user_status (organization_id, cashier_username, status),
+    KEY idx_bc_shift_org_opened (organization_id, opened_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
