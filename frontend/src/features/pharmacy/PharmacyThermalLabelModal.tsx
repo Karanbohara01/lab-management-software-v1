@@ -45,11 +45,13 @@ import {
   ADVISORY_WARNING_PRESETS,
 } from './PharmacyThermalLabel';
 import {
+  buildMedGuideUrl,
   inferVisualSchedule,
-  renderVisualDosagePrintHtml,
+  renderWideLabelHtml,
   resolveNepaliInstruction,
   scheduleToInstructions,
   type DoseAmount,
+  type LabelPrintStyle,
   type MealTiming,
   type VisualDosageSchedule,
   type VisualForm,
@@ -144,6 +146,7 @@ export function PharmacyThermalLabelModal({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState<ThermalLabelSize>(defaultSize);
   const [selectedCodeType, setSelectedCodeType] = useState<LabelCodeType>('QR');
+  const [printStyle, setPrintStyle] = useState<LabelPrintStyle>('thermal');
   const [copies, setCopies] = useState('1');
 
   // Optimal zoom level matching physical width to avoid clipping or overflow
@@ -299,77 +302,48 @@ export function PharmacyThermalLabelModal({
     }
 
     const hospital = escapeHtml(branding?.name ?? '');
-    const unitLine = escapeHtml(
-      [t('Bedside & inpatient dispense unit'), branding?.phone ? `${t('Tel')}: ${branding.phone}` : null]
-        .filter(Boolean)
-        .join(' · '),
-    );
 
     let labelsHtml = '';
     for (const item of targetItems) {
-      const qrPayload = `RX|PT:${item.patientMrn || 'WALKIN'}|${item.patientName || 'PATIENT'}|${item.drugName}|QTY:${item.dispensedQty}|B:${item.batchNumber}|EXP:${item.expiryDate}`;
+      const today = item.dispenseDate || new Date().toISOString().split('T')[0];
+      const visualSched = inferVisualSchedule(item);
+      const qrPayload = buildMedGuideUrl({
+        drugName: item.drugName,
+        genericName: item.genericName,
+        patientName: item.patientName,
+        clinicName: branding?.name,
+        batchNumber: item.batchNumber,
+        expiryDate: item.expiryDate,
+        schedule: visualSched,
+        advisoryNote: item.advisoryNote,
+      });
       const qrDataUri = await QRCode.toDataURL(qrPayload, {
         margin: 0,
         width: 300,
         errorCorrectionLevel: 'M',
       });
 
-      const today = item.dispenseDate || new Date().toISOString().split('T')[0];
-      const visualSched = inferVisualSchedule(item);
-      const visualDosageHtml = renderVisualDosagePrintHtml(visualSched);
-      const cleanNepali = resolveNepaliInstruction(item, visualSched);
-
       let singleLabelInnerHtml = '';
       if (widthMm >= 75) {
-        // 100x50mm / 75x50mm Clean B&W Packaging Layout (zero inverted-bg clipping, guaranteed 50mm fit)
-        singleLabelInnerHtml = `
-          <div style="width: 100%; height: 100%; box-sizing: border-box; padding: 2mm 3.2mm; display: flex; flex-direction: column; justify-content: space-between; font-family: system-ui, -apple-system, sans-serif; color: #000; background: #fff; overflow: hidden;">
-            <!-- Crisp Clinic Header -->
-            <div style="border-bottom: 0.5mm solid #000; padding-bottom: 0.8mm; display: flex; justify-content: space-between; align-items: flex-start;">
-              <div style="min-width: 0;">
-                <div style="font-size: 2.9mm; font-weight: 900; text-transform: uppercase; letter-spacing: -0.2px; line-height: 1.1;">${hospital}</div>
-                <div style="font-size: 1.8mm; font-weight: 600; color: #333; line-height: 1.1; margin-top: 0.2mm;">${unitLine}</div>
-              </div>
-              <div style="text-align: right; font-family: monospace; font-size: 1.9mm; line-height: 1.2; flex-shrink: 0; margin-left: 2mm;">
-                <div>${today}</div>
-                <div style="font-weight: 900;">${t('MRN')}: ${escapeHtml(item.patientMrn || 'NA')}</div>
-              </div>
-            </div>
-
-            <!-- Drug Hero + Compact 10.5mm QR -->
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 2mm;">
-              <div style="flex: 1; min-width: 0;">
-                <div style="display: flex; align-items: center; gap: 1.5mm;">
-                  <span style="font-size: 3.5mm; font-weight: 900; letter-spacing: -0.2px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.drugName)}</span>
-                  <span style="font-size: 2mm; font-weight: 900; border: 0.4mm solid #000; color: #000; padding: 0.15mm 1.2mm; border-radius: 0.5mm; white-space: nowrap; flex-shrink: 0;">
-                    ${t('Qty')}: ${escapeHtml(String(item.dispensedQty))}
-                  </span>
-                </div>
-                <div style="margin-top: 0.3mm; font-size: 2.1mm; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                  <strong style="color: #000;">${escapeHtml(item.patientName || t('Walk-in Patient'))}</strong>
-                  ${item.doctorName ? ` · Dr. ${escapeHtml(item.doctorName)}` : ''}
-                  ${item.genericName ? ` · <em>${escapeHtml(item.genericName)}</em>` : ''}
-                </div>
-              </div>
-
-              <div style="flex-shrink: 0; border: 0.3mm solid #666; border-radius: 0.5mm; padding: 0.5mm; background: #fff;">
-                <img src="${qrDataUri}" style="width: 10.5mm; height: 10.5mm; object-fit: contain; display: block;" alt="QR" />
-              </div>
-            </div>
-
-            <!-- Full-Width 3-Column Visual Pictogram Strip -->
-            ${visualDosageHtml}
-
-            <!-- Clean Footer -->
-            <div style="border-top: 0.35mm solid #000; padding-top: 0.7mm; display: flex; justify-content: space-between; align-items: center; font-size: 2mm;">
-              <span style="font-weight: 800; color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(cleanNepali)}</span>
-              <div style="font-family: monospace; font-weight: 700; display: flex; gap: 2.5mm; flex-shrink: 0; margin-left: 2mm;">
-                <span>B:${escapeHtml(item.batchNumber || 'NA')}</span>
-                <span>EXP:${escapeHtml(item.expiryDate || 'NA')}</span>
-              </div>
-            </div>
-          </div>
-        `;
+        singleLabelInnerHtml = renderWideLabelHtml({
+          drugName: item.drugName,
+          genericName: item.genericName,
+          patientName: item.patientName || t('Walk-in Patient'),
+          patientMrn: item.patientMrn || 'WALKIN',
+          doctorName: item.doctorName,
+          dispensedQty: item.dispensedQty,
+          batchNumber: item.batchNumber || 'NA',
+          expiryDate: item.expiryDate || 'NA',
+          today: today || '',
+          clinicName: branding?.name || t('Hospital Pharmacy'),
+          unitLine: [t('Bedside & inpatient dispense unit'), branding?.phone ? `${t('Tel')}: ${branding.phone}` : null]
+            .filter(Boolean)
+            .join(' · '),
+          advisoryNote: item.advisoryNote,
+          schedule: visualSched,
+          qrDataUri,
+          style: printStyle,
+        });
       } else {
         // 50x25mm and 50x35mm Compact Layout
         singleLabelInnerHtml = `
@@ -540,12 +514,35 @@ export function PharmacyThermalLabelModal({
             )}
 
             <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (!currentItem) return;
+                const url = buildMedGuideUrl({
+                  drugName: currentItem.drugName,
+                  genericName: currentItem.genericName,
+                  patientName: currentItem.patientName,
+                  clinicName: branding?.name,
+                  batchNumber: currentItem.batchNumber,
+                  expiryDate: currentItem.expiryDate,
+                  schedule: activeSchedule,
+                  advisoryNote: currentItem.advisoryNote,
+                });
+                window.open(url, '_blank', 'noopener,noreferrer');
+              }}
+              className="gap-1.5"
+            >
+              <FaQrcode className="h-3.5 w-3.5 text-primary" />
+              {t('Audio Guide')}
+            </Button>
+
+            <Button
               size="sm"
               onClick={() => handlePrint(false)}
               className="gap-2"
             >
               <FaPrint className="h-3.5 w-3.5" />
-              {t('Print Sticker (Thermal Roll)')}
+              {printStyle === 'color' ? t('Print Color Card') : t('Print Sticker (Thermal Roll)')}
             </Button>
           </div>
         </div>
@@ -612,6 +609,32 @@ export function PharmacyThermalLabelModal({
                 </Button>
               </div>
             )}
+
+            {/* 2-Mode Print Style Toggle: Thermal B&W (EML-400L) vs Color Visual Card */}
+            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setPrintStyle('thermal')}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  printStyle === 'thermal'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('Thermal B&W')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintStyle('color')}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  printStyle === 'color'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t('Color Card')}
+              </button>
+            </div>
 
             {/* Code Selector */}
             <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-sm">
@@ -707,6 +730,7 @@ export function PharmacyThermalLabelModal({
                       ...currentItem,
                       size: selectedSize,
                       codeType: selectedCodeType,
+                      printStyle,
                     }}
                     scale={1}
                   />

@@ -61,6 +61,10 @@ export const router = createBrowserRouter([
     element: lazyPage(() => import('@/features/portal/PartnerPortalPage'), 'PartnerPortalPage'),
   },
   {
+    path: '/med-guide',
+    element: lazyPage(() => import('@/features/pharmacy/MedicationGuidePage'), 'MedicationGuidePage'),
+  },
+  {
     path: '/app',
     element: (
       <ProtectedRoute>
