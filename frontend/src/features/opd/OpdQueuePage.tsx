@@ -71,6 +71,8 @@ export function OpdQueuePage() {
 
   const [visitDate, setVisitDate] = useState(localIsoToday());
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [priorityOnly, setPriorityOnly] = useState(false);
+  const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [doctorFilter, setDoctorFilter] = useState<string>('');
   const [search, setSearch] = useState('');
 
@@ -123,7 +125,12 @@ export function OpdQueuePage() {
 
   const { data: doctorsPage } = useQuery(() => doctorsApi.list({ activeOnly: true, size: 100 }), []);
   const doctors = doctorsPage?.content ?? [];
-  const visits = visitsPage?.content ?? [];
+  const rawVisits = visitsPage?.content ?? [];
+  const visits = rawVisits.filter((v) => {
+    if (priorityOnly && v.triagePriority !== 'EMERGENCY' && v.triagePriority !== 'URGENT') return false;
+    if (unpaidOnly && Math.max(0, (v.netFee || 0) - (v.paidAmount || 0)) <= 0) return false;
+    return true;
+  });
 
   const refreshAll = () => {
     refetchStats();
@@ -325,6 +332,13 @@ export function OpdQueuePage() {
           </OpdFilterPill>
           <OpdFilterPill active={statusFilter === 'ADMITTED_TO_IPD'} onClick={() => setStatusFilter('ADMITTED_TO_IPD')} tone="danger">
             {t('Admitted IPD')}
+          </OpdFilterPill>
+          <span className="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" aria-hidden />
+          <OpdFilterPill active={priorityOnly} onClick={() => setPriorityOnly((v) => !v)} tone="danger">
+            {t('Urgent / ER')}
+          </OpdFilterPill>
+          <OpdFilterPill active={unpaidOnly} onClick={() => setUnpaidOnly((v) => !v)} tone="warning">
+            {t('Fee Due')}
           </OpdFilterPill>
         </div>
 

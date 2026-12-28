@@ -624,8 +624,8 @@ export function OpdConsultationPage() {
     <OpdPageMotion>
       <OpdHeader />
 
-      {/* Clinical Workstation Top Header */}
-      <div className="rounded-xl border border-border bg-surface p-4 shadow-card space-y-3">
+      {/* Sticky Clinical Workstation Top Header */}
+      <div className="sticky top-14 z-10 rounded-xl border border-border bg-surface/95 p-3.5 shadow-card backdrop-blur-md space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Button
@@ -1664,6 +1664,50 @@ export function OpdConsultationPage() {
                 </div>
               )}
             </div>
+          )}
+        </div>
+      </div>
+
+      {/* Sticky Bottom Consultation Action Bar */}
+      <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface/95 px-4 py-2.5 shadow-lg backdrop-blur-md">
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <span className="font-mono font-bold text-primary">{visit.tokenDisplay}</span>
+          <span className="truncate font-semibold text-foreground">{visit.patientName}</span>
+          {soapDirty && (
+            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+              {t('Unsaved changes')}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => handleSaveSoap(false)}
+            disabled={savingSoap}
+            className="h-8 text-xs"
+          >
+            {t('Save Draft')}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setPrintOpen(true)}
+            className="h-8 gap-1.5 text-xs"
+          >
+            <FlatPrinterReceiptIcon className="h-3.5 w-3.5" />
+            {t('Print Rx')}
+          </Button>
+          {visit.status !== 'COMPLETED' && visit.status !== 'ADMITTED_TO_IPD' && (
+            <Button
+              size="sm"
+              onClick={() => handleSaveSoap(true)}
+              disabled={savingSoap}
+              className="h-8 gap-1.5 text-xs"
+            >
+              <FlatCheckInIcon className="h-3.5 w-3.5" />
+              {t('Complete Visit')}
+            </Button>
           )}
         </div>
       </div>
