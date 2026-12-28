@@ -147,6 +147,18 @@ export function OpdRegisterModal({
     }
   }, [open, prefillDoctorId, doctors, doctorId]);
 
+  // Auto-fill OPD consultation / follow-up fee from the selected doctor's profile
+  useEffect(() => {
+    if (!open || !doctorId) return;
+    const doc = doctors.find((d) => String(d.id) === doctorId);
+    if (!doc) return;
+    if (visitType === 'FOLLOW_UP' && doc.followUpFee != null) {
+      setFee(String(doc.followUpFee));
+    } else if (doc.consultationFee != null) {
+      setFee(String(doc.consultationFee));
+    }
+  }, [open, doctorId, visitType, doctors]);
+
   // Load prefilled patient from query params if provided
   useEffect(() => {
     if (!open || !prefillPatientId) return;

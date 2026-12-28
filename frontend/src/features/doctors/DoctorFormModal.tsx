@@ -39,6 +39,14 @@ const schema = z.object({
     .string()
     .optional()
     .refine((v) => !v || (Number(v) >= 0 && Number(v) <= 100), 'Must be between 0 and 100'),
+  consultationFee: z
+    .string()
+    .optional()
+    .refine((v) => !v || Number(v) >= 0, 'Must be 0 or greater'),
+  followUpFee: z
+    .string()
+    .optional()
+    .refine((v) => !v || Number(v) >= 0, 'Must be 0 or greater'),
   tdsRate: z
     .string()
     .optional()
@@ -62,6 +70,8 @@ const EMPTY: FormValues = {
   email: '',
   affiliatedOrganization: '',
   commissionRate: '',
+  consultationFee: '',
+  followUpFee: '',
   tdsRate: '15',
   bankName: '',
   bankAccountNumber: '',
@@ -274,6 +284,8 @@ export function DoctorFormModal({
             email: doctor.email ?? '',
             affiliatedOrganization: doctor.affiliatedOrganization ?? '',
             commissionRate: doctor.commissionRate != null ? String(doctor.commissionRate) : '',
+            consultationFee: doctor.consultationFee != null ? String(doctor.consultationFee) : '',
+            followUpFee: doctor.followUpFee != null ? String(doctor.followUpFee) : '',
             tdsRate: doctor.tdsRate != null ? String(doctor.tdsRate) : '15',
             bankName: doctor.bankName ?? '',
             bankAccountNumber: doctor.bankAccountNumber ?? '',
@@ -314,6 +326,8 @@ export function DoctorFormModal({
       email: values.email || undefined,
       affiliatedOrganization: values.affiliatedOrganization || undefined,
       commissionRate: values.commissionRate ? Number(values.commissionRate) : null,
+      consultationFee: values.consultationFee ? Number(values.consultationFee) : null,
+      followUpFee: values.followUpFee ? Number(values.followUpFee) : null,
       tdsRate:
         values.tdsRate !== '' && values.tdsRate != null
           ? Number(values.tdsRate)
@@ -449,6 +463,28 @@ export function DoctorFormModal({
             />
             <Input label={t('Phone')} error={errors.phone?.message} {...register('phone')} />
             <Input label={t('Email')} type="email" error={errors.email?.message} {...register('email')} />
+            {!isClient && (
+              <>
+                <Input
+                  label={t('OPD Consultation Fee (NPR)')}
+                  type="number"
+                  min="0"
+                  step="50"
+                  placeholder="e.g. 600"
+                  error={errors.consultationFee?.message}
+                  {...register('consultationFee')}
+                />
+                <Input
+                  label={t('Follow-Up Fee (NPR)')}
+                  type="number"
+                  min="0"
+                  step="50"
+                  placeholder="e.g. 300"
+                  error={errors.followUpFee?.message}
+                  {...register('followUpFee')}
+                />
+              </>
+            )}
             <Input
               label={isClient ? t('Address / Location') : t('Affiliated organization')}
               placeholder={isClient ? t('e.g. Bharatpur-10, Chitwan') : undefined}

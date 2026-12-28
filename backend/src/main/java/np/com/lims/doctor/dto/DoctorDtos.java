@@ -36,21 +36,33 @@ public final class DoctorDtos {
              * client's contract rates when they are selected. Null leaves their orders on
              * catalogue pricing. Does not affect commission, which stays with the referrer.
              */
-            Long b2bPartnerId
+            Long b2bPartnerId,
+            @DecimalMin("0.0") BigDecimal consultationFee,
+            @DecimalMin("0.0") BigDecimal followUpFee
     ) {
+        public UpsertRequest(ReferrerType referrerType, String fullName, String contactPerson,
+                             String specialization, String qualification, String nmcNumber,
+                             String phone, String email, String affiliatedOrganization, BigDecimal commissionRate,
+                             String panNumber, BigDecimal tdsRate, String bankName, String bankAccountNumber,
+                             Boolean excludeReferralTests, Long b2bPartnerId) {
+            this(referrerType, fullName, contactPerson, specialization, qualification, nmcNumber,
+                    phone, email, affiliatedOrganization, commissionRate, panNumber, tdsRate,
+                    bankName, bankAccountNumber, excludeReferralTests, b2bPartnerId, null, null);
+        }
+
         public UpsertRequest(String fullName, String specialization, String qualification, String nmcNumber,
                              String phone, String email, String affiliatedOrganization, BigDecimal commissionRate,
                              String panNumber, BigDecimal tdsRate, String bankName, String bankAccountNumber,
                              Boolean excludeReferralTests) {
             this(ReferrerType.DOCTOR, fullName, null, specialization, qualification, nmcNumber,
                     phone, email, affiliatedOrganization, commissionRate, panNumber, tdsRate,
-                    bankName, bankAccountNumber, excludeReferralTests, null);
+                    bankName, bankAccountNumber, excludeReferralTests, null, null, null);
         }
 
         public UpsertRequest(String fullName, String specialization, String qualification, String nmcNumber,
                              String phone, String email, String affiliatedOrganization, BigDecimal commissionRate) {
             this(ReferrerType.DOCTOR, fullName, null, specialization, qualification, nmcNumber,
-                    phone, email, affiliatedOrganization, commissionRate, null, null, null, null, null, null);
+                    phone, email, affiliatedOrganization, commissionRate, null, null, null, null, null, null, null, null);
         }
     }
 
@@ -67,6 +79,8 @@ public final class DoctorDtos {
             String email,
             String affiliatedOrganization,
             BigDecimal commissionRate,
+            BigDecimal consultationFee,
+            BigDecimal followUpFee,
             BigDecimal tdsRate,
             String bankName,
             String bankAccountNumber,
@@ -79,7 +93,8 @@ public final class DoctorDtos {
                     d.getId(), d.getReferrerType(), d.getFullName(), d.getContactPerson(),
                     d.getSpecialization(), d.getQualification(),
                     d.getNmcNumber(), d.getPanNumber(), d.getPhone(), d.getEmail(), d.getAffiliatedOrganization(),
-                    d.getCommissionRate(), d.getTdsRate(), d.getBankName(), d.getBankAccountNumber(),
+                    d.getCommissionRate(), d.getConsultationFee(), d.getFollowUpFee(),
+                    d.getTdsRate(), d.getBankName(), d.getBankAccountNumber(),
                     d.isExcludeReferralTests(), d.getB2bPartnerId(), d.isActive());
         }
     }

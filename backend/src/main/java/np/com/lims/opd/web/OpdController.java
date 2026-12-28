@@ -3,7 +3,9 @@ package np.com.lims.opd.web;
 import jakarta.validation.Valid;
 import np.com.lims.common.api.PageResponse;
 import np.com.lims.opd.dto.OpdDtos.*;
+import np.com.lims.opd.dto.OpdProcedureDtos.*;
 import np.com.lims.opd.service.OpdEnterpriseService;
+import np.com.lims.opd.service.OpdProcedureService;
 import np.com.lims.opd.service.OpdService;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -21,10 +23,12 @@ public class OpdController {
 
     private final OpdService service;
     private final OpdEnterpriseService enterpriseService;
+    private final OpdProcedureService procedureService;
 
-    public OpdController(OpdService service, OpdEnterpriseService enterpriseService) {
+    public OpdController(OpdService service, OpdEnterpriseService enterpriseService, OpdProcedureService procedureService) {
         this.service = service;
         this.enterpriseService = enterpriseService;
+        this.procedureService = procedureService;
     }
 
     @GetMapping("/stats")
@@ -175,5 +179,69 @@ public class OpdController {
     @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
     public OpdOrderLinkResponse admitIpd(@PathVariable Long id, @Valid @RequestBody AdmitFromOpdRequest req) {
         return service.admitToIpd(id, req);
+    }
+
+    // ================= GENERAL CLINIC / MINOR OPD PROCEDURES =================
+
+    @GetMapping("/procedures/catalog")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public List<ProcedureCatalogResponse> listProcedureCatalog(
+            @RequestParam(defaultValue = "false") boolean activeOnly) {
+        return procedureService.listCatalog(activeOnly);
+    }
+
+    @PostMapping("/procedures/catalog")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public ProcedureCatalogResponse createProcedureCatalogItem(@Valid @RequestBody ProcedureCatalogRequest req) {
+        return procedureService.createCatalogItem(req);
+    }
+
+    @PutMapping("/procedures/catalog/{id}")
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public ProcedureCatalogResponse updateProcedureCatalogItem(
+            @PathVariable Long id, @Valid @RequestBody ProcedureCatalogRequest req) {
+        return procedureService.updateCatalogItem(id, req);
+    }
+
+    @PostMapping("/procedures/catalog/seed-defaults")
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public List<ProcedureCatalogResponse> seedDefaultClinicProcedures() {
+        return procedureService.seedDefaultClinicProcedures();
+    }
+
+    @GetMapping("/procedures/orders")
+    @PreAuthorize("hasAuthority('PERM_OPD_READ')")
+    public List<ProcedureOrderResponse> listProcedureOrders(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate orderDate) {
+        return procedureService.listOrders(orderDate);
+    }
+
+    @PostMapping("/procedures/orders")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_OPD_WRITE', 'PERM_OPD_CONSULT')")
+    public ProcedureOrderResponse createProcedureOrder(@Valid @RequestBody CreateProcedureOrderRequest req) {
+        return procedureService.createOrder(req);
+    }
+
+    @PatchMapping("/procedures/orders/{id}/status")
+    @PreAuthorize("hasAnyAuthority('PERM_OPD_WRITE', 'PERM_OPD_CONSULT')")
+    public ProcedureOrderResponse updateProcedureOrderStatus(
+            @PathVariable Long id, @RequestParam String status) {
+        return procedureService.updateStatus(id, status);
+    }
+
+    @PostMapping("/procedures/orders/{id}/collect")
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public ProcedureOrderResponse collectProcedurePayment(
+            @PathVariable Long id, @Valid @RequestBody CollectProcedurePaymentRequest req) {
+        return procedureService.collectPayment(id, req);
+    }
+
+    @PostMapping("/procedures/orders/{id}/issue-invoice")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_WRITE')")
+    public ProcedureOrderResponse issueProcedureInvoice(@PathVariable Long id) {
+        return procedureService.issueInvoice(id);
     }
 }

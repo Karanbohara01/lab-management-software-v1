@@ -2065,6 +2065,66 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Auto-posts direct OPD Minor Procedure payment collection (before an official IRD invoice is issued):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4020 OPD Consultation & Procedure Revenue
+     */
+    @Transactional
+    public Long onOpdProcedureCollected(
+            Long orderId, String orderNumber, String patientName, String procedureName,
+            BigDecimal amount, String paymentMethod) {
+        if (orderId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Optional<Account> rev = findAccount("4020");
+            if (asset.isEmpty() || rev.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "OPD Patient";
+            String proc = (procedureName != null && !procedureName.isBlank()) ? procedureName : "Procedure";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "OPD procedure fee: " + orderNumber + " (" + proc + ") — " + patient + " via " + method,
+                    "OPD_PROCEDURE",
+                    orderId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "OPD procedure receipt " + orderNumber + " (" + method + ")", "OPD"),
+                            new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, amount,
+                                    "OPD procedure revenue: " + proc + " (" + orderNumber + ")", "OPD")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("OPD", "OPD_PROCEDURE", orderId, orderNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Reverses prior standalone OPD_PROCEDURE receipt journals when superseded by an official IRD invoice.
+     */
+    @Transactional
+    public void reverseOpdProcedureJournals(Long orderId, String invoiceNumber) {
+        if (orderId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        "OPD_PROCEDURE", orderId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        "Superseded by official IRD OPD Procedure invoice " + (invoiceNumber != null ? invoiceNumber : ""));
+            }
+        } catch (Exception ex) {
+            recordFailure("OPD", "OPD_PROCEDURE_SUPERSEDE", orderId, invoiceNumber, BigDecimal.ZERO, ex);
+        }
+    }
+
     private Optional<Account> findAccount(String code) {
         Long org = TenantContext.get();
         if (org != null) {

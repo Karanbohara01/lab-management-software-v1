@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, BarChart3, FileText, Search, Users, Wallet } from 'lucide-react';
+import { ArrowRight, BarChart3, FileText, Search, Stethoscope, Users, Wallet } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { doctorsApi } from '@/features/doctors/api';
 import { Button } from '@/components/ui/Button';
@@ -15,6 +15,7 @@ import { ApiError } from '@/types/api';
 import { opdApi } from './api';
 import { OpdHeader } from './OpdHeader';
 import { OpdAnalyticsAndFollowUpsPanel } from './OpdAnalyticsAndFollowUpsPanel';
+import { OpdProceduresPanel } from './OpdProceduresPanel';
 import { OpdRegisterModal } from './OpdRegisterModal';
 import { OpdTokenSlipPrint } from './OpdTokenSlipPrint';
 import {
@@ -86,7 +87,7 @@ export function OpdQueuePage() {
   const [payMethod, setPayMethod] = useState('CASH');
   const [payBusy, setPayBusy] = useState(false);
   const [issuingInvoiceId, setIssuingInvoiceId] = useState<number | null>(null);
-  const [queueView, setQueueView] = useState<'queue' | 'analytics'>('queue');
+  const [queueView, setQueueView] = useState<'queue' | 'procedures' | 'analytics'>('queue');
 
   useEffect(() => {
     const apptId = searchParams.get('appointmentId');
@@ -277,6 +278,16 @@ export function OpdQueuePage() {
           </button>
           <button
             type="button"
+            onClick={() => setQueueView('procedures')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              queueView === 'procedures' ? 'bg-foreground text-surface shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <Stethoscope className="h-3.5 w-3.5" />
+            {t('Minor Procedures')}
+          </button>
+          <button
+            type="button"
             onClick={() => setQueueView('analytics')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               queueView === 'analytics' ? 'bg-foreground text-surface shadow-sm' : 'text-muted hover:text-foreground'
@@ -288,7 +299,9 @@ export function OpdQueuePage() {
         </div>
       </div>
 
-      {queueView === 'analytics' ? (
+      {queueView === 'procedures' ? (
+        <OpdProceduresPanel canWrite />
+      ) : queueView === 'analytics' ? (
         <OpdAnalyticsAndFollowUpsPanel />
       ) : (
         <>

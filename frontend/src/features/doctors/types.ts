@@ -13,6 +13,8 @@ export interface Doctor {
   email: string | null;
   affiliatedOrganization: string | null;
   commissionRate: number | null;
+  consultationFee: number | null;
+  followUpFee: number | null;
   tdsRate: number;
   bankName: string | null;
   bankAccountNumber: string | null;
@@ -37,6 +39,8 @@ export interface DoctorUpsertPayload {
   email?: string;
   affiliatedOrganization?: string;
   commissionRate?: number | null;
+  consultationFee?: number | null;
+  followUpFee?: number | null;
   tdsRate?: number | null;
   bankName?: string;
   bankAccountNumber?: string;

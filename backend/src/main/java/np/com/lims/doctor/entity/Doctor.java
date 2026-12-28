@@ -66,6 +66,12 @@ public class Doctor extends BaseEntity {
     @Column(name = "commission_rate", precision = 5, scale = 2)
     private java.math.BigDecimal commissionRate;
 
+    @Column(name = "consultation_fee", precision = 12, scale = 2)
+    private java.math.BigDecimal consultationFee;
+
+    @Column(name = "follow_up_fee", precision = 12, scale = 2)
+    private java.math.BigDecimal followUpFee;
+
     /** Nepal IRD Section 88 Commission TDS withholding rate (default 15.00% for individuals, 1.50% for VAT firms, or 0%). */
     @Column(name = "tds_rate", nullable = false, precision = 5, scale = 2)
     private java.math.BigDecimal tdsRate = new java.math.BigDecimal("15.00");
@@ -128,6 +134,19 @@ public class Doctor extends BaseEntity {
         if (excludeReferralTests != null) {
             this.excludeReferralTests = excludeReferralTests;
         }
+    }
+
+    public void updateFees(java.math.BigDecimal consultationFee, java.math.BigDecimal followUpFee) {
+        this.consultationFee = consultationFee;
+        this.followUpFee = followUpFee;
+    }
+
+    public java.math.BigDecimal getConsultationFee() {
+        return consultationFee;
+    }
+
+    public java.math.BigDecimal getFollowUpFee() {
+        return followUpFee;
     }
 
     /** Null detaches the referrer from any client, putting their orders back on catalogue pricing. */

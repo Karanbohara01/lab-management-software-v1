@@ -12,6 +12,10 @@ import type {
   OpdFollowUpRow,
   OpdOrderLink,
   OpdPatientHistoryVisit,
+  OpdProcedureCatalogItem,
+  OpdProcedureCatalogPayload,
+  OpdProcedureOrder,
+  OpdProcedureOrderPayload,
   OpdStats,
   OpdVisit,
   OpdVisitDetail,
@@ -93,5 +97,26 @@ export const opdApi = {
       httpClient.post<OpdOrderLink>(`/opd/visits/${visitId}/orders/prescription`, payload).then((r) => r.data),
     admitIpd: (visitId: number, payload: AdmitFromOpdRequest) =>
       httpClient.post<OpdOrderLink>(`/opd/visits/${visitId}/admit-ipd`, payload).then((r) => r.data),
+  },
+
+  procedures: {
+    listCatalog: (activeOnly = false) =>
+      httpClient.get<OpdProcedureCatalogItem[]>('/opd/procedures/catalog', { params: { activeOnly } }).then((r) => r.data),
+    createCatalog: (payload: OpdProcedureCatalogPayload) =>
+      httpClient.post<OpdProcedureCatalogItem>('/opd/procedures/catalog', payload).then((r) => r.data),
+    updateCatalog: (id: number, payload: OpdProcedureCatalogPayload) =>
+      httpClient.put<OpdProcedureCatalogItem>(`/opd/procedures/catalog/${id}`, payload).then((r) => r.data),
+    seedDefaults: () =>
+      httpClient.post<OpdProcedureCatalogItem[]>('/opd/procedures/catalog/seed-defaults').then((r) => r.data),
+    listOrders: (orderDate?: string) =>
+      httpClient.get<OpdProcedureOrder[]>('/opd/procedures/orders', { params: orderDate ? { orderDate } : undefined }).then((r) => r.data),
+    createOrder: (payload: OpdProcedureOrderPayload) =>
+      httpClient.post<OpdProcedureOrder>('/opd/procedures/orders', payload).then((r) => r.data),
+    updateStatus: (id: number, status: string) =>
+      httpClient.patch<OpdProcedureOrder>(`/opd/procedures/orders/${id}/status`, null, { params: { status } }).then((r) => r.data),
+    collectPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<OpdProcedureOrder>(`/opd/procedures/orders/${id}/collect`, payload).then((r) => r.data),
+    issueInvoice: (id: number) =>
+      httpClient.post<OpdProcedureOrder>(`/opd/procedures/orders/${id}/issue-invoice`).then((r) => r.data),
   },
 };

@@ -97,6 +97,7 @@ public class DoctorService {
                 trimToNull(r.bankName()),
                 trimToNull(r.bankAccountNumber()),
                 r.excludeReferralTests());
+        doctor.updateFees(r.consultationFee(), r.followUpFee());
         doctor.assignClient(resolveClientId(r.b2bPartnerId()));
     }
 

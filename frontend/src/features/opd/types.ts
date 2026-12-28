@@ -280,3 +280,76 @@ export interface OpdPatientHistoryVisit {
   followUpDate: string | null;
   vital: OpdVital | null;
 }
+
+export interface OpdProcedureCatalogItem {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  departmentName: string | null;
+  unitPrice: number;
+  durationMinutes: number;
+  active: boolean;
+}
+
+export interface OpdProcedureCatalogPayload {
+  code: string;
+  name: string;
+  category: string;
+  departmentName?: string;
+  unitPrice: number;
+  durationMinutes: number;
+  active?: boolean;
+}
+
+export interface OpdProcedureOrder {
+  id: number;
+  orderNumber: string;
+  orderDate: string;
+  opdVisitId: number | null;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  patientPhone: string | null;
+  procedureId: number | null;
+  procedureCode: string | null;
+  procedureName: string;
+  category: string;
+  departmentName: string | null;
+  doctorId: number | null;
+  doctorName: string | null;
+  performedBy: string | null;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  netAmount: number;
+  paidAmount: number;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paymentMethod: string | null;
+  status: 'ORDERED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  invoiceId: number | null;
+  invoiceNumber: string | null;
+  clinicalNotes: string | null;
+  createdAt: string;
+}
+
+export interface OpdProcedureOrderPayload {
+  opdVisitId?: number | null;
+  patientId?: number | null;
+  patientName?: string;
+  patientMrn?: string;
+  patientPhone?: string;
+  procedureId?: number | null;
+  procedureName?: string;
+  category?: string;
+  departmentName?: string;
+  doctorId?: number | null;
+  doctorName?: string;
+  performedBy?: string;
+  quantity?: number;
+  unitPrice?: number;
+  discountAmount?: number;
+  collectPaymentNow?: boolean;
+  paymentMethod?: string;
+  clinicalNotes?: string;
+}
