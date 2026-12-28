@@ -192,8 +192,13 @@ public class Invoice extends BaseEntity {
 
     public static Invoice openForDepartment(Patient patient, String fiscalYear, String sourceModule,
                                             String sourceReference, List<LineInput> lines) {
+        return openForDepartment(patient, fiscalYear, sourceModule, sourceReference, lines, null);
+    }
+
+    public static Invoice openForDepartment(Patient patient, String fiscalYear, String sourceModule,
+                                            String sourceReference, List<LineInput> lines, LabOrder linkedLabOrder) {
         Invoice invoice = new Invoice();
-        invoice.order = null;
+        invoice.order = linkedLabOrder;
         invoice.sourceModule = sourceModule;
         invoice.sourceReference = sourceReference;
         invoice.patient = patient;

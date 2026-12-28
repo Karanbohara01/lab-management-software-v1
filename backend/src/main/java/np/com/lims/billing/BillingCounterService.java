@@ -23,6 +23,8 @@ import np.com.lims.catalog.LabTestRepository;
 import np.com.lims.catalog.entity.LabTest;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
+import np.com.lims.common.model.Priority;
+import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.time.AppClock;
 import np.com.lims.common.web.CurrentUser;
@@ -52,6 +54,7 @@ import np.com.lims.opd.service.OpdProcedureService;
 import np.com.lims.opd.service.OpdService;
 import np.com.lims.order.LabOrderRepository;
 import np.com.lims.order.LabOrderService;
+import np.com.lims.order.dto.OrderDtos;
 import np.com.lims.order.entity.DiscountType;
 import np.com.lims.order.entity.LabOrder;
 import np.com.lims.order.entity.LabOrderItem;
@@ -60,6 +63,7 @@ import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
 import np.com.lims.radiology.dto.RadiologyDtos;
 import np.com.lims.radiology.entity.RadiologyOrder;
+import np.com.lims.radiology.entity.RadiologyOrderItem;
 import np.com.lims.radiology.entity.RadiologyProcedure;
 import np.com.lims.radiology.repository.RadiologyOrderRepository;
 import np.com.lims.radiology.repository.RadiologyProcedureRepository;
@@ -72,6 +76,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -111,6 +116,7 @@ public class BillingCounterService {
     private final DermProcedureSessionRepository dermSessionRepository;
     private final DermatologyService dermatologyService;
     private final LaboratoryProfileService laboratoryProfileService;
+    private final SequenceService sequenceService;
     private final AuditService auditService;
     private final AppClock appClock;
 
@@ -137,6 +143,7 @@ public class BillingCounterService {
                                  DermProcedureSessionRepository dermSessionRepository,
                                  DermatologyService dermatologyService,
                                  LaboratoryProfileService laboratoryProfileService,
+                                 SequenceService sequenceService,
                                  AuditService auditService,
                                  AppClock appClock) {
         this.invoiceService = invoiceService;
@@ -162,6 +169,7 @@ public class BillingCounterService {
         this.dermSessionRepository = dermSessionRepository;
         this.dermatologyService = dermatologyService;
         this.laboratoryProfileService = laboratoryProfileService;
+        this.sequenceService = sequenceService;
         this.auditService = auditService;
         this.appClock = appClock;
     }
@@ -186,6 +194,7 @@ public class BillingCounterService {
                 if (consult.signum() > 0 || followUp.signum() == 0) {
                     items.add(new CatalogItem(
                             "OPD-NEW-" + d.getId(),
+                            d.getId(),
                             "OPD",
                             "OPD-CON-" + d.getId(),
                             "OPD Consultation — " + d.getFullName(),
@@ -196,6 +205,7 @@ public class BillingCounterService {
                 if (followUp.signum() > 0) {
                     items.add(new CatalogItem(
                             "OPD-FU-" + d.getId(),
+                            d.getId(),
                             "OPD",
                             "OPD-FUP-" + d.getId(),
                             "OPD Follow-Up — " + d.getFullName(),
@@ -210,6 +220,7 @@ public class BillingCounterService {
             for (OpdProcedureCatalog p : opdProcedureCatalogRepository.findByActiveTrueOrderByCategoryAscNameAsc()) {
                 items.add(new CatalogItem(
                         "PROC-" + p.getId(),
+                        p.getId(),
                         "PROCEDURE",
                         p.getCode(),
                         p.getName(),
@@ -225,6 +236,7 @@ public class BillingCounterService {
                 String dept = t.getDepartment() != null ? t.getDepartment().getName() : "Pathology";
                 items.add(new CatalogItem(
                         "LAB-" + t.getId(),
+                        t.getId(),
                         "LAB",
                         t.getCode(),
                         t.getName(),
@@ -240,6 +252,7 @@ public class BillingCounterService {
                         + (StringUtils.hasText(r.getBodyPart()) ? " · " + r.getBodyPart() : "");
                 items.add(new CatalogItem(
                         "RAD-" + r.getId(),
+                        r.getId(),
                         "RADIOLOGY",
                         r.getCode(),
                         r.getName(),
@@ -262,13 +275,97 @@ public class BillingCounterService {
 
     /**
      * Creates and issues a unified IRD tax invoice from the Billing Counter POS,
-     * optionally collecting 1 or more split payment tenders in the same transaction.
+     * automatically dispatching real confirmed clinical orders to Pathology (LabOrder + Samples),
+     * Radiology (RadiologyOrder), OPD Minor Procedures (OpdProcedureOrder), and OPD Queue (OpdVisit)
+     * so every department sees the patient's paid order immediately with zero double GL posting.
      */
     @Transactional
     public BillingDtos.Detail quickBill(QuickBillRequest req) {
         Patient patient = patientRepository.findById(req.patientId())
                 .orElseThrow(() -> ApiException.notFound("Patient", req.patientId()));
 
+        String counterTag = StringUtils.hasText(req.counterName()) ? req.counterName().trim() : "Billing Counter";
+        String baseNotes = StringUtils.hasText(req.notes())
+                ? req.notes().trim() + " [" + counterTag + "]"
+                : "Billed at " + counterTag;
+
+        DiscountType discType = req.discountType() != null ? req.discountType() : DiscountType.NONE;
+        BigDecimal discVal = req.discountValue() != null ? req.discountValue() : BigDecimal.ZERO;
+        BigDecimal taxRate = req.taxRate() != null ? req.taxRate() : BigDecimal.ZERO;
+
+        // Partition lines by clinical department so real departmental orders are dispatched
+        List<OrderDtos.ItemRequest> labItemRequests = new ArrayList<>();
+        List<QuickBillLine> radLines = new ArrayList<>();
+        List<QuickBillLine> procLines = new ArrayList<>();
+        List<QuickBillLine> opdLines = new ArrayList<>();
+        int nonLabCount = 0;
+
+        for (QuickBillLine l : req.lines()) {
+            String cat = StringUtils.hasText(l.category()) ? l.category().trim().toUpperCase() : "MISC";
+            if ("LAB".equals(cat)) {
+                Long testId = resolveLabTestId(l);
+                if (testId != null) {
+                    labItemRequests.add(new OrderDtos.ItemRequest(
+                            testId,
+                            Math.max(1, l.quantity()),
+                            l.lineDiscount() != null ? l.lineDiscount() : BigDecimal.ZERO
+                    ));
+                } else {
+                    nonLabCount++;
+                }
+            } else {
+                nonLabCount++;
+                if ("RADIOLOGY".equals(cat)) radLines.add(l);
+                else if ("PROCEDURE".equals(cat)) procLines.add(l);
+                else if ("OPD".equals(cat)) opdLines.add(l);
+            }
+        }
+
+        // 1. Dispatch confirmed Pathology LabOrder (auto-generates Sample Collection tubes!)
+        LabOrder createdLabOrderEntity = null;
+        if (!labItemRequests.isEmpty()) {
+            boolean isPureLab = (nonLabCount == 0);
+            OrderDtos.Detail labDetail = labOrderService.create(new OrderDtos.SaveRequest(
+                    patient.getId(),
+                    null,
+                    CurrentUser.branchId(),
+                    null,
+                    baseNotes,
+                    Priority.ROUTINE,
+                    labItemRequests,
+                    isPureLab ? discType : DiscountType.NONE,
+                    isPureLab ? discVal : BigDecimal.ZERO,
+                    isPureLab ? taxRate : BigDecimal.ZERO,
+                    true,
+                    false,
+                    null
+            ));
+            createdLabOrderEntity = labOrderRepository.findDetailedById(labDetail.id()).orElse(null);
+
+            // Pure Pathology Quick Bill -> use the native LabOrder -> Invoice pipeline (1-to-1 linked!)
+            if (isPureLab) {
+                BillingDtos.Detail draft = invoiceService.createFromOrder(labDetail.id());
+                if (StringUtils.hasText(req.buyerPan()) || StringUtils.hasText(baseNotes) || discType != DiscountType.NONE || taxRate.signum() > 0) {
+                    draft = invoiceService.adjust(draft.id(), new BillingDtos.AdjustInvoiceRequest(
+                            discType, discVal, taxRate, baseNotes, req.buyerPan()));
+                }
+                BillingDtos.Detail issued = invoiceService.issue(draft.id());
+                if (req.payments() != null && !req.payments().isEmpty()) {
+                    for (SplitPaymentTender tender : req.payments()) {
+                        if (tender.amount() == null || tender.amount().signum() <= 0) continue;
+                        issued = invoiceService.recordPayment(issued.id(), new BillingDtos.PaymentRequest(
+                                tender.amount(),
+                                tender.method(),
+                                tender.reference(),
+                                StringUtils.hasText(tender.note()) ? tender.note() : counterTag
+                        ));
+                    }
+                }
+                return issued;
+            }
+        }
+
+        // 2. Mixed or Non-Lab Quick Bill -> Issue unified IRD Invoice (linked to createdLabOrderEntity if Lab lines present)
         List<Invoice.LineInput> lineInputs = req.lines().stream()
                 .map(l -> new Invoice.LineInput(
                         l.code().trim(),
@@ -280,29 +377,37 @@ public class BillingCounterService {
                 .toList();
 
         String sourceModule = resolveSourceModule(req.sourceModule(), req.lines());
-        String counterTag = StringUtils.hasText(req.counterName()) ? req.counterName().trim() : "Billing Counter";
-        String sourceRef = "CTR-" + appClock.instant().toEpochMilli() % 1_000_000L;
-        String notes = StringUtils.hasText(req.notes())
-                ? req.notes().trim() + " [" + counterTag + "]"
-                : "Billed at " + counterTag;
+        String sourceRef = createdLabOrderEntity != null
+                ? createdLabOrderEntity.getOrderNumber()
+                : ("CTR-" + appClock.instant().toEpochMilli() % 1_000_000L);
 
         Invoice saved = invoiceService.createAndIssueDepartmentInvoice(
                 patient,
                 sourceModule,
                 sourceRef,
                 lineInputs,
-                req.discountType() != null ? req.discountType() : DiscountType.NONE,
-                req.discountValue() != null ? req.discountValue() : BigDecimal.ZERO,
-                req.taxRate() != null ? req.taxRate() : BigDecimal.ZERO,
+                discType,
+                discVal,
+                taxRate,
                 req.buyerPan(),
-                notes,
+                baseNotes,
                 null,
-                null
+                null,
+                null,
+                createdLabOrderEntity
         );
 
+        PaymentMethod primaryMethod = PaymentMethod.CASH;
+        BigDecimal totalTendered = BigDecimal.ZERO;
         if (req.payments() != null && !req.payments().isEmpty()) {
+            boolean first = true;
             for (SplitPaymentTender tender : req.payments()) {
                 if (tender.amount() == null || tender.amount().signum() <= 0) continue;
+                if (first) {
+                    primaryMethod = tender.method();
+                    first = false;
+                }
+                totalTendered = totalTendered.add(tender.amount());
                 invoiceService.recordPayment(saved.getId(), new BillingDtos.PaymentRequest(
                         tender.amount(),
                         tender.method(),
@@ -312,7 +417,167 @@ public class BillingCounterService {
             }
         }
 
-        return invoiceService.get(saved.getId());
+        BillingDtos.Detail finalInv = invoiceService.get(saved.getId());
+        boolean fullyPaid = finalInv.balance().signum() <= 0;
+        String deptPayStatus = fullyPaid ? "PAID" : (totalTendered.signum() > 0 ? "PARTIAL" : "UNPAID");
+
+        // 3. Dispatch Radiology Order to Radiology Worklist (zero double GL — Invoice already posted GL!)
+        if (!radLines.isEmpty()) {
+            dispatchCounterRadiologyOrder(patient, radLines, baseNotes, fullyPaid, deptPayStatus, primaryMethod);
+        }
+
+        // 4. Dispatch Minor OPD Procedure Order(s) to OPD Procedures Desk (linked to invoiceId — zero double GL!)
+        if (!procLines.isEmpty()) {
+            dispatchCounterProcedureOrders(patient, procLines, finalInv.id(), finalInv.invoiceNumber(), baseNotes, fullyPaid, deptPayStatus, primaryMethod);
+        }
+
+        // 5. Dispatch OPD Consultation Visit(s) to OPD Queue & TV Display (linked to invoiceId — zero double GL!)
+        if (!opdLines.isEmpty()) {
+            dispatchCounterOpdVisits(patient, opdLines, finalInv.id(), finalInv.invoiceNumber(), baseNotes, fullyPaid, deptPayStatus, primaryMethod);
+        }
+
+        return finalInv;
+    }
+
+    private Long resolveLabTestId(QuickBillLine line) {
+        if (line.sourceId() != null) return line.sourceId();
+        return labTestRepository.findByCodeIgnoreCase(line.code().trim()).map(LabTest::getId).orElse(null);
+    }
+
+    private void dispatchCounterRadiologyOrder(Patient patient, List<QuickBillLine> radLines, String notes,
+                                               boolean fullyPaid, String paymentStatus, PaymentMethod method) {
+        RadiologyOrder ord = new RadiologyOrder();
+        String yr = String.valueOf(appClock.today().getYear());
+        long seq = sequenceService.next("RAD_ORDER_" + yr);
+        ord.setOrderNumber(String.format("RAD-%s-%04d", yr, seq));
+        ord.setPatientId(patient.getId());
+        ord.setPatientName(patient.getFullName());
+        ord.setPatientMrn(patient.getMrn());
+        ord.setPatientPhone(patient.getPhone());
+        ord.setUrgency("ROUTINE");
+        ord.setStatus("ORDERED");
+        ord.setNotes(notes);
+
+        BigDecimal total = BigDecimal.ZERO;
+        for (QuickBillLine l : radLines) {
+            RadiologyProcedure proc = l.sourceId() != null
+                    ? radiologyProcedureRepository.findById(l.sourceId()).orElse(null)
+                    : radiologyProcedureRepository.findByCode(l.code().trim()).orElse(null);
+            BigDecimal lineNet = nvl(l.unitPrice()).multiply(BigDecimal.valueOf(Math.max(1, l.quantity())))
+                    .subtract(nvl(l.lineDiscount())).max(BigDecimal.ZERO);
+            RadiologyOrderItem item = new RadiologyOrderItem();
+            item.setProcedureId(proc != null ? proc.getId() : 0L);
+            item.setProcedureCode(proc != null ? proc.getCode() : l.code().trim());
+            item.setProcedureName(l.name().trim());
+            item.setModalityCode(proc != null && StringUtils.hasText(proc.getModalityCode()) ? proc.getModalityCode() : "XR");
+            item.setPrice(lineNet);
+            item.setStatus("PENDING");
+            ord.addItem(item);
+            total = total.add(lineNet);
+        }
+        ord.setTotalAmount(total);
+        ord.setPaidAmount(fullyPaid ? total : BigDecimal.ZERO);
+        ord.setPaymentStatus(paymentStatus);
+        if (fullyPaid) {
+            ord.setPaymentMethod(method.name());
+            ord.setPaidAt(appClock.instant());
+        }
+        radiologyOrderRepository.save(ord);
+    }
+
+    private void dispatchCounterProcedureOrders(Patient patient, List<QuickBillLine> procLines,
+                                                Long invoiceId, String invoiceNumber, String notes,
+                                                boolean fullyPaid, String paymentStatus, PaymentMethod method) {
+        LocalDate today = appClock.today();
+        String yr = String.valueOf(today.getYear());
+        for (QuickBillLine l : procLines) {
+            OpdProcedureCatalog cat = l.sourceId() != null
+                    ? opdProcedureCatalogRepository.findById(l.sourceId()).orElse(null)
+                    : opdProcedureCatalogRepository.findByCodeIgnoreCase(l.code().trim()).orElse(null);
+            OpdProcedureOrder ord = new OpdProcedureOrder();
+            long seq = sequenceService.next("OPD_PROC_" + yr);
+            ord.setOrderNumber(String.format("PROC-%s-%04d", yr, seq));
+            ord.setOrderDate(today);
+            ord.setPatientId(patient.getId());
+            ord.setPatientName(patient.getFullName());
+            ord.setPatientMrn(patient.getMrn());
+            ord.setPatientPhone(patient.getPhone());
+            if (cat != null) {
+                ord.setProcedureId(cat.getId());
+                ord.setProcedureCode(cat.getCode());
+                ord.setCategory(cat.getCategory());
+                ord.setDepartmentName(cat.getDepartmentName());
+            } else {
+                ord.setProcedureCode(l.code().trim());
+                ord.setCategory("NURSING");
+            }
+            ord.setProcedureName(l.name().trim());
+            ord.setPerformedBy(CurrentUser.username());
+            int qty = Math.max(1, l.quantity());
+            BigDecimal gross = nvl(l.unitPrice()).multiply(BigDecimal.valueOf(qty));
+            BigDecimal disc = nvl(l.lineDiscount()).min(gross);
+            BigDecimal net = gross.subtract(disc).max(BigDecimal.ZERO);
+            ord.setQuantity(qty);
+            ord.setUnitPrice(nvl(l.unitPrice()));
+            ord.setDiscountAmount(disc);
+            ord.setNetAmount(net);
+            ord.setPaidAmount(fullyPaid ? net : BigDecimal.ZERO);
+            ord.setPaymentStatus(paymentStatus);
+            ord.setPaymentMethod(method.name());
+            ord.setStatus("ORDERED");
+            ord.setInvoiceId(invoiceId);
+            ord.setInvoiceNumber(invoiceNumber);
+            ord.setClinicalNotes(notes);
+            opdProcedureOrderRepository.save(ord);
+        }
+    }
+
+    private void dispatchCounterOpdVisits(Patient patient, List<QuickBillLine> opdLines,
+                                          Long invoiceId, String invoiceNumber, String notes,
+                                          boolean fullyPaid, String paymentStatus, PaymentMethod method) {
+        for (QuickBillLine l : opdLines) {
+            Long docId = l.sourceId();
+            if (docId == null && l.code() != null && l.code().matches("OPD-(CON|FUP)-\\d+")) {
+                try {
+                    docId = Long.parseLong(l.code().substring(l.code().lastIndexOf('-') + 1));
+                } catch (NumberFormatException ignored) {}
+            }
+            Doctor doc = docId != null ? doctorRepository.findById(docId).orElse(null) : null;
+            String visitType = (l.code() != null && l.code().startsWith("OPD-FUP-")) ? "FOLLOW_UP" : "NEW";
+            BigDecimal fee = nvl(l.unitPrice());
+            BigDecimal disc = nvl(l.lineDiscount()).min(fee);
+
+            OpdDtos.OpdVisitResponse created = opdService.createVisit(new OpdDtos.CreateVisitRequest(
+                    patient.getId(),
+                    patient.getFullName(),
+                    patient.getMrn(),
+                    patient.getPhone(),
+                    null,
+                    doc != null ? doc.getId() : null,
+                    doc != null ? doc.getFullName() : l.name().replace("OPD Consultation — ", "").replace("OPD Follow-Up — ", ""),
+                    doc != null ? doc.getNmcNumber() : null,
+                    doc != null ? doc.getSpecialization() : "OPD",
+                    null,
+                    null,
+                    visitType,
+                    "ROUTINE",
+                    notes,
+                    fee,
+                    disc,
+                    false,
+                    null,
+                    notes
+            ));
+            opdVisitRepository.findById(created.id()).ifPresent(v -> {
+                v.setInvoiceId(invoiceId);
+                v.setInvoiceNumber(invoiceNumber);
+                v.setPaidAmount(fullyPaid ? nvl(v.getNetFee()) : BigDecimal.ZERO);
+                v.setPaymentStatus(paymentStatus);
+                v.setPaymentMethod(method.name());
+                if (fullyPaid) v.setPaidAt(appClock.instant());
+                opdVisitRepository.save(v);
+            });
+        }
     }
 
     /**
@@ -582,37 +847,48 @@ public class BillingCounterService {
     @Transactional
     public SettleItemsResponse settleItems(SettleItemsRequest req) {
         List<MutableTender> pool = new ArrayList<>();
-        for (SplitPaymentTender t : req.payments()) {
-            if (t.amount() != null && t.amount().signum() > 0) {
-                pool.add(new MutableTender(t.amount(), t.method(), t.reference(), t.note()));
+        if (req.payments() != null) {
+            for (SplitPaymentTender t : req.payments()) {
+                if (t.amount() != null && t.amount().signum() > 0) {
+                    pool.add(new MutableTender(t.amount(), t.method(), t.reference(), t.note()));
+                }
             }
         }
-        if (pool.isEmpty()) {
+        DiscountType discType = req.discountType() != null ? req.discountType() : DiscountType.NONE;
+        BigDecimal discVal = req.discountValue() != null ? req.discountValue().max(BigDecimal.ZERO) : BigDecimal.ZERO;
+        BigDecimal[] remainingFlatDiscount = {
+                discType == DiscountType.AMOUNT ? discVal : BigDecimal.ZERO
+        };
+        BigDecimal percentDiscount = discType == DiscountType.PERCENT
+                ? discVal.min(BigDecimal.valueOf(100))
+                : BigDecimal.ZERO;
+
+        String combinedNote = buildCounterNote(req.notes(), req.discountReason(), discType, discVal);
+
+        if (pool.isEmpty() && (discType == DiscountType.NONE || discVal.signum() <= 0)) {
             throw ApiException.badRequest("At least one positive payment tender is required.");
         }
 
         List<SettledItemResult> results = new ArrayList<>();
         List<BillingDtos.Detail> invoices = new ArrayList<>();
         BigDecimal grandTotalCollected = BigDecimal.ZERO;
+        BigDecimal grandTotalDiscount = BigDecimal.ZERO;
         Long patientId = null;
         String patientName = null;
         String patientMrn = null;
 
         for (SettleItemRef item : req.items()) {
-            BigDecimal remainingPool = pool.stream().map(m -> m.remaining).reduce(BigDecimal.ZERO, BigDecimal::add);
-            if (remainingPool.signum() <= 0) break;
-
             String kind = item.kind().trim().toUpperCase();
             SettlementOutcome out = switch (kind) {
                 case "INVOICE" -> settleInvoice(item.id(), pool);
-                case "LAB_ORDER" -> settleLabOrder(item.id(), pool);
-                case "OPD_PROCEDURE" -> settleOpdProcedure(item.id(), pool);
-                case "OPD_VISIT" -> settleOpdVisit(item.id(), pool);
-                case "RADIOLOGY_ORDER" -> settleRadiologyOrder(item.id(), pool, req.buyerPan(), req.notes());
-                case "DENTAL_VISIT" -> settleDentalVisit(item.id(), pool, req.buyerPan(), req.notes());
-                case "DENTAL_TREATMENT" -> settleDentalTreatment(item.id(), pool, req.buyerPan(), req.notes());
-                case "DERM_VISIT" -> settleDermVisit(item.id(), pool, req.buyerPan(), req.notes());
-                case "DERM_SESSION" -> settleDermSession(item.id(), pool, req.buyerPan(), req.notes());
+                case "LAB_ORDER" -> settleLabOrder(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
+                case "OPD_PROCEDURE" -> settleOpdProcedure(item.id(), pool, percentDiscount, remainingFlatDiscount, combinedNote);
+                case "OPD_VISIT" -> settleOpdVisit(item.id(), pool, percentDiscount, remainingFlatDiscount, combinedNote);
+                case "RADIOLOGY_ORDER" -> settleRadiologyOrder(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
+                case "DENTAL_VISIT" -> settleDentalVisit(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
+                case "DENTAL_TREATMENT" -> settleDentalTreatment(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
+                case "DERM_VISIT" -> settleDermVisit(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
+                case "DERM_SESSION" -> settleDermSession(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
                 default -> throw ApiException.badRequest("Unsupported billing item kind: " + kind);
             };
 
@@ -620,6 +896,7 @@ public class BillingCounterService {
                 results.add(out.result());
                 if (out.invoice() != null) invoices.add(out.invoice());
                 grandTotalCollected = grandTotalCollected.add(out.result().amountCollected());
+                grandTotalDiscount = grandTotalDiscount.add(nvl(out.result().discountApplied()));
                 if (patientName == null && out.patientName() != null) {
                     patientId = out.patientId();
                     patientName = out.patientName();
@@ -639,11 +916,39 @@ public class BillingCounterService {
                 lab.getAddressLine(),
                 lab.getPhone(),
                 lab.getPanNumber(),
+                grandTotalDiscount,
                 grandTotalCollected,
-                req.payments(),
+                req.payments() != null ? req.payments() : List.of(),
                 results,
                 invoices
         );
+    }
+
+    private BigDecimal computeItemDiscount(BigDecimal eligibleDue, BigDecimal percentDiscount, BigDecimal[] remainingFlat) {
+        if (eligibleDue == null || eligibleDue.signum() <= 0) return BigDecimal.ZERO;
+        if (percentDiscount != null && percentDiscount.signum() > 0) {
+            return eligibleDue.multiply(percentDiscount)
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
+                    .min(eligibleDue);
+        }
+        if (remainingFlat != null && remainingFlat.length > 0 && remainingFlat[0].signum() > 0) {
+            BigDecimal take = remainingFlat[0].min(eligibleDue);
+            remainingFlat[0] = remainingFlat[0].subtract(take);
+            return take;
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private static String buildCounterNote(String notes, String discountReason, DiscountType type, BigDecimal val) {
+        List<String> parts = new ArrayList<>();
+        if (type != null && type != DiscountType.NONE && val != null && val.signum() > 0) {
+            String tag = type == DiscountType.PERCENT ? (val + "% counter discount") : ("NPR " + val + " counter discount");
+            parts.add(StringUtils.hasText(discountReason) ? tag + " (" + discountReason.trim() + ")" : tag);
+        }
+        if (StringUtils.hasText(notes)) {
+            parts.add(notes.trim());
+        }
+        return parts.isEmpty() ? null : String.join(" · ", parts);
     }
 
     /**
@@ -798,12 +1103,14 @@ public class BillingCounterService {
         BillingDtos.Detail updated = applySlicesToInvoice(invoiceId, slices);
         return new SettlementOutcome(
                 new SettledItemResult("INVOICE", invoiceId, updated.invoiceNumber(), "INVOICE",
-                        "Invoice " + updated.invoiceNumber(), collected, updated.id(), updated.invoiceNumber()),
+                        "Invoice " + updated.invoiceNumber(), BigDecimal.ZERO, collected, updated.id(), updated.invoiceNumber()),
                 updated, updated.patientId(), updated.patientName(), updated.patientMrn()
         );
     }
 
-    private SettlementOutcome settleLabOrder(Long orderId, List<MutableTender> pool) {
+    private SettlementOutcome settleLabOrder(Long orderId, List<MutableTender> pool,
+                                             BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                             String buyerPan, String counterNote) {
         LabOrder order = labOrderRepository.findDetailedById(orderId)
                 .orElseThrow(() -> ApiException.notFound("Lab order", orderId));
         if (order.getStatus() == OrderStatus.CANCELLED) {
@@ -814,11 +1121,23 @@ public class BillingCounterService {
         }
         Optional<Invoice> existingOpt = invoiceRepository.findByOrderId(orderId);
         BillingDtos.Detail invDetail;
-        if (existingOpt.isEmpty()) {
-            BillingDtos.Detail draft = invoiceService.createFromOrder(orderId);
+        BigDecimal itemDisc = BigDecimal.ZERO;
+        if (existingOpt.isEmpty() || existingOpt.get().getStatus() == InvoiceStatus.DRAFT) {
+            BillingDtos.Detail draft = existingOpt.isEmpty()
+                    ? invoiceService.createFromOrder(orderId)
+                    : invoiceService.get(existingOpt.get().getId());
+            itemDisc = computeItemDiscount(draft.balance(), percentDiscount, remainingFlat);
+            if (itemDisc.signum() > 0 || StringUtils.hasText(buyerPan) || StringUtils.hasText(counterNote)) {
+                BigDecimal totalDisc = nvl(draft.discountAmount()).add(itemDisc);
+                draft = invoiceService.adjust(draft.id(), new BillingDtos.AdjustInvoiceRequest(
+                        totalDisc.signum() > 0 ? DiscountType.AMOUNT : DiscountType.NONE,
+                        totalDisc,
+                        nvl(draft.taxRate()),
+                        counterNote,
+                        StringUtils.hasText(buyerPan) ? buyerPan.trim() : draft.buyerPan()
+                ));
+            }
             invDetail = invoiceService.issue(draft.id());
-        } else if (existingOpt.get().getStatus() == InvoiceStatus.DRAFT) {
-            invDetail = invoiceService.issue(existingOpt.get().getId());
         } else {
             invDetail = invoiceService.get(existingOpt.get().getId());
         }
@@ -831,20 +1150,42 @@ public class BillingCounterService {
         return new SettlementOutcome(
                 new SettledItemResult("LAB_ORDER", orderId, order.getOrderNumber(), "LAB",
                         tests.isBlank() ? order.getOrderNumber() : tests,
-                        collected, invDetail.id(), invDetail.invoiceNumber()),
+                        itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                 invDetail, invDetail.patientId(), invDetail.patientName(), invDetail.patientMrn()
         );
     }
 
-    private SettlementOutcome settleOpdProcedure(Long procOrderId, List<MutableTender> pool) {
+    private SettlementOutcome settleOpdProcedure(Long procOrderId, List<MutableTender> pool,
+                                                 BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                                 String counterNote) {
         OpdProcedureOrder ord = TenantGuard.owned(opdProcedureOrderRepository.findById(procOrderId), OpdProcedureOrder::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("OpdProcedureOrder", procOrderId));
-        BigDecimal net = nvl(ord.getNetAmount());
+        BigDecimal prevNet = nvl(ord.getNetAmount());
         BigDecimal prevPaid = nvl(ord.getPaidAmount());
-        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
-        if (due.signum() <= 0) return null;
+        BigDecimal prevDue = prevNet.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
 
-        if (ord.getPatientId() != null) {
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0 && ord.getInvoiceId() == null) {
+            BigDecimal nextDisc = nvl(ord.getDiscountAmount()).add(itemDisc);
+            BigDecimal gross = nvl(ord.getUnitPrice()).multiply(BigDecimal.valueOf(Math.max(1, ord.getQuantity())));
+            BigDecimal nextNet = gross.subtract(nextDisc).max(BigDecimal.ZERO);
+            ord.setDiscountAmount(nextDisc);
+            ord.setNetAmount(nextNet);
+            if (StringUtils.hasText(counterNote)) {
+                ord.setClinicalNotes(StringUtils.hasText(ord.getClinicalNotes())
+                        ? ord.getClinicalNotes() + " | " + counterNote : counterNote);
+            }
+            if (prevPaid.compareTo(nextNet) >= 0) {
+                ord.setPaymentStatus("PAID");
+            }
+            ord = opdProcedureOrderRepository.save(ord);
+        }
+
+        BigDecimal net = nvl(ord.getNetAmount());
+        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
+
+        if (ord.getPatientId() != null && net.signum() > 0) {
             Long invId = ord.getInvoiceId();
             if (invId == null) {
                 OpdProcedureDtos.ProcedureOrderResponse issued = opdProcedureService.issueInvoice(procOrderId);
@@ -864,12 +1205,11 @@ public class BillingCounterService {
             }
             return new SettlementOutcome(
                     new SettledItemResult("OPD_PROCEDURE", procOrderId, ord.getOrderNumber(), "PROCEDURE",
-                            ord.getProcedureName(), collected, invDetail.id(), invDetail.invoiceNumber()),
+                            ord.getProcedureName(), itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                     invDetail, ord.getPatientId(), ord.getPatientName(), ord.getPatientMrn()
             );
         }
 
-        // Walk-in without MRN: settle directly via OpdProcedureService (posts GL 4020 once)
         List<AllocatedSlice> slices = allocate(due, pool);
         BigDecimal collected = BigDecimal.ZERO;
         for (AllocatedSlice s : slices) {
@@ -879,20 +1219,41 @@ public class BillingCounterService {
         }
         return new SettlementOutcome(
                 new SettledItemResult("OPD_PROCEDURE", procOrderId, ord.getOrderNumber(), "PROCEDURE",
-                        ord.getProcedureName(), collected, null, null),
-                null, null, ord.getPatientName(), ord.getPatientMrn()
+                        ord.getProcedureName(), itemDisc, collected, null, null),
+                null, ord.getPatientId(), ord.getPatientName(), ord.getPatientMrn()
         );
     }
 
-    private SettlementOutcome settleOpdVisit(Long visitId, List<MutableTender> pool) {
+    private SettlementOutcome settleOpdVisit(Long visitId, List<MutableTender> pool,
+                                             BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                             String counterNote) {
         OpdVisit visit = TenantGuard.owned(opdVisitRepository.findById(visitId), OpdVisit::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("OpdVisit", visitId));
-        BigDecimal net = nvl(visit.getNetFee());
+        BigDecimal prevNet = nvl(visit.getNetFee());
         BigDecimal prevPaid = nvl(visit.getPaidAmount());
-        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
-        if (due.signum() <= 0) return null;
+        BigDecimal prevDue = prevNet.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
 
-        if (visit.getPatientId() != null) {
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0 && visit.getInvoiceId() == null) {
+            BigDecimal nextDisc = nvl(visit.getDiscountAmount()).add(itemDisc);
+            BigDecimal nextNet = nvl(visit.getConsultationFee()).subtract(nextDisc).max(BigDecimal.ZERO);
+            visit.setDiscountAmount(nextDisc);
+            visit.setNetFee(nextNet);
+            if (StringUtils.hasText(counterNote)) {
+                visit.setNotes(StringUtils.hasText(visit.getNotes())
+                        ? visit.getNotes() + " | " + counterNote : counterNote);
+            }
+            if (prevPaid.compareTo(nextNet) >= 0) {
+                visit.setPaymentStatus("PAID");
+            }
+            visit = opdVisitRepository.save(visit);
+        }
+
+        BigDecimal net = nvl(visit.getNetFee());
+        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
+
+        if (visit.getPatientId() != null && net.signum() > 0) {
             Long invId = visit.getInvoiceId();
             if (invId == null) {
                 OpdDtos.OpdVisitResponse issued = opdService.issueInvoice(visitId);
@@ -913,7 +1274,7 @@ public class BillingCounterService {
             }
             return new SettlementOutcome(
                     new SettledItemResult("OPD_VISIT", visitId, visit.getVisitNumber(), "OPD",
-                            "OPD Consultation — " + visit.getDoctorName(), collected, invDetail.id(), invDetail.invoiceNumber()),
+                            "OPD Consultation — " + visit.getDoctorName(), itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                     invDetail, visit.getPatientId(), visit.getPatientName(), visit.getPatientMrn()
             );
         }
@@ -926,29 +1287,43 @@ public class BillingCounterService {
         }
         return new SettlementOutcome(
                 new SettledItemResult("OPD_VISIT", visitId, visit.getVisitNumber(), "OPD",
-                        "OPD Consultation — " + visit.getDoctorName(), collected, null, null),
-                null, null, visit.getPatientName(), visit.getPatientMrn()
+                        "OPD Consultation — " + visit.getDoctorName(), itemDisc, collected, null, null),
+                null, visit.getPatientId(), visit.getPatientName(), visit.getPatientMrn()
         );
     }
 
     private SettlementOutcome settleRadiologyOrder(Long radOrderId, List<MutableTender> pool,
+                                                   BigDecimal percentDiscount, BigDecimal[] remainingFlat,
                                                    String buyerPan, String notes) {
         RadiologyOrder order = TenantGuard.owned(radiologyOrderRepository.findById(radOrderId), RadiologyOrder::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("RadiologyOrder", radOrderId));
-        BigDecimal total = nvl(order.getTotalAmount());
+        BigDecimal grossTotal = nvl(order.getTotalAmount());
         BigDecimal prevPaid = nvl(order.getPaidAmount());
-        BigDecimal due = total.subtract(prevPaid).max(BigDecimal.ZERO);
-        if (due.signum() <= 0) return null;
+        BigDecimal prevDue = grossTotal.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
+
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        BigDecimal netTotal = grossTotal.subtract(itemDisc).max(BigDecimal.ZERO);
+        if (itemDisc.signum() > 0) {
+            order.setTotalAmount(netTotal);
+            if (StringUtils.hasText(notes)) {
+                order.setNotes(StringUtils.hasText(order.getNotes()) ? order.getNotes() + " | " + notes : notes);
+            }
+            if (prevPaid.compareTo(netTotal) >= 0) {
+                order.setPaymentStatus("PAID");
+            }
+            order = radiologyOrderRepository.save(order);
+        }
 
         String scans = order.getItems().stream().map(it -> it.getProcedureName()).collect(Collectors.joining(", "));
         if (scans.isBlank()) scans = "Radiology Study";
 
-        // Full IRD invoice + GL 4050 path when patient is registered and no prior direct partial payment exists
-        if (order.getPatientId() != null && prevPaid.signum() == 0) {
-            Patient patient = patientRepository.findById(order.getPatientId())
-                    .orElseThrow(() -> ApiException.notFound("Patient", order.getPatientId()));
+        if (order.getPatientId() != null && prevPaid.signum() == 0 && netTotal.signum() > 0) {
+            final Long radPatientId = order.getPatientId();
+            Patient patient = patientRepository.findById(radPatientId)
+                    .orElseThrow(() -> ApiException.notFound("Patient", radPatientId));
             List<Invoice.LineInput> lines = order.getItems().isEmpty()
-                    ? List.of(new Invoice.LineInput("RAD", scans, total, 1, BigDecimal.ZERO))
+                    ? List.of(new Invoice.LineInput("RAD", scans, grossTotal, 1, BigDecimal.ZERO))
                     : order.getItems().stream()
                     .map(it -> new Invoice.LineInput(
                             StringUtils.hasText(it.getProcedureCode()) ? it.getProcedureCode() : "RAD",
@@ -959,7 +1334,8 @@ public class BillingCounterService {
                     .toList();
             Invoice inv = invoiceService.createAndIssueDepartmentInvoice(
                     patient, "RADIOLOGY", order.getOrderNumber(), lines,
-                    DiscountType.NONE, BigDecimal.ZERO, BigDecimal.ZERO,
+                    itemDisc.signum() > 0 ? DiscountType.AMOUNT : DiscountType.NONE,
+                    itemDisc, BigDecimal.ZERO,
                     buyerPan, StringUtils.hasText(notes) ? notes : order.getNotes(),
                     null, null, order.getEncounterId());
             BillingDtos.Detail invDetail = invoiceService.get(inv.getId());
@@ -967,21 +1343,21 @@ public class BillingCounterService {
             BigDecimal collected = slices.stream().map(AllocatedSlice::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (collected.signum() > 0) {
                 invDetail = applySlicesToInvoice(inv.getId(), slices);
-                BigDecimal nextPaid = prevPaid.add(collected).min(total);
+                BigDecimal nextPaid = prevPaid.add(collected).min(netTotal);
                 order.setPaidAmount(nextPaid);
                 order.setPaymentMethod(slices.get(0).method().name());
-                order.setPaymentStatus(nextPaid.compareTo(total) >= 0 ? "PAID" : "PARTIAL");
+                order.setPaymentStatus(nextPaid.compareTo(netTotal) >= 0 ? "PAID" : "PARTIAL");
                 order.setPaidAt(appClock.instant());
                 radiologyOrderRepository.save(order);
             }
             return new SettlementOutcome(
                     new SettledItemResult("RADIOLOGY_ORDER", radOrderId, order.getOrderNumber(), "RADIOLOGY",
-                            scans, collected, invDetail.id(), invDetail.invoiceNumber()),
+                            scans, itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                     invDetail, order.getPatientId(), order.getPatientName(), order.getPatientMrn()
             );
         }
 
-        // Walk-in or already-partially-paid directly in Radiology: delegate to RadiologyService (zero double GL)
+        BigDecimal due = netTotal.subtract(prevPaid).max(BigDecimal.ZERO);
         List<AllocatedSlice> slices = allocate(due, pool);
         BigDecimal collected = BigDecimal.ZERO;
         for (AllocatedSlice s : slices) {
@@ -990,20 +1366,33 @@ public class BillingCounterService {
         }
         return new SettlementOutcome(
                 new SettledItemResult("RADIOLOGY_ORDER", radOrderId, order.getOrderNumber(), "RADIOLOGY",
-                        scans, collected, null, null),
+                        scans, itemDisc, collected, null, null),
                 null, order.getPatientId(), order.getPatientName(), order.getPatientMrn()
         );
     }
 
-    private SettlementOutcome settleDentalVisit(Long visitId, List<MutableTender> pool, String buyerPan, String notes) {
+    private SettlementOutcome settleDentalVisit(Long visitId, List<MutableTender> pool,
+                                                BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                                String buyerPan, String notes) {
         DentalVisit visit = TenantGuard.owned(dentalVisitRepository.findById(visitId), DentalVisit::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("DentalVisit", visitId));
-        BigDecimal fee = nvl(visit.getConsultationFee());
+        BigDecimal prevFee = nvl(visit.getConsultationFee());
         BigDecimal prevPaid = nvl(visit.getPaidAmount());
-        BigDecimal due = fee.subtract(prevPaid).max(BigDecimal.ZERO);
-        if (due.signum() <= 0) return null;
+        BigDecimal prevDue = prevFee.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
 
-        if (visit.getPatientId() != null) {
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        BigDecimal fee = prevFee.subtract(itemDisc).max(BigDecimal.ZERO);
+        if (itemDisc.signum() > 0 && visit.getInvoiceId() == null) {
+            visit.setConsultationFee(fee);
+            if (prevPaid.compareTo(fee) >= 0) {
+                visit.setPaymentStatus("PAID");
+            }
+            visit = dentalVisitRepository.save(visit);
+        }
+
+        BigDecimal due = fee.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (visit.getPatientId() != null && fee.signum() > 0) {
             Long invId = visit.getInvoiceId();
             if (invId == null) {
                 DentalDtos.VisitResponse issued = dentalService.issueVisitInvoice(visitId,
@@ -1024,7 +1413,7 @@ public class BillingCounterService {
             }
             return new SettlementOutcome(
                     new SettledItemResult("DENTAL_VISIT", visitId, visit.getVisitNumber(), "DENTAL",
-                            "Dental Consultation — " + visit.getDoctorName(), collected, invDetail.id(), invDetail.invoiceNumber()),
+                            "Dental Consultation — " + visit.getDoctorName(), itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                     invDetail, visit.getPatientId(), visit.getPatientName(), visit.getPatientMrn()
             );
         }
@@ -1037,20 +1426,36 @@ public class BillingCounterService {
         }
         return new SettlementOutcome(
                 new SettledItemResult("DENTAL_VISIT", visitId, visit.getVisitNumber(), "DENTAL",
-                        "Dental Consultation", collected, null, null),
-                null, null, visit.getPatientName(), visit.getPatientMrn()
+                        "Dental Consultation", itemDisc, collected, null, null),
+                null, visit.getPatientId(), visit.getPatientName(), visit.getPatientMrn()
         );
     }
 
-    private SettlementOutcome settleDentalTreatment(Long txId, List<MutableTender> pool, String buyerPan, String notes) {
+    private SettlementOutcome settleDentalTreatment(Long txId, List<MutableTender> pool,
+                                                    BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                                    String buyerPan, String notes) {
         DentalTreatmentSession s = TenantGuard.owned(dentalTreatmentRepository.findById(txId), DentalTreatmentSession::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("DentalTreatmentSession", txId));
-        BigDecimal net = nvl(s.getFeeAmount()).subtract(nvl(s.getDiscountAmount())).max(BigDecimal.ZERO);
+        BigDecimal prevNet = nvl(s.getFeeAmount()).subtract(nvl(s.getDiscountAmount())).max(BigDecimal.ZERO);
         BigDecimal prevPaid = nvl(s.getPaidAmount());
-        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
-        if (due.signum() <= 0) return null;
+        BigDecimal prevDue = prevNet.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
 
-        if (s.getPatientId() != null) {
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0 && s.getInvoiceId() == null) {
+            BigDecimal nextDisc = nvl(s.getDiscountAmount()).add(itemDisc);
+            BigDecimal nextNet = nvl(s.getFeeAmount()).subtract(nextDisc).max(BigDecimal.ZERO);
+            s.setDiscountAmount(nextDisc);
+            if (prevPaid.compareTo(nextNet) >= 0) {
+                s.setPaymentStatus("PAID");
+            }
+            s = dentalTreatmentRepository.save(s);
+        }
+
+        BigDecimal net = nvl(s.getFeeAmount()).subtract(nvl(s.getDiscountAmount())).max(BigDecimal.ZERO);
+        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
+
+        if (s.getPatientId() != null && net.signum() > 0) {
             Long invId = s.getInvoiceId();
             if (invId == null) {
                 DentalDtos.TreatmentResponse issued = dentalService.issueTreatmentInvoice(txId,
@@ -1071,7 +1476,7 @@ public class BillingCounterService {
             }
             return new SettlementOutcome(
                     new SettledItemResult("DENTAL_TREATMENT", txId, s.getSessionNumber(), "DENTAL",
-                            s.getProcedureName(), collected, invDetail.id(), invDetail.invoiceNumber()),
+                            s.getProcedureName(), itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                     invDetail, s.getPatientId(), s.getPatientName(), s.getPatientMrn()
             );
         }
@@ -1084,20 +1489,33 @@ public class BillingCounterService {
         }
         return new SettlementOutcome(
                 new SettledItemResult("DENTAL_TREATMENT", txId, s.getSessionNumber(), "DENTAL",
-                        s.getProcedureName(), collected, null, null),
-                null, null, s.getPatientName(), s.getPatientMrn()
+                        s.getProcedureName(), itemDisc, collected, null, null),
+                null, s.getPatientId(), s.getPatientName(), s.getPatientMrn()
         );
     }
 
-    private SettlementOutcome settleDermVisit(Long visitId, List<MutableTender> pool, String buyerPan, String notes) {
+    private SettlementOutcome settleDermVisit(Long visitId, List<MutableTender> pool,
+                                              BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                              String buyerPan, String notes) {
         DermVisit visit = TenantGuard.owned(dermVisitRepository.findById(visitId), DermVisit::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("DermVisit", visitId));
-        BigDecimal fee = nvl(visit.getConsultationFee());
+        BigDecimal prevFee = nvl(visit.getConsultationFee());
         BigDecimal prevPaid = nvl(visit.getPaidAmount());
-        BigDecimal due = fee.subtract(prevPaid).max(BigDecimal.ZERO);
-        if (due.signum() <= 0) return null;
+        BigDecimal prevDue = prevFee.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
 
-        if (visit.getPatientId() != null) {
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        BigDecimal fee = prevFee.subtract(itemDisc).max(BigDecimal.ZERO);
+        if (itemDisc.signum() > 0 && visit.getInvoiceId() == null) {
+            visit.setConsultationFee(fee);
+            if (prevPaid.compareTo(fee) >= 0) {
+                visit.setPaymentStatus("PAID");
+            }
+            visit = dermVisitRepository.save(visit);
+        }
+
+        BigDecimal due = fee.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (visit.getPatientId() != null && fee.signum() > 0) {
             Long invId = visit.getInvoiceId();
             if (invId == null) {
                 DermatologyDtos.VisitResponse issued = dermatologyService.issueVisitInvoice(visitId,
@@ -1118,7 +1536,7 @@ public class BillingCounterService {
             }
             return new SettlementOutcome(
                     new SettledItemResult("DERM_VISIT", visitId, visit.getVisitNumber(), "DERMATOLOGY",
-                            "Dermatology Consultation — " + visit.getDoctorName(), collected, invDetail.id(), invDetail.invoiceNumber()),
+                            "Dermatology Consultation — " + visit.getDoctorName(), itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                     invDetail, visit.getPatientId(), visit.getPatientName(), visit.getPatientMrn()
             );
         }
@@ -1131,20 +1549,36 @@ public class BillingCounterService {
         }
         return new SettlementOutcome(
                 new SettledItemResult("DERM_VISIT", visitId, visit.getVisitNumber(), "DERMATOLOGY",
-                        "Dermatology Consultation", collected, null, null),
-                null, null, visit.getPatientName(), visit.getPatientMrn()
+                        "Dermatology Consultation", itemDisc, collected, null, null),
+                null, visit.getPatientId(), visit.getPatientName(), visit.getPatientMrn()
         );
     }
 
-    private SettlementOutcome settleDermSession(Long sessionId, List<MutableTender> pool, String buyerPan, String notes) {
+    private SettlementOutcome settleDermSession(Long sessionId, List<MutableTender> pool,
+                                                BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                                String buyerPan, String notes) {
         DermProcedureSession s = TenantGuard.owned(dermSessionRepository.findById(sessionId), DermProcedureSession::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("DermProcedureSession", sessionId));
-        BigDecimal net = nvl(s.getFeeAmount()).subtract(nvl(s.getDiscountAmount())).max(BigDecimal.ZERO);
+        BigDecimal prevNet = nvl(s.getFeeAmount()).subtract(nvl(s.getDiscountAmount())).max(BigDecimal.ZERO);
         BigDecimal prevPaid = nvl(s.getPaidAmount());
-        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
-        if (due.signum() <= 0) return null;
+        BigDecimal prevDue = prevNet.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
 
-        if (s.getPatientId() != null) {
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0 && s.getInvoiceId() == null) {
+            BigDecimal nextDisc = nvl(s.getDiscountAmount()).add(itemDisc);
+            BigDecimal nextNet = nvl(s.getFeeAmount()).subtract(nextDisc).max(BigDecimal.ZERO);
+            s.setDiscountAmount(nextDisc);
+            if (prevPaid.compareTo(nextNet) >= 0) {
+                s.setPaymentStatus("PAID");
+            }
+            s = dermSessionRepository.save(s);
+        }
+
+        BigDecimal net = nvl(s.getFeeAmount()).subtract(nvl(s.getDiscountAmount())).max(BigDecimal.ZERO);
+        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
+
+        if (s.getPatientId() != null && net.signum() > 0) {
             Long invId = s.getInvoiceId();
             if (invId == null) {
                 DermatologyDtos.SessionResponse issued = dermatologyService.issueSessionInvoice(sessionId,
@@ -1165,7 +1599,7 @@ public class BillingCounterService {
             }
             return new SettlementOutcome(
                     new SettledItemResult("DERM_SESSION", sessionId, s.getSessionNumber(), "DERMATOLOGY",
-                            s.getProcedureName(), collected, invDetail.id(), invDetail.invoiceNumber()),
+                            s.getProcedureName(), itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
                     invDetail, s.getPatientId(), s.getPatientName(), s.getPatientMrn()
             );
         }
@@ -1178,8 +1612,8 @@ public class BillingCounterService {
         }
         return new SettlementOutcome(
                 new SettledItemResult("DERM_SESSION", sessionId, s.getSessionNumber(), "DERMATOLOGY",
-                        s.getProcedureName(), collected, null, null),
-                null, null, s.getPatientName(), s.getPatientMrn()
+                        s.getProcedureName(), itemDisc, collected, null, null),
+                null, s.getPatientId(), s.getPatientName(), s.getPatientMrn()
         );
     }
 

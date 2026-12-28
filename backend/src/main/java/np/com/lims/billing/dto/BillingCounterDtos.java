@@ -21,6 +21,7 @@ public final class BillingCounterDtos {
 
     public record CatalogItem(
             String key,
+            Long sourceId,
             String category,
             String code,
             String name,
@@ -30,6 +31,7 @@ public final class BillingCounterDtos {
     }
 
     public record QuickBillLine(
+            Long sourceId,
             @NotBlank @Size(max = 50) String code,
             @NotBlank @Size(max = 200) String name,
             @Size(max = 32) String category,
@@ -74,7 +76,10 @@ public final class BillingCounterDtos {
 
     public record SettleItemsRequest(
             @NotEmpty @Valid List<SettleItemRef> items,
-            @NotEmpty @Valid List<SplitPaymentTender> payments,
+            @Valid List<SplitPaymentTender> payments,
+            DiscountType discountType,
+            @DecimalMin("0.00") BigDecimal discountValue,
+            @Size(max = 200) String discountReason,
             @Size(max = 20) String buyerPan,
             @Size(max = 500) String notes
     ) {
@@ -86,6 +91,7 @@ public final class BillingCounterDtos {
             String refNumber,
             String department,
             String description,
+            BigDecimal discountApplied,
             BigDecimal amountCollected,
             Long invoiceId,
             String invoiceNumber
@@ -101,6 +107,7 @@ public final class BillingCounterDtos {
             String labAddress,
             String labPhone,
             String labPan,
+            BigDecimal totalDiscount,
             BigDecimal totalCollected,
             List<SplitPaymentTender> payments,
             List<SettledItemResult> settledItems,

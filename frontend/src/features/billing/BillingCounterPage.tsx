@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Banknote,
   Calculator,
   CheckCircle2,
   Clock,
@@ -11,15 +10,12 @@ import {
   Keyboard,
   Plus,
   Printer,
-  QrCode,
   Receipt,
   RefreshCw,
   Search,
-  ShoppingCart,
   Trash2,
   UserPlus,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
@@ -44,6 +40,22 @@ import {
   type SettleItemsResponse,
   type SplitPaymentTenderPayload,
 } from './counterApi';
+import {
+  FlatCounterCollectionIcon,
+  FlatCashNoteIcon,
+  FlatQrTerminalIcon,
+  FlatPendingQueueIcon,
+  FlatPosTerminalIcon,
+  FlatShiftDrawerIcon,
+} from './BillingFlatIcons';
+import {
+  FlatDentalDeskIcon,
+  FlatDermDeskIcon,
+  FlatFinInvoicesIcon,
+  FlatRadWorklistIcon,
+} from '@/components/ui/SectionFlatIcons';
+import { FlatLabOrderIcon } from '@/features/pathology/PathologyFlatIcons';
+import { FlatTokenTicketIcon } from '@/features/opd/OpdFlatIcons';
 import { BillingCounterDuesTab } from './BillingCounterDuesTab';
 import { BillingCounterShiftTab } from './BillingCounterShiftTab';
 
@@ -52,6 +64,7 @@ type CatalogCategory = 'ALL' | 'OPD' | 'PROCEDURE' | 'LAB' | 'RADIOLOGY';
 
 interface CartLine {
   uid: string;
+  sourceId?: number;
   code: string;
   name: string;
   category: string;
@@ -95,6 +108,24 @@ function catalogPillClass(cat: string): string {
       return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300';
     default:
       return 'border-border bg-surface-muted text-muted';
+  }
+}
+
+function catalogCategoryIcon(cat: string) {
+  switch (cat) {
+    case 'LAB':
+      return <FlatLabOrderIcon className="h-4 w-4 shrink-0" />;
+    case 'RADIOLOGY':
+      return <FlatRadWorklistIcon className="h-4 w-4 shrink-0" />;
+    case 'OPD':
+    case 'PROCEDURE':
+      return <FlatTokenTicketIcon className="h-4 w-4 shrink-0" />;
+    case 'DENTAL':
+      return <FlatDentalDeskIcon className="h-4 w-4 shrink-0" />;
+    case 'DERMATOLOGY':
+      return <FlatDermDeskIcon className="h-4 w-4 shrink-0" />;
+    default:
+      return <FlatFinInvoicesIcon className="h-4 w-4 shrink-0" />;
   }
 }
 
@@ -203,6 +234,7 @@ function printCombinedSettlementReceipt(res: SettleItemsResponse) {
   <hr />
   <table><tbody>${rows}</tbody></table>
   <hr />
+  ${res.totalDiscount > 0 ? `<div class="row"><span>Counter Discount</span><span>-${formatMoney(res.totalDiscount)}</span></div>` : ''}
   <div class="row bold" style="font-size:13px;"><span>TOTAL COLLECTED</span><span>${formatMoney(res.totalCollected)}</span></div>
   ${paymentsHtml}
   <hr />
@@ -412,6 +444,7 @@ export function BillingCounterPage() {
         ...prev,
         {
           uid: `${item.key}-${Date.now()}`,
+          sourceId: item.sourceId ?? undefined,
           code: item.code,
           name: item.name,
           category: item.category,
@@ -510,6 +543,7 @@ export function BillingCounterPage() {
         buyerPan: buyerPan.trim() || undefined,
         notes: billNotes.trim() || undefined,
         lines: cart.map((l) => ({
+          sourceId: l.sourceId,
           code: l.code,
           name: l.name,
           category: l.category,
@@ -733,97 +767,106 @@ export function BillingCounterPage() {
         }
       />
 
-      {/* Polished Live Counter KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs font-medium text-muted">Today&apos;s Collection</div>
-              <div className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
+      {/* Enterprise Counter KPI Strip (bespoke multi-tone flat icons, high-contrast soft wells) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-border bg-surface p-4 shadow-card transition-colors hover:border-primary/30">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Today&apos;s Collection
+              </div>
+              <div className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">
                 {formatMoney(stats?.todayTotalCollected ?? 0)}
               </div>
-              <div className="mt-1 text-[11px] text-muted">
-                {stats?.todayBillsCount ?? 0} bills issued today
+              <div className="mt-1 text-xs text-muted">
+                {stats?.todayBillsCount ?? 0} {stats?.todayBillsCount === 1 ? 'bill' : 'bills'} issued today
               </div>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Receipt className="h-4 w-4" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/5">
+              <FlatCounterCollectionIcon className="h-7 w-7" />
             </div>
           </div>
-        </Card>
+        </div>
 
-        <Card className="p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs font-medium text-muted">Cash Collected</div>
-              <div className="mt-1 font-mono text-xl font-bold text-success tabular-nums">
+        <div className="rounded-xl border border-border bg-surface p-4 shadow-card transition-colors hover:border-emerald-300/70 dark:hover:border-emerald-700/60">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Cash Collected
+              </div>
+              <div className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-success tabular-nums">
                 {formatMoney(stats?.todayCash ?? 0)}
               </div>
-              <div className="mt-1 text-[11px] text-muted">
+              <div className="mt-1 text-xs text-muted">
                 Refunds: {formatMoney(stats?.todayRefunds ?? 0)}
               </div>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-success-muted text-success">
-              <Banknote className="h-4 w-4" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50/90 dark:border-emerald-800/60 dark:bg-emerald-950/35">
+              <FlatCashNoteIcon className="h-7 w-7" />
             </div>
           </div>
-        </Card>
+        </div>
 
-        <Card className="p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs font-medium text-muted">QR / Digital &amp; Card</div>
-              <div className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
+        <div className="rounded-xl border border-border bg-surface p-4 shadow-card transition-colors hover:border-sky-300/70 dark:hover:border-sky-700/60">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                QR / Digital &amp; Card
+              </div>
+              <div className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">
                 {formatMoney((stats?.todayDigital ?? 0) + (stats?.todayCard ?? 0))}
               </div>
-              <div className="mt-1 text-[11px] text-muted">
+              <div className="mt-1 text-xs text-muted">
                 QR/Bank: {formatMoney(stats?.todayDigital ?? 0)} · Card: {formatMoney(stats?.todayCard ?? 0)}
               </div>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
-              <QrCode className="h-4 w-4" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-200/80 bg-sky-50/90 dark:border-sky-800/60 dark:bg-sky-950/35">
+              <FlatQrTerminalIcon className="h-7 w-7" />
             </div>
           </div>
-        </Card>
+        </div>
 
-        <Card
-          className="cursor-pointer p-4 transition hover:border-danger/40"
+        <button
+          type="button"
           onClick={() => setTab('dues')}
+          className="rounded-xl border border-border bg-surface p-4 text-left shadow-card transition-all hover:border-rose-300 hover:shadow-sm dark:hover:border-rose-700/70 cursor-pointer"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs font-medium text-muted">Pending Doctor Orders &amp; Dues</div>
-              <div className="mt-1 font-mono text-xl font-bold text-danger tabular-nums">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Pending Orders &amp; Dues
+              </div>
+              <div className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-danger tabular-nums">
                 {formatMoney(stats?.pendingDuesTotal ?? 0)}
               </div>
-              <div className="mt-1 text-[11px] text-muted">
+              <div className="mt-1 text-xs text-muted">
                 {stats?.pendingDuesCount ?? 0} unpaid items · Click to collect
               </div>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-danger-muted text-danger">
-              <Wallet className="h-4 w-4" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-200/80 bg-rose-50/90 dark:border-rose-800/60 dark:bg-rose-950/35">
+              <FlatPendingQueueIcon className="h-7 w-7" />
             </div>
           </div>
-        </Card>
+        </button>
       </div>
 
       {/* Segmented Counter Mode Bar + Context-Aware Live Shortcut Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-surface-muted p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-surface p-1 shadow-card">
           <button
             type="button"
             onClick={() => setTab('pos')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               tab === 'pos'
                 ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-foreground hover:bg-surface'
+                : 'text-foreground hover:bg-surface-muted'
             }`}
           >
-            <ShoppingCart className="h-3.5 w-3.5" />
+            <FlatPosTerminalIcon className="h-4 w-4 shrink-0" />
             <span>Quick Billing POS</span>
             <kbd
               className={`hidden rounded px-1 py-0.2 font-mono text-[10px] sm:inline ${
-                tab === 'pos' ? 'bg-white/20 text-primary-foreground' : 'bg-surface text-muted border border-border'
+                tab === 'pos' ? 'bg-white/20 text-primary-foreground' : 'bg-surface-muted text-muted border border-border'
               }`}
             >
               Alt+1
@@ -833,14 +876,14 @@ export function BillingCounterPage() {
           <button
             type="button"
             onClick={() => setTab('dues')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               tab === 'dues'
                 ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-foreground hover:bg-surface'
+                : 'text-foreground hover:bg-surface-muted'
             }`}
           >
-            <Wallet className="h-3.5 w-3.5" />
-            <span>Doctor Orders &amp; Pending Dues</span>
+            <FlatPendingQueueIcon className="h-4 w-4 shrink-0" />
+            <span>Doctor Orders &amp; Dues</span>
             {(stats?.pendingDuesCount ?? 0) > 0 && (
               <span className="rounded-full bg-danger px-1.5 py-0.2 font-mono text-[10px] font-bold text-white tabular-nums">
                 {stats?.pendingDuesCount}
@@ -848,7 +891,7 @@ export function BillingCounterPage() {
             )}
             <kbd
               className={`hidden rounded px-1 py-0.2 font-mono text-[10px] sm:inline ${
-                tab === 'dues' ? 'bg-white/20 text-primary-foreground' : 'bg-surface text-muted border border-border'
+                tab === 'dues' ? 'bg-white/20 text-primary-foreground' : 'bg-surface-muted text-muted border border-border'
               }`}
             >
               Alt+2
@@ -858,17 +901,17 @@ export function BillingCounterPage() {
           <button
             type="button"
             onClick={() => setTab('shift')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               tab === 'shift'
                 ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'text-foreground hover:bg-surface'
+                : 'text-foreground hover:bg-surface-muted'
             }`}
           >
-            <Clock className="h-3.5 w-3.5" />
+            <FlatShiftDrawerIcon className="h-4 w-4 shrink-0" />
             <span>Cashier Shift &amp; Handover</span>
             <kbd
               className={`hidden rounded px-1 py-0.2 font-mono text-[10px] sm:inline ${
-                tab === 'shift' ? 'bg-white/20 text-primary-foreground' : 'bg-surface text-muted border border-border'
+                tab === 'shift' ? 'bg-white/20 text-primary-foreground' : 'bg-surface-muted text-muted border border-border'
               }`}
             >
               Alt+3
@@ -1110,18 +1153,21 @@ export function BillingCounterPage() {
                         idx === catHighlightIdx ? 'bg-primary/5' : 'hover:bg-surface-muted/60'
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-xs font-medium text-foreground">{item.name}</span>
-                          <span
-                            className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase ${catalogPillClass(item.category)}`}
-                          >
-                            {item.category}
-                          </span>
-                        </div>
-                        <div className="truncate text-[11px] text-muted">
-                          <span className="font-mono">{item.code}</span>
-                          {item.subtitle ? ` · ${item.subtitle}` : ''}
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        {catalogCategoryIcon(item.category)}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-xs font-medium text-foreground">{item.name}</span>
+                            <span
+                              className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase ${catalogPillClass(item.category)}`}
+                            >
+                              {item.category}
+                            </span>
+                          </div>
+                          <div className="truncate text-[11px] text-muted">
+                            <span className="font-mono">{item.code}</span>
+                            {item.subtitle ? ` · ${item.subtitle}` : ''}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1584,6 +1630,7 @@ export function BillingCounterPage() {
                 ['F2 or /', 'Search Queue by Patient / MRN'],
                 ['↑ / ↓', 'Move Between Patient Cards'],
                 ['Enter or F9', 'Open Collect Payment Modal'],
+                ['F6 (in Modal)', 'Give Counter Discount (% or Flat)'],
                 ['1 / 2 / 3 / 4', 'Cash / QR / Card / Bank (in Modal)'],
                 ['P or Enter', 'Print 80mm Receipt (after pay)'],
               ].map(([k, desc]) => (
@@ -1676,6 +1723,7 @@ export function BillingCounterPage() {
               <div className="text-xs">
                 <div className="font-semibold">
                   {settledReceipt.receiptNumber} · {formatMoney(settledReceipt.totalCollected)}
+                  {settledReceipt.totalDiscount > 0 ? ` (Saved ${formatMoney(settledReceipt.totalDiscount)})` : ''}
                 </div>
                 <div>
                   {settledReceipt.patientName}
@@ -1765,6 +1813,16 @@ export function BillingCounterPage() {
             </div>
 
             <div className="flex flex-col gap-2">
+              {completedInvoice.orderId && (
+                <Link
+                  to={`/app/orders/${completedInvoice.orderId}`}
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+                >
+                  <FlatLabOrderIcon className="h-4 w-4" />
+                  Dispatched to Lab Order {completedInvoice.orderNumber} (Samples Ready)
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              )}
               <Button onClick={() => printThermalReceipt(completedInvoice)}>
                 <Printer className="h-4 w-4" />
                 Print 80mm Thermal Receipt (Enter / P)

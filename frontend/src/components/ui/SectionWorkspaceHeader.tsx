@@ -15,6 +15,7 @@ import {
   FlatLabOrderIcon,
   FlatReflexBoltIcon,
 } from '@/features/pathology/PathologyFlatIcons';
+import { FlatPosTerminalIcon } from '@/features/billing/BillingFlatIcons';
 import {
   FlatCommAutomationIcon,
   FlatCommCampaignsIcon,
@@ -115,7 +116,7 @@ const SECTION_CONFIGS: Record<WorkspaceSectionKey, SectionConfig> = {
     badge: 'Finance & Billing',
     icon: FlatFinRevenueIcon,
     steps: [
-      { key: 'billing-counter', label: 'Billing Counter', hint: 'Cashier POS & shifts', to: '/app/billing-counter', icon: FlatFinInvoicesIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
+      { key: 'billing-counter', label: 'Billing Counter', hint: 'Cashier POS & shifts', to: '/app/billing-counter', icon: FlatPosTerminalIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { key: 'revenue', label: 'Revenue', hint: 'Collections', to: '/app/revenue', icon: FlatFinRevenueIcon, anyPermission: [PERMISSIONS.REPORTING_READ] },
       { key: 'invoices', label: 'Invoices', hint: 'Patient bills', to: '/app/invoices', icon: FlatFinInvoicesIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { key: 'refunds', label: 'Refunds', hint: 'Approvals', to: '/app/refunds', icon: FlatFinRefundsIcon, anyPermission: [PERMISSIONS.PAYMENT_READ] },

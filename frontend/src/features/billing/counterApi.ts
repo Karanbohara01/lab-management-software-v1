@@ -4,6 +4,7 @@ import type { InvoiceDetail, PaymentMethod } from './types';
 
 export interface CounterCatalogItem {
   key: string;
+  sourceId: number | null;
   category: 'OPD' | 'PROCEDURE' | 'LAB' | 'RADIOLOGY' | string;
   code: string;
   name: string;
@@ -12,6 +13,7 @@ export interface CounterCatalogItem {
 }
 
 export interface QuickBillLinePayload {
+  sourceId?: number;
   code: string;
   name: string;
   category?: string;
@@ -72,6 +74,9 @@ export interface PendingDueItem {
 export interface SettleItemsPayload {
   items: { kind: string; id: number }[];
   payments: SplitPaymentTenderPayload[];
+  discountType?: DiscountType;
+  discountValue?: number;
+  discountReason?: string;
   buyerPan?: string;
   notes?: string;
 }
@@ -82,6 +87,7 @@ export interface SettledItemResult {
   refNumber: string;
   department: string;
   description: string;
+  discountApplied: number;
   amountCollected: number;
   invoiceId: number | null;
   invoiceNumber: string | null;
@@ -96,6 +102,7 @@ export interface SettleItemsResponse {
   labAddress: string | null;
   labPhone: string | null;
   labPan: string | null;
+  totalDiscount: number;
   totalCollected: number;
   payments: SplitPaymentTenderPayload[];
   settledItems: SettledItemResult[];

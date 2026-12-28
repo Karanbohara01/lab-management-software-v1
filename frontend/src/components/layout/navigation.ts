@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { FlatDashTrendIcon } from '@/features/dashboard/components/DashboardFlatIcons';
+import { FlatPosTerminalIcon } from '@/features/billing/BillingFlatIcons';
 import {
   FlatDoctorDeskIcon,
   FlatQueueTvIcon,
@@ -219,7 +220,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Finance',
     items: [
-      { label: 'Billing Counter', to: '/app/billing-counter', icon: FlatPharmPosIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
+      { label: 'Billing Counter', to: '/app/billing-counter', icon: FlatPosTerminalIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { label: 'Revenue', to: '/app/revenue', icon: FlatFinRevenueIcon, anyPermission: [PERMISSIONS.REPORTING_READ] },
       { label: 'Invoices', to: '/app/invoices', icon: FlatFinInvoicesIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { label: 'Refunds', to: '/app/refunds', icon: FlatFinRefundsIcon, anyPermission: [PERMISSIONS.PAYMENT_READ] },

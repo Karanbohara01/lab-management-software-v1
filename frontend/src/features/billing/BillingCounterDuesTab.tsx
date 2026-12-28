@@ -5,6 +5,7 @@ import {
   CheckSquare,
   CornerDownLeft,
   CreditCard,
+  Percent,
   Phone,
   Plus,
   QrCode,
@@ -22,7 +23,16 @@ import { Modal } from '@/components/ui/Modal';
 import { formatMoney } from '@/lib/money';
 import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
+import type { DiscountType } from '@/features/orders/types';
 import type { PaymentMethod } from './types';
+import {
+  FlatDentalDeskIcon,
+  FlatDermDeskIcon,
+  FlatFinInvoicesIcon,
+  FlatRadWorklistIcon,
+} from '@/components/ui/SectionFlatIcons';
+import { FlatLabOrderIcon } from '@/features/pathology/PathologyFlatIcons';
+import { FlatTokenTicketIcon } from '@/features/opd/OpdFlatIcons';
 import {
   billingCounterApi,
   type PendingDueItem,
@@ -115,6 +125,26 @@ function kindPillClasses(d: PendingDueItem): string {
   }
 }
 
+function kindFlatIcon(d: PendingDueItem) {
+  switch (d.kind) {
+    case 'LAB_ORDER':
+      return <FlatLabOrderIcon className="h-4 w-4 shrink-0" />;
+    case 'RADIOLOGY_ORDER':
+      return <FlatRadWorklistIcon className="h-4 w-4 shrink-0" />;
+    case 'OPD_PROCEDURE':
+    case 'OPD_VISIT':
+      return <FlatTokenTicketIcon className="h-4 w-4 shrink-0" />;
+    case 'DENTAL_VISIT':
+    case 'DENTAL_TREATMENT':
+      return <FlatDentalDeskIcon className="h-4 w-4 shrink-0" />;
+    case 'DERM_VISIT':
+    case 'DERM_SESSION':
+      return <FlatDermDeskIcon className="h-4 w-4 shrink-0" />;
+    default:
+      return <FlatFinInvoicesIcon className="h-4 w-4 shrink-0" />;
+  }
+}
+
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'P';
@@ -150,6 +180,7 @@ export function BillingCounterDuesTab({
 }: Props) {
   const toast = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const discountInputRef = useRef<HTMLInputElement>(null);
   const cashGivenRef = useRef<HTMLInputElement>(null);
 
   const [deptFilter, setDeptFilter] = useState<DeptFilter>('ALL');
@@ -159,7 +190,11 @@ export function BillingCounterDuesTab({
   // Settlement modal state
   const [settlingItems, setSettlingItems] = useState<PendingDueItem[] | null>(null);
   const [settlingPatientLabel, setSettlingPatientLabel] = useState('');
+  const [discountType, setDiscountType] = useState<DiscountType>('NONE');
+  const [discountValue, setDiscountValue] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
   const [tenders, setTenders] = useState<SplitPaymentTenderPayload[]>([]);
+  const [tenderAutoSync, setTenderAutoSync] = useState(true);
   const [cashGiven, setCashGiven] = useState('');
   const [buyerPan, setBuyerPan] = useState('');
   const [notes, setNotes] = useState('');
@@ -244,7 +279,11 @@ export function BillingCounterDuesTab({
       const sum = Number(items.reduce((s, x) => s + x.balanceDue, 0).toFixed(2));
       setSettlingItems(items);
       setSettlingPatientLabel(patientLabel);
+      setDiscountType('NONE');
+      setDiscountValue('');
+      setDiscountReason('');
       setTenders([{ amount: sum, method: 'CASH', reference: '', note: '' }]);
+      setTenderAutoSync(true);
       setCashGiven('');
       setBuyerPan('');
       setNotes('');
@@ -252,10 +291,51 @@ export function BillingCounterDuesTab({
     [toast],
   );
 
-  const modalDueTotal = useMemo(
+  const modalGrossTotal = useMemo(
     () => Number((settlingItems ?? []).reduce((s, x) => s + x.balanceDue, 0).toFixed(2)),
     [settlingItems],
   );
+  // Already-issued IRD invoices are immutable; discount applies to unbilled doctor orders before IRD issuance.
+  const modalDiscountEligibleTotal = useMemo(
+    () =>
+      Number(
+        (settlingItems ?? [])
+          .filter((x) => x.kind !== 'INVOICE')
+          .reduce((s, x) => s + x.balanceDue, 0)
+          .toFixed(2),
+      ),
+    [settlingItems],
+  );
+  const hasIssuedInvoiceSelected = useMemo(
+    () => (settlingItems ?? []).some((x) => x.kind === 'INVOICE'),
+    [settlingItems],
+  );
+  const computedDiscount = useMemo(() => {
+    const val = parseFloat(discountValue || '0');
+    if (discountType === 'NONE' || Number.isNaN(val) || val <= 0 || modalDiscountEligibleTotal <= 0) return 0;
+    if (discountType === 'PERCENT') {
+      const pct = Math.min(100, Math.max(0, val));
+      return Number(((modalDiscountEligibleTotal * pct) / 100).toFixed(2));
+    }
+    return Number(Math.min(modalDiscountEligibleTotal, Math.max(0, val)).toFixed(2));
+  }, [discountType, discountValue, modalDiscountEligibleTotal]);
+
+  const modalDueTotal = useMemo(
+    () => Math.max(0, Number((modalGrossTotal - computedDiscount).toFixed(2))),
+    [modalGrossTotal, computedDiscount],
+  );
+
+  // Auto-sync single payment tender whenever discount changes Net Payable
+  useEffect(() => {
+    if (settlingItems && tenderAutoSync && tenders.length === 1) {
+      setTenders((prev) => {
+        const first = prev[0];
+        if (!first) return [{ amount: modalDueTotal, method: 'CASH', reference: '', note: '' }];
+        return [{ ...first, amount: modalDueTotal }];
+      });
+    }
+  }, [settlingItems, modalDueTotal, tenderAutoSync, tenders.length]);
+
   const totalTendered = tenders.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
   const remaining = Math.max(0, Number((modalDueTotal - totalTendered).toFixed(2)));
   const cashTenderTotal = tenders
@@ -268,6 +348,7 @@ export function BillingCounterDuesTab({
   }, [cashGiven, cashTenderTotal]);
 
   const addSplitRow = useCallback(() => {
+    setTenderAutoSync(false);
     setTenders((prev) => [
       ...prev,
       { amount: remaining > 0 ? remaining : 0, method: 'DIGITAL_WALLET', reference: '', note: '' },
@@ -284,26 +365,32 @@ export function BillingCounterDuesTab({
         reference: t.reference?.trim() || undefined,
         note: t.note?.trim() || undefined,
       }));
-    if (valid.length === 0) {
+    if (valid.length === 0 && modalDueTotal > 0) {
       toast.error('Enter a payment amount greater than 0');
       return;
     }
     if (totalTendered > modalDueTotal + 0.01) {
       toast.error(
-        `Total payment (${formatMoney(totalTendered)}) exceeds selected due (${formatMoney(modalDueTotal)})`,
+        `Total payment (${formatMoney(totalTendered)}) exceeds Net Payable (${formatMoney(modalDueTotal)})`,
       );
       return;
     }
     setSaving(true);
     try {
+      const discValNum = parseFloat(discountValue || '0') || 0;
       const res = await billingCounterApi.settleItems({
         items: settlingItems.map((it) => ({ kind: it.kind, id: it.id })),
         payments: valid,
+        discountType: computedDiscount > 0 ? discountType : 'NONE',
+        discountValue: computedDiscount > 0 ? discValNum : 0,
+        discountReason: discountReason.trim() || undefined,
         buyerPan: buyerPan.trim() || undefined,
         notes: notes.trim() || undefined,
       });
       toast.success(
-        `Settled ${res.settledItems.length} order(s) · ${formatMoney(res.totalCollected)} collected`,
+        `Settled ${res.settledItems.length} order(s) · ${formatMoney(res.totalCollected)} collected${
+          res.totalDiscount > 0 ? ` (Discount ${formatMoney(res.totalDiscount)})` : ''
+        }`,
       );
       setSettlingItems(null);
       onSettled(res);
@@ -312,7 +399,21 @@ export function BillingCounterDuesTab({
     } finally {
       setSaving(false);
     }
-  }, [settlingItems, saving, tenders, totalTendered, modalDueTotal, buyerPan, notes, toast, onSettled]);
+  }, [
+    settlingItems,
+    saving,
+    tenders,
+    totalTendered,
+    modalDueTotal,
+    computedDiscount,
+    discountType,
+    discountValue,
+    discountReason,
+    buyerPan,
+    notes,
+    toast,
+    onSettled,
+  ]);
 
   // Keyboard shortcuts for Dues Queue & Settlement Modal
   useEffect(() => {
@@ -323,7 +424,14 @@ export function BillingCounterDuesTab({
 
       // Inside Collect Payment Modal
       if (settlingItems) {
-        if (e.key === 'F7') {
+        if (e.key === 'F6' && modalDiscountEligibleTotal > 0) {
+          e.preventDefault();
+          if (discountType === 'NONE') setDiscountType('PERCENT');
+          setTimeout(() => {
+            discountInputRef.current?.focus();
+            discountInputRef.current?.select();
+          }, 20);
+        } else if (e.key === 'F7') {
           e.preventDefault();
           cashGivenRef.current?.focus();
           cashGivenRef.current?.select();
@@ -338,6 +446,7 @@ export function BillingCounterDuesTab({
           const mode = QUICK_TENDER_MODES[idx];
           if (mode) {
             e.preventDefault();
+            setTenderAutoSync(true);
             setTenders([{ amount: modalDueTotal, method: mode.value, reference: '', note: '' }]);
           }
         }
@@ -373,6 +482,8 @@ export function BillingCounterDuesTab({
     focusedGroupIdx,
     uncheckedKeys,
     modalDueTotal,
+    modalDiscountEligibleTotal,
+    discountType,
     addSplitRow,
     handleConfirmSettle,
     openSettleModal,
@@ -566,6 +677,7 @@ export function BillingCounterDuesTab({
                           </button>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
+                              {kindFlatIcon(item)}
                               <span
                                 className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${kindPillClasses(item)}`}
                               >
@@ -655,11 +767,130 @@ export function BillingCounterDuesTab({
               ))}
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted px-3.5 py-2.5 text-sm">
-              <span className="font-medium text-muted">Total Payable</span>
-              <span className="font-mono text-lg font-bold text-danger tabular-nums">
-                {formatMoney(modalDueTotal)}
-              </span>
+            {/* Counter Discount Section (F6) */}
+            {modalDiscountEligibleTotal > 0 ? (
+              <div className="space-y-2 rounded-lg border border-border bg-surface-muted/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    <Percent className="h-3.5 w-3.5 text-primary" />
+                    Counter Discount
+                    <kbd className="rounded border border-border bg-surface px-1 font-mono text-[10px]">F6</kbd>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[
+                      { label: 'No Disc', type: 'NONE' as DiscountType, val: '', reason: '' },
+                      { label: '5%', type: 'PERCENT' as DiscountType, val: '5', reason: '' },
+                      { label: '10%', type: 'PERCENT' as DiscountType, val: '10', reason: 'Senior Citizen / Courtesy' },
+                      { label: '15%', type: 'PERCENT' as DiscountType, val: '15', reason: 'Courtesy Discount' },
+                      { label: '20%', type: 'PERCENT' as DiscountType, val: '20', reason: 'Staff / Family' },
+                    ].map((preset) => {
+                      const active =
+                        discountType === preset.type &&
+                        (preset.type === 'NONE' || discountValue === preset.val);
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setDiscountType(preset.type);
+                            setDiscountValue(preset.val);
+                            if (preset.reason && !discountReason) setDiscountReason(preset.reason);
+                            if (preset.type === 'NONE') setDiscountReason('');
+                          }}
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                            active
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-border bg-surface text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-12 gap-2">
+                  <div className="col-span-4">
+                    <Select
+                      size="sm"
+                      value={discountType}
+                      onChange={(e) => {
+                        const next = e.target.value as DiscountType;
+                        setDiscountType(next);
+                        if (next === 'NONE') {
+                          setDiscountValue('');
+                          setDiscountReason('');
+                        }
+                      }}
+                      options={[
+                        { value: 'NONE', label: 'No Discount' },
+                        { value: 'PERCENT', label: 'Percent (%)' },
+                        { value: 'AMOUNT', label: 'Flat (NPR)' },
+                      ]}
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <Input
+                      ref={discountInputRef}
+                      type="number"
+                      min="0"
+                      max={discountType === 'PERCENT' ? 100 : modalDiscountEligibleTotal}
+                      step="0.01"
+                      disabled={discountType === 'NONE'}
+                      className="h-8 bg-surface font-mono text-xs tabular-nums"
+                      placeholder={discountType === 'PERCENT' ? '0 %' : '0.00'}
+                      value={discountValue}
+                      onChange={(e) => setDiscountValue(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-span-5">
+                    <Input
+                      disabled={discountType === 'NONE'}
+                      className="h-8 bg-surface text-xs"
+                      placeholder="Reason (Senior, Staff, Doctor...)"
+                      value={discountReason}
+                      onChange={(e) => setDiscountReason(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {hasIssuedInvoiceSelected && (
+                  <p className="text-[10px] text-muted">
+                    Note: Counter discount applies to unbilled doctor orders ({formatMoney(modalDiscountEligibleTotal)}). Already-issued IRD invoices cannot be discounted after issuance.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-border bg-surface-muted/40 px-3 py-2 text-[11px] text-muted">
+                This IRD tax invoice is already issued — per IRD rules, discounts can only be applied before issuance (use Credit Note / Refund for post-issue adjustments).
+              </p>
+            )}
+
+            {/* Totals Breakdown */}
+            <div className="space-y-1 rounded-lg border border-border bg-surface-muted px-3.5 py-2.5 text-xs">
+              {computedDiscount > 0 && (
+                <>
+                  <div className="flex justify-between text-muted">
+                    <span>Gross Total</span>
+                    <span className="font-mono tabular-nums">{formatMoney(modalGrossTotal)}</span>
+                  </div>
+                  <div className="flex justify-between font-medium text-success">
+                    <span>
+                      Counter Discount{' '}
+                      {discountType === 'PERCENT' && discountValue ? `(${discountValue}%)` : ''}
+                      {discountReason ? ` · ${discountReason}` : ''}
+                    </span>
+                    <span className="font-mono tabular-nums">-{formatMoney(computedDiscount)}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex items-center justify-between pt-0.5 text-sm">
+                <span className="font-semibold text-foreground">Net Payable</span>
+                <span className="font-mono text-lg font-bold text-danger tabular-nums">
+                  {formatMoney(modalDueTotal)}
+                </span>
+              </div>
             </div>
 
             {/* 1-Click Quick Payment Mode Bar */}
@@ -726,11 +957,12 @@ export function BillingCounterDuesTab({
                       step="0.01"
                       className="h-8 font-mono text-xs tabular-nums"
                       value={row.amount}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setTenderAutoSync(false);
                         setTenders((prev) =>
                           prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r)),
-                        )
-                      }
+                        );
+                      }}
                     />
                   </div>
                   <div className="col-span-3">
