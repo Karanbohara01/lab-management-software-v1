@@ -134,9 +134,9 @@ export function PathologyHeader({
           <motion.div
             whileHover={skipMotion ? undefined : { scale: 1.08, rotate: -4 }}
             transition={SPRING_SNAPPY}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface shadow-sm sm:h-10 sm:w-10"
+            className="flex h-9 w-9 shrink-0 items-center justify-center transition-transform hover:scale-105 sm:h-10 sm:w-10"
           >
-            <FlatMicroscopeIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+            <FlatMicroscopeIcon className="h-7 w-7 sm:h-8 sm:w-8" />
           </motion.div>
           <div className="min-w-0">
             <h1 className="font-display text-heading-4 font-bold text-foreground sm:text-heading-3">

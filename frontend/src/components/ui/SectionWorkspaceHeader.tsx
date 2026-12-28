@@ -236,9 +236,7 @@ export function SectionWorkspaceHeader({
       <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
         <div className="flex flex-col gap-3 border-b border-border/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-surface-muted/50 shadow-xs">
-              <HeroIcon className="h-5 w-5" />
-            </div>
+            <HeroIcon className="h-7 w-7 shrink-0" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <h1 className="font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">

@@ -71,9 +71,7 @@ export function MobileSectionAppBar({
           >
             <ChevronLeft className="h-5 w-5" />
           </Link>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-            <ActiveIcon className="h-5 w-5" />
-          </div>
+          <ActiveIcon className="h-6 w-6 shrink-0" />
           <div className="min-w-0">
             <h1 className="font-display text-sm font-bold leading-tight text-foreground truncate">
               {title}

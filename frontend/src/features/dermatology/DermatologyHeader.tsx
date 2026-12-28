@@ -92,9 +92,7 @@ export function DermatologyHeader({ title, description, actions }: DermatologyHe
       <div className="mb-4 hidden overflow-hidden rounded-xl border border-border bg-surface shadow-card sm:block" data-print-hide>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-surface-muted/35 px-4 py-2.5 lg:px-5">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-            <FlatDermDeskIcon className="h-6 w-6" />
-          </div>
+          <FlatDermDeskIcon className="h-7 w-7 shrink-0" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">

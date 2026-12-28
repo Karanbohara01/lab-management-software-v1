@@ -99,9 +99,7 @@ export function PlatformHeader({
       <div className="mb-5 hidden sm:block">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-            <HeroIcon className="h-6 w-6" />
-          </span>
+          <HeroIcon className="h-7 w-7 shrink-0" />
           <div className="min-w-0">
             <h1 className="text-heading-2 text-foreground">{title}</h1>
             {description && <p className="mt-0.5 max-w-prose text-sm text-muted">{description}</p>}

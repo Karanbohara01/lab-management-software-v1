@@ -132,9 +132,7 @@ export function KpiHero({ summary }: { summary: DashboardSummary }) {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-xs font-medium text-muted">{m.label}</span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-surface-muted/50">
-                <Icon className="h-5 w-5" />
-              </span>
+              <Icon className="h-6 w-6 shrink-0" />
             </div>
 
             <div className="mt-3">

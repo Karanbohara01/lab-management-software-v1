@@ -782,9 +782,7 @@ export function BillingCounterPage() {
                 {stats?.todayBillsCount ?? 0} {stats?.todayBillsCount === 1 ? 'bill' : 'bills'} issued today
               </div>
             </div>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary/5">
-              <FlatCounterCollectionIcon className="h-7 w-7" />
-            </div>
+            <FlatCounterCollectionIcon className="h-8 w-8 shrink-0" />
           </div>
         </div>
 
@@ -801,9 +799,7 @@ export function BillingCounterPage() {
                 Refunds: {formatMoney(stats?.todayRefunds ?? 0)}
               </div>
             </div>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50/90 dark:border-emerald-800/60 dark:bg-emerald-950/35">
-              <FlatCashNoteIcon className="h-7 w-7" />
-            </div>
+            <FlatCashNoteIcon className="h-8 w-8 shrink-0" />
           </div>
         </div>
 
@@ -820,9 +816,7 @@ export function BillingCounterPage() {
                 QR/Bank: {formatMoney(stats?.todayDigital ?? 0)} · Card: {formatMoney(stats?.todayCard ?? 0)}
               </div>
             </div>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-200/80 bg-sky-50/90 dark:border-sky-800/60 dark:bg-sky-950/35">
-              <FlatQrTerminalIcon className="h-7 w-7" />
-            </div>
+            <FlatQrTerminalIcon className="h-8 w-8 shrink-0" />
           </div>
         </div>
 
@@ -843,9 +837,7 @@ export function BillingCounterPage() {
                 {stats?.pendingDuesCount ?? 0} unpaid items · Click to collect
               </div>
             </div>
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-rose-200/80 bg-rose-50/90 dark:border-rose-800/60 dark:bg-rose-950/35">
-              <FlatPendingQueueIcon className="h-7 w-7" />
-            </div>
+            <FlatPendingQueueIcon className="h-8 w-8 shrink-0" />
           </div>
         </button>
       </div>
