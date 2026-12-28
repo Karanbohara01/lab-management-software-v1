@@ -1037,6 +1037,10 @@ public class PathologyOpsService {
     }
 
     @Transactional
+    private static boolean isReferenceLab(LabB2bPartner partner) {
+        return partner != null && "REFERENCE_LAB".equalsIgnoreCase(partner.getPartnerType());
+    }
+
     public B2bLedgerEntryResponse recordPartnerPayment(Long partnerId, B2bPaymentRequest req) {
         LabB2bPartner partner = TenantGuard.owned(b2bPartnerRepository.findById(partnerId), LabB2bPartner::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("B2bPartner", partnerId));
@@ -1047,11 +1051,10 @@ public class PathologyOpsService {
         if (!List.of("PAYMENT", "CREDIT_NOTE", "ADJUSTMENT", "CHARGE").contains(type)) {
             throw ApiException.conflict("Unsupported ledger entry type: " + type);
         }
-        // A settlement has to reach the invoices it pays for, not just the account balance —
-        // otherwise client-billed invoices stay ISSUED/unpaid forever and reception keeps chasing
-        // a patient who owes nothing. ClientLedgerService allocates oldest-invoice-first and books
-        // each slice exactly once. The other entry types are pure account adjustments and stay here.
-        if ("PAYMENT".equals(type)) {
+        boolean refLab = isReferenceLab(partner);
+        // For B2B Clients (Receivables), a PAYMENT settles oldest client-billed invoices first.
+        // For Reference Labs (Payables), a PAYMENT pays down what WE owe the reference lab (AP 2010).
+        if ("PAYMENT".equals(type) && !refLab) {
             ClientLedgerService.Settlement settlement = clientLedgerService.settle(
                     partnerId, req.amount().abs(), req.paymentMethod(), req.referenceNo(),
                     req.entryDate(), req.description());
@@ -1073,7 +1076,9 @@ public class PathologyOpsService {
         String refNo = trimToNull(req.referenceNo());
         String desc = StringUtils.hasText(req.description())
                 ? req.description().trim()
-                : ("PAYMENT".equals(type) ? "B2B Settlement received via " + method : type + " entry");
+                : ("PAYMENT".equals(type)
+                        ? (refLab ? "Outsource payment to reference lab via " + method : "B2B Settlement received via " + method)
+                        : (refLab ? "Outsource " + type.toLowerCase() + " entry" : type + " entry"));
 
         LabB2bLedgerEntry entry = new LabB2bLedgerEntry();
         entry.setPartner(partner);
@@ -1087,19 +1092,36 @@ public class PathologyOpsService {
         entry.setPostedBy(CurrentUser.username());
         LabB2bLedgerEntry saved = ledgerEntryRepository.save(entry);
 
-        if ("PAYMENT".equals(type)) {
-            accountingBridgeService.onB2bPaymentReceived(
-                    partner.getId(), partner.getCode(), partner.getName(),
-                    saved.getId(), amt.abs(), method, refNo);
-        } else if ("CREDIT_NOTE".equals(type) || "ADJUSTMENT".equals(type)) {
-            // Previously posted nothing at all, so writing off a client's balance moved their
-            // statement while AR kept carrying the debt. `delta` rather than the absolute amount:
-            // a negative ADJUSTMENT increases what they owe.
-            accountingBridgeService.onB2bCreditNotePosted(
-                    partner.getId(), partner.getCode(), partner.getName(),
-                    saved.getId(), delta.negate(), type, desc);
+        if (refLab) {
+            if ("PAYMENT".equals(type)) {
+                accountingBridgeService.onOutsourcePaymentPaid(
+                        partner.getId(), partner.getCode(), partner.getName(),
+                        saved.getId(), amt.abs(), method, refNo);
+            } else if ("CHARGE".equals(type)) {
+                accountingBridgeService.onOutsourceCostPosted(
+                        partner.getId(), partner.getCode(), partner.getName(),
+                        saved.getId(), refNo != null ? refNo : ("OUT-" + saved.getId()), amt.abs());
+            } else if ("CREDIT_NOTE".equals(type) || "ADJUSTMENT".equals(type)) {
+                accountingBridgeService.onOutsourceCreditNotePosted(
+                        partner.getId(), partner.getCode(), partner.getName(),
+                        saved.getId(), delta.negate(), type, desc);
+            }
+        } else {
+            if ("PAYMENT".equals(type)) {
+                accountingBridgeService.onB2bPaymentReceived(
+                        partner.getId(), partner.getCode(), partner.getName(),
+                        saved.getId(), amt.abs(), method, refNo);
+            } else if ("CHARGE".equals(type)) {
+                accountingBridgeService.onB2bChargePosted(
+                        partner.getId(), partner.getCode(), partner.getName(),
+                        saved.getId(), refNo != null ? refNo : ("B2B-" + saved.getId()), amt.abs());
+            } else if ("CREDIT_NOTE".equals(type) || "ADJUSTMENT".equals(type)) {
+                accountingBridgeService.onB2bCreditNotePosted(
+                        partner.getId(), partner.getCode(), partner.getName(),
+                        saved.getId(), delta.negate(), type, desc);
+            }
         }
-        auditService.record(MODULE, "B2B_LEDGER_" + type, "LabB2bPartner", partnerId,
+        auditService.record(MODULE, (refLab ? "OUTSOURCE_LEDGER_" : "B2B_LEDGER_") + type, "LabB2bPartner", partnerId,
                 type + " of NPR " + amt.abs() + " for " + partner.getCode() + " (Balance: NPR " + newBal + ")",
                 null, null);
         return B2bLedgerEntryResponse.from(saved);
@@ -1107,7 +1129,9 @@ public class PathologyOpsService {
 
     private void postLedgerChargeForTransfer(LabOutsourceOrder o, String actor) {
         if (o == null || o.isLedgerPosted()) return;
-        if (!"INBOUND".equalsIgnoreCase(o.getDirection())) return;
+        boolean outbound = "OUTBOUND".equalsIgnoreCase(o.getDirection());
+        boolean inbound = "INBOUND".equalsIgnoreCase(o.getDirection());
+        if (!inbound && !outbound) return;
         BigDecimal charge = o.getSendOutCost() != null ? o.getSendOutCost() : BigDecimal.ZERO;
         if (charge.signum() <= 0) return;
 
@@ -1124,15 +1148,22 @@ public class PathologyOpsService {
         entry.setRunningBalance(newBal);
         entry.setReferenceNo(o.getOutsourceNumber());
         entry.setTransferId(o.getId());
-        String desc = "B2B Referral " + o.getOutsourceNumber() + " — " + o.getPatientName() + " (" + o.getTestName() + ")";
+        String desc = (outbound ? "Outsource Cost " : "B2B Referral ")
+                + o.getOutsourceNumber() + " — " + o.getPatientName() + " (" + o.getTestName() + ")";
         entry.setDescription(desc.length() > 300 ? desc.substring(0, 297) + "..." : desc);
         entry.setPostedBy(StringUtils.hasText(actor) ? actor : "system");
         ledgerEntryRepository.save(entry);
 
         o.setLedgerPosted(true);
-        accountingBridgeService.onB2bChargePosted(
-                partner.getId(), partner.getCode(), partner.getName(),
-                o.getId(), o.getOutsourceNumber(), charge);
+        if (outbound) {
+            accountingBridgeService.onOutsourceCostPosted(
+                    partner.getId(), partner.getCode(), partner.getName(),
+                    o.getId(), o.getOutsourceNumber(), charge);
+        } else {
+            accountingBridgeService.onB2bChargePosted(
+                    partner.getId(), partner.getCode(), partner.getName(),
+                    o.getId(), o.getOutsourceNumber(), charge);
+        }
     }
 
     private B2bStatementResponse buildPartnerStatement(LabB2bPartner partner, LocalDate from, LocalDate to) {
@@ -1241,9 +1272,16 @@ public class PathologyOpsService {
                 o.setReportedAt(Instant.now());
             }
         }
-        // Auto-post B2B ledger charge when an INBOUND sample reaches REPORTED (if not already posted at accession)
-        if ("REPORTED".equals(st) && "INBOUND".equalsIgnoreCase(o.getDirection()) && !o.isLedgerPosted()) {
-            postLedgerChargeForTransfer(o, CurrentUser.username());
+        // Auto-post ledger entry:
+        // - INBOUND (B2B Client): posts Receivable CHARGE when reaching REPORTED (if not posted at accession)
+        // - OUTBOUND (Reference Lab): posts Payable CHARGE when DISPATCHED, RECEIVED, or REPORTED
+        if (!o.isLedgerPosted()) {
+            if ("REPORTED".equals(st) && "INBOUND".equalsIgnoreCase(o.getDirection())) {
+                postLedgerChargeForTransfer(o, CurrentUser.username());
+            } else if ("OUTBOUND".equalsIgnoreCase(o.getDirection())
+                    && ("DISPATCHED".equals(st) || "RECEIVED".equals(st) || "REPORTED".equals(st))) {
+                postLedgerChargeForTransfer(o, CurrentUser.username());
+            }
         }
         return OutsourceOrderResponse.from(o);
     }

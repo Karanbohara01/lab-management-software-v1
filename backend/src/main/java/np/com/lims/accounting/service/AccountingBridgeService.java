@@ -1016,6 +1016,119 @@ public class AccountingBridgeService {
         }
     }
 
+    /**
+     * Outbound Reference Lab outsourcing cost accrual (Accounts Payable).
+     * Dr Outsource Lab Expense (5030 / 5010 / 5100) / Cr 2010 Accounts Payable.
+     */
+    @Transactional
+    public void onOutsourceCostPosted(Long partnerId, String partnerCode, String partnerName,
+                                      Long transferId, String transferNumber, BigDecimal amount) {
+        try {
+            if (transferId == null || amount == null || amount.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> ap = accountRepository.findByCode("2010");
+            Optional<Account> expense = accountRepository.findByCode("5030")
+                    .or(() -> accountRepository.findByCode("5010"))
+                    .or(() -> accountRepository.findByCode("5100"));
+            if (ap.isEmpty() || expense.isEmpty()) return;
+
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.JOURNAL,
+                    LocalDate.now(),
+                    "Outsource lab cost " + transferNumber + " — " + partnerName + " (" + partnerCode + ")",
+                    "OUTSOURCE_COST",
+                    transferId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(expense.get().getId(), amount, BigDecimal.ZERO,
+                                    "Outsource test cost " + transferNumber, "OUTSOURCING"),
+                            new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, amount,
+                                    "Outsource payable to " + partnerCode, "OUTSOURCING")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("OUTSOURCING", "OUTSOURCE_COST", transferId, transferNumber, amount, ex);
+        }
+    }
+
+    /**
+     * Outbound Reference Lab payable settlement (money paid TO the reference lab).
+     * Dr 2010 Accounts Payable / Cr Cash or Bank.
+     */
+    @Transactional
+    public void onOutsourcePaymentPaid(Long partnerId, String partnerCode, String partnerName,
+                                       Long ledgerEntryId, BigDecimal amount, String paymentMethod, String referenceNo) {
+        try {
+            if (ledgerEntryId == null || amount == null || amount.signum() <= 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> ap = accountRepository.findByCode("2010");
+            Optional<Account> asset = accountRepository.findByCode(assetCodeForB2bMethod(paymentMethod));
+            if (ap.isEmpty() || asset.isEmpty()) return;
+
+            String methodLabel = paymentMethod != null && !paymentMethod.isBlank() ? paymentMethod : "BANK_TRANSFER";
+            String refSuffix = referenceNo != null && !referenceNo.isBlank() ? " [Ref: " + referenceNo + "]" : "";
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "Outsource lab payment to " + partnerName + " (" + partnerCode + ") via " + methodLabel + refSuffix,
+                    "OUTSOURCE_PAYMENT",
+                    ledgerEntryId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(ap.get().getId(), amount, BigDecimal.ZERO,
+                                    "Clear outsource AP " + partnerCode + refSuffix, "OUTSOURCING"),
+                            new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, amount,
+                                    "Outsource payout " + partnerCode + refSuffix, "OUTSOURCING")
+                    )
+            ));
+        } catch (Exception ex) {
+            recordFailure("OUTSOURCING", "OUTSOURCE_PAYMENT", ledgerEntryId, partnerCode, amount, ex);
+        }
+    }
+
+    /**
+     * Outbound Reference Lab credit note or payable adjustment.
+     * Positive {@code amount} reduces Accounts Payable (Dr 2010 AP / Cr Expense); negative increases it.
+     */
+    @Transactional
+    public void onOutsourceCreditNotePosted(Long partnerId, String partnerCode, String partnerName,
+                                            Long ledgerEntryId, BigDecimal amount, String entryType, String description) {
+        try {
+            if (ledgerEntryId == null || amount == null || amount.signum() == 0) return;
+            accountingService.ensureInitialized();
+            Optional<Account> ap = accountRepository.findByCode("2010");
+            Optional<Account> expense = accountRepository.findByCode("5030")
+                    .or(() -> accountRepository.findByCode("5010"))
+                    .or(() -> accountRepository.findByCode("5100"));
+            if (ap.isEmpty() || expense.isEmpty()) return;
+
+            BigDecimal magnitude = amount.abs();
+            boolean reducesPayable = amount.signum() > 0;
+            String label = (entryType == null ? "Adjustment" : entryType.replace('_', ' ')) + " " + partnerCode;
+            accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.JOURNAL,
+                    LocalDate.now(),
+                    (reducesPayable ? "Outsource credit note from " : "Outsource payable adjustment for ")
+                            + partnerName + " (" + partnerCode + ")"
+                            + (description != null && !description.isBlank() ? " — " + description : ""),
+                    "OUTSOURCE_CREDIT_NOTE",
+                    ledgerEntryId,
+                    true,
+                    reducesPayable
+                            ? List.of(
+                                    new JournalLineRequest(ap.get().getId(), magnitude, BigDecimal.ZERO,
+                                            "Reduce outsource AP " + partnerCode, "OUTSOURCING"),
+                                    new JournalLineRequest(expense.get().getId(), BigDecimal.ZERO, magnitude, label, "OUTSOURCING"))
+                            : List.of(
+                                    new JournalLineRequest(expense.get().getId(), magnitude, BigDecimal.ZERO, label, "OUTSOURCING"),
+                                    new JournalLineRequest(ap.get().getId(), BigDecimal.ZERO, magnitude,
+                                            "Increase outsource AP " + partnerCode, "OUTSOURCING"))
+            ));
+        } catch (Exception ex) {
+            recordFailure("OUTSOURCING", "OUTSOURCE_CREDIT_NOTE", ledgerEntryId, partnerCode, amount, ex);
+        }
+    }
+
     @Transactional
     public Long onLabPoReceived(Long poId, String grnNumber, String poNumber, String supplierName,
                                 BigDecimal subtotal, BigDecimal vatAmount, BigDecimal grandTotal) {

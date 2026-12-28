@@ -100,8 +100,8 @@ export interface B2bExchangePanelProps {
   onRefresh: () => Promise<void>;
 }
 
-/** Lives in the URL so the exchange filter and search survive opening a transfer and coming back. */
-const B2B_PARAMS = { dir: 'ALL', q: '' };
+/** Lives in the URL so the workspace mode (B2B Clients vs Lab Outsourcing) and search survive navigation. */
+const B2B_PARAMS = { mode: 'B2B_CLIENTS', q: '' };
 
 /** A guarded action waiting on the operator's confirmation. */
 interface PendingAction {
@@ -166,10 +166,11 @@ export function B2bExchangePanel({
     }
   };
 
-  // In the URL, like every other list in the app: filtering the exchange table and opening a
-  // transfer used to lose the filter on the way back, and a filtered view could not be shared.
+  // In the URL, like every other list in the app: switching between B2B Clients (Inbound AR)
+  // and Lab Outsourcing (Outbound AP) stays cleanly isolated and shareable.
   const { params, set } = useListParams(B2B_PARAMS);
-  const dirFilter = params.dir as 'ALL' | 'INBOUND' | 'OUTBOUND';
+  const workspaceMode = (params.mode === 'OUTSOURCING' ? 'OUTSOURCING' : 'B2B_CLIENTS') as 'B2B_CLIENTS' | 'OUTSOURCING';
+  const isOutsourceMode = workspaceMode === 'OUTSOURCING';
   const [searchQuery, setSearchQuery] = useSearchInput(params.q, (q) => set({ q }, { replace: true }));
   const [accessioningId, setAccessioningId] = useState<number | null>(null);
 
@@ -239,15 +240,17 @@ export function B2bExchangePanel({
    * <p>Fields are set BEFORE the modal opens, which is what lets useFormDirty baseline against the
    * blank form rather than the previous one.
    */
-  const openPartnerModal = () => {
-    setPType('CLIENT_HOSPITAL');
+  const openPartnerModal = (defaultType?: string) => {
+    setPType(defaultType ?? (isOutsourceMode ? 'REFERENCE_LAB' : 'CLIENT_HOSPITAL'));
     setPCode('');
     setPName('');
     setPContact('');
     setPPhone('');
     setPCity('Kathmandu');
-    setPDiscount('15');
-    setPCredit('100000');
+    setPDiscount(isOutsourceMode ? '0' : '15');
+    setPCredit(isOutsourceMode ? '0' : '100000');
+    setPOpening('');
+    setPOpeningAsOf('');
     setPPin('');
     setPEnforceCredit(false);
     setShowPartnerModal(true);
@@ -345,11 +348,42 @@ export function B2bExchangePanel({
     [releasedReports],
   );
 
+  const b2bClientPartners = useMemo(
+    () => partners.filter((p) => p.partnerType !== 'REFERENCE_LAB'),
+    [partners],
+  );
+  const referenceLabPartners = useMemo(
+    () => partners.filter((p) => p.partnerType === 'REFERENCE_LAB'),
+    [partners],
+  );
+  const visiblePartners = isOutsourceMode ? referenceLabPartners : b2bClientPartners;
+
+  const inboundOrders = useMemo(() => orders.filter((o) => o.direction === 'INBOUND'), [orders]);
+  const outboundOrders = useMemo(() => orders.filter((o) => o.direction !== 'INBOUND'), [orders]);
+  const inboundCount = inboundOrders.length;
+  const outboundCount = outboundOrders.length;
+
+  const totalReceivableAr = useMemo(
+    () => b2bClientPartners.reduce((sum, p) => sum + Math.max(0, p.currentBalance || 0), 0),
+    [b2bClientPartners],
+  );
+  const totalPayableAp = useMemo(
+    () => referenceLabPartners.reduce((sum, p) => sum + Math.max(0, p.currentBalance || 0), 0),
+    [referenceLabPartners],
+  );
+  const totalOutsourceMargin = useMemo(
+    () => outboundOrders.reduce((sum, o) => sum + ((o.patientPrice || 0) - (o.sendOutCost || 0)), 0),
+    [outboundOrders],
+  );
+  const portalEnabledClients = useMemo(
+    () => b2bClientPartners.filter((p) => p.portalEnabled && p.portalToken).length,
+    [b2bClientPartners],
+  );
+
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return orders.filter((o) => {
-      const dir = o.direction === 'INBOUND' ? 'INBOUND' : 'OUTBOUND';
-      if (dirFilter !== 'ALL' && dir !== dirFilter) return false;
+    const pool = isOutsourceMode ? outboundOrders : inboundOrders;
+    return pool.filter((o) => {
       if (!q) return true;
       return (
         o.outsourceNumber.toLowerCase().includes(q) ||
@@ -360,10 +394,7 @@ export function B2bExchangePanel({
         (o.linkedOrderNumber ?? '').toLowerCase().includes(q)
       );
     });
-  }, [orders, dirFilter, searchQuery]);
-
-  const inboundCount = useMemo(() => orders.filter((o) => o.direction === 'INBOUND').length, [orders]);
-  const outboundCount = useMemo(() => orders.filter((o) => o.direction !== 'INBOUND').length, [orders]);
+  }, [inboundOrders, outboundOrders, isOutsourceMode, searchQuery]);
 
   const portalUrlFor = (token: string | null) => {
     if (!token) return '';
@@ -658,61 +689,189 @@ export function B2bExchangePanel({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-      {/* Who owes money, before anything else on the desk */}
-      <ClientReceivablesCard onSettled={onRefresh} />
+    <div className="space-y-4">
+      {/* Clear 2-Mode Workspace Switcher: B2B Clients (Inbound AR) vs Lab Outsourcing (Outbound AP) */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => set({ mode: 'B2B_CLIENTS', q: '' })}
+          aria-pressed={!isOutsourceMode}
+          className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
+            !isOutsourceMode
+              ? 'border-emerald-500/50 bg-emerald-500/[0.06] ring-1 ring-emerald-500/20 shadow-sm'
+              : 'border-border bg-surface hover:border-primary/40 hover:bg-surface-muted/40'
+          }`}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+            <ArrowDownLeft className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-foreground">B2B Clients · Inbound Samples</span>
+              <Badge tone="success" variant="subtle">
+                {b2bClientPartners.length} clients · {inboundCount} samples
+              </Badge>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">
+              Clinics &amp; collection centers sending samples <strong>to us</strong> · Rate cards, Partner Portal &amp;{' '}
+              <strong className="text-emerald-700 dark:text-emerald-400">Accounts Receivable (AR)</strong>
+            </p>
+          </div>
+        </button>
 
-      {/* Partners & Client Portal Links */}
-      <Card className="xl:col-span-4">
-        <CardHeader
-          title="B2B Partners & Client Portals"
-          description="Manage portals, custom contract rates, PIN security, and credit ledgers"
-          action={
-            <Button size="sm" variant="secondary" onClick={openPartnerModal}>
-              <Building2 className="h-3.5 w-3.5" /> Add Partner
-            </Button>
-          }
-        />
-        <CardBody className="space-y-2.5">
-          {partners.length === 0 ? (
-            <div className="py-6 text-center text-xs text-muted">No B2B partners registered yet.</div>
-          ) : (
-            partners.map((p) => {
-              const pUrl = portalUrlFor(p.portalToken);
-              const utilPct =
-                p.creditLimit > 0 ? Math.min(100, Math.round((p.currentBalance / p.creditLimit) * 100)) : 0;
-              return (
-                <div key={p.id} className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-foreground flex items-center gap-1.5">
-                        {p.name}
-                        {p.pinProtected && (
-                          <span title="PIN Protected Portal" className="text-emerald-600">
-                            <Lock className="h-3 w-3" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-muted">
-                        {p.code} · {p.city || 'Nepal'} · Disc {p.discountPercent}%
-                      </div>
-                    </div>
-                    <Badge tone={p.partnerType === 'REFERENCE_LAB' ? 'info' : 'success'}>
-                      {p.partnerType.replace(/_/g, ' ')}
-                    </Badge>
-                  </div>
+        <button
+          type="button"
+          onClick={() => set({ mode: 'OUTSOURCING', q: '' })}
+          aria-pressed={isOutsourceMode}
+          className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
+            isOutsourceMode
+              ? 'border-sky-500/50 bg-sky-500/[0.06] ring-1 ring-sky-500/20 shadow-sm'
+              : 'border-border bg-surface hover:border-primary/40 hover:bg-surface-muted/40'
+          }`}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
+            <ArrowUpRight className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-foreground">Lab Outsourcing · Outbound Referrals</span>
+              <Badge tone="info" variant="subtle">
+                {referenceLabPartners.length} ref labs · {outboundCount} sent out
+              </Badge>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">
+              Reference labs we send specialized tests <strong>out to</strong> · Courier tracking, Margin &amp;{' '}
+              <strong className="text-sky-700 dark:text-sky-400">Accounts Payable (AP)</strong>
+            </p>
+          </div>
+        </button>
+      </div>
 
-                  {/* Balance & Credit Utilization Strip */}
-                  <div className="rounded bg-surface px-2.5 py-1.5 border border-border/70 space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-muted">Receivable Due</span>
-                      <span className="font-mono font-bold text-foreground">
-                        {formatMoney(p.currentBalance)}
-                        {p.creditLimit > 0 && (
-                          <span className="font-normal text-muted"> / {formatMoney(p.creditLimit)}</span>
-                        )}
-                      </span>
+      {/* Mode-Specific Financial & Operational KPI Strip */}
+      {!isOutsourceMode ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">Active B2B Clients</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-foreground">{b2bClientPartners.length}</div>
+            <div className="mt-0.5 text-[11px] text-muted">{portalEnabledClients} with Partner Portal active</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">Incoming B2B Samples</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-foreground">{inboundCount}</div>
+            <div className="mt-0.5 text-[11px] text-muted">
+              {inboundOrders.filter((o) => o.status !== 'REPORTED' && o.status !== 'CANCELLED').length} in progress
+            </div>
+          </div>
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.04] p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">Total B2B Receivable (AR)</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+              {formatMoney(totalReceivableAr)}
+            </div>
+            <div className="mt-0.5 text-[11px] text-muted">Money B2B clients owe your lab</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">B2B Reported</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-foreground">
+              {inboundOrders.filter((o) => o.status === 'REPORTED').length}
+            </div>
+            <div className="mt-0.5 text-[11px] text-muted">Auto-published to client portals</div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">Reference Labs</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-foreground">{referenceLabPartners.length}</div>
+            <div className="mt-0.5 text-[11px] text-muted">External specialist labs</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">Outsourced Samples</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-foreground">{outboundCount}</div>
+            <div className="mt-0.5 text-[11px] text-muted">
+              {outboundOrders.filter((o) => o.status !== 'REPORTED' && o.status !== 'CANCELLED').length} awaiting report
+            </div>
+          </div>
+          <div className="rounded-xl border border-danger/30 bg-danger/[0.04] p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">Total Outsource Payable (AP)</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-danger">{formatMoney(totalPayableAp)}</div>
+            <div className="mt-0.5 text-[11px] text-muted">Money your lab owes reference labs</div>
+          </div>
+          <div className="rounded-xl border border-sky-500/30 bg-sky-500/[0.04] p-3.5 shadow-card">
+            <div className="text-xs font-medium text-muted">Net Outsource Margin</div>
+            <div className="mt-1 text-xl font-bold tabular-nums text-sky-700 dark:text-sky-400">
+              {formatMoney(totalOutsourceMargin)}
+            </div>
+            <div className="mt-0.5 text-[11px] text-muted">Patient fee minus reference lab cost</div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        {/* B2B Receivables aging & quick collection (only in B2B Clients mode) */}
+        {!isOutsourceMode && <ClientReceivablesCard onSettled={onRefresh} />}
+
+        {/* Partners Directory (strictly filtered by mode: B2B Clients vs Reference Labs) */}
+        <Card className="xl:col-span-4">
+          <CardHeader
+            title={isOutsourceMode ? 'Reference Labs (Outbound AP)' : 'B2B Clients & Portals (Inbound AR)'}
+            description={
+              isOutsourceMode
+                ? 'External reference labs you outsource specialized tests to and settle payables with'
+                : 'Referring clinics & collection centers with rate cards, PIN portals, and receivable ledgers'
+            }
+            action={
+              <Button size="sm" variant="secondary" onClick={() => openPartnerModal()}>
+                <Building2 className="h-3.5 w-3.5" /> {isOutsourceMode ? 'Add Ref Lab' : 'Add B2B Client'}
+              </Button>
+            }
+          />
+          <CardBody className="space-y-2.5">
+            {visiblePartners.length === 0 ? (
+              <div className="py-6 text-center text-xs text-muted">
+                {isOutsourceMode
+                  ? 'No reference labs registered yet. Add one to start outsourcing tests.'
+                  : 'No B2B clients registered yet. Add a collection center or referring clinic.'}
+              </div>
+            ) : (
+              visiblePartners.map((p) => {
+                const pUrl = portalUrlFor(p.portalToken);
+                const utilPct =
+                  p.creditLimit > 0 ? Math.min(100, Math.round((p.currentBalance / p.creditLimit) * 100)) : 0;
+                return (
+                  <div key={p.id} className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-foreground flex items-center gap-1.5">
+                          {p.name}
+                          {p.pinProtected && (
+                            <span title="PIN Protected Portal" className="text-emerald-600">
+                              <Lock className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-muted">
+                          {p.code} · {p.city || 'Nepal'}
+                          {!isOutsourceMode && ` · Disc ${p.discountPercent}%`}
+                        </div>
+                      </div>
+                      <Badge tone={p.partnerType === 'REFERENCE_LAB' ? 'info' : 'success'}>
+                        {p.partnerType.replace(/_/g, ' ')}
+                      </Badge>
                     </div>
+
+                    {/* Balance & Credit Utilization Strip */}
+                    <div className="rounded bg-surface px-2.5 py-1.5 border border-border/70 space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-muted">
+                          {isOutsourceMode ? 'Payable Due (AP)' : 'Receivable Due (AR)'}
+                        </span>
+                        <span className={`font-mono font-bold ${isOutsourceMode && p.currentBalance > 0 ? 'text-danger' : 'text-foreground'}`}>
+                          {formatMoney(p.currentBalance)}
+                          {!isOutsourceMode && p.creditLimit > 0 && (
+                            <span className="font-normal text-muted"> / {formatMoney(p.creditLimit)}</span>
+                          )}
+                        </span>
+                      </div>
                     {p.creditLimit > 0 && (
                       <div className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
                         <div
@@ -820,19 +979,26 @@ export function B2bExchangePanel({
         </CardBody>
       </Card>
 
-      {/* Bidirectional Sample Exchange Table */}
+      {/* Mode-Specific Sample Exchange Table */}
       <Card className="xl:col-span-8">
         <CardHeader
-          title="Bidirectional Hospital & Client Sample Exchange"
-          description="1-Click accession incoming referrals into Core Lab (auto-publishes reports on sign-off) or send samples to reference labs"
+          title={isOutsourceMode ? 'Outsourced Samples (Sent to Reference Labs)' : 'Incoming B2B Samples (From Client Clinics)'}
+          description={
+            isOutsourceMode
+              ? 'Dispatch specialized tests to reference labs, track courier & outsource payables, and attach external PDF reports'
+              : '1-Click accession incoming B2B referrals into Core Lab — auto-posts B2B receivable & publishes reports to partner portals'
+          }
           action={
             <div className="flex flex-wrap gap-1.5">
-              <Button size="sm" variant="secondary" onClick={() => openTransferModal('INBOUND')}>
-                <ArrowDownLeft className="h-3.5 w-3.5" /> Log Incoming
-              </Button>
-              <Button size="sm" onClick={() => openTransferModal('OUTBOUND')}>
-                <ArrowUpRight className="h-3.5 w-3.5" /> Send-Out Sample
-              </Button>
+              {!isOutsourceMode ? (
+                <Button size="sm" onClick={() => openTransferModal('INBOUND')}>
+                  <ArrowDownLeft className="h-3.5 w-3.5" /> Log Incoming B2B Sample
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => openTransferModal('OUTBOUND')}>
+                  <ArrowUpRight className="h-3.5 w-3.5" /> Send-Out Sample
+                </Button>
+              )}
               <Button size="sm" variant="ghost" onClick={() => void onRefresh()}>
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>
@@ -841,30 +1007,12 @@ export function B2bExchangePanel({
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 bg-surface-muted/20">
-          <div className="flex gap-1.5">
-            {(
-              [
-                { key: 'ALL', label: `All (${orders.length})` },
-                { key: 'INBOUND', label: `Incoming from Clients (${inboundCount})` },
-                { key: 'OUTBOUND', label: `Outgoing to Ref Labs (${outboundCount})` },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => set({ dir: f.key })}
-                aria-pressed={dirFilter === f.key}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                  dirFilter === f.key
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted hover:bg-surface hover:text-foreground'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="text-xs font-medium text-muted">
+            {isOutsourceMode
+              ? `Showing ${filteredOrders.length} of ${outboundCount} outsourced sample(s)`
+              : `Showing ${filteredOrders.length} of ${inboundCount} incoming B2B sample(s)`}
           </div>
-          <div className="w-full sm:w-56">
+          <div className="w-full sm:w-64">
             <Input
               placeholder="Search ref, barcode, order, patient…"
               value={searchQuery}
@@ -877,10 +1025,10 @@ export function B2bExchangePanel({
           <table className="w-full text-xs">
             <thead className="bg-surface-muted/50 uppercase text-muted">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left">Direction &amp; Ref #</th>
+                <th scope="col" className="px-3 py-2 text-left">Ref #</th>
                 <th scope="col" className="px-3 py-2 text-left">Patient &amp; Investigations</th>
-                <th scope="col" className="px-3 py-2 text-left">Partner / Audit</th>
-                <th scope="col" className="px-3 py-2 text-right">B2B / Retail</th>
+                <th scope="col" className="px-3 py-2 text-left">{isOutsourceMode ? 'Reference Lab' : 'B2B Client'}</th>
+                <th scope="col" className="px-3 py-2 text-right">{isOutsourceMode ? 'Cost / Patient Fee' : 'B2B Rate / Retail'}</th>
                 <th scope="col" className="px-3 py-2 text-center">Status</th>
                 <th scope="col" className="px-3 py-2 text-right">Actions</th>
               </tr>
@@ -1038,6 +1186,7 @@ export function B2bExchangePanel({
           </table>
         </CardBody>
       </Card>
+      </div>
 
       {/* Modal 1: Add B2B Partner */}
       <Modal
@@ -1486,11 +1635,17 @@ export function B2bExchangePanel({
         )}
       </Modal>
 
-      {/* Modal 3: B2B Credit Ledger, Payment Settlement & Monthly Statement */}
+      {/* Modal 3: B2B Receivable (AR) / Outsource Payable (AP) Ledger & Monthly Statement */}
       <Modal
         open={Boolean(ledgerPartner)}
         onClose={() => setLedgerPartner(null)}
-        title={ledgerPartner ? `B2B Credit Ledger & Monthly Statement — ${ledgerPartner.name}` : 'Partner Ledger'}
+        title={
+          ledgerPartner
+            ? ledgerPartner.partnerType === 'REFERENCE_LAB'
+              ? `Outsource Payable Ledger (AP) & Statement — ${ledgerPartner.name}`
+              : `B2B Receivable Ledger (AR) & Statement — ${ledgerPartner.name}`
+            : 'Partner Ledger'
+        }
         size="xl"
         footer={
           <div className="flex w-full items-center justify-between">
@@ -1544,16 +1699,26 @@ export function B2bExchangePanel({
                     <div className="font-mono font-semibold">{formatMoney(statement.openingBalance)}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-muted">Net Charged</div>
+                    <div className="text-muted">
+                      {ledgerPartner.partnerType === 'REFERENCE_LAB' ? 'Outsource Cost (AP)' : 'B2B Billed (AR)'}
+                    </div>
                     <div className="font-mono font-semibold">{formatMoney(statement.totalCharges)}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-muted">Paid</div>
+                    <div className="text-muted">
+                      {ledgerPartner.partnerType === 'REFERENCE_LAB' ? 'Paid to Lab' : 'Received'}
+                    </div>
                     <div className="font-mono font-semibold text-emerald-600">-{formatMoney(statement.totalPayments)}</div>
                   </div>
                   <div className="text-right border-l border-border pl-3">
-                    <div className="text-muted font-semibold">Closing Due</div>
-                    <div className="font-mono font-extrabold text-sm text-primary">
+                    <div className="text-muted font-semibold">
+                      {ledgerPartner.partnerType === 'REFERENCE_LAB' ? 'Net Payable Due' : 'Net Receivable Due'}
+                    </div>
+                    <div
+                      className={`font-mono font-extrabold text-sm ${
+                        ledgerPartner.partnerType === 'REFERENCE_LAB' ? 'text-danger' : 'text-primary'
+                      }`}
+                    >
                       {formatMoney(statement.closingBalance)}
                     </div>
                   </div>
