@@ -69,13 +69,13 @@ export function Badge({
 
   const sizeClasses =
     size === 'md'
-      ? 'px-2.5 py-1 text-xs font-semibold'
-      : 'px-2 py-0.5 text-[10.5px] font-bold';
+      ? 'px-3 py-1 text-xs font-semibold'
+      : 'px-2.5 py-0.5 text-[11px] font-semibold';
 
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-md uppercase tracking-[0.035em] whitespace-nowrap transition-colors tabular-nums',
+        'inline-flex items-center rounded-full uppercase tracking-[0.03em] whitespace-nowrap transition-colors tabular-nums',
         variant === 'solid' && 'shadow-[0_1px_1px_hsl(220_43%_11%/0.06)]',
         sizeClasses,
         toneClasses,

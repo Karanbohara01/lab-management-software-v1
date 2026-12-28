@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useTableDensity } from '@/hooks/useTableDensity';
 import { Skeleton } from './Skeleton';
@@ -178,7 +179,7 @@ export function DataTable<T>({
     return (
       <Link
         to={href}
-        className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-sm font-medium text-foreground transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {col.cell(row)}
       </Link>
@@ -198,7 +199,7 @@ export function DataTable<T>({
       <div className="touch-scroll hidden overflow-x-auto sm:block [scrollbar-width:thin]">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border bg-surface-muted/70 text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <tr className="border-b border-border/80 bg-surface-muted/60 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
               {columns.map((col) => {
                 const canSort = sortable && !!col.sortKey;
                 const isActive = canSort && activeSort?.key === col.sortKey;
@@ -212,7 +213,7 @@ export function DataTable<T>({
                     }
                     className={cn(
                       'sticky top-0 z-[1] bg-surface-muted/95 backdrop-blur-sm',
-                      isCompact ? 'px-3 py-2' : 'px-4 py-3',
+                      isCompact ? 'px-3 py-2' : 'px-4 py-2.5',
                       col.numeric && 'text-right',
                       col.hideOnMobile && 'hidden lg:table-cell',
                       col.className,
@@ -227,15 +228,24 @@ export function DataTable<T>({
                           onSortChange?.(`${col.sortKey},${isActive && !activeDesc ? 'desc' : 'asc'}`)
                         }
                         className={cn(
-                          'inline-flex items-center gap-1 rounded-sm uppercase tracking-wider hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          'group/sort inline-flex items-center gap-1.5 rounded-sm uppercase tracking-[0.06em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           col.numeric && 'flex-row-reverse',
                           isActive && 'text-foreground',
                         )}
                       >
                         {col.header}
-                        <span aria-hidden className={cn('text-[9px]', !isActive && 'opacity-40')}>
-                          {activeDesc ? '▼' : '▲'}
-                        </span>
+                        {isActive ? (
+                          activeDesc ? (
+                            <ArrowDown className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                          ) : (
+                            <ArrowUp className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                          )
+                        ) : (
+                          <ArrowUpDown
+                            className="h-3 w-3 shrink-0 opacity-35 transition-opacity group-hover/sort:opacity-75"
+                            aria-hidden
+                          />
+                        )}
                       </button>
                     ) : (
                       col.header
@@ -282,12 +292,12 @@ export function DataTable<T>({
                   data-keyboard-active={isKeyboardActive ? 'true' : undefined}
                   {...rowProps(row)}
                   className={cn(
-                    'group border-b border-border/80 last:border-0 transition-colors duration-100',
+                    'group border-b border-border/60 last:border-0 transition-colors duration-100',
                     isKeyboardActive
                       ? 'bg-primary/[0.08] ring-1 ring-inset ring-primary/35'
                       : interactive
                         ? 'cursor-pointer hover:bg-primary/[0.04]'
-                        : 'hover:bg-surface-muted/35',
+                        : 'hover:bg-surface-muted/45',
                   )}
                 >
                   {columns.map((col) => (

@@ -42,13 +42,14 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             aria-describedby={describedBy}
             className={cn(
               'w-full rounded-lg border bg-surface text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150',
-              'placeholder:text-muted/70 hover:border-muted/60 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15',
+              'placeholder:text-muted/70 hover:border-foreground/25 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20',
+              'read-only:bg-surface-muted/40 read-only:text-muted-foreground',
               'disabled:cursor-not-allowed disabled:border-border/80 disabled:bg-surface-muted/75 disabled:text-muted disabled:shadow-none',
               '[&::-ms-clear]:hidden [&::-ms-reveal]:hidden',
               inputSize === 'sm' ? 'h-9 px-2.5 text-sm' : 'h-10 px-3 text-sm',
               leadingIcon && 'pl-9',
               isPassword && 'pr-10',
-              error ? 'border-danger focus:border-danger focus:ring-danger/15' : 'border-input',
+              error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-input',
               className,
             )}
             {...props}

@@ -27,12 +27,12 @@ export function ErrorState({
   const resolvedTitle = title ?? translate(getLocale(), 'Something went wrong');
   return (
     <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-danger/20 bg-danger/10 text-danger">
-        <ServerCrash className="h-6 w-6" aria-hidden />
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-danger/20 bg-danger/10 text-danger shadow-xs">
+        <ServerCrash className="h-5 w-5" aria-hidden />
       </div>
-      <div>
-        <p className="text-heading-4 text-foreground">{resolvedTitle}</p>
-        {message && <p className="mt-1 text-caption text-muted">{message}</p>}
+      <div className="max-w-sm">
+        <p className="text-sm font-semibold text-foreground">{resolvedTitle}</p>
+        {message && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{message}</p>}
       </div>
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry}>
@@ -113,21 +113,23 @@ export function EmptyState({
   title,
   message,
   action,
+  icon,
 }: {
   title: string;
   message?: string;
   action?: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
     <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border/80 bg-surface-muted/70 text-muted">
-        <Inbox className="h-6 w-6" aria-hidden />
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/70 bg-surface-muted/60 text-muted-foreground shadow-xs">
+        {icon ?? <Inbox className="h-5 w-5" aria-hidden />}
       </div>
-      <div>
-        <p className="text-heading-4 text-foreground">{title}</p>
-        {message && <p className="mt-1 text-caption text-muted">{message}</p>}
+      <div className="max-w-sm">
+        <p className="text-sm font-semibold text-foreground">{title}</p>
+        {message && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{message}</p>}
       </div>
-      {action}
+      {action && <div className="mt-1">{action}</div>}
     </div>
   );
 }

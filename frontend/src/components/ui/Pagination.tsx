@@ -59,17 +59,17 @@ export function Pagination({
   const pages = pageWindow(page, Math.max(totalPages, 1));
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-surface-muted/20 px-4 py-2.5 text-xs">
       <div className="flex items-center gap-3">
-        <p className="text-muted">
+        <p className="tabular-nums text-muted-foreground">
           {t('Page {page} of {totalPages}', { page: page + 1, totalPages: Math.max(totalPages, 1) })}
           <span className="hidden sm:inline"> · {t('{total} total', { total: totalElements })}</span>
         </p>
         {showSizes && (
-          <label className="flex items-center gap-1.5 text-xs text-muted">
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {t('Per page')}
             <select
-              className="rounded-md border border-input bg-surface px-1.5 py-1 text-xs text-foreground"
+              className="h-7 rounded-lg border border-input bg-surface px-2 text-xs font-medium text-foreground transition-colors hover:border-foreground/25 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
             >
@@ -91,7 +91,7 @@ export function Pagination({
           disabled={page <= 0}
           aria-label={t('First page')}
         >
-          <ChevronsLeft className="h-4 w-4" aria-hidden />
+          <ChevronsLeft className="h-3.5 w-3.5" aria-hidden />
         </Button>
         <Button
           variant="secondary"
@@ -100,13 +100,13 @@ export function Pagination({
           disabled={page <= 0}
           aria-label={t('Previous page')}
         >
-          <ChevronLeft className="h-4 w-4" aria-hidden />
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
         </Button>
 
-        <span className="hidden items-center gap-1 sm:flex">
+        <span className="hidden items-center gap-1 px-0.5 sm:flex">
           {pages.map((p, i) =>
             p === null ? (
-              <span key={`gap-${i}`} className="px-1 text-muted" aria-hidden>
+              <span key={`gap-${i}`} className="px-1.5 text-muted-foreground" aria-hidden>
                 …
               </span>
             ) : (
@@ -117,10 +117,10 @@ export function Pagination({
                 aria-label={t('Page {page}', { page: p + 1 })}
                 aria-current={p === page ? 'page' : undefined}
                 className={cn(
-                  'min-w-[2rem] rounded-md px-2 py-1 text-xs font-medium tabular-nums transition-colors',
+                  'inline-flex h-8 min-w-[2rem] items-center justify-center rounded-lg px-2 text-xs font-medium tabular-nums transition-colors cursor-pointer',
                   p === page
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted hover:bg-surface-muted hover:text-foreground',
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
                 )}
               >
                 {p + 1}
@@ -136,7 +136,7 @@ export function Pagination({
           disabled={page + 1 >= totalPages}
           aria-label={t('Next page')}
         >
-          <ChevronRight className="h-4 w-4" aria-hidden />
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
         </Button>
         <Button
           variant="secondary"
@@ -145,7 +145,7 @@ export function Pagination({
           disabled={page + 1 >= totalPages}
           aria-label={t('Last page')}
         >
-          <ChevronsRight className="h-4 w-4" aria-hidden />
+          <ChevronsRight className="h-3.5 w-3.5" aria-hidden />
         </Button>
       </nav>
     </div>

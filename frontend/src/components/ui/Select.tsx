@@ -221,9 +221,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             onKeyDown={handleKeyDown}
             className={cn(
               'flex w-full items-center justify-between gap-2 rounded-lg border bg-surface text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150',
-              'hover:border-muted/60 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted/75 disabled:text-muted',
+              'hover:border-foreground/25 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:bg-surface-muted/75 disabled:text-muted',
               size === 'sm' ? 'h-9 px-2.5 text-sm' : 'h-10 px-3 text-sm',
-              error ? 'border-danger' : 'border-input',
+              error ? 'border-danger focus-visible:border-danger focus-visible:ring-danger/20' : 'border-input',
               className,
             )}
           >
@@ -237,9 +237,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           </button>
 
           <DropdownPortal open={open} anchorRef={triggerRef} portalRef={portalRef}>
-            <div className="overflow-hidden rounded-xl border border-border/90 bg-surface shadow-popover">
+            <div className="overflow-hidden rounded-xl border border-border/80 bg-surface shadow-xl ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
               {showSearch && (
-                <div className="flex items-center gap-2 border-b border-border px-2.5">
+                <div className="flex items-center gap-2 border-b border-border/70 px-3">
                   <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
                   <input
                     ref={searchRef}
@@ -258,10 +258,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                 id={listboxId}
                 role="listbox"
                 ref={listRef}
-                className="max-h-60 overflow-y-auto py-1"
+                className="max-h-60 overflow-y-auto p-1"
               >
                 {filtered.length === 0 ? (
-                  <li className="px-3 py-2 text-sm text-muted">No matches</li>
+                  <li className="px-3 py-2 text-xs text-muted">No matches</li>
                 ) : (
                   filtered.map((opt, i) => {
                     const isSelected = opt.value === currentValue;
@@ -277,10 +277,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                         }}
                         onMouseEnter={() => setActiveIndex(i)}
                         className={cn(
-                          'flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm transition-colors',
+                          'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors',
                           opt.disabled && 'cursor-not-allowed opacity-50',
                           i === activeIndex ? 'bg-primary/10 text-foreground' : 'text-foreground',
-                          isSelected && 'font-medium',
+                          isSelected && 'font-medium text-primary',
                         )}
                       >
                         <span className="truncate">{opt.label}</span>
@@ -293,7 +293,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             </div>
           </DropdownPortal>
         </div>
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <p className="text-xs font-medium text-danger">{error}</p>}
       </div>
     );
   },
