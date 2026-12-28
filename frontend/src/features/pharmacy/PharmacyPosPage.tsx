@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
@@ -128,6 +128,43 @@ export function PharmacyPosPage() {
     () => pharmacyApi.stats().catch(() => null),
     []
   );
+
+  // Recent sales & quick filtered counter report
+  const [recentRange, setRecentRange] = useState<'TODAY' | '7D' | 'ALL'>('TODAY');
+  const [recentPayMode, setRecentPayMode] = useState<'ALL' | 'CASH' | 'QR_FONEPAY' | 'CARD' | 'CREDIT'>('ALL');
+  const {
+    data: recentSalesPage,
+    loading: recentSalesLoading,
+    refetch: refetchRecentSales,
+  } = useQuery(() => pharmacyApi.dispense.listSales({ size: 100 }).catch(() => null), []);
+
+  const filteredRecentSales = useMemo(() => {
+    const list = recentSalesPage?.content ?? [];
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOf7d = startOfToday - 6 * 24 * 60 * 60 * 1000;
+    return list.filter((s) => {
+      if (recentPayMode !== 'ALL' && s.paymentMethod !== recentPayMode) return false;
+      if (recentRange === 'ALL') return true;
+      const ts = new Date(s.createdAt).getTime();
+      if (Number.isNaN(ts)) return false;
+      return recentRange === 'TODAY' ? ts >= startOfToday : ts >= startOf7d;
+    });
+  }, [recentSalesPage, recentRange, recentPayMode]);
+
+  const recentSalesTotals = useMemo(() => {
+    let total = 0;
+    let cash = 0;
+    let digital = 0;
+    let credit = 0;
+    for (const s of filteredRecentSales) {
+      total += s.netTotal;
+      if (s.paymentMethod === 'CASH') cash += s.netTotal;
+      else if (s.paymentMethod === 'CREDIT') credit += s.netTotal;
+      else digital += s.netTotal;
+    }
+    return { total, cash, digital, credit, count: filteredRecentSales.length };
+  }, [filteredRecentSales]);
 
   // Load items
   const { data: itemsPage, loading: itemsLoading, refetch: refetchItems } = useQuery(
@@ -591,6 +628,7 @@ export function PharmacyPosPage() {
       if (isSoundEnabled) playCheckoutDingSound();
       refetchItems();
       refetchPosStats();
+      refetchRecentSales();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : t('Failed to complete sale'));
     } finally {
@@ -1404,13 +1442,13 @@ export function PharmacyPosPage() {
           </div>
         </div>
 
-        {/* Right Side: App-Grade Split-Scroll Dispensing Counter (Pinned Header + Scrollable Items + Pinned Checkout Footer) */}
+        {/* Right Side: App-Grade Split-Scroll Dispensing Counter + Live Recent Sales & Filtered Report */}
         <div
-          className={`lg:sticky lg:top-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'} ${
+          className={`space-y-3 lg:sticky lg:top-4 ${isFastCounterMode ? 'lg:col-span-7' : 'lg:col-span-5'} ${
             mobilePane === 'catalog' ? 'hidden lg:block' : 'block'
           }`}
         >
-          <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card lg:max-h-[calc(100vh-5.5rem)]">
+          <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card lg:max-h-[calc(100vh-14rem)]">
             {/* TOP PINNED: Compact Customer & Prescriber Bar */}
             <div className="shrink-0 space-y-2 border-b border-border bg-surface-muted/30 px-3.5 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1984,6 +2022,143 @@ export function PharmacyPosPage() {
                     ? t('Awaiting Pharmacist Clinical Override...')
                     : `${t('Dispense & Print')} (F9) · Rs. ${grandTotal.toFixed(2)}`}
               </Button>
+            </div>
+          </div>
+
+          {/* Live Recent Sales & Filtered Counter Report */}
+          <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-foreground">{t('Recent Sales')}</span>
+                <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  Rs. {recentSalesTotals.total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  ({recentSalesTotals.count})
+                </span>
+              </div>
+              <Link
+                to="/app/pharmacy/sales"
+                className="text-[11px] font-semibold text-primary hover:underline"
+              >
+                {t('Filtered Report →')}
+              </Link>
+            </div>
+
+            {/* Quick Date & Payment Filters */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-surface-muted/30 px-3.5 py-2">
+              <div className="inline-flex rounded-lg border border-border/80 bg-surface p-0.5">
+                {(['TODAY', '7D', 'ALL'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRecentRange(r)}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                      recentRange === r
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {r === 'TODAY' ? t('Today') : r === '7D' ? t('7 Days') : t('All')}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {(['ALL', 'CASH', 'QR_FONEPAY', 'CARD', 'CREDIT'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setRecentPayMode(m)}
+                    className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                      recentPayMode === m
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border/70 bg-surface text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {m === 'ALL' ? t('All') : m === 'QR_FONEPAY' ? 'Fonepay' : m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Filtered Breakdown Strip */}
+            <div className="grid grid-cols-3 divide-x divide-border/60 border-b border-border/60 bg-surface-muted/15 text-center">
+              <div className="px-2 py-2">
+                <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {t('Cash')}
+                </span>
+                <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                  Rs. {recentSalesTotals.cash.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                </span>
+              </div>
+              <div className="px-2 py-2">
+                <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {t('QR / Card')}
+                </span>
+                <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                  Rs. {recentSalesTotals.digital.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                </span>
+              </div>
+              <div className="px-2 py-2">
+                <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {t('Credit')}
+                </span>
+                <span className="font-mono text-xs font-semibold tabular-nums text-warning">
+                  Rs. {recentSalesTotals.credit.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                </span>
+              </div>
+            </div>
+
+            {/* Recent Sales List */}
+            <div className="max-h-56 divide-y divide-border/60 overflow-y-auto">
+              {recentSalesLoading && !recentSalesPage ? (
+                <div className="px-3.5 py-5 text-center text-xs text-muted-foreground">
+                  {t('Loading recent sales…')}
+                </div>
+              ) : filteredRecentSales.length === 0 ? (
+                <div className="px-3.5 py-5 text-center text-xs text-muted-foreground">
+                  {t('No sales match this filter.')}
+                </div>
+              ) : (
+                filteredRecentSales.slice(0, 12).map((sale) => (
+                  <div
+                    key={sale.id}
+                    className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs transition-colors hover:bg-surface-muted/40"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[11px] font-semibold text-primary">
+                          {sale.invoiceNumber}
+                        </span>
+                        <span className="truncate font-medium text-foreground">{sale.customerName}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground tabular-nums">
+                        <span>
+                          {new Date(sale.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        <span>·</span>
+                        <span>{sale.paymentMethod === 'QR_FONEPAY' ? 'Fonepay' : sale.paymentMethod}</span>
+                        <span>·</span>
+                        <span>{sale.items.length} {sale.items.length === 1 ? 'item' : 'items'}</span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                        Rs. {sale.netTotal.toFixed(2)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReceipt(sale)}
+                        title={t('View & Reprint Receipt')}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/80 bg-surface text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary cursor-pointer"
+                      >
+                        <Printer className="h-3.5 w-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

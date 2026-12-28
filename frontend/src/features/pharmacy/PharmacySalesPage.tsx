@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@/hooks/useQuery';
 import { pharmacyApi } from './api';
 import type { SaleReceipt } from './types';
@@ -35,6 +35,7 @@ import {
   Stethoscope,
   Filter,
   Tag,
+  Download,
 } from 'lucide-react';
 
 export function PharmacySalesPage() {
@@ -42,6 +43,9 @@ export function PharmacySalesPage() {
 
   const [search, setSearch] = useState('');
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<string>('ALL');
+  const [datePreset, setDatePreset] = useState<'ALL' | 'TODAY' | 'YESTERDAY' | '7D' | 'MONTH' | 'CUSTOM'>('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [activeReceipt, setActiveReceipt] = useState<SaleReceipt | null>(null);
   const [labelModalItems, setLabelModalItems] = useState<PharmacyThermalLabelData[] | null>(null);
 
@@ -67,27 +71,82 @@ export function PharmacySalesPage() {
   // `error` was dropped here, so a failed sales fetch rendered "No pharmacy sales found" — a
   // clean till rather than a broken one.
   const { data: salesPage, loading, error, refetch } = useQuery(
-    () => pharmacyApi.dispense.listSales({ size: 50 }),
+    () => pharmacyApi.dispense.listSales({ size: 200 }),
     []
   );
 
-  // Client-side filtering for fast interactive searching
-  const filteredSales = (salesPage?.content || []).filter((sale) => {
-    const matchesSearch =
-      sale.invoiceNumber.toLowerCase().includes(search.toLowerCase()) ||
-      sale.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      (sale.customerPhone && sale.customerPhone.includes(search)) ||
-      (sale.doctorName && sale.doctorName.toLowerCase().includes(search.toLowerCase()));
+  // Client-side filtering for fast interactive searching & date-range reporting
+  const filteredSales = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const startOfYesterday = startOfToday - dayMs;
+    const startOf7d = startOfToday - 6 * dayMs;
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const customFrom = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : null;
+    const customTo = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : null;
 
-    const matchesMode =
-      selectedPaymentMode === 'ALL' || sale.paymentMethod === selectedPaymentMode;
+    return (salesPage?.content || []).filter((sale) => {
+      const q = search.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        sale.invoiceNumber.toLowerCase().includes(q) ||
+        sale.customerName.toLowerCase().includes(q) ||
+        (sale.customerPhone && sale.customerPhone.includes(q)) ||
+        (sale.doctorName && sale.doctorName.toLowerCase().includes(q));
 
-    return matchesSearch && matchesMode;
-  });
+      const matchesMode =
+        selectedPaymentMode === 'ALL' || sale.paymentMethod === selectedPaymentMode;
+
+      if (!matchesSearch || !matchesMode) return false;
+      if (datePreset === 'ALL') return true;
+
+      const ts = new Date(sale.createdAt).getTime();
+      if (Number.isNaN(ts)) return false;
+      if (datePreset === 'TODAY') return ts >= startOfToday;
+      if (datePreset === 'YESTERDAY') return ts >= startOfYesterday && ts < startOfToday;
+      if (datePreset === '7D') return ts >= startOf7d;
+      if (datePreset === 'MONTH') return ts >= startOfMonth;
+      if (datePreset === 'CUSTOM') {
+        if (customFrom != null && ts < customFrom) return false;
+        if (customTo != null && ts > customTo) return false;
+      }
+      return true;
+    });
+  }, [salesPage, search, selectedPaymentMode, datePreset, fromDate, toDate]);
 
   const totalSalesCount = filteredSales.length;
   const totalRevenue = filteredSales.reduce((acc, s) => acc + s.netTotal, 0);
   const totalVatCollected = filteredSales.reduce((acc, s) => acc + s.vatAmount, 0);
+  const totalDiscount = filteredSales.reduce((acc, s) => acc + (s.discountAmount ?? 0), 0);
+  const cashTotal = filteredSales.filter((s) => s.paymentMethod === 'CASH').reduce((acc, s) => acc + s.netTotal, 0);
+  const fonepayTotal = filteredSales.filter((s) => s.paymentMethod === 'QR_FONEPAY').reduce((acc, s) => acc + s.netTotal, 0);
+  const cardTotal = filteredSales.filter((s) => s.paymentMethod === 'CARD').reduce((acc, s) => acc + s.netTotal, 0);
+  const creditTotal = filteredSales.filter((s) => s.paymentMethod === 'CREDIT').reduce((acc, s) => acc + s.netTotal, 0);
+
+  const exportFilteredCsv = () => {
+    const header = ['Invoice No', 'Date', 'Customer', 'Phone', 'Doctor', 'Payment Mode', 'Items', 'Discount', 'VAT', 'Net Total'];
+    const rows = filteredSales.map((s) => [
+      s.invoiceNumber,
+      new Date(s.createdAt).toISOString(),
+      `"${(s.customerName || '').replace(/"/g, '""')}"`,
+      s.customerPhone || '',
+      `"${(s.doctorName || '').replace(/"/g, '""')}"`,
+      s.paymentMethod,
+      String(s.items.length),
+      (s.discountAmount ?? 0).toFixed(2),
+      s.vatAmount.toFixed(2),
+      s.netTotal.toFixed(2),
+    ]);
+    const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pharmacy-sales-report-${datePreset.toLowerCase()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <PharmacyPageMotion>
@@ -127,41 +186,127 @@ export function PharmacySalesPage() {
         />
       </PharmacyKpiGrid>
 
+      {/* Filtered Payment Mode Breakdown Strip */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+        {[
+          { label: t('Cash'), amount: cashTotal, tone: 'text-emerald-600 dark:text-emerald-400' },
+          { label: 'Fonepay / QR', amount: fonepayTotal, tone: 'text-primary' },
+          { label: t('Card'), amount: cardTotal, tone: 'text-foreground' },
+          { label: t('Credit'), amount: creditTotal, tone: 'text-warning' },
+          { label: t('Discounts'), amount: totalDiscount, tone: 'text-muted-foreground' },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="rounded-xl border border-border/80 bg-surface px-3.5 py-2.5 shadow-xs"
+          >
+            <div className="text-[11px] font-medium text-muted-foreground">{item.label}</div>
+            <div className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${item.tone}`}>
+              Rs. {item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Search and Filters Bar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3 shadow-card"
+        className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-card"
         data-print-hide
       >
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
-            <Input
-              placeholder={t('Search by invoice no, customer name, phone, or doctor...')}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 text-xs"
-            />
-          </div>
-
-          <div className="touch-scroll no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
-            <Filter className="h-3.5 w-3.5 shrink-0 text-muted ml-1" />
-            <span className="shrink-0 text-xs text-muted font-medium mr-1">{t('Mode')}:</span>
-            {(['ALL', 'CASH', 'QR_FONEPAY', 'CARD', 'CREDIT'] as const).map((mode) => (
+        {/* Date Range Presets */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            {(
+              [
+                ['TODAY', t('Today')],
+                ['YESTERDAY', t('Yesterday')],
+                ['7D', t('Last 7 Days')],
+                ['MONTH', t('This Month')],
+                ['ALL', t('All Time')],
+                ['CUSTOM', t('Custom')],
+              ] as const
+            ).map(([key, label]) => (
               <PharmacyFilterPill
-                key={mode}
-                active={selectedPaymentMode === mode}
-                onClick={() => setSelectedPaymentMode(mode)}
+                key={key}
+                active={datePreset === key}
+                onClick={() => setDatePreset(key)}
                 className="shrink-0 whitespace-nowrap"
               >
-                {mode === 'ALL' ? t('All') : mode === 'QR_FONEPAY' ? 'Fonepay' : mode}
+                {label}
               </PharmacyFilterPill>
             ))}
+            {datePreset === 'CUSTOM' && (
+              <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="h-8 rounded-lg border border-input bg-surface px-2 text-xs text-foreground"
+                  aria-label={t('From date')}
+                />
+                <span className="text-xs text-muted-foreground">–</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="h-8 rounded-lg border border-input bg-surface px-2 text-xs text-foreground"
+                  aria-label={t('To date')}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={exportFilteredCsv}
+              disabled={filteredSales.length === 0}
+              className="h-8 text-xs"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t('Export CSV')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => refetch()}
+              loading={loading}
+              className="h-8 text-xs"
+            >
+              {t('Refresh')}
+            </Button>
           </div>
         </div>
 
-        <Button variant="secondary" size="sm" onClick={() => refetch()} loading={loading} className="w-full sm:w-auto h-9 sm:h-8 text-xs justify-center">
-          {t('Refresh List')}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
+              <Input
+                placeholder={t('Search by invoice no, customer name, phone, or doctor...')}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9 text-xs"
+              />
+            </div>
+
+            <div className="touch-scroll no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
+              <Filter className="h-3.5 w-3.5 shrink-0 text-muted ml-1" />
+              <span className="shrink-0 text-xs text-muted font-medium mr-1">{t('Mode')}:</span>
+              {(['ALL', 'CASH', 'QR_FONEPAY', 'CARD', 'CREDIT'] as const).map((mode) => (
+                <PharmacyFilterPill
+                  key={mode}
+                  active={selectedPaymentMode === mode}
+                  onClick={() => setSelectedPaymentMode(mode)}
+                  className="shrink-0 whitespace-nowrap"
+                >
+                  {mode === 'ALL' ? t('All') : mode === 'QR_FONEPAY' ? 'Fonepay' : mode}
+                </PharmacyFilterPill>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Mobile Sales Cards (< md) */}
