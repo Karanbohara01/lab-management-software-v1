@@ -268,7 +268,7 @@ export function SidebarContent({
     <div className="flex h-full flex-col bg-surface/95 backdrop-blur-sm">
       <div
         className={cn(
-          'flex h-14 shrink-0 items-center gap-2.5 border-b border-border',
+          'flex h-14 shrink-0 items-center gap-2.5 border-b border-border/70',
           collapsed ? 'justify-center px-2' : 'px-4',
         )}
       >
@@ -278,7 +278,7 @@ export function SidebarContent({
       {!collapsed && (
         <div className="shrink-0 px-3 pb-2 pt-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <input
               ref={searchRef}
               type="text"
@@ -286,19 +286,19 @@ export function SidebarContent({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('Search menu…')}
               aria-label={t('Search navigation menu')}
-              className="h-8 w-full rounded-md border border-input bg-surface-muted/60 pl-8 pr-7 text-xs text-foreground placeholder:text-muted focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-8 w-full rounded-lg border border-border/80 bg-surface-muted/50 pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground/70 transition-all focus-visible:border-primary focus-visible:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted hover:text-foreground"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
                 aria-label={t('Clear menu search')}
               >
                 <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             ) : (
-              <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-surface px-1 text-[10px] font-medium text-muted">
+              <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border/80 bg-surface px-1.5 py-px font-mono text-[10px] font-medium text-muted-foreground">
                 /
               </kbd>
             )}
@@ -338,20 +338,20 @@ export function SidebarContent({
                     aria-label={collapsed ? item.label : undefined}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'group relative flex items-center gap-3 rounded-md px-3 py-1.5 text-sm transition-colors duration-100',
+                      'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-100',
                       collapsed && 'justify-center px-0 py-2',
                       isActive
                         ? 'font-semibold text-primary'
-                        : 'font-medium text-muted-foreground hover:bg-surface-muted/80 hover:text-foreground',
+                        : 'font-medium text-muted-foreground hover:bg-surface-muted/70 hover:text-foreground',
                     )}
                   >
                     {isActive && (
                       <span
-                        className="absolute inset-0 rounded-md bg-primary/10 ring-1 ring-primary/15"
+                        className="absolute inset-0 rounded-lg bg-primary/[0.08] ring-1 ring-primary/15"
                         aria-hidden
                       />
                     )}
-                    <item.icon className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110" aria-hidden />
+                    <item.icon className="relative z-10 h-[18px] w-[18px] shrink-0 transition-transform duration-150 group-hover:scale-105" aria-hidden />
                     {!collapsed && (
                       <span className="relative z-10 flex-1 truncate">{item.label}</span>
                     )}
@@ -387,12 +387,12 @@ export function SidebarContent({
           const isSectionCollapsed =
             !collapsed && !isSearching && (storedPref !== undefined ? storedPref : defaultCollapsed);
           return (
-            <div key={section.rawHeading} className="mb-3.5">
+            <div key={section.rawHeading} className="mb-4">
               {!collapsed && (
                 <button
                   type="button"
                   onClick={() => toggleSection(section.rawHeading, isSectionCollapsed)}
-                  className="group flex w-full items-center justify-between gap-2 rounded-md px-3 pb-1.5 pt-1 text-left text-label uppercase text-muted hover:text-muted-foreground"
+                  className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 pb-1.5 pt-1 text-left text-[11px] font-semibold uppercase tracking-[0.07em] text-muted-foreground/80 transition-colors hover:text-foreground"
                 >
                   <span className="truncate">{section.heading}</span>
                   {!isSearching && (
@@ -430,31 +430,23 @@ export function SidebarContent({
                         aria-disabled={item.upcoming || undefined}
                         aria-current={isActive ? 'page' : undefined}
                         className={cn(
-                          'group relative flex items-center gap-3 rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-100',
+                          'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-100',
                           collapsed && 'justify-center px-0 py-2',
                           isActive
                             ? 'font-semibold text-primary'
-                            : 'text-muted-foreground hover:bg-surface-muted/80 hover:text-foreground',
+                            : 'text-muted-foreground hover:bg-surface-muted/70 hover:text-foreground',
                           item.upcoming && 'pointer-events-none opacity-50',
                         )}
                       >
                         {isActive && (
-                          <>
-                            <motion.span
-                              layoutId={skipMotion ? undefined : 'sidebar-active-bg'}
-                              transition={SPRING_SNAPPY}
-                              className="absolute inset-0 rounded-md bg-primary/10 ring-1 ring-primary/15"
-                              aria-hidden
-                            />
-                            <motion.span
-                              layoutId={skipMotion ? undefined : 'sidebar-active-bar'}
-                              transition={SPRING_SNAPPY}
-                              className="absolute left-0 h-[18px] w-[3px] rounded-full bg-primary"
-                              aria-hidden
-                            />
-                          </>
+                          <motion.span
+                            layoutId={skipMotion ? undefined : 'sidebar-active-bg'}
+                            transition={SPRING_SNAPPY}
+                            className="absolute inset-0 rounded-lg bg-primary/[0.08] ring-1 ring-primary/15"
+                            aria-hidden
+                          />
                         )}
-                        <item.icon className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-110" aria-hidden />
+                        <item.icon className="relative z-10 h-[18px] w-[18px] shrink-0 transition-transform duration-150 group-hover:scale-105" aria-hidden />
                         {collapsed && hasBadge && (
                           <span
                             className={cn(
@@ -540,8 +532,8 @@ export function SidebarContent({
           type="button"
           onClick={onToggleCollapse}
           className={cn(
-            'flex shrink-0 items-center gap-2 border-t border-border px-3 py-3 text-xs font-medium text-muted transition-colors hover:bg-surface-muted hover:text-foreground',
-            collapsed && 'justify-center',
+            'flex shrink-0 cursor-pointer items-center gap-2 border-t border-border/70 px-4 py-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-muted/60 hover:text-foreground',
+            collapsed && 'justify-center px-2',
           )}
           title={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
         >

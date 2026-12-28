@@ -250,7 +250,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
   const roleInfo = primaryRoleInfo(user?.roles, modules.hasAnyHospitalModule, modules.isDentalOnly);
 
   return (
-    <header data-print-hide className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-border/80 bg-surface/90 px-2.5 shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] backdrop-blur-md sm:gap-2.5 sm:px-4 lg:px-6 print:hidden">
+    <header data-print-hide className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-border/70 bg-surface/95 px-2.5 backdrop-blur-md sm:gap-2.5 sm:px-4 lg:px-6 print:hidden">
       <button
         type="button"
         onClick={onOpenMenu}
@@ -281,8 +281,11 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
               <div className="fixed inset-0 z-10" onClick={() => setCreateOpen(false)} aria-hidden />
               <div
                 role="menu"
-                className="absolute right-0 z-20 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-surface p-1.5 shadow-popover"
+                className="absolute right-0 z-20 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-border/80 bg-surface p-1.5 shadow-xl ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
               >
+                <div className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">
+                  {t('Quick actions')}
+                </div>
                 {quickCreates.map((item) => {
                   const ItemIcon = item.icon;
                   return (
@@ -294,14 +297,12 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
                         setCreateOpen(false);
                         navigateFrom(item.to);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-surface-muted"
+                      className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-surface-muted/70"
                     >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                        <ItemIcon className="h-3.5 w-3.5" aria-hidden />
-                      </span>
+                      <ItemIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-semibold text-foreground">{item.label}</span>
-                        <span className="block truncate text-[11px] text-muted">{item.sub}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">{item.sub}</span>
                       </span>
                     </button>
                   );
@@ -312,7 +313,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
         </div>
       )}
 
-      <div className="hidden items-center gap-0.5 rounded-lg border border-border/80 bg-surface-muted/45 p-0.5 sm:flex">
+      <div className="hidden items-center gap-0.5 rounded-xl border border-border/70 bg-surface-muted/40 p-0.5 sm:flex">
         <Tooltip content={t('Keyboard shortcuts (?)')}>
           <button
             type="button"
@@ -347,7 +348,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          className="flex items-center gap-2 rounded-lg border border-transparent px-1.5 py-1 text-sm transition-all hover:border-border/80 hover:bg-surface-muted/60"
+          className="flex cursor-pointer items-center gap-2 rounded-xl border border-transparent px-1.5 py-1 text-sm transition-all hover:border-border/70 hover:bg-surface-muted/50"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
         >
@@ -375,7 +376,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
             <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden />
             <div
               role="menu"
-              className="absolute right-0 z-20 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border/80 bg-surface p-1.5 shadow-popover"
+              className="absolute right-0 z-20 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-border/80 bg-surface p-1.5 shadow-xl ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
             >
               <div className="px-3 py-2 text-sm">
                 <p className="truncate font-semibold text-foreground">{user?.fullName}</p>
@@ -434,7 +435,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
               <Button
                 variant="ghost"
                 size="sm"
-                className="w-full justify-start"
+                className="w-full justify-start text-danger hover:bg-danger/10 hover:text-danger"
                 onClick={() => dispatch(logout())}
                 role="menuitem"
               >
