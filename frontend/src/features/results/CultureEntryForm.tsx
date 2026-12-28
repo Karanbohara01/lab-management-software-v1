@@ -141,6 +141,21 @@ function formatAbLabel(s: { antibioticName: string; zone?: string | null; mic?: 
   return s.antibioticName;
 }
 
+const ORGANISM_HINT_REGEX =
+  /\b(escherichia|e\.\s*coli|klebsiella|pseudomonas|staphylococ|streptococ|enterococ|enterobacter|proteus|salmonella|candida|acinetobacter|citrobacter|cfu\/ml|high count|heavy growth|moderate growth|significant growth)\b/i;
+const NEGATIVE_CULTURE_REGEX = /^\s*(no\s+(organism|growth|bacterial|pathogen)|sterile|normal\s+commensal|mixed\s+flora)/i;
+
+function detectOrganismInText(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed || NEGATIVE_CULTURE_REGEX.test(trimmed)) return null;
+  if (!ORGANISM_HINT_REGEX.test(trimmed)) return null;
+  const lower = trimmed.toLowerCase();
+  const matched = COMMON_ORGANISMS.find((o) => lower.includes(o.toLowerCase()));
+  if (matched) return matched;
+  if (/\be\.\s*coli\b/i.test(trimmed)) return 'Escherichia coli';
+  return '';
+}
+
 export function CultureEntryForm({
   result,
   editable,
@@ -230,6 +245,21 @@ export function CultureEntryForm({
 
   const patchIsolate = (idx: number, patch: Partial<EditIsolate>) =>
     setIsolates((prev) => prev.map((iso, i) => (i === idx ? { ...iso, ...patch } : iso)));
+
+  const detectedOrganism = useMemo(
+    () => (growth !== 'GROWTH' ? detectOrganismInText(resultText) : null),
+    [growth, resultText],
+  );
+
+  const switchToGrowthWithAst = () => {
+    setGrowth('GROWTH');
+    setIsolates((prev) => {
+      if (prev.length > 0) return prev;
+      const first = blankIsolate();
+      if (detectedOrganism) first.organismName = detectedOrganism;
+      return [first];
+    });
+  };
 
   const handleGrowthSelect = (next: CultureGrowth) => {
     const trimmed = resultText.trim();
@@ -485,10 +515,23 @@ export function CultureEntryForm({
                       : 'border-input hover:bg-surface-muted',
                   )}
                 >
-                  {t(CULTURE_GROWTH_LABEL[g])}
+                  {g === 'GROWTH' ? t('Growth (Organism + AST)') : t(CULTURE_GROWTH_LABEL[g])}
                 </button>
               ))}
             </div>
+            {growth !== 'GROWTH' && (
+              <p className="mt-1.5 text-xs text-muted">
+                {t('To enter an isolated organism and Antibiotic Susceptibility (AST), select')}{' '}
+                <button
+                  type="button"
+                  onClick={switchToGrowthWithAst}
+                  className="font-semibold text-primary underline-offset-2 hover:underline"
+                >
+                  {t('Growth (Organism + AST)')}
+                </button>
+                .
+              </p>
+            )}
           </div>
 
           {/* Direct Result input — always available for every growth outcome */}
@@ -523,6 +566,18 @@ export function CultureEntryForm({
               value={resultText}
               onChange={(e) => setResultText(e.target.value)}
             />
+            {detectedOrganism !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+                <span className="font-medium text-foreground">
+                  {t('Organism detected in result text — AST table is hidden while "{mode}" is selected.', {
+                    mode: t(CULTURE_GROWTH_LABEL[growth]),
+                  })}
+                </span>
+                <Button type="button" size="sm" onClick={switchToGrowthWithAst}>
+                  {t('Switch to Growth & Open AST')}
+                </Button>
+              </div>
+            )}
             {QUICK_RESULT_PRESETS[growth].length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <span className="text-[11px] text-muted">{t('Quick insert')}:</span>
