@@ -321,14 +321,14 @@ export function PharmacyThermalLabelModal({
 
       let singleLabelInnerHtml = '';
       if (widthMm >= 75) {
-        // 100x50mm / 75x50mm PillPack-grade Packaging Layout (Inverted Clinic Banner + Full-Width 4-Tile Pictograms)
+        // 100x50mm / 75x50mm Clean B&W Packaging Layout (zero inverted-bg clipping, guaranteed 50mm fit)
         singleLabelInnerHtml = `
-          <div style="width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; font-family: system-ui, -apple-system, sans-serif; color: #000; background: #fff; overflow: hidden;">
-            <!-- Inverted Black Clinic Banner -->
-            <div style="background: #000; color: #fff; padding: 1.2mm 3.2mm; display: flex; justify-content: space-between; align-items: center;">
+          <div style="width: 100%; height: 100%; box-sizing: border-box; padding: 2mm 3.2mm; display: flex; flex-direction: column; justify-content: space-between; font-family: system-ui, -apple-system, sans-serif; color: #000; background: #fff; overflow: hidden;">
+            <!-- Crisp Clinic Header -->
+            <div style="border-bottom: 0.5mm solid #000; padding-bottom: 0.8mm; display: flex; justify-content: space-between; align-items: flex-start;">
               <div style="min-width: 0;">
                 <div style="font-size: 2.9mm; font-weight: 900; text-transform: uppercase; letter-spacing: -0.2px; line-height: 1.1;">${hospital}</div>
-                <div style="font-size: 1.8mm; font-weight: 500; color: #e5e7eb; line-height: 1.1; margin-top: 0.2mm;">${unitLine}</div>
+                <div style="font-size: 1.8mm; font-weight: 600; color: #333; line-height: 1.1; margin-top: 0.2mm;">${unitLine}</div>
               </div>
               <div style="text-align: right; font-family: monospace; font-size: 1.9mm; line-height: 1.2; flex-shrink: 0; margin-left: 2mm;">
                 <div>${today}</div>
@@ -336,39 +336,36 @@ export function PharmacyThermalLabelModal({
               </div>
             </div>
 
-            <!-- Main Sticker Body -->
-            <div style="flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 1.4mm 3.2mm;">
-              <!-- Drug Hero + Compact 11.5mm QR -->
-              <div style="display: flex; justify-content: space-between; align-items: center; gap: 2mm;">
-                <div style="flex: 1; min-width: 0;">
-                  <div style="display: flex; align-items: center; gap: 1.5mm;">
-                    <span style="font-size: 3.8mm; font-weight: 900; letter-spacing: -0.2px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.drugName)}</span>
-                    <span style="font-size: 2.1mm; font-weight: 900; background: #000; color: #fff; padding: 0.25mm 1.2mm; border-radius: 0.5mm; white-space: nowrap; flex-shrink: 0;">
-                      ${t('Qty')}: ${escapeHtml(String(item.dispensedQty))}
-                    </span>
-                  </div>
-                  <div style="margin-top: 0.4mm; font-size: 2.1mm; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                    <strong style="color: #000;">${escapeHtml(item.patientName || t('Walk-in Patient'))}</strong>
-                    ${item.doctorName ? ` · Dr. ${escapeHtml(item.doctorName)}` : ''}
-                    ${item.genericName ? ` · <em>${escapeHtml(item.genericName)}</em>` : ''}
-                  </div>
+            <!-- Drug Hero + Compact 10.5mm QR -->
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 2mm;">
+              <div style="flex: 1; min-width: 0;">
+                <div style="display: flex; align-items: center; gap: 1.5mm;">
+                  <span style="font-size: 3.5mm; font-weight: 900; letter-spacing: -0.2px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.drugName)}</span>
+                  <span style="font-size: 2mm; font-weight: 900; border: 0.4mm solid #000; color: #000; padding: 0.15mm 1.2mm; border-radius: 0.5mm; white-space: nowrap; flex-shrink: 0;">
+                    ${t('Qty')}: ${escapeHtml(String(item.dispensedQty))}
+                  </span>
                 </div>
-
-                <div style="flex-shrink: 0; border: 0.3mm solid #666; border-radius: 0.6mm; padding: 0.6mm; background: #fff;">
-                  <img src="${qrDataUri}" style="width: 11mm; height: 11mm; object-fit: contain; display: block;" alt="QR" />
+                <div style="margin-top: 0.3mm; font-size: 2.1mm; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                  <strong style="color: #000;">${escapeHtml(item.patientName || t('Walk-in Patient'))}</strong>
+                  ${item.doctorName ? ` · Dr. ${escapeHtml(item.doctorName)}` : ''}
+                  ${item.genericName ? ` · <em>${escapeHtml(item.genericName)}</em>` : ''}
                 </div>
               </div>
 
-              <!-- Full-Width Visual Pictogram Cards -->
-              ${visualDosageHtml}
+              <div style="flex-shrink: 0; border: 0.3mm solid #666; border-radius: 0.5mm; padding: 0.5mm; background: #fff;">
+                <img src="${qrDataUri}" style="width: 10.5mm; height: 10.5mm; object-fit: contain; display: block;" alt="QR" />
+              </div>
+            </div>
 
-              <!-- Clean Footer: Nepali Summary + Batch/Exp -->
-              <div style="border-top: 0.35mm solid #000; padding-top: 0.7mm; display: flex; justify-content: space-between; align-items: center; font-size: 2mm;">
-                <span style="font-weight: 800; color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(cleanNepali)}</span>
-                <div style="font-family: monospace; font-weight: 700; display: flex; gap: 2.5mm; flex-shrink: 0; margin-left: 2mm;">
-                  <span>B:${escapeHtml(item.batchNumber || 'NA')}</span>
-                  <span>EXP:${escapeHtml(item.expiryDate || 'NA')}</span>
-                </div>
+            <!-- Full-Width 3-Column Visual Pictogram Strip -->
+            ${visualDosageHtml}
+
+            <!-- Clean Footer -->
+            <div style="border-top: 0.35mm solid #000; padding-top: 0.7mm; display: flex; justify-content: space-between; align-items: center; font-size: 2mm;">
+              <span style="font-weight: 800; color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(cleanNepali)}</span>
+              <div style="font-family: monospace; font-weight: 700; display: flex; gap: 2.5mm; flex-shrink: 0; margin-left: 2mm;">
+                <span>B:${escapeHtml(item.batchNumber || 'NA')}</span>
+                <span>EXP:${escapeHtml(item.expiryDate || 'NA')}</span>
               </div>
             </div>
           </div>
@@ -450,7 +447,6 @@ export function PharmacyThermalLabelModal({
               margin: 0;
               padding: 0;
               width: ${widthMm}mm;
-              height: ${heightMm}mm;
               background: #fff;
               font-family: system-ui, -apple-system, sans-serif;
             }
@@ -458,9 +454,15 @@ export function PharmacyThermalLabelModal({
               width: ${widthMm}mm;
               height: ${heightMm}mm;
               page-break-after: always;
+              break-after: page;
               page-break-inside: avoid;
+              break-inside: avoid;
               overflow: hidden;
               display: block;
+            }
+            .label-page:last-child {
+              page-break-after: auto;
+              break-after: auto;
             }
             @media screen {
               body { background: #eee; padding: 10px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
