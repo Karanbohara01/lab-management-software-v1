@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import {
   FaPills,
@@ -141,6 +141,27 @@ export function PharmacyThermalLabelModal({
     return defaultSize === '100x50' ? 0.95 : defaultSize === '75x50' ? 1.15 : defaultSize === '50x35' ? 1.4 : 1.6;
   });
 
+  // Measure preview container width so the physical sticker always scales cleanly to fit on any viewport
+  const previewBoxRef = useRef<HTMLDivElement>(null);
+  const [previewContainerW, setPreviewContainerW] = useState<number>(420);
+
+  useEffect(() => {
+    if (!open) return;
+    const el = previewBoxRef.current;
+    if (!el) return;
+    const update = () => {
+      if (el.clientWidth > 0) setPreviewContainerW(el.clientWidth);
+    };
+    update();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [open, selectedSize]);
+
   useEffect(() => {
     if (selectedSize === '100x50') {
       setZoomLevel(0.95);
@@ -209,6 +230,10 @@ export function PharmacyThermalLabelModal({
     THERMAL_LABEL_PRESETS.find((p) => p.id === selectedSize) ?? THERMAL_LABEL_PRESETS[0]!;
   const widthMm = currentPreset.widthMm;
   const heightMm = currentPreset.heightMm;
+  // 1mm ≈ 3.7795px at 96dpi; clamp scale so the sticker never clips horizontally on phones/tablets/laptops
+  const stickerPxW = widthMm * 3.7795;
+  const maxFitScale = Math.max(0.45, (previewContainerW - 24) / stickerPxW);
+  const effectiveScale = Math.min(zoomLevel, maxFitScale);
 
   // Direct thermal roll printing with real QR image generation
   const handlePrint = async (printAll: boolean = false) => {
@@ -419,17 +444,75 @@ export function PharmacyThermalLabelModal({
       onClose={onClose}
       title={t('Bedside & POS Thermal Medication Label Maker')}
       size="2xl"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-muted-foreground">{t('Copies')}:</span>
+            <Input
+              type="number"
+              min="1"
+              max="50"
+              value={copies}
+              onChange={(e) => setCopies(e.target.value)}
+              className="h-8 w-14 text-center text-xs font-bold"
+            />
+            <div className="hidden items-center gap-1 sm:flex">
+              {['1', '2', '3'].map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setCopies(num)}
+                  className={`cursor-pointer rounded-md border px-2 py-1 text-xs font-semibold transition ${
+                    copies === num
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+                  }`}
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={onClose}>
+              {t('Close')}
+            </Button>
+
+            {items.length > 1 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handlePrint(true)}
+                className="gap-1.5"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                {t('Print All {count} Labels', { count: items.length })}
+              </Button>
+            )}
+
+            <Button
+              size="sm"
+              onClick={() => handlePrint(false)}
+              className="gap-2"
+            >
+              <FaPrint className="h-3.5 w-3.5" />
+              {t('Print Sticker (Thermal Roll)')}
+            </Button>
+          </div>
+        </div>
+      }
     >
       <div className="flex flex-col gap-3">
         {/* Top Ribbon: Roll Stock & Code Engine */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-surface-muted/40 px-3 py-1.5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-surface-muted/40 px-3 py-2">
           {/* Label Stock Selector */}
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-muted">
-              <FaPrint className="text-primary h-3 w-3" />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <FaPrint className="h-3 w-3 text-primary" />
               {t('Label Roll')}:
             </span>
-            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-sm">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-0.5">
               {THERMAL_LABEL_PRESETS.map((preset) => {
                 const isSelected = selectedSize === preset.id;
                 return (
@@ -437,14 +520,14 @@ export function PharmacyThermalLabelModal({
                     key={preset.id}
                     type="button"
                     onClick={() => setSelectedSize(preset.id)}
-                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                    className={`flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition ${
                       isSelected
-                        ? 'bg-primary text-primary-foreground shadow-card'
+                        ? 'bg-primary text-primary-foreground shadow-xs'
                         : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
                     }`}
                   >
                     <span className="font-mono">{preset.name}</span>
-                    <span className="hidden sm:inline text-[10px] opacity-75">
+                    <span className="hidden text-[10px] opacity-75 xl:inline">
                       ({preset.id === '100x50' ? t('4" Roll') : preset.id === '50x25' ? t('Vial/Strip') : preset.id === '50x35' ? t('Bottle') : t('IV/Bag')})
                     </span>
                   </button>
@@ -550,21 +633,23 @@ export function PharmacyThermalLabelModal({
               </div>
             </div>
 
-            {/* Sticker Preview Mount: Auto-fitting canvas without inner scrollbars */}
-            <div className="flex min-h-[180px] items-center justify-center p-3 rounded-lg border border-dashed border-border/80 bg-surface/70 mt-2 overflow-hidden">
+            {/* Sticker Preview Mount: Auto-fitting responsive canvas with zero horizontal clipping */}
+            <div
+              ref={previewBoxRef}
+              className="mt-2 flex min-h-[160px] w-full items-center justify-center overflow-hidden rounded-lg border border-dashed border-border/80 bg-surface/70 p-3"
+            >
               <div
                 style={{
-                  width: `${widthMm * zoomLevel}mm`,
-                  height: `${heightMm * zoomLevel}mm`,
-                  maxWidth: '100%',
+                  width: `${widthMm * effectiveScale}mm`,
+                  height: `${heightMm * effectiveScale}mm`,
                 }}
-                className="relative shrink-0 rounded-sm bg-white text-black shadow-md border border-gray-300 transition-all duration-150"
+                className="relative shrink-0 rounded-sm border border-gray-300 bg-white text-black shadow-md transition-all duration-150"
               >
                 <div
                   style={{
                     width: `${widthMm}mm`,
                     height: `${heightMm}mm`,
-                    transform: `scale(${zoomLevel})`,
+                    transform: `scale(${effectiveScale})`,
                     transformOrigin: 'top left',
                   }}
                   className="overflow-hidden"
@@ -582,9 +667,9 @@ export function PharmacyThermalLabelModal({
             </div>
 
             {/* 5-Rights Bedside Verification Strip */}
-            <div className="mt-2.5 flex items-center justify-between rounded-lg border border-success/25 bg-success/10 px-3 py-1.5 text-xs text-success">
-              <div className="flex items-center gap-1.5 font-bold text-[11px]">
-                <FaShieldHalved className="h-3.5 w-3.5" />
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                <FaShieldHalved className="h-3.5 w-3.5 shrink-0" />
                 <span>{t('Clinical 5-Rights Ready')}</span>
               </div>
               <span className="text-[10px] font-semibold">{t('Patient · Drug · Dose · Route · Time')}</span>
@@ -648,7 +733,7 @@ export function PharmacyThermalLabelModal({
                 {t('Medicine & Patient Identifiers')}
               </span>
 
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 xl:grid-cols-3">
                 <div>
                   <label className="text-[10px] font-semibold text-muted flex items-center gap-1 mb-0.5">
                     <FaUserCheck className="h-2.5 w-2.5 text-muted-foreground" />
@@ -754,34 +839,34 @@ export function PharmacyThermalLabelModal({
                 </div>
               </div>
 
-              {/* Advisory Caution with 1-Click Flaticon Chips */}
-              <div className="pt-0.5 space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-semibold text-muted flex items-center gap-1">
+              {/* Advisory Caution with 1-Click Chips */}
+              <div className="space-y-1.5 pt-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <label className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
                     <FaTriangleExclamation className="h-2.5 w-2.5 text-amber-500" />
                     {t('Clinical Caution & Advisory Warning')}
                   </label>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={() => updateCurrentItem({ advisoryNote: 'Keep in Refrigerator 2-8°C (फ्रिजमा राख्नुहोस्)' })}
-                      className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold text-sky-800 border border-sky-200 hover:bg-sky-100 transition"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300"
                     >
-                      <FaSnowflake className="h-2 w-2 text-sky-500" /> {t('Fridge 2-8°C')}
+                      <FaSnowflake className="h-2.5 w-2.5" /> {t('Fridge 2-8°C')}
                     </button>
                     <button
                       type="button"
                       onClick={() => updateCurrentItem({ advisoryNote: 'Complete Full Course (औषधि पूरा खानुहोस्)' })}
-                      className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
                     >
-                      <FaPills className="h-2 w-2 text-emerald-500" /> {t('Full Course')}
+                      <FaPills className="h-2.5 w-2.5" /> {t('Full Course')}
                     </button>
                     <button
                       type="button"
                       onClick={() => updateCurrentItem({ advisoryNote: 'May Cause Drowsiness (झुम्म बनाउन सक्छ)' })}
-                      className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-800 border border-amber-200 hover:bg-amber-100 transition"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 transition hover:bg-amber-500/20 dark:text-amber-300"
                     >
-                      <FaMoon className="h-2 w-2 text-amber-500" /> {t('Drowsiness')}
+                      <FaMoon className="h-2.5 w-2.5" /> {t('Drowsiness')}
                     </button>
                   </div>
                 </div>
@@ -789,7 +874,7 @@ export function PharmacyThermalLabelModal({
                 <Select
                   value={currentItem.advisoryNote || ''}
                   onChange={(e) => updateCurrentItem({ advisoryNote: e.target.value })}
-                  className="h-7 text-xs"
+                  className="h-8 text-xs"
                   options={[
                     { value: '', label: t('-- No warning note --') },
                     ...ADVISORY_WARNING_PRESETS.map((w) => ({ value: w, label: w })),
@@ -797,63 +882,6 @@ export function PharmacyThermalLabelModal({
                 />
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Modal Action Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-muted">{t('Copies')}:</span>
-            <Input
-              type="number"
-              min="1"
-              max="50"
-              value={copies}
-              onChange={(e) => setCopies(e.target.value)}
-              className="w-14 h-8 text-xs text-center font-bold"
-            />
-            <div className="hidden sm:flex items-center gap-1">
-              {['1', '2', '3'].map((num) => (
-                <button
-                  key={num}
-                  type="button"
-                  onClick={() => setCopies(num)}
-                  className={`rounded px-2 py-1 text-xs font-bold border transition ${
-                    copies === num
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border text-muted hover:bg-surface-muted'
-                  }`}
-                >
-                  {num}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={onClose} className="text-xs h-8 px-3">
-              {t('Close')}
-            </Button>
-
-            {items.length > 1 && (
-              <Button
-                variant="secondary"
-                onClick={() => handlePrint(true)}
-                className="gap-1.5 font-bold text-xs h-8 px-3"
-              >
-                <Layers className="h-3.5 w-3.5" />
-                {t('Print All {count} Labels', { count: items.length })}
-              </Button>
-            )}
-
-            <Button
-              size="sm"
-              onClick={() => handlePrint(false)}
-              className="gap-2 font-semibold text-xs h-8 px-4"
-            >
-              <FaPrint className="h-3.5 w-3.5" />
-              {t('Print Sticker (Thermal Roll)')}
-            </Button>
           </div>
         </div>
       </div>
