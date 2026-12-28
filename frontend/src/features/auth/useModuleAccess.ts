@@ -9,6 +9,9 @@ export interface ModuleAccess {
   hasDental: boolean;
   hasRadiology: boolean;
   hasPharmacy: boolean;
+  hasPathology: boolean;
+  /** True when the tenant is a dedicated Dental clinic (Dental enabled; OPD/IPD/Pathology/Radiology/Derm disabled). */
+  isDentalOnly: boolean;
   /** True when the user has access to at least one non-pathology clinical/hospital module. */
   hasAnyHospitalModule: boolean;
   /** Check whether a hospital department/cost-center code (OPD, IPD, PHARMACY, RADIOLOGY, DERMATOLOGY, DENTAL, ...) should be shown. */
@@ -43,6 +46,14 @@ export function useModuleAccess(): ModuleAccess {
       PERMISSIONS.PHARMACY_DISPENSE,
       PERMISSIONS.PHARMACY_MANAGE,
     ]);
+    const hasPathology = hasAnyPermission([
+      PERMISSIONS.LAB_ORDER_READ,
+      PERMISSIONS.SAMPLE_READ,
+      PERMISSIONS.RESULT_READ,
+      PERMISSIONS.REPORT_READ,
+    ]);
+    const isDentalOnly =
+      hasDental && !hasOpd && !hasIpd && !hasPathology && !hasRadiology && !hasDermatology;
     const hasAnyHospitalModule =
       hasOpd || hasIpd || hasDermatology || hasDental || hasRadiology || hasPharmacy;
 
@@ -96,6 +107,8 @@ export function useModuleAccess(): ModuleAccess {
       hasDental,
       hasRadiology,
       hasPharmacy,
+      hasPathology,
+      isDentalOnly,
       hasAnyHospitalModule,
       isDepartmentEnabled,
       isSmsCategoryEnabled,

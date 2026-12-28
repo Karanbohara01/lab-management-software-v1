@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { BedDouble, Building2, ClipboardPlus, FlaskConical, Pill, ScanLine, Stethoscope, UserPlus } from 'lucide-react';
+import { BedDouble, Building2, ClipboardPlus, CreditCard, FlaskConical, Pill, ScanLine, Smile, Stethoscope, UserPlus } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
@@ -66,11 +66,13 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     hasIpd: canIpd,
     hasRadiology: canRadiology,
     hasPharmacy: canPharmacy,
+    hasPathology: canPathology,
+    isDentalOnly,
     hasAnyHospitalModule,
   } = useModuleAccess();
 
   const [view, setView] = useState<DashboardView>(() => (hasAnyHospitalModule ? 'hospital' : 'lab'));
-  const activeView: DashboardView = hasAnyHospitalModule ? view : 'lab';
+  const activeView: DashboardView = hasAnyHospitalModule ? (canPathology ? view : 'hospital') : 'lab';
 
   const resultsSummaryQ = useQuery(
     () => (hasPermission(PERMISSIONS.RESULT_READ) ? resultsApi.summary() : Promise.resolve({})),
@@ -126,8 +128,10 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     : summary.outstandingBalance;
 
   const hospitalQuickActions = [
+    canDental && { label: t('Dental Desk'), to: '/app/dental', icon: Smile },
     canOpd && { label: t('OPD check-in'), to: '/app/opd', icon: Stethoscope },
     hasPermission(PERMISSIONS.PATIENT_WRITE) && { label: t('Register patient'), to: '/app/patients/new', icon: UserPlus },
+    hasPermission(PERMISSIONS.INVOICE_READ) && { label: t('Billing Counter'), to: '/app/billing-counter', icon: CreditCard },
     canIpd && { label: t('Admit IPD'), to: '/app/ipd/admissions', icon: BedDouble },
     canPharmacy && { label: t('Pharmacy POS'), to: '/app/pharmacy/pos', icon: Pill },
     canRadiology && { label: t('Radiology'), to: '/app/radiology', icon: ScanLine },
@@ -137,9 +141,11 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
   const primaryAction =
     hasAnyHospitalModule && canOpd
       ? { label: 'OPD check-in', icon: FlatDashOpdIcon, onClick: () => navigate('/app/opd') }
-      : hasPermission(PERMISSIONS.LAB_ORDER_WRITE)
-        ? { label: 'New order', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/orders/new') }
-        : undefined;
+      : isDentalOnly
+        ? { label: 'Dental Desk', icon: FlatDentalDeskIcon, onClick: () => navigate('/app/dental') }
+        : hasPermission(PERMISSIONS.LAB_ORDER_WRITE)
+          ? { label: 'New order', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/orders/new') }
+          : undefined;
 
   const opdWaiting = opdStatsQ.data ? opdStatsQ.data.waitingCount + opdStatsQ.data.vitalsDoneCount : 0;
   const opdConsult = opdStatsQ.data?.inConsultationCount ?? 0;
@@ -168,9 +174,11 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
         subtitle={
           isBranchScoped && user?.homeBranchName
             ? t('Operational overview for {branch}.', { branch: user.homeBranchName })
-            : hasAnyHospitalModule
-              ? "Here's what needs attention across your hospital today."
-              : "Here's what needs attention across your laboratory today."
+            : isDentalOnly
+              ? "Here's what needs attention across your dental clinic today."
+              : hasAnyHospitalModule
+                ? "Here's what needs attention across your hospital today."
+                : "Here's what needs attention across your laboratory today."
         }
         range={range}
         onRangeChange={setRange}
@@ -182,61 +190,65 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
 
       {hasAnyHospitalModule && (
         <>
-          {/* Always-visible 6-department Hospital Care Flow ribbon */}
-          <HospitalCareFlow hospital={hospitalQ.data} opdStats={opdStatsQ.data} />
+          {/* Always-visible Hospital / Clinic Care Flow ribbon */}
+          <HospitalCareFlow hospital={hospitalQ.data} opdStats={opdStatsQ.data} dentalStats={dentalStatsQ.data} />
 
-          {/* Hospital Command vs Pathology Lab switcher + Hospital Quick Launch Bar */}
-          <div className="mb-4 flex flex-col gap-3 rounded-xl border border-border bg-surface p-3 shadow-card lg:flex-row lg:items-center lg:justify-between">
-            <div className="inline-flex self-start rounded-lg border border-border bg-surface-muted/60 p-0.5">
-              <button
-                type="button"
-                aria-pressed={activeView === 'hospital'}
-                onClick={() => setView('hospital')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all',
-                  activeView === 'hospital'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <Building2 className="h-3.5 w-3.5" aria-hidden />
-                {t('Hospital Command')}
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeView === 'lab'}
-                onClick={() => setView('lab')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all',
-                  activeView === 'lab'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <FlaskConical className="h-3.5 w-3.5" aria-hidden />
-                {t('Pathology Lab')}
-              </button>
+          {/* Hospital Command vs Pathology Lab switcher (only when Pathology is enabled) + Quick Launch Bar */}
+          {(canPathology || hospitalQuickActions.length > 0) && (
+            <div className="mb-4 flex flex-col gap-3 rounded-xl border border-border bg-surface p-3 shadow-card lg:flex-row lg:items-center lg:justify-between">
+              {canPathology && (
+                <div className="inline-flex self-start rounded-lg border border-border bg-surface-muted/60 p-0.5">
+                  <button
+                    type="button"
+                    aria-pressed={activeView === 'hospital'}
+                    onClick={() => setView('hospital')}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all',
+                      activeView === 'hospital'
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <Building2 className="h-3.5 w-3.5" aria-hidden />
+                    {t('Hospital Command')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={activeView === 'lab'}
+                    onClick={() => setView('lab')}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all',
+                      activeView === 'lab'
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" aria-hidden />
+                    {t('Pathology Lab')}
+                  </button>
+                </div>
+              )}
+
+              {hospitalQuickActions.length > 0 && (
+                <div className="no-scrollbar touch-scroll flex items-center gap-1.5 overflow-x-auto">
+                  {hospitalQuickActions.map((act) => {
+                    const Icon = act.icon;
+                    return (
+                      <button
+                        key={act.to}
+                        type="button"
+                        onClick={() => navigate(act.to)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-surface-muted/40 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                      >
+                        <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
+                        <span>{act.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-
-            {hospitalQuickActions.length > 0 && (
-              <div className="no-scrollbar touch-scroll flex items-center gap-1.5 overflow-x-auto">
-                {hospitalQuickActions.map((act) => {
-                  const Icon = act.icon;
-                  return (
-                    <button
-                      key={act.to}
-                      type="button"
-                      onClick={() => navigate(act.to)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-surface-muted/40 px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
-                    >
-                      <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
-                      <span>{act.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          )}
         </>
       )}
 
@@ -519,7 +531,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
 
             <motion.button
               type="button"
-              onClick={() => navigate('/app/invoices')}
+              onClick={() => navigate(hasPermission(PERMISSIONS.INVOICE_READ) ? '/app/billing-counter' : '/app/invoices')}
               whileHover={skipMotion ? undefined : { y: -2 }}
               whileTap={skipMotion ? undefined : { scale: 0.985 }}
               transition={SPRING_SNAPPY}
@@ -527,13 +539,13 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
             >
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-muted">
-                  {isBranchScoped ? t('Branch Dues') : t('Hospital-Wide Dues')}
+                  {isBranchScoped ? t('Branch Dues') : isDentalOnly ? t('Clinic Dues') : t('Hospital-Wide Dues')}
                 </div>
                 <div className="mt-1 truncate text-base font-bold tabular-nums text-danger">
                   {formatMoney(duesAmount)}
                 </div>
                 <div className="text-[11px] text-muted">
-                  {isBranchScoped && user?.homeBranchName ? user.homeBranchName : t('All Departments')}
+                  {isBranchScoped && user?.homeBranchName ? user.homeBranchName : t('Billing Counter')}
                 </div>
               </div>
               <FlatDashDuesIcon className="h-9 w-9 shrink-0" />

@@ -225,4 +225,25 @@ export const dashboard: Dictionary = {
   'Latest supplier stock inward invoices logged in the pharmacy store.':
     'फार्मेसी स्टोरमा दर्ता भएका हालैका सप्लायर स्टक खरिद बिलहरू।',
   'No supplier GRN purchases logged yet.': 'अहिलेसम्म कुनै सप्लायर GRN खरिद दर्ता भएको छैन।',
+
+  'Billing Counter': 'बिलिङ काउन्टर',
+  'Clinic Dues': 'क्लिनिक बाँकी रकम',
+  'Dental Clinic': 'डेन्टल क्लिनिक',
+  'Chair queue & odontogram': 'चेयर लाइन र ओडोन्टोग्राम',
+  'POS, dues & IRD bills': 'POS, बाँकी रकम र IRD बिल',
+  'Dental Desk & Odontogram': 'डेन्टल डेस्क र ओडोन्टोग्राम',
+  "Today's dental chair schedule": 'आजको डेन्टल चेयर तालिका',
+  'Patients checked in today ready for odontogram charting, perio exam, and procedures.':
+    'ओडोन्टोग्राम चार्टिङ, पेरियो जाँच र प्रक्रियाको लागि आज चेक-इन भएका बिरामीहरू।',
+  'No dental consultations scheduled today.': 'आजको लागि कुनै डेन्टल परामर्श तय छैन।',
+  "Today's dental visits": 'आजका डेन्टल भिजिटहरू',
+  "Today's dental chair queue": 'आजको डेन्टल चेयर लाइन',
+  'Patients checked in for dental consultations, procedures, and follow-ups today.':
+    'आज डेन्टल परामर्श, उपचार प्रक्रिया र फलो-अपका लागि चेक-इन भएका बिरामीहरू।',
+  'No dental visits scheduled for today.': 'आजको लागि कुनै डेन्टल भिजिट छैन।',
+  'Pending orders & counter dues': 'बाँकी अर्डर र काउन्टर बक्यौता',
+  'Unbilled consultations, procedures, and balances ready for Billing Counter settlement.':
+    'बिलिङ काउन्टरमा भुक्तानीका लागि तयार बिल नकाटिएका परामर्श, प्रक्रिया र बक्यौताहरू।',
+  'No pending orders waiting for payment.': 'भुक्तानीको पर्खाइमा कुनै बाँकी अर्डर छैन।',
+  'Search patients, dental, invoices, pages…': 'बिरामी, डेन्टल, बिल, पेज खोज्नुहोस्…',
 };

@@ -1,4 +1,4 @@
-import { BedDouble, ClipboardPlus, CreditCard, ScanLine, Stethoscope, UserPlus } from 'lucide-react';
+import { BedDouble, ClipboardPlus, CreditCard, ScanLine, Smile, Stethoscope, UserPlus } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useQuery } from '@/hooks/useQuery';
@@ -7,8 +7,11 @@ import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { opdApi } from '@/features/opd/api';
 import { ipdApi } from '@/features/ipd/api';
+import { dentalApi } from '@/features/dental/api';
+import { billingCounterApi } from '@/features/billing/counterApi';
 import { formatMoney } from '@/lib/money';
 import { FlatFollowUpIcon } from '@/features/opd/OpdFlatIcons';
+import { FlatDentalDeskIcon } from '@/components/ui/SectionFlatIcons';
 import { DashboardHeader } from '../components/DashboardHeader';
 import {
   FlatDashDuesIcon,
@@ -28,36 +31,66 @@ import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
 import type { RoleDashboardProps } from './types';
 
+function localTodayIso(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 /**
- * Front desk: registration, OPD token check-ins, appointments, admissions, orders, and billing.
- * Automatically adapts between full Hospital Front Desk and Pathology-only Reception.
+ * Front desk: registration, OPD/Dental check-ins, appointments, admissions, orders, and billing.
+ * Automatically adapts between full Hospital Front Desk, dedicated Dental Clinic, and Pathology Reception.
  */
 export function ReceptionistDashboard({ summary, lastUpdated, refreshing, onRefresh }: RoleDashboardProps) {
   const navigate = useNavigateFrom();
   const t = useT();
   const { hasPermission } = useAuth();
-  const { hasOpd, hasIpd, hasRadiology, hasAnyHospitalModule } = useModuleAccess();
+  const { hasOpd, hasIpd, hasDental, hasRadiology, isDentalOnly, hasAnyHospitalModule } = useModuleAccess();
 
   const canOpd = hasOpd && hasPermission(PERMISSIONS.OPD_READ);
   const canIpd = hasIpd && hasPermission(PERMISSIONS.IPD_READ);
+  const canDental = hasDental && hasPermission(PERMISSIONS.DENTAL_READ);
   const canRadiology = hasRadiology && hasPermission(PERMISSIONS.RADIOLOGY_READ);
+  const canLabOrders = hasPermission(PERMISSIONS.LAB_ORDER_READ);
+  const canBillingCounter = hasPermission(PERMISSIONS.INVOICE_READ);
+  const todayIso = localTodayIso();
 
   const opdStatsQ = useQuery(() => (canOpd ? opdApi.stats().catch(() => null) : Promise.resolve(null)), [canOpd]);
   const opdQueueQ = useQuery(() => (canOpd ? opdApi.visits.queue() : Promise.resolve(null)), [canOpd]);
   const ipdStatsQ = useQuery(() => (canIpd ? ipdApi.stats().catch(() => null) : Promise.resolve(null)), [canIpd]);
+  const dentalStatsQ = useQuery(
+    () => (canDental ? dentalApi.stats().catch(() => null) : Promise.resolve(null)),
+    [canDental],
+  );
+  const dentalQueueQ = useQuery(
+    () => (canDental ? dentalApi.visits.list({ visitDate: todayIso, size: 12 }) : Promise.resolve(null)),
+    [canDental, todayIso],
+  );
+  const pendingDuesQ = useQuery(
+    () => (canBillingCounter ? billingCounterApi.pendingDues().catch(() => []) : Promise.resolve([])),
+    [canBillingCounter],
+  );
 
   const refreshAll = () => {
     onRefresh();
     opdStatsQ.refetch();
     opdQueueQ.refetch();
     ipdStatsQ.refetch();
+    dentalStatsQ.refetch();
+    dentalQueueQ.refetch();
+    pendingDuesQ.refetch();
   };
 
   const opdStats = opdStatsQ.data;
   const ipdStats = ipdStatsQ.data;
+  const dentalStats = dentalStatsQ.data;
   const activeOpdQueue = (opdQueueQ.data ?? []).filter(
     (v) => v.status === 'WAITING' || v.status === 'VITALS_DONE' || v.status === 'IN_CONSULTATION',
   );
+  const todayDentalVisits = (dentalQueueQ.data?.content ?? []).filter((v) => v.status !== 'CANCELLED');
+  const pendingDues = pendingDuesQ.data ?? [];
 
   const stats: StatTileData[] = [
     { label: "Today's patients", value: summary.todayPatients, icon: FlatDashPatientsIcon, to: '/app/patients' },
@@ -67,6 +100,16 @@ export function ReceptionistDashboard({ summary, lastUpdated, refreshing, onRefr
       icon: FlatFollowUpIcon,
       to: '/app/appointments',
     },
+    ...(canDental
+      ? [
+          {
+            label: "Today's dental visits",
+            value: dentalStats?.totalVisitsToday ?? todayDentalVisits.length,
+            icon: FlatDentalDeskIcon,
+            to: '/app/dental',
+          },
+        ]
+      : []),
     ...(canOpd
       ? [
           {
@@ -88,14 +131,14 @@ export function ReceptionistDashboard({ summary, lastUpdated, refreshing, onRefr
           },
         ]
       : []),
-    ...(!hasAnyHospitalModule
+    ...(!hasAnyHospitalModule && canLabOrders
       ? [{ label: "Today's orders", value: summary.todayOrders, icon: FlatDashOrdersIcon, to: '/app/orders' }]
       : []),
     {
       label: 'Outstanding balance',
       value: formatMoney(summary.outstandingBalance),
       icon: FlatDashDuesIcon,
-      to: '/app/invoices?unpaidOnly=true',
+      to: canBillingCounter ? '/app/billing-counter' : '/app/invoices?unpaidOnly=true',
       tone: summary.outstandingBalance > 0 ? 'warning' : 'neutral',
     },
   ];
@@ -103,17 +146,21 @@ export function ReceptionistDashboard({ summary, lastUpdated, refreshing, onRefr
   const primaryAction =
     canOpd && hasPermission(PERMISSIONS.OPD_WRITE)
       ? { label: 'OPD check-in', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/opd') }
-      : hasPermission(PERMISSIONS.PATIENT_WRITE)
-        ? { label: 'Register patient', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/patients/new') }
-        : undefined;
+      : canDental && hasPermission(PERMISSIONS.DENTAL_WRITE)
+        ? { label: 'Dental Desk', icon: FlatDentalDeskIcon, onClick: () => navigate('/app/dental') }
+        : hasPermission(PERMISSIONS.PATIENT_WRITE)
+          ? { label: 'Register patient', icon: FlatDashNewOrderIcon, onClick: () => navigate('/app/patients/new') }
+          : undefined;
 
   return (
     <>
       <DashboardHeader
         subtitle={
-          hasAnyHospitalModule
-            ? 'Registrations, OPD check-ins, appointments, admissions, and front-desk billing.'
-            : 'Registrations, draft orders and billing waiting on the front desk.'
+          isDentalOnly
+            ? 'Registrations, dental chair check-ins, appointments, and front-desk billing.'
+            : hasAnyHospitalModule
+              ? 'Registrations, OPD check-ins, appointments, admissions, and front-desk billing.'
+              : 'Registrations, draft orders and billing waiting on the front desk.'
         }
         lastUpdated={lastUpdated}
         refreshing={refreshing}
@@ -121,10 +168,20 @@ export function ReceptionistDashboard({ summary, lastUpdated, refreshing, onRefr
         primaryAction={primaryAction}
       />
 
-      <HospitalCareFlow />
+      <HospitalCareFlow dentalStats={dentalStats} />
 
       {hasAnyHospitalModule && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
+          {canDental && (
+            <button
+              type="button"
+              onClick={() => navigate('/app/dental')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5"
+            >
+              <Smile className="h-3.5 w-3.5 text-sky-600" aria-hidden />
+              {t('Dental Desk')}
+            </button>
+          )}
           {canOpd && (
             <button
               type="button"
@@ -175,13 +232,23 @@ export function ReceptionistDashboard({ summary, lastUpdated, refreshing, onRefr
               {t('New lab order')}
             </button>
           )}
-          {hasPermission(PERMISSIONS.INVOICE_READ) && (
+          {canBillingCounter && (
+            <button
+              type="button"
+              onClick={() => navigate('/app/billing-counter')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5"
+            >
+              <CreditCard className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+              {t('Billing Counter')}
+            </button>
+          )}
+          {canBillingCounter && (
             <button
               type="button"
               onClick={() => navigate('/app/master-bill')}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5"
             >
-              <CreditCard className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+              <CreditCard className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" aria-hidden />
               {t('Master bill')}
             </button>
           )}
@@ -240,9 +307,109 @@ export function ReceptionistDashboard({ summary, lastUpdated, refreshing, onRefr
             </ul>
           </QueueShell>
         )}
+
+        {canDental && (
+          <QueueShell
+            title="Today's dental chair queue"
+            description="Patients checked in for dental consultations, procedures, and follow-ups today."
+            count={todayDentalVisits.length}
+            viewAllTo="/app/dental"
+            loading={dentalQueueQ.loading && !dentalQueueQ.data}
+            error={dentalQueueQ.error}
+            onRetry={dentalQueueQ.refetch}
+            isEmpty={!!dentalQueueQ.data && todayDentalVisits.length === 0}
+            emptyMessage="No dental visits scheduled for today."
+          >
+            <ul className="divide-y divide-border">
+              {todayDentalVisits.slice(0, 8).map((v) => (
+                <li key={v.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/app/dental/visit/${v.id}`)}
+                    className="min-w-0 flex-1 text-left hover:underline"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {v.chairName && (
+                        <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                          {v.chairName}
+                          {v.scheduledTime ? ` · ${v.scheduledTime}` : ''}
+                        </span>
+                      )}
+                      <span className="truncate text-sm font-medium text-foreground">{v.patientName}</span>
+                      <Badge
+                        tone={
+                          v.status === 'COMPLETED'
+                            ? 'success'
+                            : v.status === 'PROCEDURE_IN_PROGRESS' || v.status === 'IN_CONSULTATION'
+                              ? 'info'
+                              : 'warning'
+                        }
+                        variant="subtle"
+                      >
+                        {v.status.replace(/_/g, ' ')}
+                      </Badge>
+                    </div>
+                    <p className="truncate text-xs text-muted">
+                      {v.doctorName}
+                      {v.paymentStatus !== 'PAID'
+                        ? ` · ${t('Due')} ${formatMoney(Math.max(0, v.consultationFee - v.paidAmount))}`
+                        : ''}
+                    </p>
+                  </button>
+                  <Button size="sm" variant="secondary" onClick={() => navigate(`/app/dental/visit/${v.id}`)}>
+                    {t('Open EMR')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </QueueShell>
+        )}
+
         <TodaysAppointments />
-        <DraftOrders />
-        <OutstandingInvoices />
+
+        {canLabOrders && <DraftOrders />}
+
+        {canBillingCounter && pendingDues.length > 0 ? (
+          <QueueShell
+            title="Pending orders & counter dues"
+            description="Unbilled consultations, procedures, and balances ready for Billing Counter settlement."
+            count={pendingDues.length}
+            viewAllTo="/app/billing-counter"
+            loading={pendingDuesQ.loading && !pendingDuesQ.data}
+            error={pendingDuesQ.error}
+            onRetry={pendingDuesQ.refetch}
+            isEmpty={false}
+            emptyMessage="No pending orders waiting for payment."
+          >
+            <ul className="divide-y divide-border">
+              {pendingDues.slice(0, 8).map((item) => (
+                <li key={`${item.kind}-${item.id}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/app/billing-counter')}
+                    className="min-w-0 flex-1 text-left hover:underline"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-sm font-medium text-foreground">{item.patientName}</span>
+                      <Badge tone="warning" variant="subtle">
+                        {item.department}
+                      </Badge>
+                    </div>
+                    <p className="truncate text-xs text-muted">
+                      {item.description} ·{' '}
+                      <span className="font-semibold tabular-nums text-danger">{formatMoney(item.balanceDue)}</span>
+                    </p>
+                  </button>
+                  <Button size="sm" variant="secondary" onClick={() => navigate('/app/billing-counter')}>
+                    {t('Collect')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </QueueShell>
+        ) : (
+          <OutstandingInvoices />
+        )}
       </div>
     </>
   );

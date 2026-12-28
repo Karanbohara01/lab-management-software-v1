@@ -80,6 +80,8 @@ export interface NavItem {
   icon: ComponentType<{ className?: string }>;
   /** Visible when the user has at least one of these permissions. Empty = always visible. */
   anyPermission: string[];
+  /** Hidden unless the IPD module is enabled for the clinic (e.g. Pharmacy Ward Indents). */
+  requiresIpd?: boolean;
   /** Not yet implemented — shown disabled with a "Soon" marker. */
   upcoming?: boolean;
 }
@@ -196,6 +198,7 @@ export const NAV_SECTIONS: NavSection[] = [
         to: '/app/pharmacy/ward-indents',
         icon: FlatIpdWardsIcon,
         anyPermission: [PERMISSIONS.PHARMACY_WARD_INDENT, PERMISSIONS.PHARMACY_DISPENSE, PERMISSIONS.PHARMACY_MANAGE],
+        requiresIpd: true,
       },
       {
         label: 'Store & Purchasing',

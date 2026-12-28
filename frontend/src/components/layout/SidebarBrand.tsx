@@ -29,11 +29,15 @@ const TILE =
 export function SidebarBrand({ collapsed }: { collapsed: boolean }) {
   const t = useT();
   const { hasPermission } = useAuth();
-  const { hasAnyHospitalModule } = useModuleAccess();
+  const { hasAnyHospitalModule, isDentalOnly } = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const { status, branding } = useBranding();
   const name = branding?.name.trim() ?? '';
-  const workspaceSubtitle = hasAnyHospitalModule ? t('Hospital Management') : t('Pathology Management');
+  const workspaceSubtitle = isDentalOnly
+    ? t('Dental Clinic')
+    : hasAnyHospitalModule
+      ? t('Hospital Management')
+      : t('Pathology Management');
 
   if (isPlatformOperator) {
     return (

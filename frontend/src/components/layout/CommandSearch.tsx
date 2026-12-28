@@ -152,6 +152,7 @@ export function CommandSearch() {
       if (isPlatformOperator && !section.platformOnly) continue;
       if (!isPlatformOperator && section.platformOnly) continue;
       for (const item of section.items) {
+        if (item.requiresIpd && !modules.hasIpd) continue;
         if (item.anyPermission.length > 0 && !hasAnyPermission(item.anyPermission)) continue;
         out.push({
           key: `nav:${item.to}`,
@@ -164,7 +165,7 @@ export function CommandSearch() {
       }
     }
     return out;
-  }, [hasAnyPermission, isPlatformOperator, t]);
+  }, [hasAnyPermission, isPlatformOperator, modules.hasIpd, t]);
 
   const quickActions = useMemo<Hit[]>(() => {
     const actions: Hit[] = [];
@@ -505,9 +506,11 @@ export function CommandSearch() {
           {t(
             isPlatformOperator
               ? 'Search clinics, pages, actions…'
-              : modules.hasAnyHospitalModule
-                ? 'Search patients, OPD, IPD, invoices, pages…'
-                : 'Search patients, orders, invoices, pages…',
+              : modules.isDentalOnly
+                ? 'Search patients, dental, invoices, pages…'
+                : modules.hasAnyHospitalModule
+                  ? 'Search patients, OPD, IPD, invoices, pages…'
+                  : 'Search patients, orders, invoices, pages…',
           )}
         </span>
         <kbd className="hidden shrink-0 items-center gap-0.5 rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted shadow-sm sm:inline-flex">

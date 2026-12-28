@@ -11,6 +11,9 @@ import { opdApi } from '@/features/opd/api';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
 import type { OpdStats } from '@/features/opd/types';
+import type { DentalStats } from '@/features/dental/types';
+import { dentalApi } from '@/features/dental/api';
+import { FlatDentalDeskIcon } from '@/components/ui/SectionFlatIcons';
 import type { HospitalOverview } from '../api';
 import {
   FlatDashIpdBedIcon,
@@ -36,13 +39,15 @@ interface Step {
 export function HospitalCareFlow({
   hospital,
   opdStats,
+  dentalStats,
 }: {
   hospital?: HospitalOverview | null;
   opdStats?: OpdStats | null;
+  dentalStats?: DentalStats | null;
 }) {
   const navigate = useNavigateFrom();
   const { hasPermission } = useAuth();
-  const { hasOpd, hasIpd, hasRadiology, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
+  const { hasOpd, hasIpd, hasDental, hasRadiology, hasPharmacy, hasAnyHospitalModule } = useModuleAccess();
   const t = useT();
   const skipMotion = isTestEnv();
 
@@ -51,7 +56,13 @@ export function HospitalCareFlow({
     () => (shouldFetchOpd ? opdApi.stats().catch(() => null) : Promise.resolve(null)),
     [shouldFetchOpd],
   );
+  const shouldFetchDental = hasDental && dentalStats === undefined;
+  const dentalQ = useQuery(
+    () => (shouldFetchDental ? dentalApi.stats().catch(() => null) : Promise.resolve(null)),
+    [shouldFetchDental],
+  );
   const effectiveOpd = opdStats !== undefined ? opdStats : opdQ.data;
+  const effectiveDental = dentalStats !== undefined ? dentalStats : dentalQ.data;
 
   if (!hasAnyHospitalModule) return null;
 
@@ -67,6 +78,19 @@ export function HospitalCareFlow({
               icon: FlatDashOpdIcon,
               count: effectiveOpd ? effectiveOpd.waitingCount + effectiveOpd.vitalsDoneCount : undefined,
               countLabel: 'in queue',
+            },
+          ]
+        : []),
+      ...(hasDental
+        ? [
+            {
+              key: 'dental',
+              title: 'Dental Desk',
+              hint: 'Chair queue & odontogram',
+              to: '/app/dental',
+              icon: FlatDentalDeskIcon,
+              count: effectiveDental?.totalVisitsToday,
+              countLabel: 'today',
             },
           ]
         : []),
@@ -124,9 +148,9 @@ export function HospitalCareFlow({
         ? [
             {
               key: 'billing',
-              title: 'Billing',
-              hint: 'Invoices & dues',
-              to: '/app/invoices',
+              title: 'Billing Counter',
+              hint: 'POS, dues & IRD bills',
+              to: '/app/billing-counter',
               icon: FlatDashRevenueIcon,
             },
           ]

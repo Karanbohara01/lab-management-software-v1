@@ -67,6 +67,7 @@ const ROLE_PRIORITY = [
 function primaryRoleInfo(
   roles: string[] | undefined,
   isHospitalTenant: boolean,
+  isDentalOnly = false,
 ): { primary: string; extra: number; all: string[] } {
   if (!roles || roles.length === 0) return { primary: '', extra: 0, all: [] };
   const sorted = [...roles].sort((a, b) => {
@@ -74,9 +75,8 @@ function primaryRoleInfo(
     const ib = ROLE_PRIORITY.indexOf(b);
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
   });
-  // Legacy tenants often carry the LAB_ADMINISTRATOR role even after hospital modules are enabled.
-  // Present it as "Hospital Administrator" in hospital mode so the shell never mislabels a hospital admin.
-  const formatted = Array.from(new Set(sorted.map((r) => formatRoleLabel(r, isHospitalTenant))));
+  // Legacy tenants often carry the LAB_ADMINISTRATOR role even after clinical modules are enabled.
+  const formatted = Array.from(new Set(sorted.map((r) => formatRoleLabel(r, isHospitalTenant, isDentalOnly))));
   return {
     primary: formatted[0] ?? '',
     extra: Math.max(0, formatted.length - 1),
@@ -115,9 +115,10 @@ function getInitials(name?: string | null): string {
   return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
 }
 
-function formatRoleLabel(role: string, isHospitalTenant = false): string {
-  if (isHospitalTenant && role === 'LAB_ADMINISTRATOR') {
-    return 'Hospital Administrator';
+function formatRoleLabel(role: string, isHospitalTenant = false, isDentalOnly = false): string {
+  if (role === 'LAB_ADMINISTRATOR') {
+    if (isDentalOnly) return 'Clinic Administrator';
+    if (isHospitalTenant) return 'Hospital Administrator';
   }
   return role
     .toLowerCase()
@@ -246,7 +247,7 @@ export function Topbar({ onOpenMenu, onOpenShortcuts }: { onOpenMenu: () => void
         ]
   ).filter((x): x is { label: string; sub: string; to: string; icon: typeof ClipboardPlus } => Boolean(x));
 
-  const roleInfo = primaryRoleInfo(user?.roles, modules.hasAnyHospitalModule);
+  const roleInfo = primaryRoleInfo(user?.roles, modules.hasAnyHospitalModule, modules.isDentalOnly);
 
   return (
     <header data-print-hide className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-border/80 bg-surface/90 px-2.5 shadow-[0_1px_2px_hsl(220_43%_11%/0.03)] backdrop-blur-md sm:gap-2.5 sm:px-4 lg:px-6 print:hidden">

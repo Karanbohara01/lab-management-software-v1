@@ -27,6 +27,8 @@ const DEFAULT_OPEN_HOSPITAL = new Set([
   'Front desk',
   'Outpatient (OPD)',
   'Inpatient (IPD)',
+  'Dental & Oral Surgery',
+  'Dermatology',
   'Pharmacy',
   'Finance',
 ]);
@@ -70,7 +72,7 @@ export function SidebarContent({
   onToggleCollapse?: () => void;
 }) {
   const { hasAnyPermission, hasPermission } = useAuth();
-  const { hasAnyHospitalModule } = useModuleAccess();
+  const { hasAnyHospitalModule, hasIpd } = useModuleAccess();
   const isPlatformOperator = hasPermission(PERMISSIONS.PLATFORM_MANAGE);
   const defaultOpenSections = hasAnyHospitalModule ? DEFAULT_OPEN_HOSPITAL : DEFAULT_OPEN_LAB;
   const t = useT();
@@ -192,12 +194,16 @@ export function SidebarContent({
           rawHeading: section.heading,
           heading: t(section.heading),
           items: section.items
-            .filter((item) => item.anyPermission.length === 0 || hasAnyPermission(item.anyPermission))
+            .filter(
+              (item) =>
+                (!item.requiresIpd || hasIpd) &&
+                (item.anyPermission.length === 0 || hasAnyPermission(item.anyPermission)),
+            )
             .map((item) => ({ ...item, label: t(item.label) }))
             .filter((item) => !isSearching || item.label.toLowerCase().includes(trimmedQuery.toLowerCase())),
         }))
         .filter((section) => section.items.length > 0),
-    [hasAnyPermission, isPlatformOperator, isSearching, trimmedQuery, t],
+    [hasAnyPermission, hasIpd, isPlatformOperator, isSearching, trimmedQuery, t],
   );
 
   const activeTo = useMemo(() => {
