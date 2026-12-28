@@ -92,6 +92,7 @@ export function DentalLabCasesPage() {
   usePageTitle(t('Dental Lab & Prosthetics'));
 
   const [stageFilter, setStageFilter] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'table' | 'board'>('board');
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [advancingId, setAdvancingId] = useState<number | null>(null);
@@ -318,12 +319,125 @@ export function DentalLabCasesPage() {
             className="w-full h-9 pl-9 pr-3 text-xs rounded-lg border border-input bg-surface text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
           />
         </div>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {cases.length} {t('case(s)')}
-        </span>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-lg border border-border bg-surface-muted/50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode('board')}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-semibold transition-colors',
+                viewMode === 'board' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {t('Pipeline Board')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-semibold transition-colors',
+                viewMode === 'table' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {t('Table')}
+            </button>
+          </div>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {cases.length} {t('case(s)')}
+          </span>
+        </div>
       </div>
 
-      {/* Cases List */}
+      {viewMode === 'board' && cases.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {(['IMPRESSION_TAKEN', 'SENT_TO_LAB', 'RECEIVED', 'SEATED'] as const).map((colKey) => {
+            const stMeta = STAGES.find((s) => s.key === colKey)!;
+            const colCases = cases.filter((c) => c.stage === colKey);
+            return (
+              <div key={colKey} className="flex flex-col rounded-xl border border-border bg-surface-muted/20 p-3">
+                <div className="mb-2.5 flex items-center justify-between border-b border-border/70 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className={cn('h-2 w-2 rounded-full', stMeta.dot)} />
+                    <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      {t(stMeta.label)}
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground">
+                    {colCases.length}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {colCases.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-border/80 py-6 text-center text-[11px] text-muted-foreground">
+                      {t('No cases')}
+                    </div>
+                  ) : (
+                    colCases.map((c) => (
+                      <div
+                        key={c.id}
+                        className="rounded-lg border border-border bg-surface p-3 shadow-xs space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono text-[11px] font-bold text-primary">{c.caseNumber}</span>
+                          {c.overdue && (
+                            <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                              {t('OVERDUE')}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-xs font-semibold text-foreground truncate">{c.patientName}</div>
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            {c.material.replace(/_/g, ' ')} {c.prosthesisType.replace(/_/g, ' ')}
+                            {c.toothNumbers ? ` · #${c.toothNumbers}` : ''}
+                            {c.shade ? ` · Shade ${c.shade}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span className="truncate">{c.labName}</span>
+                          {c.dueDate && <span className="font-mono shrink-0">{c.dueDate}</span>}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/60">
+                          {canWrite && stMeta.next && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={advancingId === c.id}
+                              onClick={() => void handleAdvanceStage(c, stMeta.next!)}
+                              className="h-7 flex-1 text-[11px]"
+                            >
+                              {t(stMeta.nextLabel ?? 'Advance')}
+                            </Button>
+                          )}
+                          {c.stage === 'RECEIVED' && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                setRecallTarget({
+                                  patientId: c.patientId,
+                                  patientName: c.patientName,
+                                  visitId: c.visitId,
+                                  labCaseId: c.id,
+                                  recallType: 'LAB_READY',
+                                })
+                              }
+                              className="h-7 px-2 text-[11px] text-emerald-600"
+                            >
+                              {t('Notify')}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+      /* Cases List */
       <div className="rounded-xl border border-border bg-surface overflow-hidden shadow-card">
         {loading && !page ? (
           <LoadingState label={t('Loading dental lab cases…')} />
@@ -551,6 +665,7 @@ export function DentalLabCasesPage() {
           </>
         )}
       </div>
+      )}
 
       {/* Create Lab Case Modal */}
       <Modal

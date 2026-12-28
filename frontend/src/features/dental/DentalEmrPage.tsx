@@ -112,6 +112,7 @@ export function DentalEmrPage() {
   const canBill = hasPermission(PERMISSIONS.DENTAL_WRITE) || hasPermission(PERMISSIONS.DENTAL_BILLING);
 
   const [tab, setTab] = useState<EmrTab>('odontogram');
+  const [pinXray, setPinXray] = useState(false);
   const [printSummaryOpen, setPrintSummaryOpen] = useState(false);
   const [printReceiptOpen, setPrintReceiptOpen] = useState(false);
   const [consentTreatment, setConsentTreatment] = useState<DentalTreatment | null>(null);
@@ -577,9 +578,27 @@ export function DentalEmrPage() {
         </Card>
       )}
 
-      {/* Clinical Banner + Tabs */}
-      <Card className="mb-5 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* Sticky Clinical Banner + Tabs */}
+      <Card className="sticky top-14 z-10 mb-5 border-border/90 bg-surface/95 p-3.5 shadow-sm backdrop-blur-md">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-foreground">{visit.patientName}</span>
+            {visit.patientMrn && <span className="font-mono text-primary">{visit.patientMrn}</span>}
+            {visit.patientAgeGender && <span className="text-muted">· {visit.patientAgeGender}</span>}
+            {visit.chairName && (
+              <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                {visit.chairName}
+              </span>
+            )}
+          </div>
+          {medicalAlerts.trim() && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+              <AlertTriangle className="h-3 w-3" aria-hidden />
+              {medicalAlerts}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={visit.status === 'COMPLETED' ? 'success' : 'info'}>{visit.status.replace(/_/g, ' ')}</Badge>
             <Badge tone="neutral">{visit.visitType.replace(/_/g, ' ')}</Badge>
@@ -723,21 +742,58 @@ export function DentalEmrPage() {
             <CardHeader
               title={t('Interactive Adult & Pediatric FDI Odontogram')}
               description={t('Use Quick Brush mode to mark multiple teeth rapidly, or click any tooth to edit surfaces & notes')}
+              action={
+                photos.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant={pinXray ? 'primary' : 'secondary'}
+                    onClick={() => setPinXray((v) => !v)}
+                  >
+                    <Camera className="h-3.5 w-3.5" aria-hidden />
+                    {pinXray ? t('Hide X-Ray') : t('Pin X-Ray')} ({photos.length})
+                  </Button>
+                ) : undefined
+              }
             />
             <CardBody>
-              <OdontogramChart
-                value={odontogram}
-                onChange={setOdontogram}
-                readOnly={!canClinical}
-                onDraftPlan={
-                  canClinical
-                    ? (draft) => {
-                        setTreatmentPlan((prev) => (prev.trim() ? `${prev.trim()}\n${draft}` : draft));
-                        toast.success(t('Drafted treatment plan from charted teeth'));
-                      }
-                    : undefined
-                }
-              />
+              <div className={pinXray && photos.length > 0 ? 'grid gap-4 xl:grid-cols-12' : undefined}>
+                <div className={pinXray && photos.length > 0 ? 'xl:col-span-8' : undefined}>
+                  <OdontogramChart
+                    value={odontogram}
+                    onChange={setOdontogram}
+                    readOnly={!canClinical}
+                    onDraftPlan={
+                      canClinical
+                        ? (draft) => {
+                            setTreatmentPlan((prev) => (prev.trim() ? `${prev.trim()}\n${draft}` : draft));
+                            toast.success(t('Drafted treatment plan from charted teeth'));
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+                {pinXray && photos.length > 0 && (
+                  <div className="xl:col-span-4 rounded-xl border border-border bg-surface-muted/30 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                      <span>{t('Pinned Radiographs & Photos')}</span>
+                      <button
+                        type="button"
+                        onClick={() => setTab('imaging')}
+                        className="text-[11px] font-medium text-primary hover:underline"
+                      >
+                        {t('Open Gallery')} →
+                      </button>
+                    </div>
+                    <DentalPhotoGalleryPanel
+                      visitId={visit.id}
+                      patientId={visit.patientId}
+                      photos={photos}
+                      canEdit={false}
+                      onUploaded={refetch}
+                    />
+                  </div>
+                )}
+              </div>
             </CardBody>
           </Card>
 
