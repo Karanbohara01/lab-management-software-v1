@@ -85,6 +85,7 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/pathology/ihc': { title: 'IHC (Immunohistochemistry)' },
   '/app/pathology/molecular': { title: 'Molecular Pathology' },
 
+  '/app/billing-counter': { title: 'Billing Counter' },
   '/app/invoices': { title: 'Invoices' },
   '/app/invoices/:id': { title: 'Invoice', parent: '/app/invoices' },
   '/app/refunds': { title: 'Refunds' },

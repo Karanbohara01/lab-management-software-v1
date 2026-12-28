@@ -219,6 +219,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Finance',
     items: [
+      { label: 'Billing Counter', to: '/app/billing-counter', icon: FlatPharmPosIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { label: 'Revenue', to: '/app/revenue', icon: FlatFinRevenueIcon, anyPermission: [PERMISSIONS.REPORTING_READ] },
       { label: 'Invoices', to: '/app/invoices', icon: FlatFinInvoicesIcon, anyPermission: [PERMISSIONS.INVOICE_READ] },
       { label: 'Refunds', to: '/app/refunds', icon: FlatFinRefundsIcon, anyPermission: [PERMISSIONS.PAYMENT_READ] },

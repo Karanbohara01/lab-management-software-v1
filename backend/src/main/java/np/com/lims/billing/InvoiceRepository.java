@@ -222,4 +222,58 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     java.util.List<Invoice> findCancelledBetween(@Param("from") java.time.Instant from,
                                                  @Param("to") java.time.Instant to,
                                                  @Param("branchId") Long branchId);
+
+    /** Breakdown of payments received by a specific cashier in a shift window. */
+    @Query("""
+            SELECT p.method, COALESCE(SUM(p.amount), 0), COUNT(p.id)
+            FROM Invoice i JOIN i.payments p
+            WHERE p.receivedBy = :receivedBy
+              AND p.receivedAt >= :from
+              AND (:to IS NULL OR p.receivedAt <= :to)
+            GROUP BY p.method
+            """)
+    java.util.List<Object[]> paymentBreakdownByCashier(@Param("receivedBy") String receivedBy,
+                                                       @Param("from") java.time.Instant from,
+                                                       @Param("to") java.time.Instant to);
+
+    /** Breakdown of all payments received since a given instant (for Billing Counter live KPIs). */
+    @Query("""
+            SELECT p.method, COALESCE(SUM(p.amount), 0), COUNT(p.id)
+            FROM Invoice i JOIN i.payments p
+            WHERE p.receivedAt >= :from
+            GROUP BY p.method
+            """)
+    java.util.List<Object[]> paymentBreakdownSince(@Param("from") java.time.Instant from);
+
+    /** Refunds approved/requested by a cashier in a shift window. */
+    @Query("""
+            SELECT COALESCE(SUM(r.amount), 0)
+            FROM Invoice i JOIN i.refunds r
+            WHERE r.status = 'APPROVED'
+              AND r.decidedAt >= :from
+              AND (:to IS NULL OR r.decidedAt <= :to)
+              AND (r.decidedBy = :username OR r.requestedBy = :username)
+            """)
+    java.math.BigDecimal refundsByCashierBetween(@Param("username") String username,
+                                                 @Param("from") java.time.Instant from,
+                                                 @Param("to") java.time.Instant to);
+
+    @Query("SELECT COUNT(i.id) FROM Invoice i WHERE i.status = 'ISSUED' AND i.issuedAt >= :from")
+    long countIssuedSince(@Param("from") java.time.Instant from);
+
+    /** Unpaid or partially paid issued invoices for the Billing Counter Pending Dues queue. */
+    @EntityGraph(attributePaths = {"patient"})
+    @Query("""
+            SELECT i FROM Invoice i
+            WHERE i.status = 'ISSUED'
+              AND ((i.totalAmount - i.b2bDiscountAmount) - i.amountPaid + i.amountRefunded) > 0
+              AND (:search IS NULL
+                   OR LOWER(COALESCE(i.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(i.sourceReference, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(i.patient.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(i.patient.mrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(i.patient.phone, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY i.issuedAt DESC, i.id DESC
+            """)
+    java.util.List<Invoice> findPendingDueInvoices(@Param("search") String search, Pageable pageable);
 }

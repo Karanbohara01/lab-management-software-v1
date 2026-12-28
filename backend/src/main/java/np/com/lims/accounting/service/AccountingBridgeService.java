@@ -1286,7 +1286,7 @@ public class AccountingBridgeService {
     private static String revenueCodeForModule(String sourceModule) {
         if (sourceModule == null) return "4010";
         return switch (sourceModule.toUpperCase()) {
-            case "OPD" -> "4020";
+            case "OPD", "COUNTER" -> "4020";
             case "IPD" -> "4030";
             case "PHARMACY" -> "4040";
             case "RADIOLOGY" -> "4050";
