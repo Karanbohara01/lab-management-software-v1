@@ -116,11 +116,10 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    /* Inter's optical-size tracking + crisp clinical apertures (open 4/6/9, single-story a) */
-    letter-spacing: -0.011em;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'tnum';
+    letter-spacing: -0.004em;
+    line-height: 1.55;
+    font-feature-settings: 'tnum';
     font-variant-numeric: tabular-nums;
-    font-optical-sizing: auto;
   }
 
   /* Slashed zero + tabular numerals on clinical codes (MRN, accessions, barcodes, invoices)
