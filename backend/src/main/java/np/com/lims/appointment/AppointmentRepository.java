@@ -20,16 +20,20 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     @Query("""
             SELECT a FROM Appointment a
+            LEFT JOIN a.referringDoctor d
             WHERE (:patientId IS NULL OR a.patient.id = :patientId)
               AND (:status IS NULL OR a.status = :status)
               AND (:branchId IS NULL OR a.branch.id = :branchId)
-              AND (:doctorId IS NULL OR a.referringDoctor.id = :doctorId)
+              AND (:doctorId IS NULL OR d.id = :doctorId)
               AND (:scheduledFrom IS NULL OR a.scheduledAt >= :scheduledFrom)
               AND (:scheduledTo IS NULL OR a.scheduledAt < :scheduledTo)
               AND (:search IS NULL
                    OR LOWER(a.appointmentNumber) LIKE LOWER(CONCAT('%', :search, '%'))
                    OR LOWER(a.patient.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(a.patient.mrn) LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR LOWER(a.patient.mrn) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR (a.patient.phone IS NOT NULL AND LOWER(a.patient.phone) LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR (d.fullName IS NOT NULL AND LOWER(d.fullName) LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR (a.reason IS NOT NULL AND LOWER(a.reason) LIKE LOWER(CONCAT('%', :search, '%'))))
             """)
     Page<Appointment> search(@Param("patientId") Long patientId,
                              @Param("status") AppointmentStatus status,
@@ -39,6 +43,30 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                              @Param("scheduledTo") Instant scheduledTo,
                              @Param("search") String search,
                              Pageable pageable);
+
+    @Query("""
+            SELECT
+                COUNT(a),
+                SUM(CASE WHEN a.scheduledAt >= :todayStart AND a.scheduledAt < :tomorrowStart THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.scheduledAt >= :tomorrowStart AND a.scheduledAt < :dayAfterStart THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.scheduledAt >= :monthStart AND a.scheduledAt < :nextMonthStart THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.status = np.com.lims.appointment.entity.AppointmentStatus.SCHEDULED THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.status = np.com.lims.appointment.entity.AppointmentStatus.CHECKED_IN THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.status = np.com.lims.appointment.entity.AppointmentStatus.CONVERTED THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.status = np.com.lims.appointment.entity.AppointmentStatus.CANCELLED THEN 1 ELSE 0 END),
+                SUM(CASE WHEN a.status = np.com.lims.appointment.entity.AppointmentStatus.NO_SHOW THEN 1 ELSE 0 END)
+            FROM Appointment a
+            LEFT JOIN a.referringDoctor d
+            WHERE (:branchId IS NULL OR a.branch.id = :branchId)
+              AND (:doctorId IS NULL OR d.id = :doctorId)
+            """)
+    List<Object[]> summarize(@Param("branchId") Long branchId,
+                             @Param("doctorId") Long doctorId,
+                             @Param("todayStart") Instant todayStart,
+                             @Param("tomorrowStart") Instant tomorrowStart,
+                             @Param("dayAfterStart") Instant dayAfterStart,
+                             @Param("monthStart") Instant monthStart,
+                             @Param("nextMonthStart") Instant nextMonthStart);
 
     List<Appointment> findByPatientIdOrderByScheduledAtDesc(Long patientId);
 

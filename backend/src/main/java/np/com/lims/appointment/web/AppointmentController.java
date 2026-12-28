@@ -7,6 +7,7 @@ import np.com.lims.appointment.dto.AppointmentDtos.ConvertRequest;
 import np.com.lims.appointment.dto.AppointmentDtos.Detail;
 import np.com.lims.appointment.dto.AppointmentDtos.ListItem;
 import np.com.lims.appointment.dto.AppointmentDtos.SaveRequest;
+import np.com.lims.appointment.dto.AppointmentDtos.Summary;
 import np.com.lims.appointment.entity.AppointmentStatus;
 import np.com.lims.common.api.PageResponse;
 import org.springframework.data.domain.Pageable;
@@ -37,17 +38,26 @@ public class AppointmentController {
         this.service = service;
     }
 
+    @GetMapping("/summary")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_READ')")
+    public Summary summary(
+            @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false) Long doctorId) {
+        return service.summary(branchId, doctorId);
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('PERM_APPOINTMENT_READ')")
     public PageResponse<ListItem> list(
             @RequestParam(required = false) Long patientId,
             @RequestParam(required = false) AppointmentStatus status,
             @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false) Long doctorId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant scheduledFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant scheduledTo,
             @RequestParam(required = false) String query,
             @PageableDefault(size = 20, sort = "scheduledAt", direction = Sort.Direction.ASC) Pageable pageable) {
-        return PageResponse.from(service.search(patientId, status, branchId, scheduledFrom, scheduledTo, query, pageable));
+        return PageResponse.from(service.search(patientId, status, branchId, doctorId, scheduledFrom, scheduledTo, query, pageable));
     }
 
     @GetMapping("/{id}")

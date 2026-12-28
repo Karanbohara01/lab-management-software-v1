@@ -4,6 +4,7 @@ import np.com.lims.appointment.dto.AppointmentDtos.Detail;
 import np.com.lims.appointment.dto.AppointmentDtos.ItemRequest;
 import np.com.lims.appointment.dto.AppointmentDtos.ListItem;
 import np.com.lims.appointment.dto.AppointmentDtos.SaveRequest;
+import np.com.lims.appointment.dto.AppointmentDtos.Summary;
 import np.com.lims.appointment.entity.Appointment;
 import np.com.lims.appointment.entity.AppointmentStatus;
 import np.com.lims.branch.BranchRepository;
@@ -41,6 +42,9 @@ public class AppointmentService {
 
     private static final String MODULE = "APPOINTMENT";
     private static final String APPOINTMENT_SEQUENCE = "APPOINTMENT_NUMBER";
+    private static final java.util.Set<String> SORTABLE = java.util.Set.of(
+            "scheduledAt", "appointmentNumber", "status", "createdAt"
+    );
 
     private final AppointmentRepository appointmentRepository;
     private final PatientRepository patientRepository;
@@ -76,13 +80,41 @@ public class AppointmentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ListItem> search(Long patientId, AppointmentStatus status, Long branchId, Instant scheduledFrom,
-                                 Instant scheduledTo, String query, Pageable pageable) {
+    public Page<ListItem> search(Long patientId, AppointmentStatus status, Long branchId, Long requestedDoctorId,
+                                 Instant scheduledFrom, Instant scheduledTo, String query, Pageable pageable) {
         String normalized = StringUtils.hasText(query) ? query.trim() : null;
         Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
-        Long doctorId = CurrentUser.doctorId();
-        return appointmentRepository.search(patientId, status, effectiveBranchId, doctorId, scheduledFrom,
-                scheduledTo, normalized, pageable).map(ListItem::from);
+        Long scopedDoctor = CurrentUser.doctorId();
+        Long effectiveDoctorId = scopedDoctor != null ? scopedDoctor : requestedDoctorId;
+        return appointmentRepository.search(patientId, status, effectiveBranchId, effectiveDoctorId, scheduledFrom,
+                scheduledTo, normalized, np.com.lims.common.api.SortGuard.apply(pageable, SORTABLE)).map(ListItem::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Summary summary(Long branchId, Long requestedDoctorId) {
+        Long effectiveBranchId = np.com.lims.common.web.BranchScope.effective(branchId);
+        Long scopedDoctor = CurrentUser.doctorId();
+        Long effectiveDoctorId = scopedDoctor != null ? scopedDoctor : requestedDoctorId;
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.time.LocalDate today = java.time.LocalDate.now(zone);
+        Instant todayStart = today.atStartOfDay(zone).toInstant();
+        Instant tomorrowStart = today.plusDays(1).atStartOfDay(zone).toInstant();
+        Instant dayAfterStart = today.plusDays(2).atStartOfDay(zone).toInstant();
+        Instant monthStart = today.withDayOfMonth(1).atStartOfDay(zone).toInstant();
+        Instant nextMonthStart = today.withDayOfMonth(1).plusMonths(1).atStartOfDay(zone).toInstant();
+        List<Object[]> rows = appointmentRepository.summarize(
+                effectiveBranchId, effectiveDoctorId, todayStart, tomorrowStart, dayAfterStart, monthStart, nextMonthStart);
+        if (rows.isEmpty() || rows.get(0) == null) {
+            return new Summary(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+        Object[] r = rows.get(0);
+        return new Summary(
+                asLong(r[0]), asLong(r[1]), asLong(r[2]), asLong(r[3]),
+                asLong(r[4]), asLong(r[5]), asLong(r[6]), asLong(r[7]), asLong(r[8]));
+    }
+
+    private static long asLong(Object val) {
+        return val instanceof Number n ? n.longValue() : 0L;
     }
 
     @Transactional(readOnly = true)

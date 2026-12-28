@@ -72,23 +72,39 @@ public final class AppointmentDtos {
             Long patientId,
             String patientName,
             String patientMrn,
+            String patientPhone,
             Long branchId,
             String branchName,
             Long referringDoctorId,
             String referringDoctorName,
             AppointmentStatus status,
             Instant scheduledAt,
+            String reason,
             int testCount
     ) {
         public static ListItem from(Appointment a) {
             return new ListItem(a.getId(), a.getAppointmentNumber(), a.getPatient().getId(),
                     PatientPrivacy.displayName(a.getPatient()), a.getPatient().getMrn(),
+                    PatientPrivacy.displayPhone(a.getPatient()),
                     a.getBranch() == null ? null : a.getBranch().getId(),
                     a.getBranch() == null ? null : a.getBranch().getName(),
                     a.getReferringDoctor() == null ? null : a.getReferringDoctor().getId(),
                     a.getReferringDoctor() == null ? null : a.getReferringDoctor().getFullName(),
-                    a.getStatus(), a.getScheduledAt(), a.getItems().size());
+                    a.getStatus(), a.getScheduledAt(), a.getReason(), a.getItems().size());
         }
+    }
+
+    public record Summary(
+            long total,
+            long todayTotal,
+            long tomorrowTotal,
+            long thisMonth,
+            long scheduled,
+            long checkedIn,
+            long converted,
+            long cancelled,
+            long noShow
+    ) {
     }
 
     public record Detail(

@@ -15,13 +15,27 @@ export interface AppointmentListItem {
   patientId: number;
   patientName: string;
   patientMrn: string;
+  patientPhone?: string | null;
   branchId: number | null;
   branchName: string | null;
   referringDoctorId: number | null;
   referringDoctorName: string | null;
   status: AppointmentStatus;
   scheduledAt: string;
+  reason?: string | null;
   testCount: number;
+}
+
+export interface AppointmentSummary {
+  total: number;
+  todayTotal: number;
+  tomorrowTotal: number;
+  thisMonth: number;
+  scheduled: number;
+  checkedIn: number;
+  converted: number;
+  cancelled: number;
+  noShow: number;
 }
 
 export interface AppointmentDetail {

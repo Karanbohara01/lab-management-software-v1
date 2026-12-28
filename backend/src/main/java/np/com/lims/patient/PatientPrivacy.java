@@ -31,4 +31,14 @@ public final class PatientPrivacy {
         }
         return fullName;
     }
+
+    public static String displayPhone(Patient patient) {
+        if (patient == null) {
+            return null;
+        }
+        if (patient.isConfidential() && !CurrentUser.hasAuthority("PERM_PATIENT_CONFIDENTIAL")) {
+            return null;
+        }
+        return patient.getPhone();
+    }
 }

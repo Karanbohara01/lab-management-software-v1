@@ -1,19 +1,30 @@
 import { httpClient } from '@/api/client';
 import type { PageResponse } from '@/types/api';
-import type { AppointmentDetail, AppointmentListItem, AppointmentStatus, SaveAppointmentPayload } from './types';
+import type {
+  AppointmentDetail,
+  AppointmentListItem,
+  AppointmentStatus,
+  AppointmentSummary,
+  SaveAppointmentPayload,
+} from './types';
 
 export interface AppointmentQuery {
   patientId?: number;
   status?: AppointmentStatus;
   branchId?: number;
+  doctorId?: number;
   scheduledFrom?: string;
   scheduledTo?: string;
   query?: string;
+  sort?: string;
   page?: number;
   size?: number;
 }
 
 export const appointmentsApi = {
+  summary: (params?: { branchId?: number; doctorId?: number }) =>
+    httpClient.get<AppointmentSummary>('/appointments/summary', { params }).then((r) => r.data),
+
   list: (params: AppointmentQuery) =>
     httpClient.get<PageResponse<AppointmentListItem>>('/appointments', { params }).then((r) => r.data),
 
