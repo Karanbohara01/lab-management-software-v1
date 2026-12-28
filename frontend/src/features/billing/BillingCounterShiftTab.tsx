@@ -96,7 +96,6 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
   const [openingFloat, setOpeningFloat] = useState('0');
   const [opening, setOpening] = useState(false);
 
-  // Close shift state
   const [notesCount, setNotesCount] = useState<Record<number, string>>({
     1000: '',
     500: '',
@@ -182,16 +181,18 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Unlock className="h-4 w-4 text-primary" />
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Unlock className="h-4 w-4" />
+                </div>
                 <h2 className="text-base font-semibold text-foreground">Open Cashier Shift</h2>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted">
                 Start your counter drawer with an opening cash float so cash, QR, card, and handover variance are tracked automatically.
               </p>
             </div>
             <form onSubmit={handleOpenShift} className="flex flex-wrap items-end gap-3">
               <div className="w-44">
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Counter</label>
+                <label className="mb-1 block text-xs font-medium text-muted">Counter</label>
                 <Select
                   value={counterName}
                   onChange={(e) => setCounterName(e.target.value)}
@@ -199,7 +200,7 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
                 />
               </div>
               <div className="w-40">
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Opening Float (NPR)</label>
+                <label className="mb-1 block text-xs font-medium text-muted">Opening Float (NPR)</label>
                 <Input
                   type="number"
                   min="0"
@@ -225,7 +226,7 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
                   <Badge tone="success">OPEN SHIFT</Badge>
                   <h2 className="text-base font-semibold text-foreground">{activeShift.counterName}</h2>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-muted">
                   Cashier: <span className="font-medium text-foreground">{activeShift.cashierName}</span> · Opened{' '}
                   {fmtTime(activeShift.openedAt)} · {activeShift.transactionCount} receipts
                 </p>
@@ -236,38 +237,38 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
               </Button>
             </div>
 
-            <div className="divide-y divide-border rounded-lg border border-border bg-muted/20 text-sm">
-              <div className="flex justify-between px-3.5 py-2">
-                <span className="text-muted-foreground">Opening Cash Float</span>
-                <span className="font-mono font-medium">{formatMoney(activeShift.openingFloat)}</span>
+            <div className="divide-y divide-border rounded-lg border border-border bg-surface-muted/40 text-sm">
+              <div className="flex justify-between px-3.5 py-2.5">
+                <span className="text-muted">Opening Cash Float</span>
+                <span className="font-mono font-medium tabular-nums">{formatMoney(activeShift.openingFloat)}</span>
               </div>
-              <div className="flex justify-between px-3.5 py-2">
-                <span className="text-muted-foreground">Cash Collected</span>
-                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+              <div className="flex justify-between px-3.5 py-2.5">
+                <span className="text-muted">Cash Collected</span>
+                <span className="font-mono font-semibold text-success tabular-nums">
                   {formatMoney(activeShift.totalCashCollected)}
                 </span>
               </div>
-              <div className="flex justify-between px-3.5 py-2">
-                <span className="text-muted-foreground">Digital Wallet / QR (eSewa, Fonepay, Khalti)</span>
-                <span className="font-mono font-medium">{formatMoney(activeShift.totalWalletCollected)}</span>
+              <div className="flex justify-between px-3.5 py-2.5">
+                <span className="text-muted">Digital Wallet / QR (eSewa, Fonepay, Khalti)</span>
+                <span className="font-mono font-medium tabular-nums">{formatMoney(activeShift.totalWalletCollected)}</span>
               </div>
-              <div className="flex justify-between px-3.5 py-2">
-                <span className="text-muted-foreground">Card (POS Terminal)</span>
-                <span className="font-mono font-medium">{formatMoney(activeShift.totalCardCollected)}</span>
+              <div className="flex justify-between px-3.5 py-2.5">
+                <span className="text-muted">Card (POS Terminal)</span>
+                <span className="font-mono font-medium tabular-nums">{formatMoney(activeShift.totalCardCollected)}</span>
               </div>
-              <div className="flex justify-between px-3.5 py-2">
-                <span className="text-muted-foreground">Bank Transfer & Cheque</span>
-                <span className="font-mono font-medium">
+              <div className="flex justify-between px-3.5 py-2.5">
+                <span className="text-muted">Bank Transfer &amp; Cheque</span>
+                <span className="font-mono font-medium tabular-nums">
                   {formatMoney(activeShift.totalBankCollected + activeShift.totalChequeCollected)}
                 </span>
               </div>
-              <div className="flex justify-between px-3.5 py-2">
-                <span className="text-muted-foreground">Approved Refunds</span>
-                <span className="font-mono text-rose-600">-{formatMoney(activeShift.totalRefunds)}</span>
+              <div className="flex justify-between px-3.5 py-2.5">
+                <span className="text-muted">Approved Refunds</span>
+                <span className="font-mono text-danger tabular-nums">-{formatMoney(activeShift.totalRefunds)}</span>
               </div>
-              <div className="flex justify-between bg-muted/50 px-3.5 py-2.5 font-semibold">
+              <div className="flex justify-between bg-surface-muted px-3.5 py-3 font-semibold">
                 <span>Expected Cash in Drawer</span>
-                <span className="font-mono text-primary">{formatMoney(activeShift.expectedCash)}</span>
+                <span className="font-mono text-primary tabular-nums">{formatMoney(activeShift.expectedCash)}</span>
               </div>
             </div>
           </Card>
@@ -277,33 +278,33 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Banknote className="h-4 w-4 text-primary" />
-                <h3 className="text-sm font-semibold text-foreground">Close Shift & Cash Handover Count</h3>
+                <h3 className="text-sm font-semibold text-foreground">Close Shift &amp; Cash Handover Count</h3>
               </div>
-              <span className="text-xs text-muted-foreground">Nepal Note Counter</span>
+              <span className="text-xs text-muted">Nepal Note Counter</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {NPR_NOTES.map((denom) => (
-                <div key={denom} className="rounded-md border border-border bg-background p-2">
-                  <div className="text-[11px] font-medium text-muted-foreground">Rs. {denom}</div>
+                <div key={denom} className="rounded-lg border border-border bg-surface-muted/40 p-2">
+                  <div className="text-[11px] font-medium text-muted">Rs. {denom}</div>
                   <Input
                     type="number"
                     min="0"
                     placeholder="0"
-                    className="mt-1 h-8 text-sm"
+                    className="mt-1 h-8 bg-surface text-sm font-mono"
                     value={notesCount[denom]}
                     onChange={(e) => setNotesCount((prev) => ({ ...prev, [denom]: e.target.value }))}
                   />
                 </div>
               ))}
-              <div className="rounded-md border border-border bg-background p-2">
-                <div className="text-[11px] font-medium text-muted-foreground">Coins / Loose</div>
+              <div className="rounded-lg border border-border bg-surface-muted/40 p-2">
+                <div className="text-[11px] font-medium text-muted">Coins / Loose</div>
                 <Input
                   type="number"
                   min="0"
                   step="0.01"
                   placeholder="0"
-                  className="mt-1 h-8 text-sm"
+                  className="mt-1 h-8 bg-surface text-sm font-mono"
                   value={coinsAmount}
                   onChange={(e) => setCoinsAmount(e.target.value)}
                 />
@@ -312,7 +313,7 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                <label className="mb-1 block text-xs font-medium text-muted">
                   Or Enter Total Counted Cash (NPR)
                 </label>
                 <Input
@@ -326,7 +327,7 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">Handover Notes</label>
+                <label className="mb-1 block text-xs font-medium text-muted">Handover Notes</label>
                 <Input
                   placeholder="e.g. Handed over to Accounts"
                   value={closingNotes}
@@ -335,23 +336,23 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-sm">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-2.5 text-sm">
               <div className="flex items-center gap-2">
                 {Math.abs(liveVariance) < 0.01 ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                 ) : (
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                  <AlertTriangle className="h-4 w-4 text-warning" />
                 )}
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-muted">
                   Counted: <strong className="font-mono text-foreground">{formatMoney(effectiveCountedCash)}</strong> ·
                   Variance:{' '}
                   <strong
                     className={`font-mono ${
                       Math.abs(liveVariance) < 0.01
-                        ? 'text-emerald-600'
+                        ? 'text-success'
                         : liveVariance > 0
-                          ? 'text-blue-600'
-                          : 'text-rose-600'
+                          ? 'text-primary'
+                          : 'text-danger'
                     }`}
                   >
                     {liveVariance > 0 ? '+' : ''}
@@ -372,57 +373,57 @@ export function BillingCounterShiftTab({ activeShift, history, onRefresh }: Prop
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-semibold text-foreground">Recent Counter Shifts & Handovers</h3>
+            <Clock className="h-4 w-4 text-muted" />
+            <h3 className="text-sm font-semibold text-foreground">Recent Counter Shifts &amp; Handovers</h3>
           </div>
-          <span className="text-xs text-muted-foreground">{history.length} shifts</span>
+          <span className="text-xs text-muted">{history.length} shifts</span>
         </div>
 
         {history.length === 0 ? (
-          <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+          <div className="px-4 py-8 text-center text-sm text-muted">
             No cashier shifts recorded yet. Open a shift above to start tracking counter collections.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full table-fixed text-left text-xs">
-              <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
+              <thead className="border-b border-border bg-surface-muted/60 text-[11px] uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="w-[18%] px-4 py-2.5">Counter & Cashier</th>
+                  <th className="w-[18%] px-4 py-2.5">Counter &amp; Cashier</th>
                   <th className="w-[18%] px-3 py-2.5">Window</th>
                   <th className="w-[12%] px-3 py-2.5 text-right">Cash</th>
                   <th className="w-[12%] px-3 py-2.5 text-right">QR / Card</th>
                   <th className="w-[12%] px-3 py-2.5 text-right">Expected Cash</th>
                   <th className="w-[12%] px-3 py-2.5 text-right">Variance</th>
-                  <th className="w-[16%] px-4 py-2.5 text-right">Status & Slip</th>
+                  <th className="w-[16%] px-4 py-2.5 text-right">Status &amp; Slip</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {history.map((s) => (
-                  <tr key={s.id} className="hover:bg-muted/20">
+                  <tr key={s.id} className="hover:bg-surface-muted/40">
                     <td className="px-4 py-2.5">
                       <div className="truncate font-medium text-foreground">{s.counterName}</div>
-                      <div className="truncate text-[11px] text-muted-foreground">{s.cashierName}</div>
+                      <div className="truncate text-[11px] text-muted">{s.cashierName}</div>
                     </td>
-                    <td className="px-3 py-2.5 text-[11px] text-muted-foreground">
+                    <td className="px-3 py-2.5 text-[11px] text-muted">
                       <div>{fmtTime(s.openedAt)}</div>
                       <div>{s.closedAt ? `→ ${fmtTime(s.closedAt)}` : 'Active now'}</div>
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono">{formatMoney(s.totalCashCollected)}</td>
-                    <td className="px-3 py-2.5 text-right font-mono">
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">{formatMoney(s.totalCashCollected)}</td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                       {formatMoney(s.totalWalletCollected + s.totalCardCollected)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-medium">{formatMoney(s.expectedCash)}</td>
-                    <td className="px-3 py-2.5 text-right font-mono">
+                    <td className="px-3 py-2.5 text-right font-mono font-medium tabular-nums">{formatMoney(s.expectedCash)}</td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                       {s.cashVariance == null ? (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted">—</span>
                       ) : (
                         <span
                           className={
                             Math.abs(s.cashVariance) < 0.01
-                              ? 'text-emerald-600'
+                              ? 'text-success'
                               : s.cashVariance > 0
-                                ? 'text-blue-600'
-                                : 'text-rose-600'
+                                ? 'text-primary'
+                                : 'text-danger'
                           }
                         >
                           {s.cashVariance > 0 ? '+' : ''}

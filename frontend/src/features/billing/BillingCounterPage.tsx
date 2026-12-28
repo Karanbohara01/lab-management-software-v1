@@ -8,6 +8,7 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  Keyboard,
   Plus,
   Printer,
   QrCode,
@@ -24,7 +25,6 @@ import {
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
@@ -68,6 +68,13 @@ const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'CHEQUE', label: 'Cheque' },
 ];
 
+const QUICK_TENDER_MODES: { value: PaymentMethod; label: string }[] = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'DIGITAL_WALLET', label: 'QR / Wallet' },
+  { value: 'CARD', label: 'Card POS' },
+  { value: 'BANK_TRANSFER', label: 'Bank' },
+];
+
 const CATEGORY_TABS: { key: CatalogCategory; label: string }[] = [
   { key: 'ALL', label: 'All Services' },
   { key: 'OPD', label: 'OPD Consult' },
@@ -75,6 +82,21 @@ const CATEGORY_TABS: { key: CatalogCategory; label: string }[] = [
   { key: 'LAB', label: 'Lab Tests' },
   { key: 'RADIOLOGY', label: 'Radiology' },
 ];
+
+function catalogPillClass(cat: string): string {
+  switch (cat) {
+    case 'LAB':
+      return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300';
+    case 'RADIOLOGY':
+      return 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300';
+    case 'PROCEDURE':
+      return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300';
+    case 'OPD':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300';
+    default:
+      return 'border-border bg-surface-muted text-muted';
+  }
+}
 
 function printThermalReceipt(inv: InvoiceDetail) {
   const win = window.open('', '_blank', 'width=380,height=660');
@@ -195,8 +217,11 @@ export function BillingCounterPage() {
   const toast = useToast();
   const patientInputRef = useRef<HTMLInputElement>(null);
   const serviceInputRef = useRef<HTMLInputElement>(null);
+  const discountInputRef = useRef<HTMLInputElement>(null);
+  const cashReceivedRef = useRef<HTMLInputElement>(null);
 
-  const [tab, setTab] = useState<CounterTab>('pos');
+  const [tab, setTab] = useState<CounterTab>('dues');
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [stats, setStats] = useState<CounterDashboardStats | null>(null);
   const [activeShift, setActiveShift] = useState<CashierShiftSummary | null>(null);
   const [shiftHistory, setShiftHistory] = useState<CashierShiftSummary[]>([]);
@@ -206,10 +231,12 @@ export function BillingCounterPage() {
   const [catQuery, setCatQuery] = useState('');
   const [catalog, setCatalog] = useState<CounterCatalogItem[]>([]);
   const [catLoading, setCatLoading] = useState(false);
+  const [catHighlightIdx, setCatHighlightIdx] = useState(0);
 
   // Patient picker state
   const [patientQuery, setPatientQuery] = useState('');
   const [patientResults, setPatientResults] = useState<PatientListItem[]>([]);
+  const [patientHighlightIdx, setPatientHighlightIdx] = useState(0);
   const [selectedPatient, setSelectedPatient] = useState<{
     id: number;
     fullName: string;
@@ -241,7 +268,7 @@ export function BillingCounterPage() {
   const [cashReceivedInput, setCashReceivedInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Post-bill receipt modal
+  // Post-bill receipt modals
   const [completedInvoice, setCompletedInvoice] = useState<InvoiceDetail | null>(null);
   const [settledReceipt, setSettledReceipt] = useState<SettleItemsResponse | null>(null);
 
@@ -273,6 +300,7 @@ export function BillingCounterPage() {
         query: catQuery.trim() || undefined,
       });
       setCatalog(items);
+      setCatHighlightIdx(0);
     } catch {
       setCatalog([]);
     } finally {
@@ -299,13 +327,13 @@ export function BillingCounterPage() {
   }, [loadCoreData]);
 
   useEffect(() => {
-    const timer = window.setTimeout(loadCatalog, 180);
+    const timer = window.setTimeout(loadCatalog, 160);
     return () => window.clearTimeout(timer);
   }, [loadCatalog]);
 
   useEffect(() => {
     if (tab === 'dues') {
-      const timer = window.setTimeout(loadDues, 180);
+      const timer = window.setTimeout(loadDues, 160);
       const poll = window.setInterval(loadDues, 20_000);
       return () => {
         window.clearTimeout(timer);
@@ -318,16 +346,18 @@ export function BillingCounterPage() {
   useEffect(() => {
     if (!patientQuery.trim() || selectedPatient) {
       setPatientResults([]);
+      setPatientHighlightIdx(0);
       return;
     }
     const timer = window.setTimeout(async () => {
       try {
         const res = await patientsApi.list({ query: patientQuery.trim(), size: 8, activeOnly: true });
         setPatientResults(res.content);
+        setPatientHighlightIdx(0);
       } catch {
         setPatientResults([]);
       }
-    }, 200);
+    }, 180);
     return () => window.clearTimeout(timer);
   }, [patientQuery, selectedPatient]);
 
@@ -348,7 +378,6 @@ export function BillingCounterPage() {
     return { subtotal, discountAmount, taxable, taxAmount, netTotal };
   }, [cart, discountType, discountValue, taxRate]);
 
-  // Auto-sync single tender amount to netTotal when user hasn't manually split
   useEffect(() => {
     if (tenderAutoSync && tenders.length === 1) {
       setTenders((prev) => {
@@ -373,7 +402,7 @@ export function BillingCounterPage() {
     return Number((given - cashTenderTotal).toFixed(2));
   }, [cashReceivedInput, cashTenderTotal]);
 
-  function addCatalogItem(item: CounterCatalogItem) {
+  const addCatalogItem = useCallback((item: CounterCatalogItem) => {
     setCart((prev) => {
       const existing = prev.find((l) => l.code === item.code && l.name === item.name);
       if (existing) {
@@ -392,7 +421,7 @@ export function BillingCounterPage() {
         },
       ];
     });
-  }
+  }, []);
 
   function addCustomCharge() {
     const name = customName.trim();
@@ -430,6 +459,19 @@ export function BillingCounterPage() {
     setTenderAutoSync(true);
     setCashReceivedInput('');
   }
+
+  const addPosSplitRow = useCallback(() => {
+    setTenderAutoSync(false);
+    setTenders((prev) => [
+      ...prev,
+      {
+        amount: balanceRemaining > 0 ? balanceRemaining : 0,
+        method: 'DIGITAL_WALLET',
+        reference: '',
+        note: '',
+      },
+    ]);
+  }, [balanceRemaining]);
 
   const handleCheckout = useCallback(async () => {
     if (!selectedPatient) {
@@ -502,24 +544,109 @@ export function BillingCounterPage() {
     loadCoreData,
   ]);
 
-  // Keyboard shortcuts: F2 Patient, F4 Service, F9 Issue & Collect
+  // Global + Tab-Aware Keyboard Shortcut Engine
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (tab !== 'pos' || quickRegOpen || completedInvoice) return;
-      if (e.key === 'F2') {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+
+      // Receipt modals: Enter / F9 / P prints immediately
+      if (completedInvoice) {
+        if (e.key === 'Enter' || e.key === 'F9' || (!inInput && e.key.toLowerCase() === 'p')) {
+          e.preventDefault();
+          printThermalReceipt(completedInvoice);
+        }
+        return;
+      }
+      if (settledReceipt) {
+        if (e.key === 'Enter' || e.key === 'F9' || (!inInput && e.key.toLowerCase() === 'p')) {
+          e.preventDefault();
+          printCombinedSettlementReceipt(settledReceipt);
+        }
+        return;
+      }
+
+      if (quickRegOpen || shortcutsOpen) return;
+
+      // Global tab switching & refresh
+      if (e.altKey && e.key === '1') {
         e.preventDefault();
-        patientInputRef.current?.focus();
-      } else if (e.key === 'F4') {
+        setTab('pos');
+        return;
+      }
+      if (e.altKey && e.key === '2') {
         e.preventDefault();
-        serviceInputRef.current?.focus();
-      } else if (e.key === 'F9') {
+        setTab('dues');
+        return;
+      }
+      if (e.altKey && e.key === '3') {
         e.preventDefault();
-        if (!submitting) handleCheckout();
+        setTab('shift');
+        return;
+      }
+      if (e.altKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        loadCoreData();
+        if (tab === 'dues') loadDues();
+        toast.info('Counter queue & totals refreshed');
+        return;
+      }
+      if (!inInput && e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+
+      // POS-specific shortcuts
+      if (tab === 'pos') {
+        if (e.key === 'F2') {
+          e.preventDefault();
+          patientInputRef.current?.focus();
+          patientInputRef.current?.select();
+        } else if (e.key === 'F3') {
+          e.preventDefault();
+          setQuickRegOpen(true);
+        } else if (e.key === 'F4') {
+          e.preventDefault();
+          serviceInputRef.current?.focus();
+          serviceInputRef.current?.select();
+        } else if (e.key === 'F6') {
+          e.preventDefault();
+          if (discountType === 'NONE') setDiscountType('PERCENT');
+          setTimeout(() => {
+            discountInputRef.current?.focus();
+            discountInputRef.current?.select();
+          }, 20);
+        } else if (e.key === 'F7') {
+          e.preventDefault();
+          cashReceivedRef.current?.focus();
+          cashReceivedRef.current?.select();
+        } else if (e.key === 'F8') {
+          e.preventDefault();
+          addPosSplitRow();
+        } else if (e.key === 'F9' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) {
+          e.preventDefault();
+          if (!submitting) void handleCheckout();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [tab, quickRegOpen, completedInvoice, submitting, handleCheckout]);
+  }, [
+    tab,
+    quickRegOpen,
+    shortcutsOpen,
+    completedInvoice,
+    settledReceipt,
+    submitting,
+    discountType,
+    handleCheckout,
+    addPosSplitRow,
+    loadCoreData,
+    loadDues,
+    toast,
+  ]);
 
   async function handleQuickRegister(e: React.FormEvent) {
     e.preventDefault();
@@ -546,6 +673,7 @@ export function BillingCounterPage() {
       setQuickRegPhone('');
       setQuickRegAge('');
       toast.success(`Registered ${created.fullName} (${created.mrn})`);
+      setTimeout(() => serviceInputRef.current?.focus(), 60);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to register patient');
     } finally {
@@ -559,14 +687,14 @@ export function BillingCounterPage() {
         section="finance"
         active="billing-counter"
         title="Billing Counter"
-        description="Front-desk unified cashier workstation — combine OPD, Lab, Radiology & Procedures into one IRD bill, collect pending dues with split tenders, and reconcile cashier shifts."
+        description="Front-desk unified cashier workstation — collect doctor-ordered Lab, Radiology & Procedure bills, issue combined IRD invoices, and reconcile cashier shifts."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {activeShift ? (
               <button
                 type="button"
                 onClick={() => setTab('shift')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 cursor-pointer"
               >
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 {activeShift.counterName} · Drawer {formatMoney(activeShift.expectedCash)}
@@ -577,109 +705,224 @@ export function BillingCounterPage() {
                 Open Cashier Shift
               </Button>
             )}
-            <Button variant="ghost" size="sm" onClick={() => { loadCoreData(); if (tab === 'dues') loadDues(); }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShortcutsOpen(true)}
+              title="Keyboard shortcuts (?)"
+              className="gap-1.5"
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Shortcuts</span>
+              <kbd className="rounded border border-border bg-surface-muted px-1 font-mono text-[10px] text-muted">
+                ?
+              </kbd>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Refresh live data (Alt+R)"
+              onClick={() => {
+                loadCoreData();
+                if (tab === 'dues') loadDues();
+              }}
+            >
               <RefreshCw className="h-3.5 w-3.5" />
             </Button>
           </div>
         }
       />
 
-      {/* Compact Live Counter KPI Strip */}
+      {/* Polished Live Counter KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="p-3.5">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Today&apos;s Collection</span>
-            <Receipt className="h-4 w-4 text-primary" />
-          </div>
-          <div className="mt-1 font-mono text-lg font-bold text-foreground">
-            {formatMoney(stats?.todayTotalCollected ?? 0)}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            {stats?.todayBillsCount ?? 0} bills issued today
-          </div>
-        </Card>
-        <Card className="p-3.5">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Cash Collected</span>
-            <Banknote className="h-4 w-4 text-emerald-600" />
-          </div>
-          <div className="mt-1 font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">
-            {formatMoney(stats?.todayCash ?? 0)}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            Refunds: {formatMoney(stats?.todayRefunds ?? 0)}
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-medium text-muted">Today&apos;s Collection</div>
+              <div className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
+                {formatMoney(stats?.todayTotalCollected ?? 0)}
+              </div>
+              <div className="mt-1 text-[11px] text-muted">
+                {stats?.todayBillsCount ?? 0} bills issued today
+              </div>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Receipt className="h-4 w-4" />
+            </div>
           </div>
         </Card>
-        <Card className="p-3.5">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>QR / Digital & Card</span>
-            <QrCode className="h-4 w-4 text-blue-600" />
-          </div>
-          <div className="mt-1 font-mono text-lg font-bold text-foreground">
-            {formatMoney((stats?.todayDigital ?? 0) + (stats?.todayCard ?? 0))}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            QR/Bank: {formatMoney(stats?.todayDigital ?? 0)} · Card: {formatMoney(stats?.todayCard ?? 0)}
+
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-medium text-muted">Cash Collected</div>
+              <div className="mt-1 font-mono text-xl font-bold text-success tabular-nums">
+                {formatMoney(stats?.todayCash ?? 0)}
+              </div>
+              <div className="mt-1 text-[11px] text-muted">
+                Refunds: {formatMoney(stats?.todayRefunds ?? 0)}
+              </div>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-success-muted text-success">
+              <Banknote className="h-4 w-4" />
+            </div>
           </div>
         </Card>
+
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-medium text-muted">QR / Digital &amp; Card</div>
+              <div className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
+                {formatMoney((stats?.todayDigital ?? 0) + (stats?.todayCard ?? 0))}
+              </div>
+              <div className="mt-1 text-[11px] text-muted">
+                QR/Bank: {formatMoney(stats?.todayDigital ?? 0)} · Card: {formatMoney(stats?.todayCard ?? 0)}
+              </div>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <QrCode className="h-4 w-4" />
+            </div>
+          </div>
+        </Card>
+
         <Card
-          className="cursor-pointer p-3.5 transition hover:border-rose-300"
+          className="cursor-pointer p-4 transition hover:border-danger/40"
           onClick={() => setTab('dues')}
         >
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Pending Dues</span>
-            <Wallet className="h-4 w-4 text-rose-600" />
-          </div>
-          <div className="mt-1 font-mono text-lg font-bold text-rose-600">
-            {formatMoney(stats?.pendingDuesTotal ?? 0)}
-          </div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">
-            {stats?.pendingDuesCount ?? 0} unpaid bills · Click to collect
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-medium text-muted">Pending Doctor Orders &amp; Dues</div>
+              <div className="mt-1 font-mono text-xl font-bold text-danger tabular-nums">
+                {formatMoney(stats?.pendingDuesTotal ?? 0)}
+              </div>
+              <div className="mt-1 text-[11px] text-muted">
+                {stats?.pendingDuesCount ?? 0} unpaid items · Click to collect
+              </div>
+            </div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-danger-muted text-danger">
+              <Wallet className="h-4 w-4" />
+            </div>
           </div>
         </Card>
       </div>
 
-      {/* Main Counter Mode Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-        <div className="flex flex-wrap gap-1.5">
-          <Button
-            size="sm"
-            variant={tab === 'pos' ? 'primary' : 'secondary'}
+      {/* Segmented Counter Mode Bar + Context-Aware Live Shortcut Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-surface-muted p-1">
+          <button
+            type="button"
             onClick={() => setTab('pos')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              tab === 'pos'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-foreground hover:bg-surface'
+            }`}
           >
             <ShoppingCart className="h-3.5 w-3.5" />
-            Quick Billing POS
-          </Button>
-          <Button
-            size="sm"
-            variant={tab === 'dues' ? 'primary' : 'secondary'}
+            <span>Quick Billing POS</span>
+            <kbd
+              className={`hidden rounded px-1 py-0.2 font-mono text-[10px] sm:inline ${
+                tab === 'pos' ? 'bg-white/20 text-primary-foreground' : 'bg-surface text-muted border border-border'
+              }`}
+            >
+              Alt+1
+            </kbd>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setTab('dues')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              tab === 'dues'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-foreground hover:bg-surface'
+            }`}
           >
             <Wallet className="h-3.5 w-3.5" />
-            Doctor Orders &amp; Pending Dues
+            <span>Doctor Orders &amp; Pending Dues</span>
             {(stats?.pendingDuesCount ?? 0) > 0 && (
-              <span className="ml-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+              <span className="rounded-full bg-danger px-1.5 py-0.2 font-mono text-[10px] font-bold text-white tabular-nums">
                 {stats?.pendingDuesCount}
               </span>
             )}
-          </Button>
-          <Button
-            size="sm"
-            variant={tab === 'shift' ? 'primary' : 'secondary'}
+            <kbd
+              className={`hidden rounded px-1 py-0.2 font-mono text-[10px] sm:inline ${
+                tab === 'dues' ? 'bg-white/20 text-primary-foreground' : 'bg-surface text-muted border border-border'
+              }`}
+            >
+              Alt+2
+            </kbd>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setTab('shift')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              tab === 'shift'
+                ? 'bg-primary text-primary-foreground shadow-sm'
+                : 'text-foreground hover:bg-surface'
+            }`}
           >
             <Clock className="h-3.5 w-3.5" />
-            Cashier Shift & Handover
-          </Button>
+            <span>Cashier Shift &amp; Handover</span>
+            <kbd
+              className={`hidden rounded px-1 py-0.2 font-mono text-[10px] sm:inline ${
+                tab === 'shift' ? 'bg-white/20 text-primary-foreground' : 'bg-surface text-muted border border-border'
+              }`}
+            >
+              Alt+3
+            </kbd>
+          </button>
         </div>
 
-        {tab === 'pos' && (
-          <div className="hidden items-center gap-2 text-[11px] text-muted-foreground lg:flex">
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono">F2</kbd> Patient
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono">F4</kbd> Service
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono">F9</kbd> Issue &amp; Collect
-          </div>
-        )}
+        {/* Context-Aware Shortcut Hints */}
+        <div className="hidden flex-wrap items-center gap-2 text-[11px] text-muted xl:flex">
+          {tab === 'pos' && (
+            <>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">F2</kbd> Patient
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">F3</kbd> New
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">F4</kbd> Service
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">F7</kbd> Cash
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">F8</kbd> Split
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">F9</kbd> Issue &amp; Collect
+              </span>
+            </>
+          )}
+          {tab === 'dues' && (
+            <>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">F2</kbd> Search
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">↑</kbd>
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">↓</kbd> Select Patient
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">Enter</kbd> Collect Selected
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">Alt+R</kbd> Refresh
+              </span>
+            </>
+          )}
+          {tab === 'shift' && (
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-foreground">Alt+R</kbd> Refresh Live Drawer
+            </span>
+          )}
+        </div>
       </div>
 
       {tab === 'pos' && (
@@ -688,14 +931,20 @@ export function BillingCounterPage() {
           <div className="space-y-4 xl:col-span-7">
             {/* Patient Selector */}
             <Card className="p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  <Users className="h-3.5 w-3.5" />
-                  1. Patient (F2)
+              <div className="mb-2.5 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                  <Users className="h-3.5 w-3.5 text-primary" />
+                  1. Patient
+                  <kbd className="rounded border border-border bg-surface-muted px-1.5 py-0.2 font-mono text-[10px] font-medium">
+                    F2
+                  </kbd>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => setQuickRegOpen(true)}>
+                <Button variant="secondary" size="sm" onClick={() => setQuickRegOpen(true)} className="h-7 gap-1 text-xs">
                   <UserPlus className="h-3.5 w-3.5" />
                   Quick Register
+                  <kbd className="rounded border border-border bg-surface-muted px-1 font-mono text-[10px] text-muted">
+                    F3
+                  </kbd>
                 </Button>
               </div>
 
@@ -703,8 +952,8 @@ export function BillingCounterPage() {
                 <div className="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5">
                   <div>
                     <div className="text-sm font-semibold text-foreground">{selectedPatient.fullName}</div>
-                    <div className="text-xs text-muted-foreground">
-                      MRN: <span className="font-mono font-medium">{selectedPatient.mrn}</span>
+                    <div className="text-xs text-muted">
+                      MRN: <span className="font-mono font-medium text-foreground">{selectedPatient.mrn}</span>
                       {selectedPatient.phone ? ` · ${selectedPatient.phone}` : ''}
                     </div>
                   </div>
@@ -723,17 +972,40 @@ export function BillingCounterPage() {
                 </div>
               ) : (
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
                   <Input
                     ref={patientInputRef}
                     className="pl-9"
-                    placeholder="Search patient by name, MRN, or phone number..."
+                    placeholder="Search patient by name, MRN, or phone — use ↑/↓ & Enter to select..."
                     value={patientQuery}
                     onChange={(e) => setPatientQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (patientResults.length === 0) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setPatientHighlightIdx((prev) => (prev + 1) % patientResults.length);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setPatientHighlightIdx((prev) => (prev - 1 + patientResults.length) % patientResults.length);
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const p = patientResults[patientHighlightIdx];
+                        if (p) {
+                          setSelectedPatient({
+                            id: p.id,
+                            fullName: p.fullName,
+                            mrn: p.mrn,
+                            phone: p.phone,
+                          });
+                          setPatientResults([]);
+                          serviceInputRef.current?.focus();
+                        }
+                      }
+                    }}
                   />
                   {patientResults.length > 0 && (
-                    <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-card shadow-lg">
-                      {patientResults.map((p) => (
+                    <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-surface shadow-lg">
+                      {patientResults.map((p, idx) => (
                         <button
                           key={p.id}
                           type="button"
@@ -747,15 +1019,17 @@ export function BillingCounterPage() {
                             setPatientResults([]);
                             serviceInputRef.current?.focus();
                           }}
-                          className="flex w-full items-center justify-between border-b border-border/60 px-3.5 py-2 text-left text-xs last:border-0 hover:bg-muted/50"
+                          className={`flex w-full items-center justify-between border-b border-border/60 px-3.5 py-2 text-left text-xs last:border-0 cursor-pointer ${
+                            idx === patientHighlightIdx ? 'bg-primary/10' : 'hover:bg-surface-muted'
+                          }`}
                         >
                           <div>
                             <div className="font-medium text-foreground">{p.fullName}</div>
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="text-[11px] text-muted">
                               {p.mrn} · {p.gender} {p.ageYears != null ? `· ${p.ageYears}y` : ''}
                             </div>
                           </div>
-                          <span className="font-mono text-[11px] text-muted-foreground">{p.phone || '—'}</span>
+                          <span className="font-mono text-[11px] text-muted">{p.phone || '—'}</span>
                         </button>
                       ))}
                     </div>
@@ -767,19 +1041,22 @@ export function BillingCounterPage() {
             {/* Unified Service Catalog */}
             <Card className="p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  2. Add Services to Bill (F4)
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                  2. Add Services to Bill
+                  <kbd className="rounded border border-border bg-surface-muted px-1.5 py-0.2 font-mono text-[10px] font-medium">
+                    F4
+                  </kbd>
                 </div>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {CATEGORY_TABS.map((c) => (
                     <button
                       key={c.key}
                       type="button"
                       onClick={() => setCatFilter(c.key)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                         catFilter === c.key
-                          ? 'bg-primary text-primary-foreground'
-                          : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
+                          ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                          : 'border-border bg-surface text-foreground hover:border-primary/40 hover:bg-surface-muted'
                       }`}
                     >
                       {c.label}
@@ -789,43 +1066,66 @@ export function BillingCounterPage() {
               </div>
 
               <div className="relative mb-3">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
                 <Input
                   ref={serviceInputRef}
                   className="pl-9"
-                  placeholder="Search doctor consultation, lab test, minor procedure, X-Ray/USG..."
+                  placeholder="Search doctor consultation, lab test, minor procedure, X-Ray/USG — ↑/↓ & Enter to add..."
                   value={catQuery}
                   onChange={(e) => setCatQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (catalog.length === 0) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setCatHighlightIdx((prev) => (prev + 1) % catalog.length);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setCatHighlightIdx((prev) => (prev - 1 + catalog.length) % catalog.length);
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const chosen = catalog[catHighlightIdx];
+                      if (chosen) {
+                        addCatalogItem(chosen);
+                        toast.info(`Added ${chosen.name}`);
+                      }
+                    }
+                  }}
                 />
               </div>
 
-              <div className="max-h-[340px] overflow-y-auto rounded-lg border border-border divide-y divide-border">
+              <div className="max-h-[340px] divide-y divide-border overflow-y-auto rounded-lg border border-border bg-surface">
                 {catLoading ? (
-                  <div className="p-6 text-center text-xs text-muted-foreground">Loading clinic services...</div>
+                  <div className="p-6 text-center text-xs text-muted">Loading clinic services...</div>
                 ) : catalog.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-muted-foreground">
+                  <div className="p-6 text-center text-xs text-muted">
                     No matching services found. Use &ldquo;Custom Charge&rdquo; below to add any ad-hoc fee.
                   </div>
                 ) : (
-                  catalog.map((item) => (
+                  catalog.map((item, idx) => (
                     <button
                       key={item.key}
                       type="button"
                       onClick={() => addCatalogItem(item)}
-                      className="flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition hover:bg-muted/40"
+                      className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition cursor-pointer ${
+                        idx === catHighlightIdx ? 'bg-primary/5' : 'hover:bg-surface-muted/60'
+                      }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-xs font-medium text-foreground">{item.name}</span>
-                          <Badge tone="neutral">{item.category}</Badge>
+                          <span
+                            className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.2 text-[10px] font-semibold uppercase ${catalogPillClass(item.category)}`}
+                          >
+                            {item.category}
+                          </span>
                         </div>
-                        <div className="truncate text-[11px] text-muted-foreground">
+                        <div className="truncate text-[11px] text-muted">
                           <span className="font-mono">{item.code}</span>
                           {item.subtitle ? ` · ${item.subtitle}` : ''}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-foreground">
+                        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
                           {formatMoney(item.price)}
                         </span>
                         <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
@@ -838,21 +1138,33 @@ export function BillingCounterPage() {
               </div>
 
               {/* Ad-Hoc Custom Charge */}
-              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 p-2.5">
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border bg-surface-muted/40 p-2.5">
                 <Input
-                  className="h-8 min-w-[180px] flex-1 text-xs"
+                  className="h-8 min-w-[180px] flex-1 bg-surface text-xs"
                   placeholder="Custom charge (e.g. Registration Card, Medical Certificate, Dressing)"
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customName.trim() && customRate) {
+                      e.preventDefault();
+                      addCustomCharge();
+                    }
+                  }}
                 />
                 <Input
                   type="number"
                   min="0"
                   step="0.01"
-                  className="h-8 w-28 text-xs"
+                  className="h-8 w-28 bg-surface text-xs font-mono"
                   placeholder="Rate (NPR)"
                   value={customRate}
                   onChange={(e) => setCustomRate(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customName.trim() && customRate) {
+                      e.preventDefault();
+                      addCustomCharge();
+                    }
+                  }}
                 />
                 <Button size="sm" variant="secondary" onClick={addCustomCharge}>
                   <Plus className="h-3.5 w-3.5" />
@@ -869,13 +1181,15 @@ export function BillingCounterPage() {
                 <div className="flex items-center gap-2">
                   <Receipt className="h-4 w-4 text-primary" />
                   <h2 className="text-sm font-semibold text-foreground">Active Bill</h2>
-                  <Badge tone="neutral">{cart.length} items</Badge>
+                  <span className="rounded-full border border-border bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-muted">
+                    {cart.length} {cart.length === 1 ? 'item' : 'items'}
+                  </span>
                 </div>
                 {cart.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setCart([])}
-                    className="text-xs text-muted-foreground hover:text-rose-600"
+                    className="text-xs text-muted hover:text-danger cursor-pointer"
                   >
                     Clear cart
                   </button>
@@ -884,23 +1198,23 @@ export function BillingCounterPage() {
 
               {/* Cart lines */}
               {cart.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
-                  Select a patient and click services on the left to build a combined bill.
+                <div className="rounded-lg border border-dashed border-border bg-surface-muted/30 py-10 text-center text-xs text-muted">
+                  Select a patient (<kbd className="font-mono">F2</kbd>) and add services (<kbd className="font-mono">F4</kbd>) to build a combined bill.
                 </div>
               ) : (
-                <div className="max-h-[240px] divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                <div className="max-h-[240px] divide-y divide-border overflow-y-auto rounded-lg border border-border bg-surface">
                   {cart.map((line) => (
                     <div key={line.uid} className="flex items-center gap-2 px-3 py-2 text-xs">
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-medium text-foreground">{line.name}</div>
-                        <div className="text-[11px] text-muted-foreground">
+                        <div className="text-[11px] text-muted">
                           {line.code} · {line.category}
                         </div>
                       </div>
                       <Input
                         type="number"
                         min="1"
-                        className="h-7 w-14 px-1.5 text-center text-xs"
+                        className="h-7 w-14 px-1.5 text-center text-xs font-mono"
                         value={line.quantity}
                         onChange={(e) => {
                           const q = Math.max(1, parseInt(e.target.value || '1', 10) || 1);
@@ -911,7 +1225,7 @@ export function BillingCounterPage() {
                         type="number"
                         min="0"
                         step="0.01"
-                        className="h-7 w-20 px-1.5 text-right font-mono text-xs"
+                        className="h-7 w-20 px-1.5 text-right font-mono text-xs tabular-nums"
                         value={line.unitPrice}
                         onChange={(e) => {
                           const p = Math.max(0, parseFloat(e.target.value || '0') || 0);
@@ -921,7 +1235,7 @@ export function BillingCounterPage() {
                       <button
                         type="button"
                         onClick={() => setCart((prev) => prev.filter((l) => l.uid !== line.uid))}
-                        className="text-muted-foreground hover:text-rose-600"
+                        className="text-muted hover:text-danger cursor-pointer"
                         aria-label="Remove item"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -934,7 +1248,7 @@ export function BillingCounterPage() {
               {/* Discount, VAT & PAN */}
               <div className="mt-3 grid grid-cols-3 gap-2">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Discount</label>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Discount (F6)</label>
                   <Select
                     size="sm"
                     value={discountType}
@@ -947,21 +1261,22 @@ export function BillingCounterPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                  <label className="mb-1 block text-[11px] font-medium text-muted">
                     {discountType === 'PERCENT' ? 'Disc %' : 'Disc NPR'}
                   </label>
                   <Input
+                    ref={discountInputRef}
                     type="number"
                     min="0"
                     step="0.01"
                     disabled={discountType === 'NONE'}
-                    className="h-8 text-xs"
+                    className="h-8 text-xs font-mono"
                     value={discountValue}
                     onChange={(e) => setDiscountValue(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">VAT %</label>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">VAT %</label>
                   <Select
                     size="sm"
                     value={taxRate}
@@ -990,55 +1305,68 @@ export function BillingCounterPage() {
               </div>
 
               {/* Totals Summary */}
-              <div className="mt-3 space-y-1 rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-xs">
+              <div className="mt-3 space-y-1 rounded-lg border border-border bg-surface-muted/60 px-3 py-2.5 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span className="font-mono">{formatMoney(pricing.subtotal)}</span>
+                  <span className="text-muted">Subtotal</span>
+                  <span className="font-mono tabular-nums">{formatMoney(pricing.subtotal)}</span>
                 </div>
                 {pricing.discountAmount > 0 && (
-                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                  <div className="flex justify-between text-success">
                     <span>Discount</span>
-                    <span className="font-mono">-{formatMoney(pricing.discountAmount)}</span>
+                    <span className="font-mono tabular-nums">-{formatMoney(pricing.discountAmount)}</span>
                   </div>
                 )}
                 {pricing.taxAmount > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">VAT ({taxRate}%)</span>
-                    <span className="font-mono">{formatMoney(pricing.taxAmount)}</span>
+                    <span className="text-muted">VAT ({taxRate}%)</span>
+                    <span className="font-mono tabular-nums">{formatMoney(pricing.taxAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold text-foreground">
                   <span>Net Payable</span>
-                  <span className="font-mono text-primary">{formatMoney(pricing.netTotal)}</span>
+                  <span className="font-mono text-primary tabular-nums">{formatMoney(pricing.netTotal)}</span>
                 </div>
               </div>
 
               {/* Split Payment Section */}
               <div className="mt-3 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                     3. Payment Tenders
                   </span>
                   <button
                     type="button"
-                    onClick={() => {
-                      setTenderAutoSync(false);
-                      setTenders((prev) => [
-                        ...prev,
-                        {
-                          amount: balanceRemaining > 0 ? balanceRemaining : 0,
-                          method: 'DIGITAL_WALLET',
-                          reference: '',
-                          note: '',
-                        },
-                      ]);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    onClick={addPosSplitRow}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
                   >
                     <Plus className="h-3 w-3" />
-                    Split Payment
+                    Split Payment (F8)
                   </button>
                 </div>
+
+                {tenders.length === 1 && (
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {QUICK_TENDER_MODES.map((m) => {
+                      const active = tenders[0]?.method === m.value;
+                      return (
+                        <button
+                          key={m.value}
+                          type="button"
+                          onClick={() =>
+                            setTenders((prev) => [{ ...(prev[0] ?? { amount: pricing.netTotal }), method: m.value }])
+                          }
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+                            active
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-surface text-foreground hover:bg-surface-muted'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {tenders.map((t, idx) => (
                   <div key={idx} className="grid grid-cols-12 items-center gap-1.5">
@@ -1061,7 +1389,7 @@ export function BillingCounterPage() {
                         type="number"
                         min="0"
                         step="0.01"
-                        className="h-8 font-mono text-xs"
+                        className="h-8 font-mono text-xs tabular-nums"
                         value={t.amount}
                         onChange={(e) => {
                           setTenderAutoSync(false);
@@ -1089,7 +1417,7 @@ export function BillingCounterPage() {
                         <button
                           type="button"
                           onClick={() => setTenders((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-muted-foreground hover:text-rose-600"
+                          className="text-muted hover:text-danger cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1100,32 +1428,55 @@ export function BillingCounterPage() {
 
                 {/* Cash Change Calculator */}
                 {cashTenderTotal > 0 && (
-                  <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs">
-                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                      <Calculator className="h-3.5 w-3.5" />
-                      <span>Cash Given:</span>
-                      <Input
-                        type="number"
-                        min="0"
-                        placeholder={String(cashTenderTotal)}
-                        className="h-6 w-24 px-1.5 font-mono text-xs"
-                        value={cashReceivedInput}
-                        onChange={(e) => setCashReceivedInput(e.target.value)}
-                      />
+                  <div className="space-y-1.5 rounded-lg border border-border bg-surface-muted/50 px-2.5 py-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-muted">
+                        <Calculator className="h-3.5 w-3.5 text-primary" />
+                        <span>Cash Given (F7):</span>
+                        <Input
+                          ref={cashReceivedRef}
+                          type="number"
+                          min="0"
+                          placeholder={String(cashTenderTotal)}
+                          className="h-6 w-24 bg-surface px-1.5 font-mono text-xs"
+                          value={cashReceivedInput}
+                          onChange={(e) => setCashReceivedInput(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        Change:{' '}
+                        <strong className="font-mono text-success tabular-nums">
+                          {formatMoney(cashChange)}
+                        </strong>
+                      </div>
                     </div>
-                    <div>
-                      Change:{' '}
-                      <strong className="font-mono text-emerald-700 dark:text-emerald-400">
-                        {formatMoney(cashChange)}
-                      </strong>
+                    <div className="flex flex-wrap gap-1">
+                      {[
+                        { label: 'Exact', val: cashTenderTotal },
+                        { label: '500', val: 500 },
+                        { label: '1,000', val: 1000 },
+                        { label: '2,000', val: 2000 },
+                        { label: '5,000', val: 5000 },
+                      ]
+                        .filter((c) => c.label === 'Exact' || c.val >= cashTenderTotal)
+                        .map((chip) => (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() => setCashReceivedInput(String(chip.val))}
+                            className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-foreground hover:border-primary/40 hover:bg-primary/5 cursor-pointer"
+                          >
+                            {chip.label}
+                          </button>
+                        ))}
                     </div>
                   </div>
                 )}
 
                 {balanceRemaining > 0 && (
-                  <div className="flex justify-between text-xs text-amber-700 dark:text-amber-400">
+                  <div className="flex justify-between text-xs text-warning">
                     <span>Remaining Balance (will stay in Pending Dues)</span>
-                    <span className="font-mono font-semibold">{formatMoney(balanceRemaining)}</span>
+                    <span className="font-mono font-semibold tabular-nums">{formatMoney(balanceRemaining)}</span>
                   </div>
                 )}
               </div>
@@ -1169,6 +1520,85 @@ export function BillingCounterPage() {
         />
       )}
 
+      {/* Keyboard Shortcuts Reference Modal */}
+      <Modal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        title="Billing Counter Keyboard Shortcuts"
+        size="md"
+      >
+        <div className="space-y-4 text-xs">
+          <div>
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Global Counter Navigation
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ['Alt + 1', 'Quick Billing POS'],
+                ['Alt + 2', 'Doctor Orders & Pending Dues'],
+                ['Alt + 3', 'Cashier Shift & Handover'],
+                ['Alt + R', 'Refresh Queue & Live Totals'],
+                ['?', 'Open Shortcuts Guide'],
+                ['Esc', 'Close Open Modal'],
+              ].map(([k, desc]) => (
+                <div key={k} className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/40 px-2.5 py-1.5">
+                  <span className="text-foreground">{desc}</span>
+                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                    {k}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Quick Billing POS (Alt+1)
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ['F2', 'Search Patient (↑/↓ + Enter)'],
+                ['F3', 'Quick Register New Patient'],
+                ['F4', 'Search Service Catalog (↑/↓ + Enter)'],
+                ['F6', 'Focus Bill Discount'],
+                ['F7', 'Focus Cash Given (Change Calc)'],
+                ['F8', 'Add Split Payment Row'],
+                ['F9 / Ctrl+Enter', 'Issue IRD Bill & Collect'],
+              ].map(([k, desc]) => (
+                <div key={k} className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/40 px-2.5 py-1.5">
+                  <span className="text-foreground">{desc}</span>
+                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                    {k}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Doctor Orders Queue (Alt+2) &amp; Receipt Print
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ['F2 or /', 'Search Queue by Patient / MRN'],
+                ['↑ / ↓', 'Move Between Patient Cards'],
+                ['Enter or F9', 'Open Collect Payment Modal'],
+                ['1 / 2 / 3 / 4', 'Cash / QR / Card / Bank (in Modal)'],
+                ['P or Enter', 'Print 80mm Receipt (after pay)'],
+              ].map(([k, desc]) => (
+                <div key={k} className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/40 px-2.5 py-1.5">
+                  <span className="text-foreground">{desc}</span>
+                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                    {k}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
       {/* Quick Register Patient Modal */}
       <Modal
         open={quickRegOpen}
@@ -1178,7 +1608,7 @@ export function BillingCounterPage() {
       >
         <form onSubmit={handleQuickRegister} className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Full Name *</label>
+            <label className="mb-1 block text-xs font-medium text-muted">Full Name *</label>
             <Input
               required
               autoFocus
@@ -1189,7 +1619,7 @@ export function BillingCounterPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Gender *</label>
+              <label className="mb-1 block text-xs font-medium text-muted">Gender *</label>
               <Select
                 value={quickRegGender}
                 onChange={(e) => setQuickRegGender(e.target.value as Gender)}
@@ -1201,7 +1631,7 @@ export function BillingCounterPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Age (Years)</label>
+              <label className="mb-1 block text-xs font-medium text-muted">Age (Years)</label>
               <Input
                 type="number"
                 min="0"
@@ -1213,7 +1643,7 @@ export function BillingCounterPage() {
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Phone Number</label>
+            <label className="mb-1 block text-xs font-medium text-muted">Phone Number</label>
             <Input
               placeholder="98XXXXXXXX"
               value={quickRegPhone}
@@ -1259,11 +1689,11 @@ export function BillingCounterPage() {
                 <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2">
                   <div className="min-w-0">
                     <div className="truncate font-medium text-foreground">{it.description}</div>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-[10px] text-muted">
                       {it.department} · {it.invoiceNumber || it.refNumber}
                     </div>
                   </div>
-                  <span className="shrink-0 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  <span className="shrink-0 font-mono font-semibold text-success tabular-nums">
                     {formatMoney(it.amountCollected)}
                   </span>
                 </div>
@@ -1273,13 +1703,13 @@ export function BillingCounterPage() {
             <div className="flex flex-col gap-2">
               <Button onClick={() => printCombinedSettlementReceipt(settledReceipt)}>
                 <Printer className="h-4 w-4" />
-                Print 80mm Combined Receipt
+                Print 80mm Combined Receipt (Enter / P)
               </Button>
               {settledReceipt.invoices.map((inv) => (
                 <Link
                   key={inv.id}
                   to={`/app/invoices/${inv.id}`}
-                  className="inline-flex items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted"
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-muted"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   Open IRD Tax Invoice {inv.invoiceNumber}
@@ -1287,7 +1717,7 @@ export function BillingCounterPage() {
                 </Link>
               ))}
               <Button variant="ghost" size="sm" onClick={() => setSettledReceipt(null)}>
-                Done
+                Done (Esc)
               </Button>
             </div>
           </div>
@@ -1317,18 +1747,18 @@ export function BillingCounterPage() {
 
             <div className="space-y-1.5 rounded-lg border border-border p-3 text-xs">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Net Total</span>
-                <span className="font-mono font-semibold">{formatMoney(completedInvoice.totalAmount)}</span>
+                <span className="text-muted">Net Total</span>
+                <span className="font-mono font-semibold tabular-nums">{formatMoney(completedInvoice.totalAmount)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Amount Paid</span>
-                <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                <span className="text-muted">Amount Paid</span>
+                <span className="font-mono text-success tabular-nums">
                   {formatMoney(completedInvoice.amountPaid)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Balance Due</span>
-                <span className="font-mono font-semibold text-rose-600">
+                <span className="text-muted">Balance Due</span>
+                <span className="font-mono font-semibold text-danger tabular-nums">
                   {formatMoney(completedInvoice.balance)}
                 </span>
               </div>
@@ -1337,18 +1767,18 @@ export function BillingCounterPage() {
             <div className="flex flex-col gap-2">
               <Button onClick={() => printThermalReceipt(completedInvoice)}>
                 <Printer className="h-4 w-4" />
-                Print 80mm Thermal Receipt
+                Print 80mm Thermal Receipt (Enter / P)
               </Button>
               <Link
                 to={`/app/invoices/${completedInvoice.id}`}
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted"
+                className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:bg-surface-muted"
               >
                 <FileText className="h-3.5 w-3.5" />
                 Open Full A5 / A4 IRD Tax Invoice
                 <ExternalLink className="h-3 w-3" />
               </Link>
               <Button variant="ghost" size="sm" onClick={() => setCompletedInvoice(null)}>
-                Start Next Bill
+                Start Next Bill (Esc)
               </Button>
             </div>
           </div>

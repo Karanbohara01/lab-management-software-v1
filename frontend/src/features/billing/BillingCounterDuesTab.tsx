@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Banknote,
   Calculator,
   CheckSquare,
+  CornerDownLeft,
   CreditCard,
+  Phone,
   Plus,
+  QrCode,
   Search,
   Square,
   Stethoscope,
@@ -12,7 +16,6 @@ import {
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
@@ -37,6 +40,13 @@ const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'CHEQUE', label: 'Cheque' },
 ];
 
+const QUICK_TENDER_MODES: { value: PaymentMethod; label: string; keyHint: string }[] = [
+  { value: 'CASH', label: 'Cash', keyHint: '1' },
+  { value: 'DIGITAL_WALLET', label: 'QR / Wallet', keyHint: '2' },
+  { value: 'CARD', label: 'Card POS', keyHint: '3' },
+  { value: 'BANK_TRANSFER', label: 'Bank', keyHint: '4' },
+];
+
 const DEPT_FILTERS: { key: DeptFilter; label: string }[] = [
   { key: 'ALL', label: 'All Pending' },
   { key: 'LAB', label: 'Lab Orders' },
@@ -51,37 +61,65 @@ function itemKey(d: PendingDueItem): string {
   return `${d.kind}:${d.id}`;
 }
 
+function matchesFilter(d: PendingDueItem, filter: DeptFilter): boolean {
+  if (filter === 'ALL') return true;
+  if (filter === 'LAB') return d.kind === 'LAB_ORDER' || (d.kind === 'INVOICE' && d.department === 'LAB');
+  if (filter === 'RADIOLOGY') return d.kind === 'RADIOLOGY_ORDER' || d.department === 'RADIOLOGY';
+  if (filter === 'PROCEDURE') return d.kind === 'OPD_PROCEDURE';
+  if (filter === 'OPD') return d.kind === 'OPD_VISIT';
+  if (filter === 'SPECIALTY')
+    return d.kind === 'DENTAL_VISIT' || d.kind === 'DENTAL_TREATMENT' || d.kind === 'DERM_VISIT' || d.kind === 'DERM_SESSION';
+  if (filter === 'INVOICE') return d.kind === 'INVOICE';
+  return true;
+}
+
 function kindBadgeLabel(d: PendingDueItem): string {
   switch (d.kind) {
     case 'LAB_ORDER':
-      return 'LAB ORDER';
+      return 'Lab Order';
     case 'RADIOLOGY_ORDER':
-      return 'RADIOLOGY';
+      return 'Radiology';
     case 'OPD_PROCEDURE':
-      return 'PROCEDURE';
+      return 'Procedure';
     case 'OPD_VISIT':
-      return 'OPD VISIT';
+      return 'OPD Visit';
     case 'DENTAL_VISIT':
     case 'DENTAL_TREATMENT':
-      return 'DENTAL';
+      return 'Dental';
     case 'DERM_VISIT':
     case 'DERM_SESSION':
-      return 'DERMATOLOGY';
+      return 'Dermatology';
     default:
-      return d.department || 'INVOICE';
+      return d.department || 'Invoice';
   }
 }
 
-function kindTone(d: PendingDueItem): 'info' | 'warning' | 'neutral' | 'success' {
+function kindPillClasses(d: PendingDueItem): string {
   switch (d.kind) {
     case 'LAB_ORDER':
-      return 'info';
+      return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-300';
     case 'RADIOLOGY_ORDER':
+      return 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300';
     case 'OPD_PROCEDURE':
-      return 'warning';
+      return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300';
+    case 'OPD_VISIT':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300';
+    case 'DENTAL_VISIT':
+    case 'DENTAL_TREATMENT':
+      return 'border-cyan-200 bg-cyan-50 text-cyan-700 dark:border-cyan-800/70 dark:bg-cyan-950/50 dark:text-cyan-300';
+    case 'DERM_VISIT':
+    case 'DERM_SESSION':
+      return 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300';
     default:
-      return 'neutral';
+      return 'border-border bg-surface-muted text-foreground';
   }
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'P';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toUpperCase();
 }
 
 interface PatientGroup {
@@ -111,9 +149,12 @@ export function BillingCounterDuesTab({
   onSettled,
 }: Props) {
   const toast = useToast();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const cashGivenRef = useRef<HTMLInputElement>(null);
+
   const [deptFilter, setDeptFilter] = useState<DeptFilter>('ALL');
-  // Unchecked item keys (default = checked so cashier can pay all or uncheck deferred orders)
   const [uncheckedKeys, setUncheckedKeys] = useState<Set<string>>(new Set());
+  const [focusedGroupIdx, setFocusedGroupIdx] = useState<number>(0);
 
   // Settlement modal state
   const [settlingItems, setSettlingItems] = useState<PendingDueItem[] | null>(null);
@@ -124,24 +165,38 @@ export function BillingCounterDuesTab({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const filteredDues = useMemo(() => {
-    if (deptFilter === 'ALL') return dues;
-    return dues.filter((d) => {
-      if (deptFilter === 'LAB') return d.kind === 'LAB_ORDER' || (d.kind === 'INVOICE' && d.department === 'LAB');
-      if (deptFilter === 'RADIOLOGY') return d.kind === 'RADIOLOGY_ORDER' || d.department === 'RADIOLOGY';
-      if (deptFilter === 'PROCEDURE') return d.kind === 'OPD_PROCEDURE';
-      if (deptFilter === 'OPD') return d.kind === 'OPD_VISIT';
-      if (deptFilter === 'SPECIALTY')
-        return d.kind === 'DENTAL_VISIT' || d.kind === 'DENTAL_TREATMENT' || d.kind === 'DERM_VISIT' || d.kind === 'DERM_SESSION';
-      if (deptFilter === 'INVOICE') return d.kind === 'INVOICE';
-      return true;
-    });
-  }, [dues, deptFilter]);
+  const filterCounts = useMemo(() => {
+    const counts: Record<DeptFilter, number> = {
+      ALL: dues.length,
+      LAB: 0,
+      RADIOLOGY: 0,
+      PROCEDURE: 0,
+      OPD: 0,
+      SPECIALTY: 0,
+      INVOICE: 0,
+    };
+    for (const d of dues) {
+      if (matchesFilter(d, 'LAB')) counts.LAB++;
+      if (matchesFilter(d, 'RADIOLOGY')) counts.RADIOLOGY++;
+      if (matchesFilter(d, 'PROCEDURE')) counts.PROCEDURE++;
+      if (matchesFilter(d, 'OPD')) counts.OPD++;
+      if (matchesFilter(d, 'SPECIALTY')) counts.SPECIALTY++;
+      if (matchesFilter(d, 'INVOICE')) counts.INVOICE++;
+    }
+    return counts;
+  }, [dues]);
+
+  const filteredDues = useMemo(
+    () => (deptFilter === 'ALL' ? dues : dues.filter((d) => matchesFilter(d, deptFilter))),
+    [dues, deptFilter],
+  );
 
   const patientGroups = useMemo<PatientGroup[]>(() => {
     const map = new Map<string, PatientGroup>();
     for (const item of filteredDues) {
-      const key = item.patientId ? `P-${item.patientId}` : `N-${item.patientName.toLowerCase()}-${item.patientPhone || ''}`;
+      const key = item.patientId
+        ? `P-${item.patientId}`
+        : `N-${item.patientName.toLowerCase()}-${item.patientPhone || ''}`;
       const existing = map.get(key);
       if (existing) {
         existing.items.push(item);
@@ -165,6 +220,12 @@ export function BillingCounterDuesTab({
     return Array.from(map.values()).sort((a, b) => (b.latestAt || '').localeCompare(a.latestAt || ''));
   }, [filteredDues]);
 
+  useEffect(() => {
+    if (focusedGroupIdx >= patientGroups.length) {
+      setFocusedGroupIdx(Math.max(0, patientGroups.length - 1));
+    }
+  }, [patientGroups.length, focusedGroupIdx]);
+
   function toggleItem(key: string) {
     setUncheckedKeys((prev) => {
       const next = new Set(prev);
@@ -174,19 +235,22 @@ export function BillingCounterDuesTab({
     });
   }
 
-  function openSettleModal(items: PendingDueItem[], patientLabel: string) {
-    if (items.length === 0) {
-      toast.error('Select at least one order to collect');
-      return;
-    }
-    const sum = Number(items.reduce((s, x) => s + x.balanceDue, 0).toFixed(2));
-    setSettlingItems(items);
-    setSettlingPatientLabel(patientLabel);
-    setTenders([{ amount: sum, method: 'CASH', reference: '', note: '' }]);
-    setCashGiven('');
-    setBuyerPan('');
-    setNotes('');
-  }
+  const openSettleModal = useCallback(
+    (items: PendingDueItem[], patientLabel: string) => {
+      if (items.length === 0) {
+        toast.error('Select at least one order to collect');
+        return;
+      }
+      const sum = Number(items.reduce((s, x) => s + x.balanceDue, 0).toFixed(2));
+      setSettlingItems(items);
+      setSettlingPatientLabel(patientLabel);
+      setTenders([{ amount: sum, method: 'CASH', reference: '', note: '' }]);
+      setCashGiven('');
+      setBuyerPan('');
+      setNotes('');
+    },
+    [toast],
+  );
 
   const modalDueTotal = useMemo(
     () => Number((settlingItems ?? []).reduce((s, x) => s + x.balanceDue, 0).toFixed(2)),
@@ -203,15 +267,15 @@ export function BillingCounterDuesTab({
     return Number((g - cashTenderTotal).toFixed(2));
   }, [cashGiven, cashTenderTotal]);
 
-  function addSplitRow() {
+  const addSplitRow = useCallback(() => {
     setTenders((prev) => [
       ...prev,
       { amount: remaining > 0 ? remaining : 0, method: 'DIGITAL_WALLET', reference: '', note: '' },
     ]);
-  }
+  }, [remaining]);
 
-  async function handleConfirmSettle() {
-    if (!settlingItems || settlingItems.length === 0) return;
+  const handleConfirmSettle = useCallback(async () => {
+    if (!settlingItems || settlingItems.length === 0 || saving) return;
     const valid = tenders
       .filter((t) => Number(t.amount) > 0)
       .map((t) => ({
@@ -248,154 +312,292 @@ export function BillingCounterDuesTab({
     } finally {
       setSaving(false);
     }
-  }
+  }, [settlingItems, saving, tenders, totalTendered, modalDueTotal, buyerPan, notes, toast, onSettled]);
+
+  // Keyboard shortcuts for Dues Queue & Settlement Modal
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+
+      // Inside Collect Payment Modal
+      if (settlingItems) {
+        if (e.key === 'F7') {
+          e.preventDefault();
+          cashGivenRef.current?.focus();
+          cashGivenRef.current?.select();
+        } else if (e.key === 'F8') {
+          e.preventDefault();
+          addSplitRow();
+        } else if (e.key === 'F9' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) {
+          e.preventDefault();
+          void handleConfirmSettle();
+        } else if (!inInput && ['1', '2', '3', '4'].includes(e.key)) {
+          const idx = Number(e.key) - 1;
+          const mode = QUICK_TENDER_MODES[idx];
+          if (mode) {
+            e.preventDefault();
+            setTenders([{ amount: modalDueTotal, method: mode.value, reference: '', note: '' }]);
+          }
+        }
+        return;
+      }
+
+      // Queue navigation when modal is closed
+      if (e.key === 'F2' || (!inInput && e.key === '/')) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      } else if (e.key === 'ArrowDown' && patientGroups.length > 0) {
+        e.preventDefault();
+        setFocusedGroupIdx((prev) => (prev + 1) % patientGroups.length);
+      } else if (e.key === 'ArrowUp' && patientGroups.length > 0) {
+        e.preventDefault();
+        setFocusedGroupIdx((prev) => (prev - 1 + patientGroups.length) % patientGroups.length);
+      } else if ((e.key === 'F9' || (!inInput && e.key === 'Enter')) && patientGroups.length > 0) {
+        const grp = patientGroups[focusedGroupIdx];
+        if (grp) {
+          e.preventDefault();
+          const chosen = grp.items.filter((it) => !uncheckedKeys.has(itemKey(it)));
+          const label = `${grp.patientName}${grp.patientMrn ? ` (${grp.patientMrn})` : ''}`;
+          openSettleModal(chosen, label);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    settlingItems,
+    patientGroups,
+    focusedGroupIdx,
+    uncheckedKeys,
+    modalDueTotal,
+    addSplitRow,
+    handleConfirmSettle,
+    openSettleModal,
+  ]);
 
   return (
-    <div className="space-y-3">
-      {/* Search + Department Filter Bar */}
-      <Card className="p-3.5 space-y-3">
+    <div className="space-y-3.5">
+      {/* Search + Clean Department Filter Pills */}
+      <Card className="p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative min-w-[240px] flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative min-w-[260px] flex-1 max-w-lg">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <Input
-              className="pl-9"
+              ref={searchInputRef}
+              className="pl-9 pr-14"
               placeholder="Search doctor orders & dues by patient, MRN, phone, or order #..."
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
             />
+            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+              F2
+            </kbd>
           </div>
-          <div className="text-xs text-muted-foreground">
-            <strong className="text-foreground">{patientGroups.length}</strong> patients ·{' '}
-            <strong className="text-foreground">{filteredDues.length}</strong> pending items · Total Due:{' '}
-            <strong className="font-mono text-rose-600">
-              {formatMoney(filteredDues.reduce((s, d) => s + d.balanceDue, 0))}
-            </strong>
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span>
+              <strong className="font-semibold text-foreground">{patientGroups.length}</strong> patients
+            </span>
+            <span className="text-border">·</span>
+            <span>
+              <strong className="font-semibold text-foreground">{filteredDues.length}</strong> pending items
+            </span>
+            <span className="text-border">·</span>
+            <span>
+              Total Due:{' '}
+              <strong className="font-mono text-sm font-bold text-danger tabular-nums">
+                {formatMoney(filteredDues.reduce((s, d) => s + d.balanceDue, 0))}
+              </strong>
+            </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {DEPT_FILTERS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => setDeptFilter(f.key)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                deptFilter === f.key
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {DEPT_FILTERS.map((f) => {
+            const count = filterCounts[f.key];
+            const active = deptFilter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => {
+                  setDeptFilter(f.key);
+                  setFocusedGroupIdx(0);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  active
+                    ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                    : 'border-border bg-surface text-foreground hover:border-primary/40 hover:bg-surface-muted'
+                }`}
+              >
+                <span>{f.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums ${
+                    active
+                      ? 'bg-white/20 text-primary-foreground'
+                      : count > 0
+                        ? 'bg-surface-muted text-foreground'
+                        : 'bg-surface-muted/60 text-muted'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </Card>
 
       {/* Patient-Grouped Pending Orders Queue */}
       {loading ? (
-        <Card className="p-8 text-center text-sm text-muted-foreground">
-          Loading doctor orders & pending dues...
+        <Card className="p-10 text-center text-sm text-muted">
+          Loading doctor orders &amp; pending dues...
         </Card>
       ) : patientGroups.length === 0 ? (
-        <Card className="p-10 text-center text-sm text-muted-foreground">
-          No pending doctor orders or unpaid bills right now. Any Lab, Radiology, Procedure, OPD, Dental, or Dermatology order placed by a doctor will appear here automatically.
+        <Card className="p-10 text-center space-y-1">
+          <p className="text-sm font-medium text-foreground">No pending doctor orders in this filter</p>
+          <p className="text-xs text-muted">
+            Any Lab, Radiology, Minor Procedure, OPD, Dental, or Dermatology order placed by a doctor appears here automatically.
+          </p>
         </Card>
       ) : (
         <div className="space-y-3">
-          {patientGroups.map((group) => {
+          {patientGroups.map((group, gIdx) => {
             const selectedItems = group.items.filter((it) => !uncheckedKeys.has(itemKey(it)));
             const selectedTotal = Number(selectedItems.reduce((s, x) => s + x.balanceDue, 0).toFixed(2));
             const patientLabel = `${group.patientName}${group.patientMrn ? ` (${group.patientMrn})` : ''}`;
+            const isFocused = gIdx === focusedGroupIdx;
 
             return (
-              <Card key={group.groupKey} className="overflow-hidden">
-                {/* Patient Header Strip */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-foreground">{group.patientName}</span>
-                      {group.patientMrn && (
-                        <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground border border-border">
-                          {group.patientMrn}
+              <Card
+                key={group.groupKey}
+                onClick={() => setFocusedGroupIdx(gIdx)}
+                className={`overflow-hidden transition ${
+                  isFocused
+                    ? 'border-primary/50 ring-2 ring-primary/15 shadow-sm'
+                    : 'hover:border-border/90'
+                }`}
+              >
+                {/* Airy Patient Header Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                      {initialsOf(group.patientName)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-foreground">{group.patientName}</span>
+                        {group.patientMrn && (
+                          <span className="rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted">
+                            {group.patientMrn}
+                          </span>
+                        )}
+                        <span className="rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
+                          {group.items.length} {group.items.length === 1 ? 'order' : 'orders'}
                         </span>
-                      )}
+                      </div>
                       {group.patientPhone && (
-                        <span className="text-xs text-muted-foreground">{group.patientPhone}</span>
+                        <div className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
+                          <Phone className="h-3 w-3" />
+                          <span className="font-mono">{group.patientPhone}</span>
+                        </div>
                       )}
-                      <Badge tone="neutral">{group.items.length} pending</Badge>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+
+                  <div className="flex items-center gap-3.5">
                     <div className="text-right">
-                      <div className="text-[11px] text-muted-foreground">Selected Due</div>
-                      <div className="font-mono text-sm font-bold text-rose-600">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                        Selected Due
+                      </div>
+                      <div className="font-mono text-base font-bold text-danger tabular-nums">
                         {formatMoney(selectedTotal)}
                       </div>
                     </div>
                     <Button
                       size="sm"
                       disabled={selectedItems.length === 0}
-                      onClick={() => openSettleModal(selectedItems, patientLabel)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openSettleModal(selectedItems, patientLabel);
+                      }}
+                      className="gap-1.5"
                     >
                       <Wallet className="h-3.5 w-3.5" />
-                      Collect {selectedItems.length > 1 ? `All (${selectedItems.length})` : 'Payment'}
+                      <span>Collect {selectedItems.length > 1 ? `All (${selectedItems.length})` : 'Payment'}</span>
+                      {isFocused && (
+                        <kbd className="hidden rounded bg-white/20 px-1 py-0.5 font-mono text-[10px] sm:inline-flex items-center">
+                          <CornerDownLeft className="h-2.5 w-2.5" />
+                        </kbd>
+                      )}
                     </Button>
                   </div>
                 </div>
 
                 {/* Individual Doctor Orders / Unpaid Items with Checkboxes */}
-                <div className="divide-y divide-border">
+                <div className="divide-y divide-border bg-surface">
                   {group.items.map((item) => {
                     const k = itemKey(item);
                     const checked = !uncheckedKeys.has(k);
                     return (
                       <div
                         key={k}
-                        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs transition ${
-                          checked ? 'bg-background' : 'bg-muted/20 opacity-60'
+                        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs transition ${
+                          checked ? 'bg-surface hover:bg-surface-muted/35' : 'bg-surface-muted/40 opacity-55'
                         }`}
                       >
-                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
                           <button
                             type="button"
-                            onClick={() => toggleItem(k)}
-                            className="mt-0.5 text-primary hover:opacity-80"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleItem(k);
+                            }}
+                            className="mt-0.5 text-primary hover:opacity-80 cursor-pointer"
                             aria-label={checked ? 'Uncheck order to defer' : 'Check order to bill'}
                           >
                             {checked ? (
                               <CheckSquare className="h-4 w-4" />
                             ) : (
-                              <Square className="h-4 w-4 text-muted-foreground" />
+                              <Square className="h-4 w-4 text-muted" />
                             )}
                           </button>
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge tone={kindTone(item)}>{kindBadgeLabel(item)}</Badge>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${kindPillClasses(item)}`}
+                              >
+                                {kindBadgeLabel(item)}
+                              </span>
                               <span className="font-mono font-semibold text-foreground">{item.refNumber}</span>
                               {item.orderStatus === 'DRAFT' && (
-                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                  DRAFT · Auto-confirms on pay
+                                <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                  Draft · Auto-confirms on pay
                                 </span>
                               )}
                               {item.doctorName && (
-                                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                                  <Stethoscope className="h-3 w-3" />
+                                <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                                  <Stethoscope className="h-3 w-3 text-primary/70" />
                                   {item.doctorName}
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 truncate text-foreground">{item.description}</div>
+                            <div className="mt-1 truncate text-xs font-medium text-foreground">
+                              {item.description}
+                            </div>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-3">
                           <div className="text-right">
-                            <div className="font-mono font-semibold text-foreground">
+                            <div className="font-mono text-sm font-semibold text-foreground tabular-nums">
                               {formatMoney(item.balanceDue)}
                             </div>
                             {item.paidAmount > 0 && (
-                              <div className="text-[10px] text-emerald-600">
-                                Paid {formatMoney(item.paidAmount)} of {formatMoney(item.totalAmount)}
+                              <div className="text-[10px] font-medium text-success">
+                                Paid {formatMoney(item.paidAmount)} / {formatMoney(item.totalAmount)}
                               </div>
                             )}
                           </div>
@@ -403,9 +605,12 @@ export function BillingCounterDuesTab({
                             <Button
                               size="sm"
                               variant="secondary"
-                              onClick={() => openSettleModal([item], patientLabel)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSettleModal([item], patientLabel);
+                              }}
                             >
-                              Collect Only
+                              Bill Only
                             </Button>
                           )}
                         </div>
@@ -429,41 +634,76 @@ export function BillingCounterDuesTab({
         {settlingItems && (
           <div className="space-y-4">
             {/* Selected Orders Summary */}
-            <div className="max-h-40 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-muted/20 text-xs">
+            <div className="max-h-40 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-surface-muted/40 text-xs">
               {settlingItems.map((it) => (
                 <div key={itemKey(it)} className="flex items-center justify-between gap-2 px-3 py-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <Badge tone={kindTone(it)}>{kindBadgeLabel(it)}</Badge>
-                      <span className="font-mono font-medium">{it.refNumber}</span>
+                      <span
+                        className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${kindPillClasses(it)}`}
+                      >
+                        {kindBadgeLabel(it)}
+                      </span>
+                      <span className="font-mono font-medium text-foreground">{it.refNumber}</span>
                     </div>
-                    <div className="mt-0.5 truncate text-muted-foreground">{it.description}</div>
+                    <div className="mt-0.5 truncate text-muted">{it.description}</div>
                   </div>
-                  <span className="shrink-0 font-mono font-semibold text-foreground">
+                  <span className="shrink-0 font-mono font-semibold text-foreground tabular-nums">
                     {formatMoney(it.balanceDue)}
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3.5 py-2 text-sm">
-              <span className="font-medium text-muted-foreground">Total Selected Due</span>
-              <span className="font-mono text-base font-bold text-rose-600">
+            <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted px-3.5 py-2.5 text-sm">
+              <span className="font-medium text-muted">Total Payable</span>
+              <span className="font-mono text-lg font-bold text-danger tabular-nums">
                 {formatMoney(modalDueTotal)}
               </span>
             </div>
 
-            {/* Split Payment Tenders */}
+            {/* 1-Click Quick Payment Mode Bar */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Payment Tenders (Split Supported)
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Payment Mode (Press 1–4 or F8 to Split)
                 </span>
-                <Button variant="ghost" size="sm" onClick={addSplitRow}>
+                <Button variant="ghost" size="sm" onClick={addSplitRow} className="h-7 gap-1 text-xs">
                   <Plus className="h-3.5 w-3.5" />
-                  Add Split
+                  Split Payment
+                  <kbd className="rounded border border-border bg-surface-muted px-1 font-mono text-[10px]">F8</kbd>
                 </Button>
               </div>
+
+              {tenders.length === 1 && (
+                <div className="grid grid-cols-4 gap-1.5">
+                  {QUICK_TENDER_MODES.map((m) => {
+                    const active = tenders[0]?.method === m.value;
+                    return (
+                      <button
+                        key={m.value}
+                        type="button"
+                        onClick={() =>
+                          setTenders([{ amount: modalDueTotal, method: m.value, reference: '', note: '' }])
+                        }
+                        className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition cursor-pointer ${
+                          active
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border bg-surface text-foreground hover:bg-surface-muted'
+                        }`}
+                      >
+                        {m.value === 'CASH' && <Banknote className="h-3.5 w-3.5" />}
+                        {m.value === 'DIGITAL_WALLET' && <QrCode className="h-3.5 w-3.5" />}
+                        {m.value === 'CARD' && <CreditCard className="h-3.5 w-3.5" />}
+                        <span>{m.label}</span>
+                        <kbd className="hidden rounded border border-border/80 bg-surface-muted px-1 font-mono text-[9px] text-muted sm:inline">
+                          {m.keyHint}
+                        </kbd>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {tenders.map((row, idx) => (
                 <div key={idx} className="grid grid-cols-12 items-center gap-2">
@@ -484,7 +724,7 @@ export function BillingCounterDuesTab({
                       type="number"
                       min="0"
                       step="0.01"
-                      className="h-8 font-mono text-xs"
+                      className="h-8 font-mono text-xs tabular-nums"
                       value={row.amount}
                       onChange={(e) =>
                         setTenders((prev) =>
@@ -512,33 +752,56 @@ export function BillingCounterDuesTab({
                         size="sm"
                         onClick={() => setTenders((prev) => prev.filter((_, i) => i !== idx))}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                        <Trash2 className="h-3.5 w-3.5 text-danger" />
                       </Button>
                     )}
                   </div>
                 </div>
               ))}
 
-              {/* Cash Change Calculator */}
+              {/* Cash Change Calculator with Quick NPR Chips */}
               {cashTenderTotal > 0 && (
-                <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs">
-                  <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <Calculator className="h-3.5 w-3.5" />
-                    <span>Cash Given:</span>
-                    <Input
-                      type="number"
-                      min="0"
-                      placeholder={String(cashTenderTotal)}
-                      className="h-6 w-24 px-1.5 font-mono text-xs"
-                      value={cashGiven}
-                      onChange={(e) => setCashGiven(e.target.value)}
-                    />
+                <div className="space-y-2 rounded-lg border border-border bg-surface-muted/50 p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-muted">
+                      <Calculator className="h-3.5 w-3.5 text-primary" />
+                      <span>Cash Given (F7):</span>
+                      <Input
+                        ref={cashGivenRef}
+                        type="number"
+                        min="0"
+                        placeholder={String(cashTenderTotal)}
+                        className="h-7 w-28 px-2 font-mono text-xs"
+                        value={cashGiven}
+                        onChange={(e) => setCashGiven(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      Change Return:{' '}
+                      <strong className="font-mono text-sm font-bold text-success tabular-nums">
+                        {formatMoney(cashChange)}
+                      </strong>
+                    </div>
                   </div>
-                  <div>
-                    Change:{' '}
-                    <strong className="font-mono text-emerald-700 dark:text-emerald-400">
-                      {formatMoney(cashChange)}
-                    </strong>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { label: 'Exact', val: cashTenderTotal },
+                      { label: 'NPR 500', val: 500 },
+                      { label: 'NPR 1,000', val: 1000 },
+                      { label: 'NPR 2,000', val: 2000 },
+                      { label: 'NPR 5,000', val: 5000 },
+                    ]
+                      .filter((c) => c.label === 'Exact' || c.val >= cashTenderTotal)
+                      .map((chip) => (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          onClick={() => setCashGiven(String(chip.val))}
+                          className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-foreground hover:border-primary/40 hover:bg-primary/5 cursor-pointer"
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
                   </div>
                 </div>
               )}
@@ -559,23 +822,36 @@ export function BillingCounterDuesTab({
               />
             </div>
 
-            <div className="flex items-center justify-between rounded-md bg-muted/40 px-3 py-2 text-xs">
+            <div className="flex items-center justify-between rounded-md border border-border bg-surface-muted/60 px-3 py-2 text-xs">
               <span>
-                Collecting: <strong className="font-mono">{formatMoney(totalTendered)}</strong>
+                Collecting: <strong className="font-mono text-foreground">{formatMoney(totalTendered)}</strong>
               </span>
               <span>
-                Remaining after payment: <strong className="font-mono">{formatMoney(remaining)}</strong>
+                Remaining:{' '}
+                <strong className={`font-mono ${remaining > 0 ? 'text-warning' : 'text-success'}`}>
+                  {formatMoney(remaining)}
+                </strong>
               </span>
             </div>
 
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setSettlingItems(null)} disabled={saving}>
-                Cancel
-              </Button>
-              <Button onClick={handleConfirmSettle} disabled={saving}>
-                <CreditCard className="h-4 w-4" />
-                {saving ? 'Issuing & Settling...' : `Collect ${formatMoney(totalTendered)} & Print Receipt`}
-              </Button>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="hidden text-[11px] text-muted sm:inline">
+                <kbd className="rounded border border-border bg-surface-muted px-1 py-0.5 font-mono text-[10px]">F9</kbd>{' '}
+                or{' '}
+                <kbd className="rounded border border-border bg-surface-muted px-1 py-0.5 font-mono text-[10px]">
+                  Ctrl+Enter
+                </kbd>{' '}
+                to confirm
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <Button variant="secondary" onClick={() => setSettlingItems(null)} disabled={saving}>
+                  Cancel (Esc)
+                </Button>
+                <Button onClick={handleConfirmSettle} disabled={saving} className="gap-1.5">
+                  <CreditCard className="h-4 w-4" />
+                  {saving ? 'Issuing & Settling...' : `Collect ${formatMoney(totalTendered)} (F9)`}
+                </Button>
+              </div>
             </div>
           </div>
         )}
