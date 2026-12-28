@@ -277,43 +277,6 @@ export function getWarningBannerText(schedule: VisualDosageSchedule, advisoryNot
   return 'चिकित्सकको सल्लाह अनुसार • AS DIRECTED';
 }
 
-/* ─────────────────── REUSABLE FORM ILLUSTRATIONS (COLOR MODE) ─────────────────── */
-
-function renderProductIllustrationSvg(form: VisualForm, drugName: string): string {
-  const shortName = esc(drugName.split(' ').slice(0, 2).join(' ').slice(0, 14));
-  if (form === 'topical') {
-    return `<svg viewBox="0 0 88 52" style="width:16mm;height:9.5mm;display:block;" xmlns="http://www.w3.org/2000/svg">
-      <defs><linearGradient id="tb" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="100%" stop-color="#dbeafe"/></linearGradient></defs>
-      <rect x="6" y="13" width="10" height="26" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1.2"/>
-      <path d="M16 11 L78 8 C81 8 83 10 83 13 L83 39 C83 42 81 44 78 44 L16 41 Z" fill="url(#tb)" stroke="#0b4a82" stroke-width="1.5"/>
-      <path d="M22 33 Q48 25 76 31" fill="none" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>
-      <text x="49" y="23" text-anchor="middle" font-size="7.5" font-weight="800" fill="#0b4a82" font-family="system-ui,sans-serif">${shortName}</text>
-    </svg>`;
-  }
-  if (form === 'syrup') {
-    return `<svg viewBox="0 0 60 64" style="width:12mm;height:12.5mm;display:block;" xmlns="http://www.w3.org/2000/svg">
-      <rect x="20" y="4" width="20" height="8" rx="2" fill="#0b4a82"/>
-      <path d="M17 16 L43 16 L47 26 L47 56 C47 59 44 61 41 61 L19 61 C16 61 13 59 13 56 L13 26 Z" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>
-      <rect x="16" y="28" width="28" height="22" rx="2" fill="#ffffff" stroke="#0b4a82" stroke-width="1"/>
-      <text x="30" y="41" text-anchor="middle" font-size="6.5" font-weight="800" fill="#0b4a82" font-family="system-ui,sans-serif">SYRUP</text>
-    </svg>`;
-  }
-  if (form === 'drops') {
-    return `<svg viewBox="0 0 60 64" style="width:12mm;height:12.5mm;display:block;" xmlns="http://www.w3.org/2000/svg">
-      <path d="M26 5 L34 5 L36 17 L24 17 Z" fill="#0284c7"/>
-      <rect x="18" y="17" width="24" height="41" rx="6" fill="#e0f2fe" stroke="#0b4a82" stroke-width="1.6"/>
-      <path d="M30 27 C30 27 23 36 23 41 A7 7 0 0 0 37 41 C37 36 30 27 30 27 Z" fill="#0284c7"/>
-    </svg>`;
-  }
-  return `<svg viewBox="0 0 80 54" style="width:15mm;height:10mm;display:block;" xmlns="http://www.w3.org/2000/svg">
-    <rect x="4" y="5" width="72" height="44" rx="6" fill="#eff6ff" stroke="#0b4a82" stroke-width="1.6"/>
-    <rect x="12" y="13" width="22" height="11" rx="5.5" fill="#0284c7"/><line x1="23" y1="13" x2="23" y2="24" stroke="#fff" stroke-width="1.6"/>
-    <rect x="44" y="13" width="22" height="11" rx="5.5" fill="#0284c7"/><line x1="55" y1="13" x2="55" y2="24" stroke="#fff" stroke-width="1.6"/>
-    <rect x="12" y="30" width="22" height="11" rx="5.5" fill="#16a34a"/><line x1="23" y1="30" x2="23" y2="41" stroke="#fff" stroke-width="1.6"/>
-    <rect x="44" y="30" width="22" height="11" rx="5.5" fill="#16a34a"/><line x1="55" y1="30" x2="55" y2="41" stroke="#fff" stroke-width="1.6"/>
-  </svg>`;
-}
-
 /* ─────────────────── TIME-OF-DAY ICONS (COLOR & B&W) ─────────────────── */
 
 function timeIconSvg(slot: 'morn' | 'noon' | 'night', isColor: boolean): string {
@@ -335,11 +298,50 @@ function timeIconSvg(slot: 'morn' | 'noon' | 'night', isColor: boolean): string 
   return `<svg viewBox="0 0 24 24" width="14" height="14" fill="#000"><path d="M19.5 14.5A7.5 7.5 0 1 1 9.5 4.5a6 6 0 0 0 10 10z"/></svg>`;
 }
 
+function renderUmsDoseVisual(amount: DoseAmount, form: VisualForm, isColor: boolean): string {
+  const ink = isColor ? '#0b4a82' : '#000';
+  const accent = isColor ? '#15803d' : '#000';
+  if (amount === '0') {
+    return `<span style="font-size:4.2mm;font-weight:700;color:#cbd5e1;line-height:1;">—</span>`;
+  }
+  if (form === 'topical' || amount === 'apply') {
+    return `<span style="display:inline-flex;align-items:center;gap:1.2mm;font-size:3mm;font-weight:900;color:${accent};line-height:1;white-space:nowrap;">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4l6 6-8.5 8.5-6-6L14 4z" fill="${accent}"/><path d="M5.5 12.5L3 20l7.5-2.5"/></svg>
+      APPLY
+    </span>`;
+  }
+  if (form === 'syrup' || amount === '5ml' || amount === '10ml') {
+    const ml = amount === '10ml' ? '10 ml' : '5 ml';
+    return `<span style="display:inline-flex;align-items:center;gap:1.2mm;font-size:3.2mm;font-weight:900;color:${accent};line-height:1;white-space:nowrap;">
+      <svg viewBox="0 0 28 16" width="20" height="12" fill="none" stroke="${accent}" stroke-width="2.2" stroke-linecap="round"><ellipse cx="8" cy="8" rx="6.5" ry="4.5" fill="${accent}"/><path d="M14.5 8H26"/></svg>
+      ${ml}
+    </span>`;
+  }
+  if (form === 'drops') {
+    const count = amount === '2' ? 2 : 1;
+    const drop = `<svg viewBox="0 0 16 16" width="14" height="14" fill="${accent}"><path d="M8 1.5C8 1.5 3 7.2 3 10.5a5 5 0 0 0 10 0C13 7.2 8 1.5 8 1.5z"/></svg>`;
+    return `<span style="display:inline-flex;align-items:center;gap:1mm;font-size:3.1mm;font-weight:900;color:${accent};line-height:1;white-space:nowrap;">${count === 2 ? drop + drop : drop} ${count}</span>`;
+  }
+  if (amount === '0.5') {
+    return `<span style="display:inline-flex;align-items:center;gap:1.2mm;font-size:3.1mm;font-weight:900;color:${ink};line-height:1;white-space:nowrap;">
+      <svg viewBox="0 0 20 20" width="16" height="16"><circle cx="10" cy="10" r="8" fill="#fff" stroke="${ink}" stroke-width="2.2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="${ink}"/></svg>
+      ½
+    </span>`;
+  }
+  const pill = `<svg viewBox="0 0 24 14" width="18" height="11"><rect x="1" y="1" width="22" height="12" rx="6" fill="${accent}"/><line x1="12" y1="1.5" x2="12" y2="12.5" stroke="#fff" stroke-width="1.8"/></svg>`;
+  if (amount === '2') {
+    return `<span style="display:inline-flex;align-items:center;gap:1mm;font-size:3.2mm;font-weight:900;color:${accent};line-height:1;white-space:nowrap;">${pill}${pill} 2</span>`;
+  }
+  return `<span style="display:inline-flex;align-items:center;gap:1.2mm;font-size:3.2mm;font-weight:900;color:${accent};line-height:1;white-space:nowrap;">${pill} 1</span>`;
+}
+
 /**
- * Single source-of-truth HTML renderer for BOTH live preview and printing of 100x50mm / 75x50mm labels.
- * Supports:
- * - `style: 'thermal'` → Pure crisp B&W for EML-400L thermal rolls (no color dithering, works even with Background Graphics OFF)
- * - `style: 'color'`   → Vibrant Clinical Navy / Green / Red patient-friendly card for color printers & digital sharing
+ * Evidence-based USP <17> + Target ClearRx + PillPack 4"×2" (100×50mm) Medication Label.
+ *
+ * Hierarchy (top to bottom):
+ * - Tier 1 (Top 30%): Patient-first HUGE Drug Name + Qty + Patient Name + Critical Route/Meal Timing
+ * - Tier 2 (Middle 45%): Clean 3-column Universal Medication Schedule (Morning · Noon · Night) with generous whitespace + plain Nepali line
+ * - Tier 3 (Bottom 25%): Quiet administrative metadata (Hospital, Phone, Doctor, Batch, Exp) + compact 11mm Audio-Guide QR
  */
 export function renderWideLabelHtml(opts: {
   drugName: string;
@@ -360,200 +362,107 @@ export function renderWideLabelHtml(opts: {
 }): string {
   const { schedule, style } = opts;
   const isColor = style === 'color';
-  const warningText = getWarningBannerText(schedule, opts.advisoryNote);
-  const [step1, step2] = getHowToSteps(schedule);
-  const whenHeading = schedule.form === 'topical' ? 'कहिले लगाउने? (When)' : 'कहिले खाने? (When)';
-  const howHeading = schedule.form === 'topical' ? 'कसरी लगाउने? (How)' : 'कसरी प्रयोग गर्ने? (How)';
+  const isTopical = schedule.form === 'topical' || schedule.meal === 'external';
+  const cleanNepali = resolveNepaliInstruction({ drugName: opts.drugName }, schedule);
 
-  const slots: Array<{ key: 'morn' | 'noon' | 'night'; np: string; amt: DoseAmount }> = [
-    { key: 'morn', np: 'बिहान', amt: schedule.morning },
-    { key: 'noon', np: 'दिउँसो', amt: schedule.noon },
-    { key: 'night', np: 'बेलुका', amt: schedule.night },
+  const timingPillText = isTopical
+    ? 'EXTERNAL USE · बाहिरी प्रयोग'
+    : schedule.meal === 'before'
+      ? 'BEFORE FOOD · खाली पेट'
+      : schedule.meal === 'after'
+        ? 'AFTER FOOD · खानापछि'
+        : '';
+
+  const slots: Array<{ key: 'morn' | 'noon' | 'night'; np: string; en: string; amt: DoseAmount }> = [
+    { key: 'morn', np: 'बिहान', en: 'Morning', amt: schedule.morning },
+    { key: 'noon', np: 'दिउँसो', en: 'Noon', amt: schedule.noon },
+    { key: 'night', np: 'बेलुका', en: 'Night', amt: schedule.night },
   ];
 
   const qrImg = opts.qrDataUri
-    ? `<img src="${opts.qrDataUri}" style="width:12mm;height:12mm;object-fit:contain;display:block;" alt="QR" />`
-    : `<div style="width:12mm;height:12mm;border:0.3mm dashed #999;"></div>`;
+    ? `<img src="${opts.qrDataUri}" style="width:10.5mm;height:10.5mm;object-fit:contain;display:block;" alt="QR" />`
+    : `<div style="width:10.5mm;height:10.5mm;border:0.3mm dashed #999;"></div>`;
 
-  if (isColor) {
-    const slotHtml = slots
-      .map((s) => {
-        const badge = getSlotBadgeText(s.amt, schedule.form);
-        return `
-          <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:0.5mm 0.4mm;border-right:0.25mm solid #cbd5e1;">
-            <div style="height:4.2mm;display:flex;align-items:center;justify-content:center;">${timeIconSvg(s.key, true)}</div>
-            <div style="font-size:1.9mm;font-weight:800;color:#0f172a;line-height:1.1;">${s.np}</div>
-            <div style="margin-top:0.4mm;width:100%;border-radius:99px;background:${badge.active ? '#16a34a' : '#dc2626'};color:#fff;font-size:1.65mm;font-weight:900;padding:0.35mm 0.5mm;text-align:center;white-space:nowrap;">
-              ${badge.active ? '✓' : '✕'} ${badge.text}
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    return `
-      <div style="width:100%;height:100%;box-sizing:border-box;border:0.5mm solid #0b4a82;border-radius:2mm;overflow:hidden;display:flex;flex-direction:column;background:#ffffff;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;">
-        <!-- Clinical Navy Header -->
-        <div style="background:linear-gradient(90deg,#0b4a82,#0369a1);color:#fff;padding:1.1mm 2.6mm;display:flex;justify-content:space-between;align-items:center;">
-          <div style="min-width:0;">
-            <div style="font-size:2.7mm;font-weight:900;text-transform:uppercase;letter-spacing:-0.1px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.clinicName)}</div>
-            <div style="font-size:1.65mm;color:#dbeafe;line-height:1.1;margin-top:0.2mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.unitLine)}</div>
-          </div>
-          <div style="text-align:right;font-family:monospace;font-size:1.75mm;line-height:1.2;border-left:0.3mm solid rgba(255,255,255,0.4);padding-left:2mm;margin-left:2mm;flex-shrink:0;">
-            <div>Date: ${esc(opts.today)}</div>
-            <div style="font-weight:800;">MRN: ${esc(opts.patientMrn || 'WALKIN')}</div>
-          </div>
-        </div>
-
-        <!-- Drug Name + Red/Blue Warning Pill -->
-        <div style="background:#e0f2fe;border-bottom:0.3mm solid #7dd3fc;padding:0.9mm 2.6mm;display:flex;align-items:center;justify-content:space-between;gap:1.5mm;">
-          <div style="min-width:0;display:flex;align-items:baseline;gap:1.4mm;">
-            <span style="font-size:3.2mm;font-weight:900;color:#0c4a6e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.drugName)}</span>
-            <span style="font-size:1.8mm;font-weight:700;color:#0369a1;white-space:nowrap;">Qty: ${esc(String(opts.dispensedQty))}</span>
-          </div>
-          <span style="background:${schedule.form === 'topical' ? '#dc2626' : '#0b4a82'};color:#fff;border-radius:99px;padding:0.35mm 2mm;font-size:1.75mm;font-weight:900;white-space:nowrap;flex-shrink:0;">
-            ${esc(warningText)}
-          </span>
-        </div>
-
-        <!-- Middle 4-Zone Visual Body -->
-        <div style="flex:1;display:flex;align-items:stretch;gap:1.6mm;padding:1.2mm 2.2mm;min-height:0;">
-          <!-- Left: Form Illustration + Patient -->
-          <div style="width:17mm;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;">
-            ${renderProductIllustrationSvg(schedule.form, opts.drugName)}
-            <div style="font-size:1.65mm;font-weight:800;color:#0f172a;text-align:center;line-height:1.15;max-width:17mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(opts.patientName)}</div>
-          </div>
-
-          <!-- Center-Left: When to Use (3-slot ✓ / ✕) -->
-          <div style="flex:1.35;min-width:0;display:flex;flex-direction:column;">
-            <div style="background:#0b4a82;color:#fff;border-radius:99px;padding:0.35mm 1.5mm;font-size:1.7mm;font-weight:800;text-align:center;margin-bottom:0.8mm;white-space:nowrap;">
-              ${whenHeading}
-            </div>
-            <div style="flex:1;display:flex;border:0.25mm solid #cbd5e1;border-radius:1mm;overflow:hidden;background:#f8fafc;">
-              ${slotHtml}
-            </div>
-          </div>
-
-          <!-- Center-Right: 2-Step How to Use -->
-          <div style="flex:1.1;min-width:0;display:flex;flex-direction:column;">
-            <div style="background:#0b4a82;color:#fff;border-radius:99px;padding:0.35mm 1.5mm;font-size:1.7mm;font-weight:800;text-align:center;margin-bottom:0.8mm;white-space:nowrap;">
-              ${howHeading}
-            </div>
-            <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:1mm;padding:0.5mm 0.8mm;border:0.25mm solid #cbd5e1;border-radius:1mm;background:#f8fafc;font-size:1.75mm;font-weight:700;color:#0f172a;line-height:1.25;">
-              <div style="display:flex;align-items:flex-start;gap:0.8mm;">
-                <span style="width:3mm;height:3mm;border-radius:99px;background:#0b4a82;color:#fff;font-size:1.6mm;font-weight:900;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">1</span>
-                <span>${esc(step1)}</span>
-              </div>
-              <div style="display:flex;align-items:flex-start;gap:0.8mm;">
-                <span style="width:3mm;height:3mm;border-radius:99px;background:#0b4a82;color:#fff;font-size:1.6mm;font-weight:900;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">2</span>
-                <span>${esc(step2)}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Right: QR Audio Guide -->
-          <div style="width:14mm;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;">
-            <div style="border:0.35mm solid #0b4a82;border-radius:0.8mm;padding:0.5mm;background:#fff;">
-              ${qrImg}
-            </div>
-            <div style="width:100%;background:#0b4a82;color:#fff;border-radius:0.8mm;padding:0.45mm 0.4mm;text-align:center;font-size:1.45mm;font-weight:800;line-height:1.15;">
-              ▶ Audio Guide<br/>(नेपाली)
-            </div>
-          </div>
-        </div>
-
-        <!-- Bottom Info Strip -->
-        <div style="border-top:0.3mm solid #bae6fd;background:#f0f9ff;padding:0.65mm 2.6mm;display:flex;justify-content:space-between;align-items:center;font-size:1.75mm;">
-          <div style="font-family:monospace;font-weight:800;color:#0c4a6e;display:flex;gap:2.5mm;flex-shrink:0;">
-            <span>Batch: ${esc(opts.batchNumber || 'NA')}</span>
-            <span>Exp: ${esc(opts.expiryDate || 'NA')}</span>
-          </div>
-          <span style="font-weight:700;color:#0b4a82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:2mm;">
-            ${esc(opts.advisoryNote || (schedule.form === 'topical' ? 'यो औषधि बाहिरी प्रयोगको लागि हो।' : 'बालबालिकाको पहुँचबाट टाढा राख्नुहोस्।'))}
-          </span>
-        </div>
-      </div>
-    `;
-  }
-
-  /* ───────────── THERMAL B&W MODE (EML-400L 4" MONOCHROME ROLL) ───────────── */
-  const bwSlotHtml = slots
+  const umsCols = slots
     .map((s) => {
-      const badge = getSlotBadgeText(s.amt, schedule.form);
+      const active = s.amt !== '0';
+      const borderColor = isColor ? (active ? '#15803d' : '#e2e8f0') : active ? '#000' : '#d1d5db';
+      const bg = isColor ? (active ? '#f0fdf4' : '#f8fafc') : '#fff';
       return `
-        <div style="flex:1;min-width:0;border:${badge.active ? '0.45mm solid #000' : '0.25mm dashed #999'};border-radius:0.8mm;padding:0.6mm 0.5mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:#fff;opacity:${badge.active ? '1' : '0.55'};">
-          <div style="display:flex;align-items:center;justify-content:center;gap:0.6mm;font-size:1.85mm;font-weight:900;color:#000;line-height:1;">
-            ${timeIconSvg(s.key, false)}
+        <div style="flex:1;min-width:0;border:${active ? '0.45mm solid ' + borderColor : '0.25mm solid ' + borderColor};border-radius:1.2mm;padding:1mm 1.2mm;background:${bg};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm;opacity:${active ? '1' : '0.45'};">
+          <div style="display:flex;align-items:center;justify-content:center;gap:1mm;font-size:2.1mm;font-weight:800;color:${isColor ? '#0f172a' : '#000'};line-height:1;white-space:nowrap;">
+            ${timeIconSvg(s.key, isColor)}
             <span>${s.np}</span>
+            <span style="font-size:1.75mm;font-weight:600;color:${isColor ? '#64748b' : '#444'};">${s.en}</span>
           </div>
-          <div style="margin-top:0.6mm;width:100%;border:${badge.active ? '0.4mm solid #000' : '0.25mm solid #999'};border-radius:0.5mm;padding:0.3mm 0.4mm;text-align:center;font-size:1.75mm;font-weight:900;color:${badge.active ? '#000' : '#666'};white-space:nowrap;">
-            ${badge.active ? '✓' : '✕'} ${badge.text}
+          <div style="min-height:4.4mm;display:flex;align-items:center;justify-content:center;">
+            ${renderUmsDoseVisual(s.amt, schedule.form, isColor)}
           </div>
         </div>
       `;
     })
     .join('');
 
+  const pillBg = isColor ? (isTopical ? '#dc2626' : '#0b4a82') : '#fff';
+  const pillColor = isColor ? '#fff' : '#000';
+  const pillBorder = isColor ? 'none' : '0.4mm solid #000';
+
   return `
-    <div style="width:100%;height:100%;box-sizing:border-box;padding:1.8mm 2.8mm;display:flex;flex-direction:column;justify-content:space-between;background:#fff;color:#000;font-family:system-ui,-apple-system,sans-serif;overflow:hidden;">
-      <!-- Crisp B&W Hospital Header -->
-      <div style="border-bottom:0.5mm solid #000;padding-bottom:0.7mm;display:flex;justify-content:space-between;align-items:flex-start;">
-        <div style="min-width:0;">
-          <div style="font-size:2.8mm;font-weight:900;text-transform:uppercase;letter-spacing:-0.2px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.clinicName)}</div>
-          <div style="font-size:1.75mm;font-weight:600;color:#333;line-height:1.1;margin-top:0.2mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.unitLine)}</div>
+    <div style="width:100%;height:100%;box-sizing:border-box;padding:2.6mm 3.4mm;display:flex;flex-direction:column;justify-content:space-between;background:#fff;color:${isColor ? '#0f172a' : '#000'};font-family:Arial,Helvetica,system-ui,sans-serif;overflow:hidden;${isColor ? 'border-top:1.4mm solid #0b4a82;' : ''}">
+
+      <!-- TIER 1: CORE SAFETY ZONE (Drug Name Largest + Patient + Critical Timing) -->
+      <div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:2mm;">
+          <div style="font-size:4.3mm;font-weight:900;letter-spacing:-0.2px;line-height:1.1;color:${isColor ? '#0b4a82' : '#000'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            ${esc(opts.drugName)}
+          </div>
+          <span style="font-size:2.2mm;font-weight:800;color:${isColor ? '#0b4a82' : '#000'};border:0.35mm solid ${isColor ? '#0b4a82' : '#000'};border-radius:0.6mm;padding:0.25mm 1.5mm;white-space:nowrap;flex-shrink:0;">
+            Qty: ${esc(String(opts.dispensedQty))}
+          </span>
         </div>
-        <div style="text-align:right;font-family:monospace;font-size:1.85mm;line-height:1.2;flex-shrink:0;margin-left:2mm;">
-          <div>${esc(opts.today)}</div>
-          <div style="font-weight:900;">MRN: ${esc(opts.patientMrn || 'WALKIN')}</div>
+
+        <div style="margin-top:0.8mm;display:flex;align-items:center;justify-content:space-between;gap:2mm;">
+          <div style="font-size:2.4mm;line-height:1.15;color:${isColor ? '#334155' : '#222'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            <span style="font-weight:600;">FOR:</span>
+            <strong style="color:${isColor ? '#0f172a' : '#000'};font-weight:900;"> ${esc(opts.patientName)}</strong>
+            ${opts.genericName ? `<span style="font-size:2mm;color:#64748b;font-style:italic;"> · ${esc(opts.genericName)}</span>` : ''}
+          </div>
+          ${
+            timingPillText
+              ? `<span style="background:${pillBg};color:${pillColor};border:${pillBorder};border-radius:99px;padding:0.3mm 1.8mm;font-size:1.95mm;font-weight:900;white-space:nowrap;flex-shrink:0;">${timingPillText}</span>`
+              : ''
+          }
         </div>
       </div>
 
-      <!-- Drug Name + Warning Tag -->
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:1.5mm;border-bottom:0.25mm solid #777;padding:0.6mm 0;">
-        <div style="min-width:0;display:flex;align-items:baseline;gap:1.5mm;">
-          <span style="font-size:3.3mm;font-weight:900;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(opts.drugName)}</span>
-          <span style="font-size:1.9mm;font-weight:800;color:#222;white-space:nowrap;">(${esc(opts.patientName)} · Qty:${esc(String(opts.dispensedQty))})</span>
+      <!-- TIER 2: UNIVERSAL MEDICATION SCHEDULE (Spacious 3-Column Visual Grid) -->
+      <div style="margin:1.2mm 0;">
+        <div style="display:flex;gap:1.8mm;align-items:stretch;width:100%;">
+          ${umsCols}
         </div>
-        <span style="border:0.4mm solid #000;border-radius:0.5mm;padding:0.2mm 1.2mm;font-size:1.75mm;font-weight:900;color:#000;white-space:nowrap;flex-shrink:0;">
-          ${esc(warningText)}
-        </span>
+        <div style="margin-top:0.9mm;font-size:2.2mm;font-weight:700;color:${isColor ? '#0f172a' : '#000'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          ${esc(cleanNepali)}${opts.advisoryNote ? ` · ${esc(opts.advisoryNote)}` : ''}
+        </div>
       </div>
 
-      <!-- Middle: 3-Slot ✓/✕ Schedule + 2-Step Nepali Guide + Audio QR -->
-      <div style="flex:1;display:flex;align-items:stretch;gap:1.6mm;padding:1mm 0;min-height:0;">
-        <!-- Left: When to Use -->
-        <div style="flex:1.4;min-width:0;display:flex;flex-direction:column;">
-          <div style="font-size:1.7mm;font-weight:900;text-transform:uppercase;color:#000;margin-bottom:0.5mm;">${whenHeading}</div>
-          <div style="flex:1;display:flex;gap:1mm;align-items:stretch;">
-            ${bwSlotHtml}
+      <!-- TIER 3: QUIET ADMINISTRATIVE FOOTER + COMPACT AUDIO QR -->
+      <div style="border-top:0.3mm solid ${isColor ? '#cbd5e1' : '#888'};padding-top:1mm;display:flex;align-items:center;justify-content:space-between;gap:2mm;">
+        <div style="min-width:0;flex:1;line-height:1.35;">
+          <div style="font-size:2mm;font-weight:800;color:${isColor ? '#0b4a82' : '#000'};text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            ${esc(opts.clinicName)}
+          </div>
+          <div style="font-size:1.8mm;color:${isColor ? '#475569' : '#333'};font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            ${opts.doctorName ? `Dr. ${esc(opts.doctorName)} · ` : ''}MRN:${esc(opts.patientMrn || 'WALKIN')} · B:${esc(opts.batchNumber || 'NA')} · EXP:${esc(opts.expiryDate || 'NA')} · ${esc(opts.today)}
           </div>
         </div>
-
-        <!-- Center: 2-Step How to Use -->
-        <div style="flex:1.05;min-width:0;display:flex;flex-direction:column;">
-          <div style="font-size:1.7mm;font-weight:900;text-transform:uppercase;color:#000;margin-bottom:0.5mm;">${howHeading}</div>
-          <div style="flex:1;border:0.35mm solid #000;border-radius:0.8mm;padding:0.7mm 1mm;display:flex;flex-direction:column;justify-content:center;gap:0.8mm;font-size:1.75mm;font-weight:700;line-height:1.2;color:#000;">
-            <div><strong>①</strong> ${esc(step1)}</div>
-            <div><strong>②</strong> ${esc(step2)}</div>
+        <div style="display:flex;align-items:center;gap:1mm;flex-shrink:0;">
+          <div style="text-align:right;font-size:1.55mm;font-weight:700;color:${isColor ? '#0b4a82' : '#333'};line-height:1.15;">
+            Scan for<br/>Audio Guide
+          </div>
+          <div style="border:0.3mm solid ${isColor ? '#0b4a82' : '#000'};border-radius:0.6mm;padding:0.4mm;background:#fff;">
+            ${qrImg}
           </div>
         </div>
-
-        <!-- Right: Compact QR for Nepali Audio Guide -->
-        <div style="width:14mm;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;border:0.35mm solid #000;border-radius:0.8mm;padding:0.5mm;">
-          ${qrImg}
-          <div style="font-size:1.45mm;font-weight:900;text-align:center;line-height:1.1;margin-top:0.3mm;">▶ AUDIO (नेपाली)</div>
-        </div>
-      </div>
-
-      <!-- Footer -->
-      <div style="border-top:0.35mm solid #000;padding-top:0.6mm;display:flex;justify-content:space-between;align-items:center;font-size:1.85mm;">
-        <div style="font-family:monospace;font-weight:800;display:flex;gap:2.5mm;flex-shrink:0;">
-          <span>B:${esc(opts.batchNumber || 'NA')}</span>
-          <span>EXP:${esc(opts.expiryDate || 'NA')}</span>
-        </div>
-        <span style="font-weight:700;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-left:2mm;">
-          ${esc(opts.advisoryNote || resolveNepaliInstruction({ drugName: opts.drugName }, schedule))}
-        </span>
       </div>
     </div>
   `;
