@@ -7,12 +7,12 @@ type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    'bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-primary/90 hover:shadow-md disabled:bg-primary/50 disabled:shadow-none',
+    'bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-primary/90 hover:shadow-sm disabled:bg-primary/50 disabled:shadow-none',
   secondary:
-    'border border-input bg-surface text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-muted/60 hover:bg-surface-muted/60',
-  ghost: 'text-foreground hover:bg-surface-muted/80',
+    'border border-input bg-surface text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-foreground/20 hover:bg-surface-muted/50',
+  ghost: 'text-foreground hover:bg-surface-muted/70',
   danger:
-    'bg-danger text-danger-foreground shadow-[0_1px_2px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-danger/90 hover:shadow-md disabled:bg-danger/50 disabled:shadow-none',
+    'bg-danger text-danger-foreground shadow-[0_1px_2px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-danger/90 hover:shadow-sm disabled:bg-danger/50 disabled:shadow-none',
 };
 
 const SIZES: Record<Size, string> = {
@@ -34,8 +34,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-all duration-150',
-        'active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100',
+        'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-all duration-150',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-1 focus-visible:ring-offset-surface',
+        'active:scale-[0.985] disabled:cursor-not-allowed disabled:active:scale-100',
         VARIANTS[variant],
         SIZES[size],
         className,
