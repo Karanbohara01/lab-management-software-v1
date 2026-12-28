@@ -32,4 +32,18 @@ public interface RadiologyOrderRepository extends JpaRepository<RadiologyOrder, 
                                       Pageable pageable);
 
     long countByStatus(String status);
+
+    @Query("""
+            SELECT o FROM RadiologyOrder o
+            WHERE o.status <> 'CANCELLED'
+              AND o.paymentStatus IN ('UNPAID', 'PARTIAL')
+              AND (o.totalAmount - o.paidAmount) > 0
+              AND (:search IS NULL
+                   OR LOWER(o.orderNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(o.patientName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(o.patientMrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(o.patientPhone, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY o.createdAt DESC, o.id DESC
+            """)
+    List<RadiologyOrder> findUnpaidForCounter(@Param("search") String search, Pageable pageable);
 }

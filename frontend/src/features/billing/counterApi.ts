@@ -40,8 +40,19 @@ export interface QuickBillPayload {
   payments?: SplitPaymentTenderPayload[];
 }
 
+export type PendingDueKind =
+  | 'LAB_ORDER'
+  | 'OPD_PROCEDURE'
+  | 'RADIOLOGY_ORDER'
+  | 'OPD_VISIT'
+  | 'DENTAL_VISIT'
+  | 'DENTAL_TREATMENT'
+  | 'DERM_VISIT'
+  | 'DERM_SESSION'
+  | 'INVOICE';
+
 export interface PendingDueItem {
-  kind: string;
+  kind: PendingDueKind | string;
   id: number;
   refNumber: string;
   patientId: number | null;
@@ -50,10 +61,45 @@ export interface PendingDueItem {
   patientPhone: string | null;
   department: string;
   description: string;
+  doctorName: string | null;
+  orderStatus: string | null;
   totalAmount: number;
   paidAmount: number;
   balanceDue: number;
   createdAt: string | null;
+}
+
+export interface SettleItemsPayload {
+  items: { kind: string; id: number }[];
+  payments: SplitPaymentTenderPayload[];
+  buyerPan?: string;
+  notes?: string;
+}
+
+export interface SettledItemResult {
+  kind: string;
+  id: number;
+  refNumber: string;
+  department: string;
+  description: string;
+  amountCollected: number;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
+}
+
+export interface SettleItemsResponse {
+  receiptNumber: string;
+  patientId: number | null;
+  patientName: string;
+  patientMrn: string | null;
+  labName: string | null;
+  labAddress: string | null;
+  labPhone: string | null;
+  labPan: string | null;
+  totalCollected: number;
+  payments: SplitPaymentTenderPayload[];
+  settledItems: SettledItemResult[];
+  invoices: InvoiceDetail[];
 }
 
 export interface CounterDashboardStats {
@@ -111,6 +157,9 @@ export const billingCounterApi = {
     httpClient
       .post<InvoiceDetail>(`/billing-counter/invoices/${invoiceId}/collect`, { payments })
       .then((r) => r.data),
+
+  settleItems: (payload: SettleItemsPayload) =>
+    httpClient.post<SettleItemsResponse>('/billing-counter/settle-items', payload).then((r) => r.data),
 
   activeShift: () =>
     httpClient.get<CashierShiftSummary | null>('/billing-counter/shifts/active').then((r) => r.data || null),

@@ -63,7 +63,7 @@ import {
   isVitalAbnormal,
 } from './OpdUi';
 
-type EmrTab = 'SOAP' | 'RX' | 'LAB' | 'RADIOLOGY' | 'IPD';
+type EmrTab = 'SOAP' | 'RX' | 'LAB' | 'RADIOLOGY' | 'PROCEDURE' | 'IPD';
 
 const ICD10_PRESETS = [
   { code: 'J06.9', label: 'Acute URTI' },
@@ -100,6 +100,7 @@ const RAD_URGENCY_OPTIONS: Opt<string>[] = [
 const ORDER_TYPE_LABELS: Record<string, string> = {
   LAB: 'Lab',
   RADIOLOGY: 'Radiology',
+  PROCEDURE: 'Minor Procedure',
   PHARMACY_RX: 'Pharmacy Rx',
   IPD_ADMISSION: 'IPD Admission',
 };
@@ -318,6 +319,20 @@ export function OpdConsultationPage() {
   const [radUrgency, setRadUrgency] = useState('ROUTINE');
   const [sendingRad, setSendingRad] = useState(false);
 
+  // 4b. Minor OPD Procedures State
+  const [procSearch, setProcSearch] = useState('');
+  const { data: opdProcedures = [] } = useQuery(() => opdApi.procedures.listCatalog(true).catch(() => []), []);
+  const filteredOpdProcs = useMemo(() => {
+    const q = procSearch.trim().toLowerCase();
+    if (!q) return opdProcedures.slice(0, 16);
+    return opdProcedures
+      .filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
+      .slice(0, 16);
+  }, [opdProcedures, procSearch]);
+  const [selectedOpdProcs, setSelectedOpdProcs] = useState<{ id: number; name: string; code: string; category: string; unitPrice: number }[]>([]);
+  const [procNotes, setProcNotes] = useState('');
+  const [sendingProc, setSendingProc] = useState(false);
+
   // 5. Admit to IPD State
   const { data: wards = [] } = useQuery(() => ipdApi.wards.list().catch(() => []), []);
   const { data: beds = [] } = useQuery(() => ipdApi.beds.list().catch(() => []), []);
@@ -478,7 +493,7 @@ export function OpdConsultationPage() {
         clinicalNotes: labNotes.trim() || undefined,
         confirmOrder: true,
       });
-      toast.success(t('Lab Order {ref} created & confirmed', { ref: link.targetReference }));
+      toast.success(t('Lab Order {ref} sent to Billing Counter & Lab', { ref: link.targetReference }));
       setSelectedTests([]);
       setLabNotes('');
       refetch();
@@ -507,7 +522,7 @@ export function OpdConsultationPage() {
           price: p.price,
         })),
       });
-      toast.success(t('Radiology Order {ref} sent to Imaging Queue', { ref: link.targetReference }));
+      toast.success(t('Radiology Order {ref} sent to Billing Counter & Imaging Queue', { ref: link.targetReference }));
       setSelectedProcs([]);
       setRadIndication('');
       refetch();
@@ -515,6 +530,34 @@ export function OpdConsultationPage() {
       toast.error(err instanceof ApiError ? err.message : t('Failed to place Radiology Order'));
     } finally {
       setSendingRad(false);
+    }
+  };
+
+  const handleSendProcedures = async () => {
+    if (selectedOpdProcs.length === 0) {
+      toast.error(t('Select at least one minor procedure'));
+      return;
+    }
+    setSendingProc(true);
+    try {
+      const link = await opdApi.orders.orderProcedures(visit.id, {
+        items: selectedOpdProcs.map((p) => ({
+          procedureId: p.id,
+          procedureName: p.name,
+          category: p.category,
+          unitPrice: p.unitPrice,
+          quantity: 1,
+        })),
+        clinicalNotes: procNotes.trim() || undefined,
+      });
+      toast.success(t('Procedure Order {ref} sent to Billing Counter', { ref: link.targetReference }));
+      setSelectedOpdProcs([]);
+      setProcNotes('');
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to order minor procedure'));
+    } finally {
+      setSendingProc(false);
     }
   };
 
@@ -558,7 +601,8 @@ export function OpdConsultationPage() {
     { id: 'RX', step: 2, label: t('E-Prescription (Rx)'), icon: <FlatRxPadIcon className="h-4 w-4" /> },
     { id: 'LAB', step: 3, label: t('Order Lab Tests'), icon: <FlatLabTubeIcon className="h-4 w-4" /> },
     { id: 'RADIOLOGY', step: 4, label: t('Order Radiology'), icon: <FlatScanImagingIcon className="h-4 w-4" /> },
-    { id: 'IPD', step: 5, label: t('Admit to IPD'), icon: <FlatBedAdmitIcon className="h-4 w-4" /> },
+    { id: 'PROCEDURE', step: 5, label: t('Minor Procedures'), icon: <FlatClipboardNoteIcon className="h-4 w-4" /> },
+    { id: 'IPD', step: 6, label: t('Admit to IPD'), icon: <FlatBedAdmitIcon className="h-4 w-4" /> },
   ];
 
   const skipMotion = isTestEnv();
@@ -567,6 +611,7 @@ export function OpdConsultationPage() {
     if (type === 'PHARMACY_RX') return <FlatRxPadIcon className="h-4 w-4 shrink-0" />;
     if (type === 'LAB') return <FlatLabTubeIcon className="h-4 w-4 shrink-0" />;
     if (type === 'RADIOLOGY') return <FlatScanImagingIcon className="h-4 w-4 shrink-0" />;
+    if (type === 'PROCEDURE') return <FlatClipboardNoteIcon className="h-4 w-4 shrink-0" />;
     return <FlatBedAdmitIcon className="h-4 w-4 shrink-0" />;
   };
 
@@ -1332,6 +1377,104 @@ export function OpdConsultationPage() {
               </motion.div>
             )}
 
+            {/* TAB 5: MINOR OPD PROCEDURES */}
+            {tab === 'PROCEDURE' && (
+              <motion.div
+                key="PROCEDURE"
+                initial={skipMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={skipMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+                className="rounded-xl border border-border bg-surface p-5 shadow-card space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">{t('Order Minor OPD Procedures')}</h3>
+                    <p className="text-xs text-muted">
+                      {t('Assign ECG, Nebulization, Wound Dressing, Suturing, or Injections — sent automatically to the Billing Counter.')}
+                    </p>
+                  </div>
+                  {opdProcedures.length === 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={async () => {
+                        try {
+                          await opdApi.procedures.seedDefaults();
+                          toast.success('Loaded 15 starter clinic procedures — reload or search above');
+                          window.location.reload();
+                        } catch {
+                          toast.error('Unable to seed clinic procedures');
+                        }
+                      }}
+                    >
+                      + Load Starter Procedures
+                    </Button>
+                  )}
+                </div>
+
+                <Input
+                  leadingIcon={<Search className="h-4 w-4" aria-hidden />}
+                  placeholder={t('Search procedure (ECG, Nebulization, Wound Dressing, Injection, Suture)...')}
+                  value={procSearch}
+                  onChange={(e) => setProcSearch(e.target.value)}
+                />
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface-muted/30 p-2">
+                  {filteredOpdProcs.length === 0 ? (
+                    <p className="col-span-2 py-6 text-center text-xs text-muted">
+                      {t('No matching procedures in catalog yet.')}
+                    </p>
+                  ) : (
+                    filteredOpdProcs.map((proc) => {
+                      const chosen = selectedOpdProcs.some((p) => p.id === proc.id);
+                      return (
+                        <button
+                          key={proc.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedOpdProcs((prev) =>
+                              chosen
+                                ? prev.filter((p) => p.id !== proc.id)
+                                : [...prev, { id: proc.id, name: proc.name, code: proc.code, category: proc.category, unitPrice: proc.unitPrice }],
+                            )
+                          }
+                          className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                            chosen
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-surface text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <div className="min-w-0 pr-2">
+                            <p className="font-bold truncate">{proc.name}</p>
+                            <p className="font-mono text-[10px] text-muted">{proc.code} · {proc.category}</p>
+                          </div>
+                          <span className="shrink-0 font-bold tabular-nums">{formatMoney(proc.unitPrice)}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <Input
+                  label={t('Nursing / Procedure Instructions')}
+                  value={procNotes}
+                  onChange={(e) => setProcNotes(e.target.value)}
+                  placeholder={t('e.g., Salbutamol + Normal Saline nebulization, or sterile dressing left forearm')}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <span className="text-xs font-bold text-foreground tabular-nums">
+                    {t('Estimated Total: {amount}', { amount: formatMoney(selectedOpdProcs.reduce((s, x) => s + x.unitPrice, 0)) })}
+                  </span>
+                  <Button disabled={sendingProc || selectedOpdProcs.length === 0} onClick={handleSendProcedures} className="gap-1.5">
+                    <Send className="h-3.5 w-3.5" aria-hidden />
+                    {sendingProc ? t('Sending…') : t('Send to Billing Counter ({n})', { n: selectedOpdProcs.length })}
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+
             {/* TAB 5: ADMIT TO IPD */}
             {tab === 'IPD' && (
               <motion.form
@@ -1441,7 +1584,9 @@ export function OpdConsultationPage() {
                         ? `/app/pharmacy/prescriptions`
                         : link.orderType === 'RADIOLOGY'
                           ? `/app/radiology`
-                          : link.orderType === 'IPD_ADMISSION' && link.targetId
+                          : link.orderType === 'PROCEDURE'
+                            ? `/app/billing-counter`
+                            : link.orderType === 'IPD_ADMISSION' && link.targetId
                             ? `/app/ipd/patient/${link.targetId}`
                             : null;
 

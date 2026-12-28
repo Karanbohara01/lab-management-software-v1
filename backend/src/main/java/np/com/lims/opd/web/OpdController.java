@@ -167,6 +167,13 @@ public class OpdController {
         return service.orderRadiology(id, req);
     }
 
+    @PostMapping("/visits/{id}/orders/procedure")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")
+    public OpdOrderLinkResponse orderProcedures(@PathVariable Long id, @Valid @RequestBody CreateOpdProcedureOrderRequest req) {
+        return service.orderProcedures(id, req);
+    }
+
     @PostMapping("/visits/{id}/orders/prescription")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('PERM_OPD_CONSULT')")

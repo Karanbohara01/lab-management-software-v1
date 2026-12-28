@@ -41,6 +41,7 @@ import {
   type CounterCatalogItem,
   type CounterDashboardStats,
   type PendingDueItem,
+  type SettleItemsResponse,
   type SplitPaymentTenderPayload,
 } from './counterApi';
 import { BillingCounterDuesTab } from './BillingCounterDuesTab';
@@ -135,6 +136,61 @@ function printThermalReceipt(inv: InvoiceDetail) {
   win.document.close();
 }
 
+function printCombinedSettlementReceipt(res: SettleItemsResponse) {
+  const win = window.open('', '_blank', 'width=380,height=680');
+  if (!win) return;
+  const rows = res.settledItems
+    .map(
+      (it) =>
+        `<tr>
+          <td style="padding:3px 0;">${it.description}<div style="font-size:10px;color:#64748b;">${it.department} · ${it.invoiceNumber || it.refNumber}</div></td>
+          <td style="text-align:right;vertical-align:top;padding:3px 0;">${formatMoney(it.amountCollected)}</td>
+        </tr>`,
+    )
+    .join('');
+  const paymentsHtml = res.payments
+    .map(
+      (p) =>
+        `<div class="row"><span>Paid (${p.method.replace('_', ' ')})</span><span>${formatMoney(p.amount)}</span></div>`,
+    )
+    .join('');
+
+  win.document.write(`<!DOCTYPE html>
+<html>
+<head>
+<title>Counter Receipt ${res.receiptNumber}</title>
+<style>
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; width: 76mm; margin: 0 auto; padding: 10px; font-size: 12px; color: #0f172a; }
+  h2 { font-size: 14px; text-align: center; margin: 0 0 2px; }
+  .sub { text-align: center; font-size: 10px; color: #475569; margin-bottom: 6px; }
+  hr { border: none; border-top: 1px dashed #94a3b8; margin: 7px 0; }
+  .row { display: flex; justify-content: space-between; margin: 3px 0; }
+  .bold { font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .foot { text-align: center; font-size: 10px; color: #64748b; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h2>${res.labName || 'Clinic Billing Counter'}</h2>
+  <div class="sub">${[res.labAddress, res.labPhone ? 'Tel: ' + res.labPhone : '', res.labPan ? 'PAN: ' + res.labPan : ''].filter(Boolean).join(' · ')}</div>
+  <hr />
+  <div class="row"><span>Receipt #:</span><span class="bold">${res.receiptNumber}</span></div>
+  <div class="row"><span>Date:</span><span>${new Date().toLocaleString()}</span></div>
+  <div class="row"><span>Patient:</span><span class="bold">${res.patientName}</span></div>
+  ${res.patientMrn ? `<div class="row"><span>MRN:</span><span>${res.patientMrn}</span></div>` : ''}
+  <hr />
+  <table><tbody>${rows}</tbody></table>
+  <hr />
+  <div class="row bold" style="font-size:13px;"><span>TOTAL COLLECTED</span><span>${formatMoney(res.totalCollected)}</span></div>
+  ${paymentsHtml}
+  <hr />
+  <div class="foot">Clinical desks notified (PAID). Get well soon!</div>
+  <script>window.onload = function(){ window.print(); };</script>
+</body>
+</html>`);
+  win.document.close();
+}
+
 export function BillingCounterPage() {
   const toast = useToast();
   const patientInputRef = useRef<HTMLInputElement>(null);
@@ -187,6 +243,7 @@ export function BillingCounterPage() {
 
   // Post-bill receipt modal
   const [completedInvoice, setCompletedInvoice] = useState<InvoiceDetail | null>(null);
+  const [settledReceipt, setSettledReceipt] = useState<SettleItemsResponse | null>(null);
 
   // Pending dues tab state
   const [dues, setDues] = useState<PendingDueItem[]>([]);
@@ -237,6 +294,8 @@ export function BillingCounterPage() {
 
   useEffect(() => {
     loadCoreData();
+    const poll = window.setInterval(loadCoreData, 30_000);
+    return () => window.clearInterval(poll);
   }, [loadCoreData]);
 
   useEffect(() => {
@@ -247,7 +306,11 @@ export function BillingCounterPage() {
   useEffect(() => {
     if (tab === 'dues') {
       const timer = window.setTimeout(loadDues, 180);
-      return () => window.clearTimeout(timer);
+      const poll = window.setInterval(loadDues, 20_000);
+      return () => {
+        window.clearTimeout(timer);
+        window.clearInterval(poll);
+      };
     }
   }, [tab, loadDues]);
 
@@ -593,7 +656,7 @@ export function BillingCounterPage() {
             onClick={() => setTab('dues')}
           >
             <Wallet className="h-3.5 w-3.5" />
-            Pending Dues
+            Doctor Orders &amp; Pending Dues
             {(stats?.pendingDuesCount ?? 0) > 0 && (
               <span className="ml-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                 {stats?.pendingDuesCount}
@@ -1090,8 +1153,8 @@ export function BillingCounterPage() {
           loading={duesLoading}
           search={duesSearch}
           onSearchChange={setDuesSearch}
-          onCollected={(inv) => {
-            setCompletedInvoice(inv);
+          onSettled={(res) => {
+            setSettledReceipt(res);
             loadDues();
             loadCoreData();
           }}
@@ -1167,6 +1230,68 @@ export function BillingCounterPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Combined Multi-Order Settlement Receipt Modal */}
+      <Modal
+        open={Boolean(settledReceipt)}
+        onClose={() => setSettledReceipt(null)}
+        title="Doctor Orders Settled & Paid"
+        size="sm"
+      >
+        {settledReceipt && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+              <div className="text-xs">
+                <div className="font-semibold">
+                  {settledReceipt.receiptNumber} · {formatMoney(settledReceipt.totalCollected)}
+                </div>
+                <div>
+                  {settledReceipt.patientName}
+                  {settledReceipt.patientMrn ? ` (${settledReceipt.patientMrn})` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div className="divide-y divide-border rounded-lg border border-border text-xs">
+              {settledReceipt.settledItems.map((it, idx) => (
+                <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-foreground">{it.description}</div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {it.department} · {it.invoiceNumber || it.refNumber}
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                    {formatMoney(it.amountCollected)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Button onClick={() => printCombinedSettlementReceipt(settledReceipt)}>
+                <Printer className="h-4 w-4" />
+                Print 80mm Combined Receipt
+              </Button>
+              {settledReceipt.invoices.map((inv) => (
+                <Link
+                  key={inv.id}
+                  to={`/app/invoices/${inv.id}`}
+                  className="inline-flex items-center justify-center gap-2 rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Open IRD Tax Invoice {inv.invoiceNumber}
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              ))}
+              <Button variant="ghost" size="sm" onClick={() => setSettledReceipt(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Post-Checkout Receipt & IRD Tax Invoice Modal */}

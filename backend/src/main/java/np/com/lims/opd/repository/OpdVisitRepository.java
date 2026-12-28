@@ -49,4 +49,19 @@ public interface OpdVisitRepository extends JpaRepository<OpdVisit, Long> {
     List<OpdVisit> findByPatientIdOrderByVisitDateDescIdDesc(Long patientId);
 
     java.util.Optional<OpdVisit> findFirstByEncounterId(Long encounterId);
+
+    @Query("""
+            SELECT v FROM OpdVisit v
+            WHERE v.status <> 'CANCELLED'
+              AND v.invoiceId IS NULL
+              AND v.paymentStatus <> 'PAID'
+              AND (v.netFee - v.paidAmount) > 0
+              AND (:search IS NULL
+                   OR LOWER(v.visitNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(v.patientName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(v.patientMrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(v.patientPhone, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY v.visitDate DESC, v.id DESC
+            """)
+    List<OpdVisit> findUnbilledUnpaidForCounter(@Param("search") String search, Pageable pageable);
 }

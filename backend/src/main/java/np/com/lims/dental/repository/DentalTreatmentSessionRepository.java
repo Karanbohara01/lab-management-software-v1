@@ -49,4 +49,19 @@ public interface DentalTreatmentSessionRepository extends JpaRepository<DentalTr
             @Param("patientId") Long patientId,
             @Param("search") String search,
             Pageable pageable);
+
+    @Query("""
+            SELECT s FROM DentalTreatmentSession s
+            WHERE s.status <> 'CANCELLED'
+              AND s.invoiceId IS NULL
+              AND s.paymentStatus <> 'PAID'
+              AND ((s.feeAmount - s.discountAmount) - s.paidAmount) > 0
+              AND (:search IS NULL
+                   OR LOWER(s.sessionNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(s.patientName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(s.patientMrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(s.procedureName) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY s.scheduledDate DESC, s.id DESC
+            """)
+    List<DentalTreatmentSession> findUnbilledUnpaidForCounter(@Param("search") String search, Pageable pageable);
 }

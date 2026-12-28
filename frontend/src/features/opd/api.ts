@@ -4,6 +4,7 @@ import type {
   AdmitFromOpdRequest,
   CreateOpdLabOrderRequest,
   CreateOpdPrescriptionRequest,
+  CreateOpdProcedureFromVisitRequest,
   CreateOpdRadiologyOrderRequest,
   CreateOpdVisitRequest,
   OpdAnalytics,
@@ -93,6 +94,8 @@ export const opdApi = {
       httpClient.post<OpdOrderLink>(`/opd/visits/${visitId}/orders/lab`, payload).then((r) => r.data),
     orderRadiology: (visitId: number, payload: CreateOpdRadiologyOrderRequest) =>
       httpClient.post<OpdOrderLink>(`/opd/visits/${visitId}/orders/radiology`, payload).then((r) => r.data),
+    orderProcedures: (visitId: number, payload: CreateOpdProcedureFromVisitRequest) =>
+      httpClient.post<OpdOrderLink>(`/opd/visits/${visitId}/orders/procedure`, payload).then((r) => r.data),
     createPrescription: (visitId: number, payload: CreateOpdPrescriptionRequest) =>
       httpClient.post<OpdOrderLink>(`/opd/visits/${visitId}/orders/prescription`, payload).then((r) => r.data),
     admitIpd: (visitId: number, payload: AdmitFromOpdRequest) =>

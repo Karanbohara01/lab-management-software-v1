@@ -66,6 +66,48 @@ public final class BillingCounterDtos {
     ) {
     }
 
+    public record SettleItemRef(
+            @NotBlank String kind,
+            @NotNull Long id
+    ) {
+    }
+
+    public record SettleItemsRequest(
+            @NotEmpty @Valid List<SettleItemRef> items,
+            @NotEmpty @Valid List<SplitPaymentTender> payments,
+            @Size(max = 20) String buyerPan,
+            @Size(max = 500) String notes
+    ) {
+    }
+
+    public record SettledItemResult(
+            String kind,
+            Long id,
+            String refNumber,
+            String department,
+            String description,
+            BigDecimal amountCollected,
+            Long invoiceId,
+            String invoiceNumber
+    ) {
+    }
+
+    public record SettleItemsResponse(
+            String receiptNumber,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String labName,
+            String labAddress,
+            String labPhone,
+            String labPan,
+            BigDecimal totalCollected,
+            List<SplitPaymentTender> payments,
+            List<SettledItemResult> settledItems,
+            List<BillingDtos.Detail> invoices
+    ) {
+    }
+
     public record OpenShiftRequest(
             @NotBlank @Size(max = 60) String counterName,
             @NotNull @DecimalMin("0.00") BigDecimal openingFloat
@@ -115,6 +157,8 @@ public final class BillingCounterDtos {
             String patientPhone,
             String department,
             String description,
+            String doctorName,
+            String orderStatus,
             BigDecimal totalAmount,
             BigDecimal paidAmount,
             BigDecimal balanceDue,

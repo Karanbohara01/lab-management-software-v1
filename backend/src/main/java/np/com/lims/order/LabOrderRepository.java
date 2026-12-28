@@ -88,6 +88,26 @@ public interface LabOrderRepository extends JpaRepository<LabOrder, Long> {
             """)
     long countUrgentActive(@Param("branchId") Long branchId, @Param("doctorId") Long doctorId);
 
+    /** Unbilled patient LabOrders (DRAFT or CONFIRMED without an active issued invoice) for the Billing Counter queue. */
+    @EntityGraph(attributePaths = {"patient", "referringDoctor", "items"})
+    @Query("""
+            SELECT o FROM LabOrder o
+            WHERE o.status IN ('DRAFT', 'CONFIRMED')
+              AND o.billToPartnerId IS NULL
+              AND o.totalAmount > 0
+              AND NOT EXISTS (
+                  SELECT 1 FROM Invoice i
+                  WHERE i.order = o AND i.status = 'ISSUED'
+              )
+              AND (:search IS NULL
+                   OR LOWER(o.orderNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(o.patient.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(o.patient.mrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(o.patient.phone, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY o.orderedAt DESC, o.id DESC
+            """)
+    List<LabOrder> findUnbilledForCounter(@Param("search") String search, Pageable pageable);
+
     interface StatusCount {
         OrderStatus getStatus();
         long getCount();

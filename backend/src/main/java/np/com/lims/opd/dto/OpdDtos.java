@@ -214,6 +214,19 @@ public final class OpdDtos {
             String notes
     ) {}
 
+    public record ProcedureOrderItemInput(
+            Long procedureId,
+            String procedureName,
+            String category,
+            BigDecimal unitPrice,
+            Integer quantity
+    ) {}
+
+    public record CreateOpdProcedureOrderRequest(
+            @NotEmpty @Valid List<ProcedureOrderItemInput> items,
+            String clinicalNotes
+    ) {}
+
     public record PrescriptionItemInput(
             @NotNull Long itemId,
             @NotBlank String dosage,

@@ -64,7 +64,7 @@ export interface OpdConsultation {
 export interface OpdOrderLink {
   id: number;
   visitId: number;
-  orderType: 'LAB' | 'RADIOLOGY' | 'PHARMACY_RX' | 'IPD_ADMISSION';
+  orderType: 'LAB' | 'RADIOLOGY' | 'PROCEDURE' | 'PHARMACY_RX' | 'IPD_ADMISSION';
   targetId: number | null;
   targetReference: string;
   summary: string | null;
@@ -331,6 +331,17 @@ export interface OpdProcedureOrder {
   invoiceNumber: string | null;
   clinicalNotes: string | null;
   createdAt: string;
+}
+
+export interface CreateOpdProcedureFromVisitRequest {
+  items: {
+    procedureId?: number;
+    procedureName?: string;
+    category?: string;
+    unitPrice?: number;
+    quantity?: number;
+  }[];
+  clinicalNotes?: string;
 }
 
 export interface OpdProcedureOrderPayload {

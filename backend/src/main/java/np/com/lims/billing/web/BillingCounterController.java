@@ -9,6 +9,8 @@ import np.com.lims.billing.dto.BillingCounterDtos.CounterDashboardStats;
 import np.com.lims.billing.dto.BillingCounterDtos.OpenShiftRequest;
 import np.com.lims.billing.dto.BillingCounterDtos.PendingDueItem;
 import np.com.lims.billing.dto.BillingCounterDtos.QuickBillRequest;
+import np.com.lims.billing.dto.BillingCounterDtos.SettleItemsRequest;
+import np.com.lims.billing.dto.BillingCounterDtos.SettleItemsResponse;
 import np.com.lims.billing.dto.BillingCounterDtos.ShiftSummary;
 import np.com.lims.billing.dto.BillingDtos;
 import org.springframework.http.HttpStatus;
@@ -67,6 +69,12 @@ public class BillingCounterController {
             @PathVariable Long id,
             @Valid @RequestBody CollectSplitRequest request) {
         return counterService.collectSplit(id, request);
+    }
+
+    @PostMapping("/settle-items")
+    @PreAuthorize("hasAuthority('PERM_PAYMENT_WRITE')")
+    public SettleItemsResponse settleItems(@Valid @RequestBody SettleItemsRequest request) {
+        return counterService.settleItems(request);
     }
 
     @GetMapping("/shifts/active")

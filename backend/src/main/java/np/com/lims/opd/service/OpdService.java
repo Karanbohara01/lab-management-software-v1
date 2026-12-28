@@ -106,6 +106,9 @@ public class OpdService {
     @Autowired(required = false)
     private InvoiceService invoiceService;
 
+    @Autowired(required = false)
+    private OpdProcedureService opdProcedureService;
+
     public OpdService(
             OpdVisitRepository visitRepository,
             OpdVitalRepository vitalRepository,
@@ -643,6 +646,50 @@ public class OpdService {
         OpdOrderLinkResponse link = saveOrderLink(visitId, "RADIOLOGY", created.id(), created.orderNumber(), summary, visit.getDoctorName());
         auditService.record(MODULE, "ORDER_RADIOLOGY", VISIT_ENTITY, visitId,
                 "Radiology order " + created.orderNumber() + " placed from OPD visit " + visit.getVisitNumber() + ": " + summary,
+                null, link);
+        return link;
+    }
+
+    public OpdOrderLinkResponse orderProcedures(Long visitId, CreateOpdProcedureOrderRequest req) {
+        OpdVisit visit = requireVisit(visitId);
+        if (opdProcedureService == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "OPD Procedure service is unavailable");
+        }
+        List<String> names = new java.util.ArrayList<>();
+        String firstRef = null;
+        Long firstId = null;
+        for (ProcedureOrderItemInput item : req.items()) {
+            var created = opdProcedureService.createOrder(new np.com.lims.opd.dto.OpdProcedureDtos.CreateProcedureOrderRequest(
+                    visit.getId(),
+                    visit.getPatientId(),
+                    visit.getPatientName(),
+                    visit.getPatientMrn(),
+                    visit.getPatientPhone(),
+                    item.procedureId(),
+                    item.procedureName(),
+                    item.category(),
+                    visit.getDepartmentName(),
+                    visit.getDoctorId(),
+                    visit.getDoctorName(),
+                    null,
+                    item.quantity() != null && item.quantity() > 0 ? item.quantity() : 1,
+                    item.unitPrice(),
+                    BigDecimal.ZERO,
+                    false,
+                    null,
+                    req.clinicalNotes() != null && !req.clinicalNotes().isBlank()
+                            ? req.clinicalNotes() : ("Ordered from OPD " + visit.getVisitNumber())
+            ));
+            if (firstId == null) {
+                firstId = created.id();
+                firstRef = created.orderNumber();
+            }
+            names.add(created.procedureName());
+        }
+        String summary = String.join(", ", names);
+        OpdOrderLinkResponse link = saveOrderLink(visitId, "PROCEDURE", firstId, firstRef, summary, visit.getDoctorName());
+        auditService.record(MODULE, "ORDER_PROCEDURE", VISIT_ENTITY, visitId,
+                "Minor procedure(s) ordered from OPD visit " + visit.getVisitNumber() + ": " + summary,
                 null, link);
         return link;
     }

@@ -36,4 +36,19 @@ public interface DentalVisitRepository extends JpaRepository<DentalVisit, Long> 
             @Param("status") String status,
             @Param("search") String search,
             Pageable pageable);
+
+    @Query("""
+            SELECT v FROM DentalVisit v
+            WHERE v.status <> 'CANCELLED'
+              AND v.invoiceId IS NULL
+              AND v.paymentStatus <> 'PAID'
+              AND (v.consultationFee - v.paidAmount) > 0
+              AND (:search IS NULL
+                   OR LOWER(v.visitNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(v.patientName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(v.patientMrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(v.patientPhone, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY v.visitDate DESC, v.id DESC
+            """)
+    List<DentalVisit> findUnbilledUnpaidForCounter(@Param("search") String search, Pageable pageable);
 }
