@@ -225,7 +225,7 @@ export function ActionCenter({
     );
 
   return (
-    <Card className={cn('mb-5', className)}>
+    <Card className={cn('mb-5 overflow-hidden rounded-2xl border-border/80', className)}>
       <div className="px-4 pt-4 sm:px-5 sm:pt-5">
         <SectionHeader
           icon={FlatFlowArrowIcon}
@@ -235,41 +235,48 @@ export function ActionCenter({
               ? 'Prioritised across all hospital departments.'
               : 'Prioritised across your entire laboratory.'
           }
+          action={
+            visible.length > 0 ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-warning">
+                {t('{count} open', { count: visible.length })}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                {t('All clear')}
+              </span>
+            )
+          }
         />
       </div>
 
       {visible.length === 0 ? (
-        <div className="mx-4 mb-4 flex items-center gap-3 rounded-lg border border-success/20 bg-success/[0.06] px-4 py-3 text-sm font-medium text-success sm:mx-5 sm:mb-5">
+        <div className="mx-4 mb-4 flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-400 sm:mx-5 sm:mb-5">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
           {hasAnyHospitalModule
             ? t('Nothing needs attention right now — all hospital desks are caught up.')
             : t('Nothing needs attention right now — the laboratory is caught up.')}
         </div>
       ) : (
-        <ul className="divide-y divide-border/80">
+        <ul className="divide-y divide-border/60">
           {visible.map((it) => (
             <li
               key={it.key}
               className={cn(
-                'flex flex-wrap items-center gap-3 border-l-[3px] px-4 py-3 transition-colors hover:bg-surface-muted/45 sm:flex-nowrap sm:px-5',
+                'flex flex-wrap items-center gap-3.5 border-l-[3px] px-4 py-3.5 transition-colors hover:bg-surface-muted/40 sm:flex-nowrap sm:px-5',
                 it.severity === 'critical'
-                  ? 'border-l-danger bg-danger/[0.03]'
+                  ? 'border-l-danger bg-danger/[0.025]'
                   : it.severity === 'warning'
-                    ? 'border-l-warning/70'
-                    : 'border-l-transparent',
+                    ? 'border-l-warning/80'
+                    : 'border-l-primary/50',
               )}
             >
-              <span
-                className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', SEVERITY_STYLE[it.severity].badge)}
-              >
-                <it.icon className="h-5 w-5" />
-              </span>
+              <it.icon className="h-6 w-6 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', SEVERITY_STYLE[it.severity].dot)} aria-hidden />
-                  {it.title}
+                  <span className="truncate">{it.title}</span>
                 </p>
-                <p className="mt-0.5 truncate text-xs text-muted">{it.description}</p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{it.description}</p>
               </div>
               <Button size="sm" variant="secondary" className="shrink-0" onClick={() => navigate(it.to)}>
                 {it.cta}

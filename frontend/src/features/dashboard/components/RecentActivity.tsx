@@ -14,11 +14,11 @@ export function RecentActivity() {
   const { data, loading, error, refetch } = useQuery(() => adminApi.audit({ page: 0, size: 8 }), []);
 
   return (
-    <Card className="min-w-0 p-5">
+    <Card className="min-w-0 rounded-2xl border-border/80 p-5">
       <SectionHeader
         icon={FlatClipboardNoteIcon}
         title="Recent activity"
-        description="Latest actions across the laboratory."
+        description="Latest live actions across your organization."
         action={
           <Button size="sm" variant="ghost" onClick={() => navigate('/app/audit')}>
             {t('View log')}
@@ -30,19 +30,29 @@ export function RecentActivity() {
       ) : error ? (
         <ErrorState message={error} onRetry={refetch} />
       ) : !data || data.content.length === 0 ? (
-        <p className="text-sm text-muted">{t('No recent activity.')}</p>
+        <p className="py-4 text-center text-sm text-muted-foreground">{t('No recent activity.')}</p>
       ) : (
-        <ol className="space-y-3">
+        <ol className="relative space-y-3 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-border/80">
           {data.content.map((a) => (
-            <li key={a.id} className="flex gap-3 text-sm">
-              <span className="w-14 shrink-0 pt-0.5 text-xs tabular-nums text-muted">
-                {new Date(a.createdAt).toLocaleTimeString(LOCALE_TAG[getLocale()], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-              <div className="min-w-0 flex-1 border-l border-border pl-3">
-                <p className="truncate text-foreground">
+            <li key={a.id} className="relative flex items-start gap-3 pl-5 text-sm">
+              <span
+                className="absolute left-0 top-1.5 h-[11px] w-[11px] rounded-full border-2 border-surface bg-primary/70 ring-1 ring-primary/20"
+                aria-hidden
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-foreground">
                   {a.summary ?? `${a.action} · ${a.entityType ?? a.module}`}
                 </p>
-                <p className="text-xs text-muted">{a.actor}</p>
+                <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="truncate">{a.actor}</span>
+                  <span aria-hidden>·</span>
+                  <span className="shrink-0 tabular-nums">
+                    {new Date(a.createdAt).toLocaleTimeString(LOCALE_TAG[getLocale()], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </div>
               </div>
             </li>
           ))}

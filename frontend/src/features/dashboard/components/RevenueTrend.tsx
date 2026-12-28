@@ -89,7 +89,7 @@ export function RevenueTrend({
   const hovered = hoverIdx != null ? coords[hoverIdx] : null;
 
   return (
-    <Card className="flex min-w-0 flex-col p-5">
+    <Card className="flex min-w-0 flex-col rounded-2xl border-border/80 p-5">
       <div>
         <SectionHeader
           icon={FlatDashTrendIcon}

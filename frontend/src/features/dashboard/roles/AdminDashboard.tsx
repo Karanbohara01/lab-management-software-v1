@@ -255,25 +255,25 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
       {activeView === 'hospital' ? (
         <>
           {/* Hospital-Wide Executive KPI Strip */}
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="mb-6 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             <motion.button
               type="button"
               onClick={() => navigate('/app/patients')}
               whileHover={skipMotion ? undefined : { y: -2 }}
               whileTap={skipMotion ? undefined : { scale: 0.985 }}
               transition={SPRING_SNAPPY}
-              className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-primary/25 bg-gradient-to-br from-primary/[0.07] via-primary/[0.03] to-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/45 sm:p-4"
+              className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
             >
               <div className="min-w-0">
-                <div className="truncate text-xs font-medium text-muted">{t('Patients registered today')}</div>
-                <div className="mt-1 text-price tabular-nums text-foreground">
+                <div className="truncate text-xs font-medium text-muted-foreground">{t('Patients registered today')}</div>
+                <div className="mt-1.5 text-price tabular-nums text-foreground">
                   <AnimatedNumber value={summary.todayPatients} />
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-muted">
+                <div className="mt-1 truncate text-xs text-muted-foreground">
                   {t('{count} appointments today', { count: summary.todayAppointments })}
                 </div>
               </div>
-              <FlatDashPatientsIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+              <FlatDashPatientsIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
             </motion.button>
 
             {canOpd && (
@@ -283,18 +283,18 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 whileHover={skipMotion ? undefined : { y: -2 }}
                 whileTap={skipMotion ? undefined : { scale: 0.985 }}
                 transition={SPRING_SNAPPY}
-                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 sm:p-4"
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-medium text-muted">{t('Outpatient (OPD)')}</div>
-                  <div className="mt-1 text-price tabular-nums text-foreground">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Outpatient (OPD)')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
                     <AnimatedNumber value={opdVisitsToday} />
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-muted">
+                  <div className="mt-1 truncate text-xs text-muted-foreground">
                     {t('{queue} Queue · {consult} Consult', { queue: opdWaiting, consult: opdConsult })}
                   </div>
                 </div>
-                <FlatDashOpdIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+                <FlatDashOpdIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
               </motion.button>
             )}
 
@@ -305,21 +305,21 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 whileHover={skipMotion ? undefined : { y: -2 }}
                 whileTap={skipMotion ? undefined : { scale: 0.985 }}
                 transition={SPRING_SNAPPY}
-                className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 sm:p-4"
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-medium text-muted">{t('IPD Occupancy & Admitted')}</div>
-                  <div className="mt-1 text-price tabular-nums text-foreground">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('IPD Occupancy & Admitted')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
                     {t('{occupied} / {total} Beds', {
                       occupied: hospitalQ.data?.ipdOccupiedBeds ?? 0,
                       total: hospitalQ.data?.ipdTotalBeds ?? 0,
                     })}
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-indigo-600 dark:text-indigo-400">
+                  <div className="mt-1 truncate text-xs text-indigo-600 dark:text-indigo-400">
                     {t('{count} active inpatients', { count: hospitalQ.data?.ipdActiveAdmissions ?? 0 })}
                   </div>
                 </div>
-                <FlatDashIpdBedIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+                <FlatDashIpdBedIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
               </motion.button>
             )}
 
@@ -329,25 +329,31 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
               whileHover={skipMotion ? undefined : { y: -2 }}
               whileTap={skipMotion ? undefined : { scale: 0.985 }}
               transition={SPRING_SNAPPY}
-              className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 sm:p-4"
+              className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
             >
               <div className="min-w-0">
-                <div className="truncate text-xs font-medium text-muted">{t("Today's revenue")}</div>
-                <div className="mt-1 truncate text-price tabular-nums text-foreground">
+                <div className="truncate text-xs font-medium text-muted-foreground">{t("Today's revenue")}</div>
+                <div className="mt-1.5 truncate text-price tabular-nums text-foreground">
                   <AnimatedNumber value={summary.todayRevenue} format={formatMoney} />
                 </div>
-                <div className={cn('mt-0.5 truncate text-[11px] tabular-nums', duesAmount > 0 ? 'text-danger' : 'text-muted')}>
+                <div className={cn('mt-1 truncate text-xs tabular-nums', duesAmount > 0 ? 'font-medium text-danger' : 'text-muted-foreground')}>
                   {duesAmount > 0
                     ? t('{amount} outstanding', { amount: formatMoney(duesAmount) })
                     : t('All departments')}
                 </div>
               </div>
-              <FlatDashRevenueIcon className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
+              <FlatDashRevenueIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
             </motion.button>
           </div>
 
-          {/* Live Hospital Department Command Matrix (always visible for every enabled department) */}
-          <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {/* Live Hospital Department Command Matrix */}
+          <div className="mb-2.5 flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.07em] text-muted-foreground">
+              {t('Live Departments')}
+            </h2>
+            <span className="text-xs text-muted-foreground">{t('Click any desk to open')}</span>
+          </div>
+          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {canOpd && (
               <motion.button
                 type="button"
