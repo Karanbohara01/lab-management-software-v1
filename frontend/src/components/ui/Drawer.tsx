@@ -2,7 +2,7 @@ import { useEffect, useId, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
-import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { isTestEnv } from '@/components/ui/motion';
 import { cn } from '@/lib/cn';
 import { useT } from '@/i18n';
 
@@ -64,38 +64,38 @@ export function Drawer({
 
   const panelContent = (
     <>
-      <div className="h-1 w-full shrink-0 bg-gradient-to-r from-primary via-primary/80 to-sky-500/75" aria-hidden />
-      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 bg-surface px-5 pt-5 pb-4">
         <div className="flex min-w-0 items-start gap-3">
           {icon && (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/15">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
               {icon}
             </span>
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 id={titleId} className="line-clamp-2 text-heading-4 text-foreground sm:truncate">
+              <h2 id={titleId} className="line-clamp-2 text-[1.0625rem] font-semibold tracking-[-0.015em] text-foreground sm:truncate">
                 {title}
               </h2>
               {badge}
             </div>
-            {subtitle && <p className="mt-0.5 truncate text-xs text-muted">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{subtitle}</p>}
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
+          title={t('Close (Esc)')}
           aria-label={t('Close')}
-          className="shrink-0 rounded-md p-1.5 text-muted transition-colors hover:bg-surface-muted hover:text-foreground"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="h-4 w-4" aria-hidden />
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 sm:py-4">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
 
       {footer && (
-        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-surface-muted/40 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pb-3">
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/60 bg-surface-muted/30 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] dark:bg-surface-muted/20 sm:pb-3.5">
           {footer}
         </footer>
       )}
@@ -105,7 +105,7 @@ export function Drawer({
   return createPortal(
     <div className="fixed inset-0 z-40 flex justify-end">
       <div
-        className="fixed inset-0 bg-foreground/40 backdrop-blur-[1.5px] animate-fade-in"
+        className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] animate-fade-in dark:bg-black/60"
         onClick={onClose}
         aria-hidden
       />
@@ -115,7 +115,7 @@ export function Drawer({
           aria-modal="true"
           aria-labelledby={titleId}
           className={cn(
-            'relative z-10 flex h-full w-full flex-col border-l border-border bg-surface shadow-2xl',
+            'relative z-10 flex h-full w-full flex-col border-l border-border/80 bg-surface shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)]',
             WIDTHS[size],
             className,
           )}
@@ -129,9 +129,9 @@ export function Drawer({
           aria-labelledby={titleId}
           initial={{ x: '100%' }}
           animate={{ x: 0 }}
-          transition={SPRING_SNAPPY}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
-            'relative z-10 flex h-full w-full flex-col border-l border-border bg-surface shadow-2xl',
+            'relative z-10 flex h-full w-full flex-col border-l border-border/80 bg-surface shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)]',
             WIDTHS[size],
             className,
           )}

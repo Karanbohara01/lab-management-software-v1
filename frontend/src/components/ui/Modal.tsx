@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { AlertTriangle, X } from 'lucide-react';
-import { SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion';
+import { isTestEnv } from '@/components/ui/motion';
 import { useT, translate, getLocale } from '@/i18n';
 import { cn } from '@/lib/cn';
 import { Button } from './Button';
@@ -37,26 +37,19 @@ export interface ModalProps {
 }
 
 const SIZES: Record<ModalSize, string> = {
-  sm: 'sm:max-w-md',
-  md: 'sm:max-w-xl',
+  sm: 'sm:max-w-[440px]',
+  md: 'sm:max-w-[560px]',
   lg: 'sm:max-w-3xl',
   xl: 'sm:max-w-5xl',
   '2xl': 'sm:max-w-6xl',
   full: 'sm:max-w-[min(94vw,1400px)]',
 };
 
-const TOP_ACCENT: Record<ModalTone, string> = {
-  primary: 'from-primary via-primary/80 to-sky-500/75',
-  danger: 'from-danger via-rose-500 to-danger/60',
-  warning: 'from-warning via-amber-500 to-warning/60',
-  success: 'from-success via-emerald-500 to-success/60',
-};
-
 const ICON_TONE: Record<ModalTone, string> = {
-  primary: 'bg-primary/10 text-primary ring-primary/15',
-  danger: 'bg-danger/10 text-danger ring-danger/20',
-  warning: 'bg-warning/10 text-warning ring-warning/20',
-  success: 'bg-success/10 text-success ring-success/20',
+  primary: 'bg-primary/10 text-primary',
+  danger: 'bg-danger/10 text-danger',
+  warning: 'bg-warning/10 text-warning',
+  success: 'bg-success/10 text-success',
 };
 
 const RequestCloseContext = createContext<(() => void) | null>(null);
@@ -98,7 +91,7 @@ export function ModalSection({
   return (
     <section
       className={cn(
-        'rounded-xl border border-border/80 bg-surface-muted/35 p-3.5 sm:p-4 space-y-3.5',
+        'rounded-xl border border-border/70 bg-surface p-4 space-y-3.5',
         className,
       )}
     >
@@ -106,13 +99,13 @@ export function ModalSection({
         <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-border/60 pb-2.5">
           <div className="flex min-w-0 items-start gap-2.5">
             {icon && (
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface text-primary shadow-sm ring-1 ring-border/80">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface-muted text-muted-foreground">
                 {icon}
               </span>
             )}
             <div className="min-w-0">
               {title && (
-                <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-foreground">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                   {title}
                 </h3>
               )}
@@ -268,8 +261,8 @@ export function Modal({
         <motion.div
           initial={skipMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.16 }}
-          className="absolute inset-0 bg-slate-950/55 backdrop-blur-[5px] dark:bg-black/70"
+          transition={{ duration: 0.14 }}
+          className="absolute inset-0 bg-slate-950/50 backdrop-blur-[3px] dark:bg-black/65"
           onClick={requestClose}
           aria-hidden
         />
@@ -280,32 +273,29 @@ export function Modal({
           aria-labelledby={titleId}
           aria-describedby={description ? descId : undefined}
           tabIndex={-1}
-          initial={skipMotion ? false : { opacity: 0, y: 18, scale: 0.98 }}
+          initial={skipMotion ? false : { opacity: 0, y: 6, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={SPRING_SNAPPY}
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
-            'relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border/90 bg-surface',
-            'shadow-[0_28px_75px_-16px_rgba(15,23,42,0.42),0_8px_24px_-8px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/10 dark:ring-white/10',
-            'sm:max-h-[min(90dvh,900px)] sm:rounded-2xl',
+            'relative z-10 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border/80 bg-surface',
+            'shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28),0_4px_16px_-4px_rgba(15,23,42,0.12)] ring-1 ring-black/[0.04] dark:ring-white/[0.08]',
+            'sm:max-h-[min(88dvh,880px)] sm:rounded-xl',
             SIZES[size],
             className,
           )}
         >
-          {/* Crisp top tonal accent strip */}
-          <div className={cn('h-[3px] w-full shrink-0 bg-gradient-to-r', TOP_ACCENT[tone])} aria-hidden />
-
           {/* Mobile sheet grab handle */}
-          <div className="flex justify-center bg-surface-muted/65 pt-2 sm:hidden" aria-hidden>
+          <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden>
             <span className="h-1 w-10 rounded-full bg-border" />
           </div>
 
-          {/* Elevated Modal Header */}
-          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-surface-muted/65 px-4 py-3.5 dark:bg-surface-muted/45 sm:px-6 sm:py-4">
+          {/* Clean, unified Modal Header */}
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border/60 bg-surface px-5 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4">
             <div className="flex min-w-0 items-start gap-3">
               {icon && (
                 <span
                   className={cn(
-                    'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1',
+                    'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
                     ICON_TONE[tone],
                   )}
                   aria-hidden
@@ -317,33 +307,29 @@ export function Modal({
                 <div className="flex flex-wrap items-center gap-2">
                   <h2
                     id={titleId}
-                    className="text-base font-semibold leading-snug tracking-tight text-foreground sm:text-[1.0625rem]"
+                    className="text-[1.0625rem] font-semibold leading-snug tracking-[-0.015em] text-foreground"
                   >
                     {title}
                   </h2>
                   {badge}
                 </div>
                 {description && (
-                  <p id={descId} className="mt-0.5 text-xs leading-relaxed text-muted sm:text-[13px]">
+                  <p id={descId} className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
                     {description}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <kbd className="hidden select-none rounded-md border border-border/90 bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted shadow-[0_1px_0_rgba(15,23,42,0.06)] sm:inline-block">
-                ESC
-              </kbd>
-              <button
-                type="button"
-                onClick={requestClose}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/70 bg-surface/90 text-muted shadow-sm transition-all hover:border-border hover:bg-surface hover:text-foreground active:scale-95"
-                aria-label={translate(getLocale(), 'Close dialog')}
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={requestClose}
+              title={translate(getLocale(), 'Close (Esc)')}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={translate(getLocale(), 'Close dialog')}
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
           </div>
 
           {/* Scrollable Body */}
@@ -351,7 +337,7 @@ export function Modal({
             className={cn(
               'flex-1 overflow-y-auto overscroll-contain bg-surface',
               '[scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent',
-              !flush && 'px-4 py-4 sm:px-6 sm:py-5',
+              !flush && 'px-5 py-4 sm:px-6 sm:py-5',
             )}
           >
             {children}
@@ -359,7 +345,7 @@ export function Modal({
 
           {/* Sticky Footer or Unsaved Changes Prompt */}
           {asking ? (
-            <div className="flex shrink-0 flex-col gap-3 border-t border-warning/35 bg-warning/10 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-3.5">
+            <div className="flex shrink-0 flex-col gap-3 border-t border-warning/30 bg-warning/[0.08] px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-3.5">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-warning/15 text-warning">
                   <AlertTriangle className="h-4 w-4" aria-hidden />
@@ -379,7 +365,7 @@ export function Modal({
             </div>
           ) : (
             footer && (
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-border bg-surface-muted/55 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:bg-surface-muted/40 sm:px-6 sm:py-3.5 sm:pb-3.5">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/60 bg-surface-muted/30 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] dark:bg-surface-muted/20 sm:px-6 sm:pb-3.5">
                 {footer}
               </div>
             )
