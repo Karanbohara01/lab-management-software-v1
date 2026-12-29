@@ -99,6 +99,9 @@ export const NAV_SECTIONS: NavSection[] = [
     platformOnly: true,
     items: [
       { label: 'Clinics', to: '/app/platform', icon: FlatPlatformClinicsIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'System Health', to: '/app/platform/ops', icon: FlatOpsAnalyticsIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
+      { label: 'Control center', to: '/app/admin', icon: FlatOpsControlIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE, PERMISSIONS.SETTINGS_READ] },
+      { label: 'Database Backups', to: '/app/backups', icon: FlatPlatformCatalogIcon, anyPermission: [PERMISSIONS.BACKUP_READ, PERMISSIONS.PLATFORM_MANAGE] },
       { label: 'Plans', to: '/app/platform/plans', icon: FlatPlatformPlansIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
       { label: 'Master catalogue', to: '/app/platform/master-tests', icon: FlatPlatformCatalogIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },
       { label: 'Billing', to: '/app/platform/billing', icon: FlatPlatformBillingIcon, anyPermission: [PERMISSIONS.PLATFORM_MANAGE] },

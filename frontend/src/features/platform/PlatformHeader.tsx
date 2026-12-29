@@ -6,6 +6,7 @@ import { MobileSectionAppBar } from '@/components/ui/MobileSectionAppBar';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useNavigateFrom } from '@/lib/navigation';
 import { useT } from '@/i18n';
+import { FlatOpsControlIcon } from '@/components/ui/SectionFlatIcons';
 import {
   FlatPlatformBillingIcon,
   FlatPlatformCatalogIcon,
@@ -20,6 +21,8 @@ import {
 export type PlatformTabKey =
   | 'clinics'
   | 'ops'
+  | 'control'
+  | 'backups'
   | 'plans'
   | 'catalog'
   | 'billing'
@@ -44,6 +47,8 @@ interface PlatformDestination {
 const DESTINATIONS: PlatformDestination[] = [
   { key: 'clinics', label: 'Clinics', hint: 'Tenants & MRR', to: '/app/platform', icon: FlatPlatformClinicsIcon },
   { key: 'ops', label: 'System Health', hint: 'Disk, LIS & Audit', to: '/app/platform/ops', icon: FlatPlatformCrownIcon },
+  { key: 'control', label: 'Control center', hint: 'Status & Admin', to: '/app/admin', icon: FlatOpsControlIcon },
+  { key: 'backups', label: 'Backups', hint: 'DB Snapshots', to: '/app/backups', icon: FlatPlatformCatalogIcon },
   { key: 'billing', label: 'Billing & IRD', hint: 'Subscriptions', to: '/app/platform/billing', icon: FlatPlatformBillingIcon },
   { key: 'inquiries', label: 'Clinic Inquiries', hint: 'Support desk', to: '/app/platform/inquiries', icon: FlatPlatformInquiriesIcon },
   { key: 'plans', label: 'Plans', hint: 'Pricing tiers', to: '/app/platform/plans', icon: FlatPlatformPlansIcon },
