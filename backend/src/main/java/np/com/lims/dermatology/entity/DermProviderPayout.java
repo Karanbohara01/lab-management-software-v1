@@ -23,6 +23,9 @@ public class DermProviderPayout extends BaseEntity {
     @Column(name = "payout_number", nullable = false, length = 60)
     private String payoutNumber;
 
+    @Column(name = "provider_id")
+    private Long providerId;
+
     @Column(name = "provider_name", nullable = false, length = 160)
     private String providerName;
 
@@ -53,6 +56,15 @@ public class DermProviderPayout extends BaseEntity {
     @Column(name = "payout_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal payoutAmount = BigDecimal.ZERO;
 
+    @Column(name = "tds_pct", nullable = false, precision = 5, scale = 2)
+    private BigDecimal tdsPct = BigDecimal.ZERO;
+
+    @Column(name = "tds_amount", nullable = false, precision = 14, scale = 2)
+    private BigDecimal tdsAmount = BigDecimal.ZERO;
+
+    @Column(name = "net_payable_amount", nullable = false, precision = 14, scale = 2)
+    private BigDecimal netPayableAmount = BigDecimal.ZERO;
+
     @Column(nullable = false, length = 24)
     private String status = "APPROVED";
 
@@ -78,6 +90,8 @@ public class DermProviderPayout extends BaseEntity {
     public Long getOrganizationId() { return organizationId; }
     public String getPayoutNumber() { return payoutNumber; }
     public void setPayoutNumber(String payoutNumber) { this.payoutNumber = payoutNumber; }
+    public Long getProviderId() { return providerId; }
+    public void setProviderId(Long providerId) { this.providerId = providerId; }
     public String getProviderName() { return providerName; }
     public void setProviderName(String providerName) { this.providerName = providerName; }
     public String getProviderRole() { return providerRole; }
@@ -98,6 +112,12 @@ public class DermProviderPayout extends BaseEntity {
     public void setCommissionPct(BigDecimal commissionPct) { this.commissionPct = commissionPct; }
     public BigDecimal getPayoutAmount() { return payoutAmount; }
     public void setPayoutAmount(BigDecimal payoutAmount) { this.payoutAmount = payoutAmount; }
+    public BigDecimal getTdsPct() { return tdsPct; }
+    public void setTdsPct(BigDecimal tdsPct) { this.tdsPct = tdsPct; }
+    public BigDecimal getTdsAmount() { return tdsAmount; }
+    public void setTdsAmount(BigDecimal tdsAmount) { this.tdsAmount = tdsAmount; }
+    public BigDecimal getNetPayableAmount() { return netPayableAmount; }
+    public void setNetPayableAmount(BigDecimal netPayableAmount) { this.netPayableAmount = netPayableAmount; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getPaymentMethod() { return paymentMethod; }

@@ -35,10 +35,13 @@ import np.com.lims.dental.repository.DentalTreatmentSessionRepository;
 import np.com.lims.dental.repository.DentalVisitRepository;
 import np.com.lims.dental.service.DentalService;
 import np.com.lims.dermatology.dto.DermatologyDtos;
+import np.com.lims.dermatology.entity.DermHairTransplant;
 import np.com.lims.dermatology.entity.DermProcedureSession;
 import np.com.lims.dermatology.entity.DermVisit;
+import np.com.lims.dermatology.repository.DermHairTransplantRepository;
 import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
+import np.com.lims.dermatology.service.DermatologyEnterpriseService;
 import np.com.lims.dermatology.service.DermatologyService;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
@@ -114,7 +117,9 @@ public class BillingCounterService {
     private final DentalService dentalService;
     private final DermVisitRepository dermVisitRepository;
     private final DermProcedureSessionRepository dermSessionRepository;
+    private final DermHairTransplantRepository dermHairTransplantRepository;
     private final DermatologyService dermatologyService;
+    private final DermatologyEnterpriseService dermatologyEnterpriseService;
     private final LaboratoryProfileService laboratoryProfileService;
     private final SequenceService sequenceService;
     private final AuditService auditService;
@@ -141,7 +146,9 @@ public class BillingCounterService {
                                  DentalService dentalService,
                                  DermVisitRepository dermVisitRepository,
                                  DermProcedureSessionRepository dermSessionRepository,
+                                 DermHairTransplantRepository dermHairTransplantRepository,
                                  DermatologyService dermatologyService,
+                                 DermatologyEnterpriseService dermatologyEnterpriseService,
                                  LaboratoryProfileService laboratoryProfileService,
                                  SequenceService sequenceService,
                                  AuditService auditService,
@@ -167,7 +174,9 @@ public class BillingCounterService {
         this.dentalService = dentalService;
         this.dermVisitRepository = dermVisitRepository;
         this.dermSessionRepository = dermSessionRepository;
+        this.dermHairTransplantRepository = dermHairTransplantRepository;
         this.dermatologyService = dermatologyService;
+        this.dermatologyEnterpriseService = dermatologyEnterpriseService;
         this.laboratoryProfileService = laboratoryProfileService;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
@@ -812,6 +821,29 @@ public class BillingCounterService {
                     ds.getCreatedAt()
             ));
         }
+        for (DermHairTransplant ht : dermHairTransplantRepository.findUnbilledUnpaidForCounter(normalized, limit)) {
+            BigDecimal fee = nvl(ht.getPackageFee());
+            BigDecimal paid = nvl(ht.getPaidAmount());
+            BigDecimal bal = fee.subtract(paid).max(BigDecimal.ZERO);
+            if (bal.signum() <= 0) continue;
+            all.add(new PendingDueItem(
+                    "DERM_HAIR_TRANSPLANT",
+                    ht.getId(),
+                    ht.getCaseNumber(),
+                    ht.getPatientId(),
+                    ht.getPatientName(),
+                    ht.getPatientMrn(),
+                    ht.getPatientPhone(),
+                    "DERMATOLOGY",
+                    "Hair Transplant (" + ht.getTechnique() + " · " + ht.getTotalGrafts() + " grafts)",
+                    ht.getLeadSurgeon(),
+                    ht.getStatus(),
+                    fee,
+                    paid,
+                    bal,
+                    ht.getCreatedAt()
+            ));
+        }
 
         // 7. Already-issued unpaid / partially paid Invoices
         for (Invoice i : invoiceRepository.findPendingDueInvoices(normalized, limit)) {
@@ -889,6 +921,7 @@ public class BillingCounterService {
                 case "DENTAL_TREATMENT" -> settleDentalTreatment(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
                 case "DERM_VISIT" -> settleDermVisit(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
                 case "DERM_SESSION" -> settleDermSession(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
+                case "DERM_HAIR_TRANSPLANT" -> settleDermHairTransplant(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
                 default -> throw ApiException.badRequest("Unsupported billing item kind: " + kind);
             };
 
@@ -1614,6 +1647,70 @@ public class BillingCounterService {
                 new SettledItemResult("DERM_SESSION", sessionId, s.getSessionNumber(), "DERMATOLOGY",
                         s.getProcedureName(), itemDisc, collected, null, null),
                 null, s.getPatientId(), s.getPatientName(), s.getPatientMrn()
+        );
+    }
+
+    private SettlementOutcome settleDermHairTransplant(Long htId, List<MutableTender> pool,
+                                                       BigDecimal percentDiscount, BigDecimal[] remainingFlat,
+                                                       String buyerPan, String notes) {
+        DermHairTransplant ht = TenantGuard.owned(dermHairTransplantRepository.findById(htId), DermHairTransplant::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("DermHairTransplant", htId));
+        BigDecimal prevFee = nvl(ht.getPackageFee());
+        BigDecimal prevPaid = nvl(ht.getPaidAmount());
+        BigDecimal prevDue = prevFee.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
+
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0 && ht.getInvoiceId() == null) {
+            BigDecimal nextFee = prevFee.subtract(itemDisc).max(BigDecimal.ZERO);
+            ht.setPackageFee(nextFee);
+            if (prevPaid.compareTo(nextFee) >= 0) {
+                ht.setPaymentStatus("PAID");
+            }
+            ht = dermHairTransplantRepository.save(ht);
+        }
+
+        BigDecimal fee = nvl(ht.getPackageFee());
+        BigDecimal due = fee.subtract(prevPaid).max(BigDecimal.ZERO);
+        String label = "Hair Transplant (" + ht.getTechnique() + " · " + ht.getTotalGrafts() + " grafts)";
+
+        if (ht.getPatientId() != null && fee.signum() > 0) {
+            Long invId = ht.getInvoiceId();
+            if (invId == null) {
+                DermatologyDtos.HairTransplantResponse issued = dermatologyEnterpriseService.issueHairTransplantInvoice(htId,
+                        new DermatologyDtos.IssueDermInvoiceRequest(BigDecimal.ZERO, buyerPan, notes));
+                invId = issued.invoiceId();
+                ht = dermHairTransplantRepository.findById(htId).orElseThrow();
+            }
+            BillingDtos.Detail invDetail = invoiceService.get(invId);
+            List<AllocatedSlice> slices = allocate(invDetail.balance(), pool);
+            BigDecimal collected = slices.stream().map(AllocatedSlice::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (collected.signum() > 0) {
+                invDetail = applySlicesToInvoice(invId, slices);
+                BigDecimal nextPaid = prevPaid.add(collected).min(fee);
+                ht.setPaidAmount(nextPaid);
+                ht.setPaymentMethod(slices.get(0).method().name());
+                ht.setPaymentStatus(nextPaid.compareTo(fee) >= 0 ? "PAID" : "PARTIAL");
+                dermHairTransplantRepository.save(ht);
+            }
+            return new SettlementOutcome(
+                    new SettledItemResult("DERM_HAIR_TRANSPLANT", htId, ht.getCaseNumber(), "DERMATOLOGY",
+                            label, itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
+                    invDetail, ht.getPatientId(), ht.getPatientName(), ht.getPatientMrn()
+            );
+        }
+
+        List<AllocatedSlice> slices = allocate(due, pool);
+        BigDecimal collected = BigDecimal.ZERO;
+        for (AllocatedSlice sl : slices) {
+            dermatologyEnterpriseService.collectHairTransplantPayment(htId,
+                    new DermatologyDtos.CollectPaymentRequest(sl.amount(), sl.method().name()));
+            collected = collected.add(sl.amount());
+        }
+        return new SettlementOutcome(
+                new SettledItemResult("DERM_HAIR_TRANSPLANT", htId, ht.getCaseNumber(), "DERMATOLOGY",
+                        label, itemDisc, collected, null, null),
+                null, ht.getPatientId(), ht.getPatientName(), ht.getPatientMrn()
         );
     }
 

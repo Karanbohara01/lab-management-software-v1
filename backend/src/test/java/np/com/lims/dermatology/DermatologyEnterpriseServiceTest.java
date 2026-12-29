@@ -82,33 +82,43 @@ class DermatologyEnterpriseServiceTest {
                 700, 1200, 750, 150, new BigDecimal("3.1"), "[]",
                 "09:30", "12:00", "13:00", "16:30", true,
                 new BigDecimal("55"), new BigDecimal("150000"), new BigDecimal("50000"),
+                "DIGITAL_WALLET",
                 "COMPLETED", "Chilled RL holding", "Saline spray"
         ));
 
         assertEquals("HT-2026-0001", res.caseNumber());
         assertEquals(2800, res.totalGrafts());
         assertEquals(700 + 2400 + 2250 + 600, res.totalHairs());
-        verify(accountingBridgeService).onDermSessionPaymentCollected(
+        assertEquals("PARTIAL", res.paymentStatus());
+        assertEquals("DIGITAL_WALLET", res.paymentMethod());
+        verify(accountingBridgeService).onDermHairTransplantPaymentCollected(
                 eq(101L), eq("HT-2026-0001"), eq("Ramesh Thapa"), contains("2800 grafts"),
-                eq(new BigDecimal("50000")), eq("BANK_TRANSFER"));
+                eq(new BigDecimal("50000")), eq("DIGITAL_WALLET"));
     }
 
     @Test
-    void previewAndPayProviderPayout_deductsConsumablesAndPostsGl5046() {
+    void previewAndPayProviderPayout_deductsConsumablesAndTdsAndPostsGl5046() {
         DermProcedureSession s = new DermProcedureSession();
         s.setPerformedBy("Dr. Namita Giri");
         s.setPaidAmount(new BigDecimal("40000.00"));
         s.setStatus("COMPLETED");
+        DermProcedureSession otherProvider = new DermProcedureSession();
+        otherProvider.setPerformedBy("Dr. Namita Giri Sharma");
+        otherProvider.setPaidAmount(new BigDecimal("99000.00"));
+        otherProvider.setStatus("COMPLETED");
         when(visitRepository.findByVisitDateBetween(any(), any())).thenReturn(List.of());
-        when(sessionRepository.findByScheduledDateBetween(any(), any())).thenReturn(List.of(s));
+        when(sessionRepository.findByScheduledDateBetween(any(), any())).thenReturn(List.of(s, otherProvider));
         when(hairTransplantRepository.findByProcedureDateBetweenOrderByProcedureDateDescIdDesc(any(), any())).thenReturn(List.of());
 
         DermPayoutPreviewResponse preview = service.previewPayout(
-                "Dr. Namita Giri", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 26),
-                new BigDecimal("40"), new BigDecimal("10000"));
+                null, "Dr. Namita Giri", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 26),
+                new BigDecimal("40"), new BigDecimal("10000"), new BigDecimal("15"));
+        // Exact name match must NOT pull in "Dr. Namita Giri Sharma"
         assertEquals(1, preview.sessionsCount());
         assertEquals(new BigDecimal("30000.00"), preview.netCommissionableBase());
         assertEquals(new BigDecimal("12000.00"), preview.payoutAmount());
+        assertEquals(new BigDecimal("1800.00"), preview.tdsAmount());
+        assertEquals(new BigDecimal("10200.00"), preview.netPayableAmount());
 
         DermProviderPayout stored = new DermProviderPayout();
         ReflectionTestUtils.setField(stored, "id", 77L);
@@ -116,16 +126,24 @@ class DermatologyEnterpriseServiceTest {
         stored.setPayoutNumber("DPO-2026-0001");
         stored.setProviderName("Dr. Namita Giri");
         stored.setPayoutAmount(new BigDecimal("12000.00"));
+        stored.setTdsPct(new BigDecimal("15.00"));
+        stored.setTdsAmount(new BigDecimal("1800.00"));
+        stored.setNetPayableAmount(new BigDecimal("10200.00"));
         stored.setStatus("APPROVED");
 
         when(payoutRepository.findById(77L)).thenReturn(Optional.of(stored));
-        when(accountingBridgeService.onDermProviderPayoutPaid(anyLong(), anyString(), anyString(), any(), anyString(), any()))
+        when(accountingBridgeService.onDermProviderPayoutPaid(anyLong(), anyString(), anyString(), any(), any(), anyString(), any()))
                 .thenReturn(999L);
         when(payoutRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         DermPayoutResponse settled = service.payPayout(77L, new PayDermPayoutRequest("BANK_TRANSFER"));
         assertEquals("PAID", settled.status());
         assertEquals(999L, settled.journalEntryId());
+        assertEquals(new BigDecimal("10200.00"), settled.netPayableAmount());
+        verify(accountingBridgeService).onDermProviderPayoutPaid(
+                eq(77L), eq("DPO-2026-0001"), eq("Dr. Namita Giri"),
+                eq(new BigDecimal("12000.00")), eq(new BigDecimal("1800.00")),
+                eq("BANK_TRANSFER"), any());
     }
 
     @Test

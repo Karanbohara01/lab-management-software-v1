@@ -2134,15 +2134,85 @@ public class AccountingBridgeService {
     }
 
     /**
+     * Auto-posts direct Hair Transplant (FUE / DHI) payment collection (when no IRD invoice is linked yet):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4060 Dermatology & Aesthetics Revenue
+     * Uses its own {@code DERM_HAIR_TRANSPLANT_FEE} reference type so IDs never collide with {@code DERM_SESSION_FEE}.
+     */
+    @Transactional
+    public Long onDermHairTransplantPaymentCollected(
+            Long htId, String caseNumber, String patientName, String summary,
+            BigDecimal amount, String paymentMethod) {
+        if (htId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Optional<Account> rev = findAccount("4060");
+            if (asset.isEmpty() || rev.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "Dermatology Patient";
+            String desc = (summary != null && !summary.isBlank()) ? summary : "Hair Transplant";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Hair transplant payment: " + caseNumber + " (" + desc + ") — " + patient + " via " + method,
+                    "DERM_HAIR_TRANSPLANT_FEE",
+                    htId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Hair transplant receipt " + caseNumber + " (" + method + ")", "DERMATOLOGY"),
+                            new JournalLineRequest(rev.get().getId(), BigDecimal.ZERO, amount,
+                                    "Hair transplant revenue: " + desc + " (" + caseNumber + ")", "DERMATOLOGY")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DERMATOLOGY", "DERM_HAIR_TRANSPLANT_FEE", htId, caseNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /**
+     * Reverses prior standalone DERM_HAIR_TRANSPLANT_FEE receipt journals before an official IRD invoice
+     * is issued or when a paid hair transplant case is cancelled.
+     */
+    @Transactional
+    public void reverseDermHairTransplantFeeJournals(Long htId, String reason) {
+        if (htId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        "DERM_HAIR_TRANSPLANT_FEE", htId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        (reason != null && !reason.isBlank()) ? reason : "Reversed hair transplant receipt");
+            }
+        } catch (Exception ex) {
+            recordFailure("DERMATOLOGY", "DERM_HAIR_TRANSPLANT_FEE_REVERSE", htId, reason, BigDecimal.ZERO, ex);
+        }
+    }
+
+    /**
      * Auto-posts a Dermatology / Hair Transplant / Laser Specialist commission payout settlement:
-     *   DR 5046 Dermatology & Aesthetic Specialist Payouts
-     *   CR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   DR 5046 Dermatology & Aesthetic Specialist Payouts (gross payout)
+     *   CR 2150 TDS Payable (if withholding tax applies)
+     *   CR 1010/1020/1030 Cash / Bank / Digital Wallet (net payable)
      */
     @Transactional
     public Long onDermProviderPayoutPaid(
             Long payoutId, String payoutNumber, String providerName,
             BigDecimal amount, String paymentMethod, LocalDate entryDate) {
-        if (payoutId == null || amount == null || amount.signum() <= 0) return null;
+        return onDermProviderPayoutPaid(payoutId, payoutNumber, providerName, amount, BigDecimal.ZERO, paymentMethod, entryDate);
+    }
+
+    @Transactional
+    public Long onDermProviderPayoutPaid(
+            Long payoutId, String payoutNumber, String providerName,
+            BigDecimal grossPayout, BigDecimal tdsAmount, String paymentMethod, LocalDate entryDate) {
+        if (payoutId == null || grossPayout == null || grossPayout.signum() <= 0) return null;
         try {
             accountingService.ensureInitialized();
             if (journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
@@ -2156,24 +2226,39 @@ public class AccountingBridgeService {
             Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
             if (asset.isEmpty()) return null;
 
+            BigDecimal tds = tdsAmount != null && tdsAmount.signum() > 0 ? tdsAmount.min(grossPayout) : BigDecimal.ZERO;
+            BigDecimal netCash = grossPayout.subtract(tds).max(BigDecimal.ZERO);
             String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "BANK_TRANSFER";
+
+            java.util.ArrayList<JournalLineRequest> lines = new java.util.ArrayList<>();
+            lines.add(new JournalLineRequest(exp.getId(), grossPayout, BigDecimal.ZERO,
+                    "Dermatology payout: " + providerName + " (" + payoutNumber + ")", "DERMATOLOGY"));
+            if (tds.signum() > 0) {
+                Account tdsPayable = accountingService.ensureSystemAccount(
+                        "2150", "TDS Payable (Withholding Tax)",
+                        AccountType.LIABILITY, "TAX_PAYABLE", NormalBalance.CREDIT,
+                        "Nepal withholding tax (TDS) deducted on specialist/consultant payouts");
+                lines.add(new JournalLineRequest(tdsPayable.getId(), BigDecimal.ZERO, tds,
+                        "TDS withheld on payout " + payoutNumber + " — " + providerName, "DERMATOLOGY"));
+            }
+            if (netCash.signum() > 0) {
+                lines.add(new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, netCash,
+                        "Net paid to " + providerName + " via " + method, "DERMATOLOGY"));
+            }
+
             var posted = accountingService.createSystemJournal(new JournalCreateRequest(
                     VoucherType.PAYMENT,
                     entryDate != null ? entryDate : LocalDate.now(),
-                    "Dermatology specialist payout " + payoutNumber + " — " + providerName + " via " + method,
+                    "Dermatology specialist payout " + payoutNumber + " — " + providerName + " via " + method
+                            + (tds.signum() > 0 ? " (TDS " + tds + ")" : ""),
                     "DERM_PROVIDER_PAYOUT",
                     payoutId,
                     true,
-                    List.of(
-                            new JournalLineRequest(exp.getId(), amount, BigDecimal.ZERO,
-                                    "Dermatology payout: " + providerName + " (" + payoutNumber + ")", "DERMATOLOGY"),
-                            new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, amount,
-                                    "Paid " + providerName + " via " + method, "DERMATOLOGY")
-                    )
+                    lines
             ));
             return posted.id();
         } catch (Exception ex) {
-            recordFailure("DERMATOLOGY", "DERM_PROVIDER_PAYOUT", payoutId, payoutNumber, amount, ex);
+            recordFailure("DERMATOLOGY", "DERM_PROVIDER_PAYOUT", payoutId, payoutNumber, grossPayout, ex);
             return null;
         }
     }

@@ -275,12 +275,26 @@ export function DermatologyProceduresPage() {
     setConsumableItemId(s.consumableItemId != null ? String(s.consumableItemId) : '');
     setConsumableQty(s.consumableQty != null ? String(s.consumableQty) : '');
     setInjectionPoints(parseInjectionMap(s.injectionMapJson));
-    setSafetyChecks({
+    let parsedSafety = {
       noIsotretinoin: s.status === 'COMPLETED',
       notPregnant: s.status === 'COMPLETED',
       eyeShields: s.status === 'COMPLETED',
       noInfection: s.status === 'COMPLETED',
-    });
+    };
+    if (s.safetyChecklistJson) {
+      try {
+        const saved = JSON.parse(s.safetyChecklistJson);
+        parsedSafety = {
+          noIsotretinoin: Boolean(saved.noIsotretinoin),
+          notPregnant: Boolean(saved.notPregnant),
+          eyeShields: Boolean(saved.eyeShields),
+          noInfection: Boolean(saved.noInfection),
+        };
+      } catch {
+        // ignore malformed legacy json
+      }
+    }
+    setSafetyChecks(parsedSafety);
   };
 
   const applyLaserPreset = (preset: LaserParameterPreset) => {
@@ -317,6 +331,7 @@ export function DermatologyProceduresPage() {
         consumableItemId: editSession.consumableDeducted ? undefined : consumableItemId ? Number(consumableItemId) : 0,
         consumableQty: editSession.consumableDeducted ? undefined : consumableQty ? Number(consumableQty) : 0,
         injectionMapJson: injectionPoints.length > 0 ? JSON.stringify(injectionPoints) : '',
+        safetyChecklistJson: JSON.stringify(safetyChecks),
       });
       toast.success(t('Laser parameters & session updated'));
       setEditSession(null);

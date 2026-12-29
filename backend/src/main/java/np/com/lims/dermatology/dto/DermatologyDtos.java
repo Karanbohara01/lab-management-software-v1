@@ -178,7 +178,8 @@ public final class DermatologyDtos {
             String adverseReaction,
             Long consumableItemId,
             BigDecimal consumableQty,
-            String injectionMapJson
+            String injectionMapJson,
+            String safetyChecklistJson
     ) {}
 
     public record SessionResponse(
@@ -217,6 +218,7 @@ public final class DermatologyDtos {
             BigDecimal consumableQty,
             boolean consumableDeducted,
             String injectionMapJson,
+            String safetyChecklistJson,
             BigDecimal feeAmount,
             BigDecimal discountAmount,
             BigDecimal paidAmount,
@@ -379,6 +381,7 @@ public final class DermatologyDtos {
             BigDecimal graftPricePerUnit,
             BigDecimal packageFee,
             BigDecimal paidAmount,
+            String paymentMethod,
             String status,
             String operativeNotes,
             String postOpInstructions
@@ -392,6 +395,7 @@ public final class DermatologyDtos {
             String patientMrn,
             String patientPhone,
             Long visitId,
+            Long encounterId,
             LocalDate procedureDate,
             String technique,
             String norwoodStage,
@@ -416,6 +420,10 @@ public final class DermatologyDtos {
             BigDecimal graftPricePerUnit,
             BigDecimal packageFee,
             BigDecimal paidAmount,
+            String paymentStatus,
+            String paymentMethod,
+            Long invoiceId,
+            String invoiceNumber,
             String status,
             String operativeNotes,
             String postOpInstructions,
@@ -423,6 +431,7 @@ public final class DermatologyDtos {
     ) {}
 
     public record DermPayoutPreviewResponse(
+            Long providerId,
             String providerName,
             LocalDate periodFrom,
             LocalDate periodTo,
@@ -431,10 +440,14 @@ public final class DermatologyDtos {
             BigDecimal consumableDeduction,
             BigDecimal netCommissionableBase,
             BigDecimal commissionPct,
-            BigDecimal payoutAmount
+            BigDecimal payoutAmount,
+            BigDecimal tdsPct,
+            BigDecimal tdsAmount,
+            BigDecimal netPayableAmount
     ) {}
 
     public record DermPayoutRequest(
+            Long providerId,
             @NotBlank String providerName,
             String providerRole,
             @NotNull LocalDate periodFrom,
@@ -443,6 +456,7 @@ public final class DermatologyDtos {
             BigDecimal grossProcedureRevenue,
             BigDecimal consumableDeduction,
             @NotNull BigDecimal commissionPct,
+            BigDecimal tdsPct,
             String notes
     ) {}
 
@@ -453,6 +467,7 @@ public final class DermatologyDtos {
     public record DermPayoutResponse(
             Long id,
             String payoutNumber,
+            Long providerId,
             String providerName,
             String providerRole,
             LocalDate periodFrom,
@@ -463,6 +478,9 @@ public final class DermatologyDtos {
             BigDecimal netCommissionableBase,
             BigDecimal commissionPct,
             BigDecimal payoutAmount,
+            BigDecimal tdsPct,
+            BigDecimal tdsAmount,
+            BigDecimal netPayableAmount,
             String status,
             String paymentMethod,
             Instant paidAt,

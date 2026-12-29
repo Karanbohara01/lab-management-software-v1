@@ -367,6 +367,7 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
   const [periodTo, setPeriodTo] = useState(isoDaysAgo(0));
   const [commissionPct, setCommissionPct] = useState('35');
   const [consumableDeduction, setConsumableDeduction] = useState('0');
+  const [tdsPct, setTdsPct] = useState('15');
   const [notes, setNotes] = useState('');
   const [preview, setPreview] = useState<DermPayoutPreview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -376,6 +377,11 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
   const [payMethod, setPayMethod] = useState('BANK_TRANSFER');
   const [payBusy, setPayBusy] = useState(false);
 
+  const matchedDoctor = useMemo(
+    () => doctors.find((d) => d.fullName.trim().toLowerCase() === providerName.trim().toLowerCase()) ?? null,
+    [doctors, providerName],
+  );
+
   const runPreview = async () => {
     if (!providerName.trim()) {
       toast.error(t('Enter or select a clinician / therapist name first'));
@@ -384,11 +390,13 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
     setPreviewBusy(true);
     try {
       const res = await dermatologyApi.payouts.preview({
+        providerId: matchedDoctor?.id ?? undefined,
         providerName: providerName.trim(),
         fromDate: periodFrom,
         toDate: periodTo,
         commissionPct: Number(commissionPct) || 0,
         consumableDeduction: Number(consumableDeduction) || 0,
+        tdsPct: Number(tdsPct) || 0,
       });
       setPreview(res);
     } catch (err) {
@@ -407,6 +415,7 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
     setSaving(true);
     try {
       await dermatologyApi.payouts.create({
+        providerId: matchedDoctor?.id ?? null,
         providerName: providerName.trim(),
         providerRole,
         periodFrom,
@@ -415,6 +424,7 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
         grossProcedureRevenue: preview?.grossProcedureRevenue,
         consumableDeduction: Number(consumableDeduction) || 0,
         commissionPct: Number(commissionPct) || 0,
+        tdsPct: Number(tdsPct) || 0,
         notes: notes.trim() || undefined,
       });
       toast.success(t('Provider commission payout created'));
@@ -570,8 +580,10 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono">
-                        <div className="font-bold text-foreground">{formatMoney(p.payoutAmount)}</div>
-                        <div className="text-[10px] text-muted">{p.commissionPct}% {t('net')}</div>
+                        <div className="font-bold text-foreground">{formatMoney(p.netPayableAmount ?? p.payoutAmount)}</div>
+                        <div className="text-[10px] text-muted">
+                          {p.commissionPct}%{p.tdsAmount > 0 ? ` · TDS -${formatMoney(p.tdsAmount)}` : ` ${t('net')}`}
+                        </div>
                       </td>
                       <td className="px-3 py-2.5">
                         <Badge tone={p.status === 'PAID' ? 'success' : 'warning'}>{p.status}</Badge>
@@ -655,6 +667,15 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
               onChange={(e) => setCommissionPct(e.target.value)}
               required
             />
+            <Input
+              label={t('Nepal TDS Withholding (%)')}
+              type="number"
+              step="0.5"
+              min="0"
+              max="100"
+              value={tdsPct}
+              onChange={(e) => setTdsPct(e.target.value)}
+            />
           </div>
 
           <div className="flex items-center justify-between rounded-lg border border-border bg-surface-muted/40 p-3">
@@ -668,7 +689,13 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
                   <div>
                     {t('Net Base')}: <span className="font-mono">{formatMoney(preview.netCommissionableBase)}</span> ×{' '}
                     {preview.commissionPct}% ={' '}
-                    <span className="font-mono text-sm font-bold text-emerald-600">{formatMoney(preview.payoutAmount)}</span>
+                    <span className="font-mono font-semibold">{formatMoney(preview.payoutAmount)}</span>
+                    {preview.tdsAmount > 0 && (
+                      <>
+                        {' '}− TDS ({preview.tdsPct}%): <span className="font-mono text-amber-600">{formatMoney(preview.tdsAmount)}</span>
+                      </>
+                    )}
+                    {' '}→ <span className="font-mono text-sm font-bold text-emerald-600">{formatMoney(preview.netPayableAmount)}</span>
                   </div>
                 </div>
               ) : (
@@ -714,8 +741,13 @@ export function DermProviderPayoutsPanel({ canBill }: { canBill: boolean }) {
                 {payModal.periodFrom} → {payModal.periodTo} ({payModal.sessionsCount} {t('cases')})
               </div>
               <div className="pt-1 font-mono text-base font-bold text-foreground">
-                {formatMoney(payModal.payoutAmount)}
+                {formatMoney(payModal.netPayableAmount ?? payModal.payoutAmount)}
               </div>
+              {payModal.tdsAmount > 0 && (
+                <div className="text-[11px] text-amber-600 font-mono">
+                  {t('Gross')} {formatMoney(payModal.payoutAmount)} − TDS ({payModal.tdsPct}%) {formatMoney(payModal.tdsAmount)} → GL 2150
+                </div>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-foreground">{t('Payment Mode')}</label>

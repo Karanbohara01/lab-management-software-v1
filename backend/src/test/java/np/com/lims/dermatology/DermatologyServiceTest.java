@@ -368,16 +368,18 @@ class DermatologyServiceTest {
     }
 
     @Test
-    void updateSession_completeDeductsConsumableOnce_andPersistsInjectionMap() {
+    void updateSession_completeDeductsConsumableOnce_andPersistsInjectionMapAndSafetyChecklist() {
         String mapJson = "[{\"id\":\"1\",\"x\":50,\"y\":40,\"zone\":\"Glabella\",\"units\":\"12U\"}]";
+        String safetyJson = "{\"noIsotretinoin\":true,\"notPregnant\":true,\"eyeShields\":true,\"noInfection\":true}";
         SessionResponse completed = service.updateSession(99L, new UpdateSessionRequest(
                 "COMPLETED", "Upper Face", "30G Syringe", null, null, null, null, null, null,
                 true, true, "Dr. Bista", "No rubbing for 4h", null,
-                42L, new BigDecimal("1.00"), mapJson
+                42L, new BigDecimal("1.00"), mapJson, safetyJson
         ));
 
         assertTrue(completed.consumableDeducted());
         assertEquals(mapJson, completed.injectionMapJson());
+        assertEquals(safetyJson, completed.safetyChecklistJson());
         assertEquals(1, deductedStocks.size());
         assertEquals("42:1.00:PROC-20261205-001-ABCD", deductedStocks.get(0));
 
@@ -385,7 +387,7 @@ class DermatologyServiceTest {
         service.updateSession(99L, new UpdateSessionRequest(
                 "COMPLETED", "Upper Face", "30G Syringe", null, null, null, null, null, null,
                 true, true, "Dr. Bista", "Updated notes", null,
-                42L, new BigDecimal("1.00"), mapJson
+                42L, new BigDecimal("1.00"), mapJson, safetyJson
         ));
         assertEquals(1, deductedStocks.size());
     }

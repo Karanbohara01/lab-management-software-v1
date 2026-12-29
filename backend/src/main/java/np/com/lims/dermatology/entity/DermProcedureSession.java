@@ -125,6 +125,9 @@ public class DermProcedureSession extends BaseEntity {
     @Column(name = "injection_map_json", columnDefinition = "LONGTEXT")
     private String injectionMapJson;
 
+    @Column(name = "safety_checklist_json", columnDefinition = "TEXT")
+    private String safetyChecklistJson;
+
     @Column(name = "fee_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal feeAmount = BigDecimal.ZERO;
 
@@ -483,5 +486,13 @@ public class DermProcedureSession extends BaseEntity {
 
     public void setInjectionMapJson(String injectionMapJson) {
         this.injectionMapJson = injectionMapJson;
+    }
+
+    public String getSafetyChecklistJson() {
+        return safetyChecklistJson;
+    }
+
+    public void setSafetyChecklistJson(String safetyChecklistJson) {
+        this.safetyChecklistJson = safetyChecklistJson;
     }
 }

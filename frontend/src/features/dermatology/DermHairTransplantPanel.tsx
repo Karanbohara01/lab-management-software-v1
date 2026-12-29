@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Edit2, Plus, Printer, Scissors } from 'lucide-react';
+import { CheckCircle2, Edit2, FileCheck2, Plus, Printer, Scissors } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { useBranding } from '@/hooks/useBranding';
 import { PatientPicker } from '@/features/patients/PatientPicker';
@@ -93,10 +93,25 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
   const [graftPricePerUnit, setGraftPricePerUnit] = useState('55');
   const [packageFee, setPackageFee] = useState('150000');
   const [paidAmount, setPaidAmount] = useState('0');
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [status, setStatus] = useState('PLANNED');
   const [operativeNotes, setOperativeNotes] = useState('');
   const [postOpInstructions, setPostOpInstructions] = useState(DEFAULT_POST_OP_BILINGUAL);
   const [saving, setSaving] = useState(false);
+  const [issuingId, setIssuingId] = useState<number | null>(null);
+
+  const handleIssueInvoice = async (c: HairTransplantCase) => {
+    setIssuingId(c.id);
+    try {
+      const updated = await dermatologyApi.hairTransplants.issueInvoice(c.id);
+      toast.success(t('Issued IRD Tax Invoice {num}', { num: updated.invoiceNumber ?? '' }));
+      refetch();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('Failed to issue IRD tax invoice'));
+    } finally {
+      setIssuingId(null);
+    }
+  };
 
   const openNew = () => {
     setEditing(null);
@@ -125,6 +140,7 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
     setGraftPricePerUnit('55');
     setPackageFee('154000');
     setPaidAmount('0');
+    setPaymentMethod('CASH');
     setStatus('PLANNED');
     setOperativeNotes('');
     setPostOpInstructions(DEFAULT_POST_OP_BILINGUAL);
@@ -158,6 +174,7 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
     setGraftPricePerUnit(String(c.graftPricePerUnit ?? 0));
     setPackageFee(String(c.packageFee ?? 0));
     setPaidAmount(String(c.paidAmount ?? 0));
+    setPaymentMethod(c.paymentMethod ?? 'CASH');
     setStatus(c.status);
     setOperativeNotes(c.operativeNotes ?? '');
     setPostOpInstructions(c.postOpInstructions ?? DEFAULT_POST_OP_BILINGUAL);
@@ -211,6 +228,7 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
       graftPricePerUnit: Math.max(0, Number(graftPricePerUnit) || 0),
       packageFee: Math.max(0, Number(packageFee) || 0),
       paidAmount: Math.max(0, Number(paidAmount) || 0),
+      paymentMethod,
       status,
       operativeNotes: operativeNotes.trim() || undefined,
       postOpInstructions: postOpInstructions.trim() || undefined,
@@ -352,12 +370,26 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
                         <td className="px-3 py-2.5 text-right font-mono">
                           <div className="font-semibold text-foreground">{formatMoney(c.packageFee)}</div>
                           <div className="text-[11px] text-emerald-600">{t('Paid')}: {formatMoney(c.paidAmount)}</div>
+                          {c.invoiceNumber && (
+                            <div className="text-[10px] font-semibold text-primary">{c.invoiceNumber}</div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5">
                           <Badge tone={STATUS_TONE[c.status] ?? 'neutral'}>{c.status.replace('_', ' ')}</Badge>
                         </td>
                         <td className="px-3 py-2.5 text-right">
                           <div className="inline-flex items-center gap-1">
+                            {canWrite && c.patientId && !c.invoiceId && c.packageFee > 0 && c.status !== 'CANCELLED' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={issuingId === c.id}
+                                onClick={() => handleIssueInvoice(c)}
+                                title={t('Issue Official IRD Tax Invoice')}
+                              >
+                                <FileCheck2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                              </Button>
+                            )}
                             <Button variant="ghost" size="sm" onClick={() => setPrintCase(c)} title={t('Print Operative Graft Report')}>
                               <Printer className="h-3.5 w-3.5" aria-hidden />
                             </Button>
@@ -570,7 +602,7 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
             <Input label={t('Implant End')} type="time" value={implantationEndTime} onChange={(e) => setImplantationEndTime(e.target.value)} />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-4 items-end">
+          <div className="grid gap-3 sm:grid-cols-5 items-end">
             <Input
               label={t('Rate / Graft (NPR)')}
               type="number"
@@ -584,9 +616,22 @@ export function DermHairTransplantPanel({ canWrite }: { canWrite: boolean }) {
             />
             <Input label={t('Total Package Fee (NPR)')} type="number" min="0" value={packageFee} onChange={(e) => setPackageFee(e.target.value)} />
             <Input label={t('Paid Amount (NPR)')} type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} />
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-foreground">{t('Payment Mode')}</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
+              >
+                <option value="CASH">{t('Cash')}</option>
+                <option value="DIGITAL_WALLET">{t('FonePay / QR')}</option>
+                <option value="CARD">{t('Card')}</option>
+                <option value="BANK_TRANSFER">{t('Bank Transfer')}</option>
+              </select>
+            </div>
             <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface-muted/30 px-3 text-xs font-medium text-foreground">
               <input type="checkbox" checked={prpAdjunct} onChange={(e) => setPrpAdjunct(e.target.checked)} />
-              {t('Intra-Op PRP Adjunct')}
+              {t('Intra-Op PRP')}
             </label>
           </div>
 

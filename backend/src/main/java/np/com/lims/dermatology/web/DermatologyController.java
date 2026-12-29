@@ -310,6 +310,12 @@ public class DermatologyController {
         return enterpriseService.listHairTransplants();
     }
 
+    @GetMapping("/hair-transplants/by-patient/{patientId}")
+    @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
+    public List<HairTransplantResponse> listHairTransplantsByPatient(@PathVariable Long patientId) {
+        return enterpriseService.listHairTransplantsByPatient(patientId);
+    }
+
     @PostMapping("/hair-transplants")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_CLINICAL')")
@@ -325,6 +331,23 @@ public class DermatologyController {
         return enterpriseService.updateHairTransplant(id, req);
     }
 
+    @PostMapping("/hair-transplants/{id}/collect-payment")
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_WRITE', 'PERM_DERMATOLOGY_BILLING')")
+    public HairTransplantResponse collectHairTransplantPayment(
+            @PathVariable Long id,
+            @Valid @RequestBody CollectPaymentRequest req) {
+        return enterpriseService.collectHairTransplantPayment(id, req);
+    }
+
+    @PostMapping("/hair-transplants/{id}/issue-invoice")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyAuthority('PERM_DERMATOLOGY_BILLING', 'PERM_DERMATOLOGY_WRITE')")
+    public HairTransplantResponse issueHairTransplantInvoice(
+            @PathVariable Long id,
+            @RequestBody(required = false) IssueDermInvoiceRequest req) {
+        return enterpriseService.issueHairTransplantInvoice(id, req);
+    }
+
     // --- Provider Commission & Payout Ledger ---
 
     @GetMapping("/payouts")
@@ -336,12 +359,14 @@ public class DermatologyController {
     @GetMapping("/payouts/preview")
     @PreAuthorize("hasAuthority('PERM_DERMATOLOGY_READ')")
     public DermPayoutPreviewResponse previewPayout(
+            @RequestParam(required = false) Long providerId,
             @RequestParam String providerName,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
             @RequestParam(required = false) java.math.BigDecimal commissionPct,
-            @RequestParam(required = false) java.math.BigDecimal consumableDeduction) {
-        return enterpriseService.previewPayout(providerName, fromDate, toDate, commissionPct, consumableDeduction);
+            @RequestParam(required = false) java.math.BigDecimal consumableDeduction,
+            @RequestParam(required = false) java.math.BigDecimal tdsPct) {
+        return enterpriseService.previewPayout(providerId, providerName, fromDate, toDate, commissionPct, consumableDeduction, tdsPct);
     }
 
     @PostMapping("/payouts")

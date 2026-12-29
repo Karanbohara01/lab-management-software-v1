@@ -132,6 +132,7 @@ export interface DermSession {
   consumableQty: number | null;
   consumableDeducted: boolean;
   injectionMapJson: string | null;
+  safetyChecklistJson?: string | null;
   feeAmount: number;
   discountAmount: number;
   paidAmount: number;
@@ -259,6 +260,7 @@ export interface UpdateDermSessionRequest {
   consumableItemId?: number | null;
   consumableQty?: number | null;
   injectionMapJson?: string | null;
+  safetyChecklistJson?: string | null;
 }
 
 export interface InjectionPoint {
@@ -344,6 +346,7 @@ export interface HairTransplantCase {
   patientMrn: string | null;
   patientPhone: string | null;
   visitId: number | null;
+  encounterId: number | null;
   procedureDate: string;
   technique: string;
   norwoodStage: string | null;
@@ -368,6 +371,10 @@ export interface HairTransplantCase {
   graftPricePerUnit: number;
   packageFee: number;
   paidAmount: number;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  paymentMethod: string | null;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
   status: string;
   operativeNotes: string | null;
   postOpInstructions: string | null;
@@ -402,12 +409,14 @@ export interface HairTransplantPayload {
   graftPricePerUnit: number;
   packageFee: number;
   paidAmount: number;
+  paymentMethod?: string;
   status: string;
   operativeNotes?: string;
   postOpInstructions?: string;
 }
 
 export interface DermPayoutPreview {
+  providerId: number | null;
   providerName: string;
   periodFrom: string;
   periodTo: string;
@@ -417,11 +426,15 @@ export interface DermPayoutPreview {
   netCommissionableBase: number;
   commissionPct: number;
   payoutAmount: number;
+  tdsPct: number;
+  tdsAmount: number;
+  netPayableAmount: number;
 }
 
 export interface DermPayout {
   id: number;
   payoutNumber: string;
+  providerId: number | null;
   providerName: string;
   providerRole: string;
   periodFrom: string;
@@ -432,6 +445,9 @@ export interface DermPayout {
   netCommissionableBase: number;
   commissionPct: number;
   payoutAmount: number;
+  tdsPct: number;
+  tdsAmount: number;
+  netPayableAmount: number;
   status: string;
   paymentMethod: string | null;
   paidAt: string | null;
@@ -441,6 +457,7 @@ export interface DermPayout {
 }
 
 export interface DermPayoutCreatePayload {
+  providerId?: number | null;
   providerName: string;
   providerRole: string;
   periodFrom: string;
@@ -449,5 +466,6 @@ export interface DermPayoutCreatePayload {
   grossProcedureRevenue?: number;
   consumableDeduction: number;
   commissionPct: number;
+  tdsPct?: number;
   notes?: string;
 }

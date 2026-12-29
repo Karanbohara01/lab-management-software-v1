@@ -18,12 +18,13 @@ export function PatientDermatologyTab({ patientId }: { patientId: number }) {
 
   const { data, loading, error, refetch } = useQuery(
     async () => {
-      const [visits, sessionsPage, photos] = await Promise.all([
+      const [visits, sessionsPage, photos, transplants] = await Promise.all([
         dermatologyApi.visits.byPatient(patientId),
         dermatologyApi.sessions.list({ patientId, size: 50 }),
         dermatologyApi.photos.list({ patientId }),
+        dermatologyApi.hairTransplants.byPatient(patientId).catch(() => []),
       ]);
-      return { visits, sessions: sessionsPage.content, photos };
+      return { visits, sessions: sessionsPage.content, photos, transplants };
     },
     [patientId],
   );
@@ -58,7 +59,7 @@ export function PatientDermatologyTab({ patientId }: { patientId: number }) {
   if (loading && !data) return <LoadingState label={t('Loading Dermatology history…')} />;
   if (error || !data) return <ErrorState message={error || t('Failed to load dermatology records')} onRetry={refetch} />;
 
-  const { visits, sessions, photos } = data;
+  const { visits, sessions, photos, transplants } = data;
 
   return (
     <div className="space-y-5">
@@ -274,6 +275,34 @@ export function PatientDermatologyTab({ patientId }: { patientId: number }) {
           )}
         </CardBody>
       </Card>
+
+      {transplants.length > 0 && (
+        <Card>
+          <CardHeader title={`${t('Hair Transplant (FUE / DHI) Cases')} (${transplants.length})`} />
+          <CardBody>
+            <div className="divide-y divide-border">
+              {transplants.map((ht) => (
+                <div key={ht.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0 text-xs">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-foreground">{ht.caseNumber}</span>
+                      <Badge tone={ht.status === 'COMPLETED' ? 'success' : 'info'}>{ht.status.replace(/_/g, ' ')}</Badge>
+                      {ht.invoiceNumber && <Badge tone="neutral">{ht.invoiceNumber}</Badge>}
+                    </div>
+                    <div className="mt-1 text-muted">
+                      {ht.procedureDate} · {ht.technique} ({ht.totalGrafts.toLocaleString()} grafts / {ht.totalHairs.toLocaleString()} hairs) · {ht.leadSurgeon}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono">
+                    <div className="font-semibold text-foreground">{formatMoney(ht.packageFee)}</div>
+                    <div className="text-[11px] text-emerald-600">{t('Paid')}: {formatMoney(ht.paidAmount)}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardBody>
+        </Card>
+      )}
 
       {photos.length > 0 && (
         <Card>

@@ -37,6 +37,9 @@ public class DermHairTransplant extends BaseEntity {
     @Column(name = "visit_id")
     private Long visitId;
 
+    @Column(name = "encounter_id")
+    private Long encounterId;
+
     @Column(name = "procedure_date", nullable = false)
     private LocalDate procedureDate;
 
@@ -109,6 +112,18 @@ public class DermHairTransplant extends BaseEntity {
     @Column(name = "paid_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal paidAmount = BigDecimal.ZERO;
 
+    @Column(name = "payment_status", nullable = false, length = 24)
+    private String paymentStatus = "UNPAID";
+
+    @Column(name = "payment_method", length = 32)
+    private String paymentMethod;
+
+    @Column(name = "invoice_id")
+    private Long invoiceId;
+
+    @Column(name = "invoice_number", length = 60)
+    private String invoiceNumber;
+
     @Column(nullable = false, length = 30)
     private String status = "PLANNED";
 
@@ -138,6 +153,8 @@ public class DermHairTransplant extends BaseEntity {
     public void setPatientPhone(String patientPhone) { this.patientPhone = patientPhone; }
     public Long getVisitId() { return visitId; }
     public void setVisitId(Long visitId) { this.visitId = visitId; }
+    public Long getEncounterId() { return encounterId; }
+    public void setEncounterId(Long encounterId) { this.encounterId = encounterId; }
     public LocalDate getProcedureDate() { return procedureDate; }
     public void setProcedureDate(LocalDate procedureDate) { this.procedureDate = procedureDate; }
     public String getTechnique() { return technique; }
@@ -186,6 +203,14 @@ public class DermHairTransplant extends BaseEntity {
     public void setPackageFee(BigDecimal packageFee) { this.packageFee = packageFee; }
     public BigDecimal getPaidAmount() { return paidAmount; }
     public void setPaidAmount(BigDecimal paidAmount) { this.paidAmount = paidAmount; }
+    public String getPaymentStatus() { return paymentStatus; }
+    public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public Long getInvoiceId() { return invoiceId; }
+    public void setInvoiceId(Long invoiceId) { this.invoiceId = invoiceId; }
+    public String getInvoiceNumber() { return invoiceNumber; }
+    public void setInvoiceNumber(String invoiceNumber) { this.invoiceNumber = invoiceNumber; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getOperativeNotes() { return operativeNotes; }

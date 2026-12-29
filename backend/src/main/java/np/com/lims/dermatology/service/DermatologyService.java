@@ -402,7 +402,19 @@ public class DermatologyService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Status is required");
         }
         String previous = visit.getStatus();
-        visit.setStatus(status.trim().toUpperCase());
+        String nextStatus = status.trim().toUpperCase();
+        if ("CANCELLED".equals(nextStatus) && !"CANCELLED".equalsIgnoreCase(previous)) {
+            if (visit.getInvoiceId() != null) {
+                throw ApiException.conflict(
+                        "Cannot cancel visit " + visit.getVisitNumber()
+                                + " because official IRD Invoice " + visit.getInvoiceNumber()
+                                + " is already issued. Issue a Credit Note on the invoice first.");
+            }
+            if (accountingBridgeService != null && visit.getPaidAmount() != null && visit.getPaidAmount().signum() > 0) {
+                accountingBridgeService.reverseDermVisitFeeJournals(visit.getId(), "Visit " + visit.getVisitNumber() + " cancelled");
+            }
+        }
+        visit.setStatus(nextStatus);
         DermVisit saved = visitRepository.save(visit);
         syncVisitEncounterStatus(saved);
         VisitResponse response = toVisitResponse(saved);
@@ -747,6 +759,7 @@ public class DermatologyService {
         if (req.postCareNotes() != null) s.setPostCareNotes(req.postCareNotes());
         if (req.adverseReaction() != null) s.setAdverseReaction(req.adverseReaction());
         if (req.injectionMapJson() != null) s.setInjectionMapJson(req.injectionMapJson());
+        if (req.safetyChecklistJson() != null) s.setSafetyChecklistJson(req.safetyChecklistJson());
 
         if (!s.isConsumableDeducted()) {
             if (req.consumableItemId() != null) {
@@ -758,7 +771,19 @@ public class DermatologyService {
         }
 
         if (req.status() != null && !req.status().isBlank()) {
+            String prevStatus = s.getStatus();
             String nextStatus = req.status().trim().toUpperCase();
+            if ("CANCELLED".equals(nextStatus) && !"CANCELLED".equalsIgnoreCase(prevStatus)) {
+                if (s.getInvoiceId() != null) {
+                    throw ApiException.conflict(
+                            "Cannot cancel session " + s.getSessionNumber()
+                                    + " because official IRD Invoice " + s.getInvoiceNumber()
+                                    + " is already issued. Issue a Credit Note on the invoice first.");
+                }
+                if (accountingBridgeService != null && s.getPaidAmount() != null && s.getPaidAmount().signum() > 0) {
+                    accountingBridgeService.reverseDermSessionFeeJournals(s.getId(), "Session " + s.getSessionNumber() + " cancelled");
+                }
+            }
             s.setStatus(nextStatus);
             if ("COMPLETED".equals(nextStatus) && s.getPerformedAt() == null) {
                 s.setPerformedAt(appClock.instant());
@@ -1331,6 +1356,7 @@ public class DermatologyService {
                 s.isConsentSigned(), s.getConsentSignatureData(), s.getConsentSignedAt(), s.getConsentSignedBy(),
                 s.isPatchTestDone(), s.getPostCareNotes(), s.getAdverseReaction(),
                 s.getConsumableItemId(), s.getConsumableQty(), s.isConsumableDeducted(), s.getInjectionMapJson(),
+                s.getSafetyChecklistJson(),
                 s.getFeeAmount(), s.getDiscountAmount(), s.getPaidAmount(), s.getPaymentStatus(), s.getPaymentMethod(),
                 s.getInvoiceId(), s.getInvoiceNumber()
         );

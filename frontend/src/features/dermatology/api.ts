@@ -129,21 +129,29 @@ export const dermatologyApi = {
   hairTransplants: {
     list: () =>
       httpClient.get<HairTransplantCase[]>('/dermatology/hair-transplants').then((r) => r.data),
+    byPatient: (patientId: number) =>
+      httpClient.get<HairTransplantCase[]>(`/dermatology/hair-transplants/by-patient/${patientId}`).then((r) => r.data),
     create: (payload: HairTransplantPayload) =>
       httpClient.post<HairTransplantCase>('/dermatology/hair-transplants', payload).then((r) => r.data),
     update: (id: number, payload: HairTransplantPayload) =>
       httpClient.put<HairTransplantCase>(`/dermatology/hair-transplants/${id}`, payload).then((r) => r.data),
+    collectPayment: (id: number, payload: { amount: number; paymentMethod?: string }) =>
+      httpClient.post<HairTransplantCase>(`/dermatology/hair-transplants/${id}/collect-payment`, payload).then((r) => r.data),
+    issueInvoice: (id: number, payload?: IssueDermInvoiceRequest) =>
+      httpClient.post<HairTransplantCase>(`/dermatology/hair-transplants/${id}/issue-invoice`, payload ?? {}).then((r) => r.data),
   },
 
   payouts: {
     list: () =>
       httpClient.get<DermPayout[]>('/dermatology/payouts').then((r) => r.data),
     preview: (params: {
+      providerId?: number | null;
       providerName: string;
       fromDate?: string;
       toDate?: string;
       commissionPct?: number;
       consumableDeduction?: number;
+      tdsPct?: number;
     }) =>
       httpClient.get<DermPayoutPreview>('/dermatology/payouts/preview', { params }).then((r) => r.data),
     create: (payload: DermPayoutCreatePayload) =>

@@ -1,6 +1,10 @@
 package np.com.lims.dermatology.service;
 
 import np.com.lims.accounting.service.AccountingBridgeService;
+import np.com.lims.billing.InvoiceService;
+import np.com.lims.billing.dto.BillingDtos;
+import np.com.lims.billing.entity.Invoice;
+import np.com.lims.billing.entity.PaymentMethod;
 import np.com.lims.common.audit.AuditService;
 import np.com.lims.common.exception.ApiException;
 import np.com.lims.common.exception.ErrorCode;
@@ -16,8 +20,12 @@ import np.com.lims.dermatology.repository.DermHairTransplantRepository;
 import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermProviderPayoutRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
+import np.com.lims.encounter.entity.EncounterType;
+import np.com.lims.encounter.service.EncounterService;
+import np.com.lims.order.entity.DiscountType;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +53,8 @@ public class DermatologyEnterpriseService {
     private final AuditService auditService;
     private final AppClock appClock;
     private final AccountingBridgeService accountingBridgeService;
+    private final InvoiceService invoiceService;
+    private final EncounterService encounterService;
 
     public DermatologyEnterpriseService(
             DermVisitRepository visitRepository,
@@ -56,6 +66,23 @@ public class DermatologyEnterpriseService {
             AuditService auditService,
             AppClock appClock,
             AccountingBridgeService accountingBridgeService) {
+        this(visitRepository, sessionRepository, hairTransplantRepository, payoutRepository,
+                patientRepository, sequenceService, auditService, appClock, accountingBridgeService, null, null);
+    }
+
+    @Autowired
+    public DermatologyEnterpriseService(
+            DermVisitRepository visitRepository,
+            DermProcedureSessionRepository sessionRepository,
+            DermHairTransplantRepository hairTransplantRepository,
+            DermProviderPayoutRepository payoutRepository,
+            PatientRepository patientRepository,
+            SequenceService sequenceService,
+            AuditService auditService,
+            AppClock appClock,
+            AccountingBridgeService accountingBridgeService,
+            InvoiceService invoiceService,
+            EncounterService encounterService) {
         this.visitRepository = visitRepository;
         this.sessionRepository = sessionRepository;
         this.hairTransplantRepository = hairTransplantRepository;
@@ -65,6 +92,8 @@ public class DermatologyEnterpriseService {
         this.auditService = auditService;
         this.appClock = appClock;
         this.accountingBridgeService = accountingBridgeService;
+        this.invoiceService = invoiceService;
+        this.encounterService = encounterService;
     }
 
     // ================= DERMATOLOGY, LASER & HAIR TRANSPLANT ANALYTICS =================
@@ -116,7 +145,6 @@ public class DermatologyEnterpriseService {
                 .filter(s -> "COMPLETED".equalsIgnoreCase(s.getStatus()))
                 .count();
 
-        // Package completion analytics across all multi-session packages touched in range
         Map<String, List<DermProcedureSession>> packages = new LinkedHashMap<>();
         for (DermProcedureSession s : sessions) {
             if (s.getPackageCode() != null && !s.getPackageCode().isBlank()) {
@@ -144,7 +172,6 @@ public class DermatologyEnterpriseService {
 
         long totalGrafts = transplants.stream().mapToLong(DermHairTransplant::getTotalGrafts).sum();
 
-        // Revenue by Category
         Map<String, long[]> catCount = new LinkedHashMap<>();
         Map<String, BigDecimal> catCollected = new LinkedHashMap<>();
         Map<String, BigDecimal> catDues = new LinkedHashMap<>();
@@ -174,7 +201,6 @@ public class DermatologyEnterpriseService {
                 .sorted(Comparator.comparing(CategoryRevenueRow::collected).reversed())
                 .toList();
 
-        // Top Procedures
         record ProcKey(String name, String category) {}
         Map<ProcKey, long[]> procCounts = new LinkedHashMap<>();
         Map<ProcKey, BigDecimal> procTotals = new LinkedHashMap<>();
@@ -192,8 +218,7 @@ public class DermatologyEnterpriseService {
                 .limit(10)
                 .toList();
 
-        // Provider Performance (Dermatologists, Transplant Surgeons, Laser Therapists)
-        Map<String, long[]> providerCounts = new LinkedHashMap<>(); // [0]=visits, [1]=sessions/cases
+        Map<String, long[]> providerCounts = new LinkedHashMap<>();
         Map<String, BigDecimal> providerRev = new LinkedHashMap<>();
         for (DermVisit v : visits) {
             String name = v.getDoctorName() != null && !v.getDoctorName().isBlank() ? v.getDoctorName().trim() : "Unassigned";
@@ -219,7 +244,6 @@ public class DermatologyEnterpriseService {
                 .sorted(Comparator.comparing(ProviderPerformanceRow::collected).reversed())
                 .toList();
 
-        // Daily Trend (bounded up to last 31 days of selected window so chart stays crisp)
         LocalDate trendStart = start.isBefore(end.minusDays(30)) ? end.minusDays(30) : start;
         Map<LocalDate, long[]> dayCounts = new LinkedHashMap<>();
         Map<LocalDate, BigDecimal> dayRev = new LinkedHashMap<>();
@@ -268,18 +292,37 @@ public class DermatologyEnterpriseService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<HairTransplantResponse> listHairTransplantsByPatient(Long patientId) {
+        return hairTransplantRepository.findByPatientIdOrderByProcedureDateDescIdDesc(patientId).stream()
+                .map(this::toHairTransplantResponse)
+                .toList();
+    }
+
     public HairTransplantResponse createHairTransplant(HairTransplantRequest req) {
         LocalDate procDate = req.procedureDate() != null ? req.procedureDate() : appClock.today();
         DermHairTransplant ht = new DermHairTransplant();
         ht.setCaseNumber(nextCaseNumber("DERM_HT", "HT", procDate));
         applyHairTransplantFields(ht, req, procDate);
+
+        // Link to existing visit's encounter or open a dedicated DERMATOLOGY encounter
+        if (ht.getVisitId() != null) {
+            TenantGuard.owned(visitRepository.findById(ht.getVisitId()), DermVisit::getOrganizationId)
+                    .map(DermVisit::getEncounterId)
+                    .ifPresent(ht::setEncounterId);
+        }
+        if (ht.getEncounterId() == null && encounterService != null) {
+            ht.setEncounterId(encounterService.openUnchecked(
+                    EncounterType.DERMATOLOGY, ht.getPatientId(), appClock.instant(), null, null, null).getId());
+        }
+
         DermHairTransplant saved = hairTransplantRepository.save(ht);
 
         if (accountingBridgeService != null && saved.getPaidAmount() != null && saved.getPaidAmount().signum() > 0) {
-            accountingBridgeService.onDermSessionPaymentCollected(
+            accountingBridgeService.onDermHairTransplantPaymentCollected(
                     saved.getId(), saved.getCaseNumber(), saved.getPatientName(),
                     "Hair Transplant (" + saved.getTechnique() + " · " + saved.getTotalGrafts() + " grafts)",
-                    saved.getPaidAmount(), "BANK_TRANSFER");
+                    saved.getPaidAmount(), saved.getPaymentMethod());
         }
         auditService.record(MODULE, "HAIR_TRANSPLANT_CREATE", "DermHairTransplant", saved.getId(),
                 "Created hair transplant operative case " + saved.getCaseNumber() + " (" + saved.getTotalGrafts()
@@ -289,23 +332,135 @@ public class DermatologyEnterpriseService {
     }
 
     public HairTransplantResponse updateHairTransplant(Long id, HairTransplantRequest req) {
-        DermHairTransplant ht = TenantGuard.owned(hairTransplantRepository.findById(id), DermHairTransplant::getOrganizationId)
-                .orElseThrow(() -> ApiException.notFound("HairTransplant", id));
+        DermHairTransplant ht = requireHairTransplant(id);
+        String prevStatus = ht.getStatus();
+        String nextStatus = req.status() != null && !req.status().isBlank() ? req.status().trim().toUpperCase() : prevStatus;
+        if ("CANCELLED".equals(nextStatus) && !"CANCELLED".equalsIgnoreCase(prevStatus) && ht.getInvoiceId() != null) {
+            throw ApiException.conflict(
+                    "Cannot cancel Hair Transplant " + ht.getCaseNumber()
+                            + " because official IRD Invoice " + ht.getInvoiceNumber()
+                            + " is already issued. Issue a Credit Note on the invoice first.");
+        }
+
         BigDecimal prevPaid = safe(ht.getPaidAmount());
         LocalDate procDate = req.procedureDate() != null ? req.procedureDate() : ht.getProcedureDate();
         applyHairTransplantFields(ht, req, procDate);
         DermHairTransplant saved = hairTransplantRepository.save(ht);
 
-        BigDecimal deltaPaid = safe(saved.getPaidAmount()).subtract(prevPaid);
-        if (accountingBridgeService != null && deltaPaid.signum() > 0) {
-            accountingBridgeService.onDermSessionPaymentCollected(
-                    saved.getId(), saved.getCaseNumber(), saved.getPatientName(),
-                    "Hair Transplant (" + saved.getTechnique() + " · " + saved.getTotalGrafts() + " grafts)",
-                    deltaPaid, "BANK_TRANSFER");
+        if ("CANCELLED".equals(saved.getStatus()) && !"CANCELLED".equalsIgnoreCase(prevStatus)) {
+            if (accountingBridgeService != null && prevPaid.signum() > 0) {
+                accountingBridgeService.reverseDermHairTransplantFeeJournals(
+                        saved.getId(), "Hair transplant case " + saved.getCaseNumber() + " cancelled");
+            }
+            if (encounterService != null && saved.getEncounterId() != null) {
+                encounterService.cancelIfPresent(saved.getEncounterId());
+            }
+        } else {
+            BigDecimal deltaPaid = safe(saved.getPaidAmount()).subtract(prevPaid);
+            if (deltaPaid.signum() > 0) {
+                if (saved.getInvoiceId() != null && invoiceService != null) {
+                    syncLinkedInvoicePayment(saved.getInvoiceId(), deltaPaid, saved.getPaymentMethod(), saved.getCaseNumber());
+                } else if (accountingBridgeService != null) {
+                    accountingBridgeService.onDermHairTransplantPaymentCollected(
+                            saved.getId(), saved.getCaseNumber(), saved.getPatientName(),
+                            "Hair Transplant (" + saved.getTechnique() + " · " + saved.getTotalGrafts() + " grafts)",
+                            deltaPaid, saved.getPaymentMethod());
+                }
+            }
+            if ("COMPLETED".equals(saved.getStatus()) && encounterService != null && saved.getEncounterId() != null) {
+                encounterService.closeIfPresent(saved.getEncounterId(), appClock.instant());
+            }
         }
+
         auditService.record(MODULE, "HAIR_TRANSPLANT_UPDATE", "DermHairTransplant", saved.getId(),
                 "Updated hair transplant case " + saved.getCaseNumber() + " (" + saved.getTotalGrafts() + " grafts, status " + saved.getStatus() + ")",
                 null, toHairTransplantResponse(saved));
+        return toHairTransplantResponse(saved);
+    }
+
+    public HairTransplantResponse collectHairTransplantPayment(Long id, CollectPaymentRequest req) {
+        DermHairTransplant ht = requireHairTransplant(id);
+        if ("CANCELLED".equalsIgnoreCase(ht.getStatus())) {
+            throw ApiException.conflict("Cannot collect payment for a cancelled hair transplant case");
+        }
+        BigDecimal fee = safe(ht.getPackageFee());
+        BigDecimal prevPaid = safe(ht.getPaidAmount());
+        BigDecimal newPaid = fee.signum() > 0 ? prevPaid.add(req.amount()).min(fee) : prevPaid.add(req.amount());
+        String method = req.paymentMethod() != null && !req.paymentMethod().isBlank()
+                ? req.paymentMethod().trim().toUpperCase() : "CASH";
+        ht.setPaidAmount(newPaid);
+        ht.setPaymentMethod(method);
+        ht.setPaymentStatus(computePaymentStatus(fee, newPaid));
+        DermHairTransplant saved = hairTransplantRepository.save(ht);
+
+        BigDecimal delta = newPaid.subtract(prevPaid);
+        if (delta.signum() > 0) {
+            if (saved.getInvoiceId() != null && invoiceService != null) {
+                syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getCaseNumber());
+            } else if (accountingBridgeService != null) {
+                accountingBridgeService.onDermHairTransplantPaymentCollected(
+                        saved.getId(), saved.getCaseNumber(), saved.getPatientName(),
+                        "Hair Transplant (" + saved.getTechnique() + " · " + saved.getTotalGrafts() + " grafts)",
+                        delta, method);
+            }
+        }
+        auditService.record(MODULE, "HAIR_TRANSPLANT_PAYMENT", "DermHairTransplant", id,
+                "Collected " + delta + " by " + method + " on hair transplant " + saved.getCaseNumber(),
+                null, toHairTransplantResponse(saved));
+        return toHairTransplantResponse(saved);
+    }
+
+    public HairTransplantResponse issueHairTransplantInvoice(Long id, IssueDermInvoiceRequest req) {
+        if (invoiceService == null) {
+            throw new ApiException(ErrorCode.INTERNAL_ERROR, "Invoice service unavailable");
+        }
+        DermHairTransplant ht = requireHairTransplant(id);
+        if ("CANCELLED".equalsIgnoreCase(ht.getStatus())) {
+            throw ApiException.conflict("Cannot issue an IRD tax invoice for a cancelled hair transplant case");
+        }
+        if (ht.getInvoiceId() != null) {
+            throw ApiException.conflict("IRD tax invoice already issued: " + ht.getInvoiceNumber());
+        }
+        if (ht.getPatientId() == null) {
+            throw ApiException.conflict("Link a registered patient (MRN) before issuing an IRD tax invoice");
+        }
+        BigDecimal fee = safe(ht.getPackageFee());
+        if (fee.signum() <= 0) {
+            throw ApiException.conflict("Cannot issue an IRD tax invoice for a zero-fee hair transplant case");
+        }
+
+        Patient patient = TenantGuard.owned(patientRepository.findById(ht.getPatientId()), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", ht.getPatientId()));
+
+        String lineName = truncate(
+                "Hair Transplant (" + ht.getTechnique() + " · " + ht.getTotalGrafts() + " grafts) — " + ht.getLeadSurgeon(),
+                160);
+        Invoice.LineInput line = new Invoice.LineInput("DERM-HT", lineName, fee, 1, BigDecimal.ZERO);
+
+        Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
+                patient,
+                "DERMATOLOGY",
+                ht.getCaseNumber(),
+                List.of(line),
+                DiscountType.NONE,
+                BigDecimal.ZERO,
+                req != null ? req.taxRate() : null,
+                req != null ? req.buyerPan() : null,
+                req != null ? req.notes() : null,
+                ht.getPaidAmount(),
+                mapPaymentMethod(ht.getPaymentMethod()),
+                ht.getEncounterId());
+
+        if (accountingBridgeService != null) {
+            accountingBridgeService.reverseDermHairTransplantFeeJournals(
+                    ht.getId(), "Superseded by official IRD Dermatology invoice " + invoice.getInvoiceNumber());
+        }
+        ht.setInvoiceId(invoice.getId());
+        ht.setInvoiceNumber(invoice.getInvoiceNumber());
+        DermHairTransplant saved = hairTransplantRepository.save(ht);
+        auditService.record(MODULE, "INVOICE_ISSUE", "DermHairTransplant", id,
+                "Issued IRD tax invoice " + invoice.getInvoiceNumber() + " for hair transplant " + saved.getCaseNumber(),
+                null, Map.of("invoiceId", invoice.getId(), "invoiceNumber", invoice.getInvoiceNumber()));
         return toHairTransplantResponse(saved);
     }
 
@@ -360,7 +515,14 @@ public class DermatologyEnterpriseService {
                 ? req.packageFee().max(BigDecimal.ZERO)
                 : perGraft.multiply(BigDecimal.valueOf(ht.getTotalGrafts()));
         ht.setPackageFee(pkgFee);
-        ht.setPaidAmount(req.paidAmount() != null ? req.paidAmount().max(BigDecimal.ZERO) : BigDecimal.ZERO);
+        BigDecimal paid = req.paidAmount() != null ? req.paidAmount().max(BigDecimal.ZERO) : BigDecimal.ZERO;
+        ht.setPaidAmount(paid);
+        ht.setPaymentStatus(computePaymentStatus(pkgFee, paid));
+        if (req.paymentMethod() != null && !req.paymentMethod().isBlank()) {
+            ht.setPaymentMethod(req.paymentMethod().trim().toUpperCase());
+        } else if (paid.signum() > 0 && (ht.getPaymentMethod() == null || ht.getPaymentMethod().isBlank())) {
+            ht.setPaymentMethod("CASH");
+        }
         ht.setStatus(req.status() != null && !req.status().isBlank() ? req.status().trim().toUpperCase() : "PLANNED");
         ht.setOperativeNotes(req.operativeNotes());
         ht.setPostOpInstructions(req.postOpInstructions());
@@ -379,25 +541,33 @@ public class DermatologyEnterpriseService {
     public DermPayoutPreviewResponse previewPayout(
             String providerName, LocalDate fromDate, LocalDate toDate,
             BigDecimal commissionPct, BigDecimal consumableDeduction) {
+        return previewPayout(null, providerName, fromDate, toDate, commissionPct, consumableDeduction, BigDecimal.ZERO);
+    }
+
+    @Transactional(readOnly = true)
+    public DermPayoutPreviewResponse previewPayout(
+            Long providerId, String providerName, LocalDate fromDate, LocalDate toDate,
+            BigDecimal commissionPct, BigDecimal consumableDeduction, BigDecimal tdsPct) {
         if (providerName == null || providerName.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Provider name is required");
         }
         LocalDate end = toDate != null ? toDate : appClock.today();
         LocalDate start = fromDate != null ? fromDate : end.withDayOfMonth(1);
-        String needle = providerName.trim().toLowerCase();
+        String exactNeedle = normalizeName(providerName);
 
         List<DermVisit> matchedVisits = visitRepository.findByVisitDateBetween(start, end).stream()
                 .filter(v -> !"CANCELLED".equalsIgnoreCase(v.getStatus()))
-                .filter(v -> v.getDoctorName() != null && v.getDoctorName().trim().toLowerCase().contains(needle))
+                .filter(v -> (providerId != null && providerId.equals(v.getDoctorId()))
+                        || exactNeedle.equals(normalizeName(v.getDoctorName())))
                 .toList();
         List<DermProcedureSession> matchedSessions = sessionRepository.findByScheduledDateBetween(start, end).stream()
                 .filter(s -> !"CANCELLED".equalsIgnoreCase(s.getStatus()))
-                .filter(s -> s.getPerformedBy() != null && s.getPerformedBy().trim().toLowerCase().contains(needle))
+                .filter(s -> exactNeedle.equals(normalizeName(s.getPerformedBy())))
                 .toList();
         List<DermHairTransplant> matchedTransplants = hairTransplantRepository
                 .findByProcedureDateBetweenOrderByProcedureDateDescIdDesc(start, end).stream()
                 .filter(h -> !"CANCELLED".equalsIgnoreCase(h.getStatus()))
-                .filter(h -> h.getLeadSurgeon() != null && h.getLeadSurgeon().trim().toLowerCase().contains(needle))
+                .filter(h -> exactNeedle.equals(normalizeName(h.getLeadSurgeon())))
                 .toList();
 
         int count = matchedVisits.size() + matchedSessions.size() + matchedTransplants.size();
@@ -409,14 +579,31 @@ public class DermatologyEnterpriseService {
         BigDecimal pct = commissionPct != null ? commissionPct.max(BigDecimal.ZERO).min(new BigDecimal("100")) : new BigDecimal("30.00");
         BigDecimal netBase = gross.subtract(consumable).max(BigDecimal.ZERO);
         BigDecimal payout = netBase.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal tdsRate = tdsPct != null ? tdsPct.max(BigDecimal.ZERO).min(new BigDecimal("100")) : BigDecimal.ZERO;
+        BigDecimal tdsAmt = payout.multiply(tdsRate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal netPayable = payout.subtract(tdsAmt).max(BigDecimal.ZERO);
 
         return new DermPayoutPreviewResponse(
-                providerName.trim(), start, end, count, gross, consumable, netBase, pct, payout);
+                providerId, providerName.trim(), start, end, count, gross, consumable, netBase, pct,
+                payout, tdsRate, tdsAmt, netPayable);
     }
 
     public DermPayoutResponse createPayout(DermPayoutRequest req) {
+        if (req.periodFrom().isAfter(req.periodTo())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Period start date cannot be after end date");
+        }
+        List<DermProviderPayout> overlaps = payoutRepository.findOverlappingPayouts(
+                req.providerId(), req.providerName(), req.periodFrom(), req.periodTo());
+        if (!overlaps.isEmpty()) {
+            DermProviderPayout existing = overlaps.get(0);
+            throw ApiException.conflict(
+                    "Overlapping payout " + existing.getPayoutNumber() + " already exists for "
+                            + existing.getProviderName() + " (" + existing.getPeriodFrom() + " to " + existing.getPeriodTo() + ")");
+        }
+
         DermPayoutPreviewResponse preview = previewPayout(
-                req.providerName(), req.periodFrom(), req.periodTo(), req.commissionPct(), req.consumableDeduction());
+                req.providerId(), req.providerName(), req.periodFrom(), req.periodTo(),
+                req.commissionPct(), req.consumableDeduction(), req.tdsPct());
         BigDecimal gross = req.grossProcedureRevenue() != null && req.grossProcedureRevenue().signum() >= 0
                 ? req.grossProcedureRevenue() : preview.grossProcedureRevenue();
         int sessionsCount = req.sessionsCount() != null && req.sessionsCount() >= 0
@@ -425,9 +612,13 @@ public class DermatologyEnterpriseService {
         BigDecimal pct = req.commissionPct().max(BigDecimal.ZERO).min(new BigDecimal("100"));
         BigDecimal netBase = gross.subtract(consumable).max(BigDecimal.ZERO);
         BigDecimal payoutAmt = netBase.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal tdsRate = req.tdsPct() != null ? req.tdsPct().max(BigDecimal.ZERO).min(new BigDecimal("100")) : BigDecimal.ZERO;
+        BigDecimal tdsAmt = payoutAmt.multiply(tdsRate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal netPayable = payoutAmt.subtract(tdsAmt).max(BigDecimal.ZERO);
 
         DermProviderPayout entity = new DermProviderPayout();
         entity.setPayoutNumber(nextCaseNumber("DERM_PAYOUT", "DPO", appClock.today()));
+        entity.setProviderId(req.providerId());
         entity.setProviderName(req.providerName().trim());
         entity.setProviderRole(req.providerRole() != null && !req.providerRole().isBlank()
                 ? req.providerRole().trim().toUpperCase() : "DERMATOLOGIST");
@@ -439,13 +630,17 @@ public class DermatologyEnterpriseService {
         entity.setNetCommissionableBase(netBase);
         entity.setCommissionPct(pct);
         entity.setPayoutAmount(payoutAmt);
+        entity.setTdsPct(tdsRate);
+        entity.setTdsAmount(tdsAmt);
+        entity.setNetPayableAmount(netPayable);
         entity.setStatus("APPROVED");
         entity.setNotes(req.notes());
 
         DermProviderPayout saved = payoutRepository.save(entity);
         auditService.record(MODULE, "PAYOUT_CREATE", "DermProviderPayout", saved.getId(),
                 "Created provider payout " + saved.getPayoutNumber() + " for " + saved.getProviderName()
-                        + " (NPR " + saved.getPayoutAmount() + ")",
+                        + " (Gross NPR " + saved.getPayoutAmount()
+                        + (tdsAmt.signum() > 0 ? ", TDS NPR " + tdsAmt + ", Net NPR " + netPayable : "") + ")",
                 null, toPayoutResponse(saved));
         return toPayoutResponse(saved);
     }
@@ -464,19 +659,68 @@ public class DermatologyEnterpriseService {
 
         if (accountingBridgeService != null && p.getPayoutAmount() != null && p.getPayoutAmount().signum() > 0) {
             Long jeId = accountingBridgeService.onDermProviderPayoutPaid(
-                    p.getId(), p.getPayoutNumber(), p.getProviderName(), p.getPayoutAmount(), method, appClock.today());
+                    p.getId(), p.getPayoutNumber(), p.getProviderName(),
+                    p.getPayoutAmount(), safe(p.getTdsAmount()), method, appClock.today());
             p.setJournalEntryId(jeId);
         }
 
         DermProviderPayout saved = payoutRepository.save(p);
         auditService.record(MODULE, "PAYOUT_PAID", "DermProviderPayout", saved.getId(),
                 "Settled provider payout " + saved.getPayoutNumber() + " for " + saved.getProviderName()
-                        + " (" + saved.getPayoutAmount() + " via " + method + ")",
+                        + " (Gross " + saved.getPayoutAmount() + ", TDS " + safe(saved.getTdsAmount())
+                        + ", Net " + safe(saved.getNetPayableAmount()) + " via " + method + ")",
                 null, toPayoutResponse(saved));
         return toPayoutResponse(saved);
     }
 
     // ================= HELPERS =================
+
+    private DermHairTransplant requireHairTransplant(Long id) {
+        return TenantGuard.owned(hairTransplantRepository.findById(id), DermHairTransplant::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("HairTransplant", id));
+    }
+
+    private void syncLinkedInvoicePayment(Long invoiceId, BigDecimal delta, String method, String ref) {
+        if (invoiceId == null || delta == null || delta.signum() <= 0 || invoiceService == null) {
+            return;
+        }
+        BillingDtos.Detail inv = invoiceService.get(invoiceId);
+        if (inv.balance() != null && inv.balance().signum() > 0) {
+            BigDecimal payAmt = delta.min(inv.balance());
+            if (payAmt.signum() > 0) {
+                invoiceService.recordPayment(invoiceId, new BillingDtos.PaymentRequest(
+                        payAmt, mapPaymentMethod(method), ref, "Synced from Hair Transplant"));
+            }
+        }
+    }
+
+    private static String computePaymentStatus(BigDecimal fee, BigDecimal paid) {
+        if (fee.signum() <= 0 || paid.compareTo(fee) >= 0) return "PAID";
+        if (paid.signum() > 0) return "PARTIAL";
+        return "UNPAID";
+    }
+
+    private static PaymentMethod mapPaymentMethod(String raw) {
+        if (raw == null || raw.isBlank()) return PaymentMethod.CASH;
+        return switch (raw.trim().toUpperCase()) {
+            case "CARD" -> PaymentMethod.CARD;
+            case "BANK_TRANSFER", "BANK" -> PaymentMethod.BANK_TRANSFER;
+            case "DIGITAL_WALLET", "ESEWA", "KHALTI", "FONEPAY", "QR" -> PaymentMethod.DIGITAL_WALLET;
+            case "CHEQUE" -> PaymentMethod.CHEQUE;
+            case "CREDIT" -> PaymentMethod.CREDIT;
+            default -> PaymentMethod.CASH;
+        };
+    }
+
+    private static String normalizeName(String raw) {
+        if (raw == null) return "";
+        return raw.trim().replaceAll("\\s+", " ").toLowerCase();
+    }
+
+    private static String truncate(String value, int maxLen) {
+        if (value == null) return "";
+        return value.length() <= maxLen ? value : value.substring(0, maxLen);
+    }
 
     private String nextCaseNumber(String seqKey, String prefix, LocalDate date) {
         String year = String.valueOf(date.getYear());
@@ -491,22 +735,27 @@ public class DermatologyEnterpriseService {
     private HairTransplantResponse toHairTransplantResponse(DermHairTransplant h) {
         return new HairTransplantResponse(
                 h.getId(), h.getCaseNumber(), h.getPatientId(), h.getPatientName(), h.getPatientMrn(),
-                h.getPatientPhone(), h.getVisitId(), h.getProcedureDate(), h.getTechnique(),
+                h.getPatientPhone(), h.getVisitId(), h.getEncounterId(), h.getProcedureDate(), h.getTechnique(),
                 h.getNorwoodStage(), h.getLeadSurgeon(), h.getAssistantTeam(), h.getDonorArea(),
                 h.getPunchSizeMm(), h.getAnesthesiaType(), h.getGraftsSingle(), h.getGraftsDouble(),
                 h.getGraftsTriple(), h.getGraftsQuad(), h.getTotalGrafts(), h.getTotalHairs(),
                 h.getTransectionRatePct(), h.getZoneBreakdownJson(), h.getExtractionStartTime(),
                 h.getExtractionEndTime(), h.getImplantationStartTime(), h.getImplantationEndTime(),
                 h.isPrpAdjunct(), h.getGraftPricePerUnit(), h.getPackageFee(), h.getPaidAmount(),
+                h.getPaymentStatus(), h.getPaymentMethod(), h.getInvoiceId(), h.getInvoiceNumber(),
                 h.getStatus(), h.getOperativeNotes(), h.getPostOpInstructions(), h.getCreatedAt());
     }
 
     private DermPayoutResponse toPayoutResponse(DermProviderPayout p) {
+        BigDecimal netPayable = p.getNetPayableAmount() != null && p.getNetPayableAmount().signum() > 0
+                ? p.getNetPayableAmount()
+                : safe(p.getPayoutAmount()).subtract(safe(p.getTdsAmount())).max(BigDecimal.ZERO);
         return new DermPayoutResponse(
-                p.getId(), p.getPayoutNumber(), p.getProviderName(), p.getProviderRole(),
+                p.getId(), p.getPayoutNumber(), p.getProviderId(), p.getProviderName(), p.getProviderRole(),
                 p.getPeriodFrom(), p.getPeriodTo(), p.getSessionsCount(), p.getGrossProcedureRevenue(),
                 p.getConsumableDeduction(), p.getNetCommissionableBase(), p.getCommissionPct(),
-                p.getPayoutAmount(), p.getStatus(), p.getPaymentMethod(), p.getPaidAt(),
+                p.getPayoutAmount(), safe(p.getTdsPct()), safe(p.getTdsAmount()), netPayable,
+                p.getStatus(), p.getPaymentMethod(), p.getPaidAt(),
                 p.getJournalEntryId(), p.getNotes(), p.getCreatedAt());
     }
 }
