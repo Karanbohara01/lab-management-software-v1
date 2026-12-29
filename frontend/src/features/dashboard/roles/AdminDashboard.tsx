@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { BedDouble, Building2, ClipboardPlus, CreditCard, FlaskConical, Pill, ScanLine, Smile, Stethoscope, UserPlus } from 'lucide-react';
+import { Activity, BedDouble, Building2, CalendarCheck, ClipboardList, ClipboardPlus, CreditCard, FlaskConical, Pill, ScanLine, Smile, Stethoscope, UserPlus } from 'lucide-react';
 import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
@@ -12,6 +12,7 @@ import { AnimatedNumber, SPRING_SNAPPY, isTestEnv } from '@/components/ui/motion
 import { opdApi } from '@/features/opd/api';
 import { dermatologyApi } from '@/features/dermatology/api';
 import { dentalApi } from '@/features/dental/api';
+import { physioApi } from '@/features/physiotherapy/api';
 import { resultsApi } from '@/features/results/api';
 import { samplesApi } from '@/features/samples/api';
 import { analyticsApi } from '@/features/analytics/api';
@@ -63,6 +64,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     hasOpd: canOpd,
     hasDermatology: canDerm,
     hasDental: canDental,
+    hasPhysio: canPhysio,
     hasIpd: canIpd,
     hasRadiology: canRadiology,
     hasPharmacy: canPharmacy,
@@ -103,6 +105,10 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     () => (canDental ? dentalApi.stats().catch(() => null) : Promise.resolve(null)),
     [canDental],
   );
+  const physioStatsQ = useQuery(
+    () => (canPhysio ? physioApi.stats().catch(() => null) : Promise.resolve(null)),
+    [canPhysio],
+  );
 
   const refreshAll = () => {
     onRefresh();
@@ -113,6 +119,7 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     opdStatsQ.refetch();
     dermStatsQ.refetch();
     dentalStatsQ.refetch();
+    physioStatsQ.refetch();
   };
 
   const resultCounts = resultsSummaryQ.data ?? {};
@@ -128,6 +135,9 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
     : summary.outstandingBalance;
 
   const hospitalQuickActions = [
+    canPhysio && { label: t('Physio Desk'), to: '/app/physiotherapy', icon: Activity },
+    canPhysio && { label: t('Rehab Plans'), to: '/app/physiotherapy/plans', icon: CalendarCheck },
+    canPhysio && { label: t('P1–P6 Rate Card'), to: '/app/physiotherapy/catalog', icon: ClipboardList },
     canDental && { label: t('Dental Desk'), to: '/app/dental', icon: Smile },
     canOpd && { label: t('OPD check-in'), to: '/app/opd', icon: Stethoscope },
     hasPermission(PERMISSIONS.PATIENT_WRITE) && { label: t('Register patient'), to: '/app/patients/new', icon: UserPlus },
@@ -320,6 +330,50 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                   </div>
                 </div>
                 <FlatDashIpdBedIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {canPhysio && !canOpd && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/physiotherapy')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Physio Visits Today')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={physioStatsQ.data?.todayVisits ?? 0} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-emerald-600 dark:text-emerald-400">
+                    {physioStatsQ.data?.waitingVisits ?? 0} in queue · {physioStatsQ.data?.todaySessions ?? 0} sessions
+                  </div>
+                </div>
+                <FlatDashOpdIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
+              </motion.button>
+            )}
+
+            {canPhysio && !canIpd && (
+              <motion.button
+                type="button"
+                onClick={() => navigate('/app/physiotherapy/plans')}
+                whileHover={skipMotion ? undefined : { y: -2 }}
+                whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-border/80 bg-surface p-4 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm sm:p-5 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-muted-foreground">{t('Active Rehab Plans')}</div>
+                  <div className="mt-1.5 text-price tabular-nums text-foreground">
+                    <AnimatedNumber value={physioStatsQ.data?.activePlans ?? 0} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-primary">
+                    {physioStatsQ.data?.unpaidPendingCount ?? 0} pending at billing counter
+                  </div>
+                </div>
+                <FlatDashNewOrderIcon className="h-9 w-9 shrink-0 transition-transform duration-150 group-hover:scale-105 sm:h-10 sm:w-10" />
               </motion.button>
             )}
 
@@ -533,6 +587,70 @@ export function AdminDashboard({ summary, lastUpdated, refreshing, onRefresh }: 
                 </div>
                 <FlatDentalDeskIcon className="h-9 w-9 shrink-0" />
               </motion.button>
+            )}
+
+            {canPhysio && (
+              <>
+                <motion.button
+                  type="button"
+                  onClick={() => navigate('/app/physiotherapy')}
+                  whileHover={skipMotion ? undefined : { y: -2 }}
+                  whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                  transition={SPRING_SNAPPY}
+                  className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-muted">{t('Physiotherapy Desk')}</div>
+                    <div className="mt-1 truncate text-base font-bold text-foreground">
+                      {physioStatsQ.data?.todayVisits ?? 0} Visits · {physioStatsQ.data?.waitingVisits ?? 0} Queue
+                    </div>
+                    <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                      {physioStatsQ.data?.todaySessions ?? 0} therapy sessions today
+                    </div>
+                  </div>
+                  <FlatDashOpdIcon className="h-9 w-9 shrink-0" />
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  onClick={() => navigate('/app/physiotherapy/plans')}
+                  whileHover={skipMotion ? undefined : { y: -2 }}
+                  whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                  transition={SPRING_SNAPPY}
+                  className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-muted">{t('Rehab Plans & Attendance')}</div>
+                    <div className="mt-1 truncate text-base font-bold text-foreground">
+                      {physioStatsQ.data?.activePlans ?? 0} Active Plans
+                    </div>
+                    <div className="text-[11px] text-primary">
+                      VAS Pain &amp; daily session tracker
+                    </div>
+                  </div>
+                  <FlatDashNewOrderIcon className="h-9 w-9 shrink-0" />
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  onClick={() => navigate('/app/physiotherapy/catalog')}
+                  whileHover={skipMotion ? undefined : { y: -2 }}
+                  whileTap={skipMotion ? undefined : { scale: 0.985 }}
+                  transition={SPRING_SNAPPY}
+                  className="group flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-muted">{t('P1–P6 Rate Card')}</div>
+                    <div className="mt-1 truncate text-base font-bold text-foreground">
+                      27 Modalities
+                    </div>
+                    <div className="text-[11px] text-muted">
+                      Senior 15% · Indigent Free Charter
+                    </div>
+                  </div>
+                  <FlatDashLabIcon className="h-9 w-9 shrink-0" />
+                </motion.button>
+              </>
             )}
 
             <motion.button
