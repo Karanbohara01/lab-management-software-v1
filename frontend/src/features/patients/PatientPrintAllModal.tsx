@@ -32,6 +32,7 @@ interface PrintAllData {
   pharmacySales: any[];
   dermVisits: any[];
   dermSessions: any[];
+  dermHairTransplants: any[];
   dentalVisits: any[];
   dentalTreatments: any[];
   ipdAdmissions: any[];
@@ -91,6 +92,7 @@ export function PatientPrintAllModal({
       hasPharmacy ? pharmacyApi.dispense.salesByPatient(pid).catch(() => []) : Promise.resolve([]),
       hasDermatology ? dermatologyApi.visits.byPatient(pid).catch(() => []) : Promise.resolve([]),
       hasDermatology ? dermatologyApi.sessions.list({ patientId: pid, size: 50 }).then((r) => r.content ?? []).catch(() => []) : Promise.resolve([]),
+      hasDermatology ? dermatologyApi.hairTransplants.byPatient(pid).catch(() => []) : Promise.resolve([]),
       hasDental ? dentalApi.visits.byPatient(pid).catch(() => []) : Promise.resolve([]),
       hasDental ? dentalApi.treatments.list({ patientId: pid, size: 50 }).then((r) => r.content ?? []).catch(() => []) : Promise.resolve([]),
       hasIpd ? ipdApi.admissions.byPatient(pid).catch(() => []) : Promise.resolve([]),
@@ -109,6 +111,7 @@ export function PatientPrintAllModal({
           pharmacySales,
           dermVisits,
           dermSessions,
+          dermHairTransplants,
           dentalVisits,
           dentalTreatments,
           ipdAdmissions,
@@ -130,6 +133,7 @@ export function PatientPrintAllModal({
             pharmacySales: pharmacySales ?? [],
             dermVisits: dermVisits ?? [],
             dermSessions: dermSessions ?? [],
+            dermHairTransplants: dermHairTransplants ?? [],
             dentalVisits: dentalVisits ?? [],
             dentalTreatments: dentalTreatments ?? [],
             ipdAdmissions: ipdAdmissions ?? [],
@@ -285,13 +289,23 @@ export function PatientPrintAllModal({
       `);
     }
 
-    if (sections.specialty && (data.dermVisits.length || data.dermSessions.length || data.dentalVisits.length || data.dentalTreatments.length)) {
+    if (
+      sections.specialty &&
+      (data.dermVisits.length ||
+        data.dermSessions.length ||
+        data.dermHairTransplants.length ||
+        data.dentalVisits.length ||
+        data.dentalTreatments.length)
+    ) {
       const rows: string[] = [];
       for (const v of data.dermVisits) {
         rows.push(`<tr><td class="mono">${esc(v.visitDate || '—')}</td><td>Dermatology Visit</td><td>${esc(v.diagnosis || v.chiefComplaint || '—')}</td><td>${esc(v.doctorName || '—')}</td><td>${esc(v.status || '—')}</td></tr>`);
       }
       for (const s of data.dermSessions) {
         rows.push(`<tr><td class="mono">${esc(s.sessionDate || s.createdAt?.slice(0, 10) || '—')}</td><td>Derm / Laser Procedure</td><td>${esc(s.procedureName || '—')}</td><td>${esc(s.performedBy || s.doctorName || '—')}</td><td>${esc(s.status || '—')}</td></tr>`);
+      }
+      for (const ht of data.dermHairTransplants) {
+        rows.push(`<tr><td class="mono">${esc(ht.surgeryDate || ht.createdAt?.slice(0, 10) || '—')}</td><td>Hair Transplant</td><td>${esc(ht.technique || 'FUE')} (${esc(ht.graftsPlanned || ht.graftsImplanted || '—')} grafts)</td><td>${esc(ht.surgeonName || '—')}</td><td>${esc(ht.status || '—')}</td></tr>`);
       }
       for (const v of data.dentalVisits) {
         rows.push(`<tr><td class="mono">${esc(v.visitDate || '—')}</td><td>Dental Visit</td><td>${esc(v.diagnosis || v.chiefComplaint || '—')}</td><td>${esc(v.doctorName || '—')}</td><td>${esc(v.status || '—')}</td></tr>`);
@@ -444,19 +458,21 @@ export function PatientPrintAllModal({
     win.document.close();
   };
 
-  const sectionItems: { key: keyof typeof sections; label: string; count: number }[] = data
+  type SectionItem = { key: keyof typeof sections; label: string; count: number; enabled: boolean };
+  const allSectionItems: SectionItem[] = data
     ? [
-        { key: 'demographics', label: 'Demographics & Contact', count: 1 },
+        { key: 'demographics', label: 'Demographics & Contact', count: 1, enabled: true },
         {
-          key: 'physiotherapy',
-          label: 'Physiotherapy (Visits, Rehab Plans & Sessions)',
-          count: data.physioVisits.length + data.physioPlans.length + data.physioSessions.length,
+          key: 'opd',
+          label: 'OPD Consultations & Notes',
+          count: data.opdVisits.length,
+          enabled: hasOpd,
         },
-        { key: 'opd', label: 'OPD Consultations & Notes', count: data.opdVisits.length },
         {
           key: 'medications',
           label: 'Medications & e-Prescriptions',
           count: data.prescriptions.length + data.pharmacySales.length,
+          enabled: hasPharmacy,
         },
         {
           key: 'specialty',
@@ -464,18 +480,38 @@ export function PatientPrintAllModal({
           count:
             data.dermVisits.length +
             data.dermSessions.length +
+            data.dermHairTransplants.length +
             data.dentalVisits.length +
             data.dentalTreatments.length,
+          enabled: hasDermatology || hasDental,
+        },
+        {
+          key: 'physiotherapy',
+          label: 'Physiotherapy & Rehab',
+          count: data.physioVisits.length + data.physioPlans.length + data.physioSessions.length,
+          enabled: hasPhysio,
         },
         {
           key: 'diagnostics',
-          label: 'Lab Orders & Radiology Studies',
+          label: 'Lab Orders & Radiology',
           count: data.labOrders.length + data.radiologyOrders.length,
+          enabled: hasPermission(PERMISSIONS.LAB_ORDER_READ) || hasRadiology,
         },
-        { key: 'ipd', label: 'IPD Admissions', count: data.ipdAdmissions.length },
-        { key: 'billing', label: 'Invoices & Billing Summary', count: data.invoices.length },
+        {
+          key: 'ipd',
+          label: 'IPD Admissions',
+          count: data.ipdAdmissions.length,
+          enabled: hasIpd,
+        },
+        {
+          key: 'billing',
+          label: 'Invoices & Billing Summary',
+          count: data.invoices.length,
+          enabled: hasPermission(PERMISSIONS.INVOICE_READ),
+        },
       ]
     : [];
+  const sectionItems = allSectionItems.filter((s) => s.enabled);
 
   return (
     <Modal
@@ -552,6 +588,99 @@ export function PatientPrintAllModal({
                 <div className="font-mono text-[11px] text-muted">{patient.mrn} · {patient.phone || '—'}</div>
               </div>
             </div>
+
+            {sections.opd && data.opdVisits.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  OPD Consultations ({data.opdVisits.length})
+                </div>
+                {data.opdVisits.map((v: any) => (
+                  <div key={v.id} className="rounded-lg border border-border/60 bg-surface px-3 py-2">
+                    <div className="flex justify-between font-medium">
+                      <span>{v.visitNumber} · {v.doctorName || 'Doctor'} — {v.diagnosis || v.chiefComplaint || 'Consultation'}</span>
+                      <span className="font-mono text-muted">{v.visitDate || v.createdAt?.slice(0, 10)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {sections.specialty &&
+              (data.dermVisits.length > 0 ||
+                data.dermSessions.length > 0 ||
+                data.dermHairTransplants.length > 0 ||
+                data.dentalVisits.length > 0 ||
+                data.dentalTreatments.length > 0) && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                    Dermatology &amp; Dental Treatments ({data.dermVisits.length + data.dermSessions.length + data.dermHairTransplants.length + data.dentalVisits.length + data.dentalTreatments.length})
+                  </div>
+                  {data.dermVisits.map((v: any) => (
+                    <div key={`dv-${v.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                      <span><strong>Derm Visit:</strong> {v.diagnosis || v.chiefComplaint || '—'} ({v.doctorName})</span>
+                      <span className="font-mono text-muted">{v.visitDate}</span>
+                    </div>
+                  ))}
+                  {data.dermSessions.map((s: any) => (
+                    <div key={`ds-${s.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                      <span><strong>Laser / Procedure:</strong> {s.procedureName}</span>
+                      <span className="font-mono text-muted">{s.status}</span>
+                    </div>
+                  ))}
+                  {data.dermHairTransplants.map((ht: any) => (
+                    <div key={`ht-${ht.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                      <span><strong>Hair Transplant:</strong> {ht.technique || 'FUE'} ({ht.graftsPlanned || ht.graftsImplanted || '—'} grafts)</span>
+                      <span className="font-mono text-muted">{ht.status}</span>
+                    </div>
+                  ))}
+                  {data.dentalVisits.map((v: any) => (
+                    <div key={`dnv-${v.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                      <span><strong>Dental Visit:</strong> {v.diagnosis || v.chiefComplaint || '—'} ({v.doctorName})</span>
+                      <span className="font-mono text-muted">{v.visitDate}</span>
+                    </div>
+                  ))}
+                  {data.dentalTreatments.map((t: any) => (
+                    <div key={`dnt-${t.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                      <span><strong>Dental Treatment:</strong> {t.procedureName} {t.toothNumbers ? `(Tooth ${t.toothNumbers})` : ''}</span>
+                      <span className="font-mono text-muted">{t.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+            {sections.diagnostics && (data.labOrders.length > 0 || data.radiologyOrders.length > 0) && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  Diagnostics — Lab &amp; Radiology ({data.labOrders.length + data.radiologyOrders.length})
+                </div>
+                {data.labOrders.map((o: any) => (
+                  <div key={`lab-${o.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                    <span><strong className="font-mono">{o.orderNumber}</strong> · {(o.testNames ?? []).join(', ') || `${o.itemCount ?? 1} lab test(s)`}</span>
+                    <span className="font-mono text-muted">{o.status}</span>
+                  </div>
+                ))}
+                {data.radiologyOrders.map((r: any) => (
+                  <div key={`rad-${r.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                    <span><strong className="font-mono">{r.orderNumber}</strong> · {r.procedureName || r.modality || 'Imaging Study'}</span>
+                    <span className="font-mono text-muted">{r.status}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {sections.ipd && data.ipdAdmissions.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  Inpatient (IPD) Admissions ({data.ipdAdmissions.length})
+                </div>
+                {data.ipdAdmissions.map((a: any) => (
+                  <div key={`ipd-${a.id}`} className="rounded-lg border border-border/60 bg-surface px-3 py-2 flex justify-between">
+                    <span><strong className="font-mono">{a.admissionNumber}</strong> · {a.wardName} / Bed {a.bedNumber} — {a.admissionDiagnosis || '—'}</span>
+                    <span className="font-mono text-muted">{a.status}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {sections.physiotherapy &&
               (data.physioVisits.length > 0 || data.physioPlans.length > 0 || data.physioSessions.length > 0) && (
