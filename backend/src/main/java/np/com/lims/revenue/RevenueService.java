@@ -47,6 +47,7 @@ import np.com.lims.revenue.RevenueDtos.TestRow;
 import np.com.lims.revenue.RevenueDtos.Trend;
 import np.com.lims.revenue.RevenueDtos.TrendPoint;
 import np.com.lims.revenue.RevenuePeriod.Range;
+import np.com.lims.revenue.RevenueQueries.Filters;
 import np.com.lims.revenue.RevenueQueries.Scope;
 import np.com.lims.settings.LaboratoryProfileService;
 import org.springframework.stereotype.Service;
@@ -101,14 +102,19 @@ public class RevenueService {
 
     @Transactional(readOnly = true)
     public Summary summary(Range range, Long branchId) {
-        Scope scope = scope(range, branchId);
+        return summary(range, branchId, Filters.EMPTY);
+    }
+
+    @Transactional(readOnly = true)
+    public Summary summary(Range range, Long branchId, Filters filters) {
+        Scope scope = scope(range, branchId, filters);
         BillingSummary billing = billing(scope);
         CollectionSummary collections = collections(scope);
         RefundSummary refunds = refunds(scope);
         Object[] cancelled = queries.cancelledTotals(scope);
         Object[] voidedLater = queries.issuedThenCancelled(scope);
-        Object[] open = queries.allTimeOutstanding(scope.orgId(), scope.branchId());
-        Object[] agingRow = queries.outstandingAging(scope.orgId(), scope.branchId());
+        Object[] open = queries.allTimeOutstanding(scope.orgId(), scope.branchId(), scope.safeFilters());
+        Object[] agingRow = queries.outstandingAging(scope.orgId(), scope.branchId(), scope.safeFilters());
         List<AgingBucket> aging = List.of(
                 new AgingBucket("0_30", "0–30 days", 0, 30, count(agingRow[0]), money(agingRow[1])),
                 new AgingBucket("31_60", "31–60 days", 31, 60, count(agingRow[2]), money(agingRow[3])),
@@ -130,7 +136,7 @@ public class RevenueService {
                         billing.totalBilled().add(money(voidedLater[1]))),
                 new OutstandingSummary(money(open[0]), count(open[1]), aging),
                 profitability,
-                comparison(range.previous(), scope.branchId()),
+                comparison(range.previous(), scope.branchId(), scope.safeFilters()),
                 LabHeader.from(laboratoryProfileService.require()),
                 Instant.now(),
                 CurrentUser.username());
@@ -139,13 +145,14 @@ public class RevenueService {
     private ProfitabilitySummary profitability(Scope scope, Range range, BillingSummary billing, BigDecimal netCollected) {
         // Net earned revenue excludes VAT (held for IRD) and B2B wholesale discounts, and includes
         // direct uninvoiced B2B transfer charges posted to 4010 so Revenue reconciles with Accounting.
-        BigDecimal b2bCharges = scope.branchId() == null
+        boolean orgWide = scope.branchId() == null && !scope.safeFilters().hasInvoiceSlice();
+        BigDecimal b2bCharges = orgWide
                 ? queries.b2bUninvoicedCharges(scope.orgId(), range.from(), range.to())
                 : BigDecimal.ZERO.setScale(2);
-        BigDecimal b2bSettlements = scope.branchId() == null
+        BigDecimal b2bSettlements = orgWide
                 ? queries.b2bDirectSettlements(scope.orgId(), range.from(), range.to())
                 : BigDecimal.ZERO.setScale(2);
-        BigDecimal wastageCogs = scope.branchId() == null
+        BigDecimal wastageCogs = orgWide
                 ? queries.labStockWastageCogs(scope.orgId(), range.from(), range.to())
                 : BigDecimal.ZERO.setScale(2);
 
@@ -258,8 +265,8 @@ public class RevenueService {
         return new RefundSummary(count(r[0]), money(r[1]));
     }
 
-    private Comparison comparison(Range range, Long branchId) {
-        Scope scope = scope(range, branchId);
+    private Comparison comparison(Range range, Long branchId, Filters filters) {
+        Scope scope = scope(range, branchId, filters);
         Object[] inv = queries.billingTotals(scope);
         Object[] paid = queries.collectionTotals(scope);
         Object[] refunded = queries.refundTotals(scope);
@@ -274,7 +281,12 @@ public class RevenueService {
 
     @Transactional(readOnly = true)
     public Breakdown breakdown(Range range, Long branchId) {
-        Scope scope = scope(range, branchId);
+        return breakdown(range, branchId, Filters.EMPTY);
+    }
+
+    @Transactional(readOnly = true)
+    public Breakdown breakdown(Range range, Long branchId, Filters filters) {
+        Scope scope = scope(range, branchId, filters);
 
         List<TestRow> byTest = queries.byTest(scope).stream().map(r -> new TestRow(
                 (String) r[0],
@@ -354,7 +366,12 @@ public class RevenueService {
 
     @Transactional(readOnly = true)
     public Trend trend(Range range, Long branchId, Granularity granularity) {
-        Scope scope = scope(range, branchId);
+        return trend(range, branchId, granularity, Filters.EMPTY);
+    }
+
+    @Transactional(readOnly = true)
+    public Trend trend(Range range, Long branchId, Granularity granularity, Filters filters) {
+        Scope scope = scope(range, branchId, filters);
         Map<LocalDate, BigDecimal[]> byDay = new HashMap<>();
         for (Object[] r : queries.dailyTrend(scope, range.zoneOffsetLiteral())) {
             byDay.put(day(r[0]), new BigDecimal[] { money(r[1]), money(r[2]), money(r[3]) });
@@ -400,10 +417,17 @@ public class RevenueService {
     @Transactional(readOnly = true)
     public PageResponse<PaymentRow> payments(Range range, Long branchId, PaymentMethod method, String receivedBy,
             int page, int size, String sort, boolean descending) {
-        Scope scope = scope(range, branchId);
+        return payments(range, branchId, Filters.EMPTY, method, receivedBy, null, page, size, sort, descending);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PaymentRow> payments(Range range, Long branchId, Filters filters,
+            PaymentMethod method, String receivedBy, String search,
+            int page, int size, String sort, boolean descending) {
+        Scope scope = scope(range, branchId, filters);
         String orderBy = orderBy(RevenueQueries.PAYMENT_SORTS, sort, "receivedAt", descending);
-        RevenueQueries.Page<Object[]> p = queries.payments(scope, method, blankToNull(receivedBy), orderBy, page,
-                clamp(size));
+        RevenueQueries.Page<Object[]> p = queries.payments(scope, method, blankToNull(receivedBy), blankToNull(search),
+                orderBy, page, clamp(size));
         return pageOf(paymentRows(scope.orgId(), p.rows()), page, clamp(size), p.total());
     }
 
@@ -426,9 +450,15 @@ public class RevenueService {
     @Transactional(readOnly = true)
     public PageResponse<RefundRow> refunds(Range range, Long branchId, int page, int size, String sort,
             boolean descending) {
-        Scope scope = scope(range, branchId);
+        return refunds(range, branchId, Filters.EMPTY, null, page, size, sort, descending);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<RefundRow> refunds(Range range, Long branchId, Filters filters, String search,
+            int page, int size, String sort, boolean descending) {
+        Scope scope = scope(range, branchId, filters);
         String orderBy = orderBy(RevenueQueries.REFUND_SORTS, sort, "decidedAt", descending);
-        RevenueQueries.Page<Object[]> p = queries.refunds(scope, orderBy, page, clamp(size));
+        RevenueQueries.Page<Object[]> p = queries.refunds(scope, blankToNull(search), orderBy, page, clamp(size));
         return pageOf(refundRows(p.rows()), page, clamp(size), p.total());
     }
 
@@ -444,16 +474,23 @@ public class RevenueService {
     @Transactional(readOnly = true)
     public PageResponse<OutstandingRow> outstanding(Range range, Long branchId, OutstandingScope outstandingScope,
             int page, int size, String sort, boolean descending) {
-        return outstanding(range, branchId, outstandingScope, null, null, page, size, sort, descending);
+        return outstanding(range, branchId, Filters.EMPTY, outstandingScope, null, null, null, page, size, sort, descending);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<OutstandingRow> outstanding(Range range, Long branchId, OutstandingScope outstandingScope,
             Integer minDays, Integer maxDays, int page, int size, String sort, boolean descending) {
-        Scope scope = scope(range, branchId);
+        return outstanding(range, branchId, Filters.EMPTY, outstandingScope, minDays, maxDays, null, page, size, sort, descending);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OutstandingRow> outstanding(Range range, Long branchId, Filters filters,
+            OutstandingScope outstandingScope, Integer minDays, Integer maxDays, String search,
+            int page, int size, String sort, boolean descending) {
+        Scope scope = scope(range, branchId, filters);
         String orderBy = orderBy(RevenueQueries.OUTSTANDING_SORTS, sort, "balance", descending);
         RevenueQueries.Page<Object[]> p = queries.outstanding(scope, outstandingScope == OutstandingScope.PERIOD,
-                minDays, maxDays, orderBy, page, clamp(size));
+                minDays, maxDays, blankToNull(search), orderBy, page, clamp(size));
         return pageOf(outstandingRows(p.rows()), page, clamp(size), p.total());
     }
 
@@ -541,16 +578,21 @@ public class RevenueService {
 
     @Transactional(readOnly = true)
     public Report report(Range range, Long branchId) {
-        Scope scope = scope(range, branchId);
-        Summary summary = summary(range, branchId);
-        Breakdown breakdown = breakdown(range, branchId);
-        Trend trend = trend(range, branchId, defaultGranularity(range));
+        return report(range, branchId, Filters.EMPTY);
+    }
 
-        RevenueQueries.Page<Object[]> payments = queries.payments(scope, null, null,
+    @Transactional(readOnly = true)
+    public Report report(Range range, Long branchId, Filters filters) {
+        Scope scope = scope(range, branchId, filters);
+        Summary summary = summary(range, branchId, filters);
+        Breakdown breakdown = breakdown(range, branchId, filters);
+        Trend trend = trend(range, branchId, defaultGranularity(range), filters);
+
+        RevenueQueries.Page<Object[]> payments = queries.payments(scope, null, null, null,
                 orderBy(RevenueQueries.PAYMENT_SORTS, "receivedAt", "receivedAt", false), 0, REGISTER_LIMIT);
-        RevenueQueries.Page<Object[]> refunds = queries.refunds(scope,
+        RevenueQueries.Page<Object[]> refunds = queries.refunds(scope, null,
                 orderBy(RevenueQueries.REFUND_SORTS, "decidedAt", "decidedAt", false), 0, REGISTER_LIMIT);
-        RevenueQueries.Page<Object[]> open = queries.outstanding(scope, true, null, null,
+        RevenueQueries.Page<Object[]> open = queries.outstanding(scope, true, null, null, null,
                 orderBy(RevenueQueries.OUTSTANDING_SORTS, "issuedAt", "issuedAt", false), 0, REGISTER_LIMIT);
 
         return new Report(summary, breakdown, trend,
@@ -586,12 +628,17 @@ public class RevenueService {
      * mistake.
      */
     private static Scope scope(Range range, Long requestedBranchId) {
+        return scope(range, requestedBranchId, Filters.EMPTY);
+    }
+
+    private static Scope scope(Range range, Long requestedBranchId, Filters filters) {
         if (CurrentUser.doctorId() != null) {
             throw new ApiException(ErrorCode.ACCESS_DENIED,
                     "Revenue reports cover the whole laboratory and are not available to a referring-doctor login");
         }
         Long branchId = np.com.lims.common.web.BranchScope.effective(requestedBranchId);
-        return new Scope(TenantContext.require(), branchId, range.start(), range.endExclusive());
+        return new Scope(TenantContext.require(), branchId, range.start(), range.endExclusive(),
+                filters != null ? filters : Filters.EMPTY);
     }
 
     private static String orderBy(Map<String, String> allowed, String sort, String fallback, boolean descending) {

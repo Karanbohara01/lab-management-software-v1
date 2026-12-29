@@ -38,25 +38,74 @@ import java.util.Map;
 @Repository
 public class RevenueQueries {
 
-    /** The window and tenancy every query is cut by. */
-    public record Scope(Long orgId, Long branchId, Instant from, Instant to) {
+    /** Optional global filters applied consistently across summary, trend, breakdowns, registers & reports. */
+    public record Filters(
+            String sourceModule,
+            String payerMode,
+            Long partnerId,
+            Long doctorId,
+            PaymentMethod method,
+            String cashier
+    ) {
+        public static final Filters EMPTY = new Filters(null, null, null, null, null, null);
+
+        public boolean isEmpty() {
+            return sourceModule == null && payerMode == null && partnerId == null
+                    && doctorId == null && method == null && cashier == null;
+        }
+
+        public boolean hasInvoiceSlice() {
+            return sourceModule != null || payerMode != null || partnerId != null || doctorId != null;
+        }
+
+        public static Filters of(String sourceModule, String payerMode, Long partnerId,
+                                 Long doctorId, PaymentMethod method, String cashier) {
+            String sm = (sourceModule != null && !sourceModule.isBlank()) ? sourceModule.trim().toUpperCase() : null;
+            String pm = (payerMode != null && !payerMode.isBlank()) ? payerMode.trim().toUpperCase() : null;
+            if (pm != null && !"SELF_PAY".equals(pm) && !"B2B".equals(pm)) {
+                pm = null;
+            }
+            String cash = (cashier != null && !cashier.isBlank()) ? cashier.trim() : null;
+            return new Filters(sm, pm, partnerId, doctorId, method, cash);
+        }
     }
 
-    /** Joins order branch and patient branch so both lab and non-lab invoices scope cleanly by branch. */
+    /** The window, tenancy and optional global filters every query is cut by. */
+    public record Scope(Long orgId, Long branchId, Instant from, Instant to, Filters filters) {
+        public Scope(Long orgId, Long branchId, Instant from, Instant to) {
+            this(orgId, branchId, from, to, Filters.EMPTY);
+        }
+
+        public Filters safeFilters() {
+            return filters != null ? filters : Filters.EMPTY;
+        }
+    }
+
+    /** Joins order branch, referring doctor, and patient branch so both lab and non-lab invoices scope cleanly. */
     private static final String INV_BRANCH_JOINS =
-            " LEFT JOIN i.order o LEFT JOIN o.branch ob JOIN i.patient pt LEFT JOIN pt.branch pb ";
+            " LEFT JOIN i.order o LEFT JOIN o.branch ob LEFT JOIN o.referringDoctor odoc JOIN i.patient pt LEFT JOIN pt.branch pb ";
 
     private static final String BRANCH =
             " AND (:branchId IS NULL OR COALESCE(ob.id, pb.id) = :branchId) ";
 
+    private static final String INV_FILTERS =
+            " AND (:sourceModule IS NULL OR UPPER(i.sourceModule) = :sourceModule)"
+            + " AND (:payerMode IS NULL OR (:payerMode = 'B2B' AND i.billToPartnerId IS NOT NULL) OR (:payerMode = 'SELF_PAY' AND i.billToPartnerId IS NULL))"
+            + " AND (:partnerId IS NULL OR i.billToPartnerId = :partnerId)"
+            + " AND (:doctorId IS NULL OR odoc.id = :doctorId) ";
+
+    private static final String PAY_FILTERS =
+            " AND (:payMethod IS NULL OR p.method = :payMethod)"
+            + " AND (:cashier IS NULL OR LOWER(COALESCE(p.receivedBy, '')) LIKE LOWER(CONCAT('%', :cashier, '%'))) ";
+
     private static final String ISSUED_IN_RANGE = " i.organizationId = :orgId AND i.status = 'ISSUED'"
-            + " AND i.issuedAt >= :from AND i.issuedAt < :to" + BRANCH;
+            + " AND i.issuedAt >= :from AND i.issuedAt < :to" + BRANCH + INV_FILTERS;
 
     private static final String PAID_IN_RANGE = " i.organizationId = :orgId"
-            + " AND p.receivedAt >= :from AND p.receivedAt < :to" + BRANCH;
+            + " AND p.receivedAt >= :from AND p.receivedAt < :to" + BRANCH + INV_FILTERS + PAY_FILTERS;
 
     private static final String REFUNDED_IN_RANGE = " r.organizationId = :orgId AND r.status = 'APPROVED'"
-            + " AND r.decidedAt >= :from AND r.decidedAt < :to" + BRANCH;
+            + " AND r.decidedAt >= :from AND r.decidedAt < :to" + BRANCH + INV_FILTERS;
 
     /** True payable amount after B2B wholesale discount (matches Invoice.payableAmount()). */
     private static final String PAYABLE = "(i.totalAmount - i.b2bDiscountAmount)";
@@ -105,7 +154,7 @@ public class RevenueQueries {
     public Object[] cancelledTotals(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(i), COALESCE(SUM(i.totalAmount), 0)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.organizationId = :orgId AND i.status = 'CANCELLED'"
-                + " AND i.cancelledAt >= :from AND i.cancelledAt < :to" + BRANCH, Object[].class), s));
+                + " AND i.cancelledAt >= :from AND i.cancelledAt < :to" + BRANCH + INV_FILTERS, Object[].class), s));
     }
 
     /**
@@ -117,17 +166,22 @@ public class RevenueQueries {
     public Object[] issuedThenCancelled(Scope s) {
         return single(bind(em.createQuery("SELECT COUNT(i), COALESCE(SUM(i.totalAmount), 0)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.organizationId = :orgId AND i.status = 'CANCELLED'"
-                + " AND i.issuedAt >= :from AND i.issuedAt < :to" + BRANCH, Object[].class), s));
+                + " AND i.issuedAt >= :from AND i.issuedAt < :to" + BRANCH + INV_FILTERS, Object[].class), s));
     }
 
     /** @return outstanding amount, invoice count — every issued invoice with a balance, as of now */
     public Object[] allTimeOutstanding(Long orgId, Long branchId) {
+        return allTimeOutstanding(orgId, branchId, Filters.EMPTY);
+    }
+
+    public Object[] allTimeOutstanding(Long orgId, Long branchId, Filters filters) {
         TypedQuery<Object[]> q = em.createQuery("SELECT COALESCE(SUM(" + OUTSTANDING + "), 0),"
                 + " COALESCE(SUM(CASE WHEN " + HAS_BALANCE + " THEN 1 ELSE 0 END), 0)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS
-                + "WHERE i.organizationId = :orgId AND i.status = 'ISSUED'" + BRANCH, Object[].class);
+                + "WHERE i.organizationId = :orgId AND i.status = 'ISSUED'" + BRANCH + INV_FILTERS, Object[].class);
         q.setParameter("orgId", orgId);
         q.setParameter("branchId", branchId);
+        bindInvoiceFilters(q, filters);
         return single(q);
     }
 
@@ -137,6 +191,11 @@ public class RevenueQueries {
      * @return single row of (c0_30, a0_30, c31_60, a31_60, c61_90, a61_90, c91p, a91p)
      */
     public Object[] outstandingAging(Long orgId, Long branchId) {
+        return outstandingAging(orgId, branchId, Filters.EMPTY);
+    }
+
+    public Object[] outstandingAging(Long orgId, Long branchId, Filters filters) {
+        Filters f = filters != null ? filters : Filters.EMPTY;
         String payable = "(i.total_amount - i.b2b_discount_amount)";
         String netPaid = "(i.amount_paid - i.amount_refunded)";
         String bal = "(" + payable + " - " + netPaid + ")";
@@ -155,10 +214,18 @@ public class RevenueQueries {
                 + " LEFT JOIN patient pt ON pt.id = i.patient_id"
                 + " WHERE i.organization_id = :orgId AND i.status = 'ISSUED'"
                 + " AND " + payable + " > " + netPaid
-                + " AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)";
+                + " AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)"
+                + " AND (:sourceModule IS NULL OR UPPER(i.source_module) = :sourceModule)"
+                + " AND (:payerMode IS NULL OR (:payerMode = 'B2B' AND i.bill_to_partner_id IS NOT NULL) OR (:payerMode = 'SELF_PAY' AND i.bill_to_partner_id IS NULL))"
+                + " AND (:partnerId IS NULL OR i.bill_to_partner_id = :partnerId)"
+                + " AND (:doctorId IS NULL OR o.referring_doctor_id = :doctorId)";
         Query q = em.createNativeQuery(sql);
         q.setParameter("orgId", orgId);
         q.setParameter("branchId", branchId);
+        q.setParameter("sourceModule", f.sourceModule());
+        q.setParameter("payerMode", f.payerMode());
+        q.setParameter("partnerId", f.partnerId());
+        q.setParameter("doctorId", f.doctorId());
         return (Object[]) q.getSingleResult();
     }
 
@@ -166,27 +233,27 @@ public class RevenueQueries {
 
     /** @return paymentCount, grossCollected */
     public Object[] collectionTotals(Scope s) {
-        return single(bind(em.createQuery("SELECT COUNT(p), COALESCE(SUM(p.amount), 0)"
+        return single(bindPayment(em.createQuery("SELECT COUNT(p), COALESCE(SUM(p.amount), 0)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE, Object[].class), s));
     }
 
     /** @return rows of (method, count, amount) */
     public List<Object[]> collectionsByMethod(Scope s) {
-        return bind(em.createQuery("SELECT p.method, COUNT(p), SUM(p.amount)"
+        return bindPayment(em.createQuery("SELECT p.method, COUNT(p), SUM(p.amount)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE
                 + " GROUP BY p.method ORDER BY SUM(p.amount) DESC", Object[].class), s).getResultList();
     }
 
     /** @return rows of (receivedBy, count, amount) */
     public List<Object[]> collectionsByCashier(Scope s) {
-        return bind(em.createQuery("SELECT p.receivedBy, COUNT(p), SUM(p.amount)"
+        return bindPayment(em.createQuery("SELECT p.receivedBy, COUNT(p), SUM(p.amount)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE
                 + " GROUP BY p.receivedBy ORDER BY SUM(p.amount) DESC", Object[].class), s).getResultList();
     }
 
     /** @return rows of (receivedBy, method, count, amount) for shift handover reconciliation */
     public List<Object[]> collectionsByCashierAndMethod(Scope s) {
-        return bind(em.createQuery("SELECT p.receivedBy, p.method, COUNT(p), SUM(p.amount)"
+        return bindPayment(em.createQuery("SELECT p.receivedBy, p.method, COUNT(p), SUM(p.amount)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + PAID_IN_RANGE
                 + " GROUP BY p.receivedBy, p.method ORDER BY p.receivedBy ASC, SUM(p.amount) DESC", Object[].class), s)
                 .getResultList();
@@ -241,11 +308,11 @@ public class RevenueQueries {
 
     /** @return rows of (doctorId, doctorName, invoices, billed, netPaid, outstanding), best first */
     public List<Object[]> byReferrer(Scope s, int limit) {
-        return bind(em.createQuery("SELECT doc.id, doc.fullName, COUNT(i), SUM(i.totalAmount),"
+        return bind(em.createQuery("SELECT odoc.id, odoc.fullName, COUNT(i), SUM(i.totalAmount),"
                 + " SUM(" + NET_PAID + "), SUM(" + OUTSTANDING + ")"
                 + " FROM Invoice i JOIN i.order o LEFT JOIN o.branch ob JOIN i.patient pt LEFT JOIN pt.branch pb"
-                + " JOIN o.referringDoctor doc WHERE" + ISSUED_IN_RANGE
-                + " GROUP BY doc.id, doc.fullName ORDER BY SUM(i.totalAmount) DESC", Object[].class), s)
+                + " JOIN o.referringDoctor odoc WHERE" + ISSUED_IN_RANGE
+                + " GROUP BY odoc.id, odoc.fullName ORDER BY SUM(i.totalAmount) DESC", Object[].class), s)
                 .setMaxResults(limit).getResultList();
     }
 
@@ -272,6 +339,13 @@ public class RevenueQueries {
      * @return rows of (java.sql.Date bucket, billed, collected, refunded)
      */
     public List<Object[]> dailyTrend(Scope s, String zoneOffset) {
+        Filters f = s.safeFilters();
+        String invSqlFilter = """
+                       AND (:sourceModule IS NULL OR UPPER(i.source_module) = :sourceModule)
+                       AND (:payerMode IS NULL OR (:payerMode = 'B2B' AND i.bill_to_partner_id IS NOT NULL) OR (:payerMode = 'SELF_PAY' AND i.bill_to_partner_id IS NULL))
+                       AND (:partnerId IS NULL OR i.bill_to_partner_id = :partnerId)
+                       AND (:doctorId IS NULL OR o.referring_doctor_id = :doctorId)
+                """;
         String sql = """
                 SELECT b.bucket, COALESCE(SUM(b.billed), 0), COALESCE(SUM(b.collected), 0), COALESCE(SUM(b.refunded), 0)
                 FROM (
@@ -282,6 +356,7 @@ public class RevenueQueries {
                      WHERE i.organization_id = :orgId AND i.status = 'ISSUED'
                        AND i.issued_at >= :fromUtc AND i.issued_at < :toUtc
                        AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)
+                """ + invSqlFilter + """
                     UNION ALL
                     SELECT DATE(CONVERT_TZ(p.received_at, '+00:00', :tz)), 0, p.amount, 0
                       FROM payment p
@@ -291,6 +366,9 @@ public class RevenueQueries {
                      WHERE i.organization_id = :orgId
                        AND p.received_at >= :fromUtc AND p.received_at < :toUtc
                        AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)
+                       AND (:payMethod IS NULL OR p.method = :payMethod)
+                       AND (:cashier IS NULL OR LOWER(COALESCE(p.received_by, '')) LIKE LOWER(CONCAT('%', :cashier, '%')))
+                """ + invSqlFilter + """
                     UNION ALL
                     SELECT DATE(CONVERT_TZ(r.decided_at, '+00:00', :tz)), 0, 0, r.amount
                       FROM refund r
@@ -300,6 +378,7 @@ public class RevenueQueries {
                      WHERE r.organization_id = :orgId AND r.status = 'APPROVED'
                        AND r.decided_at >= :fromUtc AND r.decided_at < :toUtc
                        AND (:branchId IS NULL OR COALESCE(o.branch_id, pt.branch_id) = :branchId)
+                """ + invSqlFilter + """
                 ) b
                 GROUP BY b.bucket
                 ORDER BY b.bucket
@@ -310,6 +389,12 @@ public class RevenueQueries {
         q.setParameter("branchId", s.branchId());
         q.setParameter("fromUtc", MYSQL_UTC.format(s.from()));
         q.setParameter("toUtc", MYSQL_UTC.format(s.to()));
+        q.setParameter("sourceModule", f.sourceModule());
+        q.setParameter("payerMode", f.payerMode());
+        q.setParameter("partnerId", f.partnerId());
+        q.setParameter("doctorId", f.doctorId());
+        q.setParameter("payMethod", f.method() != null ? f.method().name() : null);
+        q.setParameter("cashier", f.cashier());
         @SuppressWarnings("unchecked")
         List<Object[]> rows = q.getResultList();
         return rows;
@@ -326,23 +411,32 @@ public class RevenueQueries {
             "invoice", "i.invoiceNumber", "receivedBy", "p.receivedBy");
 
     /** @return rows of (Payment, invoiceId, invoiceNumber, invoiceStatus, patientId, mrn, fullName, confidential) */
-    public Page<Object[]> payments(Scope s, PaymentMethod method, String receivedBy, String orderBy,
+    public Page<Object[]> payments(Scope s, PaymentMethod method, String receivedBy, String search, String orderBy,
                                    int page, int size) {
         String where = PAID_IN_RANGE
                 + (method != null ? " AND p.method = :method" : "")
-                + (receivedBy != null ? " AND LOWER(p.receivedBy) LIKE LOWER(CONCAT('%', :receivedBy, '%'))" : "");
+                + (receivedBy != null ? " AND LOWER(p.receivedBy) LIKE LOWER(CONCAT('%', :receivedBy, '%'))" : "")
+                + (search != null
+                ? " AND (LOWER(COALESCE(i.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(pt.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(pt.mrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(p.reference, '')) LIKE LOWER(CONCAT('%', :search, '%')))"
+                : "");
         TypedQuery<Object[]> rows = em.createQuery("SELECT p, i.id, i.invoiceNumber, i.status,"
                 + " pt.id, pt.mrn, pt.fullName, pt.confidential"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + where
                 + " ORDER BY " + orderBy + ", p.id DESC", Object[].class);
         TypedQuery<Long> count = em.createQuery("SELECT COUNT(p) FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE" + where, Long.class);
         for (Query q : List.of(rows, count)) {
-            bind(q, s);
+            bindPayment(q, s);
             if (method != null) {
                 q.setParameter("method", method);
             }
             if (receivedBy != null) {
                 q.setParameter("receivedBy", receivedBy);
+            }
+            if (search != null) {
+                q.setParameter("search", search);
             }
         }
         return new Page<>(rows.setFirstResult(page * size).setMaxResults(size).getResultList(), count.getSingleResult());
@@ -363,13 +457,24 @@ public class RevenueQueries {
             "decidedAt", "r.decidedAt", "amount", "r.amount", "invoice", "i.invoiceNumber");
 
     /** @return rows of (Refund, invoiceId, invoiceNumber, patientId, mrn, fullName, confidential, linkedPaymentMethod) */
-    public Page<Object[]> refunds(Scope s, String orderBy, int page, int size) {
+    public Page<Object[]> refunds(Scope s, String search, String orderBy, int page, int size) {
+        String where = REFUNDED_IN_RANGE
+                + (search != null
+                ? " AND (LOWER(COALESCE(i.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(pt.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(pt.mrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(r.reason, '')) LIKE LOWER(CONCAT('%', :search, '%')))"
+                : "");
         TypedQuery<Object[]> rows = bind(em.createQuery("SELECT r, i.id, i.invoiceNumber,"
                 + " pt.id, pt.mrn, pt.fullName, pt.confidential, pay.method"
-                + " FROM Refund r JOIN r.invoice i" + INV_BRANCH_JOINS + "LEFT JOIN r.payment pay WHERE" + REFUNDED_IN_RANGE
+                + " FROM Refund r JOIN r.invoice i" + INV_BRANCH_JOINS + "LEFT JOIN r.payment pay WHERE" + where
                 + " ORDER BY " + orderBy + ", r.id DESC", Object[].class), s);
         TypedQuery<Long> count = bind(em.createQuery("SELECT COUNT(r) FROM Refund r JOIN r.invoice i" + INV_BRANCH_JOINS + "WHERE"
-                + REFUNDED_IN_RANGE, Long.class), s);
+                + where, Long.class), s);
+        if (search != null) {
+            rows.setParameter("search", search);
+            count.setParameter("search", search);
+        }
         return new Page<>(rows.setFirstResult(page * size).setMaxResults(size).getResultList(), count.getSingleResult());
     }
 
@@ -385,15 +490,21 @@ public class RevenueQueries {
      *         payerType, payerName, totalAmount, netPaid, balance)
      */
     public Page<Object[]> outstanding(Scope s, boolean inPeriod, Integer minDays, Integer maxDays,
-                                      String orderBy, int page, int size) {
+                                      String search, String orderBy, int page, int size) {
         Instant now = Instant.now();
         Instant issuedOnOrBefore = (minDays != null && minDays > 0) ? now.minus(Duration.ofDays(minDays)) : null;
         Instant issuedAfter = (maxDays != null && maxDays >= 0) ? now.minus(Duration.ofDays(maxDays + 1L)) : null;
 
-        String where = " i.organizationId = :orgId AND i.status = 'ISSUED' AND " + HAS_BALANCE + BRANCH
+        String where = " i.organizationId = :orgId AND i.status = 'ISSUED' AND " + HAS_BALANCE + BRANCH + INV_FILTERS
                 + (inPeriod ? " AND i.issuedAt >= :from AND i.issuedAt < :to" : "")
                 + (issuedOnOrBefore != null ? " AND i.issuedAt <= :issuedOnOrBefore" : "")
-                + (issuedAfter != null ? " AND i.issuedAt > :issuedAfter" : "");
+                + (issuedAfter != null ? " AND i.issuedAt > :issuedAfter" : "")
+                + (search != null
+                ? " AND (LOWER(COALESCE(i.invoiceNumber, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(pt.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(pt.mrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))"
+                + " OR LOWER(COALESCE(i.billToClientName, '')) LIKE LOWER(CONCAT('%', :search, '%')))"
+                : "");
         TypedQuery<Object[]> rows = em.createQuery("SELECT i.id, i.invoiceNumber, i.issuedAt,"
                 + " pt.id, pt.mrn, pt.fullName, pt.confidential, pt.payer.type, pt.payer.name,"
                 + " i.totalAmount, " + NET_PAID + ", " + BALANCE
@@ -403,6 +514,7 @@ public class RevenueQueries {
         for (Query q : List.of(rows, count)) {
             q.setParameter("orgId", s.orgId());
             q.setParameter("branchId", s.branchId());
+            bindInvoiceFilters(q, s.safeFilters());
             if (inPeriod) {
                 q.setParameter("from", s.from());
                 q.setParameter("to", s.to());
@@ -412,6 +524,9 @@ public class RevenueQueries {
             }
             if (issuedAfter != null) {
                 q.setParameter("issuedAfter", issuedAfter);
+            }
+            if (search != null) {
+                q.setParameter("search", search);
             }
         }
         return new Page<>(rows.setFirstResult(page * size).setMaxResults(size).getResultList(), count.getSingleResult());
@@ -537,7 +652,7 @@ public class RevenueQueries {
         Object[] inv = single(bind(em.createQuery("SELECT COUNT(i), COALESCE(SUM(i.totalAmount), 0)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.sourceModule = 'LAB' AND" + ISSUED_IN_RANGE,
                 Object[].class), s));
-        Object[] paid = single(bind(em.createQuery("SELECT COUNT(p), COALESCE(SUM(p.amount), 0)"
+        Object[] paid = single(bindPayment(em.createQuery("SELECT COUNT(p), COALESCE(SUM(p.amount), 0)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "JOIN i.payments p WHERE i.sourceModule = 'LAB' AND" + PAID_IN_RANGE,
                 Object[].class), s));
         Object[] refunded = single(bind(em.createQuery("SELECT COUNT(r), COALESCE(SUM(r.amount), 0)"
@@ -545,9 +660,10 @@ public class RevenueQueries {
                 Object[].class), s));
         TypedQuery<Object[]> openQ = em.createQuery("SELECT COALESCE(SUM(" + OUTSTANDING + "), 0), COUNT(i)"
                 + " FROM Invoice i" + INV_BRANCH_JOINS + "WHERE i.organizationId = :orgId AND i.status = 'ISSUED'"
-                + " AND i.sourceModule = 'LAB'" + BRANCH, Object[].class);
+                + " AND i.sourceModule = 'LAB'" + BRANCH + INV_FILTERS, Object[].class);
         openQ.setParameter("orgId", s.orgId());
         openQ.setParameter("branchId", s.branchId());
+        bindInvoiceFilters(openQ, s.safeFilters());
         Object[] open = single(openQ);
         BigDecimal netCollected = money(paid[1]).subtract(money(refunded[1]));
         return new Object[]{inv[0], inv[1], netCollected, open[0]};
@@ -934,7 +1050,24 @@ public class RevenueQueries {
         q.setParameter("branchId", s.branchId());
         q.setParameter("from", s.from());
         q.setParameter("to", s.to());
+        bindInvoiceFilters(q, s.safeFilters());
         return q;
+    }
+
+    private static <Q extends Query> Q bindPayment(Q q, Scope s) {
+        bind(q, s);
+        Filters f = s.safeFilters();
+        q.setParameter("payMethod", f.method());
+        q.setParameter("cashier", f.cashier());
+        return q;
+    }
+
+    private static void bindInvoiceFilters(Query q, Filters filters) {
+        Filters f = filters != null ? filters : Filters.EMPTY;
+        q.setParameter("sourceModule", f.sourceModule());
+        q.setParameter("payerMode", f.payerMode());
+        q.setParameter("partnerId", f.partnerId());
+        q.setParameter("doctorId", f.doctorId());
     }
 
     private static Object[] single(TypedQuery<Object[]> q) {

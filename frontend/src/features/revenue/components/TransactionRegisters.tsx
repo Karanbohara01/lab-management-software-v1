@@ -103,6 +103,7 @@ export function TransactionRegisters({
   const [page, setPage] = useState(0);
   const [method, setMethod] = useState<PaymentMethod | ''>('');
   const [cashier, setCashier] = useState('');
+  const [search, setSearch] = useState('');
   const [scope, setScope] = useState<OutstandingScope>('PERIOD');
   const [agingKey, setAgingKey] = useState<AgingFilterKey>('ALL');
   const [paymentSort, setPaymentSort] = useState('receivedAt:desc');
@@ -110,6 +111,7 @@ export function TransactionRegisters({
   const [outstandingSort, setOutstandingSort] = useState('balance:desc');
   const [exporting, setExporting] = useState(false);
   const debouncedCashier = useDebouncedValue(cashier, 300);
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   useEffect(() => {
     if (!agingJump) return;
@@ -139,20 +141,35 @@ export function TransactionRegisters({
             size: PAGE_SIZE,
             method,
             receivedBy: debouncedCashier,
+            search: debouncedSearch,
             sort: pSort.sort,
             dir: pSort.dir,
           })
         : Promise.resolve(null),
-    [key, page, method, debouncedCashier, paymentSort, tab === 'payments'],
-    { cacheKey: tab === 'payments' ? `revenue-payments:${key}:${page}:${method}:${debouncedCashier}:${paymentSort}` : undefined },
+    [key, page, method, debouncedCashier, debouncedSearch, paymentSort, tab === 'payments'],
+    {
+      cacheKey:
+        tab === 'payments'
+          ? `revenue-payments:${key}:${page}:${method}:${debouncedCashier}:${debouncedSearch}:${paymentSort}`
+          : undefined,
+    },
   );
   const refunds = useQuery(
     () =>
       tab === 'refunds'
-        ? revenueApi.refunds(window, { page, size: PAGE_SIZE, sort: rSort.sort, dir: rSort.dir })
+        ? revenueApi.refunds(window, {
+            page,
+            size: PAGE_SIZE,
+            search: debouncedSearch,
+            sort: rSort.sort,
+            dir: rSort.dir,
+          })
         : Promise.resolve(null),
-    [key, page, refundSort, tab === 'refunds'],
-    { cacheKey: tab === 'refunds' ? `revenue-refunds:${key}:${page}:${refundSort}` : undefined },
+    [key, page, debouncedSearch, refundSort, tab === 'refunds'],
+    {
+      cacheKey:
+        tab === 'refunds' ? `revenue-refunds:${key}:${page}:${debouncedSearch}:${refundSort}` : undefined,
+    },
   );
   const outstanding = useQuery(
     () =>
@@ -163,15 +180,16 @@ export function TransactionRegisters({
             scope,
             minDays: agingBounds.minDays,
             maxDays: agingBounds.maxDays,
+            search: debouncedSearch,
             sort: oSort.sort,
             dir: oSort.dir,
           })
         : Promise.resolve(null),
-    [key, page, scope, agingKey, outstandingSort, tab === 'outstanding'],
+    [key, page, scope, agingKey, debouncedSearch, outstandingSort, tab === 'outstanding'],
     {
       cacheKey:
         tab === 'outstanding'
-          ? `revenue-outstanding:${key}:${page}:${scope}:${agingKey}:${outstandingSort}`
+          ? `revenue-outstanding:${key}:${page}:${scope}:${agingKey}:${debouncedSearch}:${outstandingSort}`
           : undefined,
     },
   );
@@ -286,6 +304,7 @@ export function TransactionRegisters({
             size: EXPORT_BATCH_SIZE,
             method,
             receivedBy: debouncedCashier,
+            search: debouncedSearch,
             sort: pSort.sort,
             dir: pSort.dir,
           }),
@@ -309,7 +328,13 @@ export function TransactionRegisters({
         }
       } else if (tab === 'refunds') {
         const rows = await fetchAllForExport((p) =>
-          revenueApi.refunds(window, { page: p, size: EXPORT_BATCH_SIZE, sort: rSort.sort, dir: rSort.dir }),
+          revenueApi.refunds(window, {
+            page: p,
+            size: EXPORT_BATCH_SIZE,
+            search: debouncedSearch,
+            sort: rSort.sort,
+            dir: rSort.dir,
+          }),
         );
         const cols = [
           { key: 'decidedAt', header: t('Approved at') },
@@ -333,6 +358,7 @@ export function TransactionRegisters({
             scope,
             minDays: agingBounds.minDays,
             maxDays: agingBounds.maxDays,
+            search: debouncedSearch,
             sort: oSort.sort,
             dir: oSort.dir,
           }),
@@ -410,7 +436,14 @@ export function TransactionRegisters({
 
       {tab === 'payments' && (
         <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3.5 sm:gap-3 sm:p-4">
-          <div className="w-full sm:w-52">
+          <div className="w-full sm:w-64">
+            <SearchInput
+              value={search}
+              onChange={(e) => reset(setSearch)(e.target.value)}
+              placeholder={t('Search patient, MRN, invoice #, ref…')}
+            />
+          </div>
+          <div className="w-full sm:w-48">
             <Select
               aria-label={t('Filter by payment method')}
               value={method}
@@ -421,11 +454,11 @@ export function TransactionRegisters({
               ]}
             />
           </div>
-          <div className="w-full sm:w-56">
+          <div className="w-full sm:w-48">
             <SearchInput
               value={cashier}
               onChange={(e) => reset(setCashier)(e.target.value)}
-              placeholder={t('Search cashier username…')}
+              placeholder={t('Cashier username…')}
             />
           </div>
           <div className="w-full sm:ml-auto sm:w-48">
@@ -440,7 +473,14 @@ export function TransactionRegisters({
       )}
 
       {tab === 'refunds' && (
-        <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3.5 sm:p-4">
+          <div className="w-full sm:w-64">
+            <SearchInput
+              value={search}
+              onChange={(e) => reset(setSearch)(e.target.value)}
+              placeholder={t('Search patient, MRN, invoice #, reason…')}
+            />
+          </div>
           <div className="w-full sm:w-48">
             <Select
               aria-label={t('Sort refunds')}
@@ -454,7 +494,14 @@ export function TransactionRegisters({
 
       {tab === 'outstanding' && (
         <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3.5 sm:gap-3 sm:p-4">
-          <div className="w-full sm:w-60">
+          <div className="w-full sm:w-64">
+            <SearchInput
+              value={search}
+              onChange={(e) => reset(setSearch)(e.target.value)}
+              placeholder={t('Search patient, MRN, invoice #, B2B client…')}
+            />
+          </div>
+          <div className="w-full sm:w-56">
             <Select
               aria-label={t('Which unpaid invoices to list')}
               value={scope}

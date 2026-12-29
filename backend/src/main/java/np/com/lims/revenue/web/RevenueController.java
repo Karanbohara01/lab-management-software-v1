@@ -16,6 +16,7 @@ import np.com.lims.revenue.RevenueDtos.Trend;
 import np.com.lims.revenue.RevenuePeriod;
 import np.com.lims.revenue.RevenuePeriod.Preset;
 import np.com.lims.revenue.RevenuePeriod.Range;
+import np.com.lims.revenue.RevenueQueries.Filters;
 import np.com.lims.revenue.RevenueService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,11 +30,8 @@ import java.time.LocalDate;
 /**
  * Revenue management and reporting. Every endpoint takes the same window — either a
  * {@code preset} resolved on the laboratory's calendar, or an explicit inclusive {@code from}/{@code to}
- * — and {@code branchId}, which a branch-restricted user cannot widen.
- *
- * <p>Guarded by {@code REPORTING_READ}, the existing "analytics and management reports" permission:
- * held by administrators, accountants and pathologists; not by technicians, reception or
- * collection staff.
+ * — plus optional global filters ({@code branchId}, {@code sourceModule}, {@code payerMode},
+ * {@code partnerId}, {@code doctorId}, {@code payMethod}, {@code cashier}).
  */
 @RestController
 @RequestMapping("/revenue")
@@ -52,8 +50,15 @@ public class RevenueController {
     public Summary summary(@RequestParam(required = false) Preset preset,
                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                           @RequestParam(required = false) Long branchId) {
-        return service.summary(RevenuePeriod.resolve(preset, from, to), branchId);
+                           @RequestParam(required = false) Long branchId,
+                           @RequestParam(required = false) String sourceModule,
+                           @RequestParam(required = false) String payerMode,
+                           @RequestParam(required = false) Long partnerId,
+                           @RequestParam(required = false) Long doctorId,
+                           @RequestParam(required = false) PaymentMethod payMethod,
+                           @RequestParam(required = false) String cashier) {
+        return service.summary(RevenuePeriod.resolve(preset, from, to), branchId,
+                Filters.of(sourceModule, payerMode, partnerId, doctorId, payMethod, cashier));
     }
 
     @GetMapping("/breakdown")
@@ -61,8 +66,15 @@ public class RevenueController {
     public Breakdown breakdown(@RequestParam(required = false) Preset preset,
                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                               @RequestParam(required = false) Long branchId) {
-        return service.breakdown(RevenuePeriod.resolve(preset, from, to), branchId);
+                               @RequestParam(required = false) Long branchId,
+                               @RequestParam(required = false) String sourceModule,
+                               @RequestParam(required = false) String payerMode,
+                               @RequestParam(required = false) Long partnerId,
+                               @RequestParam(required = false) Long doctorId,
+                               @RequestParam(required = false) PaymentMethod payMethod,
+                               @RequestParam(required = false) String cashier) {
+        return service.breakdown(RevenuePeriod.resolve(preset, from, to), branchId,
+                Filters.of(sourceModule, payerMode, partnerId, doctorId, payMethod, cashier));
     }
 
     @GetMapping("/trend")
@@ -71,9 +83,17 @@ public class RevenueController {
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                        @RequestParam(required = false) Long branchId,
+                       @RequestParam(required = false) String sourceModule,
+                       @RequestParam(required = false) String payerMode,
+                       @RequestParam(required = false) Long partnerId,
+                       @RequestParam(required = false) Long doctorId,
+                       @RequestParam(required = false) PaymentMethod payMethod,
+                       @RequestParam(required = false) String cashier,
                        @RequestParam(required = false) Granularity granularity) {
         Range range = RevenuePeriod.resolve(preset, from, to);
-        return service.trend(range, branchId, granularity != null ? granularity : RevenueService.defaultGranularity(range));
+        return service.trend(range, branchId,
+                granularity != null ? granularity : RevenueService.defaultGranularity(range),
+                Filters.of(sourceModule, payerMode, partnerId, doctorId, payMethod, cashier));
     }
 
     @GetMapping("/payments")
@@ -82,13 +102,22 @@ public class RevenueController {
                                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                              @RequestParam(required = false) Long branchId,
+                                             @RequestParam(required = false) String sourceModule,
+                                             @RequestParam(required = false) String payerMode,
+                                             @RequestParam(required = false) Long partnerId,
+                                             @RequestParam(required = false) Long doctorId,
+                                             @RequestParam(required = false) PaymentMethod payMethod,
+                                             @RequestParam(required = false) String cashier,
                                              @RequestParam(required = false) PaymentMethod method,
                                              @RequestParam(required = false) String receivedBy,
+                                             @RequestParam(required = false) String search,
                                              @RequestParam(defaultValue = "0") int page,
                                              @RequestParam(defaultValue = "20") int size,
                                              @RequestParam(required = false) String sort,
                                              @RequestParam(defaultValue = "desc") String dir) {
-        return service.payments(RevenuePeriod.resolve(preset, from, to), branchId, method, receivedBy,
+        return service.payments(RevenuePeriod.resolve(preset, from, to), branchId,
+                Filters.of(sourceModule, payerMode, partnerId, doctorId, payMethod, cashier),
+                method, receivedBy, search,
                 Math.max(0, page), size, sort, !"asc".equalsIgnoreCase(dir));
     }
 
@@ -98,12 +127,18 @@ public class RevenueController {
                                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                            @RequestParam(required = false) Long branchId,
+                                           @RequestParam(required = false) String sourceModule,
+                                           @RequestParam(required = false) String payerMode,
+                                           @RequestParam(required = false) Long partnerId,
+                                           @RequestParam(required = false) Long doctorId,
+                                           @RequestParam(required = false) String search,
                                            @RequestParam(defaultValue = "0") int page,
                                            @RequestParam(defaultValue = "20") int size,
                                            @RequestParam(required = false) String sort,
                                            @RequestParam(defaultValue = "desc") String dir) {
-        return service.refunds(RevenuePeriod.resolve(preset, from, to), branchId, Math.max(0, page), size, sort,
-                !"asc".equalsIgnoreCase(dir));
+        return service.refunds(RevenuePeriod.resolve(preset, from, to), branchId,
+                Filters.of(sourceModule, payerMode, partnerId, doctorId, null, null),
+                search, Math.max(0, page), size, sort, !"asc".equalsIgnoreCase(dir));
     }
 
     @GetMapping("/outstanding")
@@ -112,22 +147,24 @@ public class RevenueController {
                                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                                     @RequestParam(required = false) Long branchId,
+                                                    @RequestParam(required = false) String sourceModule,
+                                                    @RequestParam(required = false) String payerMode,
+                                                    @RequestParam(required = false) Long partnerId,
+                                                    @RequestParam(required = false) Long doctorId,
                                                     @RequestParam(defaultValue = "PERIOD") OutstandingScope scope,
                                                     @RequestParam(required = false) Integer minDays,
                                                     @RequestParam(required = false) Integer maxDays,
+                                                    @RequestParam(required = false) String search,
                                                     @RequestParam(defaultValue = "0") int page,
                                                     @RequestParam(defaultValue = "20") int size,
                                                     @RequestParam(required = false) String sort,
                                                     @RequestParam(defaultValue = "desc") String dir) {
-        return service.outstanding(RevenuePeriod.resolve(preset, from, to), branchId, scope, minDays, maxDays,
+        return service.outstanding(RevenuePeriod.resolve(preset, from, to), branchId,
+                Filters.of(sourceModule, payerMode, partnerId, doctorId, null, null),
+                scope, minDays, maxDays, search,
                 Math.max(0, page), size, sort, !"asc".equalsIgnoreCase(dir));
     }
 
-    /**
-     * The complete printable report — summary, breakdowns, trend and all three registers — in one
-     * response. Recorded in the audit log: unlike the dashboard's aggregates, this discloses every
-     * receipt, every refund and every open balance of the period in one go.
-     */
     @GetMapping("/hospital-summary")
     @PreAuthorize("hasAuthority('PERM_REPORTING_READ')")
     public HospitalRevenueSummary hospitalSummary(@RequestParam(required = false) Preset preset,
@@ -142,12 +179,20 @@ public class RevenueController {
     public Report report(@RequestParam(required = false) Preset preset,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                         @RequestParam(required = false) Long branchId) {
+                         @RequestParam(required = false) Long branchId,
+                         @RequestParam(required = false) String sourceModule,
+                         @RequestParam(required = false) String payerMode,
+                         @RequestParam(required = false) Long partnerId,
+                         @RequestParam(required = false) Long doctorId,
+                         @RequestParam(required = false) PaymentMethod payMethod,
+                         @RequestParam(required = false) String cashier) {
         Range range = RevenuePeriod.resolve(preset, from, to);
-        Report report = service.report(range, branchId);
+        Filters filters = Filters.of(sourceModule, payerMode, partnerId, doctorId, payMethod, cashier);
+        Report report = service.report(range, branchId, filters);
         auditService.record("REVENUE", "REPORT", "RevenueReport", null,
                 "Generated revenue report for " + range.from() + " to " + range.to()
-                        + (branchId != null ? " (branch " + branchId + ")" : " (all branches)"), null, null);
+                        + (branchId != null ? " (branch " + branchId + ")" : " (all branches)")
+                        + (!filters.isEmpty() ? " [filtered]" : ""), null, null);
         return report;
     }
 }

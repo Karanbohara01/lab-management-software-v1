@@ -10,6 +10,8 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { branchesApi } from '@/features/branches/api';
+import { doctorsApi } from '@/features/doctors/api';
+import { pathologyOpsApi } from '@/features/pathologyOps/api';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/money';
 import { LinkFrom } from '@/lib/navigation';
@@ -60,6 +62,16 @@ export function RevenueDashboardPage() {
   }, [key]);
 
   const branches = useQuery(() => branchesApi.list(true), [], { cacheKey: 'revenue:branches' });
+  const doctors = useQuery(
+    () => doctorsApi.list({ activeOnly: true }).then((p) => p.content).catch(() => []),
+    [],
+    { cacheKey: 'revenue:doctors' },
+  );
+  const partners = useQuery(
+    () => pathologyOpsApi.listPartners().catch(() => []),
+    [],
+    { cacheKey: 'revenue:partners' },
+  );
   const summary = useQuery(() => revenueApi.summary(window.query), [key], { cacheKey: `revenue-summary:${key}` });
   const hospitalSummary = useQuery(
     () => (hasAnyHospitalModule ? revenueApi.hospitalSummary(window.query) : Promise.resolve(null)),
@@ -185,6 +197,8 @@ export function RevenueDashboardPage() {
           window={window}
           branches={branches.data ?? []}
           showBranch={(branches.data?.length ?? 0) > 1}
+          doctors={doctors.data ?? []}
+          partners={partners.data ?? []}
         />
         {label && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 text-body-sm">

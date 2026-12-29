@@ -9,7 +9,8 @@ import { usePageTitle } from '@/components/layout/PageTitleContext';
 import { useQuery } from '@/hooks/useQuery';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import { branchesApi } from '@/features/branches/api';
-import { revenueApi, type RevenueWindow } from './api';
+import { revenueApi, type RevenuePayerMode, type RevenueSourceModule, type RevenueWindow } from './api';
+import type { PaymentMethod } from '@/features/billing/types';
 import { RevenueReportDocument } from './RevenueReportDocument';
 import type { RevenuePreset } from './types';
 import { useT } from '@/i18n';
@@ -27,11 +28,24 @@ export function RevenueReportPage() {
   const from = searchParams.get('from');
   const to = searchParams.get('to');
   const branchId = searchParams.get('branchId');
+  const sourceModule = (searchParams.get('sourceModule') || undefined) as RevenueSourceModule | undefined;
+  const payerMode = (searchParams.get('payerMode') || undefined) as RevenuePayerMode | undefined;
+  const partnerId = searchParams.get('partnerId');
+  const doctorId = searchParams.get('doctorId');
+  const payMethod = (searchParams.get('payMethod') || undefined) as PaymentMethod | undefined;
+  const cashier = searchParams.get('cashier') || undefined;
 
+  const shared = {
+    branchId: branchId ? Number(branchId) : undefined,
+    sourceModule,
+    payerMode,
+    partnerId: partnerId ? Number(partnerId) : undefined,
+    doctorId: doctorId ? Number(doctorId) : undefined,
+    payMethod,
+    cashier,
+  };
   const query: RevenueWindow =
-    from && to
-      ? { from, to, branchId: branchId ? Number(branchId) : undefined }
-      : { preset: preset ?? 'TODAY', branchId: branchId ? Number(branchId) : undefined };
+    from && to ? { from, to, ...shared } : { preset: preset ?? 'TODAY', ...shared };
   const key = JSON.stringify(query);
 
   const { data, loading, error, refetch } = useQuery(() => revenueApi.report(query), [key], {
