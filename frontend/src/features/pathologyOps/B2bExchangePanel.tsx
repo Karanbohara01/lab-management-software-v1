@@ -43,7 +43,9 @@ import { formatMoney } from '@/lib/money';
 import { printThenClear } from '@/lib/print';
 import { ApiError } from '@/types/api';
 import { useListParams, useSearchInput } from '@/hooks/useListParams';
+import { useQuery } from '@/hooks/useQuery';
 import { useAuth } from '@/features/auth/useAuth';
+import { doctorsApi } from '@/features/doctors/api';
 import { PERMISSIONS } from '@/features/auth/permissions';
 import { useFormDirty } from '@/hooks/useFormDirty';
 import { TableRowsSkeleton } from '@/components/ui/PageState';
@@ -263,6 +265,8 @@ export function B2bExchangePanel({
   const [tPatient, setTPatient] = useState('');
   const [tAgeSex, setTAgeSex] = useState('');
   const [tPhone, setTPhone] = useState('');
+  const [tReferringDoctorId, setTReferringDoctorId] = useState('');
+  const [tReferringDoctorName, setTReferringDoctorName] = useState('');
   const [tTest, setTTest] = useState('');
   const [tSpecimen, setTSpecimen] = useState('BLOOD_SERUM');
   const [tPriority, setTPriority] = useState('ROUTINE');
@@ -286,9 +290,21 @@ export function B2bExchangePanel({
   const transferFormDirty = useFormDirty(
     showTransferModal,
     JSON.stringify([
-      tDirection, tBarcode, tPatient, tAgeSex, tPhone, tTest, tSpecimen, tPriority,
-      tPartnerId, tCost, tPrice, tCourier, tTracking, tNotes,
+      tDirection, tBarcode, tPatient, tAgeSex, tPhone, tReferringDoctorId, tReferringDoctorName,
+      tTest, tSpecimen, tPriority, tPartnerId, tCost, tPrice, tCourier, tTracking, tNotes,
     ]),
+  );
+
+  const { data: doctorsPage } = useQuery(() => doctorsApi.list({ activeOnly: true }).catch(() => null), []);
+  const doctorOptions = useMemo(
+    () =>
+      (doctorsPage?.content ?? []).map((d) => ({
+        value: String(d.id),
+        label: d.fullName,
+        description: [d.specialization, d.affiliatedOrganization].filter(Boolean).join(' · ') || 'Registered Doctor',
+        badge: d.nmcNumber || undefined,
+      })),
+    [doctorsPage],
   );
 
   // Attach / Link Report Modal
@@ -389,6 +405,7 @@ export function B2bExchangePanel({
         o.outsourceNumber.toLowerCase().includes(q) ||
         o.sampleBarcode.toLowerCase().includes(q) ||
         o.patientName.toLowerCase().includes(q) ||
+        (o.referringDoctorName ?? '').toLowerCase().includes(q) ||
         o.testName.toLowerCase().includes(q) ||
         o.referenceLabName.toLowerCase().includes(q) ||
         (o.linkedOrderNumber ?? '').toLowerCase().includes(q)
@@ -626,6 +643,8 @@ export function B2bExchangePanel({
     setTPatient('');
     setTAgeSex('');
     setTPhone('');
+    setTReferringDoctorId('');
+    setTReferringDoctorName('');
     setTTest('');
     setTSpecimen('BLOOD_SERUM');
     setTPriority('ROUTINE');
@@ -1071,6 +1090,11 @@ export function B2bExchangePanel({
                           {o.patientName}{' '}
                           {o.patientAgeSex ? <span className="text-muted">({o.patientAgeSex})</span> : null}
                         </div>
+                        {o.referringDoctorName && (
+                          <div className="text-[11px] font-medium text-primary">
+                            Ref. Dr: {o.referringDoctorName}
+                          </div>
+                        )}
                         <div className="text-muted">
                           {o.testName}
                           {o.priority === 'STAT' && <span className="ml-1 font-bold text-danger">STAT</span>}
@@ -1875,6 +1899,8 @@ export function B2bExchangePanel({
                       patientName: tPatient,
                       patientAgeSex: tAgeSex || undefined,
                       patientPhone: tPhone || undefined,
+                      referringDoctorId: tReferringDoctorId ? Number(tReferringDoctorId) : undefined,
+                      referringDoctorName: tReferringDoctorName.trim() || undefined,
                       testName: tTest,
                       specimenType: tSpecimen,
                       priority: tPriority,
@@ -1975,6 +2001,29 @@ export function B2bExchangePanel({
             <Input label="Sample Barcode *" value={tBarcode} onChange={(e) => setTBarcode(e.target.value)} />
             <Input label="Patient Name *" value={tPatient} onChange={(e) => setTPatient(e.target.value)} />
             <Input label="Age / Sex" placeholder="35Y / F" value={tAgeSex} onChange={(e) => setTAgeSex(e.target.value)} />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Combobox
+              label="Referring Doctor (Select Registered)"
+              value={tReferringDoctorId}
+              onChange={(val) => {
+                setTReferringDoctorId(val);
+                const doc = (doctorsPage?.content ?? []).find((d) => String(d.id) === val);
+                if (doc) setTReferringDoctorName(doc.fullName);
+              }}
+              placeholder="Search referring doctor…"
+              options={doctorOptions}
+            />
+            <Input
+              label="Referring Doctor Name (or External Dr.)"
+              placeholder="e.g. Dr. Ramesh Koirala / Self"
+              value={tReferringDoctorName}
+              onChange={(e) => {
+                setTReferringDoctorName(e.target.value);
+                if (tReferringDoctorId) setTReferringDoctorId('');
+              }}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

@@ -145,6 +145,8 @@ export const pathologyOpsApi = {
     patientName: string;
     patientAgeSex?: string;
     patientPhone?: string;
+    referringDoctorId?: number | null;
+    referringDoctorName?: string;
     testName: string;
     specimenType?: string;
     priority?: string;

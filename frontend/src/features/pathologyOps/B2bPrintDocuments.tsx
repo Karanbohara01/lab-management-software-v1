@@ -81,6 +81,9 @@ export function B2bTubeLabelsPrintDocument({
             <div className="text-[10px] font-bold leading-tight truncate">
               {s.patientName} {s.patientAgeSex ? `(${s.patientAgeSex})` : ''}
             </div>
+            {s.referringDoctorName && (
+              <div className="text-[8px] text-slate-700 truncate">Ref: {s.referringDoctorName}</div>
+            )}
             <div className="text-[8.5px] text-slate-700 truncate">
               {s.specimenType?.replace(/_/g, ' ') || 'Specimen'} · {s.outsourceNumber}
             </div>
@@ -164,7 +167,9 @@ export function B2bCourierManifestPrintDocument({
               </td>
               <td className="border border-slate-300 px-2 py-1.5">
                 <div className="font-semibold">{s.patientName}</div>
-                <div className="text-[9.5px] text-slate-600">{s.patientAgeSex || '—'}</div>
+                <div className="text-[9.5px] text-slate-600">
+                  {s.patientAgeSex || '—'}{s.referringDoctorName ? ` · Ref: ${s.referringDoctorName}` : ''}
+                </div>
               </td>
               <td className="border border-slate-300 px-2 py-1.5">
                 {s.testName} {s.priority === 'STAT' ? ' [STAT]' : ''}

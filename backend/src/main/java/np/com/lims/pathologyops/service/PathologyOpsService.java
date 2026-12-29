@@ -20,6 +20,8 @@ import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantContext;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
+import np.com.lims.doctor.DoctorRepository;
+import np.com.lims.doctor.entity.Doctor;
 import np.com.lims.order.LabOrderRepository;
 import np.com.lims.order.LabOrderService;
 import np.com.lims.order.dto.OrderDtos;
@@ -57,6 +59,7 @@ import np.com.lims.sample.entity.SampleStatus;
 import np.com.lims.settings.LaboratoryProfileService;
 import np.com.lims.settings.entity.LaboratoryProfile;
 import org.hibernate.Session;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -106,6 +109,7 @@ public class PathologyOpsService {
     private final ObjectMapper objectMapper;
     private final PasswordEncoder passwordEncoder;
     private final np.com.lims.branch.BranchStamp branchStamp;
+    private final DoctorRepository doctorRepository;
 
     public PathologyOpsService(
             LabAnalyzerRepository analyzerRepository,
@@ -136,6 +140,46 @@ public class PathologyOpsService {
             ObjectMapper objectMapper,
             PasswordEncoder passwordEncoder,
             np.com.lims.branch.BranchStamp branchStamp) {
+        this(analyzerRepository, analyzerMessageRepository, b2bPartnerRepository, partnerRateRepository,
+                ledgerEntryRepository, clientLedgerService, outsourceOrderRepository, homeCollectionRepository,
+                whatsappDispatchRepository, histopathReportRepository, sampleRepository, sampleService,
+                testResultRepository, testResultService, labTestRepository, patientRepository,
+                labOrderRepository, labOrderService, invoiceRepository, reportRepository,
+                laboratoryProfileService, accountingBridgeService, entityManager, sequenceService,
+                auditService, objectMapper, passwordEncoder, branchStamp, null);
+    }
+
+    @Autowired
+    public PathologyOpsService(
+            LabAnalyzerRepository analyzerRepository,
+            LabAnalyzerMessageRepository analyzerMessageRepository,
+            LabB2bPartnerRepository b2bPartnerRepository,
+            LabB2bPartnerRateRepository partnerRateRepository,
+            LabB2bLedgerEntryRepository ledgerEntryRepository,
+            ClientLedgerService clientLedgerService,
+            LabOutsourceOrderRepository outsourceOrderRepository,
+            LabHomeCollectionRepository homeCollectionRepository,
+            LabWhatsappDispatchRepository whatsappDispatchRepository,
+            LabHistopathReportRepository histopathReportRepository,
+            SampleRepository sampleRepository,
+            SampleService sampleService,
+            TestResultRepository testResultRepository,
+            TestResultService testResultService,
+            LabTestRepository labTestRepository,
+            PatientRepository patientRepository,
+            LabOrderRepository labOrderRepository,
+            LabOrderService labOrderService,
+            InvoiceRepository invoiceRepository,
+            ReportRepository reportRepository,
+            LaboratoryProfileService laboratoryProfileService,
+            AccountingBridgeService accountingBridgeService,
+            EntityManager entityManager,
+            SequenceService sequenceService,
+            AuditService auditService,
+            ObjectMapper objectMapper,
+            PasswordEncoder passwordEncoder,
+            np.com.lims.branch.BranchStamp branchStamp,
+            DoctorRepository doctorRepository) {
         this.analyzerRepository = analyzerRepository;
         this.analyzerMessageRepository = analyzerMessageRepository;
         this.b2bPartnerRepository = b2bPartnerRepository;
@@ -164,6 +208,7 @@ public class PathologyOpsService {
         this.objectMapper = objectMapper;
         this.passwordEncoder = passwordEncoder;
         this.branchStamp = branchStamp;
+        this.doctorRepository = doctorRepository;
     }
 
     // --- 1. Analyzers & LIS Bridge ---
@@ -1226,6 +1271,16 @@ public class PathologyOpsService {
         o.setPatientName(req.patientName().trim());
         o.setPatientAgeSex(trimToNull(req.patientAgeSex()));
         o.setPatientPhone(trimToNull(req.patientPhone()));
+        if (req.referringDoctorId() != null && doctorRepository != null) {
+            Doctor doc = TenantGuard.owned(doctorRepository.findById(req.referringDoctorId()), Doctor::getOrganizationId)
+                    .orElseThrow(() -> ApiException.notFound("Doctor", req.referringDoctorId()));
+            o.setReferringDoctorId(doc.getId());
+            o.setReferringDoctorName(StringUtils.hasText(req.referringDoctorName())
+                    ? req.referringDoctorName().trim() : doc.getFullName());
+        } else {
+            o.setReferringDoctorId(req.referringDoctorId());
+            o.setReferringDoctorName(trimToNull(req.referringDoctorName()));
+        }
         o.setTestName(req.testName().trim());
         o.setSpecimenType(trimToNull(req.specimenType()));
         o.setPriority(StringUtils.hasText(req.priority()) ? req.priority().trim().toUpperCase() : "ROUTINE");
@@ -1328,6 +1383,7 @@ public class PathologyOpsService {
         String clinicalNotes = "B2B Referral: " + partner.getName() + " (" + partner.getCode() + ")"
                 + " | Ref: " + o.getOutsourceNumber()
                 + " | Tube Barcode: " + o.getSampleBarcode()
+                + (StringUtils.hasText(o.getReferringDoctorName()) ? " | Ref. Dr.: " + o.getReferringDoctorName() : "")
                 + (StringUtils.hasText(o.getNotes()) ? " | Note: " + o.getNotes() : "");
         if (clinicalNotes.length() > 980) clinicalNotes = clinicalNotes.substring(0, 980);
 
@@ -1337,7 +1393,7 @@ public class PathologyOpsService {
         // prices for the same test in one transaction.
         OrderDtos.Detail orderDetail = labOrderService.create(new OrderDtos.SaveRequest(
                 patient.getId(),
-                null,
+                o.getReferringDoctorId(),
                 partner.getId(),
                 null,
                 null,

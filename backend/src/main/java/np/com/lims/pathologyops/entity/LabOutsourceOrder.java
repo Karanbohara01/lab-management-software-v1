@@ -35,6 +35,12 @@ public class LabOutsourceOrder extends BaseEntity {
     @Column(name = "patient_phone", length = 40)
     private String patientPhone;
 
+    @Column(name = "referring_doctor_id")
+    private Long referringDoctorId;
+
+    @Column(name = "referring_doctor_name", length = 160)
+    private String referringDoctorName;
+
     @Column(name = "test_name", nullable = false, length = 500)
     private String testName;
 
@@ -132,6 +138,10 @@ public class LabOutsourceOrder extends BaseEntity {
     public void setPatientAgeSex(String patientAgeSex) { this.patientAgeSex = patientAgeSex; }
     public String getPatientPhone() { return patientPhone; }
     public void setPatientPhone(String patientPhone) { this.patientPhone = patientPhone; }
+    public Long getReferringDoctorId() { return referringDoctorId; }
+    public void setReferringDoctorId(Long referringDoctorId) { this.referringDoctorId = referringDoctorId; }
+    public String getReferringDoctorName() { return referringDoctorName; }
+    public void setReferringDoctorName(String referringDoctorName) { this.referringDoctorName = referringDoctorName; }
     public String getTestName() { return testName; }
     public void setTestName(String testName) { this.testName = testName; }
     public String getRequestedTestIdsJson() { return requestedTestIdsJson; }

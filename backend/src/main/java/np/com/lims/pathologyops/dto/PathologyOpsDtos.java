@@ -237,6 +237,8 @@ public final class PathologyOpsDtos {
             @NotBlank String patientName,
             String patientAgeSex,
             String patientPhone,
+            Long referringDoctorId,
+            String referringDoctorName,
             @NotBlank String testName,
             String specimenType,
             String priority,
@@ -264,6 +266,7 @@ public final class PathologyOpsDtos {
     public record OutsourceOrderResponse(
             Long id, String outsourceNumber, String direction, String sampleBarcode,
             String patientName, String patientAgeSex, String patientPhone,
+            Long referringDoctorId, String referringDoctorName,
             String testName, java.util.List<Long> requestedTestIds, String specimenType, String priority,
             Long referenceLabId, String referenceLabName, String partnerType,
             BigDecimal sendOutCost, BigDecimal patientPrice, BigDecimal margin,
@@ -279,6 +282,7 @@ public final class PathologyOpsDtos {
             return new OutsourceOrderResponse(
                     o.getId(), o.getOutsourceNumber(), o.getDirection(), o.getSampleBarcode(),
                     o.getPatientName(), o.getPatientAgeSex(), o.getPatientPhone(),
+                    o.getReferringDoctorId(), o.getReferringDoctorName(),
                     o.getTestName(), parseTestIds(o.getRequestedTestIdsJson()), o.getSpecimenType(), o.getPriority(),
                     o.getReferenceLab().getId(), o.getReferenceLab().getName(), o.getReferenceLab().getPartnerType(),
                     o.getSendOutCost(), o.getPatientPrice(),

@@ -136,6 +136,8 @@ export interface LabOutsourceOrder {
   patientName: string;
   patientAgeSex: string | null;
   patientPhone: string | null;
+  referringDoctorId: number | null;
+  referringDoctorName: string | null;
   testName: string;
   requestedTestIds: number[];
   specimenType: string | null;
