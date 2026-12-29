@@ -28,6 +28,8 @@ import { PatientIpdTab } from './PatientIpdTab';
 import { PatientOpdTab } from './PatientOpdTab';
 import { PatientDermatologyTab } from './PatientDermatologyTab';
 import { PatientDentalTab } from '@/features/dental/PatientDentalTab';
+import { PatientPhysioTab } from './PatientPhysioTab';
+import { PatientPrintAllModal } from './PatientPrintAllModal';
 import { PatientRadiologyTab } from './PatientRadiologyTab';
 import { PatientPharmacyTab } from './PatientPharmacyTab';
 import { PatientAppointmentsTab } from './PatientAppointmentsTab';
@@ -54,6 +56,7 @@ type Tab =
   | 'opd'
   | 'dermatology'
   | 'dental'
+  | 'physiotherapy'
   | 'ipd'
   | 'appointments'
   | 'orders'
@@ -70,6 +73,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'opd', label: 'Outpatient (OPD)' },
   { id: 'dermatology', label: 'Dermatology & Laser' },
   { id: 'dental', label: 'Dental & Oral Surgery' },
+  { id: 'physiotherapy', label: 'Physiotherapy & Rehab' },
   { id: 'ipd', label: 'Inpatient (IPD)' },
   { id: 'appointments', label: 'Appointments' },
   { id: 'orders', label: 'Lab orders' },
@@ -115,7 +119,7 @@ export function PatientDetailPage() {
   const navigate = useNavigateFrom();
   const { back } = useBackTarget();
   const { hasPermission } = useAuth();
-  const { hasOpd, hasIpd, hasDermatology, hasDental, hasRadiology, hasPharmacy } = useModuleAccess();
+  const { hasOpd, hasIpd, hasDermatology, hasDental, hasPhysio, hasRadiology, hasPharmacy } = useModuleAccess();
   const toast = useToast();
   const canWrite = hasPermission(PERMISSIONS.PATIENT_WRITE);
   const canOrder = hasPermission(PERMISSIONS.LAB_ORDER_WRITE);
@@ -136,6 +140,8 @@ export function PatientDetailPage() {
         return hasDermatology;
       case 'dental':
         return hasDental;
+      case 'physiotherapy':
+        return hasPhysio;
       case 'ipd':
         return hasIpd;
       case 'radiology':
@@ -163,6 +169,7 @@ export function PatientDetailPage() {
   const tab = (visibleTabs.some((tb) => tb.id === params.tab) ? params.tab : 'overview') as Tab;
   const tabs = visibleTabs.map((tb) => ({ ...tb, label: t(tb.label) }));
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [printAllOpen, setPrintAllOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
 
   const [portalExpiresAt, setPortalExpiresAt] = useState<string | null>(null);
@@ -263,6 +270,10 @@ export function PatientDetailPage() {
             {!patient.deceased && (
               <Badge tone={patient.active ? 'success' : 'neutral'}>{t(patient.active ? 'Active' : 'Inactive')}</Badge>
             )}
+            <Button variant="primary" onClick={() => setPrintAllOpen(true)}>
+              <Printer className="h-4 w-4" aria-hidden />
+              {t('Print All')}
+            </Button>
             <Button variant="secondary" onClick={() => window.print()}>
               <Printer className="h-4 w-4" aria-hidden />
               {t('Patient card')}
@@ -603,6 +614,7 @@ export function PatientDetailPage() {
       {tab === 'opd' && hasOpd && <PatientOpdTab patientId={patient.id} />}
       {tab === 'dermatology' && hasDermatology && <PatientDermatologyTab patientId={patient.id} />}
       {tab === 'dental' && hasDental && <PatientDentalTab patientId={patient.id} />}
+      {tab === 'physiotherapy' && hasPhysio && <PatientPhysioTab patientId={patient.id} />}
       {tab === 'ipd' && hasIpd && <PatientIpdTab patientId={patient.id} />}
       {tab === 'appointments' && <PatientAppointmentsTab patientId={patient.id} />}
       {tab === 'orders' && <PatientOrdersTab patientId={patient.id} />}
@@ -617,6 +629,7 @@ export function PatientDetailPage() {
       )}
 
       <PatientCard patient={patient} />
+      <PatientPrintAllModal open={printAllOpen} onClose={() => setPrintAllOpen(false)} patient={patient} />
 
       <MergePatientModal
         open={mergeOpen}
