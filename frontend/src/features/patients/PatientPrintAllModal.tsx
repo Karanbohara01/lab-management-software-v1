@@ -157,8 +157,6 @@ export function PatientPrintAllModal({
 
   const handlePrint = () => {
     if (!data) return;
-    const win = window.open('', '_blank', 'width=920,height=980');
-    if (!win) return;
 
     const ageStr = patient.dateOfBirth
       ? formatPreciseAge(patient.dateOfBirth, patient.ageYears, patient.minor)
@@ -405,7 +403,7 @@ export function PatientPrintAllModal({
       `);
     }
 
-    win.document.write(`<!DOCTYPE html>
+    const html = `<!DOCTYPE html>
 <html>
 <head>
 <title>Complete Patient Record — ${esc(patient.fullName)} (${esc(patient.mrn)})</title>
@@ -452,10 +450,36 @@ export function PatientPrintAllModal({
     <div>Computer-generated clinical &amp; billing summary · Confidential medical record</div>
     <div>Authorized Clinician / Medical Records Signature: ______________________</div>
   </footer>
-  <script>window.onload = function(){ window.print(); };</script>
 </body>
-</html>`);
-    win.document.close();
+</html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc || !iframe.contentWindow) {
+      document.body.removeChild(iframe);
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    const cleanup = () => {
+      window.setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 300);
+    };
+    iframe.contentWindow.onafterprint = cleanup;
+    window.setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      window.setTimeout(cleanup, 60_000);
+    }, 120);
   };
 
   type SectionItem = { key: keyof typeof sections; label: string; count: number; enabled: boolean };
