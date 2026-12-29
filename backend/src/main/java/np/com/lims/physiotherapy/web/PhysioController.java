@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/physiotherapy")
+@RequestMapping("/physiotherapy")
 public class PhysioController {
 
     private final PhysioService physioService;
