@@ -119,7 +119,7 @@ public class PatientController {
      * handing the credential out.
      */
     @GetMapping("/{id}/portal-link")
-    @PreAuthorize("hasAuthority('PERM_PATIENT_READ') and hasAuthority('PERM_REPORT_READ')")
+    @PreAuthorize("hasAuthority('PERM_PATIENT_READ') and hasAnyAuthority('PERM_REPORT_READ', 'PERM_PHYSIO_READ', 'PERM_DENTAL_READ', 'PERM_DERMATOLOGY_READ', 'PERM_OPD_READ')")
     public PortalLinkResponse portalLink(@PathVariable Long id) {
         return portalService.linkFor(id);
     }
@@ -132,7 +132,7 @@ public class PatientController {
      * why it is not doctor- or branch-scoped.
      */
     @PostMapping("/{id}/portal-link/rotate")
-    @PreAuthorize("hasAuthority('PERM_PATIENT_READ') and hasAuthority('PERM_REPORT_READ')")
+    @PreAuthorize("hasAuthority('PERM_PATIENT_READ') and hasAnyAuthority('PERM_REPORT_READ', 'PERM_PHYSIO_READ', 'PERM_DENTAL_READ', 'PERM_DERMATOLOGY_READ', 'PERM_OPD_READ')")
     public PortalLinkResponse rotatePortalLink(@PathVariable Long id) {
         return portalService.rotatePortalToken(id);
     }
