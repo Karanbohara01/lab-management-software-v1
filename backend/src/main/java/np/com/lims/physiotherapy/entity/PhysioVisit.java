@@ -9,6 +9,7 @@ import np.com.lims.common.tenant.TenantContext;
 import org.hibernate.annotations.Filter;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -93,6 +94,33 @@ public class PhysioVisit extends BaseEntity {
 
     @Column(name = "home_exercise_plan", columnDefinition = "TEXT")
     private String homeExercisePlan;
+
+    @Column(name = "outcome_scale", length = 30)
+    private String outcomeScale;
+
+    @Column(name = "outcome_score", precision = 5, scale = 2)
+    private BigDecimal outcomeScore;
+
+    @Column(name = "outcome_interpretation", length = 100)
+    private String outcomeInterpretation;
+
+    @Column(name = "outcome_answers_json", columnDefinition = "TEXT")
+    private String outcomeAnswersJson;
+
+    @Column(name = "consent_signed", nullable = false)
+    private boolean consentSigned = false;
+
+    @Column(name = "consent_procedure", length = 160)
+    private String consentProcedure;
+
+    @Column(name = "consent_signer_name", length = 120)
+    private String consentSignerName;
+
+    @Column(name = "consent_signed_at")
+    private Instant consentSignedAt;
+
+    @Column(name = "consent_signature_data", columnDefinition = "MEDIUMTEXT")
+    private String consentSignatureData;
 
     @Column(name = "follow_up_date")
     private LocalDate followUpDate;
@@ -180,6 +208,24 @@ public class PhysioVisit extends BaseEntity {
     public void setClinicalNotes(String clinicalNotes) { this.clinicalNotes = clinicalNotes; }
     public String getHomeExercisePlan() { return homeExercisePlan; }
     public void setHomeExercisePlan(String homeExercisePlan) { this.homeExercisePlan = homeExercisePlan; }
+    public String getOutcomeScale() { return outcomeScale; }
+    public void setOutcomeScale(String outcomeScale) { this.outcomeScale = outcomeScale; }
+    public BigDecimal getOutcomeScore() { return outcomeScore; }
+    public void setOutcomeScore(BigDecimal outcomeScore) { this.outcomeScore = outcomeScore; }
+    public String getOutcomeInterpretation() { return outcomeInterpretation; }
+    public void setOutcomeInterpretation(String outcomeInterpretation) { this.outcomeInterpretation = outcomeInterpretation; }
+    public String getOutcomeAnswersJson() { return outcomeAnswersJson; }
+    public void setOutcomeAnswersJson(String outcomeAnswersJson) { this.outcomeAnswersJson = outcomeAnswersJson; }
+    public boolean isConsentSigned() { return consentSigned; }
+    public void setConsentSigned(boolean consentSigned) { this.consentSigned = consentSigned; }
+    public String getConsentProcedure() { return consentProcedure; }
+    public void setConsentProcedure(String consentProcedure) { this.consentProcedure = consentProcedure; }
+    public String getConsentSignerName() { return consentSignerName; }
+    public void setConsentSignerName(String consentSignerName) { this.consentSignerName = consentSignerName; }
+    public Instant getConsentSignedAt() { return consentSignedAt; }
+    public void setConsentSignedAt(Instant consentSignedAt) { this.consentSignedAt = consentSignedAt; }
+    public String getConsentSignatureData() { return consentSignatureData; }
+    public void setConsentSignatureData(String consentSignatureData) { this.consentSignatureData = consentSignatureData; }
     public LocalDate getFollowUpDate() { return followUpDate; }
     public void setFollowUpDate(LocalDate followUpDate) { this.followUpDate = followUpDate; }
     public BigDecimal getConsultationFee() { return consultationFee; }

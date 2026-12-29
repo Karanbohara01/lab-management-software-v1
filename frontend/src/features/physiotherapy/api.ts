@@ -5,6 +5,7 @@ export interface PhysioDashboardStats {
   todayVisits: number;
   waitingVisits: number;
   activePlans: number;
+  overduePlansCount: number;
   todaySessions: number;
   todayHomeVisits: number;
   todayRevenue: number;
@@ -75,6 +76,15 @@ export interface PhysioVisit {
   mmtGrade: string | null;
   clinicalNotes: string | null;
   homeExercisePlan: string | null;
+  outcomeScale: string | null;
+  outcomeScore: number | null;
+  outcomeInterpretation: string | null;
+  outcomeAnswersJson: string | null;
+  consentSigned: boolean;
+  consentProcedure: string | null;
+  consentSignerName: string | null;
+  consentSignedAt: string | null;
+  consentSignatureData: string | null;
   followUpDate: string | null;
   consultationFee: number;
   discountAmount: number;
@@ -118,6 +128,14 @@ export interface UpdatePhysioVisitClinicalPayload {
   mmtGrade?: string;
   clinicalNotes?: string;
   homeExercisePlan?: string;
+  outcomeScale?: string | null;
+  outcomeScore?: number | null;
+  outcomeInterpretation?: string | null;
+  outcomeAnswersJson?: string | null;
+  consentSigned?: boolean;
+  consentProcedure?: string | null;
+  consentSignerName?: string | null;
+  consentSignatureData?: string | null;
   followUpDate?: string | null;
 }
 
@@ -152,6 +170,9 @@ export interface PhysioTreatmentPlan {
   latestVasPain: number | null;
   startDate: string;
   endDate: string | null;
+  lastSessionDate: string | null;
+  daysSinceLastSession: number | null;
+  overdue: boolean;
   status: string;
   notes: string | null;
   createdAt: string | null;

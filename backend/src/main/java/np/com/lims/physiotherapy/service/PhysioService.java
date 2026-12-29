@@ -29,6 +29,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,10 +101,16 @@ public class PhysioService {
         long unpaidSessions = sessionRepository.findUnpaidForCounter(null, org.springframework.data.domain.PageRequest.of(0, 200)).size();
         long unpaidPlans = planRepository.findUnpaidPackagesForCounter(null, org.springframework.data.domain.PageRequest.of(0, 200)).size();
 
+        Map<Long, LocalDate> lastDateMap = loadLastSessionDates(activePlans);
+        long overduePlans = activePlans.stream()
+                .filter(p -> isPlanOverdue(p, lastDateMap.get(p.getId()), today))
+                .count();
+
         return new DashboardStats(
                 todayVisits.size(),
                 waiting,
                 activePlans.size(),
+                overduePlans,
                 todaySessions.size(),
                 todayHomeVisits,
                 visitRev.add(sessRev).add(planRev).setScale(2, RoundingMode.HALF_UP),
@@ -317,6 +324,27 @@ public class PhysioService {
         if (req.mmtGrade() != null) v.setMmtGrade(req.mmtGrade());
         if (req.clinicalNotes() != null) v.setClinicalNotes(req.clinicalNotes());
         if (req.homeExercisePlan() != null) v.setHomeExercisePlan(req.homeExercisePlan());
+        if (req.outcomeScale() != null) v.setOutcomeScale(req.outcomeScale().isBlank() ? null : req.outcomeScale().trim().toUpperCase());
+        if (req.outcomeScore() != null) v.setOutcomeScore(req.outcomeScore().setScale(2, RoundingMode.HALF_UP));
+        if (req.outcomeInterpretation() != null) v.setOutcomeInterpretation(req.outcomeInterpretation());
+        if (req.outcomeAnswersJson() != null) v.setOutcomeAnswersJson(req.outcomeAnswersJson());
+        if (req.consentSigned() != null) {
+            boolean signed = Boolean.TRUE.equals(req.consentSigned());
+            v.setConsentSigned(signed);
+            if (signed && v.getConsentSignedAt() == null) {
+                v.setConsentSignedAt(java.time.Instant.now());
+            } else if (!signed) {
+                v.setConsentSignedAt(null);
+            }
+        }
+        if (req.consentProcedure() != null) v.setConsentProcedure(req.consentProcedure());
+        if (req.consentSignerName() != null) v.setConsentSignerName(req.consentSignerName());
+        if (req.consentSignatureData() != null) {
+            v.setConsentSignatureData(req.consentSignatureData().isBlank() ? null : req.consentSignatureData());
+            if (!req.consentSignatureData().isBlank() && v.isConsentSigned() && v.getConsentSignedAt() == null) {
+                v.setConsentSignedAt(java.time.Instant.now());
+            }
+        }
         if (req.followUpDate() != null) v.setFollowUpDate(req.followUpDate());
         v = visitRepository.save(v);
         return toVisitDto(v);
@@ -386,7 +414,9 @@ public class PhysioService {
         List<PhysioTreatmentPlan> list = (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status))
                 ? planRepository.findByStatusOrderByStartDateDescIdDesc(status.trim().toUpperCase())
                 : planRepository.findTop100ByOrderByStartDateDescIdDesc();
-        return list.stream().map(this::toPlanDto).toList();
+        Map<Long, LocalDate> lastDateMap = loadLastSessionDates(list);
+        LocalDate today = LocalDate.now();
+        return list.stream().map(p -> toPlanDto(p, lastDateMap.get(p.getId()), today)).toList();
     }
 
     @Transactional
@@ -898,13 +928,47 @@ public class PhysioService {
                 v.getChiefComplaint(), v.getBodyRegion(), v.getBodyPainMapJson(), v.getContraindicationsJson(),
                 v.getClinicalTemplate(), v.getDiagnosis(),
                 v.getVasPainScore(), v.getRomNotes(), v.getMmtGrade(), v.getClinicalNotes(),
-                v.getHomeExercisePlan(), v.getFollowUpDate(),
+                v.getHomeExercisePlan(),
+                v.getOutcomeScale(), v.getOutcomeScore(), v.getOutcomeInterpretation(), v.getOutcomeAnswersJson(),
+                v.isConsentSigned(), v.getConsentProcedure(), v.getConsentSignerName(), v.getConsentSignedAt(), v.getConsentSignatureData(),
+                v.getFollowUpDate(),
                 v.getConsultationFee(), v.getDiscountAmount(), v.getNetFee(), v.getPaidAmount(),
                 v.getPaymentStatus(), v.getPaymentMethod(), v.getInvoiceId(), v.getInvoiceNumber(),
                 v.getCreatedAt());
     }
 
+    private Map<Long, LocalDate> loadLastSessionDates(List<PhysioTreatmentPlan> plans) {
+        if (plans == null || plans.isEmpty()) return Map.of();
+        List<Long> ids = plans.stream().map(PhysioTreatmentPlan::getId).filter(java.util.Objects::nonNull).toList();
+        if (ids.isEmpty()) return Map.of();
+        Map<Long, LocalDate> map = new HashMap<>();
+        for (Object[] row : sessionRepository.findLastSessionDateByPlanIds(ids)) {
+            if (row[0] instanceof Long pid && row[1] instanceof LocalDate dt) {
+                map.put(pid, dt);
+            }
+        }
+        return map;
+    }
+
+    private static boolean isPlanOverdue(PhysioTreatmentPlan p, LocalDate lastSessionDate, LocalDate today) {
+        if (!"ACTIVE".equalsIgnoreCase(p.getStatus())) return false;
+        if (p.getCompletedSessions() >= p.getPlannedSessions()) return false;
+        LocalDate ref = lastSessionDate != null ? lastSessionDate : p.getStartDate();
+        if (ref == null) return false;
+        long days = java.time.temporal.ChronoUnit.DAYS.between(ref, today);
+        int threshold = "DAILY".equalsIgnoreCase(p.getFrequency()) ? 2 : 3;
+        return days >= threshold;
+    }
+
     private TreatmentPlanDto toPlanDto(PhysioTreatmentPlan p) {
+        LocalDate lastDate = loadLastSessionDates(List.of(p)).get(p.getId());
+        return toPlanDto(p, lastDate, LocalDate.now());
+    }
+
+    private TreatmentPlanDto toPlanDto(PhysioTreatmentPlan p, LocalDate lastSessionDate, LocalDate today) {
+        LocalDate ref = lastSessionDate != null ? lastSessionDate : p.getStartDate();
+        Integer daysSince = ref != null ? (int) Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(ref, today)) : null;
+        boolean overdue = isPlanOverdue(p, lastSessionDate, today);
         return new TreatmentPlanDto(
                 p.getId(), p.getPlanNumber(), p.getPatientId(), p.getPatientName(), p.getPatientMrn(), p.getPatientPhone(),
                 p.getVisitId(), p.getTherapistId(), p.getTherapistName(), p.getDiagnosis(), p.getBodyRegion(),
@@ -913,7 +977,8 @@ public class PhysioService {
                 p.getPackageNetAmount(), p.getPackagePaidAmount(), p.getPackagePaymentStatus(),
                 p.getPackagePaymentMethod(), p.getPackageInvoiceId(), p.getPackageInvoiceNumber(),
                 p.getConcessionType(), p.getConcessionPercent(), p.getBaselineVasPain(), p.getLatestVasPain(),
-                p.getStartDate(), p.getEndDate(), p.getStatus(), p.getNotes(), p.getCreatedAt());
+                p.getStartDate(), p.getEndDate(), lastSessionDate, daysSince, overdue,
+                p.getStatus(), p.getNotes(), p.getCreatedAt());
     }
 
     private SessionDto toSessionDto(PhysioSession s) {

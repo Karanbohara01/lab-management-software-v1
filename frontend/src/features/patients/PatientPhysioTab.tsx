@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, CalendarCheck, ExternalLink } from 'lucide-react';
+import { Activity, CalendarCheck, CheckCircle2, ClipboardCheck, ExternalLink } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { formatMoney } from '@/lib/money';
 import {
@@ -9,6 +9,7 @@ import {
   type PhysioTreatmentPlan,
   type PhysioVisit,
 } from '@/features/physiotherapy/api';
+import { PhysioProgressChart } from '@/features/physiotherapy/PhysioProgressChart';
 
 export function PatientPhysioTab({ patientId }: { patientId: number }) {
   const [loading, setLoading] = useState(true);
@@ -54,6 +55,16 @@ export function PatientPhysioTab({ patientId }: { patientId: number }) {
           Open Physiotherapy Workspace
         </Link>
       </div>
+
+      {/* Visual VAS Pain & Functional Recovery Graph */}
+      {(sessions.length > 0 || plans.some((p) => p.baselineVasPain != null)) && (
+        <PhysioProgressChart
+          sessions={sessions}
+          baselineVas={plans[0]?.baselineVasPain ?? visits[0]?.vasPainScore ?? null}
+          startDate={plans[0]?.startDate ?? visits[0]?.visitDate ?? null}
+          title="Patient VAS Pain Recovery Trend"
+        />
+      )}
 
       {/* Rehab Plans */}
       <Card>
@@ -104,8 +115,20 @@ export function PatientPhysioTab({ patientId }: { patientId: number }) {
                     </span>
                     <span className="font-mono text-muted">{v.visitDate} · {formatMoney(v.netFee)} ({v.paymentStatus})</span>
                   </div>
-                  <div className="text-muted">
-                    VAS: {v.vasPainScore != null ? `${v.vasPainScore}/10` : '—'} · MMT: {v.mmtGrade || '—'} · ROM: {v.romNotes || '—'}
+                  <div className="flex flex-wrap items-center gap-2 text-muted">
+                    <span>VAS: {v.vasPainScore != null ? `${v.vasPainScore}/10` : '—'} · MMT: {v.mmtGrade || '—'} · ROM: {v.romNotes || '—'}</span>
+                    {v.outcomeScale && v.outcomeScore != null && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                        <ClipboardCheck className="h-3 w-3" />
+                        {v.outcomeScale} {v.outcomeScore}%
+                      </span>
+                    )}
+                    {v.consentSigned && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-500">
+                        <CheckCircle2 className="h-3 w-3" />
+                        Consent Signed
+                      </span>
+                    )}
                   </div>
                   {v.homeExercisePlan && <div className="text-foreground">Home Exercise: {v.homeExercisePlan}</div>}
                 </div>

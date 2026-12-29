@@ -17,6 +17,14 @@ public interface PhysioSessionRepository extends JpaRepository<PhysioSession, Lo
     List<PhysioSession> findByPatientIdOrderBySessionDateDescIdDesc(Long patientId);
 
     @Query("""
+            SELECT s.planId, MAX(s.sessionDate)
+            FROM PhysioSession s
+            WHERE s.planId IN :planIds AND s.status <> 'CANCELLED'
+            GROUP BY s.planId
+            """)
+    List<Object[]> findLastSessionDateByPlanIds(@Param("planIds") List<Long> planIds);
+
+    @Query("""
             SELECT s FROM PhysioSession s
             WHERE s.status <> 'CANCELLED'
               AND s.paymentStatus IN ('UNPAID', 'PARTIAL')

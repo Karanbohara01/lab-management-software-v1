@@ -1,5 +1,6 @@
-import type { PhysioTreatmentPlan, PhysioVisit } from './api';
+import type { PhysioSession, PhysioTreatmentPlan, PhysioVisit } from './api';
 import { CONTRAINDICATIONS, parseContraindications, parsePainMap } from './BodyPainMap';
+import { buildVasTrendSvgForPrint, extractVasSeries } from './PhysioProgressChart';
 
 export interface PhysioClinicalTemplate {
   key: string;
@@ -216,7 +217,7 @@ export function printPhysioPrescriptionAndCard(opts: {
       <h3>Clinical Assessment</h3>
       <div class="box"><strong>Diagnosis:</strong> ${esc(diagnosis)}
 <strong>VAS Pain Score:</strong> ${visit?.vasPainScore != null ? `${visit.vasPainScore} / 10` : (plan?.baselineVasPain != null ? `${plan.baselineVasPain} / 10` : '—')}   |   <strong>MMT:</strong> ${esc(visit?.mmtGrade || '—')}
-<strong>ROM / Goniometry:</strong> ${esc(visit?.romNotes || '—')}${painPoints.length ? `\n<strong>Pain Map Sites:</strong> ${esc(painPoints.map((p) => p.label).join(', '))}` : ''}</div>
+<strong>ROM / Goniometry:</strong> ${esc(visit?.romNotes || '—')}${visit?.outcomeScale && visit?.outcomeScore != null ? `\n<strong>Outcome Index:</strong> ${esc(visit.outcomeScale)} ${esc(visit.outcomeScore)}%${visit.outcomeInterpretation ? ` (${esc(visit.outcomeInterpretation)})` : ''}` : ''}${painPoints.length ? `\n<strong>Pain Map Sites:</strong> ${esc(painPoints.map((p) => p.label).join(', '))}` : ''}${visit?.consentSigned ? `\n<strong>Patient Consent:</strong> ✓ Signed by ${esc(visit.consentSignerName || patientName)} (${esc(visit.consentProcedure || 'Physiotherapy')})` : ''}</div>
     </div>
     <div>
       <h3>Recommended Therapy Protocol</h3>
@@ -261,4 +262,149 @@ export function sharePhysioWhatsApp(opts: {
   ].filter(Boolean);
   const url = `https://wa.me/${phoneParam}?text=${encodeURIComponent(lines.join('\n'))}`;
   window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export function shareMissedSessionWhatsApp(opts: {
+  clinicName: string;
+  patientName: string;
+  phone?: string | null;
+  diagnosis: string;
+  completedSessions: number;
+  plannedSessions: number;
+  daysOverdue: number;
+}) {
+  const digits = (opts.phone || '').replace(/\D/g, '');
+  const phoneParam = digits.length === 10 ? `977${digits}` : digits;
+  const remaining = Math.max(0, opts.plannedSessions - opts.completedSessions);
+  const msg = [
+    `Namaste ${opts.patientName} ji`,
+    `Gentle follow-up reminder from *${opts.clinicName}*.`,
+    ``,
+    `You have completed *${opts.completedSessions} of ${opts.plannedSessions}* physiotherapy sessions for *${opts.diagnosis}* (${remaining} remaining), and it has been *${opts.daysOverdue} days* since your last visit.`,
+    `Regular sessions help achieve faster, lasting pain relief.`,
+    ``,
+    `नमस्ते ${opts.patientName} ज्यू — *${opts.clinicName}* बाट सम्झना। तपाईंको *${opts.plannedSessions}* मध्ये *${opts.completedSessions}* सेसन पूरा भइसकेको छ। नियमित थेरापीले छिटो आराम मिल्ने भएकोले कृपया आज/भोलि समय मिलाएर क्लिनिकमा आउनुहोला।`,
+  ].join('\n');
+  const url = `https://wa.me/${phoneParam}?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export function printPhysioDischargeSummary(opts: {
+  clinicName: string;
+  clinicAddress: string;
+  clinicPhone: string;
+  clinicPan?: string;
+  plan: PhysioTreatmentPlan;
+  visit?: PhysioVisit | null;
+  sessions: PhysioSession[];
+}) {
+  const { clinicName, clinicAddress, clinicPhone, clinicPan, plan, visit, sessions } = opts;
+  const planSessions = [...sessions]
+    .filter((s) => s.status !== 'CANCELLED')
+    .sort((a, b) => (a.sessionIndex ?? 999) - (b.sessionIndex ?? 999) || a.sessionDate.localeCompare(b.sessionDate));
+
+  const vasSeries = extractVasSeries(planSessions, plan.baselineVasPain, plan.startDate);
+  const svgChart = buildVasTrendSvgForPrint(vasSeries);
+  const firstVas = vasSeries[0]?.preVas ?? plan.baselineVasPain;
+  const lastVas = vasSeries[vasSeries.length - 1]?.postVas ?? plan.latestVasPain ?? firstVas;
+  const dropPct =
+    firstVas != null && lastVas != null && firstVas > 0
+      ? Math.round(((firstVas - lastVas) / firstVas) * 100)
+      : null;
+
+  const sessionRows = planSessions
+    .map(
+      (s, idx) => `<tr>
+        <td>#${s.sessionIndex ?? idx + 1}</td>
+        <td>${esc(s.sessionDate)}</td>
+        <td>${esc(s.items.map((i) => `${i.modalityCode} (${i.tierCode})${i.machineParams ? ` — ${i.machineParams}` : ''}`).join('; '))}</td>
+        <td>${s.preVasPain ?? '—'} → <strong>${s.postVasPain ?? '—'}</strong></td>
+        <td>${esc(s.romProgress || s.sessionNotes || '—')}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+<title>Physiotherapy Rehab Progress &amp; Discharge Summary — ${esc(plan.patientName)}</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; font-size: 10.5px; line-height: 1.48; margin: 0; }
+  header { display: flex; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
+  h1 { margin: 0; font-size: 16.5px; }
+  .sub { font-size: 9.5px; color: #475569; margin-top: 2px; }
+  .badge { font-size: 11px; font-weight: 700; color: #059669; text-transform: uppercase; text-align: right; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
+  .kpiRow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+  .kpi { border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; background: #fff; }
+  .kpi .k { font-size: 8.5px; text-transform: uppercase; color: #64748b; }
+  .kpi .v { font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+  .kpi.good .v { color: #059669; }
+  .lbl { display: block; font-size: 8.5px; text-transform: uppercase; color: #64748b; }
+  .val { font-weight: 600; font-size: 10.5px; }
+  h3 { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; background: #f1f5f9; border-left: 3px solid #059669; padding: 4px 8px; margin: 10px 0 6px; }
+  .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; margin-bottom: 8px; }
+  .chartBox { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; background: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5px; margin-bottom: 10px; }
+  th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; font-size: 9px; text-transform: uppercase; }
+  .sigRow { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 14px; padding-top: 8px; border-top: 1px dashed #94a3b8; font-size: 9.5px; color: #475569; }
+  .sigImg { max-height: 44px; border: 1px solid #e2e8f0; border-radius: 4px; padding: 2px; background: #fff; display: block; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>${esc(clinicName)}</h1>
+      <div class="sub">${esc([clinicAddress, clinicPhone ? 'Tel: ' + clinicPhone : '', clinicPan ? 'PAN: ' + clinicPan : ''].filter(Boolean).join(' · '))}</div>
+    </div>
+    <div style="text-align:right">
+      <div class="badge">Rehabilitation Progress &amp; Discharge Summary</div>
+      <div class="sub">Plan: ${esc(plan.planNumber)} · Printed: ${esc(new Date().toLocaleDateString())}</div>
+    </div>
+  </header>
+
+  <div class="grid4">
+    <div><span class="lbl">Patient</span><span class="val">${esc(plan.patientName)}</span></div>
+    <div><span class="lbl">MRN / Phone</span><span class="val">${esc(plan.patientMrn || '—')} · ${esc(plan.patientPhone || '—')}</span></div>
+    <div><span class="lbl">Treating Physiotherapist</span><span class="val">${esc(plan.therapistName)}</span></div>
+    <div><span class="lbl">Treatment Period</span><span class="val">${esc(plan.startDate)} → ${esc(plan.endDate || plan.lastSessionDate || 'Ongoing')}</span></div>
+  </div>
+
+  <div class="kpiRow">
+    <div class="kpi"><div class="k">Sessions Completed</div><div class="v">${plan.completedSessions} / ${plan.plannedSessions}</div></div>
+    <div class="kpi good"><div class="k">VAS Pain Progress</div><div class="v">${firstVas ?? '—'} → ${lastVas ?? '—'} / 10${dropPct != null && dropPct > 0 ? ` (↓${dropPct}%)` : ''}</div></div>
+    <div class="kpi"><div class="k">Functional Outcome Score</div><div class="v">${visit?.outcomeScale && visit?.outcomeScore != null ? `${esc(visit.outcomeScale)} ${esc(visit.outcomeScore)}%` : 'Not Scored'}</div></div>
+    <div class="kpi"><div class="k">Rehab Status</div><div class="v">${esc(plan.status)}</div></div>
+  </div>
+
+  <div class="box"><strong>Diagnosis:</strong> ${esc(plan.diagnosis)}${plan.bodyRegion ? ` (${esc(plan.bodyRegion)})` : ''}
+<strong>Recommended Protocol:</strong> ${esc(plan.recommendedModalities || '—')}${visit?.outcomeInterpretation ? `\n<strong>Outcome Interpretation:</strong> ${esc(visit.outcomeInterpretation)}` : ''}${visit?.romNotes ? `\n<strong>Baseline ROM / MMT:</strong> ${esc(visit.romNotes)}${visit.mmtGrade ? ` · MMT ${esc(visit.mmtGrade)}` : ''}` : ''}</div>
+
+  ${svgChart ? `<h3>Visual VAS Pain Recovery Curve (Pre-Session Amber Dashed vs Post-Session Emerald)</h3><div class="chartBox">${svgChart}</div>` : ''}
+
+  ${planSessions.length ? `<h3>Session-by-Session Therapy &amp; ROM Progression Log</h3>
+  <table>
+    <thead><tr><th>Day</th><th>Date</th><th>Modalities &amp; Machine Parameters</th><th>VAS</th><th>ROM / Progress Notes</th></tr></thead>
+    <tbody>${sessionRows}</tbody>
+  </table>` : ''}
+
+  <h3>Discharge Advice &amp; Home Maintenance Exercises (घरमा जारी राख्ने व्यायाम)</h3>
+  <div class="box">${esc(visit?.homeExercisePlan || 'Continue daily mobility and strengthening exercises as demonstrated. Return for review if symptoms recur.')}</div>
+
+  <div class="sigRow">
+    <div>
+      ${visit?.consentSigned && visit?.consentSignatureData ? `<img src="${visit.consentSignatureData}" class="sigImg" alt="Consent Signature"/><div>Patient Consent Verified: ${esc(visit.consentSignerName || plan.patientName)}</div>` : '<div>Patient / Attendant Acknowledgement: _____________________</div>'}
+    </div>
+    <div style="text-align:right">
+      <div style="margin-bottom:20px;"></div>
+      <div><strong>${esc(plan.therapistName)}</strong> · Authorized Physiotherapist Signature</div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  printHtmlViaIframe(html);
 }

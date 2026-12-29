@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  AlertTriangle,
   BadgeDollarSign,
   CalendarCheck,
   CheckCircle2,
@@ -18,9 +19,11 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Stethoscope,
   Trash2,
+  TrendingDown,
   UserCheck,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
@@ -55,9 +58,18 @@ import {
 import {
   DEFAULT_MACHINE_PARAMS,
   PHYSIO_TEMPLATES,
+  printPhysioDischargeSummary,
   printPhysioPrescriptionAndCard,
+  shareMissedSessionWhatsApp,
   sharePhysioWhatsApp,
 } from './physioPrint';
+import { PhysioProgressChart } from './PhysioProgressChart';
+import {
+  DigitalConsentPad,
+  OutcomeScorePanel,
+  parseOutcomeAnswers,
+  type OutcomeScaleKey,
+} from './PhysioOutcomeAndConsent';
 
 type PhysioTab = 'desk' | 'plans' | 'sessions' | 'catalog' | 'payouts';
 
@@ -216,7 +228,19 @@ export function PhysioWorkspacePage() {
   const [assessMmt, setAssessMmt] = useState('4/5 (Good)');
   const [assessNotes, setAssessNotes] = useState('');
   const [assessHomeEx, setAssessHomeEx] = useState('');
+  const [assessRightTab, setAssessRightTab] = useState<'emr' | 'outcome' | 'consent'>('emr');
+  const [assessOutcomeScale, setAssessOutcomeScale] = useState<OutcomeScaleKey | null>(null);
+  const [assessOutcomeScore, setAssessOutcomeScore] = useState<number | null>(null);
+  const [assessOutcomeInterp, setAssessOutcomeInterp] = useState<string | null>(null);
+  const [assessOutcomeAnswers, setAssessOutcomeAnswers] = useState<number[]>([]);
+  const [assessConsentSigned, setAssessConsentSigned] = useState(false);
+  const [assessConsentProc, setAssessConsentProc] = useState('Electrotherapy & Manual Physiotherapy');
+  const [assessConsentSigner, setAssessConsentSigner] = useState('');
+  const [assessConsentSig, setAssessConsentSig] = useState<string | null>(null);
   const [savingAssess, setSavingAssess] = useState(false);
+
+  // Rehab Progress Chart & Discharge Summary Modal
+  const [progressPlan, setProgressPlan] = useState<PhysioTreatmentPlan | null>(null);
 
   // New Plan Modal (supports PER_SESSION or PREPAID_PACKAGE)
   const [planModalOpen, setPlanModalOpen] = useState(false);
@@ -458,6 +482,15 @@ export function PhysioWorkspacePage() {
     setAssessMmt(v.mmtGrade || '4/5 (Good)');
     setAssessNotes(v.clinicalNotes || '');
     setAssessHomeEx(v.homeExercisePlan || '');
+    setAssessRightTab('emr');
+    setAssessOutcomeScale((v.outcomeScale as OutcomeScaleKey) || null);
+    setAssessOutcomeScore(v.outcomeScore ?? null);
+    setAssessOutcomeInterp(v.outcomeInterpretation || null);
+    setAssessOutcomeAnswers(parseOutcomeAnswers(v.outcomeAnswersJson));
+    setAssessConsentSigned(Boolean(v.consentSigned));
+    setAssessConsentProc(v.consentProcedure || 'Electrotherapy & Manual Physiotherapy');
+    setAssessConsentSigner(v.consentSignerName || v.patientName);
+    setAssessConsentSig(v.consentSignatureData || null);
   };
 
   const applyTemplate = (tplKey: string) => {
@@ -501,6 +534,14 @@ export function PhysioWorkspacePage() {
         mmtGrade: assessMmt.trim() || undefined,
         clinicalNotes: assessNotes.trim() || undefined,
         homeExercisePlan: assessHomeEx.trim() || undefined,
+        outcomeScale: assessOutcomeScale ?? '',
+        outcomeScore: assessOutcomeScore,
+        outcomeInterpretation: assessOutcomeInterp ?? '',
+        outcomeAnswersJson: assessOutcomeAnswers.length > 0 ? JSON.stringify(assessOutcomeAnswers) : '',
+        consentSigned: assessConsentSigned,
+        consentProcedure: assessConsentProc,
+        consentSignerName: assessConsentSigner.trim() || assessVisit.patientName,
+        consentSignatureData: assessConsentSig ?? '',
       });
       toast.success(`Saved assessment for ${updated.patientName}`);
       setAssessVisit(null);
@@ -991,6 +1032,19 @@ export function PhysioWorkspacePage() {
                               {contras.length} Alert
                             </div>
                           )}
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {v.outcomeScale && v.outcomeScore != null && (
+                              <span className="inline-flex rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-primary">
+                                {v.outcomeScale} {Math.round(v.outcomeScore)}%
+                              </span>
+                            )}
+                            {v.consentSigned && (
+                              <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                <ShieldCheck className="h-2.5 w-2.5" />
+                                Consent
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-mono font-semibold text-foreground tabular-nums">
@@ -1069,6 +1123,71 @@ export function PhysioWorkspacePage() {
       {/* TAB 2: REHAB PLANS & PREPAID PACKAGES */}
       {activeTab === 'plans' && (
         <div className="space-y-3">
+          {/* Missed-Session / Drop-Off Retention Radar */}
+          {(() => {
+            const overdueList = plans.filter((p) => p.overdue);
+            if (overdueList.length === 0) return null;
+            return (
+              <Card className="border-amber-500/40 bg-amber-500/[0.06] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Missed-Session Retention Alerts ({overdueList.length}{' '}
+                    {overdueList.length === 1 ? 'patient' : 'patients'} overdue for therapy)
+                  </div>
+                  <span className="text-[11px] text-muted">
+                    Send 1-click bilingual WhatsApp follow-up to prevent treatment drop-off
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {overdueList.map((op) => (
+                    <div
+                      key={`overdue-${op.id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-surface p-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-foreground truncate">
+                          {op.patientName}{' '}
+                          <span className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                            {op.daysSinceLastSession ?? 0}d overdue
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-muted truncate">
+                          {op.diagnosis} · {op.completedSessions}/{op.plannedSessions} done · Last:{' '}
+                          {op.lastSessionDate || op.startDate}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            shareMissedSessionWhatsApp({
+                              clinicName: clinicInfo.name,
+                              patientName: op.patientName,
+                              phone: op.patientPhone,
+                              diagnosis: op.diagnosis,
+                              completedSessions: op.completedSessions,
+                              plannedSessions: op.plannedSessions,
+                              daysOverdue: op.daysSinceLastSession ?? 2,
+                            })
+                          }
+                          className="gap-1 text-emerald-600 dark:text-emerald-400"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          WhatsApp
+                        </Button>
+                        <Button size="sm" onClick={() => openSessionModal({ plan: op })}>
+                          + Session
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            );
+          })()}
+
           <div className="flex justify-end">
             <Button size="sm" onClick={() => openNewPlanFromVisit()} className="gap-1.5">
               <Plus className="h-3.5 w-3.5" />
@@ -1084,7 +1203,7 @@ export function PhysioWorkspacePage() {
               {plans.map((p) => {
                 const pct = Math.min(100, Math.round((p.completedSessions / Math.max(1, p.plannedSessions)) * 100));
                 const isPrepaid = p.billingMode === 'PREPAID_PACKAGE';
-                const linkedVisit = visits.find((v) => v.patientId === p.patientId);
+                const linkedVisit = visits.find((v) => v.id === p.visitId || v.patientId === p.patientId);
                 return (
                   <Card key={p.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
@@ -1094,6 +1213,12 @@ export function PhysioWorkspacePage() {
                           <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
                             {p.status}
                           </span>
+                          {p.overdue && (
+                            <span className="inline-flex items-center gap-0.5 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                              <AlertTriangle className="h-2.5 w-2.5" />
+                              {p.daysSinceLastSession}d overdue
+                            </span>
+                          )}
                           {isPrepaid ? (
                             <span className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
                               <Package className="h-3 w-3" />
@@ -1111,7 +1236,17 @@ export function PhysioWorkspacePage() {
                           {p.diagnosis} {p.bodyRegion ? `· ${p.bodyRegion}` : ''}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title="VAS Progress Chart & Discharge Summary"
+                          onClick={() => setProgressPlan(p)}
+                          className="gap-1 text-emerald-600 dark:text-emerald-400"
+                        >
+                          <TrendingDown className="h-3.5 w-3.5" />
+                          Progress
+                        </Button>
                         <Button
                           size="sm"
                           variant="ghost"
@@ -1718,8 +1853,99 @@ export function PhysioWorkspacePage() {
               </div>
             </div>
 
-            {/* RIGHT: 1-Click Templates, VAS/ROM/MMT & Bilingual EN/NE Home Exercises */}
+            {/* RIGHT: Clinical EMR / Outcome Scores (ODI-WOMAC-SPADI-NDI) / Digital Consent */}
             <div className="lg:col-span-7 space-y-3.5">
+              {/* Right Panel Mode Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/70 bg-surface-muted/30 p-1">
+                <button
+                  type="button"
+                  onClick={() => setAssessRightTab('emr')}
+                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                    assessRightTab === 'emr'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  Clinical EMR &amp; Rx
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssessRightTab('outcome')}
+                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    assessRightTab === 'outcome'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <span>Outcome Score</span>
+                  {assessOutcomeScale && assessOutcomeScore != null && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                        assessRightTab === 'outcome'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-primary/15 text-primary'
+                      }`}
+                    >
+                      {assessOutcomeScale} {Math.round(assessOutcomeScore)}%
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssessRightTab('consent')}
+                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    assessRightTab === 'consent'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  <span>Digital Consent</span>
+                  {assessConsentSigned && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                        assessRightTab === 'consent'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-emerald-500/15 text-emerald-500'
+                      }`}
+                    >
+                      ✓
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {assessRightTab === 'outcome' && (
+                <OutcomeScorePanel
+                  scale={assessOutcomeScale}
+                  answers={assessOutcomeAnswers}
+                  onChange={(next) => {
+                    setAssessOutcomeScale(next.scale);
+                    setAssessOutcomeScore(next.score);
+                    setAssessOutcomeInterp(next.interpretation);
+                    setAssessOutcomeAnswers(next.answers);
+                  }}
+                />
+              )}
+
+              {assessRightTab === 'consent' && (
+                <DigitalConsentPad
+                  patientName={assessVisit.patientName}
+                  signed={assessConsentSigned}
+                  procedure={assessConsentProc}
+                  signerName={assessConsentSigner}
+                  signatureData={assessConsentSig}
+                  signedAt={assessVisit.consentSignedAt}
+                  onChange={(next) => {
+                    setAssessConsentSigned(next.signed);
+                    setAssessConsentProc(next.procedure);
+                    setAssessConsentSigner(next.signerName);
+                    setAssessConsentSig(next.signatureData);
+                  }}
+                />
+              )}
+
+              {assessRightTab === 'emr' && (
+                <>
               {/* 1-Click Clinical Protocol Templates Card */}
               <div className="rounded-2xl border border-border/70 bg-surface-muted/20 p-3.5 space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold text-foreground">
@@ -1859,6 +2085,8 @@ export function PhysioWorkspacePage() {
                   onChange={(e) => setAssessHomeEx(e.target.value)}
                 />
               </div>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -2374,6 +2602,112 @@ export function PhysioWorkspacePage() {
             )}
           </div>
         </div>
+      </Modal>
+
+      {/* MODAL 6: REHAB PROGRESS CURVE & PRINTABLE DISCHARGE SUMMARY */}
+      <Modal
+        open={Boolean(progressPlan)}
+        onClose={() => setProgressPlan(null)}
+        title={progressPlan ? `Rehab Progress & Discharge · ${progressPlan.patientName}` : 'Rehab Progress'}
+        description={progressPlan ? `${progressPlan.planNumber} · ${progressPlan.diagnosis}` : undefined}
+        size="lg"
+        footer={
+          progressPlan && (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const linkedVisit = visits.find(
+                    (v) => v.id === progressPlan.visitId || v.patientId === progressPlan.patientId,
+                  );
+                  const planSess = sessions.filter(
+                    (s) => s.planId === progressPlan.id || (s.patientId != null && s.patientId === progressPlan.patientId),
+                  );
+                  printPhysioDischargeSummary({
+                    clinicName: clinicInfo.name,
+                    clinicAddress: clinicInfo.address,
+                    clinicPhone: clinicInfo.phone,
+                    clinicPan: clinicInfo.pan,
+                    plan: progressPlan,
+                    visit: linkedVisit,
+                    sessions: planSess,
+                  });
+                }}
+                className="gap-1.5"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print Discharge Summary (A4)
+              </Button>
+              <Button onClick={() => setProgressPlan(null)}>Close</Button>
+            </div>
+          )
+        }
+      >
+        {progressPlan && (() => {
+          const linkedVisit = visits.find(
+            (v) => v.id === progressPlan.visitId || v.patientId === progressPlan.patientId,
+          );
+          const planSess = sessions
+            .filter((s) => s.planId === progressPlan.id || (s.patientId != null && s.patientId === progressPlan.patientId))
+            .sort((a, b) => (a.sessionIndex ?? 999) - (b.sessionIndex ?? 999) || a.sessionDate.localeCompare(b.sessionDate));
+          return (
+            <div className="p-5 space-y-4">
+              <PhysioProgressChart
+                sessions={planSess}
+                baselineVas={progressPlan.baselineVasPain}
+                startDate={progressPlan.startDate}
+                title={`VAS Pain Recovery Curve — ${progressPlan.diagnosis}`}
+              />
+
+              {linkedVisit?.outcomeScale && linkedVisit?.outcomeScore != null && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs">
+                  <div>
+                    <span className="font-bold text-primary">{linkedVisit.outcomeScale} Functional Outcome Index:</span>{' '}
+                    <span className="text-foreground">{linkedVisit.outcomeInterpretation || `${linkedVisit.outcomeScore}%`}</span>
+                  </div>
+                  {linkedVisit.consentSigned && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      <ShieldCheck className="h-3 w-3" />
+                      Digital Consent Verified
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Session-by-Session ROM &amp; Therapy Log ({planSess.length})
+                </div>
+                {planSess.length === 0 ? (
+                  <p className="text-xs text-muted">No sessions logged under this plan yet.</p>
+                ) : (
+                  <div className="max-h-56 overflow-y-auto rounded-lg border border-border/70 divide-y divide-border/50 text-xs">
+                    {planSess.map((s, idx) => (
+                      <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                        <div>
+                          <span className="font-mono font-semibold text-primary mr-2">
+                            Day #{s.sessionIndex ?? idx + 1}
+                          </span>
+                          <span className="text-muted mr-2">{s.sessionDate}</span>
+                          <span className="font-medium text-foreground">
+                            {s.items.map((i) => `${i.modalityCode} (${i.tierCode})`).join(', ')}
+                          </span>
+                          {s.romProgress && (
+                            <div className="text-[11px] text-muted mt-0.5">ROM: {s.romProgress}</div>
+                          )}
+                        </div>
+                        <div className="font-mono text-xs shrink-0">
+                          VAS {s.preVasPain ?? '—'} → <strong className="text-emerald-500">{s.postVasPain ?? '—'}</strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );
