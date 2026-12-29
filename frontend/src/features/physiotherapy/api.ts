@@ -311,6 +311,33 @@ export interface TherapistPayoutSummary {
   rows: TherapistPayoutRow[];
 }
 
+export interface SettlePhysioPayoutPayload {
+  therapistName: string;
+  fromDate: string;
+  toDate: string;
+  paymentMethod: string;
+  referenceNumber?: string;
+  notes?: string;
+}
+
+export interface PhysioSettledPayout {
+  id: number;
+  payoutNumber: string;
+  therapistName: string;
+  fromDate: string;
+  toDate: string;
+  sessionCount: number;
+  grossCommission: number;
+  tdsAmount: number;
+  netPayable: number;
+  paymentMethod: string;
+  referenceNumber: string | null;
+  journalEntryId: number | null;
+  notes: string | null;
+  paidBy: string | null;
+  paidAt: string;
+}
+
 export const physioApi = {
   stats: () => httpClient.get<PhysioDashboardStats>('/physiotherapy/stats').then((r) => r.data),
 
@@ -384,4 +411,10 @@ export const physioApi = {
     httpClient
       .get<TherapistPayoutSummary>('/physiotherapy/therapist-payouts', { params })
       .then((r) => r.data),
+
+  settledPayoutHistory: () =>
+    httpClient.get<PhysioSettledPayout[]>('/physiotherapy/therapist-payouts/history').then((r) => r.data),
+
+  settleTherapistPayout: (payload: SettlePhysioPayoutPayload) =>
+    httpClient.post<PhysioSettledPayout>('/physiotherapy/therapist-payouts/settle', payload).then((r) => r.data),
 };

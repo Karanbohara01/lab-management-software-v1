@@ -21,6 +21,8 @@ import { pharmacyApi } from '@/features/pharmacy/api';
 import { testCatalogApi } from '@/features/catalog/api';
 import { radiologyApi } from '@/features/radiology/api';
 import { ipdApi } from '@/features/ipd/api';
+import { physioApi } from '@/features/physiotherapy/api';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import type { PharmacyItem } from '@/features/pharmacy/types';
 import type { RadiologyProcedure } from '@/features/radiology/types';
 import { Button } from '@/components/ui/Button';
@@ -223,6 +225,15 @@ export function OpdConsultationPage() {
   const [followUpNotes, setFollowUpNotes] = useState('');
   const [referredToDept, setReferredToDept] = useState('');
   const [savingSoap, setSavingSoap] = useState(false);
+
+  // Physiotherapy Cross-Department Referral State (shown when PHYSIOTHERAPY module is active)
+  const { hasPhysio } = useModuleAccess();
+  const [physioRefOpen, setPhysioRefOpen] = useState(false);
+  const [physioRefRegion, setPhysioRefRegion] = useState('');
+  const [physioRefNote, setPhysioRefNote] = useState('');
+  const [physioRefFee, setPhysioRefFee] = useState('600');
+  const [sendingPhysioRef, setSendingPhysioRef] = useState(false);
+  const [lastPhysioRefNumber, setLastPhysioRefNumber] = useState<string | null>(null);
 
   useEffect(() => {
     if (!detail) return;
@@ -1617,6 +1628,98 @@ export function OpdConsultationPage() {
               </ul>
             )}
           </div>
+
+          {/* Cross-Department Physiotherapy Referral (when Physiotherapy module is enabled) */}
+          {hasPhysio && visit.patientId && (
+            <div className="rounded-xl border border-teal-500/30 bg-teal-500/[0.04] p-4 shadow-card space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                  Physiotherapy &amp; Rehab Referral
+                </h3>
+                {!physioRefOpen && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setPhysioRefRegion(finalDx || provisionalDx || chiefComplaint || '');
+                      setPhysioRefNote(clinicalPlan || chiefComplaint || '');
+                      setPhysioRefOpen(true);
+                    }}
+                  >
+                    + Refer to Physio
+                  </Button>
+                )}
+              </div>
+
+              {lastPhysioRefNumber && (
+                <div className="flex items-center justify-between rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  <span>Referred: <strong className="font-mono">{lastPhysioRefNumber}</strong></span>
+                  <Link to="/app/physiotherapy" className="font-semibold underline">
+                    Open Physio Queue →
+                  </Link>
+                </div>
+              )}
+
+              {physioRefOpen ? (
+                <div className="space-y-2 text-xs">
+                  <Input
+                    label="Affected Body Region"
+                    placeholder="e.g. Lumbar Spine, Right Knee, Frozen Shoulder"
+                    value={physioRefRegion}
+                    onChange={(e) => setPhysioRefRegion(e.target.value)}
+                  />
+                  <Input
+                    label="Clinical Indication / Referral Note"
+                    placeholder="e.g. Sciatica, post-fracture stiffness, electrotherapy + exercise"
+                    value={physioRefNote}
+                    onChange={(e) => setPhysioRefNote(e.target.value)}
+                  />
+                  <Input
+                    label="Physio Consult Fee (NPR — 0 if included in OPD)"
+                    type="number"
+                    className="font-mono"
+                    value={physioRefFee}
+                    onChange={(e) => setPhysioRefFee(e.target.value)}
+                  />
+                  <div className="flex justify-end gap-1.5 pt-1">
+                    <Button size="sm" variant="ghost" onClick={() => setPhysioRefOpen(false)} disabled={sendingPhysioRef}>
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={sendingPhysioRef}
+                      onClick={async () => {
+                        setSendingPhysioRef(true);
+                        try {
+                          const created = await physioApi.createVisit({
+                            patientId: visit.patientId ?? undefined,
+                            doctorName: visit.doctorName || 'Physiotherapist',
+                            visitType: 'REFERRAL',
+                            bodyRegion: physioRefRegion.trim() || undefined,
+                            chiefComplaint: `OPD Referral (${visit.visitNumber}): ${physioRefNote.trim() || finalDx || chiefComplaint || 'Physiotherapy evaluation'}`,
+                            consultationFee: Math.max(0, Number(physioRefFee) || 0),
+                          });
+                          setLastPhysioRefNumber(created.visitNumber);
+                          setPhysioRefOpen(false);
+                          toast.success(`Patient referred to Physiotherapy Queue (${created.visitNumber})`);
+                        } catch (err) {
+                          toast.error(err instanceof ApiError ? err.message : 'Failed to create physiotherapy referral');
+                        } finally {
+                          setSendingPhysioRef(false);
+                        }
+                      }}
+                    >
+                      {sendingPhysioRef ? 'Sending...' : 'Send to Physio Queue'}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted">
+                  Send this patient directly to the Physiotherapy OPD queue with clinical diagnosis &amp; billing linkage.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Longitudinal Patient OPD History Card */}
           {visit.patientId && (

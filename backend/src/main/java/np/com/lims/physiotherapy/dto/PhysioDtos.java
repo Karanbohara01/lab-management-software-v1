@@ -325,4 +325,31 @@ public final class PhysioDtos {
             BigDecimal totalNetPayable,
             List<TherapistPayoutRow> rows
     ) {}
+
+    public record SettlePayoutRequest(
+            String therapistName,
+            LocalDate fromDate,
+            LocalDate toDate,
+            String paymentMethod,
+            String referenceNumber,
+            String notes
+    ) {}
+
+    public record SettledPayoutDto(
+            Long id,
+            String payoutNumber,
+            String therapistName,
+            LocalDate fromDate,
+            LocalDate toDate,
+            int sessionCount,
+            BigDecimal grossCommission,
+            BigDecimal tdsAmount,
+            BigDecimal netPayable,
+            String paymentMethod,
+            String referenceNumber,
+            Long journalEntryId,
+            String notes,
+            String paidBy,
+            Instant paidAt
+    ) {}
 }

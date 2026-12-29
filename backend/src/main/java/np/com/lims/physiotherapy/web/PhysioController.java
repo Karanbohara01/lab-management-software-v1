@@ -134,6 +134,18 @@ public class PhysioController {
         return physioService.getTherapistPayouts(from, to);
     }
 
+    @GetMapping("/therapist-payouts/history")
+    @PreAuthorize("hasAuthority('PERM_PHYSIO_READ')")
+    public List<SettledPayoutDto> settledPayoutHistory() {
+        return physioService.listSettledPayouts();
+    }
+
+    @PostMapping("/therapist-payouts/settle")
+    @PreAuthorize("hasAuthority('PERM_PHYSIO_BILLING')")
+    public SettledPayoutDto settleTherapistPayout(@RequestBody SettlePayoutRequest req) {
+        return physioService.settleTherapistPayout(req);
+    }
+
     // ---- Therapy Sessions ----
 
     @GetMapping("/sessions")

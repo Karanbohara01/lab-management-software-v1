@@ -60,7 +60,7 @@ import { BillingCounterDuesTab } from './BillingCounterDuesTab';
 import { BillingCounterShiftTab } from './BillingCounterShiftTab';
 
 type CounterTab = 'pos' | 'dues' | 'shift';
-type CatalogCategory = 'ALL' | 'OPD' | 'PROCEDURE' | 'LAB' | 'RADIOLOGY';
+type CatalogCategory = 'ALL' | 'OPD' | 'PROCEDURE' | 'LAB' | 'RADIOLOGY' | 'PHYSIOTHERAPY';
 
 interface CartLine {
   uid: string;
@@ -94,6 +94,7 @@ const CATEGORY_TABS: { key: CatalogCategory; label: string }[] = [
   { key: 'PROCEDURE', label: 'Minor Procedures' },
   { key: 'LAB', label: 'Lab Tests' },
   { key: 'RADIOLOGY', label: 'Radiology' },
+  { key: 'PHYSIOTHERAPY', label: 'Physiotherapy' },
 ];
 
 function catalogPillClass(cat: string): string {
@@ -106,6 +107,8 @@ function catalogPillClass(cat: string): string {
       return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300';
     case 'OPD':
       return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300';
+    case 'PHYSIOTHERAPY':
+      return 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300';
     default:
       return 'border-border bg-surface-muted text-muted';
   }

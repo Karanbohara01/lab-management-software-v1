@@ -37,14 +37,17 @@ import { ApiError } from '@/types/api';
 import { patientsApi } from '@/features/patients/api';
 import type { PatientListItem } from '@/features/patients/types';
 import { settingsApi } from '@/features/settings/api';
+import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import {
   physioApi,
   type PhysioConcessionType,
   type PhysioDashboardStats,
   type PhysioModality,
   type PhysioSession,
+  type PhysioSettledPayout,
   type PhysioTreatmentPlan,
   type PhysioVisit,
+  type TherapistPayoutRow,
   type TherapistPayoutSummary,
 } from './api';
 import {
@@ -188,6 +191,13 @@ export function PhysioWorkspacePage() {
   const [sessions, setSessions] = useState<PhysioSession[]>([]);
   const [catalog, setCatalog] = useState<PhysioModality[]>([]);
   const [payouts, setPayouts] = useState<TherapistPayoutSummary | null>(null);
+  const [settledPayouts, setSettledPayouts] = useState<PhysioSettledPayout[]>([]);
+  const [settleTarget, setSettleTarget] = useState<TherapistPayoutRow | null>(null);
+  const [settleMethod, setSettleMethod] = useState('BANK_TRANSFER');
+  const [settleRef, setSettleRef] = useState('');
+  const [settleNotes, setSettleNotes] = useState('');
+  const [settlingPayout, setSettlingPayout] = useState(false);
+  const modules = useModuleAccess();
   const [payoutFrom, setPayoutFrom] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
@@ -298,13 +308,14 @@ export function PhysioWorkspacePage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [st, vs, pls, ses, cat, pay, prof] = await Promise.all([
+      const [st, vs, pls, ses, cat, pay, hist, prof] = await Promise.all([
         physioApi.stats(),
         physioApi.listVisits(),
         physioApi.listPlans(),
         physioApi.listSessions(),
         physioApi.listCatalog(false),
         physioApi.therapistPayouts({ from: payoutFrom, to: payoutTo }).catch(() => null),
+        physioApi.settledPayoutHistory().catch(() => [] as PhysioSettledPayout[]),
         settingsApi.getLaboratory().catch(() => settingsApi.getBranding().catch(() => null)) as Promise<any>,
       ]);
       setStats(st);
@@ -313,6 +324,7 @@ export function PhysioWorkspacePage() {
       setSessions(ses);
       setCatalog(cat);
       if (pay) setPayouts(pay);
+      setSettledPayouts(hist);
       if (prof) {
         setClinicInfo({
           name: prof.name || 'Physiotherapy Clinic',
@@ -1566,12 +1578,13 @@ export function PhysioWorkspacePage() {
                     <th className="px-3 py-3 text-right">Commission</th>
                     <th className="px-3 py-3 text-right">TDS (15%)</th>
                     <th className="px-4 py-3 text-right">Net Payable</th>
+                    <th className="px-4 py-3 text-right">GL Settlement</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {!payouts || payouts.rows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-muted">
+                      <td colSpan={9} className="px-4 py-8 text-center text-muted">
                         No sessions recorded in this date range.
                       </td>
                     </tr>
@@ -1586,6 +1599,97 @@ export function PhysioWorkspacePage() {
                         <td className="px-3 py-3 text-right font-mono font-semibold text-primary">{formatMoney(r.commissionEarned)}</td>
                         <td className="px-3 py-3 text-right font-mono text-muted">{formatMoney(r.tdsAmount)}</td>
                         <td className="px-4 py-3 text-right font-mono font-bold text-success">{formatMoney(r.netPayable)}</td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={r.commissionEarned <= 0}
+                            onClick={() => {
+                              setSettleTarget(r);
+                              setSettleMethod('BANK_TRANSFER');
+                              setSettleRef('');
+                              setSettleNotes('');
+                            }}
+                          >
+                            Pay &amp; Post to GL
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {/* Settled Payouts Posted to GL Accounting */}
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-foreground">
+                  Settled Therapist Payouts (Posted to GL Accounting)
+                </div>
+                <div className="text-[11px] text-muted">
+                  Auto-posts DR 5230 Physio Commission Expense / CR Cash-Bank + CR 2110 TDS Payable (15%).
+                </div>
+              </div>
+              <Link
+                to="/app/accounting"
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                Open General Ledger →
+              </Link>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-muted/50 text-[11px] uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="px-4 py-2.5">Payout #</th>
+                    <th className="px-4 py-2.5">Therapist &amp; Period</th>
+                    <th className="px-3 py-2.5 text-right">Gross</th>
+                    <th className="px-3 py-2.5 text-right">15% TDS</th>
+                    <th className="px-3 py-2.5 text-right">Net Paid</th>
+                    <th className="px-3 py-2.5">Mode / Ref</th>
+                    <th className="px-4 py-2.5 text-right">GL Journal</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {settledPayouts.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-6 text-center text-muted">
+                        No therapist payouts settled to GL yet. Click &ldquo;Pay &amp; Post to GL&rdquo; above to settle a therapist&rsquo;s commission.
+                      </td>
+                    </tr>
+                  ) : (
+                    settledPayouts.map((sp) => (
+                      <tr key={sp.id} className="hover:bg-surface-muted/25">
+                        <td className="px-4 py-2.5 font-mono font-semibold text-primary">{sp.payoutNumber}</td>
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-foreground">{sp.therapistName}</div>
+                          <div className="text-[10.5px] text-muted">
+                            {sp.fromDate} → {sp.toDate} · {sp.sessionCount} sessions
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono">{formatMoney(sp.grossCommission)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono text-muted">{formatMoney(sp.tdsAmount)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono font-bold text-success">{formatMoney(sp.netPayable)}</td>
+                        <td className="px-3 py-2.5 text-muted">
+                          {sp.paymentMethod.replace('_', ' ')}
+                          {sp.referenceNumber ? ` · ${sp.referenceNumber}` : ''}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          {sp.journalEntryId ? (
+                            <Link
+                              to="/app/accounting"
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              JE #{sp.journalEntryId}
+                            </Link>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -1788,6 +1892,42 @@ export function PhysioWorkspacePage() {
                     <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
                     WhatsApp Exercises
                   </Button>
+                  {assessVisit.patientId && modules.hasPathology && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setAssessVisit(null);
+                        navigate(`/app/orders/new?patientId=${assessVisit.patientId}`);
+                      }}
+                    >
+                      + Order Lab
+                    </Button>
+                  )}
+                  {assessVisit.patientId && modules.hasRadiology && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setAssessVisit(null);
+                        navigate(`/app/radiology?patientId=${assessVisit.patientId}`);
+                      }}
+                    >
+                      + X-Ray / MRI
+                    </Button>
+                  )}
+                  {assessVisit.patientId && modules.hasPharmacy && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setAssessVisit(null);
+                        navigate(`/app/pharmacy/pos?patientId=${assessVisit.patientId}`);
+                      }}
+                    >
+                      + Pharmacy Rx
+                    </Button>
+                  )}
                 </>
               )}
             </div>
@@ -2708,6 +2848,100 @@ export function PhysioWorkspacePage() {
             </div>
           );
         })()}
+      </Modal>
+
+      {/* MODAL 7: SETTLE THERAPIST PAYOUT & POST TO GENERAL LEDGER */}
+      <Modal
+        open={Boolean(settleTarget)}
+        onClose={() => !settlingPayout && setSettleTarget(null)}
+        title={settleTarget ? `Settle Therapist Payout · ${settleTarget.therapistName}` : 'Settle Payout'}
+        description={`Period ${payoutFrom} to ${payoutTo} · Auto-posts balanced GL Journal (DR 5230 / CR Cash-Bank + CR 2110 TDS Payable)`}
+        size="md"
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <Button variant="secondary" onClick={() => setSettleTarget(null)} disabled={settlingPayout}>
+              Cancel
+            </Button>
+            <Button
+              disabled={settlingPayout || !settleTarget}
+              onClick={async () => {
+                if (!settleTarget) return;
+                setSettlingPayout(true);
+                try {
+                  const res = await physioApi.settleTherapistPayout({
+                    therapistName: settleTarget.therapistName,
+                    fromDate: payoutFrom,
+                    toDate: payoutTo,
+                    paymentMethod: settleMethod,
+                    referenceNumber: settleRef.trim() || undefined,
+                    notes: settleNotes.trim() || undefined,
+                  });
+                  toast.success(
+                    `Settled ${res.payoutNumber} (${formatMoney(res.netPayable)} net)${res.journalEntryId ? ` · Posted GL JE #${res.journalEntryId}` : ''}`,
+                  );
+                  setSettleTarget(null);
+                  await loadAll();
+                } catch (err) {
+                  toast.error(err instanceof ApiError ? err.message : 'Failed to settle therapist payout');
+                } finally {
+                  setSettlingPayout(false);
+                }
+              }}
+            >
+              {settlingPayout
+                ? 'Posting to GL...'
+                : `Pay ${formatMoney(settleTarget?.netPayable ?? 0)} & Post GL`}
+            </Button>
+          </div>
+        }
+      >
+        {settleTarget && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-3 gap-2 rounded-xl border border-border/70 bg-surface-muted/30 p-3">
+              <div>
+                <div className="text-[10px] uppercase text-muted">Gross Comm.</div>
+                <div className="font-mono text-sm font-bold text-foreground">{formatMoney(settleTarget.commissionEarned)}</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-muted">15% TDS (2110)</div>
+                <div className="font-mono text-sm font-bold text-amber-500">-{formatMoney(settleTarget.tdsAmount)}</div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase text-muted">Net Payable</div>
+                <div className="font-mono text-sm font-bold text-success">{formatMoney(settleTarget.netPayable)}</div>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Payment Method</label>
+              <Select
+                value={settleMethod}
+                onChange={(e) => setSettleMethod(e.target.value)}
+                options={[
+                  { value: 'BANK_TRANSFER', label: 'Bank Transfer (1020)' },
+                  { value: 'CASH', label: 'Cash Drawer (1010)' },
+                  { value: 'DIGITAL_WALLET', label: 'Fonepay / eSewa / QR (1030)' },
+                  { value: 'CHEQUE', label: 'Cheque (1020)' },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Bank / Transaction Reference (optional)</label>
+              <Input
+                value={settleRef}
+                onChange={(e) => setSettleRef(e.target.value)}
+                placeholder="e.g. ConnectIPS / Cheque #40219"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Notes (optional)</label>
+              <Input
+                value={settleNotes}
+                onChange={(e) => setSettleNotes(e.target.value)}
+                placeholder="Monthly therapist commission settlement"
+              />
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

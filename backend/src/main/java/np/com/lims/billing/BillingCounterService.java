@@ -56,9 +56,12 @@ import np.com.lims.pharmacy.repository.PharmacyPrescriptionRepository;
 import np.com.lims.pharmacy.repository.PharmacySaleRepository;
 import np.com.lims.pharmacy.service.PharmacyDispenseService;
 import np.com.lims.physiotherapy.dto.PhysioDtos;
+import np.com.lims.physiotherapy.entity.PhysioModalityCatalog;
 import np.com.lims.physiotherapy.entity.PhysioSession;
+import np.com.lims.physiotherapy.entity.PhysioSessionItem;
 import np.com.lims.physiotherapy.entity.PhysioTreatmentPlan;
 import np.com.lims.physiotherapy.entity.PhysioVisit;
+import np.com.lims.physiotherapy.repository.PhysioModalityCatalogRepository;
 import np.com.lims.physiotherapy.repository.PhysioSessionRepository;
 import np.com.lims.physiotherapy.repository.PhysioTreatmentPlanRepository;
 import np.com.lims.physiotherapy.repository.PhysioVisitRepository;
@@ -148,6 +151,7 @@ public class BillingCounterService {
     private final PharmacyPrescriptionRepository pharmacyPrescriptionRepository;
     private final IpdAdmissionRepository ipdAdmissionRepository;
     private final IpdService ipdService;
+    private final PhysioModalityCatalogRepository physioCatalogRepository;
     private final PhysioVisitRepository physioVisitRepository;
     private final PhysioSessionRepository physioSessionRepository;
     private final PhysioTreatmentPlanRepository physioPlanRepository;
@@ -187,6 +191,7 @@ public class BillingCounterService {
                                  PharmacyPrescriptionRepository pharmacyPrescriptionRepository,
                                  IpdAdmissionRepository ipdAdmissionRepository,
                                  IpdService ipdService,
+                                 PhysioModalityCatalogRepository physioCatalogRepository,
                                  PhysioVisitRepository physioVisitRepository,
                                  PhysioSessionRepository physioSessionRepository,
                                  PhysioTreatmentPlanRepository physioPlanRepository,
@@ -225,6 +230,7 @@ public class BillingCounterService {
         this.pharmacyPrescriptionRepository = pharmacyPrescriptionRepository;
         this.ipdAdmissionRepository = ipdAdmissionRepository;
         this.ipdService = ipdService;
+        this.physioCatalogRepository = physioCatalogRepository;
         this.physioVisitRepository = physioVisitRepository;
         this.physioSessionRepository = physioSessionRepository;
         this.physioPlanRepository = physioPlanRepository;
@@ -324,6 +330,45 @@ public class BillingCounterService {
             }
         }
 
+        if (catFilter == null || "PHYSIOTHERAPY".equals(catFilter) || "ALL".equals(catFilter)) {
+            List<PhysioModalityCatalog> physioMods = physioCatalogRepository.findByActiveTrueOrderBySortOrderAscNameAsc();
+            if (!physioMods.isEmpty()) {
+                items.add(new CatalogItem(
+                        "PHYS-OPD",
+                        null,
+                        "PHYSIOTHERAPY",
+                        "PHYS-OPD",
+                        "Physiotherapy OPD Consultation",
+                        "Physiotherapy · Initial Assessment",
+                        new BigDecimal("600.00")
+                ));
+                String[] tierNames = {"P1", "P2", "P3", "P4", "P5", "P6"};
+                for (PhysioModalityCatalog m : physioMods) {
+                    BigDecimal[] prices = {
+                            m.getPriceP1(), m.getPriceP2(), m.getPriceP3(),
+                            m.getPriceP4(), m.getPriceP5(), m.getPriceP6()
+                    };
+                    for (int idx = 0; idx < tierNames.length; idx++) {
+                        BigDecimal pr = prices[idx];
+                        if (pr == null) continue;
+                        String tier = tierNames[idx];
+                        String code = m.isHasTiers() ? (m.getCode() + "-" + tier) : m.getCode();
+                        String label = m.isHasTiers() ? (m.getName() + " (" + tier + ")") : m.getName();
+                        items.add(new CatalogItem(
+                                "PHYS-" + m.getId() + "-" + tier,
+                                m.getId(),
+                                "PHYSIOTHERAPY",
+                                code,
+                                label,
+                                "Physiotherapy · " + (m.isHasTiers() ? tier + " Rate" : m.getCategory().replace("_", " ")),
+                                pr
+                        ));
+                        if (!m.isHasTiers()) break;
+                    }
+                }
+            }
+        }
+
         if (q != null) {
             return items.stream()
                     .filter(it -> it.name().toLowerCase().contains(q)
@@ -360,6 +405,7 @@ public class BillingCounterService {
         List<QuickBillLine> radLines = new ArrayList<>();
         List<QuickBillLine> procLines = new ArrayList<>();
         List<QuickBillLine> opdLines = new ArrayList<>();
+        List<QuickBillLine> physioLines = new ArrayList<>();
         int nonLabCount = 0;
 
         for (QuickBillLine l : req.lines()) {
@@ -380,6 +426,7 @@ public class BillingCounterService {
                 if ("RADIOLOGY".equals(cat)) radLines.add(l);
                 else if ("PROCEDURE".equals(cat)) procLines.add(l);
                 else if ("OPD".equals(cat)) opdLines.add(l);
+                else if ("PHYSIOTHERAPY".equals(cat)) physioLines.add(l);
             }
         }
 
@@ -498,7 +545,109 @@ public class BillingCounterService {
             dispatchCounterOpdVisits(patient, opdLines, finalInv.id(), finalInv.invoiceNumber(), baseNotes, fullyPaid, deptPayStatus, primaryMethod);
         }
 
+        // 6. Dispatch Physiotherapy OPD Visit / Therapy Session(s) to Physio Workspace (linked to invoiceId — zero double GL!)
+        if (!physioLines.isEmpty()) {
+            dispatchCounterPhysioOrders(patient, physioLines, finalInv.id(), finalInv.invoiceNumber(), baseNotes, fullyPaid, deptPayStatus, primaryMethod);
+        }
+
         return finalInv;
+    }
+
+    private void dispatchCounterPhysioOrders(Patient patient, List<QuickBillLine> physioLines,
+                                             Long invoiceId, String invoiceNumber, String notes,
+                                             boolean fullyPaid, String paymentStatus, PaymentMethod method) {
+        LocalDate today = LocalDate.now();
+        List<QuickBillLine> modalityLines = new ArrayList<>();
+        for (QuickBillLine l : physioLines) {
+            if ("PHYS-OPD".equalsIgnoreCase(l.code() != null ? l.code().trim() : "")) {
+                PhysioVisit v = new PhysioVisit();
+                v.setVisitNumber("PHYS-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("PHYSIO_VISIT")));
+                v.setVisitDate(today);
+                Integer maxToken = physioVisitRepository.findMaxTokenForDate(today);
+                v.setTokenNumber((maxToken != null ? maxToken : 0) + 1);
+                v.setPatientId(patient.getId());
+                v.setPatientName(patient.getFullName());
+                v.setPatientMrn(patient.getMrn());
+                v.setPatientPhone(patient.getPhone());
+                Integer ageY = patient.getDateOfBirth() != null ? java.time.Period.between(patient.getDateOfBirth(), today).getYears() : null;
+                v.setPatientAgeGender((ageY != null ? ageY + "Y" : "") + (patient.getGender() != null ? " / " + patient.getGender() : ""));
+                v.setDoctorName("Physiotherapist");
+                v.setStatus("WAITING");
+                v.setVisitType("NEW_CONSULTATION");
+                v.setChiefComplaint(notes);
+                BigDecimal gross = nvl(l.unitPrice()).multiply(BigDecimal.valueOf(Math.max(1, l.quantity()))).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal disc = nvl(l.lineDiscount()).min(gross).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal net = gross.subtract(disc).max(BigDecimal.ZERO);
+                v.setConsultationFee(gross);
+                v.setDiscountAmount(disc);
+                v.setNetFee(net);
+                v.setPaidAmount(fullyPaid ? net : BigDecimal.ZERO);
+                v.setPaymentStatus(paymentStatus);
+                v.setPaymentMethod(method != null ? method.name() : "CASH");
+                v.setInvoiceId(invoiceId);
+                v.setInvoiceNumber(invoiceNumber);
+                physioVisitRepository.save(v);
+            } else {
+                modalityLines.add(l);
+            }
+        }
+
+        if (!modalityLines.isEmpty()) {
+            PhysioSession s = new PhysioSession();
+            s.setSessionNumber("PSES-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("PHYSIO_SESSION")));
+            s.setSessionDate(today);
+            s.setPatientId(patient.getId());
+            s.setPatientName(patient.getFullName());
+            s.setPatientMrn(patient.getMrn());
+            s.setPatientPhone(patient.getPhone());
+            s.setTherapistName("Physiotherapist");
+            s.setStatus("COMPLETED");
+            s.setCareSetting("CLINIC");
+            s.setSessionNotes(notes);
+
+            BigDecimal gross = BigDecimal.ZERO;
+            BigDecimal disc = BigDecimal.ZERO;
+            for (QuickBillLine l : modalityLines) {
+                PhysioModalityCatalog cat = l.sourceId() != null
+                        ? physioCatalogRepository.findById(l.sourceId()).orElse(null)
+                        : null;
+                String rawCode = l.code() != null ? l.code().trim().toUpperCase() : "PHYS";
+                String tier = "P1";
+                for (String t : List.of("P6", "P5", "P4", "P3", "P2", "P1")) {
+                    if (rawCode.endsWith("-" + t)) {
+                        tier = t;
+                        break;
+                    }
+                }
+                int qty = Math.max(1, l.quantity());
+                BigDecimal unit = nvl(l.unitPrice()).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal lineTotal = unit.multiply(BigDecimal.valueOf(qty)).setScale(2, RoundingMode.HALF_UP);
+
+                PhysioSessionItem item = new PhysioSessionItem();
+                item.setModalityId(cat != null ? cat.getId() : l.sourceId());
+                item.setModalityCode(cat != null ? cat.getCode() : rawCode);
+                item.setModalityName(cat != null ? cat.getName() : (l.name() != null ? l.name().trim() : rawCode));
+                item.setTierCode(tier);
+                item.setDurationMin(cat != null ? cat.getDefaultDurationMin() : 20);
+                item.setUnitPrice(unit);
+                item.setQuantity(qty);
+                item.setLineTotal(lineTotal);
+                s.addItem(item);
+
+                gross = gross.add(lineTotal);
+                disc = disc.add(nvl(l.lineDiscount()));
+            }
+            BigDecimal net = gross.subtract(disc).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            s.setGrossAmount(gross.setScale(2, RoundingMode.HALF_UP));
+            s.setDiscountAmount(disc.min(gross).setScale(2, RoundingMode.HALF_UP));
+            s.setNetAmount(net);
+            s.setPaidAmount(fullyPaid ? net : BigDecimal.ZERO);
+            s.setPaymentStatus(paymentStatus);
+            s.setPaymentMethod(method != null ? method.name() : "CASH");
+            s.setInvoiceId(invoiceId);
+            s.setInvoiceNumber(invoiceNumber);
+            physioSessionRepository.save(s);
+        }
     }
 
     private Long resolveLabTestId(QuickBillLine line) {
@@ -2443,6 +2592,7 @@ public class BillingCounterService {
                 case "OPD", "PROCEDURE" -> "OPD";
                 case "DENTAL" -> "DENTAL";
                 case "DERMATOLOGY" -> "DERMATOLOGY";
+                case "PHYSIOTHERAPY" -> "PHYSIOTHERAPY";
                 default -> "COUNTER";
             };
         }

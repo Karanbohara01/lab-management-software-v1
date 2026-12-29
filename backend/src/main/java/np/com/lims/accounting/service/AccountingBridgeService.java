@@ -1472,6 +1472,65 @@ public class AccountingBridgeService {
     }
 
     /**
+     * Auto-posts Physiotherapy Therapist Commission Payout to the General Ledger:
+     *   DR 5230 Physiotherapy Therapist Commission Expense = grossCommission
+     *   CR 1010/1020/1030 Cash / Bank / Digital Wallet     = netPayable
+     *   CR 2110 TDS Payable (15% statutory withholding)    = tdsAmount (if > 0)
+     */
+    @Transactional
+    public Long onPhysioTherapistPayoutSettled(
+            Long payoutId, String payoutNumber, String therapistName,
+            BigDecimal grossCommission, BigDecimal tdsAmount, BigDecimal netPayable,
+            String paymentMethod) {
+        if (payoutId == null || grossCommission == null || grossCommission.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            if (asset.isEmpty()) return null;
+
+            Account commExp = accountingService.ensureSystemAccount(
+                    "5230", "Physiotherapy Therapist Commission Expense",
+                    AccountType.EXPENSE, "OPERATING_EXPENSE", NormalBalance.DEBIT,
+                    "Commission payouts to physiotherapists for clinic and home-visit therapy sessions");
+
+            BigDecimal tds = tdsAmount != null && tdsAmount.signum() > 0 ? tdsAmount : BigDecimal.ZERO;
+            BigDecimal net = netPayable != null && netPayable.signum() > 0
+                    ? netPayable : grossCommission.subtract(tds).max(BigDecimal.ZERO);
+
+            List<JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new JournalLineRequest(commExp.getId(), grossCommission, BigDecimal.ZERO,
+                    "Physio therapist commission: " + therapistName + " (" + payoutNumber + ")", "PHYSIOTHERAPY"));
+            if (net.signum() > 0) {
+                lines.add(new JournalLineRequest(asset.get().getId(), BigDecimal.ZERO, net,
+                        "Net payout to " + therapistName + " via " + (paymentMethod != null ? paymentMethod : "BANK_TRANSFER"),
+                        "PHYSIOTHERAPY"));
+            }
+            if (tds.signum() > 0) {
+                Account tdsPayable = accountingService.ensureSystemAccount(
+                        "2110", "TDS Payable", AccountType.LIABILITY, "TAX_PAYABLE", NormalBalance.CREDIT,
+                        "Withholding tax (TDS) payable to IRD");
+                lines.add(new JournalLineRequest(tdsPayable.getId(), BigDecimal.ZERO, tds,
+                        "15% TDS withheld on physio payout " + payoutNumber + " (" + therapistName + ")",
+                        "PHYSIOTHERAPY"));
+            }
+
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.PAYMENT,
+                    LocalDate.now(),
+                    "Physiotherapy therapist payout " + payoutNumber + " — " + therapistName,
+                    "PHYSIO_THERAPIST_PAYOUT",
+                    payoutId,
+                    true,
+                    lines
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("PHYSIOTHERAPY", "PHYSIO_THERAPIST_PAYOUT", payoutId, payoutNumber, grossCommission, ex);
+            return null;
+        }
+    }
+
+    /**
      * Auto-posts direct Dental consultation fee collection (walk-in or pre-invoice desk payment):
      *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
      *   CR 4070 Dental & Oral Surgery Revenue

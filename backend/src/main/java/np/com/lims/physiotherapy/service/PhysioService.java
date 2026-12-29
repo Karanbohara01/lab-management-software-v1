@@ -16,10 +16,12 @@ import np.com.lims.physiotherapy.dto.PhysioDtos.*;
 import np.com.lims.physiotherapy.entity.PhysioModalityCatalog;
 import np.com.lims.physiotherapy.entity.PhysioSession;
 import np.com.lims.physiotherapy.entity.PhysioSessionItem;
+import np.com.lims.physiotherapy.entity.PhysioTherapistPayout;
 import np.com.lims.physiotherapy.entity.PhysioTreatmentPlan;
 import np.com.lims.physiotherapy.entity.PhysioVisit;
 import np.com.lims.physiotherapy.repository.PhysioModalityCatalogRepository;
 import np.com.lims.physiotherapy.repository.PhysioSessionRepository;
+import np.com.lims.physiotherapy.repository.PhysioTherapistPayoutRepository;
 import np.com.lims.physiotherapy.repository.PhysioTreatmentPlanRepository;
 import np.com.lims.physiotherapy.repository.PhysioVisitRepository;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,7 @@ public class PhysioService {
     private final PhysioVisitRepository visitRepository;
     private final PhysioTreatmentPlanRepository planRepository;
     private final PhysioSessionRepository sessionRepository;
+    private final PhysioTherapistPayoutRepository payoutRepository;
     private final PatientRepository patientRepository;
     private final InvoiceService invoiceService;
     private final SequenceService sequenceService;
@@ -54,6 +57,7 @@ public class PhysioService {
             PhysioVisitRepository visitRepository,
             PhysioTreatmentPlanRepository planRepository,
             PhysioSessionRepository sessionRepository,
+            PhysioTherapistPayoutRepository payoutRepository,
             PatientRepository patientRepository,
             InvoiceService invoiceService,
             SequenceService sequenceService,
@@ -63,6 +67,7 @@ public class PhysioService {
         this.visitRepository = visitRepository;
         this.planRepository = planRepository;
         this.sessionRepository = sessionRepository;
+        this.payoutRepository = payoutRepository;
         this.patientRepository = patientRepository;
         this.invoiceService = invoiceService;
         this.sequenceService = sequenceService;
@@ -870,6 +875,76 @@ public class PhysioService {
                 grandTds.setScale(2, RoundingMode.HALF_UP),
                 grandNet.setScale(2, RoundingMode.HALF_UP),
                 rows);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SettledPayoutDto> listSettledPayouts() {
+        return payoutRepository.findTop100ByOrderByPaidAtDescIdDesc().stream()
+                .map(p -> new SettledPayoutDto(
+                        p.getId(), p.getPayoutNumber(), p.getTherapistName(),
+                        p.getFromDate(), p.getToDate(), p.getSessionCount(),
+                        p.getGrossCommission(), p.getTdsAmount(), p.getNetPayable(),
+                        p.getPaymentMethod(), p.getReferenceNumber(), p.getJournalEntryId(),
+                        p.getNotes(), p.getPaidBy(), p.getPaidAt()))
+                .toList();
+    }
+
+    @Transactional
+    public SettledPayoutDto settleTherapistPayout(SettlePayoutRequest req) {
+        if (req.therapistName() == null || req.therapistName().isBlank()) {
+            throw ApiException.badRequest("Therapist name is required.");
+        }
+        LocalDate end = req.toDate() != null ? req.toDate() : LocalDate.now();
+        LocalDate start = req.fromDate() != null ? req.fromDate() : end.withDayOfMonth(1);
+        TherapistPayoutSummary summary = getTherapistPayouts(start, end);
+        TherapistPayoutRow row = summary.rows().stream()
+                .filter(r -> r.therapistName().equalsIgnoreCase(req.therapistName().trim()))
+                .findFirst()
+                .orElseThrow(() -> ApiException.badRequest("No commissionable sessions found for " + req.therapistName() + " in this period."));
+
+        if (row.commissionEarned() == null || row.commissionEarned().signum() <= 0) {
+            throw ApiException.badRequest("Commission earned is zero — nothing to settle.");
+        }
+
+        PhysioTherapistPayout payout = new PhysioTherapistPayout();
+        payout.setPayoutNumber("PPAY-" + LocalDate.now().getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("PHYSIO_PAYOUT")));
+        payout.setTherapistName(row.therapistName());
+        payout.setFromDate(start);
+        payout.setToDate(end);
+        payout.setSessionCount((int) row.totalSessions());
+        payout.setGrossCommission(row.commissionEarned());
+        payout.setTdsAmount(row.tdsAmount());
+        payout.setNetPayable(row.netPayable());
+        payout.setPaymentMethod(req.paymentMethod() != null && !req.paymentMethod().isBlank()
+                ? req.paymentMethod().trim().toUpperCase() : "BANK_TRANSFER");
+        payout.setReferenceNumber(req.referenceNumber());
+        payout.setNotes(req.notes());
+        payout.setPaidBy(np.com.lims.common.web.CurrentUser.username());
+        payout.setPaidAt(java.time.Instant.now());
+        payout = payoutRepository.save(payout);
+
+        if (accountingBridgeService != null) {
+            Long jeId = accountingBridgeService.onPhysioTherapistPayoutSettled(
+                    payout.getId(), payout.getPayoutNumber(), payout.getTherapistName(),
+                    payout.getGrossCommission(), payout.getTdsAmount(), payout.getNetPayable(),
+                    payout.getPaymentMethod());
+            if (jeId != null) {
+                payout.setJournalEntryId(jeId);
+                payout = payoutRepository.save(payout);
+            }
+        }
+
+        auditService.record(MODULE, "THERAPIST_PAYOUT_SETTLE", "PhysioTherapistPayout", payout.getId(),
+                "Settled payout " + payout.getPayoutNumber() + " to " + payout.getTherapistName()
+                        + " (Gross " + payout.getGrossCommission() + ", TDS " + payout.getTdsAmount()
+                        + ", Net " + payout.getNetPayable() + ")", null, null);
+
+        return new SettledPayoutDto(
+                payout.getId(), payout.getPayoutNumber(), payout.getTherapistName(),
+                payout.getFromDate(), payout.getToDate(), payout.getSessionCount(),
+                payout.getGrossCommission(), payout.getTdsAmount(), payout.getNetPayable(),
+                payout.getPaymentMethod(), payout.getReferenceNumber(), payout.getJournalEntryId(),
+                payout.getNotes(), payout.getPaidBy(), payout.getPaidAt());
     }
 
     // ---- Helpers ----
