@@ -38,6 +38,8 @@ import { patientsApi } from '@/features/patients/api';
 import type { PatientListItem } from '@/features/patients/types';
 import { doctorsApi } from '@/features/doctors/api';
 import type { Doctor } from '@/features/doctors/types';
+import { hrApi } from '@/features/hr/api';
+import type { EmploymentType, Gender, HrEmployee } from '@/features/hr/types';
 import { settingsApi } from '@/features/settings/api';
 import { useModuleAccess } from '@/features/auth/useModuleAccess';
 import {
@@ -193,6 +195,7 @@ export function PhysioWorkspacePage() {
   const [sessions, setSessions] = useState<PhysioSession[]>([]);
   const [catalog, setCatalog] = useState<PhysioModality[]>([]);
   const [therapists, setTherapists] = useState<Doctor[]>([]);
+  const [hrEmployees, setHrEmployees] = useState<HrEmployee[]>([]);
   const [addTherapistOpen, setAddTherapistOpen] = useState(false);
   const [newThName, setNewThName] = useState('');
   const [newThQual, setNewThQual] = useState('BPT / MPT');
@@ -202,6 +205,10 @@ export function PhysioWorkspacePage() {
   const [newThFee, setNewThFee] = useState('600');
   const [newThComm, setNewThComm] = useState('20');
   const [newThPan, setNewThPan] = useState('');
+  const [newThAddToHr, setNewThAddToHr] = useState(true);
+  const [newThGender, setNewThGender] = useState<Gender>('MALE');
+  const [newThEmpType, setNewThEmpType] = useState<EmploymentType>('FULL_TIME');
+  const [newThSalary, setNewThSalary] = useState('35000');
   const [savingTherapist, setSavingTherapist] = useState(false);
   const [payouts, setPayouts] = useState<TherapistPayoutSummary | null>(null);
   const [settledPayouts, setSettledPayouts] = useState<PhysioSettledPayout[]>([]);
@@ -323,7 +330,7 @@ export function PhysioWorkspacePage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [st, vs, pls, ses, cat, pay, hist, docsPage, prof] = await Promise.all([
+      const [st, vs, pls, ses, cat, pay, hist, docsPage, hrList, prof] = await Promise.all([
         physioApi.stats(),
         physioApi.listVisits(),
         physioApi.listPlans(),
@@ -332,6 +339,7 @@ export function PhysioWorkspacePage() {
         physioApi.therapistPayouts({ from: payoutFrom, to: payoutTo }).catch(() => null),
         physioApi.settledPayoutHistory().catch(() => [] as PhysioSettledPayout[]),
         doctorsApi.list({ activeOnly: true, referrerType: 'DOCTOR', size: 200 }).catch(() => null),
+        hrApi.listEmployees('ACTIVE').catch(() => [] as HrEmployee[]),
         settingsApi.getLaboratory().catch(() => settingsApi.getBranding().catch(() => null)) as Promise<any>,
       ]);
       setStats(st);
@@ -341,6 +349,7 @@ export function PhysioWorkspacePage() {
       setCatalog(cat);
       if (pay) setPayouts(pay);
       setSettledPayouts(hist);
+      setHrEmployees(hrList);
       if (docsPage?.content) {
         setTherapists(docsPage.content);
         const firstDoc = docsPage.content[0];
@@ -393,6 +402,69 @@ export function PhysioWorkspacePage() {
     setPatientResults([]);
     setPickedPatient(null);
   };
+
+  // Unified Therapist Directory merging Doctors Directory + HR Staff Directory (PHYSIOTHERAPY / therapist staff)
+  const unifiedTherapists = useMemo(() => {
+    const list: Array<{
+      key: string;
+      doctorId?: number;
+      hrEmployeeId?: number;
+      employeeCode?: string;
+      fullName: string;
+      qualification?: string | null;
+      specialization?: string | null;
+      phone?: string | null;
+      consultationFee?: number | null;
+      commissionRate?: number | null;
+      source: 'BOTH' | 'DOCTOR' | 'HR';
+    }> = [];
+    const seenNames = new Set<string>();
+
+    for (const d of therapists) {
+      const norm = d.fullName.trim().toLowerCase();
+      seenNames.add(norm);
+      const hrMatch = hrEmployees.find(
+        (e) => e.doctorId === d.id || e.fullName.trim().toLowerCase() === norm,
+      );
+      list.push({
+        key: `doc-${d.id}`,
+        doctorId: d.id,
+        hrEmployeeId: hrMatch?.id,
+        employeeCode: hrMatch?.employeeCode,
+        fullName: d.fullName,
+        qualification: d.qualification,
+        specialization: d.specialization,
+        phone: d.phone || hrMatch?.phone,
+        consultationFee: d.consultationFee,
+        commissionRate: d.commissionRate,
+        source: hrMatch ? 'BOTH' : 'DOCTOR',
+      });
+    }
+
+    for (const e of hrEmployees) {
+      const dept = `${e.departmentCode || ''} ${e.departmentName || ''} ${e.designation || ''}`.toLowerCase();
+      const isPhysioStaff =
+        dept.includes('physio') || dept.includes('therap') || dept.includes('rehab');
+      if (!isPhysioStaff) continue;
+      const norm = e.fullName.trim().toLowerCase();
+      if (seenNames.has(norm)) continue;
+      seenNames.add(norm);
+      list.push({
+        key: `hr-${e.id}`,
+        doctorId: e.doctorId ?? undefined,
+        hrEmployeeId: e.id,
+        employeeCode: e.employeeCode,
+        fullName: e.fullName,
+        qualification: e.designation,
+        specialization: e.departmentName || 'Physiotherapy',
+        phone: e.phone,
+        consultationFee: 600,
+        commissionRate: null,
+        source: 'HR',
+      });
+    }
+    return list;
+  }, [therapists, hrEmployees]);
 
   // Patient contraindications lookup for live safety alert during therapy session logging
   const activePatientContraindications = useMemo(() => {
@@ -1577,29 +1649,41 @@ export function PhysioWorkspacePage() {
             </div>
           </Card>
 
-          {/* Registered Clinic Therapists Strip */}
+          {/* Registered Clinic Therapists Strip (Doctors + HR Staff Directory) */}
           <Card className="p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                Active Clinic Physiotherapists ({therapists.length})
+                Active Clinic Physiotherapists ({unifiedTherapists.length})
               </div>
-              <Link to="/app/doctors" className="text-[11px] font-semibold text-primary hover:underline">
-                Manage All in Doctors Directory →
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link to="/app/hr" className="text-[11px] font-semibold text-primary hover:underline">
+                  HR Staff Directory →
+                </Link>
+                <Link to="/app/doctors" className="text-[11px] font-semibold text-primary hover:underline">
+                  Doctors Directory →
+                </Link>
+              </div>
             </div>
-            {therapists.length === 0 ? (
+            {unifiedTherapists.length === 0 ? (
               <div className="text-xs text-muted">
-                No physiotherapists added yet. Click <strong>+ Add Therapist</strong> to add your team (auto-fills Visit, Plan &amp; Session dropdowns and default commission %).
+                No physiotherapists added yet. Click <strong>+ Add Therapist</strong> to add your team to both Clinical Directory &amp; HR Staff Directory.
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                {therapists.map((t) => (
+                {unifiedTherapists.map((t) => (
                   <div
-                    key={t.id}
+                    key={t.key}
                     className="rounded-lg border border-border/80 bg-surface-muted/30 px-3 py-1.5 text-xs flex items-center gap-2.5"
                   >
                     <div>
-                      <div className="font-semibold text-foreground">{t.fullName}</div>
+                      <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                        <span>{t.fullName}</span>
+                        {t.employeeCode && (
+                          <span className="rounded bg-emerald-500/12 border border-emerald-500/30 px-1.5 py-0.2 font-mono text-[9.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            HR · {t.employeeCode}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10.5px] text-muted">
                         {[t.qualification, t.specialization, t.phone].filter(Boolean).join(' · ') || 'Physiotherapist'}
                       </div>
@@ -1850,26 +1934,26 @@ export function PhysioWorkspacePage() {
                   + Add Therapist
                 </button>
               </div>
-              {therapists.length > 0 ? (
+              {unifiedTherapists.length > 0 ? (
                 <select
                   value={visitDoctor}
                   onChange={(e) => {
                     const name = e.target.value;
                     setVisitDoctor(name);
-                    const found = therapists.find((d) => d.fullName === name);
-                    setVisitDoctorId(found?.id);
+                    const found = unifiedTherapists.find((d) => d.fullName === name);
+                    setVisitDoctorId(found?.doctorId);
                     if (found?.consultationFee != null && found.consultationFee > 0) {
                       setVisitFee(String(found.consultationFee));
                     }
                   }}
                   className="h-9 w-full rounded-lg border border-input bg-surface px-2.5 text-xs text-foreground"
                 >
-                  {therapists.map((d) => (
-                    <option key={d.id} value={d.fullName}>
-                      {d.fullName}{d.qualification ? ` (${d.qualification})` : ''}
+                  {unifiedTherapists.map((d) => (
+                    <option key={d.key} value={d.fullName}>
+                      {d.fullName}{d.qualification ? ` (${d.qualification})` : ''}{d.employeeCode ? ` · ${d.employeeCode}` : ''}
                     </option>
                   ))}
-                  {!therapists.some((d) => d.fullName === visitDoctor) && visitDoctor && (
+                  {!unifiedTherapists.some((d) => d.fullName === visitDoctor) && visitDoctor && (
                     <option value={visitDoctor}>{visitDoctor}</option>
                   )}
                 </select>
@@ -2439,18 +2523,18 @@ export function PhysioWorkspacePage() {
                   + Add
                 </button>
               </div>
-              {therapists.length > 0 ? (
+              {unifiedTherapists.length > 0 ? (
                 <select
                   value={planTherapist}
                   onChange={(e) => setPlanTherapist(e.target.value)}
                   className="h-9 w-full rounded-lg border border-input bg-surface px-2.5 text-xs text-foreground"
                 >
-                  {therapists.map((d) => (
-                    <option key={d.id} value={d.fullName}>
-                      {d.fullName}{d.qualification ? ` (${d.qualification})` : ''}
+                  {unifiedTherapists.map((d) => (
+                    <option key={d.key} value={d.fullName}>
+                      {d.fullName}{d.qualification ? ` (${d.qualification})` : ''}{d.employeeCode ? ` · ${d.employeeCode}` : ''}
                     </option>
                   ))}
-                  {!therapists.some((d) => d.fullName === planTherapist) && planTherapist && (
+                  {!unifiedTherapists.some((d) => d.fullName === planTherapist) && planTherapist && (
                     <option value={planTherapist}>{planTherapist}</option>
                   )}
                 </select>
@@ -2742,26 +2826,26 @@ export function PhysioWorkspacePage() {
                     + Add
                   </button>
                 </div>
-                {therapists.length > 0 ? (
+                {unifiedTherapists.length > 0 ? (
                   <select
                     value={sessionTherapist}
                     onChange={(e) => {
                       const name = e.target.value;
                       setSessionTherapist(name);
-                      const found = therapists.find((d) => d.fullName === name);
-                      setSessionTherapistId(found?.id);
+                      const found = unifiedTherapists.find((d) => d.fullName === name);
+                      setSessionTherapistId(found?.doctorId);
                       if (found?.commissionRate != null) {
                         setSessionCommPct(String(found.commissionRate));
                       }
                     }}
                     className="h-8 w-full rounded-lg border border-input bg-surface px-2 text-xs text-foreground"
                   >
-                    {therapists.map((d) => (
-                      <option key={d.id} value={d.fullName}>
-                        {d.fullName}{d.commissionRate != null ? ` (${d.commissionRate}%)` : ''}
+                    {unifiedTherapists.map((d) => (
+                      <option key={d.key} value={d.fullName}>
+                        {d.fullName}{d.commissionRate != null ? ` (${d.commissionRate}%)` : ''}{d.employeeCode ? ` · ${d.employeeCode}` : ''}
                       </option>
                     ))}
-                    {!therapists.some((d) => d.fullName === sessionTherapist) && sessionTherapist && (
+                    {!unifiedTherapists.some((d) => d.fullName === sessionTherapist) && sessionTherapist && (
                       <option value={sessionTherapist}>{sessionTherapist}</option>
                     )}
                   </select>
@@ -3141,7 +3225,47 @@ export function PhysioWorkspacePage() {
                     commissionRate: Math.max(0, Math.min(100, parseFloat(newThComm || '20') || 0)),
                     tdsRate: 15,
                   });
-                  toast.success(`Added therapist ${created.fullName}`);
+
+                  let hrCode: string | null = null;
+                  if (newThAddToHr) {
+                    try {
+                      const emp = await hrApi.createEmployee({
+                        fullName: created.fullName,
+                        gender: newThGender,
+                        phone: newThPhone.trim() || undefined,
+                        departmentName: 'Physiotherapy & Rehabilitation',
+                        departmentCode: 'PHYSIOTHERAPY',
+                        designation: newThQual.trim() ? `Physiotherapist (${newThQual.trim()})` : 'Physiotherapist',
+                        employmentType: newThEmpType,
+                        status: 'ACTIVE',
+                        joinDate: new Date().toISOString().slice(0, 10),
+                        maritalStatus: 'SINGLE',
+                        panNumber: newThPan.trim() || undefined,
+                        licenseCouncil: newThRegNo.trim() ? 'NHPC' : undefined,
+                        licenseNumber: newThRegNo.trim() || undefined,
+                        basicSalary: Math.max(0, parseFloat(newThSalary || '0') || 0),
+                        allowances: 0,
+                        ssfEnrolled: newThEmpType === 'FULL_TIME',
+                        pfEnrolled: false,
+                        citMonthly: 0,
+                        lifeInsuranceAnnual: 0,
+                        medicalInsuranceAnnual: 0,
+                        remoteAreaAllowance: 0,
+                        disabledExemption: false,
+                        consultantTdsRate: 15,
+                        nightShiftAllowanceRate: 0,
+                        defaultShift: 'DAY',
+                        doctorId: created.id,
+                      });
+                      hrCode = emp.employeeCode;
+                    } catch {
+                      toast.error('Added therapist clinically, but could not sync to HR Staff Directory (check HR permissions)');
+                    }
+                  }
+
+                  toast.success(
+                    `Added therapist ${created.fullName}${hrCode ? ` · Linked to HR Staff Directory (${hrCode})` : ''}`,
+                  );
                   setVisitDoctor(created.fullName);
                   setVisitDoctorId(created.id);
                   setPlanTherapist(created.fullName);
@@ -3204,6 +3328,56 @@ export function PhysioWorkspacePage() {
           <div>
             <label className="mb-1 block text-xs font-medium text-muted">PAN Number (for 15% TDS certificate)</label>
             <Input value={newThPan} onChange={(e) => setNewThPan(e.target.value)} placeholder="Optional 9-digit PAN" />
+          </div>
+
+          {/* Sync to HR Staff Directory (Attendance, Roster & Payroll) */}
+          <div className="rounded-xl border border-border/70 bg-surface-muted/25 p-3 space-y-2.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newThAddToHr}
+                onChange={(e) => setNewThAddToHr(e.target.checked)}
+              />
+              Also add to HR Staff Directory (Attendance, Duty Roster &amp; Payroll)
+            </label>
+            {newThAddToHr && (
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">Employment</label>
+                  <select
+                    value={newThEmpType}
+                    onChange={(e) => setNewThEmpType(e.target.value as EmploymentType)}
+                    className="h-8 w-full rounded-lg border border-input bg-surface px-2 text-xs text-foreground"
+                  >
+                    <option value="FULL_TIME">Full Time</option>
+                    <option value="CONSULTANT">Consultant</option>
+                    <option value="PART_TIME">Part Time</option>
+                    <option value="CONTRACT">Contract</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">Gender</label>
+                  <select
+                    value={newThGender}
+                    onChange={(e) => setNewThGender(e.target.value as Gender)}
+                    className="h-8 w-full rounded-lg border border-input bg-surface px-2 text-xs text-foreground"
+                  >
+                    <option value="MALE">Male</option>
+                    <option value="FEMALE">Female</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">Basic Salary (NPR)</label>
+                  <Input
+                    type="number"
+                    className="h-8 font-mono text-xs"
+                    value={newThSalary}
+                    onChange={(e) => setNewThSalary(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </Modal>
