@@ -529,8 +529,15 @@ public class DentalService {
         visit.setEncounterId(encounterService.openUnchecked(
                 EncounterType.DENTAL, visit.getPatientId(), appClock.instant(), visit.getDoctorId(), null, null).getId());
         DentalVisit saved = visitRepository.save(visit);
-        if (saved.getPaidAmount().signum() > 0 && saved.getPatientId() != null && saved.getInvoiceId() == null) {
-            autoIssueVisitInvoiceQuietly(saved);
+        if (saved.getPaidAmount().signum() > 0 && saved.getInvoiceId() == null) {
+            if (saved.getPatientId() != null) {
+                autoIssueVisitInvoiceQuietly(saved);
+            }
+            if (saved.getInvoiceId() == null && accountingBridgeService != null) {
+                accountingBridgeService.onDentalVisitFeeCollected(
+                        saved.getId(), saved.getVisitNumber(), saved.getPatientName(),
+                        saved.getPaidAmount(), saved.getPaymentMethod());
+            }
         }
         auditService.record(MODULE, "VISIT_CREATE", "DentalVisit", saved.getId(),
                 "Checked in dental visit " + saved.getVisitNumber() + " for " + saved.getPatientName()
@@ -623,8 +630,14 @@ public class DentalService {
         BigDecimal delta = newPaid.subtract(previousPaid);
         if (saved.getInvoiceId() != null) {
             syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getVisitNumber());
-        } else if (delta.signum() > 0 && saved.getPatientId() != null) {
-            autoIssueVisitInvoiceQuietly(saved);
+        } else if (delta.signum() > 0) {
+            if (saved.getPatientId() != null) {
+                autoIssueVisitInvoiceQuietly(saved);
+            }
+            if (saved.getInvoiceId() == null && accountingBridgeService != null) {
+                accountingBridgeService.onDentalVisitFeeCollected(
+                        saved.getId(), saved.getVisitNumber(), saved.getPatientName(), delta, method);
+            }
         }
         auditService.record(MODULE, "VISIT_PAYMENT", "DentalVisit", id,
                 "Collected " + delta + " by " + method + " on visit " + saved.getVisitNumber(),
@@ -668,6 +681,9 @@ public class DentalService {
                 mapPaymentMethod(visit.getPaymentMethod()),
                 visit.getEncounterId());
 
+        if (accountingBridgeService != null) {
+            accountingBridgeService.reverseDentalVisitFeeJournals(visit.getId(), invoice.getInvoiceNumber());
+        }
         visit.setInvoiceId(invoice.getId());
         visit.setInvoiceNumber(invoice.getInvoiceNumber());
         DentalVisit saved = visitRepository.save(visit);
@@ -770,8 +786,15 @@ public class DentalService {
         }
 
         DentalTreatmentSession saved = sessionRepository.save(s);
-        if (saved.getPaidAmount().signum() > 0 && saved.getPatientId() != null && saved.getInvoiceId() == null) {
-            autoIssueTreatmentInvoiceQuietly(saved);
+        if (saved.getPaidAmount().signum() > 0 && saved.getInvoiceId() == null) {
+            if (saved.getPatientId() != null) {
+                autoIssueTreatmentInvoiceQuietly(saved);
+            }
+            if (saved.getInvoiceId() == null && accountingBridgeService != null) {
+                accountingBridgeService.onDentalTreatmentPaymentCollected(
+                        saved.getId(), saved.getSessionNumber(), saved.getPatientName(),
+                        saved.getProcedureName(), saved.getPaidAmount(), saved.getPaymentMethod());
+            }
         }
         if (saved.getScheduledDate() != null && saved.getScheduledDate().isAfter(today)) {
             scheduleAutoFollowUpReminder(
@@ -974,8 +997,15 @@ public class DentalService {
         BigDecimal delta = newPaid.subtract(previousPaid);
         if (saved.getInvoiceId() != null) {
             syncLinkedInvoicePayment(saved.getInvoiceId(), delta, method, saved.getSessionNumber());
-        } else if (delta.signum() > 0 && saved.getPatientId() != null) {
-            autoIssueTreatmentInvoiceQuietly(saved);
+        } else if (delta.signum() > 0) {
+            if (saved.getPatientId() != null) {
+                autoIssueTreatmentInvoiceQuietly(saved);
+            }
+            if (saved.getInvoiceId() == null && accountingBridgeService != null) {
+                accountingBridgeService.onDentalTreatmentPaymentCollected(
+                        saved.getId(), saved.getSessionNumber(), saved.getPatientName(),
+                        saved.getProcedureName(), delta, method);
+            }
         }
         auditService.record(MODULE, "TREATMENT_PAYMENT", "DentalTreatmentSession", id,
                 "Collected " + delta + " by " + method + " on treatment " + saved.getSessionNumber(),
@@ -1028,6 +1058,9 @@ public class DentalService {
                 mapPaymentMethod(s.getPaymentMethod()),
                 sessionEncounterId);
 
+        if (accountingBridgeService != null) {
+            accountingBridgeService.reverseDentalTreatmentFeeJournals(s.getId(), invoice.getInvoiceNumber());
+        }
         s.setInvoiceId(invoice.getId());
         s.setInvoiceNumber(invoice.getInvoiceNumber());
         DentalTreatmentSession saved = sessionRepository.save(s);
@@ -1511,7 +1544,10 @@ public class DentalService {
                     patient, "DENTAL", visit.getVisitNumber(), List.of(line),
                     DiscountType.NONE, BigDecimal.ZERO, null, null, null,
                     visit.getPaidAmount(), mapPaymentMethod(visit.getPaymentMethod()), visit.getEncounterId());
-            visit.setInvoiceId(invoice.getId());
+            if (accountingBridgeService != null) {
+            accountingBridgeService.reverseDentalVisitFeeJournals(visit.getId(), invoice.getInvoiceNumber());
+        }
+        visit.setInvoiceId(invoice.getId());
             visit.setInvoiceNumber(invoice.getInvoiceNumber());
             visitRepository.save(visit);
         } catch (RuntimeException ignored) {
@@ -1540,7 +1576,10 @@ public class DentalService {
                     patient, "DENTAL", s.getSessionNumber(), List.of(line),
                     DiscountType.NONE, BigDecimal.ZERO, null, null, null,
                     s.getPaidAmount(), mapPaymentMethod(s.getPaymentMethod()), sessionEncounterId);
-            s.setInvoiceId(invoice.getId());
+            if (accountingBridgeService != null) {
+            accountingBridgeService.reverseDentalTreatmentFeeJournals(s.getId(), invoice.getInvoiceNumber());
+        }
+        s.setInvoiceId(invoice.getId());
             s.setInvoiceNumber(invoice.getInvoiceNumber());
             sessionRepository.save(s);
         } catch (RuntimeException ignored) {

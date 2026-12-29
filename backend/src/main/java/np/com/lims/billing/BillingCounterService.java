@@ -43,6 +43,14 @@ import np.com.lims.dermatology.repository.DermProcedureSessionRepository;
 import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.dermatology.service.DermatologyEnterpriseService;
 import np.com.lims.dermatology.service.DermatologyService;
+import np.com.lims.ipd.dto.IpdDtos;
+import np.com.lims.ipd.entity.IpdAdmission;
+import np.com.lims.ipd.repository.IpdAdmissionRepository;
+import np.com.lims.ipd.service.IpdService;
+import np.com.lims.pharmacy.dto.PharmacyDtos;
+import np.com.lims.pharmacy.entity.PharmacySale;
+import np.com.lims.pharmacy.repository.PharmacySaleRepository;
+import np.com.lims.pharmacy.service.PharmacyDispenseService;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
 import np.com.lims.opd.dto.OpdDtos;
@@ -120,6 +128,10 @@ public class BillingCounterService {
     private final DermHairTransplantRepository dermHairTransplantRepository;
     private final DermatologyService dermatologyService;
     private final DermatologyEnterpriseService dermatologyEnterpriseService;
+    private final PharmacySaleRepository pharmacySaleRepository;
+    private final PharmacyDispenseService pharmacyDispenseService;
+    private final IpdAdmissionRepository ipdAdmissionRepository;
+    private final IpdService ipdService;
     private final LaboratoryProfileService laboratoryProfileService;
     private final SequenceService sequenceService;
     private final AuditService auditService;
@@ -149,6 +161,10 @@ public class BillingCounterService {
                                  DermHairTransplantRepository dermHairTransplantRepository,
                                  DermatologyService dermatologyService,
                                  DermatologyEnterpriseService dermatologyEnterpriseService,
+                                 PharmacySaleRepository pharmacySaleRepository,
+                                 PharmacyDispenseService pharmacyDispenseService,
+                                 IpdAdmissionRepository ipdAdmissionRepository,
+                                 IpdService ipdService,
                                  LaboratoryProfileService laboratoryProfileService,
                                  SequenceService sequenceService,
                                  AuditService auditService,
@@ -177,6 +193,10 @@ public class BillingCounterService {
         this.dermHairTransplantRepository = dermHairTransplantRepository;
         this.dermatologyService = dermatologyService;
         this.dermatologyEnterpriseService = dermatologyEnterpriseService;
+        this.pharmacySaleRepository = pharmacySaleRepository;
+        this.pharmacyDispenseService = pharmacyDispenseService;
+        this.ipdAdmissionRepository = ipdAdmissionRepository;
+        this.ipdService = ipdService;
         this.laboratoryProfileService = laboratoryProfileService;
         this.sequenceService = sequenceService;
         this.auditService = auditService;
@@ -845,6 +865,59 @@ public class BillingCounterService {
             ));
         }
 
+        // 6b. Unpaid Pharmacy Credit Sales
+        for (PharmacySale ps : pharmacySaleRepository.findUnpaidForCounter(normalized, limit)) {
+            BigDecimal net = nvl(ps.getNetTotal());
+            BigDecimal paid = nvl(ps.getPaidAmount());
+            BigDecimal bal = net.subtract(paid).max(BigDecimal.ZERO);
+            if (bal.signum() <= 0) continue;
+            all.add(new PendingDueItem(
+                    "PHARMACY_SALE",
+                    ps.getId(),
+                    ps.getInvoiceNumber(),
+                    ps.getPatient() != null ? ps.getPatient().getId() : null,
+                    ps.getCustomerName() != null && !ps.getCustomerName().isBlank() ? ps.getCustomerName() : "Walk-in Customer",
+                    ps.getPatient() != null ? ps.getPatient().getMrn() : null,
+                    ps.getCustomerPhone(),
+                    "PHARMACY",
+                    "Pharmacy Credit Bill",
+                    ps.getDoctorName(),
+                    ps.getStatus(),
+                    net,
+                    paid,
+                    bal,
+                    ps.getCreatedAt()
+            ));
+        }
+
+        // 6c. Unpaid IPD Admissions / Inpatient Folio Dues
+        for (IpdAdmission adm : ipdAdmissionRepository.findUnpaidForCounter(normalized, limit)) {
+            BigDecimal net = nvl(adm.getRunningChargesTotal()).subtract(nvl(adm.getDiscountAmount())).max(BigDecimal.ZERO);
+            BigDecimal paid = nvl(adm.getTotalDepositsPaid());
+            BigDecimal bal = net.subtract(paid).max(BigDecimal.ZERO);
+            if (bal.signum() <= 0) continue;
+            String desc = adm.getFinalBillNumber() != null && !adm.getFinalBillNumber().isBlank()
+                    ? "IPD Discharge Bill (" + adm.getFinalBillNumber() + ")"
+                    : "IPD Inpatient Charges";
+            all.add(new PendingDueItem(
+                    "IPD_ADMISSION",
+                    adm.getId(),
+                    adm.getAdmissionNumber(),
+                    adm.getPatientId(),
+                    adm.getPatientName(),
+                    adm.getPatientMrn(),
+                    null,
+                    "IPD",
+                    desc,
+                    adm.getAttendingDoctorName(),
+                    adm.getStatus(),
+                    net,
+                    paid,
+                    bal,
+                    adm.getAdmissionDate() != null ? adm.getAdmissionDate() : adm.getCreatedAt()
+            ));
+        }
+
         // 7. Already-issued unpaid / partially paid Invoices
         for (Invoice i : invoiceRepository.findPendingDueInvoices(normalized, limit)) {
             all.add(new PendingDueItem(
@@ -922,6 +995,8 @@ public class BillingCounterService {
                 case "DERM_VISIT" -> settleDermVisit(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
                 case "DERM_SESSION" -> settleDermSession(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
                 case "DERM_HAIR_TRANSPLANT" -> settleDermHairTransplant(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
+                case "PHARMACY_SALE" -> settlePharmacySale(item.id(), pool);
+                case "IPD_ADMISSION" -> settleIpdAdmission(item.id(), pool, combinedNote);
                 default -> throw ApiException.badRequest("Unsupported billing item kind: " + kind);
             };
 
@@ -1711,6 +1786,58 @@ public class BillingCounterService {
                 new SettledItemResult("DERM_HAIR_TRANSPLANT", htId, ht.getCaseNumber(), "DERMATOLOGY",
                         label, itemDisc, collected, null, null),
                 null, ht.getPatientId(), ht.getPatientName(), ht.getPatientMrn()
+        );
+    }
+
+    private SettlementOutcome settlePharmacySale(Long saleId, List<MutableTender> pool) {
+        PharmacySale ps = TenantGuard.owned(pharmacySaleRepository.findById(saleId), PharmacySale::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("PharmacySale", saleId));
+        BigDecimal net = nvl(ps.getNetTotal());
+        BigDecimal paid = nvl(ps.getPaidAmount());
+        BigDecimal due = net.subtract(paid).max(BigDecimal.ZERO);
+        if (due.signum() <= 0) return null;
+
+        List<AllocatedSlice> slices = allocate(due, pool);
+        BigDecimal collected = BigDecimal.ZERO;
+        for (AllocatedSlice sl : slices) {
+            pharmacyDispenseService.collectPayment(saleId,
+                    new PharmacyDtos.CollectSalePaymentRequest(sl.amount(), sl.method().name()));
+            collected = collected.add(sl.amount());
+        }
+        return new SettlementOutcome(
+                new SettledItemResult("PHARMACY_SALE", saleId, ps.getInvoiceNumber(), "PHARMACY",
+                        "Pharmacy Credit Bill", BigDecimal.ZERO, collected, null, ps.getInvoiceNumber()),
+                null,
+                ps.getPatient() != null ? ps.getPatient().getId() : null,
+                ps.getCustomerName(),
+                ps.getPatient() != null ? ps.getPatient().getMrn() : null
+        );
+    }
+
+    private SettlementOutcome settleIpdAdmission(Long admissionId, List<MutableTender> pool, String notes) {
+        IpdAdmission adm = TenantGuard.owned(ipdAdmissionRepository.findById(admissionId), IpdAdmission::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("IpdAdmission", admissionId));
+        BigDecimal net = nvl(adm.getRunningChargesTotal()).subtract(nvl(adm.getDiscountAmount())).max(BigDecimal.ZERO);
+        BigDecimal paid = nvl(adm.getTotalDepositsPaid());
+        BigDecimal due = net.subtract(paid).max(BigDecimal.ZERO);
+        if (due.signum() <= 0) return null;
+
+        List<AllocatedSlice> slices = allocate(due, pool);
+        BigDecimal collected = BigDecimal.ZERO;
+        String actor = CurrentUser.username();
+        for (AllocatedSlice sl : slices) {
+            ipdService.addDeposit(admissionId, new IpdDtos.DepositRequest(
+                    sl.amount(), sl.method().name(), sl.reference(), actor,
+                    notes != null && !notes.isBlank() ? notes : "Settled at Central Billing Counter"));
+            collected = collected.add(sl.amount());
+        }
+        String label = adm.getFinalBillNumber() != null && !adm.getFinalBillNumber().isBlank()
+                ? "IPD Discharge Bill (" + adm.getFinalBillNumber() + ")"
+                : "IPD Inpatient Charges";
+        return new SettlementOutcome(
+                new SettledItemResult("IPD_ADMISSION", admissionId, adm.getAdmissionNumber(), "IPD",
+                        label, BigDecimal.ZERO, collected, null, adm.getFinalBillNumber()),
+                null, adm.getPatientId(), adm.getPatientName(), adm.getPatientMrn()
         );
     }
 

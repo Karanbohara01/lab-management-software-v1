@@ -51,6 +51,9 @@ export type PendingDueKind =
   | 'DENTAL_TREATMENT'
   | 'DERM_VISIT'
   | 'DERM_SESSION'
+  | 'DERM_HAIR_TRANSPLANT'
+  | 'PHARMACY_SALE'
+  | 'IPD_ADMISSION'
   | 'INVOICE';
 
 export interface PendingDueItem {

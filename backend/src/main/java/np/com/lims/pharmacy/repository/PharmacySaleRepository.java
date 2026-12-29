@@ -35,4 +35,17 @@ public interface PharmacySaleRepository extends JpaRepository<PharmacySale, Long
 
     @Query("SELECT s FROM PharmacySale s WHERE s.createdAt >= :from AND s.createdAt <= :to ORDER BY s.createdAt DESC")
     List<PharmacySale> findSalesBetween(@Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("""
+            SELECT s FROM PharmacySale s
+            WHERE s.status <> 'BILLED_TO_IPD'
+              AND s.status <> 'CANCELLED'
+              AND (s.netTotal - s.paidAmount) > 0
+              AND (:search IS NULL
+                   OR LOWER(s.invoiceNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(s.customerName, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(s.customerPhone, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY s.createdAt DESC, s.id DESC
+            """)
+    List<PharmacySale> findUnpaidForCounter(@Param("search") String search, Pageable pageable);
 }

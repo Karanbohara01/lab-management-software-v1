@@ -1410,6 +1410,126 @@ public class AccountingBridgeService {
     }
 
     /**
+     * Auto-posts direct Dental consultation fee collection (walk-in or pre-invoice desk payment):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4070 Dental & Oral Surgery Revenue
+     */
+    @Transactional
+    public Long onDentalVisitFeeCollected(
+            Long visitId, String visitNumber, String patientName, BigDecimal amount, String paymentMethod) {
+        if (visitId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Account rev = accountingService.ensureSystemAccount(
+                    "4070", "Dental & Oral Surgery Revenue",
+                    AccountType.INCOME, "OPERATING_REVENUE", NormalBalance.CREDIT,
+                    "Dental consultations, RCT, orthodontics, implants & oral surgery revenue");
+            if (asset.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "Dental Patient";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Dental consultation fee: " + visitNumber + " — " + patient + " via " + method,
+                    "DENTAL_VISIT_FEE",
+                    visitId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Dental receipt " + visitNumber + " (" + method + ")", "DENTAL"),
+                            new JournalLineRequest(rev.getId(), BigDecimal.ZERO, amount,
+                                    "Dental consultation revenue: " + visitNumber, "DENTAL")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DENTAL", "DENTAL_VISIT_FEE", visitId, visitNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /** Reverses standalone DENTAL_VISIT_FEE receipt journals before an official IRD invoice is issued. */
+    @Transactional
+    public void reverseDentalVisitFeeJournals(Long visitId, String invoiceNumber) {
+        if (visitId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        "DENTAL_VISIT_FEE", visitId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        "Superseded by official IRD Dental invoice " + (invoiceNumber != null ? invoiceNumber : ""));
+            }
+        } catch (Exception ex) {
+            recordFailure("DENTAL", "DENTAL_VISIT_FEE_SUPERSEDE", visitId, invoiceNumber, BigDecimal.ZERO, ex);
+        }
+    }
+
+    /**
+     * Auto-posts direct Dental treatment/procedure payment (walk-in or pre-invoice desk payment):
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4070 Dental & Oral Surgery Revenue
+     */
+    @Transactional
+    public Long onDentalTreatmentPaymentCollected(
+            Long sessionId, String sessionNumber, String patientName, String procedureName,
+            BigDecimal amount, String paymentMethod) {
+        if (sessionId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Account rev = accountingService.ensureSystemAccount(
+                    "4070", "Dental & Oral Surgery Revenue",
+                    AccountType.INCOME, "OPERATING_REVENUE", NormalBalance.CREDIT,
+                    "Dental consultations, RCT, orthodontics, implants & oral surgery revenue");
+            if (asset.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "Dental Patient";
+            String proc = (procedureName != null && !procedureName.isBlank()) ? procedureName : "Dental Treatment";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    "Dental treatment payment: " + sessionNumber + " (" + proc + ") — " + patient + " via " + method,
+                    "DENTAL_TREATMENT_FEE",
+                    sessionId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Dental treatment receipt " + sessionNumber + " (" + method + ")", "DENTAL"),
+                            new JournalLineRequest(rev.getId(), BigDecimal.ZERO, amount,
+                                    "Dental treatment revenue: " + proc + " (" + sessionNumber + ")", "DENTAL")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("DENTAL", "DENTAL_TREATMENT_FEE", sessionId, sessionNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /** Reverses standalone DENTAL_TREATMENT_FEE receipt journals before an official IRD invoice is issued. */
+    @Transactional
+    public void reverseDentalTreatmentFeeJournals(Long sessionId, String invoiceNumber) {
+        if (sessionId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        "DENTAL_TREATMENT_FEE", sessionId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        "Superseded by official IRD Dental invoice " + (invoiceNumber != null ? invoiceNumber : ""));
+            }
+        } catch (Exception ex) {
+            recordFailure("DENTAL", "DENTAL_TREATMENT_FEE_SUPERSEDE", sessionId, invoiceNumber, BigDecimal.ZERO, ex);
+        }
+    }
+
+    /**
      * Auto-posts a settled Dental Visiting Specialist payout to the General Ledger:
      *   DR 5045 Visiting Specialist & Doctor Payouts
      *   CR 1020 Bank / 1010 Cash / 1030 Digital Wallet

@@ -51,5 +51,18 @@ public interface IpdAdmissionRepository extends JpaRepository<IpdAdmission, Long
      */
     @Query("SELECT DISTINCT a.organizationId FROM IpdAdmission a WHERE a.status = :status")
     List<Long> findDistinctOrganizationIdsByStatus(@Param("status") String status);
+
+    @Query("""
+            SELECT a FROM IpdAdmission a
+            WHERE a.status <> 'CANCELLED'
+              AND (a.runningChargesTotal - a.discountAmount - a.totalDepositsPaid) > 0
+              AND (:search IS NULL
+                   OR LOWER(a.admissionNumber) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(a.patientName) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(a.patientMrn, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(a.attendingDoctorName, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+            ORDER BY a.admissionDate DESC, a.id DESC
+            """)
+    List<IpdAdmission> findUnpaidForCounter(@Param("search") String search, Pageable pageable);
 }
 

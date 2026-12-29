@@ -40,7 +40,7 @@ import {
   type SplitPaymentTenderPayload,
 } from './counterApi';
 
-type DeptFilter = 'ALL' | 'LAB' | 'RADIOLOGY' | 'PROCEDURE' | 'OPD' | 'SPECIALTY' | 'INVOICE';
+type DeptFilter = 'ALL' | 'LAB' | 'RADIOLOGY' | 'PROCEDURE' | 'OPD' | 'SPECIALTY' | 'PHARMACY' | 'IPD' | 'INVOICE';
 
 const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'CASH', label: 'Cash' },
@@ -64,6 +64,8 @@ const DEPT_FILTERS: { key: DeptFilter; label: string }[] = [
   { key: 'PROCEDURE', label: 'Minor Procedures' },
   { key: 'OPD', label: 'OPD Consults' },
   { key: 'SPECIALTY', label: 'Dental & Derm' },
+  { key: 'PHARMACY', label: 'Pharmacy Credit' },
+  { key: 'IPD', label: 'IPD Dues' },
   { key: 'INVOICE', label: 'Unpaid Invoices' },
 ];
 
@@ -78,7 +80,15 @@ function matchesFilter(d: PendingDueItem, filter: DeptFilter): boolean {
   if (filter === 'PROCEDURE') return d.kind === 'OPD_PROCEDURE';
   if (filter === 'OPD') return d.kind === 'OPD_VISIT';
   if (filter === 'SPECIALTY')
-    return d.kind === 'DENTAL_VISIT' || d.kind === 'DENTAL_TREATMENT' || d.kind === 'DERM_VISIT' || d.kind === 'DERM_SESSION';
+    return (
+      d.kind === 'DENTAL_VISIT' ||
+      d.kind === 'DENTAL_TREATMENT' ||
+      d.kind === 'DERM_VISIT' ||
+      d.kind === 'DERM_SESSION' ||
+      d.kind === 'DERM_HAIR_TRANSPLANT'
+    );
+  if (filter === 'PHARMACY') return d.kind === 'PHARMACY_SALE' || d.department === 'PHARMACY';
+  if (filter === 'IPD') return d.kind === 'IPD_ADMISSION' || d.department === 'IPD';
   if (filter === 'INVOICE') return d.kind === 'INVOICE';
   return true;
 }
@@ -98,7 +108,12 @@ function kindBadgeLabel(d: PendingDueItem): string {
       return 'Dental';
     case 'DERM_VISIT':
     case 'DERM_SESSION':
+    case 'DERM_HAIR_TRANSPLANT':
       return 'Dermatology';
+    case 'PHARMACY_SALE':
+      return 'Pharmacy';
+    case 'IPD_ADMISSION':
+      return 'IPD';
     default:
       return d.department || 'Invoice';
   }
@@ -119,7 +134,12 @@ function kindPillClasses(d: PendingDueItem): string {
       return 'border-cyan-200 bg-cyan-50 text-cyan-700 dark:border-cyan-800/70 dark:bg-cyan-950/50 dark:text-cyan-300';
     case 'DERM_VISIT':
     case 'DERM_SESSION':
+    case 'DERM_HAIR_TRANSPLANT':
       return 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300';
+    case 'PHARMACY_SALE':
+      return 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300';
+    case 'IPD_ADMISSION':
+      return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300';
     default:
       return 'border-border bg-surface-muted text-foreground';
   }
@@ -139,6 +159,7 @@ function kindFlatIcon(d: PendingDueItem) {
       return <FlatDentalDeskIcon className="h-4 w-4 shrink-0" />;
     case 'DERM_VISIT':
     case 'DERM_SESSION':
+    case 'DERM_HAIR_TRANSPLANT':
       return <FlatDermDeskIcon className="h-4 w-4 shrink-0" />;
     default:
       return <FlatFinInvoicesIcon className="h-4 w-4 shrink-0" />;
@@ -208,6 +229,8 @@ export function BillingCounterDuesTab({
       PROCEDURE: 0,
       OPD: 0,
       SPECIALTY: 0,
+      PHARMACY: 0,
+      IPD: 0,
       INVOICE: 0,
     };
     for (const d of dues) {
@@ -216,6 +239,8 @@ export function BillingCounterDuesTab({
       if (matchesFilter(d, 'PROCEDURE')) counts.PROCEDURE++;
       if (matchesFilter(d, 'OPD')) counts.OPD++;
       if (matchesFilter(d, 'SPECIALTY')) counts.SPECIALTY++;
+      if (matchesFilter(d, 'PHARMACY')) counts.PHARMACY++;
+      if (matchesFilter(d, 'IPD')) counts.IPD++;
       if (matchesFilter(d, 'INVOICE')) counts.INVOICE++;
     }
     return counts;
