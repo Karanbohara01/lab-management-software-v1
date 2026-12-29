@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { ShieldAlert, RotateCcw } from 'lucide-react';
+import { ShieldAlert, Plus, Minus, Crosshair, Trash2, Zap, User } from 'lucide-react';
+import anteriorBodyImg from '../../assets/physio-body-anterior.webp';
+import posteriorBodyImg from '../../assets/physio-body-posterior.webp';
 
 export type PainLevel = 1 | 2 | 3; // 1 = Mild, 2 = Moderate, 3 = Severe
 
@@ -12,47 +14,45 @@ export interface BodyPainPoint {
 interface Hotspot {
   id: string;
   label: string;
+  shortLabel: string;
   view: 'front' | 'back';
-  cx: number;
-  cy: number;
+  /** Percentage coordinates (0–100) calibrated directly to the 364x740 3D anatomical renders */
+  x: number;
+  y: number;
 }
 
-/**
- * Coordinates mapped to a 200x420 anatomical viewBox (centerline x = 100).
- * Clinical orientation:
- *  - Anterior (Front): Patient's Right = viewer's Left (x < 100); Patient's Left = viewer's Right (x > 100).
- *  - Posterior (Back): Patient's Left  = viewer's Left (x < 100); Patient's Right = viewer's Right (x > 100).
- */
 const HOTSPOTS: Hotspot[] = [
-  // Anterior (Front)
-  { id: 'FACE_TMJ', label: 'Face / TMJ', view: 'front', cx: 100, cy: 40 },
-  { id: 'NECK_ANT', label: 'Cervical (Front)', view: 'front', cx: 100, cy: 70 },
-  { id: 'CHEST_ANT', label: 'Chest / Sternum', view: 'front', cx: 100, cy: 112 },
-  { id: 'R_SHOULDER', label: 'Right Shoulder', view: 'front', cx: 59, cy: 92 },
-  { id: 'L_SHOULDER', label: 'Left Shoulder', view: 'front', cx: 141, cy: 92 },
-  { id: 'R_ELBOW', label: 'Right Elbow', view: 'front', cx: 51, cy: 149 },
-  { id: 'L_ELBOW', label: 'Left Elbow', view: 'front', cx: 149, cy: 149 },
-  { id: 'R_WRIST', label: 'Right Wrist / Hand', view: 'front', cx: 42, cy: 202 },
-  { id: 'L_WRIST', label: 'Left Wrist / Hand', view: 'front', cx: 158, cy: 202 },
-  { id: 'R_HIP', label: 'Right Hip / Groin', view: 'front', cx: 74, cy: 202 },
-  { id: 'L_HIP', label: 'Left Hip / Groin', view: 'front', cx: 126, cy: 202 },
-  { id: 'R_KNEE', label: 'Right Knee', view: 'front', cx: 81, cy: 296 },
-  { id: 'L_KNEE', label: 'Left Knee', view: 'front', cx: 119, cy: 296 },
-  { id: 'R_ANKLE', label: 'Right Ankle / Foot', view: 'front', cx: 82, cy: 382 },
-  { id: 'L_ANKLE', label: 'Left Ankle / Foot', view: 'front', cx: 118, cy: 382 },
+  // Anterior (Front) — viewer's Left = Patient's Right; viewer's Right = Patient's Left
+  { id: 'FACE_TMJ', label: 'Face / TMJ', shortLabel: 'Face / TMJ', view: 'front', x: 50, y: 10.5 },
+  { id: 'NECK_ANT', label: 'Cervical (Front)', shortLabel: 'Neck', view: 'front', x: 50, y: 17.5 },
+  { id: 'CHEST_ANT', label: 'Chest / Sternum', shortLabel: 'Chest', view: 'front', x: 50, y: 25.0 },
+  { id: 'R_SHOULDER', label: 'Right Shoulder', shortLabel: 'R. Shoulder', view: 'front', x: 28, y: 22.0 },
+  { id: 'L_SHOULDER', label: 'Left Shoulder', shortLabel: 'L. Shoulder', view: 'front', x: 72, y: 22.0 },
+  { id: 'R_ELBOW', label: 'Right Elbow', shortLabel: 'R. Elbow', view: 'front', x: 24, y: 36.0 },
+  { id: 'L_ELBOW', label: 'Left Elbow', shortLabel: 'L. Elbow', view: 'front', x: 76, y: 36.0 },
+  { id: 'R_WRIST', label: 'Right Wrist / Hand', shortLabel: 'R. Wrist', view: 'front', x: 17.5, y: 48.5 },
+  { id: 'L_WRIST', label: 'Left Wrist / Hand', shortLabel: 'L. Wrist', view: 'front', x: 82.5, y: 48.5 },
+  { id: 'R_HIP', label: 'Right Hip / Groin', shortLabel: 'R. Hip', view: 'front', x: 37, y: 48.0 },
+  { id: 'L_HIP', label: 'Left Hip / Groin', shortLabel: 'L. Hip', view: 'front', x: 63, y: 48.0 },
+  { id: 'R_KNEE', label: 'Right Knee', shortLabel: 'R. Knee', view: 'front', x: 39.5, y: 70.0 },
+  { id: 'L_KNEE', label: 'Left Knee', shortLabel: 'L. Knee', view: 'front', x: 60.5, y: 70.0 },
+  { id: 'R_ANKLE', label: 'Right Ankle / Foot', shortLabel: 'R. Ankle', view: 'front', x: 39.5, y: 91.0 },
+  { id: 'L_ANKLE', label: 'Left Ankle / Foot', shortLabel: 'L. Ankle', view: 'front', x: 60.5, y: 91.0 },
 
-  // Posterior (Back)
-  { id: 'CERVICAL', label: 'Cervical Spine', view: 'back', cx: 100, cy: 69 },
-  { id: 'UPPER_BACK', label: 'Thoracic / Upper Back', view: 'back', cx: 100, cy: 114 },
-  { id: 'L_SCAPULA', label: 'Left Scapula', view: 'back', cx: 81, cy: 110 },
-  { id: 'R_SCAPULA', label: 'Right Scapula', view: 'back', cx: 119, cy: 110 },
-  { id: 'LUMBAR', label: 'Lumbar Spine (Lower Back)', view: 'back', cx: 100, cy: 164 },
-  { id: 'SI_JOINT', label: 'SI Joint / Sacrum', view: 'back', cx: 100, cy: 198 },
-  { id: 'L_SCIATIC', label: 'Left Sciatic / Hamstring', view: 'back', cx: 80, cy: 248 },
-  { id: 'R_SCIATIC', label: 'Right Sciatic / Hamstring', view: 'back', cx: 120, cy: 248 },
-  { id: 'L_CALF', label: 'Left Calf / Achilles', view: 'back', cx: 81, cy: 334 },
-  { id: 'R_CALF', label: 'Right Calf / Achilles', view: 'back', cx: 119, cy: 334 },
+  // Posterior (Back) — viewer's Left = Patient's Left; viewer's Right = Patient's Right
+  { id: 'CERVICAL', label: 'Cervical Spine', shortLabel: 'Cervical', view: 'back', x: 50, y: 17.0 },
+  { id: 'UPPER_BACK', label: 'Thoracic / Upper Back', shortLabel: 'Upper Back', view: 'back', x: 50, y: 25.5 },
+  { id: 'L_SCAPULA', label: 'Left Scapula', shortLabel: 'L. Scapula', view: 'back', x: 38, y: 25.0 },
+  { id: 'R_SCAPULA', label: 'Right Scapula', shortLabel: 'R. Scapula', view: 'back', x: 62, y: 25.0 },
+  { id: 'LUMBAR', label: 'Lumbar Spine (Lower Back)', shortLabel: 'Lumbar', view: 'back', x: 50, y: 39.0 },
+  { id: 'SI_JOINT', label: 'SI Joint / Sacrum', shortLabel: 'SI Joint', view: 'back', x: 50, y: 46.5 },
+  { id: 'L_SCIATIC', label: 'Left Sciatic / Hamstring', shortLabel: 'L. Sciatic', view: 'back', x: 39.5, y: 58.0 },
+  { id: 'R_SCIATIC', label: 'Right Sciatic / Hamstring', shortLabel: 'R. Sciatic', view: 'back', x: 60.5, y: 58.0 },
+  { id: 'L_CALF', label: 'Left Calf / Achilles', shortLabel: 'L. Calf', view: 'back', x: 39, y: 77.5 },
+  { id: 'R_CALF', label: 'Right Calf / Achilles', shortLabel: 'R. Calf', view: 'back', x: 61, y: 77.5 },
 ];
+
+const QUICK_ACCESS_IDS = ['LUMBAR', 'NECK_ANT', 'R_KNEE', 'R_SHOULDER'];
 
 export const CONTRAINDICATIONS = [
   { key: 'PACEMAKER', label: 'Cardiac Pacemaker', warning: 'STRICTLY AVOID SWD, IFT, TENS & UST near chest' },
@@ -84,370 +84,152 @@ export function parseContraindications(raw: string | null | undefined): string[]
   }
 }
 
-function levelMeta(level: PainLevel | undefined): {
-  fill: string;
-  stroke: string;
-  glowId: string;
-  label: string;
-} {
-  if (level === 3) return { fill: '#ef4444', stroke: '#fecaca', glowId: 'painGlowSevere', label: 'Severe' };
-  if (level === 2) return { fill: '#f59e0b', stroke: '#fef3c7', glowId: 'painGlowMod', label: 'Moderate' };
-  if (level === 1) return { fill: '#10b981', stroke: '#d1fae5', glowId: 'painGlowMild', label: 'Mild' };
-  return { fill: 'rgba(148,163,184,0.22)', stroke: 'rgba(148,163,184,0.6)', glowId: '', label: 'Unmarked' };
+function levelStyle(level: PainLevel) {
+  if (level === 3) {
+    return {
+      label: 'Severe',
+      core: '#ff3b30',
+      mid: 'rgba(239, 68, 68, 0.72)',
+      outer: 'rgba(239, 68, 68, 0)',
+      ring: '#fca5a5',
+      chip: 'border-red-500/50 bg-red-500/12 text-red-300',
+      dot: 'bg-red-500',
+    };
+  }
+  if (level === 2) {
+    return {
+      label: 'Moderate',
+      core: '#ff9f0a',
+      mid: 'rgba(245, 158, 11, 0.72)',
+      outer: 'rgba(245, 158, 11, 0)',
+      ring: '#fde68a',
+      chip: 'border-amber-500/50 bg-amber-500/12 text-amber-300',
+      dot: 'bg-amber-400',
+    };
+  }
+  return {
+    label: 'Mild',
+    core: '#30d158',
+    mid: 'rgba(34, 197, 94, 0.72)',
+    outer: 'rgba(34, 197, 94, 0)',
+    ring: '#bbf7d0',
+    chip: 'border-emerald-500/50 bg-emerald-500/12 text-emerald-300',
+    dot: 'bg-emerald-400',
+  };
 }
 
-/** Smooth bilaterally-symmetrical human anatomical silhouette (viewBox 0 0 200 420, center x=100). */
-const BODY_SILHOUETTE_PATH = [
-  // Start at right neck base, trace right side down to right foot
-  'M 109 56',
-  'C 109 64, 111 69, 118 73', // right neck -> trapezius
-  'C 129 78, 141 80, 147 90', // right deltoid shoulder cap
-  'C 152 99, 152 115, 151 129', // outer right upper arm
-  'C 151 138, 153 145, 155 152', // outer right elbow
-  'C 158 164, 160 179, 161 196', // outer right forearm -> wrist
-  'C 165 203, 171 212, 171 223', // outer right hand / fingers
-  'C 171 229, 166 232, 162 229', // fingertips
-  'C 159 227, 156 221, 154 214', // palm -> thumb
-  'C 152 216, 149 214, 150 208', // thumb tip
-  'C 151 203, 152 199, 152 195', // inner right wrist
-  'C 149 180, 145 166, 142 152', // inner right forearm
-  'C 140 144, 138 134, 136 121', // inner right bicep
-  'C 135 116, 133 113, 132 115', // right axilla (armpit)
-  'C 131 129, 129 144, 126 158', // right ribcage -> waist
-  'C 125 165, 128 175, 132 186', // waist -> iliac crest
-  'C 136 197, 137 210, 136 226', // right hip / trochanter
-  'C 135 247, 131 271, 127 291', // outer right thigh
-  'C 126 298, 126 305, 128 313', // outer right knee
-  'C 131 325, 130 342, 126 359', // outer right calf (gastrocnemius)
-  'C 124 369, 122 377, 123 383', // outer right ankle
-  'C 126 391, 132 399, 131 404', // outer right foot
-  'C 129 408, 117 408, 112 405', // right toes
-  'C 109 402, 110 393, 112 383', // inner right foot / malleolus
-  'C 113 372, 111 356, 110 339', // inner right calf
-  'C 109 324, 111 310, 112 298', // inner right knee
-  'C 112 281, 108 256, 104 230', // inner right thigh
-  'C 103 224, 101 222, 100 222', // perineum / center
-  // Mirror left side symmetrically back up to left neck base
-  'C 99 222, 97 224, 96 230',
-  'C 92 256, 88 281, 88 298', // inner left knee
-  'C 89 310, 91 324, 90 339', // inner left calf
-  'C 89 356, 87 372, 88 383', // inner left ankle
-  'C 90 393, 91 402, 88 405', // left toes
-  'C 83 408, 71 408, 69 404', // outer left foot
-  'C 68 399, 74 391, 77 383', // outer left ankle
-  'C 78 377, 76 369, 74 359', // outer left calf
-  'C 70 342, 69 325, 72 313', // outer left knee
-  'C 74 305, 74 298, 73 291', // outer left thigh
-  'C 69 271, 65 247, 64 226', // left hip
-  'C 63 210, 64 197, 68 186', // left iliac crest
-  'C 72 175, 75 165, 74 158', // left waist
-  'C 71 144, 69 129, 68 115', // left axilla
-  'C 67 113, 65 116, 64 121', // inner left bicep
-  'C 62 134, 60 144, 58 152', // inner left forearm
-  'C 55 166, 51 180, 48 195', // inner left wrist
-  'C 48 199, 49 203, 50 208', // left thumb
-  'C 51 214, 48 216, 46 214', // palm
-  'C 44 221, 41 227, 38 229', // fingertips
-  'C 34 232, 29 229, 29 223', // outer left hand
-  'C 29 212, 35 203, 39 196', // outer left wrist
-  'C 40 179, 42 164, 45 152', // outer left forearm
-  'C 47 145, 49 138, 49 129', // outer left elbow
-  'C 48 115, 48 99, 53 90', // left deltoid
-  'C 59 80, 71 78, 82 73', // left trapezius
-  'C 89 69, 91 64, 91 56', // left neck
-  'Z',
-].join(' ');
-
-const HEAD_PATH =
-  'M 100 13 C 112 13, 118 22, 117 35 C 117 44, 114 52, 108 58 C 105 61, 102 62, 100 62 C 98 62, 95 61, 92 58 C 86 52, 83 44, 83 35 C 82 22, 88 13, 100 13 Z';
-
-function BodyOutline({
+function AnatomyFigure({
   view,
   selectedMap,
-  hoveredId,
+  activeSpotId,
+  hoveredSpotId,
+  showGuides,
+  dimmed,
   onHover,
-  onToggle,
+  onClickSpot,
 }: {
   view: 'front' | 'back';
   selectedMap: Map<string, PainLevel>;
-  hoveredId: string | null;
+  activeSpotId: string | null;
+  hoveredSpotId: string | null;
+  showGuides: boolean;
+  dimmed: boolean;
   onHover: (spot: Hotspot | null) => void;
-  onToggle: (spot: Hotspot) => void;
+  onClickSpot: (spot: Hotspot) => void;
 }) {
   const spots = HOTSPOTS.filter((h) => h.view === view);
-  const gradId = `anatBodyGrad-${view}`;
-  const headGradId = `anatHeadGrad-${view}`;
+  const imgSrc = view === 'front' ? anteriorBodyImg : posteriorBodyImg;
 
   return (
-    <div className="flex flex-col items-center">
-      <div className="mb-1 flex w-full items-center justify-between px-1.5">
-        <span className="rounded bg-surface-muted/80 px-1 py-0.5 font-mono text-[9px] font-bold text-muted">
-          {view === 'front' ? 'R' : 'L'}
-        </span>
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-          {view === 'front' ? 'Anterior (Front)' : 'Posterior (Back)'}
-        </span>
-        <span className="rounded bg-surface-muted/80 px-1 py-0.5 font-mono text-[9px] font-bold text-muted">
-          {view === 'front' ? 'L' : 'R'}
-        </span>
+    <div
+      className={`relative mx-auto flex flex-col items-center transition-opacity duration-200 ${
+        dimmed ? 'opacity-65 hover:opacity-100' : 'opacity-100'
+      }`}
+    >
+      {/* Subtle clinical R / L orientation cues */}
+      <div className="pointer-events-none absolute top-1 left-0 right-0 z-10 flex justify-between px-1 text-[9px] font-bold tracking-wider text-sky-300/45">
+        <span>{view === 'front' ? 'R' : 'L'}</span>
+        <span>{view === 'front' ? 'L' : 'R'}</span>
       </div>
 
-      <svg
-        viewBox="0 0 200 420"
-        className="h-[268px] w-full max-w-[152px] select-none overflow-visible"
-        role="img"
-        aria-label={view === 'front' ? 'Anterior body pain map' : 'Posterior body pain map'}
-      >
-        <defs>
-          {/* Sculptural medical shading gradients */}
-          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0.25">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0.16" />
-            <stop offset="48%" stopColor="currentColor" stopOpacity="0.06" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0.18" />
-          </linearGradient>
-          <radialGradient id={headGradId} cx="42%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0.07" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0.18" />
-          </radialGradient>
+      {/* Exact aspect-ratio stage matching 364x740 3D anatomy renders */}
+      <div className="relative aspect-[364/740] h-[272px] select-none">
+        {/* Faint concentric radar/HUD halo behind torso like high-end clinical viewer */}
+        <div
+          className="pointer-events-none absolute inset-x-[-14%] top-[10%] aspect-square rounded-full border border-sky-400/[0.06]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(56,189,248,0.08) 0%, rgba(14,165,233,0.02) 55%, transparent 72%)',
+          }}
+        />
+        <div className="pointer-events-none absolute inset-x-[-4%] top-[15%] aspect-square rounded-full border border-sky-400/[0.07]" />
 
-          {/* Thermal clinical pain heatmap radial blooms */}
-          <radialGradient id="painGlowSevere" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#ef4444" stopOpacity="0.62" />
-            <stop offset="55%" stopColor="#ef4444" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="painGlowMod" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.58" />
-            <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.20" />
-            <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="painGlowMild" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#10b981" stopOpacity="0.55" />
-            <stop offset="55%" stopColor="#10b981" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* Subtle clinical vertical axis */}
-        <line
-          x1="100"
-          y1="8"
-          x2="100"
-          y2="412"
-          stroke="currentColor"
-          strokeOpacity="0.08"
-          strokeDasharray="3 4"
-          strokeWidth="0.8"
-          className="text-muted"
+        <img
+          src={imgSrc}
+          alt={view === 'front' ? 'Anterior 3D anatomical body model' : 'Posterior 3D anatomical body model'}
+          draggable={false}
+          className="pointer-events-none relative z-[1] h-full w-full object-contain drop-shadow-[0_0_16px_rgba(37,99,235,0.28)]"
         />
 
-        {/* Anatomical Silhouette (Head + Ears + Body) */}
-        <g className="text-slate-400 dark:text-slate-400">
-          {/* Subtle ears */}
-          <path
-            d="M 83 32 C 79.5 33, 79.5 42, 83 44 M 117 32 C 120.5 33, 120.5 42, 117 44"
-            fill="none"
-            stroke="currentColor"
-            strokeOpacity="0.45"
-            strokeWidth="1.2"
-          />
-          {/* Main Body */}
-          <path
-            d={BODY_SILHOUETTE_PATH}
-            fill={`url(#${gradId})`}
-            stroke="currentColor"
-            strokeOpacity="0.52"
-            strokeWidth="1.45"
-            strokeLinejoin="round"
-          />
-          {/* Cranium & Jaw */}
-          <path
-            d={HEAD_PATH}
-            fill={`url(#${headGradId})`}
-            stroke="currentColor"
-            strokeOpacity="0.56"
-            strokeWidth="1.45"
-          />
-        </g>
+        {/* Interactive glowing hotspots layer */}
+        <div className="absolute inset-0 z-[2]">
+          {spots.map((spot) => {
+            const level = selectedMap.get(spot.id);
+            const isHovered = hoveredSpotId === spot.id;
+            const isSelected = activeSpotId === spot.id;
+            const style = level ? levelStyle(level) : null;
 
-        {/* Internal Clinical Anatomical Landmarks */}
-        {view === 'front' ? (
-          <g
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            className="text-slate-400 dark:text-slate-400"
-            strokeOpacity="0.28"
-            strokeWidth="1"
-          >
-            {/* Sternocleidomastoid V */}
-            <path d="M 92 60 Q 97 71, 100 81 Q 103 71, 108 60" />
-            {/* Clavicles (collarbones) */}
-            <path d="M 100 82 C 91 80, 79 81, 66 86" strokeOpacity="0.38" strokeWidth="1.15" />
-            <path d="M 100 82 C 109 80, 121 81, 134 86" strokeOpacity="0.38" strokeWidth="1.15" />
-            {/* Sternum & Pectoralis major contours */}
-            <line x1="100" y1="84" x2="100" y2="124" strokeOpacity="0.25" />
-            <path d="M 70 113 C 77 121, 91 122, 99 117" />
-            <path d="M 130 113 C 123 121, 109 122, 101 117" />
-            {/* Costal ribcage arch */}
-            <path d="M 77 132 C 84 126, 93 123, 100 124 C 107 123, 116 126, 123 132" strokeOpacity="0.22" />
-            {/* Linea alba & subtle abdominal definition + umbilicus */}
-            <line x1="100" y1="128" x2="100" y2="171" strokeOpacity="0.18" />
-            <path d="M 88 142 Q 100 145, 112 142 M 88 158 Q 100 161, 112 158" strokeOpacity="0.16" />
-            <circle cx="100" cy="175" r="1.4" fill="currentColor" fillOpacity="0.35" stroke="none" />
-            {/* Iliac crest / Inguinal pelvic V */}
-            <path d="M 71 190 Q 85 206, 100 215 Q 115 206, 129 190" strokeOpacity="0.3" />
-            {/* Deltoid-bicep grooves & elbow creases */}
-            <path d="M 65 102 Q 62 110, 65 117 M 135 102 Q 138 110, 135 117" strokeOpacity="0.22" />
-            <path d="M 49 149 Q 54 152, 59 149 M 141 149 Q 146 152, 151 149" strokeOpacity="0.26" />
-            {/* Quadriceps muscle lines */}
-            <path d="M 77 230 C 79 250, 80 268, 82 284 M 123 230 C 121 250, 120 268, 118 284" strokeOpacity="0.22" />
-            {/* Patellae (kneecaps) */}
-            <ellipse cx="81" cy="296" rx="5.2" ry="6.2" strokeOpacity="0.34" />
-            <ellipse cx="119" cy="296" rx="5.2" ry="6.2" strokeOpacity="0.34" />
-            {/* Tibial crests & ankle malleoli */}
-            <path d="M 82 308 L 83 368 M 118 308 L 117 368" strokeOpacity="0.18" />
-            <path d="M 77 382 Q 82 385, 87 382 M 113 382 Q 118 385, 123 382" strokeOpacity="0.26" />
-          </g>
-        ) : (
-          <g
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            className="text-slate-400 dark:text-slate-400"
-            strokeOpacity="0.28"
-            strokeWidth="1"
-          >
-            {/* Occipital skull ridge */}
-            <path d="M 87 49 Q 100 54, 113 49" strokeOpacity="0.3" />
-            {/* Segmented Vertebral Spine (C2–L5) */}
-            <line x1="100" y1="60" x2="100" y2="196" strokeOpacity="0.42" strokeWidth="1.2" />
-            {[66, 74, 83, 92, 101, 110, 119, 128, 137, 146, 155, 164, 173, 182].map((y) => (
-              <line key={y} x1="96.8" y1={y} x2="103.2" y2={y} strokeOpacity="0.32" strokeWidth="0.9" />
-            ))}
-            {/* Sacrum triangle & PSIS dimples */}
-            <path d="M 91 190 L 109 190 L 100 207 Z" strokeOpacity="0.28" />
-            <circle cx="91" cy="191" r="1.4" fill="currentColor" fillOpacity="0.34" stroke="none" />
-            <circle cx="109" cy="191" r="1.4" fill="currentColor" fillOpacity="0.34" stroke="none" />
-            {/* Left & Right Scapulae (Shoulder Blades) */}
-            <path
-              d="M 73 95 C 79 92, 89 94, 92 100 L 89 126 C 85 130, 77 127, 74 119 Z"
-              strokeOpacity="0.34"
-            />
-            <path
-              d="M 127 95 C 121 92, 111 94, 108 100 L 111 126 C 115 130, 123 127, 126 119 Z"
-              strokeOpacity="0.34"
-            />
-            {/* Latissimus & lumbar paraspinal contours */}
-            <path d="M 72 128 Q 84 152, 91 182 M 128 128 Q 116 152, 109 182" strokeOpacity="0.2" />
-            {/* Gluteal folds */}
-            <path d="M 67 224 C 76 234, 90 234, 99 224" strokeOpacity="0.36" strokeWidth="1.15" />
-            <path d="M 133 224 C 124 234, 110 234, 101 224" strokeOpacity="0.36" strokeWidth="1.15" />
-            {/* Hamstring midline & popliteal (back-of-knee) creases */}
-            <path d="M 80 238 L 81 288 M 120 238 L 119 288" strokeOpacity="0.18" />
-            <path d="M 74 297 Q 81 301, 88 297 M 112 297 Q 119 301, 126 297" strokeOpacity="0.34" />
-            {/* Gastrocnemius calf twin heads & Achilles tendons */}
-            <path d="M 75 328 Q 81 344, 82 356 Q 85 344, 87 328" strokeOpacity="0.26" />
-            <path d="M 113 328 Q 115 344, 118 356 Q 121 344, 125 328" strokeOpacity="0.26" />
-            <line x1="82" y1="358" x2="82" y2="394" strokeOpacity="0.34" strokeWidth="1.2" />
-            <line x1="118" y1="358" x2="118" y2="394" strokeOpacity="0.34" strokeWidth="1.2" />
-          </g>
-        )}
+            return (
+              <button
+                key={spot.id}
+                type="button"
+                onClick={() => onClickSpot(spot)}
+                onMouseEnter={() => onHover(spot)}
+                onMouseLeave={() => onHover(null)}
+                title={`${spot.label}${style ? ` · ${style.label} (click to cycle)` : ' — click to mark pain'}`}
+                style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                className="group absolute -translate-x-1/2 -translate-y-1/2 h-7 w-7 flex items-center justify-center rounded-full focus:outline-none"
+              >
+                {/* Luminous thermal pain bloom on active spots */}
+                {style && (
+                  <span
+                    className={`pointer-events-none absolute rounded-full ${
+                      level === 3 ? 'h-9 w-9 animate-pulse' : level === 2 ? 'h-8 w-8' : 'h-7 w-7'
+                    }`}
+                    style={{
+                      background: `radial-gradient(circle, ${style.core} 0%, ${style.mid} 40%, ${style.outer} 74%)`,
+                    }}
+                  />
+                )}
 
-        {/* Layer 1: Radial Thermal Pain Heatmap Blooms (rendered beneath interactive pins) */}
-        {spots.map((s) => {
-          const lvl = selectedMap.get(s.id);
-          if (!lvl) return null;
-          const { glowId } = levelMeta(lvl);
-          const glowR = lvl === 3 ? 25 : lvl === 2 ? 20 : 16;
-          return (
-            <circle
-              key={`glow-${s.id}`}
-              cx={s.cx}
-              cy={s.cy}
-              r={glowR}
-              fill={`url(#${glowId})`}
-              className="pointer-events-none"
-            />
-          );
-        })}
-
-        {/* Layer 2: Interactive Anatomical Hotspots */}
-        {spots.map((s) => {
-          const lvl = selectedMap.get(s.id);
-          const isHovered = hoveredId === s.id;
-          const meta = levelMeta(lvl);
-          const r = lvl ? (isHovered ? 9.5 : 8.2) : isHovered ? 6.8 : 4.8;
-
-          return (
-            <g
-              key={s.id}
-              onClick={() => onToggle(s)}
-              onMouseEnter={() => onHover(s)}
-              onMouseLeave={() => onHover(null)}
-              className="cursor-pointer"
-            >
-              <title>{`${s.label}${lvl ? ` (${meta.label} ${lvl}/3)` : ' — click to mark pain'}`}</title>
-
-              {/* Generous invisible hit area for effortless clicking */}
-              <circle cx={s.cx} cy={s.cy} r={13} fill="transparent" />
-
-              {/* Subtle pulse ring on Severe pain points */}
-              {lvl === 3 && (
-                <circle
-                  cx={s.cx}
-                  cy={s.cy}
-                  r={12.5}
-                  fill="none"
-                  stroke="#ef4444"
-                  strokeOpacity="0.48"
-                  strokeWidth="1.2"
-                  className="animate-pulse"
-                />
-              )}
-
-              {/* Hover focus ring */}
-              {isHovered && (
-                <circle
-                  cx={s.cx}
-                  cy={s.cy}
-                  r={r + 3.2}
-                  fill="none"
-                  stroke={lvl ? meta.fill : '#60a5fa'}
-                  strokeOpacity="0.7"
-                  strokeWidth="1.2"
-                />
-              )}
-
-              {/* Main hotspot marker */}
-              <circle
-                cx={s.cx}
-                cy={s.cy}
-                r={r}
-                fill={lvl ? meta.fill : isHovered ? 'rgba(59,130,246,0.38)' : meta.fill}
-                stroke={lvl ? meta.stroke : isHovered ? '#60a5fa' : meta.stroke}
-                strokeWidth={lvl ? 1.8 : 1.15}
-                style={{ transition: 'r 120ms ease, fill 120ms ease' }}
-              />
-
-              {/* Severity numeral inside active pins */}
-              {lvl && (
-                <text
-                  x={s.cx}
-                  y={s.cy + 3.1}
-                  textAnchor="middle"
-                  fill="#ffffff"
-                  fontSize="9"
-                  fontWeight="700"
-                  className="pointer-events-none select-none font-mono"
-                >
-                  {lvl}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+                {/* Active hotspot core / subtle hover guide pin */}
+                {style ? (
+                  <span
+                    className="relative flex h-3.5 w-3.5 items-center justify-center rounded-full border shadow-sm transition-transform group-hover:scale-125"
+                    style={{
+                      backgroundColor: style.core,
+                      borderColor: isSelected ? '#ffffff' : style.ring,
+                      boxShadow: `0 0 12px ${style.core}`,
+                    }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
+                  </span>
+                ) : (
+                  <span
+                    className={`relative rounded-full border transition-all duration-150 ${
+                      isHovered
+                        ? 'h-3.5 w-3.5 border-sky-300 bg-sky-400/55 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
+                        : showGuides
+                          ? 'h-2 w-2 border-sky-300/45 bg-sky-400/20'
+                          : 'h-1.5 w-1.5 border-sky-300/20 bg-sky-400/10'
+                    }`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -459,13 +241,22 @@ export function BodyPainMap({
   points: BodyPainPoint[];
   onChange: (next: BodyPainPoint[]) => void;
 }) {
+  const [focusView, setFocusView] = useState<'both' | 'front' | 'back'>('both');
+  const [zoom, setZoom] = useState<number>(1);
+  const [activeId, setActiveId] = useState<string | null>(points[0]?.id ?? null);
   const [hoveredSpot, setHoveredSpot] = useState<Hotspot | null>(null);
+  const [stageHovered, setStageHovered] = useState(false);
 
   const selectedMap = new Map<string, PainLevel>();
   for (const p of points) selectedMap.set(p.id, p.level);
 
-  const handleToggle = (spot: Hotspot) => {
+  const effectiveActiveId =
+    (activeId && selectedMap.has(activeId) ? activeId : points[points.length - 1]?.id) ?? null;
+  const activePoint = effectiveActiveId ? points.find((p) => p.id === effectiveActiveId) ?? null : null;
+
+  const handleClickSpot = (spot: Hotspot) => {
     const cur = selectedMap.get(spot.id);
+    setActiveId(spot.id);
     if (!cur) {
       onChange([...points, { id: spot.id, label: spot.label, level: 2 }]);
     } else if (cur === 2) {
@@ -474,111 +265,275 @@ export function BodyPainMap({
       onChange(points.map((p) => (p.id === spot.id ? { ...p, level: 1 } : p)));
     } else {
       onChange(points.filter((p) => p.id !== spot.id));
+      setActiveId(null);
     }
   };
 
-  const hoveredLevel = hoveredSpot ? selectedMap.get(hoveredSpot.id) : undefined;
+  const handleChangeSeverity = (id: string, nextLevel: PainLevel) => {
+    onChange(points.map((p) => (p.id === id ? { ...p, level: nextLevel } : p)));
+  };
+
+  const handleQuickToggle = (spotId: string) => {
+    const spot = HOTSPOTS.find((h) => h.id === spotId);
+    if (!spot) return;
+    if (selectedMap.has(spotId)) {
+      setActiveId(spotId);
+    } else {
+      setActiveId(spotId);
+      onChange([...points, { id: spot.id, label: spot.label, level: 2 }]);
+    }
+  };
+
+  const handleViewPill = (view: 'front' | 'back') => {
+    setFocusView((prev) => (prev === view ? 'both' : view));
+  };
+
+  const activeStyle = activePoint ? levelStyle(activePoint.level) : null;
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-          Interactive Body Pain Map
-        </span>
-        <div className="flex items-center gap-2 text-[10px] text-muted">
+    <div className="rounded-2xl border border-slate-700/60 bg-[#0b1324] p-3.5 text-slate-100 shadow-inner">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-sky-500/35 bg-sky-500/15 text-sky-400">
+            <User className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="text-xs font-bold tracking-tight text-white">Interactive Body Pain Map</div>
+            <div className="text-[10.5px] text-slate-400">Click on the body parts to mark pain</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 pt-0.5 text-[10px] font-medium text-slate-300">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Mild (1)
+            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+            Mild
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-amber-500" />
-            Mod (2)
+            <span className="h-2 w-2 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]" />
+            Mod
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-red-500" />
-            Severe (3)
+            <span className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_6px_#ef4444]" />
+            Severe
           </span>
         </div>
       </div>
 
-      <div className="rounded-xl border border-border/70 bg-gradient-to-b from-surface-muted/35 to-surface-muted/15 p-3">
-        <div className="grid grid-cols-2 gap-2">
-          <BodyOutline
-            view="front"
-            selectedMap={selectedMap}
-            hoveredId={hoveredSpot?.id ?? null}
-            onHover={setHoveredSpot}
-            onToggle={handleToggle}
-          />
-          <BodyOutline
-            view="back"
-            selectedMap={selectedMap}
-            hoveredId={hoveredSpot?.id ?? null}
-            onHover={setHoveredSpot}
-            onToggle={handleToggle}
-          />
+      {/* Anterior / Posterior view selector pills */}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => handleViewPill('front')}
+          className={`flex items-center justify-center gap-1.5 rounded-full border py-1.5 text-[11px] font-semibold transition-all ${
+            focusView === 'front' || focusView === 'both'
+              ? 'border-blue-400/60 bg-gradient-to-r from-blue-600 to-sky-600 text-white shadow-[0_0_16px_rgba(37,99,235,0.35)]'
+              : 'border-slate-700/80 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+          }`}
+        >
+          Anterior (Front)
+        </button>
+        <button
+          type="button"
+          onClick={() => handleViewPill('back')}
+          className={`flex items-center justify-center gap-1.5 rounded-full border py-1.5 text-[11px] font-semibold transition-all ${
+            focusView === 'back'
+              ? 'border-blue-400/60 bg-gradient-to-r from-blue-600 to-sky-600 text-white shadow-[0_0_16px_rgba(37,99,235,0.35)]'
+              : 'border-slate-700/80 bg-slate-900/70 text-slate-300 hover:border-slate-600 hover:text-white'
+          }`}
+        >
+          Posterior (Back)
+        </button>
+      </div>
+
+      {/* 3D Holographic Anatomical Stage */}
+      <div
+        onMouseEnter={() => setStageHovered(true)}
+        onMouseLeave={() => setStageHovered(false)}
+        className="relative mt-2.5 overflow-hidden rounded-xl border border-slate-800/90 bg-gradient-to-b from-[#070d1b] via-[#0a1326] to-[#070d1a] px-2 py-2.5"
+      >
+        {/* Left floating zoom / reset control rail */}
+        <div className="absolute left-2 top-3 z-20 flex flex-col gap-1.5">
+          <button
+            type="button"
+            title="Zoom in"
+            onClick={() => setZoom((z) => Math.min(1.45, Number((z + 0.15).toFixed(2))))}
+            className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/85 text-slate-300 hover:border-sky-500/60 hover:text-white"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            title="Zoom out"
+            onClick={() => setZoom((z) => Math.max(0.9, Number((z - 0.15).toFixed(2))))}
+            className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/85 text-slate-300 hover:border-sky-500/60 hover:text-white"
+          >
+            <Minus className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            title="Reset view & zoom"
+            onClick={() => {
+              setZoom(1);
+              setFocusView('both');
+            }}
+            className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/85 text-slate-300 hover:border-sky-500/60 hover:text-white"
+          >
+            <Crosshair className="h-3 w-3" />
+          </button>
         </div>
 
-        {/* Live anatomical hover readout bar */}
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-[10.5px]">
-          {hoveredSpot ? (
-            <div className="flex items-center gap-1.5 text-foreground font-medium truncate">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: hoveredLevel ? levelMeta(hoveredLevel).fill : '#60a5fa' }}
-              />
-              <span className="truncate">{hoveredSpot.label}</span>
-              <span className="text-muted font-normal">
-                ·{' '}
-                {hoveredLevel === 2
-                  ? 'Moderate (click → Severe)'
-                  : hoveredLevel === 3
-                    ? 'Severe (click → Mild)'
-                    : hoveredLevel === 1
-                      ? 'Mild (click → Clear)'
-                      : 'Click to mark'}
-              </span>
-            </div>
-          ) : (
-            <span className="text-muted">
-              Hover any joint or spine segment · Click cycles Mod → Severe → Mild → Clear
+        {/* Live floating anatomical hover pill */}
+        {hoveredSpot && (
+          <div className="pointer-events-none absolute right-2 top-2 z-20 rounded-full border border-sky-500/40 bg-slate-950/90 px-2.5 py-0.5 text-[10px] font-medium text-sky-200 shadow-lg backdrop-blur">
+            {hoveredSpot.label}
+            {selectedMap.has(hoveredSpot.id)
+              ? ` · ${levelStyle(selectedMap.get(hoveredSpot.id)!).label}`
+              : ' · Tap to mark'}
+          </div>
+        )}
+
+        <div
+          className={`grid items-center justify-items-center gap-1 transition-transform duration-200 ${
+            focusView === 'both' ? 'grid-cols-2 pl-5' : 'grid-cols-1'
+          }`}
+          style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+        >
+          {(focusView === 'both' || focusView === 'front') && (
+            <AnatomyFigure
+              view="front"
+              selectedMap={selectedMap}
+              activeSpotId={effectiveActiveId}
+              hoveredSpotId={hoveredSpot?.id ?? null}
+              showGuides={stageHovered}
+              dimmed={false}
+              onHover={setHoveredSpot}
+              onClickSpot={handleClickSpot}
+            />
+          )}
+          {(focusView === 'both' || focusView === 'back') && (
+            <AnatomyFigure
+              view="back"
+              selectedMap={selectedMap}
+              activeSpotId={effectiveActiveId}
+              hoveredSpotId={hoveredSpot?.id ?? null}
+              showGuides={stageHovered}
+              dimmed={false}
+              onHover={setHoveredSpot}
+              onClickSpot={handleClickSpot}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Selected Pain Area Control Bar */}
+      <div className="mt-2.5 rounded-xl border border-slate-800 bg-[#0d172b] p-2.5">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-400">
+            <Zap className="h-3 w-3" />
+            Selected Pain Area
+          </span>
+          {points.length > 0 && (
+            <span className="text-[10px] text-slate-400">
+              {points.length} {points.length === 1 ? 'zone' : 'zones'} marked
             </span>
           )}
+        </div>
 
-          {points.length > 0 && (
+        {activePoint && activeStyle ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-xs font-semibold text-white">
+                {activePoint.label}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10.5px] text-slate-400">Severity:</span>
+                <select
+                  value={activePoint.level}
+                  onChange={(e) => handleChangeSeverity(activePoint.id, Number(e.target.value) as PainLevel)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-semibold focus:outline-none ${
+                    activePoint.level === 3
+                      ? 'border-red-500/60 bg-red-950/70 text-red-200'
+                      : activePoint.level === 2
+                        ? 'border-amber-500/60 bg-amber-950/70 text-amber-200'
+                        : 'border-emerald-500/60 bg-emerald-950/70 text-emerald-200'
+                  }`}
+                >
+                  <option value={1}>Mild (1/3)</option>
+                  <option value={2}>Moderate (2/3)</option>
+                  <option value={3}>Severe (3/3)</option>
+                </select>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => onChange([])}
-              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted hover:bg-surface-muted hover:text-foreground transition-colors"
-              title="Clear all pain markers"
+              onClick={() => {
+                onChange([]);
+                setActiveId(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/70 px-2 py-1 text-[10.5px] font-medium text-slate-300 hover:border-rose-500/50 hover:text-rose-300 transition-colors"
             >
-              <RotateCcw className="h-2.5 w-2.5" />
-              Clear
+              <Trash2 className="h-3 w-3" />
+              Clear Selection
             </button>
-          )}
+          </div>
+        ) : (
+          <div className="text-[11px] text-slate-400">
+            Click any joint or spine region on the 3D body above to record pain location &amp; severity.
+          </div>
+        )}
+
+        {/* Quick Access / Marked Zones Row */}
+        <div className="mt-2.5 border-t border-slate-800/90 pt-2">
+          <div className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+            <Zap className="h-2.5 w-2.5 text-sky-400" />
+            {points.length > 0 ? 'Marked Areas (click to select · × to remove)' : 'Quick Access Regions'}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {points.length > 0
+              ? points.map((p) => {
+                  const st = levelStyle(p.level);
+                  const isActive = p.id === effectiveActiveId;
+                  return (
+                    <span
+                      key={p.id}
+                      onClick={() => setActiveId(p.id)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold transition-all ${st.chip} ${
+                        isActive ? 'ring-1 ring-white/50' : 'opacity-85 hover:opacity-100'
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rotate-45 ${st.dot}`} />
+                      {p.label}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onChange(points.filter((x) => x.id !== p.id));
+                        }}
+                        className="ml-0.5 opacity-70 hover:opacity-100"
+                        title="Remove pain point"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })
+              : QUICK_ACCESS_IDS.map((id) => {
+                  const spot = HOTSPOTS.find((h) => h.id === id)!;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleQuickToggle(id)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/70 px-2.5 py-0.5 text-[10.5px] font-medium text-slate-300 hover:border-sky-500/60 hover:text-white transition-colors"
+                    >
+                      <span className="h-1.5 w-1.5 rotate-45 bg-sky-400/70" />
+                      {spot.shortLabel}
+                    </button>
+                  );
+                })}
+          </div>
         </div>
       </div>
-
-      {points.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {points.map((p) => (
-            <span
-              key={p.id}
-              onClick={() => onChange(points.filter((x) => x.id !== p.id))}
-              title="Click to remove"
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-opacity hover:opacity-80 ${
-                p.level === 3
-                  ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300'
-                  : p.level === 2
-                    ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                    : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-              }`}
-            >
-              {p.label} · {p.level === 3 ? 'Severe' : p.level === 2 ? 'Moderate' : 'Mild'} ×
-            </span>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

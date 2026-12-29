@@ -1671,15 +1671,22 @@ export function PhysioWorkspacePage() {
         }
       >
         {assessVisit && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:divide-border/60">
-            {/* LEFT: Interactive Body Pain Map & Safety Contraindications */}
-            <div className="lg:col-span-5 p-5 space-y-5 bg-surface-muted/15">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
+            {/* LEFT: 3D Interactive Body Pain Map & Safety Contraindications */}
+            <div className="lg:col-span-5 space-y-3.5">
               <BodyPainMap points={assessPainPoints} onChange={handlePainMapChange} />
 
-              <div className="space-y-2 border-t border-border/60 pt-4">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-danger">
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  Electrotherapy Safety Checklist
+              <div className="rounded-2xl border border-danger/35 bg-danger/[0.04] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold tracking-tight text-danger">
+                    <ShieldAlert className="h-4 w-4 shrink-0" />
+                    Safety Checklist (Electrotherapy)
+                  </div>
+                  {assessContras.length > 0 && (
+                    <span className="rounded-full bg-danger/15 px-2 py-0.5 text-[10px] font-bold text-danger">
+                      {assessContras.length} Flagged
+                    </span>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {CONTRAINDICATIONS.map((c) => {
@@ -1689,13 +1696,20 @@ export function PhysioWorkspacePage() {
                         key={c.key}
                         type="button"
                         onClick={() => toggleContra(c.key)}
-                        className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-medium transition cursor-pointer ${
+                        className={`flex items-center gap-2 rounded-full border px-2.5 py-1.5 text-left text-[11px] font-medium transition-all cursor-pointer ${
                           active
-                            ? 'border-danger bg-danger/10 text-danger font-semibold'
-                            : 'border-border/70 bg-surface text-muted-foreground hover:text-foreground'
+                            ? 'border-danger bg-danger/15 text-danger font-semibold shadow-[0_0_12px_rgba(239,68,68,0.18)]'
+                            : 'border-danger/25 bg-surface/60 text-foreground/85 hover:border-danger/60 hover:bg-danger/5'
                         }`}
                       >
-                        {c.label}
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full border ${
+                            active
+                              ? 'border-danger bg-danger shadow-[0_0_6px_rgba(239,68,68,0.8)]'
+                              : 'border-danger/60 bg-transparent'
+                          }`}
+                        />
+                        <span className="truncate">{c.label}</span>
                       </button>
                     );
                   })}
@@ -1705,32 +1719,41 @@ export function PhysioWorkspacePage() {
             </div>
 
             {/* RIGHT: 1-Click Templates, VAS/ROM/MMT & Bilingual EN/NE Home Exercises */}
-            <div className="lg:col-span-7 p-5 space-y-4">
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <div className="lg:col-span-7 space-y-3.5">
+              {/* 1-Click Clinical Protocol Templates Card */}
+              <div className="rounded-2xl border border-border/70 bg-surface-muted/20 p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-foreground">
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
                   1-Click Clinical Protocol Templates
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {PHYSIO_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.key}
-                      type="button"
-                      onClick={() => applyTemplate(tpl.key)}
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
-                        assessTemplate === tpl.key
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-border/80 bg-surface text-foreground hover:border-primary/50'
-                      }`}
-                    >
-                      {tpl.label}
-                    </button>
-                  ))}
+                  {PHYSIO_TEMPLATES.map((tpl) => {
+                    const active = assessTemplate === tpl.key;
+                    return (
+                      <button
+                        key={tpl.key}
+                        type="button"
+                        onClick={() => applyTemplate(tpl.key)}
+                        className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'border-primary bg-primary text-primary-foreground shadow-[0_0_14px_rgba(37,99,235,0.35)]'
+                            : 'border-border/80 bg-surface text-foreground/90 hover:border-primary/60 hover:bg-surface-muted/60'
+                        }`}
+                      >
+                        {tpl.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
+              {/* Status / Affected Region / MMT Trio */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Visit Status</label>
+                <div className="rounded-xl border border-border/70 bg-surface-muted/20 p-3 space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground/90">
+                    <CalendarCheck className="h-3.5 w-3.5 text-sky-500" />
+                    Visit Status
+                  </label>
                   <Select
                     size="sm"
                     value={assessStatus}
@@ -1742,12 +1765,18 @@ export function PhysioWorkspacePage() {
                     ]}
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Affected Region</label>
+                <div className="rounded-xl border border-border/70 bg-surface-muted/20 p-3 space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground/90">
+                    <HeartPulse className="h-3.5 w-3.5 text-sky-500" />
+                    Affected Region
+                  </label>
                   <Input className="h-8 text-xs" value={assessRegion} onChange={(e) => setAssessRegion(e.target.value)} />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">MMT Muscle Grade</label>
+                <div className="rounded-xl border border-border/70 bg-surface-muted/20 p-3 space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground/90">
+                    <Activity className="h-3.5 w-3.5 text-sky-500" />
+                    MMT Muscle Grade
+                  </label>
                   <Select
                     size="sm"
                     value={assessMmt}
@@ -1764,10 +1793,14 @@ export function PhysioWorkspacePage() {
                 </div>
               </div>
 
-              <div className="space-y-1">
+              {/* VAS Pain Score Card */}
+              <div className="rounded-xl border border-border/70 bg-surface-muted/20 p-3.5 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <label className="font-medium text-muted">VAS Pain Score (0 = No Pain, 10 = Severe)</label>
-                  <span className={`font-mono text-sm ${vasColor(assessVas)}`}>{assessVas} / 10</span>
+                  <label className="flex items-center gap-1.5 font-semibold text-foreground">
+                    <Activity className="h-3.5 w-3.5 text-primary" />
+                    VAS Pain Score <span className="font-normal text-muted">(0 = No Pain, 10 = Severe)</span>
+                  </label>
+                  <span className={`font-mono text-base font-bold ${vasColor(assessVas)}`}>{assessVas} / 10</span>
                 </div>
                 <input
                   type="range"
@@ -1779,24 +1812,48 @@ export function PhysioWorkspacePage() {
                 />
               </div>
 
+              {/* Diagnosis & ROM Paired Cards */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">Diagnosis</label>
-                  <Input className="h-9 text-xs" placeholder="e.g. L4–L5 Disc Prolapse" value={assessDiagnosis} onChange={(e) => setAssessDiagnosis(e.target.value)} />
+                <div className="rounded-xl border border-border/70 bg-surface-muted/20 p-3 space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground/90">
+                    <Stethoscope className="h-3.5 w-3.5 text-sky-500" />
+                    Diagnosis
+                  </label>
+                  <Input
+                    className="h-9 text-xs"
+                    placeholder="e.g. L4–L5 Disc Prolapse"
+                    value={assessDiagnosis}
+                    onChange={(e) => setAssessDiagnosis(e.target.value)}
+                  />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted">ROM / Goniometry Findings</label>
-                  <Input className="h-9 text-xs" placeholder="e.g. Flexion 110°, SLR 45° (+)" value={assessRom} onChange={(e) => setAssessRom(e.target.value)} />
+                <div className="rounded-xl border border-border/70 bg-surface-muted/20 p-3 space-y-1.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground/90">
+                    <Activity className="h-3.5 w-3.5 text-sky-500" />
+                    ROM / Goniometry Findings
+                  </label>
+                  <Input
+                    className="h-9 text-xs"
+                    placeholder="e.g. Flexion 110°, SLR 45° (+)"
+                    value={assessRom}
+                    onChange={(e) => setAssessRom(e.target.value)}
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">
-                  Home Exercise Prescription (English + Nepali · Prints on Rx &amp; Shares on WhatsApp)
-                </label>
+              {/* Home Exercise Prescription Card */}
+              <div className="rounded-xl border border-border/70 bg-surface-muted/20 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <ClipboardList className="h-3.5 w-3.5 text-sky-500" />
+                    Home Exercise Prescription
+                  </label>
+                  <span className="rounded-full border border-border/70 bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
+                    English + नेपाली · Prints on Rx &amp; WhatsApp
+                  </span>
+                </div>
                 <textarea
-                  rows={4}
-                  className="w-full rounded-lg border border-input bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  rows={5}
+                  className="w-full rounded-lg border border-input bg-surface px-3 py-2.5 text-xs leading-relaxed text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   placeholder="Enter exercises in English and/or Nepali..."
                   value={assessHomeEx}
                   onChange={(e) => setAssessHomeEx(e.target.value)}
