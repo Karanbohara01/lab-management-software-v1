@@ -67,6 +67,15 @@ public class PhysioVisit extends BaseEntity {
     @Column(name = "body_region", length = 160)
     private String bodyRegion;
 
+    @Column(name = "body_pain_map_json", columnDefinition = "TEXT")
+    private String bodyPainMapJson;
+
+    @Column(name = "contraindications_json", length = 500)
+    private String contraindicationsJson;
+
+    @Column(name = "clinical_template", length = 80)
+    private String clinicalTemplate;
+
     @Column(name = "diagnosis", length = 500)
     private String diagnosis;
 
@@ -153,6 +162,12 @@ public class PhysioVisit extends BaseEntity {
     public void setChiefComplaint(String chiefComplaint) { this.chiefComplaint = chiefComplaint; }
     public String getBodyRegion() { return bodyRegion; }
     public void setBodyRegion(String bodyRegion) { this.bodyRegion = bodyRegion; }
+    public String getBodyPainMapJson() { return bodyPainMapJson; }
+    public void setBodyPainMapJson(String bodyPainMapJson) { this.bodyPainMapJson = bodyPainMapJson; }
+    public String getContraindicationsJson() { return contraindicationsJson; }
+    public void setContraindicationsJson(String contraindicationsJson) { this.contraindicationsJson = contraindicationsJson; }
+    public String getClinicalTemplate() { return clinicalTemplate; }
+    public void setClinicalTemplate(String clinicalTemplate) { this.clinicalTemplate = clinicalTemplate; }
     public String getDiagnosis() { return diagnosis; }
     public void setDiagnosis(String diagnosis) { this.diagnosis = diagnosis; }
     public Integer getVasPainScore() { return vasPainScore; }

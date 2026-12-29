@@ -6,6 +6,7 @@ export interface PhysioDashboardStats {
   waitingVisits: number;
   activePlans: number;
   todaySessions: number;
+  todayHomeVisits: number;
   todayRevenue: number;
   unpaidPendingCount: number;
 }
@@ -65,6 +66,9 @@ export interface PhysioVisit {
   concessionPercent: number;
   chiefComplaint: string | null;
   bodyRegion: string | null;
+  bodyPainMapJson: string | null;
+  contraindicationsJson: string | null;
+  clinicalTemplate: string | null;
   diagnosis: string | null;
   vasPainScore: number | null;
   romNotes: string | null;
@@ -95,6 +99,7 @@ export interface CreatePhysioVisitPayload {
   concessionPercent?: number;
   chiefComplaint?: string;
   bodyRegion?: string;
+  contraindicationsJson?: string;
   consultationFee?: number;
   paidAmount?: number;
   paymentMethod?: string;
@@ -104,6 +109,9 @@ export interface UpdatePhysioVisitClinicalPayload {
   status?: string;
   chiefComplaint?: string;
   bodyRegion?: string;
+  bodyPainMapJson?: string;
+  contraindicationsJson?: string;
+  clinicalTemplate?: string;
   diagnosis?: string;
   vasPainScore?: number | null;
   romNotes?: string;
@@ -129,6 +137,15 @@ export interface PhysioTreatmentPlan {
   plannedSessions: number;
   completedSessions: number;
   frequency: string;
+  billingMode: 'PER_SESSION' | 'PREPAID_PACKAGE' | string;
+  packageGrossAmount: number;
+  packageDiscountAmount: number;
+  packageNetAmount: number;
+  packagePaidAmount: number;
+  packagePaymentStatus: string;
+  packagePaymentMethod: string | null;
+  packageInvoiceId: number | null;
+  packageInvoiceNumber: string | null;
   concessionType: string;
   concessionPercent: number;
   baselineVasPain: number | null;
@@ -152,6 +169,10 @@ export interface CreatePhysioPlanPayload {
   recommendedModalities?: string;
   plannedSessions: number;
   frequency?: string;
+  billingMode?: 'PER_SESSION' | 'PREPAID_PACKAGE';
+  packageGrossAmount?: number;
+  packagePaidAmount?: number;
+  packagePaymentMethod?: string;
   concessionType?: PhysioConcessionType;
   concessionPercent?: number;
   baselineVasPain?: number | null;
@@ -166,6 +187,7 @@ export interface PhysioSessionItem {
   modalityName: string;
   tierCode: string;
   bodyArea: string | null;
+  machineParams: string | null;
   durationMin: number;
   unitPrice: number;
   quantity: number;
@@ -186,6 +208,12 @@ export interface PhysioSession {
   therapistId: number | null;
   therapistName: string;
   status: string;
+  careSetting: 'CLINIC' | 'HOME_VISIT' | string;
+  homeVisitAddress: string | null;
+  homeVisitFee: number;
+  coveredByPackage: boolean;
+  therapistCommissionPct: number;
+  therapistCommissionAmount: number;
   preVasPain: number | null;
   postVasPain: number | null;
   romProgress: string | null;
@@ -212,6 +240,10 @@ export interface CreatePhysioSessionPayload {
   planId?: number;
   visitId?: number;
   therapistName?: string;
+  careSetting?: 'CLINIC' | 'HOME_VISIT';
+  homeVisitAddress?: string;
+  homeVisitFee?: number;
+  therapistCommissionPct?: number;
   preVasPain?: number | null;
   postVasPain?: number | null;
   romProgress?: string;
@@ -226,10 +258,36 @@ export interface CreatePhysioSessionPayload {
     modalityName: string;
     tierCode: string;
     bodyArea?: string;
+    machineParams?: string;
     durationMin?: number;
     unitPrice: number;
     quantity: number;
   }[];
+}
+
+export interface TherapistPayoutRow {
+  therapistName: string;
+  totalSessions: number;
+  clinicSessions: number;
+  homeVisits: number;
+  packageSessions: number;
+  totalNetBilled: number;
+  totalHomeVisitFees: number;
+  commissionEarned: number;
+  tdsAmount: number;
+  netPayable: number;
+}
+
+export interface TherapistPayoutSummary {
+  fromDate: string;
+  toDate: string;
+  totalSessions: number;
+  totalHomeVisits: number;
+  totalRevenue: number;
+  totalCommission: number;
+  totalTds: number;
+  totalNetPayable: number;
+  rows: TherapistPayoutRow[];
 }
 
 export const physioApi = {
@@ -279,6 +337,14 @@ export const physioApi = {
   updatePlanStatus: (id: number, status: string) =>
     httpClient.patch<PhysioTreatmentPlan>(`/physiotherapy/plans/${id}/status`, { status }).then((r) => r.data),
 
+  collectPlanPayment: (id: number, amount: number, paymentMethod: string) =>
+    httpClient
+      .post<PhysioTreatmentPlan>(`/physiotherapy/plans/${id}/pay`, { amount, paymentMethod })
+      .then((r) => r.data),
+
+  issuePlanInvoice: (id: number) =>
+    httpClient.post<InvoiceDetail>(`/physiotherapy/plans/${id}/invoice`).then((r) => r.data),
+
   listSessions: (params?: { date?: string; planId?: number }) =>
     httpClient.get<PhysioSession[]>('/physiotherapy/sessions', { params }).then((r) => r.data),
 
@@ -292,4 +358,9 @@ export const physioApi = {
 
   issueSessionInvoice: (id: number) =>
     httpClient.post<InvoiceDetail>(`/physiotherapy/sessions/${id}/invoice`).then((r) => r.data),
+
+  therapistPayouts: (params?: { from?: string; to?: string }) =>
+    httpClient
+      .get<TherapistPayoutSummary>('/physiotherapy/therapist-payouts', { params })
+      .then((r) => r.data),
 };

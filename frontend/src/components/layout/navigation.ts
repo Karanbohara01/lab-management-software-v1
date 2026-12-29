@@ -161,6 +161,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Rehab Plans & Attendance', to: '/app/physiotherapy/plans', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
       { label: 'Therapy Sessions', to: '/app/physiotherapy/sessions', icon: FlatDoctorDeskIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
       { label: 'P1–P6 Rate Card', to: '/app/physiotherapy/catalog', icon: FlatFinSalesBookIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
+      { label: 'Therapist Payouts', to: '/app/physiotherapy/payouts', icon: FlatFinCommissionIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
     ],
   },
   {

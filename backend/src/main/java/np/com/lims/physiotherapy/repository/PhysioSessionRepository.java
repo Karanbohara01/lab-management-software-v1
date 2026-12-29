@@ -11,6 +11,7 @@ import java.util.List;
 
 public interface PhysioSessionRepository extends JpaRepository<PhysioSession, Long> {
     List<PhysioSession> findBySessionDateOrderByIdDesc(LocalDate sessionDate);
+    List<PhysioSession> findBySessionDateBetweenOrderBySessionDateDescIdDesc(LocalDate from, LocalDate to);
     List<PhysioSession> findByPlanIdOrderBySessionIndexAscIdAsc(Long planId);
     List<PhysioSession> findTop100ByOrderBySessionDateDescIdDesc();
     List<PhysioSession> findByPatientIdOrderBySessionDateDescIdDesc(Long patientId);

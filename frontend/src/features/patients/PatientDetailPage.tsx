@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { BedDouble, CreditCard, FilePlus2, GitMerge, Link2, Pencil, Pill, Printer, RefreshCw, ScanLine, ShieldAlert, Star, Stethoscope } from 'lucide-react';
+import { BedDouble, ChevronDown, CreditCard, FilePlus2, GitMerge, Link2, MoreHorizontal, Pencil, Pill, Printer, RefreshCw, ScanLine, ShieldAlert, Star, Stethoscope } from 'lucide-react';
 import { SectionWorkspaceHeader } from '@/components/ui/SectionWorkspaceHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -170,7 +170,20 @@ export function PatientDetailPage() {
   const tabs = visibleTabs.map((tb) => ({ ...tb, label: t(tb.label) }));
   const [mergeOpen, setMergeOpen] = useState(false);
   const [printAllOpen, setPrintAllOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
   const [linkBusy, setLinkBusy] = useState(false);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [moreMenuOpen]);
 
   const [portalExpiresAt, setPortalExpiresAt] = useState<string | null>(null);
 
@@ -270,48 +283,99 @@ export function PatientDetailPage() {
             {!patient.deceased && (
               <Badge tone={patient.active ? 'success' : 'neutral'}>{t(patient.active ? 'Active' : 'Inactive')}</Badge>
             )}
-            <Button variant="primary" onClick={() => setPrintAllOpen(true)}>
-              <Printer className="h-4 w-4" aria-hidden />
+            <Button size="sm" variant="primary" onClick={() => setPrintAllOpen(true)}>
+              <Printer className="h-3.5 w-3.5" aria-hidden />
               {t('Print All')}
             </Button>
-            <Button variant="secondary" onClick={() => window.print()}>
-              <Printer className="h-4 w-4" aria-hidden />
+            <Button size="sm" variant="secondary" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" aria-hidden />
               {t('Patient card')}
             </Button>
-            {!merged && (
-              <Button
-                variant="secondary"
-                disabled={linkBusy}
-                onClick={copyPortalLink}
-                title={portalExpiresAt ? `${t('Expires')} ${formatExpiry(portalExpiresAt)}` : undefined}
-              >
-                <Link2 className="h-4 w-4" aria-hidden />
-                {t('Portal link')}
-              </Button>
-            )}
-            {!merged && (
-              <Button variant="secondary" disabled={linkBusy} onClick={rotatePortalLink}>
-                <RefreshCw className="h-4 w-4" aria-hidden />
-                {t('Revoke & re-issue link')}
-              </Button>
-            )}
-            {canOrder && !merged && (
-              <Button variant="secondary" onClick={() => navigate(`/app/orders/new?patientId=${patient.id}`)}>
-                <FilePlus2 className="h-4 w-4" aria-hidden />
-                {t('New order')}
-              </Button>
-            )}
-            {canMerge && !merged && (
-              <Button variant="secondary" onClick={() => setMergeOpen(true)}>
-                <GitMerge className="h-4 w-4" aria-hidden />
-                {t('Merge')}
-              </Button>
-            )}
             {canWrite && !merged && (
-              <Button variant="secondary" onClick={() => navigate(`/app/patients/${patient.id}/edit`)}>
-                <Pencil className="h-4 w-4" aria-hidden />
+              <Button size="sm" variant="secondary" onClick={() => navigate(`/app/patients/${patient.id}/edit`)}>
+                <Pencil className="h-3.5 w-3.5" aria-hidden />
                 {t('Edit')}
               </Button>
+            )}
+            {!merged && (
+              <div ref={moreMenuRef} className="relative">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  aria-expanded={moreMenuOpen}
+                  aria-haspopup="menu"
+                >
+                  <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
+                  {t('More')}
+                  <ChevronDown className="h-3 w-3 opacity-70" aria-hidden />
+                </Button>
+                {moreMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 z-30 mt-1.5 w-52 rounded-xl border border-border bg-surface p-1 shadow-lg"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={linkBusy}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void copyPortalLink();
+                      }}
+                      title={portalExpiresAt ? `${t('Expires')} ${formatExpiry(portalExpiresAt)}` : undefined}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground hover:bg-surface-muted disabled:opacity-50 cursor-pointer"
+                    >
+                      <Link2 className="h-3.5 w-3.5 text-muted" aria-hidden />
+                      {t('Copy portal link')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={linkBusy}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void rotatePortalLink();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground hover:bg-surface-muted disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 text-muted" aria-hidden />
+                      {t('Revoke & re-issue link')}
+                    </button>
+                    {canOrder && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          navigate(`/app/orders/new?patientId=${patient.id}`);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                      >
+                        <FilePlus2 className="h-3.5 w-3.5 text-muted" aria-hidden />
+                        {t('New lab order')}
+                      </button>
+                    )}
+                    {canMerge && (
+                      <>
+                        <div className="my-1 border-t border-border/60" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMoreMenuOpen(false);
+                            setMergeOpen(true);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground hover:bg-surface-muted cursor-pointer"
+                        >
+                          <GitMerge className="h-3.5 w-3.5 text-muted" aria-hidden />
+                          {t('Merge duplicate patient')}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         }

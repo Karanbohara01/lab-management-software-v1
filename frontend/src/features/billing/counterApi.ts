@@ -54,6 +54,7 @@ export type PendingDueKind =
   | 'DERM_HAIR_TRANSPLANT'
   | 'PHYSIO_VISIT'
   | 'PHYSIO_SESSION'
+  | 'PHYSIO_PLAN'
   | 'PHARMACY_SALE'
   | 'PHARMACY_RX'
   | 'IPD_ADMISSION'

@@ -96,7 +96,8 @@ function matchesFilter(d: PendingDueItem, filter: DeptFilter): boolean {
       d.kind === 'DERM_SESSION' ||
       d.kind === 'DERM_HAIR_TRANSPLANT' ||
       d.kind === 'PHYSIO_VISIT' ||
-      d.kind === 'PHYSIO_SESSION'
+      d.kind === 'PHYSIO_SESSION' ||
+      d.kind === 'PHYSIO_PLAN'
     );
   if (filter === 'PHARMACY')
     return d.kind === 'PHARMACY_SALE' || d.kind === 'PHARMACY_RX' || d.department === 'PHARMACY';
@@ -124,6 +125,7 @@ function kindBadgeLabel(d: PendingDueItem): string {
       return 'Dermatology';
     case 'PHYSIO_VISIT':
     case 'PHYSIO_SESSION':
+    case 'PHYSIO_PLAN':
       return 'Physiotherapy';
     case 'PHARMACY_SALE':
       return 'Pharmacy Credit';
@@ -155,6 +157,7 @@ function kindPillClasses(d: PendingDueItem): string {
       return 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300';
     case 'PHYSIO_VISIT':
     case 'PHYSIO_SESSION':
+    case 'PHYSIO_PLAN':
       return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300';
     case 'PHARMACY_SALE':
     case 'PHARMACY_RX':

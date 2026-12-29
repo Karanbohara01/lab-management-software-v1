@@ -29,7 +29,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class PhysioService {
@@ -87,16 +89,25 @@ public class PhysioService {
                 .filter(s -> !"CANCELLED".equals(s.getStatus()))
                 .map(s -> nvl(s.getPaidAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long todayHomeVisits = todaySessions.stream()
+                .filter(s -> !"CANCELLED".equals(s.getStatus()) && "HOME_VISIT".equalsIgnoreCase(s.getCareSetting()))
+                .count();
+        BigDecimal planRev = activePlans.stream()
+                .filter(p -> "PREPAID_PACKAGE".equalsIgnoreCase(p.getBillingMode()) && today.equals(p.getStartDate()))
+                .map(p -> nvl(p.getPackagePaidAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         long unpaidVisits = visitRepository.findUnpaidForCounter(null, org.springframework.data.domain.PageRequest.of(0, 200)).size();
         long unpaidSessions = sessionRepository.findUnpaidForCounter(null, org.springframework.data.domain.PageRequest.of(0, 200)).size();
+        long unpaidPlans = planRepository.findUnpaidPackagesForCounter(null, org.springframework.data.domain.PageRequest.of(0, 200)).size();
 
         return new DashboardStats(
                 todayVisits.size(),
                 waiting,
                 activePlans.size(),
                 todaySessions.size(),
-                visitRev.add(sessRev).setScale(2, RoundingMode.HALF_UP),
-                unpaidVisits + unpaidSessions
+                todayHomeVisits,
+                visitRev.add(sessRev).add(planRev).setScale(2, RoundingMode.HALF_UP),
+                unpaidVisits + unpaidSessions + unpaidPlans
         );
     }
 
@@ -253,6 +264,7 @@ public class PhysioService {
         v.setVisitType(req.visitType() != null && !req.visitType().isBlank() ? req.visitType().trim().toUpperCase() : "NEW_CONSULTATION");
         v.setChiefComplaint(req.chiefComplaint());
         v.setBodyRegion(req.bodyRegion());
+        v.setContraindicationsJson(req.contraindicationsJson());
 
         String concType = normalizeConcessionType(req.concessionType());
         BigDecimal concPct = resolveConcessionPercent(concType, req.concessionPercent());
@@ -296,6 +308,9 @@ public class PhysioService {
         if (req.status() != null && !req.status().isBlank()) v.setStatus(req.status().trim().toUpperCase());
         if (req.chiefComplaint() != null) v.setChiefComplaint(req.chiefComplaint());
         if (req.bodyRegion() != null) v.setBodyRegion(req.bodyRegion());
+        if (req.bodyPainMapJson() != null) v.setBodyPainMapJson(req.bodyPainMapJson());
+        if (req.contraindicationsJson() != null) v.setContraindicationsJson(req.contraindicationsJson());
+        if (req.clinicalTemplate() != null) v.setClinicalTemplate(req.clinicalTemplate());
         if (req.diagnosis() != null) v.setDiagnosis(req.diagnosis());
         if (req.vasPainScore() != null) v.setVasPainScore(Math.max(0, Math.min(10, req.vasPainScore())));
         if (req.romNotes() != null) v.setRomNotes(req.romNotes());
@@ -405,15 +420,110 @@ public class PhysioService {
         plan.setPlannedSessions(req.plannedSessions() != null && req.plannedSessions() > 0 ? req.plannedSessions() : 10);
         plan.setFrequency(req.frequency() != null && !req.frequency().isBlank() ? req.frequency().trim().toUpperCase() : "DAILY");
         String concType = normalizeConcessionType(req.concessionType());
+        BigDecimal concPct = resolveConcessionPercent(concType, req.concessionPercent());
         plan.setConcessionType(concType);
-        plan.setConcessionPercent(resolveConcessionPercent(concType, req.concessionPercent()));
+        plan.setConcessionPercent(concPct);
+
+        String billingMode = req.billingMode() != null && "PREPAID_PACKAGE".equalsIgnoreCase(req.billingMode().trim())
+                ? "PREPAID_PACKAGE" : "PER_SESSION";
+        plan.setBillingMode(billingMode);
+        if ("PREPAID_PACKAGE".equals(billingMode)) {
+            BigDecimal gross = nvl(req.packageGrossAmount()).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal disc = gross.multiply(concPct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).min(gross);
+            BigDecimal net = gross.subtract(disc).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal paid = nvl(req.packagePaidAmount()).min(net).setScale(2, RoundingMode.HALF_UP);
+            plan.setPackageGrossAmount(gross);
+            plan.setPackageDiscountAmount(disc);
+            plan.setPackageNetAmount(net);
+            plan.setPackagePaidAmount(paid);
+            plan.setPackagePaymentMethod(req.packagePaymentMethod());
+            if (net.signum() == 0) {
+                plan.setPackagePaymentStatus("WAIVED");
+            } else if (paid.compareTo(net) >= 0) {
+                plan.setPackagePaymentStatus("PAID");
+            } else if (paid.signum() > 0) {
+                plan.setPackagePaymentStatus("PARTIAL");
+            } else {
+                plan.setPackagePaymentStatus("UNPAID");
+            }
+        } else {
+            plan.setPackagePaymentStatus("NA");
+        }
+
         plan.setBaselineVasPain(req.baselineVasPain());
         plan.setLatestVasPain(req.baselineVasPain());
         plan.setStartDate(req.startDate() != null ? req.startDate() : LocalDate.now());
         plan.setNotes(req.notes());
         plan.setStatus("ACTIVE");
         plan = planRepository.save(plan);
+        if ("PREPAID_PACKAGE".equals(billingMode) && nvl(plan.getPackagePaidAmount()).signum() > 0 && accountingBridgeService != null) {
+            accountingBridgeService.onPhysioFeeCollected(
+                    "PHYSIO_PLAN_FEE", plan.getId(), plan.getPlanNumber(), plan.getPatientName(),
+                    "Physiotherapy prepaid package (" + plan.getPlannedSessions() + " sessions)",
+                    plan.getPackagePaidAmount(), plan.getPackagePaymentMethod());
+        }
         return toPlanDto(plan);
+    }
+
+    @Transactional
+    public TreatmentPlanDto collectPlanPayment(Long id, CollectPaymentRequest req) {
+        PhysioTreatmentPlan plan = TenantGuard.owned(planRepository.findById(id), PhysioTreatmentPlan::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("PhysioTreatmentPlan", id));
+        if (!"PREPAID_PACKAGE".equalsIgnoreCase(plan.getBillingMode())) {
+            throw ApiException.badRequest("This rehab plan is billed per-session, not as a prepaid package.");
+        }
+        BigDecimal delta = nvl(req.amount());
+        if (delta.signum() <= 0) throw ApiException.badRequest("Payment amount must be greater than zero.");
+        BigDecimal newPaid = nvl(plan.getPackagePaidAmount()).add(delta).min(nvl(plan.getPackageNetAmount()));
+        BigDecimal actualAdded = newPaid.subtract(nvl(plan.getPackagePaidAmount()));
+        plan.setPackagePaidAmount(newPaid);
+        plan.setPackagePaymentMethod(req.paymentMethod());
+        plan.setPackagePaymentStatus(newPaid.compareTo(nvl(plan.getPackageNetAmount())) >= 0 ? "PAID" : "PARTIAL");
+        plan = planRepository.save(plan);
+
+        if (actualAdded.signum() > 0) {
+            if (plan.getPackageInvoiceId() != null) {
+                syncPaymentToInvoice(plan.getPackageInvoiceId(), actualAdded, req.paymentMethod(), plan.getPlanNumber());
+            } else if (accountingBridgeService != null) {
+                accountingBridgeService.onPhysioFeeCollected(
+                        "PHYSIO_PLAN_FEE", plan.getId(), plan.getPlanNumber(), plan.getPatientName(),
+                        "Physiotherapy prepaid package", actualAdded, req.paymentMethod());
+            }
+        }
+        return toPlanDto(plan);
+    }
+
+    @Transactional
+    public BillingDtos.Detail issuePlanInvoice(Long id) {
+        PhysioTreatmentPlan plan = TenantGuard.owned(planRepository.findById(id), PhysioTreatmentPlan::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("PhysioTreatmentPlan", id));
+        if (plan.getPackageInvoiceId() != null) {
+            return invoiceService.get(plan.getPackageInvoiceId());
+        }
+        if (!"PREPAID_PACKAGE".equalsIgnoreCase(plan.getBillingMode())) {
+            throw ApiException.badRequest("Only PREPAID_PACKAGE rehab plans can be invoiced upfront.");
+        }
+        if (plan.getPatientId() == null) {
+            throw ApiException.badRequest("Plan must be linked to a registered patient to issue an IRD invoice.");
+        }
+        Patient patient = TenantGuard.owned(patientRepository.findById(plan.getPatientId()), Patient::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("Patient", plan.getPatientId()));
+        String lineName = "Physio Rehab Package (" + plan.getPlannedSessions() + " sessions) — " + plan.getDiagnosis();
+        if (lineName.length() > 160) lineName = lineName.substring(0, 160);
+        Invoice.LineInput line = new Invoice.LineInput(
+                "PHYS-PKG", lineName, nvl(plan.getPackageGrossAmount()), 1, BigDecimal.ZERO);
+        DiscountType dt = nvl(plan.getPackageDiscountAmount()).signum() > 0 ? DiscountType.AMOUNT : DiscountType.NONE;
+        Invoice invoice = invoiceService.createAndIssueDepartmentInvoice(
+                patient, "PHYSIOTHERAPY", plan.getPlanNumber(), List.of(line),
+                dt, nvl(plan.getPackageDiscountAmount()), null, null, null,
+                nvl(plan.getPackagePaidAmount()), mapPaymentMethod(plan.getPackagePaymentMethod()), null);
+        if (accountingBridgeService != null) {
+            accountingBridgeService.reversePhysioFeeJournals("PHYSIO_PLAN_FEE", plan.getId(), invoice.getInvoiceNumber());
+        }
+        plan.setPackageInvoiceId(invoice.getId());
+        plan.setPackageInvoiceNumber(invoice.getInvoiceNumber());
+        planRepository.save(plan);
+        return invoiceService.get(invoice.getId());
     }
 
     @Transactional
@@ -492,7 +602,21 @@ public class PhysioService {
         s.setSessionNotes(req.sessionNotes());
         s.setStatus("COMPLETED");
 
-        BigDecimal gross = BigDecimal.ZERO;
+        String careSetting = req.careSetting() != null && "HOME_VISIT".equalsIgnoreCase(req.careSetting().trim())
+                ? "HOME_VISIT" : "CLINIC";
+        s.setCareSetting(careSetting);
+        s.setHomeVisitAddress("HOME_VISIT".equals(careSetting) ? req.homeVisitAddress() : null);
+        BigDecimal homeVisitFee = "HOME_VISIT".equals(careSetting)
+                ? nvl(req.homeVisitFee()).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        s.setHomeVisitFee(homeVisitFee);
+
+        boolean coveredByPkg = linkedPlan != null
+                && "PREPAID_PACKAGE".equalsIgnoreCase(linkedPlan.getBillingMode())
+                && linkedPlan.getCompletedSessions() < linkedPlan.getPlannedSessions();
+        s.setCoveredByPackage(coveredByPkg);
+
+        BigDecimal modalitiesGross = BigDecimal.ZERO;
         for (SessionItemRequest itemReq : req.items()) {
             PhysioModalityCatalog cat = itemReq.modalityId() != null
                     ? TenantGuard.owned(catalogRepository.findById(itemReq.modalityId()), PhysioModalityCatalog::getOrganizationId).orElse(null)
@@ -511,14 +635,19 @@ public class PhysioService {
             line.setModalityName(cat != null ? cat.getName() : (itemReq.modalityName() != null ? itemReq.modalityName() : "Therapy"));
             line.setTierCode(tier);
             line.setBodyArea(itemReq.bodyArea());
+            line.setMachineParams(itemReq.machineParams());
             line.setDurationMin(itemReq.durationMin() != null && itemReq.durationMin() > 0
                     ? itemReq.durationMin() : (cat != null ? cat.getDefaultDurationMin() : 20));
             line.setUnitPrice(unitPrice.setScale(2, RoundingMode.HALF_UP));
             line.setQuantity(qty);
             line.setLineTotal(lineTotal);
             s.addItem(line);
-            gross = gross.add(lineTotal);
+            modalitiesGross = modalitiesGross.add(lineTotal);
         }
+
+        BigDecimal gross = coveredByPkg
+                ? homeVisitFee
+                : modalitiesGross.add(homeVisitFee).setScale(2, RoundingMode.HALF_UP);
 
         String concType = normalizeConcessionType(
                 req.concessionType() != null ? req.concessionType() : (linkedPlan != null ? linkedPlan.getConcessionType() : "NONE"));
@@ -528,6 +657,18 @@ public class PhysioService {
         BigDecimal net = gross.subtract(disc).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         BigDecimal paid = nvl(req.paidAmount()).min(net);
 
+        // Compute Therapist Commission (on net session revenue, or per-session package slice if covered by package)
+        BigDecimal commPct = nvl(req.therapistCommissionPct()).max(BigDecimal.ZERO).min(new BigDecimal("100")).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal commBase = net;
+        if (coveredByPkg && linkedPlan != null && linkedPlan.getPlannedSessions() > 0) {
+            BigDecimal perSessionSlice = nvl(linkedPlan.getPackageNetAmount())
+                    .divide(BigDecimal.valueOf(linkedPlan.getPlannedSessions()), 2, RoundingMode.HALF_UP);
+            commBase = perSessionSlice.add(homeVisitFee);
+        }
+        BigDecimal commAmt = commBase.multiply(commPct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        s.setTherapistCommissionPct(commPct);
+        s.setTherapistCommissionAmount(commAmt);
+
         s.setConcessionType(concType);
         s.setConcessionPercent(concPct);
         s.setGrossAmount(gross.setScale(2, RoundingMode.HALF_UP));
@@ -535,7 +676,9 @@ public class PhysioService {
         s.setNetAmount(net);
         s.setPaidAmount(paid);
         s.setPaymentMethod(req.paymentMethod());
-        if (net.signum() == 0) {
+        if (coveredByPkg && net.signum() == 0) {
+            s.setPaymentStatus("PACKAGE");
+        } else if (net.signum() == 0) {
             s.setPaymentStatus("WAIVED");
         } else if (paid.compareTo(net) >= 0) {
             s.setPaymentStatus("PAID");
@@ -609,9 +752,14 @@ public class PhysioService {
         Patient patient = TenantGuard.owned(patientRepository.findById(s.getPatientId()), Patient::getOrganizationId)
                 .orElseThrow(() -> ApiException.notFound("Patient", s.getPatientId()));
         List<Invoice.LineInput> lines = new ArrayList<>();
-        for (PhysioSessionItem item : s.getItems()) {
-            String desc = item.getModalityName() + " (" + item.getTierCode() + ")";
-            lines.add(new Invoice.LineInput(item.getModalityCode(), desc, nvl(item.getUnitPrice()), item.getQuantity(), BigDecimal.ZERO));
+        if (!s.isCoveredByPackage()) {
+            for (PhysioSessionItem item : s.getItems()) {
+                String desc = item.getModalityName() + " (" + item.getTierCode() + ")";
+                lines.add(new Invoice.LineInput(item.getModalityCode(), desc, nvl(item.getUnitPrice()), item.getQuantity(), BigDecimal.ZERO));
+            }
+        }
+        if ("HOME_VISIT".equalsIgnoreCase(s.getCareSetting()) && nvl(s.getHomeVisitFee()).signum() > 0) {
+            lines.add(new Invoice.LineInput("HOME-VISIT", "Home-Visit Physiotherapy Charge", nvl(s.getHomeVisitFee()), 1, BigDecimal.ZERO));
         }
         if (lines.isEmpty()) {
             lines.add(new Invoice.LineInput("PHYSIO", "Physiotherapy Therapy Session", nvl(s.getGrossAmount()), 1, BigDecimal.ZERO));
@@ -628,6 +776,70 @@ public class PhysioService {
         s.setInvoiceNumber(invoice.getInvoiceNumber());
         sessionRepository.save(s);
         return invoiceService.get(invoice.getId());
+    }
+
+    // ---- Therapist Commission & Productivity Payout Report ----
+
+    @Transactional(readOnly = true)
+    public TherapistPayoutSummary getTherapistPayouts(LocalDate from, LocalDate to) {
+        LocalDate end = to != null ? to : LocalDate.now();
+        LocalDate start = from != null ? from : end.withDayOfMonth(1);
+        List<PhysioSession> sessions = sessionRepository.findBySessionDateBetweenOrderBySessionDateDescIdDesc(start, end);
+
+        class Acc {
+            long total, clinic, home, pkg;
+            BigDecimal net = BigDecimal.ZERO;
+            BigDecimal homeFees = BigDecimal.ZERO;
+            BigDecimal comm = BigDecimal.ZERO;
+        }
+        Map<String, Acc> byTherapist = new LinkedHashMap<>();
+        for (PhysioSession s : sessions) {
+            if ("CANCELLED".equalsIgnoreCase(s.getStatus())) continue;
+            String name = (s.getTherapistName() != null && !s.getTherapistName().isBlank())
+                    ? s.getTherapistName().trim() : "Unassigned Therapist";
+            Acc a = byTherapist.computeIfAbsent(name, k -> new Acc());
+            a.total++;
+            if ("HOME_VISIT".equalsIgnoreCase(s.getCareSetting())) {
+                a.home++;
+                a.homeFees = a.homeFees.add(nvl(s.getHomeVisitFee()));
+            } else {
+                a.clinic++;
+            }
+            if (s.isCoveredByPackage()) a.pkg++;
+            a.net = a.net.add(nvl(s.getNetAmount()));
+            a.comm = a.comm.add(nvl(s.getTherapistCommissionAmount()));
+        }
+
+        List<TherapistPayoutRow> rows = new ArrayList<>();
+        long grandSessions = 0, grandHome = 0;
+        BigDecimal grandRev = BigDecimal.ZERO, grandComm = BigDecimal.ZERO, grandTds = BigDecimal.ZERO, grandNet = BigDecimal.ZERO;
+        BigDecimal tdsRate = new BigDecimal("0.15");
+
+        for (Map.Entry<String, Acc> e : byTherapist.entrySet()) {
+            Acc a = e.getValue();
+            BigDecimal tds = a.comm.multiply(tdsRate).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal payable = a.comm.subtract(tds).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            rows.add(new TherapistPayoutRow(
+                    e.getKey(), a.total, a.clinic, a.home, a.pkg,
+                    a.net.setScale(2, RoundingMode.HALF_UP),
+                    a.homeFees.setScale(2, RoundingMode.HALF_UP),
+                    a.comm.setScale(2, RoundingMode.HALF_UP),
+                    tds, payable));
+            grandSessions += a.total;
+            grandHome += a.home;
+            grandRev = grandRev.add(a.net);
+            grandComm = grandComm.add(a.comm);
+            grandTds = grandTds.add(tds);
+            grandNet = grandNet.add(payable);
+        }
+
+        return new TherapistPayoutSummary(
+                start, end, grandSessions, grandHome,
+                grandRev.setScale(2, RoundingMode.HALF_UP),
+                grandComm.setScale(2, RoundingMode.HALF_UP),
+                grandTds.setScale(2, RoundingMode.HALF_UP),
+                grandNet.setScale(2, RoundingMode.HALF_UP),
+                rows);
     }
 
     // ---- Helpers ----
@@ -683,7 +895,8 @@ public class PhysioService {
                 v.getPatientId(), v.getPatientName(), v.getPatientMrn(), v.getPatientPhone(), v.getPatientAgeGender(),
                 v.getDoctorId(), v.getDoctorName(), v.getStatus(), v.getVisitType(),
                 v.getConcessionType(), v.getConcessionPercent(),
-                v.getChiefComplaint(), v.getBodyRegion(), v.getDiagnosis(),
+                v.getChiefComplaint(), v.getBodyRegion(), v.getBodyPainMapJson(), v.getContraindicationsJson(),
+                v.getClinicalTemplate(), v.getDiagnosis(),
                 v.getVasPainScore(), v.getRomNotes(), v.getMmtGrade(), v.getClinicalNotes(),
                 v.getHomeExercisePlan(), v.getFollowUpDate(),
                 v.getConsultationFee(), v.getDiscountAmount(), v.getNetFee(), v.getPaidAmount(),
@@ -696,6 +909,9 @@ public class PhysioService {
                 p.getId(), p.getPlanNumber(), p.getPatientId(), p.getPatientName(), p.getPatientMrn(), p.getPatientPhone(),
                 p.getVisitId(), p.getTherapistId(), p.getTherapistName(), p.getDiagnosis(), p.getBodyRegion(),
                 p.getRecommendedModalities(), p.getPlannedSessions(), p.getCompletedSessions(), p.getFrequency(),
+                p.getBillingMode(), p.getPackageGrossAmount(), p.getPackageDiscountAmount(),
+                p.getPackageNetAmount(), p.getPackagePaidAmount(), p.getPackagePaymentStatus(),
+                p.getPackagePaymentMethod(), p.getPackageInvoiceId(), p.getPackageInvoiceNumber(),
                 p.getConcessionType(), p.getConcessionPercent(), p.getBaselineVasPain(), p.getLatestVasPain(),
                 p.getStartDate(), p.getEndDate(), p.getStatus(), p.getNotes(), p.getCreatedAt());
     }
@@ -704,14 +920,16 @@ public class PhysioService {
         List<SessionItemDto> items = s.getItems().stream()
                 .map(i -> new SessionItemDto(
                         i.getId(), i.getModalityId(), i.getModalityCode(), i.getModalityName(),
-                        i.getTierCode(), i.getBodyArea(), i.getDurationMin(), i.getUnitPrice(),
+                        i.getTierCode(), i.getBodyArea(), i.getMachineParams(), i.getDurationMin(), i.getUnitPrice(),
                         i.getQuantity(), i.getLineTotal()))
                 .toList();
         return new SessionDto(
                 s.getId(), s.getSessionNumber(), s.getSessionDate(),
                 s.getPatientId(), s.getPatientName(), s.getPatientMrn(), s.getPatientPhone(),
                 s.getPlanId(), s.getVisitId(), s.getSessionIndex(), s.getTherapistId(), s.getTherapistName(),
-                s.getStatus(), s.getPreVasPain(), s.getPostVasPain(), s.getRomProgress(), s.getSessionNotes(),
+                s.getStatus(), s.getCareSetting(), s.getHomeVisitAddress(), s.getHomeVisitFee(),
+                s.isCoveredByPackage(), s.getTherapistCommissionPct(), s.getTherapistCommissionAmount(),
+                s.getPreVasPain(), s.getPostVasPain(), s.getRomProgress(), s.getSessionNotes(),
                 s.getConcessionType(), s.getConcessionPercent(), s.getGrossAmount(), s.getDiscountAmount(),
                 s.getNetAmount(), s.getPaidAmount(), s.getPaymentStatus(), s.getPaymentMethod(),
                 s.getInvoiceId(), s.getInvoiceNumber(), items, s.getCreatedAt());

@@ -868,11 +868,40 @@ public class RevenueQueries {
                 .setParameter("orgId", orgId)
                 .setParameter("branchId", branchId)
                 .getSingleResult();
+        Object[] plansPeriod = (Object[]) em.createNativeQuery(
+                        "SELECT COUNT(*),"
+                        + " COALESCE(SUM(COALESCE(inv.total_amount, p.package_net_amount)), 0),"
+                        + " COALESCE(SUM(COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), LEAST(p.package_paid_amount, p.package_net_amount))), 0)"
+                        + " FROM physio_treatment_plan p"
+                        + " LEFT JOIN patient pt ON pt.id = p.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = p.package_invoice_id"
+                        + " WHERE p.organization_id = :orgId AND p.status <> 'DISCONTINUED' AND p.billing_mode = 'PREPAID_PACKAGE'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND COALESCE(inv.issued_at, p.created_at) >= :from"
+                        + " AND COALESCE(inv.issued_at, p.created_at) < :to"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
+                .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
+                .setParameter("from", fromStr)
+                .setParameter("to", toStr)
+                .getSingleResult();
+        Object plansDue = em.createNativeQuery(
+                        "SELECT COALESCE(SUM(GREATEST(0, COALESCE(inv.total_amount - inv.b2b_discount_amount, p.package_net_amount)"
+                        + " - COALESCE(GREATEST(0, inv.amount_paid - inv.amount_refunded), p.package_paid_amount))), 0)"
+                        + " FROM physio_treatment_plan p"
+                        + " LEFT JOIN patient pt ON pt.id = p.patient_id"
+                        + " LEFT JOIN invoice inv ON inv.id = p.package_invoice_id"
+                        + " WHERE p.organization_id = :orgId AND p.status <> 'DISCONTINUED' AND p.billing_mode = 'PREPAID_PACKAGE'"
+                        + " AND (inv.id IS NULL OR inv.status <> 'CANCELLED')"
+                        + " AND (:branchId IS NULL OR pt.branch_id = :branchId)")
+                .setParameter("orgId", orgId)
+                .setParameter("branchId", branchId)
+                .getSingleResult();
         return new Object[]{
-                count(visitsPeriod[0]) + count(sessionsPeriod[0]),
-                money(visitsPeriod[1]).add(money(sessionsPeriod[1])),
-                money(visitsPeriod[2]).add(money(sessionsPeriod[2])),
-                money(visitsDue).add(money(sessionsDue))
+                count(visitsPeriod[0]) + count(sessionsPeriod[0]) + count(plansPeriod[0]),
+                money(visitsPeriod[1]).add(money(sessionsPeriod[1])).add(money(plansPeriod[1])),
+                money(visitsPeriod[2]).add(money(sessionsPeriod[2])).add(money(plansPeriod[2])),
+                money(visitsDue).add(money(sessionsDue)).add(money(plansDue))
         };
     }
 

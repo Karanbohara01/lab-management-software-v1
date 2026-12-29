@@ -39,6 +39,9 @@ public class PhysioSessionItem {
     @Column(name = "body_area", length = 120)
     private String bodyArea;
 
+    @Column(name = "machine_params", length = 250)
+    private String machineParams;
+
     @Column(name = "duration_min", nullable = false)
     private int durationMin = 20;
 
@@ -65,6 +68,8 @@ public class PhysioSessionItem {
     public void setTierCode(String tierCode) { this.tierCode = tierCode; }
     public String getBodyArea() { return bodyArea; }
     public void setBodyArea(String bodyArea) { this.bodyArea = bodyArea; }
+    public String getMachineParams() { return machineParams; }
+    public void setMachineParams(String machineParams) { this.machineParams = machineParams; }
     public int getDurationMin() { return durationMin; }
     public void setDurationMin(int durationMin) { this.durationMin = durationMin; }
     public BigDecimal getUnitPrice() { return unitPrice; }

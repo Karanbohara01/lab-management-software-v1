@@ -144,6 +144,7 @@ export const router = createBrowserRouter([
       route('physiotherapy/plans', lazyPage(() => import('@/features/physiotherapy/PhysioWorkspacePage'), 'PhysioWorkspacePage'), [P.PHYSIO_READ]),
       route('physiotherapy/sessions', lazyPage(() => import('@/features/physiotherapy/PhysioWorkspacePage'), 'PhysioWorkspacePage'), [P.PHYSIO_READ]),
       route('physiotherapy/catalog', lazyPage(() => import('@/features/physiotherapy/PhysioWorkspacePage'), 'PhysioWorkspacePage'), [P.PHYSIO_READ]),
+      route('physiotherapy/payouts', lazyPage(() => import('@/features/physiotherapy/PhysioWorkspacePage'), 'PhysioWorkspacePage'), [P.PHYSIO_READ]),
 
       route('billing-counter', lazyPage(() => import('@/features/billing/BillingCounterPage'), 'BillingCounterPage'), [P.INVOICE_READ]),
       route('invoices', lazyPage(() => import('@/features/billing/InvoicesPage'), 'InvoicesPage'), [P.INVOICE_READ]),

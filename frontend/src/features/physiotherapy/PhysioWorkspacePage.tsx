@@ -2,16 +2,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  BadgeDollarSign,
   CalendarCheck,
   CheckCircle2,
   ClipboardList,
   CreditCard,
   Edit3,
   HeartPulse,
+  Home,
+  MessageCircle,
+  Package,
   Plus,
+  Printer,
   Receipt,
   RefreshCw,
   Search,
+  ShieldAlert,
   Sparkles,
   Stethoscope,
   Trash2,
@@ -27,6 +33,7 @@ import { useToast } from '@/components/ui/toast';
 import { ApiError } from '@/types/api';
 import { patientsApi } from '@/features/patients/api';
 import type { PatientListItem } from '@/features/patients/types';
+import { settingsApi } from '@/features/settings/api';
 import {
   physioApi,
   type PhysioConcessionType,
@@ -35,9 +42,24 @@ import {
   type PhysioSession,
   type PhysioTreatmentPlan,
   type PhysioVisit,
+  type TherapistPayoutSummary,
 } from './api';
+import {
+  BodyPainMap,
+  CONTRAINDICATIONS,
+  ContraindicationBanner,
+  parseContraindications,
+  parsePainMap,
+  type BodyPainPoint,
+} from './BodyPainMap';
+import {
+  DEFAULT_MACHINE_PARAMS,
+  PHYSIO_TEMPLATES,
+  printPhysioPrescriptionAndCard,
+  sharePhysioWhatsApp,
+} from './physioPrint';
 
-type PhysioTab = 'desk' | 'plans' | 'sessions' | 'catalog';
+type PhysioTab = 'desk' | 'plans' | 'sessions' | 'catalog' | 'payouts';
 
 const CONCESSION_OPTIONS: { value: PhysioConcessionType; label: string; pct: number }[] = [
   { value: 'NONE', label: 'Regular (No Discount)', pct: 0 },
@@ -91,6 +113,8 @@ function paymentBadge(status: string) {
   switch (status) {
     case 'PAID':
       return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+    case 'PACKAGE':
+      return 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300';
     case 'WAIVED':
       return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
     case 'PARTIAL':
@@ -117,6 +141,7 @@ interface SessionCartLine {
   durationMin: number;
   quantity: number;
   bodyArea: string;
+  machineParams: string;
 }
 
 export function PhysioWorkspacePage() {
@@ -128,6 +153,7 @@ export function PhysioWorkspacePage() {
     if (location.pathname.endsWith('/plans')) return 'plans';
     if (location.pathname.endsWith('/sessions')) return 'sessions';
     if (location.pathname.endsWith('/catalog')) return 'catalog';
+    if (location.pathname.endsWith('/payouts')) return 'payouts';
     return 'desk';
   }, [location.pathname]);
 
@@ -137,16 +163,25 @@ export function PhysioWorkspacePage() {
       plans: '/app/physiotherapy/plans',
       sessions: '/app/physiotherapy/sessions',
       catalog: '/app/physiotherapy/catalog',
+      payouts: '/app/physiotherapy/payouts',
     };
     navigate(map[tab]);
   };
 
   const [loading, setLoading] = useState(true);
+  const [clinicInfo, setClinicInfo] = useState({ name: 'Physiotherapy Clinic', address: '', phone: '', pan: '' });
   const [stats, setStats] = useState<PhysioDashboardStats | null>(null);
   const [visits, setVisits] = useState<PhysioVisit[]>([]);
   const [plans, setPlans] = useState<PhysioTreatmentPlan[]>([]);
   const [sessions, setSessions] = useState<PhysioSession[]>([]);
   const [catalog, setCatalog] = useState<PhysioModality[]>([]);
+  const [payouts, setPayouts] = useState<TherapistPayoutSummary | null>(null);
+  const [payoutFrom, setPayoutFrom] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  });
+  const [payoutTo, setPayoutTo] = useState(() => new Date().toISOString().slice(0, 10));
+
   const [catFilter, setCatFilter] = useState('ALL');
   const [catSearch, setCatSearch] = useState('');
 
@@ -157,7 +192,7 @@ export function PhysioWorkspacePage() {
 
   // New Visit Modal
   const [visitModalOpen, setVisitModalOpen] = useState(false);
-  const [visitDoctor, setVisitDoctor] = useState('Dr. Physio Consultant');
+  const [visitDoctor, setVisitDoctor] = useState('Dr. Rajesh Koirala');
   const [visitType, setVisitType] = useState('NEW_CONSULTATION');
   const [visitConcession, setVisitConcession] = useState<PhysioConcessionType>('NONE');
   const [visitFee, setVisitFee] = useState('600');
@@ -167,37 +202,48 @@ export function PhysioWorkspacePage() {
   const [visitPayMethod, setVisitPayMethod] = useState('CASH');
   const [savingVisit, setSavingVisit] = useState(false);
 
-  // Clinical Assessment Modal
+  // Clinical Assessment Modal (Body Pain Map + Contraindications + Templates + EN/NE Home Ex)
   const [assessVisit, setAssessVisit] = useState<PhysioVisit | null>(null);
   const [assessStatus, setAssessStatus] = useState('IN_ASSESSMENT');
   const [assessRegion, setAssessRegion] = useState('');
+  const [assessPainPoints, setAssessPainPoints] = useState<BodyPainPoint[]>([]);
+  const [assessContras, setAssessContras] = useState<string[]>([]);
+  const [assessTemplate, setAssessTemplate] = useState('');
   const [assessComplaint, setAssessComplaint] = useState('');
   const [assessDiagnosis, setAssessDiagnosis] = useState('');
   const [assessVas, setAssessVas] = useState<number>(5);
   const [assessRom, setAssessRom] = useState('');
-  const [assessMmt, setAssessMmt] = useState('4/5');
+  const [assessMmt, setAssessMmt] = useState('4/5 (Good)');
   const [assessNotes, setAssessNotes] = useState('');
   const [assessHomeEx, setAssessHomeEx] = useState('');
   const [savingAssess, setSavingAssess] = useState(false);
 
-  // New Plan Modal
+  // New Plan Modal (supports PER_SESSION or PREPAID_PACKAGE)
   const [planModalOpen, setPlanModalOpen] = useState(false);
-  const [planTherapist] = useState('Senior Physiotherapist');
+  const [planTherapist, setPlanTherapist] = useState('Dr. Rajesh Koirala');
   const [planDiagnosis, setPlanDiagnosis] = useState('');
   const [planRegion, setPlanRegion] = useState('');
   const [planModalities, setPlanModalities] = useState('UST (P2), IFT (P1), Therapeutic Exercise');
   const [planSessionsCount, setPlanSessionsCount] = useState('10');
   const [planFreq, setPlanFreq] = useState('DAILY');
+  const [planBillingMode, setPlanBillingMode] = useState<'PER_SESSION' | 'PREPAID_PACKAGE'>('PER_SESSION');
+  const [planPkgGross, setPlanPkgGross] = useState('4500');
+  const [planPkgCollectNow, setPlanPkgCollectNow] = useState(false);
+  const [planPkgPayMethod, setPlanPkgPayMethod] = useState('CASH');
   const [planConcession, setPlanConcession] = useState<PhysioConcessionType>('NONE');
   const [planBaselineVas, setPlanBaselineVas] = useState('7');
   const [planVisitId, setPlanVisitId] = useState<number | undefined>(undefined);
   const [savingPlan, setSavingPlan] = useState(false);
 
-  // Log Therapy Session (P1-P6 Matrix Picker) Modal
+  // Log Therapy Session Modal (P1-P6 Matrix + Machine Params + Home Visit + Package Punch + Commission %)
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
-  const [sessionPlanId, setSessionPlanId] = useState<number | undefined>(undefined);
+  const [sessionPlanObj, setSessionPlanObj] = useState<PhysioTreatmentPlan | null>(null);
   const [sessionVisitId, setSessionVisitId] = useState<number | undefined>(undefined);
-  const [sessionTherapist, setSessionTherapist] = useState('Senior Physiotherapist');
+  const [sessionTherapist, setSessionTherapist] = useState('Dr. Rajesh Koirala');
+  const [sessionCareSetting, setSessionCareSetting] = useState<'CLINIC' | 'HOME_VISIT'>('CLINIC');
+  const [sessionHomeAddress, setSessionHomeAddress] = useState('');
+  const [sessionHomeFee, setSessionHomeFee] = useState('1000');
+  const [sessionCommPct, setSessionCommPct] = useState('20');
   const [sessionConcession, setSessionConcession] = useState<PhysioConcessionType>('NONE');
   const [sessionPreVas, setSessionPreVas] = useState('6');
   const [sessionPostVas, setSessionPostVas] = useState('3');
@@ -228,24 +274,35 @@ export function PhysioWorkspacePage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [st, vs, pls, ses, cat] = await Promise.all([
+      const [st, vs, pls, ses, cat, pay, prof] = await Promise.all([
         physioApi.stats(),
         physioApi.listVisits(),
         physioApi.listPlans(),
         physioApi.listSessions(),
         physioApi.listCatalog(false),
+        physioApi.therapistPayouts({ from: payoutFrom, to: payoutTo }).catch(() => null),
+        settingsApi.getLaboratory().catch(() => settingsApi.getBranding().catch(() => null)) as Promise<any>,
       ]);
       setStats(st);
       setVisits(vs);
       setPlans(pls);
       setSessions(ses);
       setCatalog(cat);
+      if (pay) setPayouts(pay);
+      if (prof) {
+        setClinicInfo({
+          name: prof.name || 'Physiotherapy Clinic',
+          address: [prof.addressLine, prof.city].filter(Boolean).join(', '),
+          phone: prof.phone || '',
+          pan: prof.panNumber || '',
+        });
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to load Physiotherapy workspace');
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, payoutFrom, payoutTo]);
 
   useEffect(() => {
     void loadAll();
@@ -274,15 +331,34 @@ export function PhysioWorkspacePage() {
     setPickedPatient(null);
   };
 
+  // Patient contraindications lookup for live safety alert during therapy session logging
+  const activePatientContraindications = useMemo(() => {
+    if (!pickedPatient) return [];
+    const matched = visits.find((v) => v.patientId === pickedPatient.id && v.contraindicationsJson);
+    return parseContraindications(matched?.contraindicationsJson);
+  }, [pickedPatient, visits]);
+
   // Computed Visit Net Fee
   const visitConcessionPct = CONCESSION_OPTIONS.find((c) => c.value === visitConcession)?.pct ?? 0;
   const visitGrossNum = Math.max(0, parseFloat(visitFee || '0') || 0);
   const visitDiscNum = Number(((visitGrossNum * visitConcessionPct) / 100).toFixed(2));
   const visitNetNum = Math.max(0, Number((visitGrossNum - visitDiscNum).toFixed(2)));
 
-  // Computed Session Net Fee
+  // Computed Prepaid Package Net Fee
+  const planConcessionPct = CONCESSION_OPTIONS.find((c) => c.value === planConcession)?.pct ?? 0;
+  const planPkgGrossNum = Math.max(0, parseFloat(planPkgGross || '0') || 0);
+  const planPkgDiscNum = Number(((planPkgGrossNum * planConcessionPct) / 100).toFixed(2));
+  const planPkgNetNum = Math.max(0, Number((planPkgGrossNum - planPkgDiscNum).toFixed(2)));
+
+  // Computed Session Net Fee (auto NPR 0 for modalities if covered by Prepaid Package!)
+  const isPackageCovered =
+    sessionPlanObj != null &&
+    sessionPlanObj.billingMode === 'PREPAID_PACKAGE' &&
+    sessionPlanObj.completedSessions < sessionPlanObj.plannedSessions;
   const sessionConcessionPct = CONCESSION_OPTIONS.find((c) => c.value === sessionConcession)?.pct ?? 0;
-  const sessionGrossNum = sessionCart.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
+  const sessionModalitiesGross = sessionCart.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
+  const sessionHomeFeeNum = sessionCareSetting === 'HOME_VISIT' ? Math.max(0, parseFloat(sessionHomeFee || '0') || 0) : 0;
+  const sessionGrossNum = (isPackageCovered ? 0 : sessionModalitiesGross) + sessionHomeFeeNum;
   const sessionDiscNum = Number(((sessionGrossNum * sessionConcessionPct) / 100).toFixed(2));
   const sessionNetNum = Math.max(0, Number((sessionGrossNum - sessionDiscNum).toFixed(2)));
 
@@ -321,6 +397,7 @@ export function PhysioWorkspacePage() {
           durationMin: m.defaultDurationMin,
           quantity: 1,
           bodyArea: '',
+          machineParams: DEFAULT_MACHINE_PARAMS[m.code] || '',
         },
       ];
     });
@@ -371,13 +448,40 @@ export function PhysioWorkspacePage() {
     setAssessVisit(v);
     setAssessStatus(v.status === 'WAITING' ? 'IN_ASSESSMENT' : v.status);
     setAssessRegion(v.bodyRegion || '');
+    setAssessPainPoints(parsePainMap(v.bodyPainMapJson));
+    setAssessContras(parseContraindications(v.contraindicationsJson));
+    setAssessTemplate(v.clinicalTemplate || '');
     setAssessComplaint(v.chiefComplaint || '');
     setAssessDiagnosis(v.diagnosis || '');
     setAssessVas(v.vasPainScore ?? 5);
     setAssessRom(v.romNotes || '');
-    setAssessMmt(v.mmtGrade || '4/5');
+    setAssessMmt(v.mmtGrade || '4/5 (Good)');
     setAssessNotes(v.clinicalNotes || '');
     setAssessHomeEx(v.homeExercisePlan || '');
+  };
+
+  const applyTemplate = (tplKey: string) => {
+    const tpl = PHYSIO_TEMPLATES.find((x) => x.key === tplKey);
+    if (!tpl) return;
+    setAssessTemplate(tpl.key);
+    setAssessRegion(tpl.bodyRegion);
+    setAssessDiagnosis(tpl.diagnosis);
+    setAssessRom(tpl.romNotes);
+    setAssessMmt(tpl.mmtGrade);
+    setAssessNotes(`Recommended Protocol: ${tpl.modalities}`);
+    setAssessHomeEx(tpl.homeExerciseEnNe);
+    toast.success(`Applied ${tpl.label} clinical template`);
+  };
+
+  const handlePainMapChange = (next: BodyPainPoint[]) => {
+    setAssessPainPoints(next);
+    if (next.length > 0) {
+      setAssessRegion(next.map((p) => p.label).join(', '));
+    }
+  };
+
+  const toggleContra = (key: string) => {
+    setAssessContras((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   };
 
   const handleSaveAssessment = async (createPlanAfter = false) => {
@@ -387,6 +491,9 @@ export function PhysioWorkspacePage() {
       const updated = await physioApi.updateVisitClinical(assessVisit.id, {
         status: assessStatus,
         bodyRegion: assessRegion.trim() || undefined,
+        bodyPainMapJson: JSON.stringify(assessPainPoints),
+        contraindicationsJson: JSON.stringify(assessContras),
+        clinicalTemplate: assessTemplate || undefined,
         chiefComplaint: assessComplaint.trim() || undefined,
         diagnosis: assessDiagnosis.trim() || undefined,
         vasPainScore: assessVas,
@@ -418,6 +525,7 @@ export function PhysioWorkspacePage() {
         phone: v.patientPhone || '',
       } as PatientListItem);
       setPlanVisitId(v.id);
+      setPlanTherapist(v.doctorName || 'Dr. Rajesh Koirala');
       setPlanDiagnosis(v.diagnosis || v.chiefComplaint || '');
       setPlanRegion(v.bodyRegion || '');
       setPlanConcession((v.concessionType as PhysioConcessionType) || 'NONE');
@@ -431,6 +539,9 @@ export function PhysioWorkspacePage() {
     }
     setPlanSessionsCount('10');
     setPlanFreq('DAILY');
+    setPlanBillingMode('PER_SESSION');
+    setPlanPkgGross('4500');
+    setPlanPkgCollectNow(false);
     setPlanModalOpen(true);
   };
 
@@ -445,21 +556,28 @@ export function PhysioWorkspacePage() {
     }
     setSavingPlan(true);
     try {
-      const pct = CONCESSION_OPTIONS.find((c) => c.value === planConcession)?.pct ?? 0;
       await physioApi.createPlan({
         patientId: pickedPatient.id,
         visitId: planVisitId,
-        therapistName: planTherapist.trim() || 'Senior Physiotherapist',
+        therapistName: planTherapist.trim() || 'Dr. Rajesh Koirala',
         diagnosis: planDiagnosis.trim(),
         bodyRegion: planRegion.trim() || undefined,
         recommendedModalities: planModalities.trim() || undefined,
         plannedSessions: parseInt(planSessionsCount || '10', 10) || 10,
         frequency: planFreq,
+        billingMode: planBillingMode,
+        packageGrossAmount: planBillingMode === 'PREPAID_PACKAGE' ? planPkgGrossNum : 0,
+        packagePaidAmount: planBillingMode === 'PREPAID_PACKAGE' && planPkgCollectNow ? planPkgNetNum : 0,
+        packagePaymentMethod: planBillingMode === 'PREPAID_PACKAGE' && planPkgCollectNow ? planPkgPayMethod : undefined,
         concessionType: planConcession,
-        concessionPercent: pct,
+        concessionPercent: planConcessionPct,
         baselineVasPain: parseInt(planBaselineVas || '6', 10) || 6,
       });
-      toast.success(`Created rehab plan for ${pickedPatient.fullName}`);
+      toast.success(
+        planBillingMode === 'PREPAID_PACKAGE'
+          ? `Created Prepaid Package (${planSessionsCount} sessions) for ${pickedPatient.fullName}`
+          : `Created Rehab Plan for ${pickedPatient.fullName}`,
+      );
       setPlanModalOpen(false);
       await loadAll();
     } catch (err) {
@@ -475,6 +593,10 @@ export function PhysioWorkspacePage() {
     setSessionSearch('');
     setSessionCollectNow(false);
     setSessionPayMethod('CASH');
+    setSessionCareSetting('CLINIC');
+    setSessionHomeAddress('');
+    setSessionHomeFee('1000');
+    setSessionCommPct('20');
     setSessionRom('');
     setSessionNotes('');
     if (opts?.plan) {
@@ -486,9 +608,9 @@ export function PhysioWorkspacePage() {
           phone: opts.plan.patientPhone || '',
         } as PatientListItem);
       }
-      setSessionPlanId(opts.plan.id);
+      setSessionPlanObj(opts.plan);
       setSessionVisitId(opts.plan.visitId ?? undefined);
-      setSessionTherapist(opts.plan.therapistName || 'Senior Physiotherapist');
+      setSessionTherapist(opts.plan.therapistName || 'Dr. Rajesh Koirala');
       setSessionConcession((opts.plan.concessionType as PhysioConcessionType) || 'NONE');
       setSessionPreVas(String(opts.plan.latestVasPain ?? opts.plan.baselineVasPain ?? 6));
       setSessionPostVas(String(Math.max(0, (opts.plan.latestVasPain ?? 6) - 2)));
@@ -501,14 +623,14 @@ export function PhysioWorkspacePage() {
           phone: opts.visit.patientPhone || '',
         } as PatientListItem);
       }
-      setSessionPlanId(undefined);
+      setSessionPlanObj(null);
       setSessionVisitId(opts.visit.id);
-      setSessionTherapist(opts.visit.doctorName || 'Senior Physiotherapist');
+      setSessionTherapist(opts.visit.doctorName || 'Dr. Rajesh Koirala');
       setSessionConcession((opts.visit.concessionType as PhysioConcessionType) || 'NONE');
       setSessionPreVas(String(opts.visit.vasPainScore ?? 6));
       setSessionPostVas(String(Math.max(0, (opts.visit.vasPainScore ?? 6) - 2)));
     } else {
-      setSessionPlanId(undefined);
+      setSessionPlanObj(null);
       setSessionVisitId(undefined);
       setSessionConcession('NONE');
       setSessionPreVas('6');
@@ -530,9 +652,13 @@ export function PhysioWorkspacePage() {
     try {
       await physioApi.createSession({
         patientId: pickedPatient.id,
-        planId: sessionPlanId,
+        planId: sessionPlanObj?.id,
         visitId: sessionVisitId,
-        therapistName: sessionTherapist.trim() || 'Senior Physiotherapist',
+        therapistName: sessionTherapist.trim() || 'Dr. Rajesh Koirala',
+        careSetting: sessionCareSetting,
+        homeVisitAddress: sessionCareSetting === 'HOME_VISIT' ? sessionHomeAddress.trim() || undefined : undefined,
+        homeVisitFee: sessionCareSetting === 'HOME_VISIT' ? sessionHomeFeeNum : 0,
+        therapistCommissionPct: parseFloat(sessionCommPct || '0') || 0,
         preVasPain: parseInt(sessionPreVas, 10),
         postVasPain: parseInt(sessionPostVas, 10),
         romProgress: sessionRom.trim() || undefined,
@@ -547,15 +673,18 @@ export function PhysioWorkspacePage() {
           modalityName: c.modalityName,
           tierCode: c.tierCode,
           bodyArea: c.bodyArea.trim() || undefined,
+          machineParams: c.machineParams.trim() || undefined,
           durationMin: c.durationMin,
           unitPrice: c.unitPrice,
           quantity: c.quantity,
         })),
       });
       toast.success(
-        sessionCollectNow
-          ? `Therapy session logged & ${formatMoney(sessionNetNum)} collected`
-          : `Therapy session logged & sent to Billing Counter`,
+        isPackageCovered && sessionNetNum === 0
+          ? `Punched Package Session #${(sessionPlanObj?.completedSessions ?? 0) + 1} (NPR 0 due)`
+          : sessionCollectNow
+            ? `Therapy session logged & ${formatMoney(sessionNetNum)} collected`
+            : `Therapy session logged & sent to Billing Counter`,
       );
       setSessionModalOpen(false);
       await loadAll();
@@ -573,6 +702,16 @@ export function PhysioWorkspacePage() {
       await loadAll();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to issue bill');
+    }
+  };
+
+  const handleIssuePlanBill = async (p: PhysioTreatmentPlan) => {
+    try {
+      const inv = await physioApi.issuePlanInvoice(p.id);
+      toast.success(`Issued Prepaid Package IRD Bill ${inv.invoiceNumber || '#' + inv.id}`);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to issue package bill');
     }
   };
 
@@ -669,14 +808,14 @@ export function PhysioWorkspacePage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight text-foreground">Physiotherapy &amp; Rehabilitation</h1>
             <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-              P1–P6 Matrix · Rehab Suite
+              P1–P6 Matrix · Body Map · Prepaid Packages · Home Visits
             </span>
           </div>
           <p className="mt-0.5 text-xs text-muted">
-            OPD assessments (VAS / ROM / MMT), multi-session rehab plans, tiered P1–P6 therapy billing, and Senior Citizen / Free concessions.
+            Interactive pain mapping, electrotherapy safety alerts, prepaid session cards, bilingual EN/NE exercise Rx, home-visit tracking &amp; therapist payouts.
           </p>
         </div>
 
@@ -713,16 +852,16 @@ export function PhysioWorkspacePage() {
             <span className="font-mono text-2xl font-bold text-primary tabular-nums">
               {stats?.activePlans ?? 0}
             </span>
-            <span className="text-xs text-muted">multi-day therapy</span>
+            <span className="text-xs text-muted">daily &amp; prepaid packages</span>
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Sessions Today</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Sessions &amp; Home Visits</div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
               {stats?.todaySessions ?? 0}
             </span>
-            <span className="text-xs text-muted">{catalog.length} modalities</span>
+            <span className="text-xs text-muted">{stats?.todayHomeVisits ?? 0} home visits today</span>
           </div>
         </Card>
         <Card className="p-4">
@@ -733,7 +872,7 @@ export function PhysioWorkspacePage() {
             </span>
             {(stats?.unpaidPendingCount ?? 0) > 0 && (
               <Link to="/app/billing-counter" className="text-xs font-medium text-warning hover:underline">
-                {stats?.unpaidPendingCount} pending at counter →
+                {stats?.unpaidPendingCount} at counter →
               </Link>
             )}
           </div>
@@ -744,9 +883,10 @@ export function PhysioWorkspacePage() {
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 pb-2.5">
         {[
           { key: 'desk' as PhysioTab, label: 'Physio Desk & Queue', count: visits.length, icon: Stethoscope },
-          { key: 'plans' as PhysioTab, label: 'Rehab Plans & Attendance', count: plans.length, icon: CalendarCheck },
-          { key: 'sessions' as PhysioTab, label: 'Therapy Sessions', count: sessions.length, icon: Activity },
+          { key: 'plans' as PhysioTab, label: 'Rehab Plans & Packages', count: plans.length, icon: CalendarCheck },
+          { key: 'sessions' as PhysioTab, label: 'Sessions & Home Visits', count: sessions.length, icon: Activity },
           { key: 'catalog' as PhysioTab, label: 'P1–P6 Rate Card', count: catalog.length, icon: ClipboardList },
+          { key: 'payouts' as PhysioTab, label: 'Therapist Payouts', count: payouts?.rows.length ?? 0, icon: BadgeDollarSign },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.key;
@@ -800,81 +940,125 @@ export function PhysioWorkspacePage() {
                     <th className="px-4 py-3">Token / Visit #</th>
                     <th className="px-4 py-3">Patient</th>
                     <th className="px-4 py-3">Region &amp; Diagnosis</th>
-                    <th className="px-4 py-3">VAS Pain</th>
+                    <th className="px-4 py-3">VAS / Safety</th>
                     <th className="px-4 py-3">Fee / Payment</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
-                  {visits.map((v) => (
-                    <tr key={v.id} className="hover:bg-surface-muted/25">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-bold text-primary">
-                            {v.tokenNumber ?? '—'}
-                          </span>
-                          <div>
-                            <div className="font-mono font-semibold text-foreground">{v.visitNumber}</div>
-                            <div className="text-[10px] text-muted">{v.visitDate}</div>
+                  {visits.map((v) => {
+                    const contras = parseContraindications(v.contraindicationsJson);
+                    const matchedPlan = plans.find((p) => p.patientId === v.patientId && p.status === 'ACTIVE');
+                    return (
+                      <tr key={v.id} className="hover:bg-surface-muted/25">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-bold text-primary">
+                              {v.tokenNumber ?? '—'}
+                            </span>
+                            <div>
+                              <div className="font-mono font-semibold text-foreground">{v.visitNumber}</div>
+                              <div className="text-[10px] text-muted">{v.visitDate}</div>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-foreground">{v.patientName}</div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-muted">
-                          {v.patientMrn && <span className="font-mono">{v.patientMrn}</span>}
-                          {v.patientPhone && <span>· {v.patientPhone}</span>}
-                        </div>
-                        <div className="mt-1">{concessionBadge(v.concessionType, v.concessionPercent)}</div>
-                      </td>
-                      <td className="px-4 py-3 max-w-xs">
-                        <div className="font-medium text-foreground">{v.bodyRegion || 'General Assessment'}</div>
-                        <div className="truncate text-[11px] text-muted">
-                          {v.diagnosis || v.chiefComplaint || 'Pending assessment'}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {v.vasPainScore != null ? (
-                          <span className={`font-mono text-sm ${vasColor(v.vasPainScore)}`}>
-                            {v.vasPainScore}/10
-                          </span>
-                        ) : (
-                          <span className="text-muted">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-mono font-semibold text-foreground tabular-nums">
-                          {formatMoney(v.netFee)}
-                        </div>
-                        <span
-                          className={`mt-0.5 inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${paymentBadge(v.paymentStatus)}`}
-                        >
-                          {v.paymentStatus}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-foreground">
-                          {v.status.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex flex-wrap justify-end gap-1.5">
-                          <Button size="sm" variant="secondary" onClick={() => openAssessModal(v)}>
-                            Assess
-                          </Button>
-                          <Button size="sm" variant="secondary" onClick={() => openSessionModal({ visit: v })}>
-                            + Therapy
-                          </Button>
-                          {!v.invoiceId && v.netFee > 0 && (
-                            <Button size="sm" variant="ghost" onClick={() => void handleIssueVisitBill(v)}>
-                              <Receipt className="h-3.5 w-3.5" />
-                            </Button>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-foreground">{v.patientName}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-muted">
+                            {v.patientMrn && <span className="font-mono">{v.patientMrn}</span>}
+                            {v.patientPhone && <span>· {v.patientPhone}</span>}
+                          </div>
+                          <div className="mt-1">{concessionBadge(v.concessionType, v.concessionPercent)}</div>
+                        </td>
+                        <td className="px-4 py-3 max-w-xs">
+                          <div className="font-medium text-foreground">{v.bodyRegion || 'General Assessment'}</div>
+                          <div className="truncate text-[11px] text-muted">
+                            {v.diagnosis || v.chiefComplaint || 'Pending assessment'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {v.vasPainScore != null ? (
+                            <span className={`font-mono text-sm ${vasColor(v.vasPainScore)}`}>
+                              {v.vasPainScore}/10
+                            </span>
+                          ) : (
+                            <span className="text-muted">—</span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                          {contras.length > 0 && (
+                            <div className="mt-1 inline-flex items-center gap-1 rounded border border-danger/30 bg-danger/10 px-1.5 py-0.5 text-[10px] font-semibold text-danger">
+                              <ShieldAlert className="h-3 w-3" />
+                              {contras.length} Alert
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-mono font-semibold text-foreground tabular-nums">
+                            {formatMoney(v.netFee)}
+                          </div>
+                          <span
+                            className={`mt-0.5 inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${paymentBadge(v.paymentStatus)}`}
+                          >
+                            {v.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-foreground">
+                            {v.status.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-wrap justify-end gap-1">
+                            <Button size="sm" variant="secondary" onClick={() => openAssessModal(v)}>
+                              Assess
+                            </Button>
+                            <Button size="sm" variant="secondary" onClick={() => openSessionModal({ visit: v })}>
+                              + Therapy
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Print Physio Rx, Home Exercises (EN/NE) & Attendance Card"
+                              onClick={() =>
+                                printPhysioPrescriptionAndCard({
+                                  clinicName: clinicInfo.name,
+                                  clinicAddress: clinicInfo.address,
+                                  clinicPhone: clinicInfo.phone,
+                                  clinicPan: clinicInfo.pan,
+                                  visit: v,
+                                  plan: matchedPlan,
+                                })
+                              }
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Send Home Exercises via WhatsApp"
+                              onClick={() =>
+                                sharePhysioWhatsApp({
+                                  clinicName: clinicInfo.name,
+                                  patientName: v.patientName,
+                                  phone: v.patientPhone,
+                                  diagnosis: v.diagnosis,
+                                  modalities: matchedPlan?.recommendedModalities,
+                                  homeExercise: v.homeExercisePlan,
+                                })
+                              }
+                            >
+                              <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                            </Button>
+                            {!v.invoiceId && v.netFee > 0 && (
+                              <Button size="sm" variant="ghost" title="Issue IRD Bill" onClick={() => void handleIssueVisitBill(v)}>
+                                <Receipt className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -882,32 +1066,44 @@ export function PhysioWorkspacePage() {
         </Card>
       )}
 
-      {/* TAB 2: REHAB PLANS & ATTENDANCE */}
+      {/* TAB 2: REHAB PLANS & PREPAID PACKAGES */}
       {activeTab === 'plans' && (
         <div className="space-y-3">
           <div className="flex justify-end">
             <Button size="sm" onClick={() => openNewPlanFromVisit()} className="gap-1.5">
               <Plus className="h-3.5 w-3.5" />
-              New Multi-Session Rehab Plan
+              New Rehab Plan / Prepaid Package
             </Button>
           </div>
           {plans.length === 0 ? (
             <Card className="p-10 text-center text-sm text-muted">
-              No active rehab plans yet. Create a 7 / 10 / 15-day treatment plan to track daily attendance and VAS pain recovery.
+              No active rehab plans yet. Create a 7 / 10 / 15-day treatment plan (Pay-Per-Session or Prepaid Package) to track attendance and VAS recovery.
             </Card>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {plans.map((p) => {
                 const pct = Math.min(100, Math.round((p.completedSessions / Math.max(1, p.plannedSessions)) * 100));
+                const isPrepaid = p.billingMode === 'PREPAID_PACKAGE';
+                const linkedVisit = visits.find((v) => v.patientId === p.patientId);
                 return (
                   <Card key={p.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono text-xs font-semibold text-primary">{p.planNumber}</span>
                           <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
                             {p.status}
                           </span>
+                          {isPrepaid ? (
+                            <span className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                              <Package className="h-3 w-3" />
+                              Prepaid Package · {formatMoney(p.packageNetAmount)} ({p.packagePaymentStatus})
+                            </span>
+                          ) : (
+                            <span className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted">
+                              Pay Per Session
+                            </span>
+                          )}
                           {concessionBadge(p.concessionType, p.concessionPercent)}
                         </div>
                         <div className="mt-1 text-sm font-bold text-foreground">{p.patientName}</div>
@@ -915,12 +1111,36 @@ export function PhysioWorkspacePage() {
                           {p.diagnosis} {p.bodyRegion ? `· ${p.bodyRegion}` : ''}
                         </div>
                       </div>
-                      {p.status === 'ACTIVE' && (
-                        <Button size="sm" onClick={() => openSessionModal({ plan: p })} className="gap-1 shrink-0">
-                          <Activity className="h-3.5 w-3.5" />
-                          Log Session
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title="Print Attendance Card"
+                          onClick={() =>
+                            printPhysioPrescriptionAndCard({
+                              clinicName: clinicInfo.name,
+                              clinicAddress: clinicInfo.address,
+                              clinicPhone: clinicInfo.phone,
+                              clinicPan: clinicInfo.pan,
+                              visit: linkedVisit,
+                              plan: p,
+                            })
+                          }
+                        >
+                          <Printer className="h-3.5 w-3.5" />
                         </Button>
-                      )}
+                        {isPrepaid && !p.packageInvoiceId && p.packageNetAmount > 0 && (
+                          <Button size="sm" variant="secondary" onClick={() => void handleIssuePlanBill(p)}>
+                            Bill Pkg
+                          </Button>
+                        )}
+                        {p.status === 'ACTIVE' && (
+                          <Button size="sm" onClick={() => openSessionModal({ plan: p })} className="gap-1">
+                            <Activity className="h-3.5 w-3.5" />
+                            {isPrepaid ? 'Punch Session' : 'Log Session'}
+                          </Button>
+                        )}
+                      </div>
                     </div>
 
                     {p.recommendedModalities && (
@@ -959,23 +1179,23 @@ export function PhysioWorkspacePage() {
         </div>
       )}
 
-      {/* TAB 3: DAILY THERAPY SESSIONS */}
+      {/* TAB 3: DAILY THERAPY SESSIONS & HOME VISITS */}
       {activeTab === 'sessions' && (
         <Card className="overflow-hidden">
           {sessions.length === 0 ? (
             <div className="p-10 text-center text-sm text-muted">
-              No therapy sessions logged yet. Click &ldquo;Log Therapy Session (P1–P6)&rdquo; to record modalities.
+              No therapy sessions logged yet. Click &ldquo;Log Therapy Session (P1–P6)&rdquo; to record clinic or home-visit therapy.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-border bg-surface-muted/50 text-[11px] uppercase tracking-wider text-muted">
                   <tr>
-                    <th className="px-4 py-3">Session #</th>
-                    <th className="px-4 py-3">Patient</th>
-                    <th className="px-4 py-3">Modalities Applied (P1–P6)</th>
+                    <th className="px-4 py-3">Session # / Setting</th>
+                    <th className="px-4 py-3">Patient &amp; Therapist</th>
+                    <th className="px-4 py-3">Modalities &amp; Machine Params</th>
                     <th className="px-4 py-3">Pre → Post VAS</th>
-                    <th className="px-4 py-3 text-right">Net Amount</th>
+                    <th className="px-4 py-3 text-right">Net / Comm.</th>
                     <th className="px-4 py-3">Payment</th>
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
@@ -985,27 +1205,41 @@ export function PhysioWorkspacePage() {
                     <tr key={s.id} className="hover:bg-surface-muted/25">
                       <td className="px-4 py-3">
                         <div className="font-mono font-semibold text-foreground">{s.sessionNumber}</div>
-                        <div className="text-[10px] text-muted">
-                          {s.sessionDate} {s.sessionIndex ? `· Day #${s.sessionIndex}` : ''}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-muted">
+                          <span>{s.sessionDate}</span>
+                          {s.sessionIndex && <span>· Day #{s.sessionIndex}</span>}
+                          {s.careSetting === 'HOME_VISIT' && (
+                            <span className="inline-flex items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1 py-0.2 font-semibold text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300">
+                              <Home className="h-2.5 w-2.5" />
+                              Home Visit
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-foreground">{s.patientName}</div>
+                        <div className="text-[11px] text-muted">{s.therapistName}</div>
                         <div className="mt-0.5">{concessionBadge(s.concessionType, s.concessionPercent)}</div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 max-w-md">
                         <div className="flex flex-wrap gap-1">
                           {s.items.map((it) => (
                             <span
                               key={it.id}
+                              title={it.machineParams || undefined}
                               className="inline-flex items-center gap-1 rounded border border-border bg-surface-muted/70 px-1.5 py-0.5 text-[10px] font-medium"
                             >
                               <span className="font-semibold text-foreground">{it.modalityCode}</span>
                               <span className="text-primary font-mono">{it.tierCode}</span>
-                              <span className="text-muted font-mono">{formatMoney(it.lineTotal)}</span>
+                              {!s.coveredByPackage && <span className="text-muted font-mono">{formatMoney(it.lineTotal)}</span>}
                             </span>
                           ))}
                         </div>
+                        {s.items.some((i) => i.machineParams) && (
+                          <div className="mt-1 truncate text-[10px] text-muted">
+                            {s.items.filter((i) => i.machineParams).map((i) => `${i.modalityCode}: ${i.machineParams}`).join(' · ')}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-mono">
                         {s.preVasPain != null ? (
@@ -1022,8 +1256,10 @@ export function PhysioWorkspacePage() {
                         <div className="font-mono font-semibold text-foreground tabular-nums">
                           {formatMoney(s.netAmount)}
                         </div>
-                        {s.discountAmount > 0 && (
-                          <div className="text-[10px] text-success">-{formatMoney(s.discountAmount)} off</div>
+                        {s.therapistCommissionAmount > 0 && (
+                          <div className="text-[10px] text-muted">
+                            Comm: {formatMoney(s.therapistCommissionAmount)} ({s.therapistCommissionPct}%)
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -1145,6 +1381,86 @@ export function PhysioWorkspacePage() {
         </div>
       )}
 
+      {/* TAB 5: THERAPIST PRODUCTIVITY & COMMISSION PAYOUTS */}
+      {activeTab === 'payouts' && (
+        <div className="space-y-4">
+          <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-foreground">Physiotherapist Productivity &amp; Commission Payouts</div>
+              <div className="text-xs text-muted">Tracks clinic sessions, home visits, prepaid package slices, commission earned, and 15% Nepal TDS.</div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input type="date" className="h-8 w-36 text-xs" value={payoutFrom} onChange={(e) => setPayoutFrom(e.target.value)} />
+              <span className="text-xs text-muted">to</span>
+              <Input type="date" className="h-8 w-36 text-xs" value={payoutTo} onChange={(e) => setPayoutTo(e.target.value)} />
+              <Button size="sm" variant="secondary" onClick={() => void loadAll()}>Apply</Button>
+            </div>
+          </Card>
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Card className="p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total Sessions</div>
+              <div className="mt-1 font-mono text-xl font-bold text-foreground">{payouts?.totalSessions ?? 0}</div>
+              <div className="text-[11px] text-muted">{payouts?.totalHomeVisits ?? 0} home visits</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Session Revenue</div>
+              <div className="mt-1 font-mono text-xl font-bold text-foreground">{formatMoney(payouts?.totalRevenue ?? 0)}</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Gross Commission</div>
+              <div className="mt-1 font-mono text-xl font-bold text-primary">{formatMoney(payouts?.totalCommission ?? 0)}</div>
+              <div className="text-[11px] text-muted">TDS (15%): {formatMoney(payouts?.totalTds ?? 0)}</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Net Payable to Therapists</div>
+              <div className="mt-1 font-mono text-xl font-bold text-success">{formatMoney(payouts?.totalNetPayable ?? 0)}</div>
+            </Card>
+          </div>
+
+          <Card className="overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-muted/50 text-[11px] uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Physiotherapist</th>
+                    <th className="px-3 py-3 text-right">Clinic</th>
+                    <th className="px-3 py-3 text-right">Home Visits</th>
+                    <th className="px-3 py-3 text-right">Package</th>
+                    <th className="px-3 py-3 text-right">Net Billed</th>
+                    <th className="px-3 py-3 text-right">Commission</th>
+                    <th className="px-3 py-3 text-right">TDS (15%)</th>
+                    <th className="px-4 py-3 text-right">Net Payable</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {!payouts || payouts.rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-8 text-center text-muted">
+                        No sessions recorded in this date range.
+                      </td>
+                    </tr>
+                  ) : (
+                    payouts.rows.map((r) => (
+                      <tr key={r.therapistName} className="hover:bg-surface-muted/25">
+                        <td className="px-4 py-3 font-semibold text-foreground">{r.therapistName}</td>
+                        <td className="px-3 py-3 text-right font-mono">{r.clinicSessions}</td>
+                        <td className="px-3 py-3 text-right font-mono">{r.homeVisits}</td>
+                        <td className="px-3 py-3 text-right font-mono">{r.packageSessions}</td>
+                        <td className="px-3 py-3 text-right font-mono">{formatMoney(r.totalNetBilled)}</td>
+                        <td className="px-3 py-3 text-right font-mono font-semibold text-primary">{formatMoney(r.commissionEarned)}</td>
+                        <td className="px-3 py-3 text-right font-mono text-muted">{formatMoney(r.tdsAmount)}</td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-success">{formatMoney(r.netPayable)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
       {/* MODAL 1: NEW PHYSIO OPD VISIT */}
       <Modal
         open={visitModalOpen}
@@ -1175,7 +1491,6 @@ export function PhysioWorkspacePage() {
         }
       >
         <div className="space-y-4">
-          {/* Patient Picker */}
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-muted">Patient *</label>
             {pickedPatient ? (
@@ -1185,21 +1500,13 @@ export function PhysioWorkspacePage() {
                   <span className="ml-2 font-mono text-muted">{pickedPatient.mrn}</span>
                   {pickedPatient.phone && <span className="ml-2 text-muted">· {pickedPatient.phone}</span>}
                 </div>
-                <button
-                  type="button"
-                  onClick={resetPatientPicker}
-                  className="text-xs font-medium text-primary hover:underline cursor-pointer"
-                >
+                <button type="button" onClick={resetPatientPicker} className="text-xs font-medium text-primary hover:underline cursor-pointer">
                   Change
                 </button>
               </div>
             ) : (
               <div className="relative">
-                <Input
-                  placeholder="Search patient by name, MRN, or phone..."
-                  value={patientQuery}
-                  onChange={(e) => setPatientQuery(e.target.value)}
-                />
+                <Input placeholder="Search patient by name, MRN, or phone..." value={patientQuery} onChange={(e) => setPatientQuery(e.target.value)} />
                 {patientResults.length > 0 && (
                   <div className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg divide-y divide-border/60">
                     {patientResults.map((p) => (
@@ -1241,30 +1548,17 @@ export function PhysioWorkspacePage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Body Region / Area</label>
-              <Input
-                placeholder="e.g. Lumbar Spine, Right Shoulder, Left Knee"
-                value={visitRegion}
-                onChange={(e) => setVisitRegion(e.target.value)}
-              />
+              <Input placeholder="e.g. Lumbar Spine, Right Shoulder, Left Knee" value={visitRegion} onChange={(e) => setVisitRegion(e.target.value)} />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">OPD Charge (NPR)</label>
-              <Input
-                type="number"
-                className="font-mono"
-                value={visitFee}
-                onChange={(e) => setVisitFee(e.target.value)}
-              />
+              <Input type="number" className="font-mono" value={visitFee} onChange={(e) => setVisitFee(e.target.value)} />
             </div>
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-muted">Chief Complaint</label>
-            <Input
-              placeholder="e.g. Lower back pain radiating to left leg for 2 weeks"
-              value={visitComplaint}
-              onChange={(e) => setVisitComplaint(e.target.value)}
-            />
+            <Input placeholder="e.g. Lower back pain radiating to left leg for 2 weeks" value={visitComplaint} onChange={(e) => setVisitComplaint(e.target.value)} />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1278,11 +1572,7 @@ export function PhysioWorkspacePage() {
             </div>
             <div className="flex flex-col justify-end">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={visitCollectNow}
-                  onChange={(e) => setVisitCollectNow(e.target.checked)}
-                />
+                <input type="checkbox" checked={visitCollectNow} onChange={(e) => setVisitCollectNow(e.target.checked)} />
                 Collect payment at Physio Desk now (otherwise sends to Billing Counter)
               </label>
               {visitCollectNow && (
@@ -1304,19 +1594,72 @@ export function PhysioWorkspacePage() {
         </div>
       </Modal>
 
-      {/* MODAL 2: CLINICAL ASSESSMENT (VAS / ROM / MMT / HOME EXERCISE) */}
+      {/* MODAL 2: WIDE 2-COLUMN CLINICAL ASSESSMENT (BODY PAIN MAP + CONTRAINDICATIONS + TEMPLATES + EN/NE HOME EX) */}
       <Modal
         open={Boolean(assessVisit)}
         onClose={() => !savingAssess && setAssessVisit(null)}
-        title={`Physio Clinical Assessment · ${assessVisit?.patientName || ''}`}
+        title={`Physiotherapy Clinical Assessment · ${assessVisit?.patientName || ''}`}
         description={assessVisit ? `${assessVisit.visitNumber} · ${assessVisit.patientMrn || ''}` : undefined}
-        size="lg"
+        size="2xl"
+        flush
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <Button variant="secondary" onClick={() => setAssessVisit(null)} disabled={savingAssess}>
-              Cancel
-            </Button>
             <div className="flex items-center gap-2">
+              {assessVisit && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      printPhysioPrescriptionAndCard({
+                        clinicName: clinicInfo.name,
+                        clinicAddress: clinicInfo.address,
+                        clinicPhone: clinicInfo.phone,
+                        clinicPan: clinicInfo.pan,
+                        visit: {
+                          ...assessVisit,
+                          bodyRegion: assessRegion,
+                          bodyPainMapJson: JSON.stringify(assessPainPoints),
+                          contraindicationsJson: JSON.stringify(assessContras),
+                          diagnosis: assessDiagnosis,
+                          vasPainScore: assessVas,
+                          romNotes: assessRom,
+                          mmtGrade: assessMmt,
+                          clinicalNotes: assessNotes,
+                          homeExercisePlan: assessHomeEx,
+                        },
+                      })
+                    }
+                    className="gap-1.5"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print Rx &amp; Card
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      sharePhysioWhatsApp({
+                        clinicName: clinicInfo.name,
+                        patientName: assessVisit.patientName,
+                        phone: assessVisit.patientPhone,
+                        diagnosis: assessDiagnosis,
+                        modalities: assessNotes,
+                        homeExercise: assessHomeEx,
+                      })
+                    }
+                    className="gap-1.5"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                    WhatsApp Exercises
+                  </Button>
+                </>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setAssessVisit(null)} disabled={savingAssess}>
+                Cancel
+              </Button>
               <Button variant="secondary" onClick={() => void handleSaveAssessment(true)} disabled={savingAssess}>
                 Save &amp; Create Rehab Plan
               </Button>
@@ -1328,104 +1671,171 @@ export function PhysioWorkspacePage() {
         }
       >
         {assessVisit && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Visit Status</label>
-                <Select
-                  value={assessStatus}
-                  onChange={(e) => setAssessStatus(e.target.value)}
-                  options={[
-                    { value: 'WAITING', label: 'Waiting' },
-                    { value: 'IN_ASSESSMENT', label: 'In Assessment' },
-                    { value: 'COMPLETED', label: 'Completed' },
-                  ]}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Body Region</label>
-                <Input value={assessRegion} onChange={(e) => setAssessRegion(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">MMT Muscle Grade</label>
-                <Select
-                  value={assessMmt}
-                  onChange={(e) => setAssessMmt(e.target.value)}
-                  options={[
-                    { value: '5/5 (Normal)', label: '5/5 — Normal' },
-                    { value: '4/5 (Good)', label: '4/5 — Good' },
-                    { value: '3/5 (Fair)', label: '3/5 — Fair (Against Gravity)' },
-                    { value: '2/5 (Poor)', label: '2/5 — Poor' },
-                    { value: '1/5 (Trace)', label: '1/5 — Trace' },
-                    { value: '0/5 (Zero)', label: '0/5 — Zero' },
-                  ]}
-                />
+          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:divide-border/60">
+            {/* LEFT: Interactive Body Pain Map & Safety Contraindications */}
+            <div className="lg:col-span-5 p-5 space-y-5 bg-surface-muted/15">
+              <BodyPainMap points={assessPainPoints} onChange={handlePainMapChange} />
+
+              <div className="space-y-2 border-t border-border/60 pt-4">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-danger">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Electrotherapy Safety Checklist
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {CONTRAINDICATIONS.map((c) => {
+                    const active = assessContras.includes(c.key);
+                    return (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => toggleContra(c.key)}
+                        className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-medium transition cursor-pointer ${
+                          active
+                            ? 'border-danger bg-danger/10 text-danger font-semibold'
+                            : 'border-border/70 bg-surface text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {c.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <ContraindicationBanner items={assessContras} />
               </div>
             </div>
 
-            {/* VAS Pain Scale 0-10 */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <label className="font-medium text-muted">VAS Pain Score (0 = No Pain, 10 = Severe)</label>
-                <span className={`font-mono text-sm ${vasColor(assessVas)}`}>{assessVas} / 10</span>
+            {/* RIGHT: 1-Click Templates, VAS/ROM/MMT & Bilingual EN/NE Home Exercises */}
+            <div className="lg:col-span-7 p-5 space-y-4">
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  1-Click Clinical Protocol Templates
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {PHYSIO_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.key}
+                      type="button"
+                      onClick={() => applyTemplate(tpl.key)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                        assessTemplate === tpl.key
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border/80 bg-surface text-foreground hover:border-primary/50'
+                      }`}
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={10}
-                value={assessVas}
-                onChange={(e) => setAssessVas(Number(e.target.value))}
-                className="w-full accent-primary cursor-pointer"
-              />
-            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Diagnosis</label>
-                <Input
-                  placeholder="e.g. L4-L5 Disc Prolapse / Frozen Shoulder / OA Knee"
-                  value={assessDiagnosis}
-                  onChange={(e) => setAssessDiagnosis(e.target.value)}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">Visit Status</label>
+                  <Select
+                    size="sm"
+                    value={assessStatus}
+                    onChange={(e) => setAssessStatus(e.target.value)}
+                    options={[
+                      { value: 'WAITING', label: 'Waiting' },
+                      { value: 'IN_ASSESSMENT', label: 'In Assessment' },
+                      { value: 'COMPLETED', label: 'Completed' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">Affected Region</label>
+                  <Input className="h-8 text-xs" value={assessRegion} onChange={(e) => setAssessRegion(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">MMT Muscle Grade</label>
+                  <Select
+                    size="sm"
+                    value={assessMmt}
+                    onChange={(e) => setAssessMmt(e.target.value)}
+                    options={[
+                      { value: '5/5 (Normal)', label: '5/5 — Normal' },
+                      { value: '4/5 (Good)', label: '4/5 — Good' },
+                      { value: '3/5 (Fair)', label: '3/5 — Fair' },
+                      { value: '2/5 (Poor)', label: '2/5 — Poor' },
+                      { value: '1/5 (Trace)', label: '1/5 — Trace' },
+                      { value: '0/5 (Zero)', label: '0/5 — Zero' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <label className="font-medium text-muted">VAS Pain Score (0 = No Pain, 10 = Severe)</label>
+                  <span className={`font-mono text-sm ${vasColor(assessVas)}`}>{assessVas} / 10</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={10}
+                  value={assessVas}
+                  onChange={(e) => setAssessVas(Number(e.target.value))}
+                  className="w-full accent-primary cursor-pointer"
                 />
               </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">Diagnosis</label>
+                  <Input className="h-9 text-xs" placeholder="e.g. L4–L5 Disc Prolapse" value={assessDiagnosis} onChange={(e) => setAssessDiagnosis(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">ROM / Goniometry Findings</label>
+                  <Input className="h-9 text-xs" placeholder="e.g. Flexion 110°, SLR 45° (+)" value={assessRom} onChange={(e) => setAssessRom(e.target.value)} />
+                </div>
+              </div>
+
               <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Range of Motion (ROM / Goniometry)</label>
-                <Input
-                  placeholder="e.g. Flexion 110°, Abduction 95°, SLR 45° (+)"
-                  value={assessRom}
-                  onChange={(e) => setAssessRom(e.target.value)}
+                <label className="mb-1 block text-xs font-medium text-muted">
+                  Home Exercise Prescription (English + Nepali · Prints on Rx &amp; Shares on WhatsApp)
+                </label>
+                <textarea
+                  rows={4}
+                  className="w-full rounded-lg border border-input bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  placeholder="Enter exercises in English and/or Nepali..."
+                  value={assessHomeEx}
+                  onChange={(e) => setAssessHomeEx(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Home Exercise Prescription</label>
-              <textarea
-                rows={3}
-                className="w-full rounded-lg border border-input bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                placeholder="e.g. 1. Cat-camel stretch 10 reps × 2 daily  2. Isometric quad sets 15 reps  3. Warm compress 15 min before bed"
-                value={assessHomeEx}
-                onChange={(e) => setAssessHomeEx(e.target.value)}
-              />
             </div>
           </div>
         )}
       </Modal>
 
-      {/* MODAL 3: NEW MULTI-SESSION REHAB PLAN */}
+      {/* MODAL 3: NEW REHAB PLAN / PREPAID PACKAGE */}
       <Modal
         open={planModalOpen}
         onClose={() => !savingPlan && setPlanModalOpen(false)}
-        title="Create Multi-Session Rehab Plan"
+        title="Create Rehab Plan / Prepaid Session Package"
         size="lg"
         footer={
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={() => setPlanModalOpen(false)} disabled={savingPlan}>
-              Cancel
-            </Button>
-            <Button onClick={() => void handleCreatePlan()} disabled={savingPlan}>
-              {savingPlan ? 'Creating...' : 'Create Rehab Plan'}
-            </Button>
+          <div className="flex w-full items-center justify-between gap-2">
+            <div className="text-xs text-muted">
+              {planBillingMode === 'PREPAID_PACKAGE' ? (
+                <>
+                  Upfront Package Net:{' '}
+                  <strong className="font-mono text-base font-bold text-foreground">
+                    {formatMoney(planPkgNetNum)}
+                  </strong>
+                  {planPkgDiscNum > 0 && <span className="ml-1.5 text-success">(-{formatMoney(planPkgDiscNum)})</span>}
+                </>
+              ) : (
+                <span>Billed daily per session via P1–P6 rate card</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setPlanModalOpen(false)} disabled={savingPlan}>
+                Cancel
+              </Button>
+              <Button onClick={() => void handleCreatePlan()} disabled={savingPlan}>
+                {savingPlan ? 'Creating...' : planBillingMode === 'PREPAID_PACKAGE' ? 'Create Prepaid Package' : 'Create Rehab Plan'}
+              </Button>
+            </div>
           </div>
         }
       >
@@ -1435,17 +1845,11 @@ export function PhysioWorkspacePage() {
             {pickedPatient ? (
               <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
                 <span className="font-semibold text-foreground">{pickedPatient.fullName} ({pickedPatient.mrn})</span>
-                <button type="button" onClick={resetPatientPicker} className="text-primary hover:underline cursor-pointer">
-                  Change
-                </button>
+                <button type="button" onClick={resetPatientPicker} className="text-primary hover:underline cursor-pointer">Change</button>
               </div>
             ) : (
               <div className="relative">
-                <Input
-                  placeholder="Search patient..."
-                  value={patientQuery}
-                  onChange={(e) => setPatientQuery(e.target.value)}
-                />
+                <Input placeholder="Search patient..." value={patientQuery} onChange={(e) => setPatientQuery(e.target.value)} />
                 {patientResults.length > 0 && (
                   <div className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg divide-y divide-border/60">
                     {patientResults.map((p) => (
@@ -1468,22 +1872,36 @@ export function PhysioWorkspacePage() {
             )}
           </div>
 
+          {/* Billing Mode Toggle: Pay-Per-Session vs Prepaid Package */}
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { key: 'PER_SESSION' as const, title: 'Pay Per Session', desc: 'Patient pays daily for modalities applied' },
+              { key: 'PREPAID_PACKAGE' as const, title: 'Prepaid Package Card', desc: '1 upfront IRD bill; punch attendance NPR 0/day' },
+            ].map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setPlanBillingMode(opt.key)}
+                className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+                  planBillingMode === opt.key
+                    ? 'border-primary bg-primary/5'
+                    : 'border-border/70 bg-surface hover:bg-surface-muted/40'
+                }`}
+              >
+                <div className="text-xs font-semibold text-foreground">{opt.title}</div>
+                <div className="mt-0.5 text-[11px] text-muted">{opt.desc}</div>
+              </button>
+            ))}
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Diagnosis *</label>
-              <Input
-                placeholder="e.g. Cervical Spondylosis / Post-ACL Rehab"
-                value={planDiagnosis}
-                onChange={(e) => setPlanDiagnosis(e.target.value)}
-              />
+              <Input placeholder="e.g. Cervical Spondylosis / Post-ACL Rehab" value={planDiagnosis} onChange={(e) => setPlanDiagnosis(e.target.value)} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Body Region</label>
-              <Input
-                placeholder="e.g. Cervical Spine / Left Knee"
-                value={planRegion}
-                onChange={(e) => setPlanRegion(e.target.value)}
-              />
+              <label className="mb-1 block text-xs font-medium text-muted">Physiotherapist</label>
+              <Input value={planTherapist} onChange={(e) => setPlanTherapist(e.target.value)} />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Planned Sessions</label>
@@ -1515,23 +1933,47 @@ export function PhysioWorkspacePage() {
               <Input type="number" min="0" max="10" value={planBaselineVas} onChange={(e) => setPlanBaselineVas(e.target.value)} />
             </div>
           </div>
+
+          {planBillingMode === 'PREPAID_PACKAGE' && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3 dark:border-indigo-900 dark:bg-indigo-950/30 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-foreground">Package Gross Fee (NPR)</label>
+                <Input type="number" className="font-mono" value={planPkgGross} onChange={(e) => setPlanPkgGross(e.target.value)} />
+              </div>
+              <div className="flex flex-col justify-end space-y-1.5">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                  <input type="checkbox" checked={planPkgCollectNow} onChange={(e) => setPlanPkgCollectNow(e.target.checked)} />
+                  Collect package fee now (else send to Billing Counter)
+                </label>
+                {planPkgCollectNow && (
+                  <Select
+                    size="sm"
+                    value={planPkgPayMethod}
+                    onChange={(e) => setPlanPkgPayMethod(e.target.value)}
+                    options={[
+                      { value: 'CASH', label: 'Cash' },
+                      { value: 'DIGITAL_WALLET', label: 'QR / Fonepay / eSewa' },
+                      { value: 'CARD', label: 'Card POS' },
+                    ]}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="mb-1 block text-xs font-medium text-muted">Recommended Modalities</label>
-            <Input
-              value={planModalities}
-              onChange={(e) => setPlanModalities(e.target.value)}
-              placeholder="e.g. UST (P2), IFT (P1), Therapeutic Exercise"
-            />
+            <Input value={planModalities} onChange={(e) => setPlanModalities(e.target.value)} placeholder="e.g. UST (P2), IFT (P1), Therapeutic Exercise" />
           </div>
         </div>
       </Modal>
 
-      {/* MODAL 4: WIDE 2-COLUMN P1-P6 THERAPY SESSION PICKER */}
+      {/* MODAL 4: WIDE 2-COLUMN P1-P6 THERAPY SESSION PICKER (+ HOME VISIT + MACHINE PARAMS + SAFETY ALERT + COMMISSION) */}
       <Modal
         open={sessionModalOpen}
         onClose={() => !savingSession && setSessionModalOpen(false)}
-        title="Log Physiotherapy Session · P1–P6 Matrix Picker"
-        description="Tap any modality tier (P1–P6) to add to today's session — auto-applies Senior Citizen 15% or Indigent 100% concession"
+        title={isPackageCovered ? `Punch Package Session #${(sessionPlanObj?.completedSessions ?? 0) + 1} · ${sessionPlanObj?.planNumber}` : 'Log Physiotherapy Session · P1–P6 Matrix Picker'}
+        description="Tap any modality tier (P1–P6), set electrotherapy machine parameters, choose Clinic or Home Visit & therapist commission"
         size="2xl"
         flush
         footer={
@@ -1544,6 +1986,7 @@ export function PhysioWorkspacePage() {
                 <strong className="font-mono text-base font-bold text-foreground tabular-nums">
                   {formatMoney(sessionNetNum)}
                 </strong>
+                {isPackageCovered && <span className="ml-1.5 text-indigo-600 dark:text-indigo-400 font-semibold">(Covered by Prepaid Package)</span>}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -1554,9 +1997,11 @@ export function PhysioWorkspacePage() {
                 <CreditCard className="h-4 w-4" />
                 {savingSession
                   ? 'Saving...'
-                  : sessionCollectNow
-                    ? `Log & Collect ${formatMoney(sessionNetNum)}`
-                    : 'Log & Send to Billing Counter'}
+                  : isPackageCovered && sessionNetNum === 0
+                    ? 'Punch Package Session (NPR 0)'
+                    : sessionCollectNow
+                      ? `Log & Collect ${formatMoney(sessionNetNum)}`
+                      : 'Log & Send to Billing Counter'}
               </Button>
             </div>
           </div>
@@ -1564,7 +2009,9 @@ export function PhysioWorkspacePage() {
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:divide-border/60">
           {/* LEFT: P1-P6 Modality Matrix Picker */}
-          <div className="lg:col-span-7 p-5 space-y-3">
+          <div className="lg:col-span-6 p-5 space-y-3">
+            <ContraindicationBanner items={activePatientContraindications} />
+
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <Input
@@ -1575,7 +2022,7 @@ export function PhysioWorkspacePage() {
               />
             </div>
 
-            <div className="max-h-[56vh] overflow-y-auto divide-y divide-border/50 border-y border-border/60">
+            <div className="max-h-[54vh] overflow-y-auto divide-y divide-border/50 border-y border-border/60">
               {sessionPickerCatalog.map((m) => (
                 <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
                   <div className="min-w-0">
@@ -1604,8 +2051,8 @@ export function PhysioWorkspacePage() {
             </div>
           </div>
 
-          {/* RIGHT: Patient, Selected Modalities, VAS & Concession */}
-          <div className="lg:col-span-5 bg-surface-muted/20 p-5 space-y-4">
+          {/* RIGHT: Patient, Care Setting (Clinic/Home), Machine Params, VAS, Commission & Payment */}
+          <div className="lg:col-span-6 bg-surface-muted/20 p-5 space-y-3.5">
             {/* Patient */}
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">Patient *</label>
@@ -1615,18 +2062,11 @@ export function PhysioWorkspacePage() {
                     <span className="font-semibold text-foreground">{pickedPatient.fullName}</span>
                     <span className="ml-2 font-mono text-muted">{pickedPatient.mrn}</span>
                   </div>
-                  <button type="button" onClick={resetPatientPicker} className="text-primary hover:underline cursor-pointer">
-                    Change
-                  </button>
+                  <button type="button" onClick={resetPatientPicker} className="text-primary hover:underline cursor-pointer">Change</button>
                 </div>
               ) : (
                 <div className="relative">
-                  <Input
-                    className="h-9 text-xs"
-                    placeholder="Search patient by name, MRN, phone..."
-                    value={patientQuery}
-                    onChange={(e) => setPatientQuery(e.target.value)}
-                  />
+                  <Input className="h-9 text-xs" placeholder="Search patient by name, MRN, phone..." value={patientQuery} onChange={(e) => setPatientQuery(e.target.value)} />
                   {patientResults.length > 0 && (
                     <div className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg divide-y divide-border/60">
                       {patientResults.map((p) => (
@@ -1649,47 +2089,109 @@ export function PhysioWorkspacePage() {
               )}
             </div>
 
-            {/* Selected Modalities Cart */}
+            {/* Care Setting: Clinic vs Home Visit */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setSessionCareSetting('CLINIC')}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition ${
+                  sessionCareSetting === 'CLINIC'
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-border/70 bg-surface text-foreground'
+                }`}
+              >
+                In-Clinic Therapy
+              </button>
+              <button
+                type="button"
+                onClick={() => setSessionCareSetting('HOME_VISIT')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition ${
+                  sessionCareSetting === 'HOME_VISIT'
+                    ? 'border-violet-500 bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                    : 'border-border/70 bg-surface text-foreground'
+                }`}
+              >
+                <Home className="h-3.5 w-3.5" />
+                Home-Visit Physio
+              </button>
+            </div>
+
+            {sessionCareSetting === 'HOME_VISIT' && (
+              <div className="grid grid-cols-12 gap-2">
+                <div className="col-span-8">
+                  <Input className="h-8 text-xs" placeholder="Patient Home Address / Ward" value={sessionHomeAddress} onChange={(e) => setSessionHomeAddress(e.target.value)} />
+                </div>
+                <div className="col-span-4">
+                  <Input type="number" className="h-8 text-xs font-mono" placeholder="Visit Fee" value={sessionHomeFee} onChange={(e) => setSessionHomeFee(e.target.value)} />
+                </div>
+              </div>
+            )}
+
+            {/* Selected Modalities Cart + Machine Parameters */}
             <div className="space-y-1.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Selected Modalities ({sessionCart.length})
+                Selected Modalities &amp; Machine Settings ({sessionCart.length})
               </div>
               {sessionCart.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted">
+                <div className="rounded-lg border border-dashed border-border p-3 text-center text-xs text-muted">
                   Tap any price button (P1–P6) on the left to add therapy modalities.
                 </div>
               ) : (
                 <div className="max-h-40 divide-y divide-border/50 overflow-y-auto border-y border-border/60 text-xs">
                   {sessionCart.map((c) => (
-                    <div key={c.uid} className="flex items-center justify-between gap-2 py-2">
-                      <div className="min-w-0">
-                        <div className="font-medium text-foreground truncate">
+                    <div key={c.uid} className="py-2 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 font-medium text-foreground truncate">
                           {c.modalityCode} <span className="font-mono text-primary">({c.tierCode})</span>
                           {c.quantity > 1 && <span className="ml-1 text-muted">×{c.quantity}</span>}
                         </div>
-                        <div className="text-[10px] text-muted truncate">{c.modalityName}</div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono font-semibold tabular-nums">
+                            {isPackageCovered ? 'PKG' : formatMoney(c.unitPrice * c.quantity)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSessionCart((prev) => prev.filter((x) => x.uid !== c.uid))}
+                            className="text-danger hover:opacity-80 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono font-semibold tabular-nums">
-                          {formatMoney(c.unitPrice * c.quantity)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setSessionCart((prev) => prev.filter((x) => x.uid !== c.uid))}
-                          className="text-danger hover:opacity-80 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      <Input
+                        className="h-7 text-[11px]"
+                        placeholder="Machine parameters (e.g. 1 MHz · 1.5 W/cm² · 8 min)"
+                        value={c.machineParams}
+                        onChange={(e) =>
+                          setSessionCart((prev) =>
+                            prev.map((x) => (x.uid === c.uid ? { ...x, machineParams: e.target.value } : x)),
+                          )
+                        }
+                      />
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Concession & VAS */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="col-span-2">
+            {/* Therapist, Commission %, Concession & VAS */}
+            <div className="grid grid-cols-12 gap-2">
+              <div className="col-span-6">
+                <label className="mb-1 block text-[11px] font-medium text-muted">Physiotherapist</label>
+                <Input className="h-8 text-xs" value={sessionTherapist} onChange={(e) => setSessionTherapist(e.target.value)} />
+              </div>
+              <div className="col-span-3">
+                <label className="mb-1 block text-[11px] font-medium text-muted">Comm %</label>
+                <Input type="number" min="0" max="100" className="h-8 text-xs font-mono" value={sessionCommPct} onChange={(e) => setSessionCommPct(e.target.value)} />
+              </div>
+              <div className="col-span-3">
+                <label className="mb-1 block text-[11px] font-medium text-muted">VAS Pre→Post</label>
+                <div className="flex items-center gap-1">
+                  <Input type="number" min="0" max="10" className="h-8 px-1.5 text-xs font-mono" value={sessionPreVas} onChange={(e) => setSessionPreVas(e.target.value)} />
+                  <Input type="number" min="0" max="10" className="h-8 px-1.5 text-xs font-mono" value={sessionPostVas} onChange={(e) => setSessionPostVas(e.target.value)} />
+                </div>
+              </div>
+              <div className="col-span-12">
                 <label className="mb-1 block text-[11px] font-medium text-muted">Concession Policy</label>
                 <Select
                   size="sm"
@@ -1698,20 +2200,12 @@ export function PhysioWorkspacePage() {
                   options={CONCESSION_OPTIONS.map((c) => ({ value: c.value, label: c.label }))}
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Pre-Session VAS (0–10)</label>
-                <Input type="number" min="0" max="10" className="h-8 text-xs font-mono" value={sessionPreVas} onChange={(e) => setSessionPreVas(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted">Post-Session VAS (0–10)</label>
-                <Input type="number" min="0" max="10" className="h-8 text-xs font-mono" value={sessionPostVas} onChange={(e) => setSessionPostVas(e.target.value)} />
-              </div>
             </div>
 
             {/* Totals + Payment Option */}
-            <div className="space-y-1.5 border-t border-border/60 pt-3 text-xs">
+            <div className="space-y-1 border-t border-border/60 pt-2.5 text-xs">
               <div className="flex justify-between text-muted">
-                <span>Gross Total</span>
+                <span>Gross {sessionHomeFeeNum > 0 ? `(incl. Home Visit ${formatMoney(sessionHomeFeeNum)})` : ''}</span>
                 <span className="font-mono tabular-nums">{formatMoney(sessionGrossNum)}</span>
               </div>
               {sessionDiscNum > 0 && (
@@ -1726,28 +2220,26 @@ export function PhysioWorkspacePage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sessionCollectNow}
-                  onChange={(e) => setSessionCollectNow(e.target.checked)}
-                />
-                Collect now at Physio Desk (uncheck to send to Billing Counter)
-              </label>
-              {sessionCollectNow && (
-                <Select
-                  size="sm"
-                  value={sessionPayMethod}
-                  onChange={(e) => setSessionPayMethod(e.target.value)}
-                  options={[
-                    { value: 'CASH', label: 'Cash' },
-                    { value: 'DIGITAL_WALLET', label: 'QR / Fonepay / eSewa' },
-                    { value: 'CARD', label: 'Card POS' },
-                  ]}
-                />
-              )}
-            </div>
+            {sessionNetNum > 0 && (
+              <div className="space-y-2">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                  <input type="checkbox" checked={sessionCollectNow} onChange={(e) => setSessionCollectNow(e.target.checked)} />
+                  Collect now at Physio Desk (uncheck to send to Billing Counter)
+                </label>
+                {sessionCollectNow && (
+                  <Select
+                    size="sm"
+                    value={sessionPayMethod}
+                    onChange={(e) => setSessionPayMethod(e.target.value)}
+                    options={[
+                      { value: 'CASH', label: 'Cash' },
+                      { value: 'DIGITAL_WALLET', label: 'QR / Fonepay / eSewa' },
+                      { value: 'CARD', label: 'Card POS' },
+                    ]}
+                  />
+                )}
+              </div>
+            )}
           </div>
         </div>
       </Modal>

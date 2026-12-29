@@ -233,28 +233,28 @@ export function SectionWorkspaceHeader({
         </BackLink>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xs">
-        <div className="flex flex-col gap-3 border-b border-border/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
-          <div className="flex min-w-0 items-center gap-3.5">
+      <div className="rounded-2xl border border-border/80 bg-surface shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border/70 px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="flex min-w-[240px] flex-1 items-center gap-3.5">
             <HeroIcon className="h-7 w-7 shrink-0" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h1 className="font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                   {title}
                 </h1>
-                <span className="inline-flex items-center rounded-full border border-border/80 bg-surface-muted/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                <span className="inline-flex shrink-0 items-center rounded-full border border-border/80 bg-surface-muted/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                   {t(badgeLabel)}
                 </span>
               </div>
               {description && (
-                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:truncate">
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                   {description}
                 </p>
               )}
             </div>
           </div>
 
-          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
 
         {visibleSteps.length > 1 && (

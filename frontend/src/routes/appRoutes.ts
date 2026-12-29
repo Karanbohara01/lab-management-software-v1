@@ -81,6 +81,7 @@ export const APP_ROUTE_HANDLES: Record<string, RouteHandle> = {
   '/app/physiotherapy/plans': { title: 'Rehab Plans & Attendance', parent: '/app/physiotherapy' },
   '/app/physiotherapy/sessions': { title: 'Therapy Sessions', parent: '/app/physiotherapy' },
   '/app/physiotherapy/catalog': { title: 'P1–P6 Rate Card', parent: '/app/physiotherapy' },
+  '/app/physiotherapy/payouts': { title: 'Therapist Payouts & Home Visits', parent: '/app/physiotherapy' },
   '/app/qc': { title: 'Quality control' },
   '/app/pathology/analyzers': { title: 'Analyzer Bridge (LIS)' },
   '/app/pathology/home-collection': { title: 'Home Sample Collection' },

@@ -61,6 +61,24 @@ public class PhysioSession extends BaseEntity {
     @Column(name = "status", nullable = false, length = 30)
     private String status = "COMPLETED";
 
+    @Column(name = "care_setting", nullable = false, length = 20)
+    private String careSetting = "CLINIC";
+
+    @Column(name = "home_visit_address", length = 300)
+    private String homeVisitAddress;
+
+    @Column(name = "home_visit_fee", nullable = false, precision = 10, scale = 2)
+    private BigDecimal homeVisitFee = BigDecimal.ZERO;
+
+    @Column(name = "covered_by_package", nullable = false)
+    private boolean coveredByPackage = false;
+
+    @Column(name = "therapist_commission_pct", nullable = false, precision = 5, scale = 2)
+    private BigDecimal therapistCommissionPct = BigDecimal.ZERO;
+
+    @Column(name = "therapist_commission_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal therapistCommissionAmount = BigDecimal.ZERO;
+
     @Column(name = "pre_vas_pain")
     private Integer preVasPain;
 
@@ -145,6 +163,18 @@ public class PhysioSession extends BaseEntity {
     public void setTherapistName(String therapistName) { this.therapistName = therapistName; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getCareSetting() { return careSetting; }
+    public void setCareSetting(String careSetting) { this.careSetting = careSetting; }
+    public String getHomeVisitAddress() { return homeVisitAddress; }
+    public void setHomeVisitAddress(String homeVisitAddress) { this.homeVisitAddress = homeVisitAddress; }
+    public BigDecimal getHomeVisitFee() { return homeVisitFee; }
+    public void setHomeVisitFee(BigDecimal homeVisitFee) { this.homeVisitFee = homeVisitFee; }
+    public boolean isCoveredByPackage() { return coveredByPackage; }
+    public void setCoveredByPackage(boolean coveredByPackage) { this.coveredByPackage = coveredByPackage; }
+    public BigDecimal getTherapistCommissionPct() { return therapistCommissionPct; }
+    public void setTherapistCommissionPct(BigDecimal therapistCommissionPct) { this.therapistCommissionPct = therapistCommissionPct; }
+    public BigDecimal getTherapistCommissionAmount() { return therapistCommissionAmount; }
+    public void setTherapistCommissionAmount(BigDecimal therapistCommissionAmount) { this.therapistCommissionAmount = therapistCommissionAmount; }
     public Integer getPreVasPain() { return preVasPain; }
     public void setPreVasPain(Integer preVasPain) { this.preVasPain = preVasPain; }
     public Integer getPostVasPain() { return postVasPain; }

@@ -61,6 +61,33 @@ public class PhysioTreatmentPlan extends BaseEntity {
     @Column(name = "frequency", nullable = false, length = 40)
     private String frequency = "DAILY";
 
+    @Column(name = "billing_mode", nullable = false, length = 20)
+    private String billingMode = "PER_SESSION";
+
+    @Column(name = "package_gross_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal packageGrossAmount = BigDecimal.ZERO;
+
+    @Column(name = "package_discount_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal packageDiscountAmount = BigDecimal.ZERO;
+
+    @Column(name = "package_net_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal packageNetAmount = BigDecimal.ZERO;
+
+    @Column(name = "package_paid_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal packagePaidAmount = BigDecimal.ZERO;
+
+    @Column(name = "package_payment_status", nullable = false, length = 20)
+    private String packagePaymentStatus = "NA";
+
+    @Column(name = "package_payment_method", length = 30)
+    private String packagePaymentMethod;
+
+    @Column(name = "package_invoice_id")
+    private Long packageInvoiceId;
+
+    @Column(name = "package_invoice_number", length = 32)
+    private String packageInvoiceNumber;
+
     @Column(name = "concession_type", nullable = false, length = 30)
     private String concessionType = "NONE";
 
@@ -122,6 +149,24 @@ public class PhysioTreatmentPlan extends BaseEntity {
     public void setCompletedSessions(int completedSessions) { this.completedSessions = completedSessions; }
     public String getFrequency() { return frequency; }
     public void setFrequency(String frequency) { this.frequency = frequency; }
+    public String getBillingMode() { return billingMode; }
+    public void setBillingMode(String billingMode) { this.billingMode = billingMode; }
+    public BigDecimal getPackageGrossAmount() { return packageGrossAmount; }
+    public void setPackageGrossAmount(BigDecimal packageGrossAmount) { this.packageGrossAmount = packageGrossAmount; }
+    public BigDecimal getPackageDiscountAmount() { return packageDiscountAmount; }
+    public void setPackageDiscountAmount(BigDecimal packageDiscountAmount) { this.packageDiscountAmount = packageDiscountAmount; }
+    public BigDecimal getPackageNetAmount() { return packageNetAmount; }
+    public void setPackageNetAmount(BigDecimal packageNetAmount) { this.packageNetAmount = packageNetAmount; }
+    public BigDecimal getPackagePaidAmount() { return packagePaidAmount; }
+    public void setPackagePaidAmount(BigDecimal packagePaidAmount) { this.packagePaidAmount = packagePaidAmount; }
+    public String getPackagePaymentStatus() { return packagePaymentStatus; }
+    public void setPackagePaymentStatus(String packagePaymentStatus) { this.packagePaymentStatus = packagePaymentStatus; }
+    public String getPackagePaymentMethod() { return packagePaymentMethod; }
+    public void setPackagePaymentMethod(String packagePaymentMethod) { this.packagePaymentMethod = packagePaymentMethod; }
+    public Long getPackageInvoiceId() { return packageInvoiceId; }
+    public void setPackageInvoiceId(Long packageInvoiceId) { this.packageInvoiceId = packageInvoiceId; }
+    public String getPackageInvoiceNumber() { return packageInvoiceNumber; }
+    public void setPackageInvoiceNumber(String packageInvoiceNumber) { this.packageInvoiceNumber = packageInvoiceNumber; }
     public String getConcessionType() { return concessionType; }
     public void setConcessionType(String concessionType) { this.concessionType = concessionType; }
     public BigDecimal getConcessionPercent() { return concessionPercent; }

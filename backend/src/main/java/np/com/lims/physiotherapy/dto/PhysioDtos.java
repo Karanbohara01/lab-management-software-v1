@@ -13,6 +13,7 @@ public final class PhysioDtos {
             long waitingVisits,
             long activePlans,
             long todaySessions,
+            long todayHomeVisits,
             BigDecimal todayRevenue,
             long unpaidPendingCount
     ) {}
@@ -70,6 +71,9 @@ public final class PhysioDtos {
             BigDecimal concessionPercent,
             String chiefComplaint,
             String bodyRegion,
+            String bodyPainMapJson,
+            String contraindicationsJson,
+            String clinicalTemplate,
             String diagnosis,
             Integer vasPainScore,
             String romNotes,
@@ -101,6 +105,7 @@ public final class PhysioDtos {
             BigDecimal concessionPercent,
             String chiefComplaint,
             String bodyRegion,
+            String contraindicationsJson,
             BigDecimal consultationFee,
             BigDecimal paidAmount,
             String paymentMethod
@@ -110,6 +115,9 @@ public final class PhysioDtos {
             String status,
             String chiefComplaint,
             String bodyRegion,
+            String bodyPainMapJson,
+            String contraindicationsJson,
+            String clinicalTemplate,
             String diagnosis,
             Integer vasPainScore,
             String romNotes,
@@ -140,6 +148,15 @@ public final class PhysioDtos {
             int plannedSessions,
             int completedSessions,
             String frequency,
+            String billingMode,
+            BigDecimal packageGrossAmount,
+            BigDecimal packageDiscountAmount,
+            BigDecimal packageNetAmount,
+            BigDecimal packagePaidAmount,
+            String packagePaymentStatus,
+            String packagePaymentMethod,
+            Long packageInvoiceId,
+            String packageInvoiceNumber,
             String concessionType,
             BigDecimal concessionPercent,
             Integer baselineVasPain,
@@ -164,6 +181,10 @@ public final class PhysioDtos {
             String recommendedModalities,
             Integer plannedSessions,
             String frequency,
+            String billingMode,
+            BigDecimal packageGrossAmount,
+            BigDecimal packagePaidAmount,
+            String packagePaymentMethod,
             String concessionType,
             BigDecimal concessionPercent,
             Integer baselineVasPain,
@@ -178,6 +199,7 @@ public final class PhysioDtos {
             String modalityName,
             String tierCode,
             String bodyArea,
+            String machineParams,
             int durationMin,
             BigDecimal unitPrice,
             int quantity,
@@ -190,6 +212,7 @@ public final class PhysioDtos {
             String modalityName,
             String tierCode,
             String bodyArea,
+            String machineParams,
             Integer durationMin,
             BigDecimal unitPrice,
             Integer quantity
@@ -209,6 +232,12 @@ public final class PhysioDtos {
             Long therapistId,
             String therapistName,
             String status,
+            String careSetting,
+            String homeVisitAddress,
+            BigDecimal homeVisitFee,
+            boolean coveredByPackage,
+            BigDecimal therapistCommissionPct,
+            BigDecimal therapistCommissionAmount,
             Integer preVasPain,
             Integer postVasPain,
             String romProgress,
@@ -236,6 +265,10 @@ public final class PhysioDtos {
             Long visitId,
             Long therapistId,
             String therapistName,
+            String careSetting,
+            String homeVisitAddress,
+            BigDecimal homeVisitFee,
+            BigDecimal therapistCommissionPct,
             Integer preVasPain,
             Integer postVasPain,
             String romProgress,
@@ -245,5 +278,30 @@ public final class PhysioDtos {
             BigDecimal paidAmount,
             String paymentMethod,
             List<SessionItemRequest> items
+    ) {}
+
+    public record TherapistPayoutRow(
+            String therapistName,
+            long totalSessions,
+            long clinicSessions,
+            long homeVisits,
+            long packageSessions,
+            BigDecimal totalNetBilled,
+            BigDecimal totalHomeVisitFees,
+            BigDecimal commissionEarned,
+            BigDecimal tdsAmount,
+            BigDecimal netPayable
+    ) {}
+
+    public record TherapistPayoutSummary(
+            LocalDate fromDate,
+            LocalDate toDate,
+            long totalSessions,
+            long totalHomeVisits,
+            BigDecimal totalRevenue,
+            BigDecimal totalCommission,
+            BigDecimal totalTds,
+            BigDecimal totalNetPayable,
+            List<TherapistPayoutRow> rows
     ) {}
 }

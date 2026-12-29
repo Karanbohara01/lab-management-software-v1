@@ -112,6 +112,28 @@ public class PhysioController {
         return physioService.updatePlanStatus(id, body.get("status"));
     }
 
+    @PostMapping("/plans/{id}/pay")
+    @PreAuthorize("hasAuthority('PERM_PHYSIO_BILLING')")
+    public TreatmentPlanDto collectPlanPayment(@PathVariable Long id, @RequestBody CollectPaymentRequest req) {
+        return physioService.collectPlanPayment(id, req);
+    }
+
+    @PostMapping("/plans/{id}/invoice")
+    @PreAuthorize("hasAuthority('PERM_PHYSIO_BILLING')")
+    public BillingDtos.Detail issuePlanInvoice(@PathVariable Long id) {
+        return physioService.issuePlanInvoice(id);
+    }
+
+    // ---- Therapist Productivity & Commission Payouts ----
+
+    @GetMapping("/therapist-payouts")
+    @PreAuthorize("hasAuthority('PERM_PHYSIO_READ')")
+    public TherapistPayoutSummary therapistPayouts(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return physioService.getTherapistPayouts(from, to);
+    }
+
     // ---- Therapy Sessions ----
 
     @GetMapping("/sessions")
