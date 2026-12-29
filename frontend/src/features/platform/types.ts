@@ -14,6 +14,7 @@ export type ModuleName =
   | 'IPD'
   | 'DENTAL'
   | 'DERMATOLOGY'
+  | 'PHYSIOTHERAPY'
   | 'BILLING'
   | 'ACCOUNTING'
   | 'INVENTORY'
@@ -189,6 +190,7 @@ export const MODULE_LABEL: Record<ModuleName, string> = {
   IPD: 'Inpatient Department (IPD)',
   DENTAL: 'Dental',
   DERMATOLOGY: 'Dermatology',
+  PHYSIOTHERAPY: 'Physiotherapy & Rehab',
   BILLING: 'Billing',
   ACCOUNTING: 'Accounting & General Ledger',
   INVENTORY: 'Inventory',
@@ -216,7 +218,7 @@ export const ORGANIZATION_TYPE_LABEL: Record<OrganizationType, string> = {
 export const TYPE_MODULE_PRESET: Record<OrganizationType, ModuleName[]> = {
   PATHOLOGY_LAB: ['PATHOLOGY', 'BILLING', 'ACCOUNTING', 'INVENTORY', 'COMMISSION', 'COMMUNICATION', 'APPOINTMENTS', 'HR'],
   HOSPITAL: [
-    'PATHOLOGY', 'PHARMACY', 'RADIOLOGY', 'OPD', 'IPD', 'DENTAL', 'DERMATOLOGY',
+    'PATHOLOGY', 'PHARMACY', 'RADIOLOGY', 'OPD', 'IPD', 'DENTAL', 'DERMATOLOGY', 'PHYSIOTHERAPY',
     'BILLING', 'ACCOUNTING', 'INVENTORY', 'HR', 'COMMISSION', 'COMMUNICATION', 'APPOINTMENTS',
   ],
   POLYCLINIC: ['PATHOLOGY', 'OPD', 'PHARMACY', 'BILLING', 'ACCOUNTING', 'INVENTORY', 'APPOINTMENTS', 'COMMUNICATION'],

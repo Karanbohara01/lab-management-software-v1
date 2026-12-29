@@ -13,7 +13,7 @@ import java.util.Set;
  * that a later task can intersect a user's role permissions with their clinic's enabled modules.
  */
 public enum ModuleName {
-    CORE, PATHOLOGY, PHARMACY, RADIOLOGY, OPD, IPD, DENTAL, DERMATOLOGY, BILLING, ACCOUNTING,
+    CORE, PATHOLOGY, PHARMACY, RADIOLOGY, OPD, IPD, DENTAL, DERMATOLOGY, PHYSIOTHERAPY, BILLING, ACCOUNTING,
     INVENTORY, HR, COMMISSION, COMMUNICATION, APPOINTMENTS;
 
     /**
@@ -60,6 +60,9 @@ public enum ModuleName {
 
             case DERMATOLOGY_READ, DERMATOLOGY_WRITE, DERMATOLOGY_CLINICAL,
                     DERMATOLOGY_BILLING -> DERMATOLOGY;
+
+            case PHYSIO_READ, PHYSIO_WRITE, PHYSIO_CLINICAL,
+                    PHYSIO_BILLING -> PHYSIOTHERAPY;
 
             case INVOICE_READ, INVOICE_WRITE, INVOICE_CANCEL,
                     PAYMENT_READ, PAYMENT_WRITE,

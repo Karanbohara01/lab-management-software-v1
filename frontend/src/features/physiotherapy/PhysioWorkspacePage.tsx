@@ -1,0 +1,1831 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Activity,
+  CalendarCheck,
+  CheckCircle2,
+  ClipboardList,
+  CreditCard,
+  Edit3,
+  HeartPulse,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Stethoscope,
+  Trash2,
+  UserCheck,
+} from 'lucide-react';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Modal } from '@/components/ui/Modal';
+import { formatMoney } from '@/lib/money';
+import { useToast } from '@/components/ui/toast';
+import { ApiError } from '@/types/api';
+import { patientsApi } from '@/features/patients/api';
+import type { PatientListItem } from '@/features/patients/types';
+import {
+  physioApi,
+  type PhysioConcessionType,
+  type PhysioDashboardStats,
+  type PhysioModality,
+  type PhysioSession,
+  type PhysioTreatmentPlan,
+  type PhysioVisit,
+} from './api';
+
+type PhysioTab = 'desk' | 'plans' | 'sessions' | 'catalog';
+
+const CONCESSION_OPTIONS: { value: PhysioConcessionType; label: string; pct: number }[] = [
+  { value: 'NONE', label: 'Regular (No Discount)', pct: 0 },
+  { value: 'SENIOR_CITIZEN', label: 'Senior Citizen (15% Off)', pct: 15 },
+  { value: 'INDIGENT_FREE', label: 'Indigent / Disabled (100% Free)', pct: 100 },
+  { value: 'STAFF', label: 'Staff / Courtesy (20% Off)', pct: 20 },
+];
+
+const CATEGORY_LABELS: Record<string, string> = {
+  ALL: 'All Modalities',
+  ELECTROTHERAPY: 'Electrotherapy',
+  HEAT_COLD: 'Heat & Cold',
+  MANUAL_THERAPY: 'Manual Therapy',
+  EXERCISE_REHAB: 'Exercise & Rehab',
+  SPECIAL_THERAPY: 'Special Therapy',
+  PACKAGE: 'Full Packages',
+};
+
+const TIERS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'] as const;
+
+function priceOfTier(m: PhysioModality, tier: (typeof TIERS)[number]): number | null {
+  switch (tier) {
+    case 'P1': return m.priceP1;
+    case 'P2': return m.priceP2;
+    case 'P3': return m.priceP3;
+    case 'P4': return m.priceP4;
+    case 'P5': return m.priceP5;
+    case 'P6': return m.priceP6;
+  }
+}
+
+function concessionBadge(type: string, pct: number) {
+  if (type === 'INDIGENT_FREE' || pct >= 100) {
+    return (
+      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+        Free Waiver (100%)
+      </span>
+    );
+  }
+  if (type === 'SENIOR_CITIZEN' || pct > 0) {
+    return (
+      <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+        {type === 'SENIOR_CITIZEN' ? 'Senior Citizen' : 'Concession'} · {pct}% Off
+      </span>
+    );
+  }
+  return null;
+}
+
+function paymentBadge(status: string) {
+  switch (status) {
+    case 'PAID':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+    case 'WAIVED':
+      return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
+    case 'PARTIAL':
+      return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
+    default:
+      return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
+  }
+}
+
+function vasColor(score: number | null) {
+  if (score == null) return 'text-muted';
+  if (score >= 7) return 'text-danger font-bold';
+  if (score >= 4) return 'text-warning font-semibold';
+  return 'text-success font-semibold';
+}
+
+interface SessionCartLine {
+  uid: string;
+  modalityId: number;
+  modalityCode: string;
+  modalityName: string;
+  tierCode: string;
+  unitPrice: number;
+  durationMin: number;
+  quantity: number;
+  bodyArea: string;
+}
+
+export function PhysioWorkspacePage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const activeTab: PhysioTab = useMemo(() => {
+    if (location.pathname.endsWith('/plans')) return 'plans';
+    if (location.pathname.endsWith('/sessions')) return 'sessions';
+    if (location.pathname.endsWith('/catalog')) return 'catalog';
+    return 'desk';
+  }, [location.pathname]);
+
+  const setTab = (tab: PhysioTab) => {
+    const map: Record<PhysioTab, string> = {
+      desk: '/app/physiotherapy',
+      plans: '/app/physiotherapy/plans',
+      sessions: '/app/physiotherapy/sessions',
+      catalog: '/app/physiotherapy/catalog',
+    };
+    navigate(map[tab]);
+  };
+
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<PhysioDashboardStats | null>(null);
+  const [visits, setVisits] = useState<PhysioVisit[]>([]);
+  const [plans, setPlans] = useState<PhysioTreatmentPlan[]>([]);
+  const [sessions, setSessions] = useState<PhysioSession[]>([]);
+  const [catalog, setCatalog] = useState<PhysioModality[]>([]);
+  const [catFilter, setCatFilter] = useState('ALL');
+  const [catSearch, setCatSearch] = useState('');
+
+  // Shared patient search state for modals
+  const [patientQuery, setPatientQuery] = useState('');
+  const [patientResults, setPatientResults] = useState<PatientListItem[]>([]);
+  const [pickedPatient, setPickedPatient] = useState<PatientListItem | null>(null);
+
+  // New Visit Modal
+  const [visitModalOpen, setVisitModalOpen] = useState(false);
+  const [visitDoctor, setVisitDoctor] = useState('Dr. Physio Consultant');
+  const [visitType, setVisitType] = useState('NEW_CONSULTATION');
+  const [visitConcession, setVisitConcession] = useState<PhysioConcessionType>('NONE');
+  const [visitFee, setVisitFee] = useState('600');
+  const [visitRegion, setVisitRegion] = useState('');
+  const [visitComplaint, setVisitComplaint] = useState('');
+  const [visitCollectNow, setVisitCollectNow] = useState(false);
+  const [visitPayMethod, setVisitPayMethod] = useState('CASH');
+  const [savingVisit, setSavingVisit] = useState(false);
+
+  // Clinical Assessment Modal
+  const [assessVisit, setAssessVisit] = useState<PhysioVisit | null>(null);
+  const [assessStatus, setAssessStatus] = useState('IN_ASSESSMENT');
+  const [assessRegion, setAssessRegion] = useState('');
+  const [assessComplaint, setAssessComplaint] = useState('');
+  const [assessDiagnosis, setAssessDiagnosis] = useState('');
+  const [assessVas, setAssessVas] = useState<number>(5);
+  const [assessRom, setAssessRom] = useState('');
+  const [assessMmt, setAssessMmt] = useState('4/5');
+  const [assessNotes, setAssessNotes] = useState('');
+  const [assessHomeEx, setAssessHomeEx] = useState('');
+  const [savingAssess, setSavingAssess] = useState(false);
+
+  // New Plan Modal
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [planTherapist] = useState('Senior Physiotherapist');
+  const [planDiagnosis, setPlanDiagnosis] = useState('');
+  const [planRegion, setPlanRegion] = useState('');
+  const [planModalities, setPlanModalities] = useState('UST (P2), IFT (P1), Therapeutic Exercise');
+  const [planSessionsCount, setPlanSessionsCount] = useState('10');
+  const [planFreq, setPlanFreq] = useState('DAILY');
+  const [planConcession, setPlanConcession] = useState<PhysioConcessionType>('NONE');
+  const [planBaselineVas, setPlanBaselineVas] = useState('7');
+  const [planVisitId, setPlanVisitId] = useState<number | undefined>(undefined);
+  const [savingPlan, setSavingPlan] = useState(false);
+
+  // Log Therapy Session (P1-P6 Matrix Picker) Modal
+  const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [sessionPlanId, setSessionPlanId] = useState<number | undefined>(undefined);
+  const [sessionVisitId, setSessionVisitId] = useState<number | undefined>(undefined);
+  const [sessionTherapist, setSessionTherapist] = useState('Senior Physiotherapist');
+  const [sessionConcession, setSessionConcession] = useState<PhysioConcessionType>('NONE');
+  const [sessionPreVas, setSessionPreVas] = useState('6');
+  const [sessionPostVas, setSessionPostVas] = useState('3');
+  const [sessionRom, setSessionRom] = useState('');
+  const [sessionNotes, setSessionNotes] = useState('');
+  const [sessionSearch, setSessionSearch] = useState('');
+  const [sessionCart, setSessionCart] = useState<SessionCartLine[]>([]);
+  const [sessionCollectNow, setSessionCollectNow] = useState(false);
+  const [sessionPayMethod, setSessionPayMethod] = useState('CASH');
+  const [savingSession, setSavingSession] = useState(false);
+
+  // Edit / Add Modality Modal
+  const [editModality, setEditModality] = useState<PhysioModality | null>(null);
+  const [modModalOpen, setModModalOpen] = useState(false);
+  const [modCode, setModCode] = useState('');
+  const [modName, setModName] = useState('');
+  const [modCategory, setModCategory] = useState('ELECTROTHERAPY');
+  const [modHasTiers, setModHasTiers] = useState(false);
+  const [modP1, setModP1] = useState('150');
+  const [modP2, setModP2] = useState('');
+  const [modP3, setModP3] = useState('');
+  const [modP4, setModP4] = useState('');
+  const [modP5, setModP5] = useState('');
+  const [modP6, setModP6] = useState('');
+  const [modMins, setModMins] = useState('20');
+  const [savingMod, setSavingMod] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [st, vs, pls, ses, cat] = await Promise.all([
+        physioApi.stats(),
+        physioApi.listVisits(),
+        physioApi.listPlans(),
+        physioApi.listSessions(),
+        physioApi.listCatalog(false),
+      ]);
+      setStats(st);
+      setVisits(vs);
+      setPlans(pls);
+      setSessions(ses);
+      setCatalog(cat);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to load Physiotherapy workspace');
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  // Live patient search inside modals
+  useEffect(() => {
+    if (!patientQuery.trim() || pickedPatient) {
+      setPatientResults([]);
+      return;
+    }
+    const t = window.setTimeout(async () => {
+      try {
+        const res = await patientsApi.list({ query: patientQuery.trim(), size: 8, activeOnly: true });
+        setPatientResults(res.content);
+      } catch {
+        setPatientResults([]);
+      }
+    }, 180);
+    return () => window.clearTimeout(t);
+  }, [patientQuery, pickedPatient]);
+
+  const resetPatientPicker = () => {
+    setPatientQuery('');
+    setPatientResults([]);
+    setPickedPatient(null);
+  };
+
+  // Computed Visit Net Fee
+  const visitConcessionPct = CONCESSION_OPTIONS.find((c) => c.value === visitConcession)?.pct ?? 0;
+  const visitGrossNum = Math.max(0, parseFloat(visitFee || '0') || 0);
+  const visitDiscNum = Number(((visitGrossNum * visitConcessionPct) / 100).toFixed(2));
+  const visitNetNum = Math.max(0, Number((visitGrossNum - visitDiscNum).toFixed(2)));
+
+  // Computed Session Net Fee
+  const sessionConcessionPct = CONCESSION_OPTIONS.find((c) => c.value === sessionConcession)?.pct ?? 0;
+  const sessionGrossNum = sessionCart.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
+  const sessionDiscNum = Number(((sessionGrossNum * sessionConcessionPct) / 100).toFixed(2));
+  const sessionNetNum = Math.max(0, Number((sessionGrossNum - sessionDiscNum).toFixed(2)));
+
+  const filteredCatalog = useMemo(() => {
+    return catalog.filter((m) => {
+      if (catFilter !== 'ALL' && m.category !== catFilter) return false;
+      if (catSearch.trim()) {
+        const q = catSearch.trim().toLowerCase();
+        return m.name.toLowerCase().includes(q) || m.code.toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [catalog, catFilter, catSearch]);
+
+  const sessionPickerCatalog = useMemo(() => {
+    const q = sessionSearch.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter((m) => m.name.toLowerCase().includes(q) || m.code.toLowerCase().includes(q));
+  }, [catalog, sessionSearch]);
+
+  const addModalityToSession = (m: PhysioModality, tier: (typeof TIERS)[number], price: number) => {
+    setSessionCart((prev) => {
+      const existing = prev.find((l) => l.modalityId === m.id && l.tierCode === tier);
+      if (existing) {
+        return prev.map((l) => (l.uid === existing.uid ? { ...l, quantity: l.quantity + 1 } : l));
+      }
+      return [
+        ...prev,
+        {
+          uid: `${m.id}-${tier}-${Date.now()}`,
+          modalityId: m.id,
+          modalityCode: m.code,
+          modalityName: m.name,
+          tierCode: tier,
+          unitPrice: price,
+          durationMin: m.defaultDurationMin,
+          quantity: 1,
+          bodyArea: '',
+        },
+      ];
+    });
+  };
+
+  const openNewVisit = () => {
+    resetPatientPicker();
+    setVisitType('NEW_CONSULTATION');
+    setVisitConcession('NONE');
+    setVisitFee('600');
+    setVisitRegion('');
+    setVisitComplaint('');
+    setVisitCollectNow(false);
+    setVisitPayMethod('CASH');
+    setVisitModalOpen(true);
+  };
+
+  const handleCreateVisit = async () => {
+    if (!pickedPatient) {
+      toast.error('Please select a registered patient');
+      return;
+    }
+    setSavingVisit(true);
+    try {
+      await physioApi.createVisit({
+        patientId: pickedPatient.id,
+        doctorName: visitDoctor.trim() || 'Physiotherapist',
+        visitType,
+        concessionType: visitConcession,
+        concessionPercent: visitConcessionPct,
+        chiefComplaint: visitComplaint.trim() || undefined,
+        bodyRegion: visitRegion.trim() || undefined,
+        consultationFee: visitGrossNum,
+        paidAmount: visitCollectNow ? visitNetNum : 0,
+        paymentMethod: visitCollectNow ? visitPayMethod : undefined,
+      });
+      toast.success(`Checked in ${pickedPatient.fullName}`);
+      setVisitModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to create physiotherapy visit');
+    } finally {
+      setSavingVisit(false);
+    }
+  };
+
+  const openAssessModal = (v: PhysioVisit) => {
+    setAssessVisit(v);
+    setAssessStatus(v.status === 'WAITING' ? 'IN_ASSESSMENT' : v.status);
+    setAssessRegion(v.bodyRegion || '');
+    setAssessComplaint(v.chiefComplaint || '');
+    setAssessDiagnosis(v.diagnosis || '');
+    setAssessVas(v.vasPainScore ?? 5);
+    setAssessRom(v.romNotes || '');
+    setAssessMmt(v.mmtGrade || '4/5');
+    setAssessNotes(v.clinicalNotes || '');
+    setAssessHomeEx(v.homeExercisePlan || '');
+  };
+
+  const handleSaveAssessment = async (createPlanAfter = false) => {
+    if (!assessVisit) return;
+    setSavingAssess(true);
+    try {
+      const updated = await physioApi.updateVisitClinical(assessVisit.id, {
+        status: assessStatus,
+        bodyRegion: assessRegion.trim() || undefined,
+        chiefComplaint: assessComplaint.trim() || undefined,
+        diagnosis: assessDiagnosis.trim() || undefined,
+        vasPainScore: assessVas,
+        romNotes: assessRom.trim() || undefined,
+        mmtGrade: assessMmt.trim() || undefined,
+        clinicalNotes: assessNotes.trim() || undefined,
+        homeExercisePlan: assessHomeEx.trim() || undefined,
+      });
+      toast.success(`Saved assessment for ${updated.patientName}`);
+      setAssessVisit(null);
+      await loadAll();
+      if (createPlanAfter) {
+        openNewPlanFromVisit(updated);
+      }
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to save assessment');
+    } finally {
+      setSavingAssess(false);
+    }
+  };
+
+  const openNewPlanFromVisit = (v?: PhysioVisit) => {
+    resetPatientPicker();
+    if (v && v.patientId) {
+      setPickedPatient({
+        id: v.patientId,
+        fullName: v.patientName,
+        mrn: v.patientMrn || '',
+        phone: v.patientPhone || '',
+      } as PatientListItem);
+      setPlanVisitId(v.id);
+      setPlanDiagnosis(v.diagnosis || v.chiefComplaint || '');
+      setPlanRegion(v.bodyRegion || '');
+      setPlanConcession((v.concessionType as PhysioConcessionType) || 'NONE');
+      setPlanBaselineVas(String(v.vasPainScore ?? 7));
+    } else {
+      setPlanVisitId(undefined);
+      setPlanDiagnosis('');
+      setPlanRegion('');
+      setPlanConcession('NONE');
+      setPlanBaselineVas('7');
+    }
+    setPlanSessionsCount('10');
+    setPlanFreq('DAILY');
+    setPlanModalOpen(true);
+  };
+
+  const handleCreatePlan = async () => {
+    if (!pickedPatient) {
+      toast.error('Select a patient');
+      return;
+    }
+    if (!planDiagnosis.trim()) {
+      toast.error('Enter diagnosis / rehab goal');
+      return;
+    }
+    setSavingPlan(true);
+    try {
+      const pct = CONCESSION_OPTIONS.find((c) => c.value === planConcession)?.pct ?? 0;
+      await physioApi.createPlan({
+        patientId: pickedPatient.id,
+        visitId: planVisitId,
+        therapistName: planTherapist.trim() || 'Senior Physiotherapist',
+        diagnosis: planDiagnosis.trim(),
+        bodyRegion: planRegion.trim() || undefined,
+        recommendedModalities: planModalities.trim() || undefined,
+        plannedSessions: parseInt(planSessionsCount || '10', 10) || 10,
+        frequency: planFreq,
+        concessionType: planConcession,
+        concessionPercent: pct,
+        baselineVasPain: parseInt(planBaselineVas || '6', 10) || 6,
+      });
+      toast.success(`Created rehab plan for ${pickedPatient.fullName}`);
+      setPlanModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to create rehab plan');
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const openSessionModal = (opts?: { plan?: PhysioTreatmentPlan; visit?: PhysioVisit }) => {
+    resetPatientPicker();
+    setSessionCart([]);
+    setSessionSearch('');
+    setSessionCollectNow(false);
+    setSessionPayMethod('CASH');
+    setSessionRom('');
+    setSessionNotes('');
+    if (opts?.plan) {
+      if (opts.plan.patientId) {
+        setPickedPatient({
+          id: opts.plan.patientId,
+          fullName: opts.plan.patientName,
+          mrn: opts.plan.patientMrn || '',
+          phone: opts.plan.patientPhone || '',
+        } as PatientListItem);
+      }
+      setSessionPlanId(opts.plan.id);
+      setSessionVisitId(opts.plan.visitId ?? undefined);
+      setSessionTherapist(opts.plan.therapistName || 'Senior Physiotherapist');
+      setSessionConcession((opts.plan.concessionType as PhysioConcessionType) || 'NONE');
+      setSessionPreVas(String(opts.plan.latestVasPain ?? opts.plan.baselineVasPain ?? 6));
+      setSessionPostVas(String(Math.max(0, (opts.plan.latestVasPain ?? 6) - 2)));
+    } else if (opts?.visit) {
+      if (opts.visit.patientId) {
+        setPickedPatient({
+          id: opts.visit.patientId,
+          fullName: opts.visit.patientName,
+          mrn: opts.visit.patientMrn || '',
+          phone: opts.visit.patientPhone || '',
+        } as PatientListItem);
+      }
+      setSessionPlanId(undefined);
+      setSessionVisitId(opts.visit.id);
+      setSessionTherapist(opts.visit.doctorName || 'Senior Physiotherapist');
+      setSessionConcession((opts.visit.concessionType as PhysioConcessionType) || 'NONE');
+      setSessionPreVas(String(opts.visit.vasPainScore ?? 6));
+      setSessionPostVas(String(Math.max(0, (opts.visit.vasPainScore ?? 6) - 2)));
+    } else {
+      setSessionPlanId(undefined);
+      setSessionVisitId(undefined);
+      setSessionConcession('NONE');
+      setSessionPreVas('6');
+      setSessionPostVas('3');
+    }
+    setSessionModalOpen(true);
+  };
+
+  const handleCreateSession = async () => {
+    if (!pickedPatient) {
+      toast.error('Please select a patient');
+      return;
+    }
+    if (sessionCart.length === 0) {
+      toast.error('Select at least one therapy modality from the P1–P6 rate card');
+      return;
+    }
+    setSavingSession(true);
+    try {
+      await physioApi.createSession({
+        patientId: pickedPatient.id,
+        planId: sessionPlanId,
+        visitId: sessionVisitId,
+        therapistName: sessionTherapist.trim() || 'Senior Physiotherapist',
+        preVasPain: parseInt(sessionPreVas, 10),
+        postVasPain: parseInt(sessionPostVas, 10),
+        romProgress: sessionRom.trim() || undefined,
+        sessionNotes: sessionNotes.trim() || undefined,
+        concessionType: sessionConcession,
+        concessionPercent: sessionConcessionPct,
+        paidAmount: sessionCollectNow ? sessionNetNum : 0,
+        paymentMethod: sessionCollectNow ? sessionPayMethod : undefined,
+        items: sessionCart.map((c) => ({
+          modalityId: c.modalityId,
+          modalityCode: c.modalityCode,
+          modalityName: c.modalityName,
+          tierCode: c.tierCode,
+          bodyArea: c.bodyArea.trim() || undefined,
+          durationMin: c.durationMin,
+          unitPrice: c.unitPrice,
+          quantity: c.quantity,
+        })),
+      });
+      toast.success(
+        sessionCollectNow
+          ? `Therapy session logged & ${formatMoney(sessionNetNum)} collected`
+          : `Therapy session logged & sent to Billing Counter`,
+      );
+      setSessionModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to log therapy session');
+    } finally {
+      setSavingSession(false);
+    }
+  };
+
+  const handleIssueVisitBill = async (v: PhysioVisit) => {
+    try {
+      const inv = await physioApi.issueVisitInvoice(v.id);
+      toast.success(`Issued IRD Bill ${inv.invoiceNumber || '#' + inv.id}`);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to issue bill');
+    }
+  };
+
+  const handleIssueSessionBill = async (s: PhysioSession) => {
+    try {
+      const inv = await physioApi.issueSessionInvoice(s.id);
+      toast.success(`Issued IRD Bill ${inv.invoiceNumber || '#' + inv.id}`);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to issue bill');
+    }
+  };
+
+  const handleSeedRateCard = async () => {
+    try {
+      const seeded = await physioApi.seedStandardRateCard();
+      setCatalog(seeded);
+      toast.success(`Loaded ${seeded.length} Physiotherapy modalities (P1–P6 rate card)`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to seed standard rate card');
+    }
+  };
+
+  const openModalityModal = (m?: PhysioModality) => {
+    if (m) {
+      setEditModality(m);
+      setModCode(m.code);
+      setModName(m.name);
+      setModCategory(m.category);
+      setModHasTiers(m.hasTiers);
+      setModP1(String(m.priceP1));
+      setModP2(m.priceP2 != null ? String(m.priceP2) : '');
+      setModP3(m.priceP3 != null ? String(m.priceP3) : '');
+      setModP4(m.priceP4 != null ? String(m.priceP4) : '');
+      setModP5(m.priceP5 != null ? String(m.priceP5) : '');
+      setModP6(m.priceP6 != null ? String(m.priceP6) : '');
+      setModMins(String(m.defaultDurationMin));
+    } else {
+      setEditModality(null);
+      setModCode('');
+      setModName('');
+      setModCategory('ELECTROTHERAPY');
+      setModHasTiers(false);
+      setModP1('150');
+      setModP2('');
+      setModP3('');
+      setModP4('');
+      setModP5('');
+      setModP6('');
+      setModMins('20');
+    }
+    setModModalOpen(true);
+  };
+
+  const handleSaveModality = async () => {
+    if (!modCode.trim() || !modName.trim()) {
+      toast.error('Code and Name are required');
+      return;
+    }
+    setSavingMod(true);
+    try {
+      const payload = {
+        code: modCode.trim().toUpperCase(),
+        name: modName.trim(),
+        category: modCategory,
+        hasTiers: modHasTiers,
+        priceP1: parseFloat(modP1 || '0') || 0,
+        priceP2: modHasTiers && modP2 ? parseFloat(modP2) : null,
+        priceP3: modHasTiers && modP3 ? parseFloat(modP3) : null,
+        priceP4: modHasTiers && modP4 ? parseFloat(modP4) : null,
+        priceP5: modHasTiers && modP5 ? parseFloat(modP5) : null,
+        priceP6: modHasTiers && modP6 ? parseFloat(modP6) : null,
+        defaultDurationMin: parseInt(modMins || '20', 10) || 20,
+        active: true,
+      };
+      if (editModality) {
+        await physioApi.updateModality(editModality.id, payload);
+        toast.success(`Updated ${payload.name}`);
+      } else {
+        await physioApi.createModality(payload);
+        toast.success(`Added ${payload.name}`);
+      }
+      setModModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to save modality');
+    } finally {
+      setSavingMod(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-foreground">Physiotherapy &amp; Rehabilitation</h1>
+            <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+              P1–P6 Matrix · Rehab Suite
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-muted">
+            OPD assessments (VAS / ROM / MMT), multi-session rehab plans, tiered P1–P6 therapy billing, and Senior Citizen / Free concessions.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => void loadAll()} className="gap-1.5">
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </Button>
+          <Button variant="secondary" size="sm" onClick={openNewVisit} className="gap-1.5">
+            <UserCheck className="h-3.5 w-3.5" />
+            New OPD Visit
+          </Button>
+          <Button size="sm" onClick={() => openSessionModal()} className="gap-1.5">
+            <Activity className="h-3.5 w-3.5" />
+            Log Therapy Session (P1–P6)
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Today&apos;s OPD Visits</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
+              {stats?.todayVisits ?? 0}
+            </span>
+            <span className="text-xs text-muted">{stats?.waitingVisits ?? 0} in queue</span>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Active Rehab Plans</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+              {stats?.activePlans ?? 0}
+            </span>
+            <span className="text-xs text-muted">multi-day therapy</span>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Sessions Today</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold text-foreground tabular-nums">
+              {stats?.todaySessions ?? 0}
+            </span>
+            <span className="text-xs text-muted">{catalog.length} modalities</span>
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Today&apos;s Collection</div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-mono text-2xl font-bold text-success tabular-nums">
+              {formatMoney(stats?.todayRevenue ?? 0)}
+            </span>
+            {(stats?.unpaidPendingCount ?? 0) > 0 && (
+              <Link to="/app/billing-counter" className="text-xs font-medium text-warning hover:underline">
+                {stats?.unpaidPendingCount} pending at counter →
+              </Link>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 pb-2.5">
+        {[
+          { key: 'desk' as PhysioTab, label: 'Physio Desk & Queue', count: visits.length, icon: Stethoscope },
+          { key: 'plans' as PhysioTab, label: 'Rehab Plans & Attendance', count: plans.length, icon: CalendarCheck },
+          { key: 'sessions' as PhysioTab, label: 'Therapy Sessions', count: sessions.length, icon: Activity },
+          { key: 'catalog' as PhysioTab, label: 'P1–P6 Rate Card', count: catalog.length, icon: ClipboardList },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = activeTab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
+                active
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{t.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  active ? 'bg-white/20 text-primary-foreground' : 'bg-surface-muted text-foreground'
+                }`}
+              >
+                {t.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: PHYSIO DESK & QUEUE */}
+      {activeTab === 'desk' && (
+        <Card className="overflow-hidden">
+          {loading ? (
+            <div className="p-8 text-center text-sm text-muted">Loading physiotherapy visits...</div>
+          ) : visits.length === 0 ? (
+            <div className="p-10 text-center space-y-2">
+              <HeartPulse className="mx-auto h-8 w-8 text-muted/60" />
+              <div className="text-sm font-semibold text-foreground">No physiotherapy visits yet</div>
+              <p className="text-xs text-muted">
+                Check in a patient for OPD consultation (NPR 600) or log a direct therapy session using the P1–P6 rate card.
+              </p>
+              <div className="pt-2 flex justify-center gap-2">
+                <Button size="sm" onClick={openNewVisit}>New OPD Visit</Button>
+                <Button size="sm" variant="secondary" onClick={() => openSessionModal()}>Log Therapy Session</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-muted/50 text-[11px] uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Token / Visit #</th>
+                    <th className="px-4 py-3">Patient</th>
+                    <th className="px-4 py-3">Region &amp; Diagnosis</th>
+                    <th className="px-4 py-3">VAS Pain</th>
+                    <th className="px-4 py-3">Fee / Payment</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {visits.map((v) => (
+                    <tr key={v.id} className="hover:bg-surface-muted/25">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 font-mono text-xs font-bold text-primary">
+                            {v.tokenNumber ?? '—'}
+                          </span>
+                          <div>
+                            <div className="font-mono font-semibold text-foreground">{v.visitNumber}</div>
+                            <div className="text-[10px] text-muted">{v.visitDate}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-foreground">{v.patientName}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-muted">
+                          {v.patientMrn && <span className="font-mono">{v.patientMrn}</span>}
+                          {v.patientPhone && <span>· {v.patientPhone}</span>}
+                        </div>
+                        <div className="mt-1">{concessionBadge(v.concessionType, v.concessionPercent)}</div>
+                      </td>
+                      <td className="px-4 py-3 max-w-xs">
+                        <div className="font-medium text-foreground">{v.bodyRegion || 'General Assessment'}</div>
+                        <div className="truncate text-[11px] text-muted">
+                          {v.diagnosis || v.chiefComplaint || 'Pending assessment'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {v.vasPainScore != null ? (
+                          <span className={`font-mono text-sm ${vasColor(v.vasPainScore)}`}>
+                            {v.vasPainScore}/10
+                          </span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-semibold text-foreground tabular-nums">
+                          {formatMoney(v.netFee)}
+                        </div>
+                        <span
+                          className={`mt-0.5 inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${paymentBadge(v.paymentStatus)}`}
+                        >
+                          {v.paymentStatus}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="rounded-md border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-foreground">
+                          {v.status.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <Button size="sm" variant="secondary" onClick={() => openAssessModal(v)}>
+                            Assess
+                          </Button>
+                          <Button size="sm" variant="secondary" onClick={() => openSessionModal({ visit: v })}>
+                            + Therapy
+                          </Button>
+                          {!v.invoiceId && v.netFee > 0 && (
+                            <Button size="sm" variant="ghost" onClick={() => void handleIssueVisitBill(v)}>
+                              <Receipt className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* TAB 2: REHAB PLANS & ATTENDANCE */}
+      {activeTab === 'plans' && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => openNewPlanFromVisit()} className="gap-1.5">
+              <Plus className="h-3.5 w-3.5" />
+              New Multi-Session Rehab Plan
+            </Button>
+          </div>
+          {plans.length === 0 ? (
+            <Card className="p-10 text-center text-sm text-muted">
+              No active rehab plans yet. Create a 7 / 10 / 15-day treatment plan to track daily attendance and VAS pain recovery.
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {plans.map((p) => {
+                const pct = Math.min(100, Math.round((p.completedSessions / Math.max(1, p.plannedSessions)) * 100));
+                return (
+                  <Card key={p.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-primary">{p.planNumber}</span>
+                          <span className="rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase">
+                            {p.status}
+                          </span>
+                          {concessionBadge(p.concessionType, p.concessionPercent)}
+                        </div>
+                        <div className="mt-1 text-sm font-bold text-foreground">{p.patientName}</div>
+                        <div className="text-xs text-muted">
+                          {p.diagnosis} {p.bodyRegion ? `· ${p.bodyRegion}` : ''}
+                        </div>
+                      </div>
+                      {p.status === 'ACTIVE' && (
+                        <Button size="sm" onClick={() => openSessionModal({ plan: p })} className="gap-1 shrink-0">
+                          <Activity className="h-3.5 w-3.5" />
+                          Log Session
+                        </Button>
+                      )}
+                    </div>
+
+                    {p.recommendedModalities && (
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">Protocol:</span> {p.recommendedModalities}
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-muted">
+                          Attendance: <strong className="font-mono text-foreground">{p.completedSessions} / {p.plannedSessions}</strong> sessions ({p.frequency.replace('_', ' ')})
+                        </span>
+                        {p.baselineVasPain != null && (
+                          <span className="text-xs">
+                            Pain VAS:{' '}
+                            <strong className="font-mono text-foreground">{p.baselineVasPain}</strong>
+                            {p.latestVasPain != null && p.latestVasPain !== p.baselineVasPain && (
+                              <>
+                                {' → '}
+                                <strong className="font-mono text-success">{p.latestVasPain}</strong>
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: DAILY THERAPY SESSIONS */}
+      {activeTab === 'sessions' && (
+        <Card className="overflow-hidden">
+          {sessions.length === 0 ? (
+            <div className="p-10 text-center text-sm text-muted">
+              No therapy sessions logged yet. Click &ldquo;Log Therapy Session (P1–P6)&rdquo; to record modalities.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-muted/50 text-[11px] uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Session #</th>
+                    <th className="px-4 py-3">Patient</th>
+                    <th className="px-4 py-3">Modalities Applied (P1–P6)</th>
+                    <th className="px-4 py-3">Pre → Post VAS</th>
+                    <th className="px-4 py-3 text-right">Net Amount</th>
+                    <th className="px-4 py-3">Payment</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {sessions.map((s) => (
+                    <tr key={s.id} className="hover:bg-surface-muted/25">
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-semibold text-foreground">{s.sessionNumber}</div>
+                        <div className="text-[10px] text-muted">
+                          {s.sessionDate} {s.sessionIndex ? `· Day #${s.sessionIndex}` : ''}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-foreground">{s.patientName}</div>
+                        <div className="mt-0.5">{concessionBadge(s.concessionType, s.concessionPercent)}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {s.items.map((it) => (
+                            <span
+                              key={it.id}
+                              className="inline-flex items-center gap-1 rounded border border-border bg-surface-muted/70 px-1.5 py-0.5 text-[10px] font-medium"
+                            >
+                              <span className="font-semibold text-foreground">{it.modalityCode}</span>
+                              <span className="text-primary font-mono">{it.tierCode}</span>
+                              <span className="text-muted font-mono">{formatMoney(it.lineTotal)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono">
+                        {s.preVasPain != null ? (
+                          <span>
+                            <span className={vasColor(s.preVasPain)}>{s.preVasPain}</span>
+                            {' → '}
+                            <span className={vasColor(s.postVasPain)}>{s.postVasPain ?? '—'}</span>
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="font-mono font-semibold text-foreground tabular-nums">
+                          {formatMoney(s.netAmount)}
+                        </div>
+                        {s.discountAmount > 0 && (
+                          <div className="text-[10px] text-success">-{formatMoney(s.discountAmount)} off</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${paymentBadge(s.paymentStatus)}`}
+                        >
+                          {s.paymentStatus}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {!s.invoiceId && s.netAmount > 0 ? (
+                          <Button size="sm" variant="secondary" onClick={() => void handleIssueSessionBill(s)}>
+                            Issue IRD Bill
+                          </Button>
+                        ) : s.invoiceNumber ? (
+                          <span className="font-mono text-[11px] text-muted">{s.invoiceNumber}</span>
+                        ) : (
+                          <CheckCircle2 className="ml-auto h-4 w-4 text-success" />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* TAB 4: P1-P6 MATRIX RATE CARD */}
+      {activeTab === 'catalog' && (
+        <div className="space-y-3">
+          <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <div className="relative min-w-[220px] max-w-xs flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                <Input
+                  className="pl-9 h-9 text-xs"
+                  placeholder="Search modality (UST, IFT, TENS, Laser...)"
+                  value={catSearch}
+                  onChange={(e) => setCatSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {Object.entries(CATEGORY_LABELS).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setCatFilter(k)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition ${
+                      catFilter === k
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-surface text-foreground hover:bg-surface-muted'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => void handleSeedRateCard()} className="gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" />
+                Load 27 Standard Modalities
+              </Button>
+              <Button size="sm" onClick={() => openModalityModal()} className="gap-1.5">
+                <Plus className="h-3.5 w-3.5" />
+                Add Modality
+              </Button>
+            </div>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-muted/50 text-[11px] uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="px-4 py-3">Code</th>
+                    <th className="px-4 py-3">Treatment / Modality</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-3 py-3 text-right">P1</th>
+                    <th className="px-3 py-3 text-right">P2</th>
+                    <th className="px-3 py-3 text-right">P3</th>
+                    <th className="px-3 py-3 text-right">P4</th>
+                    <th className="px-3 py-3 text-right">P5</th>
+                    <th className="px-3 py-3 text-right">P6</th>
+                    <th className="px-3 py-3 text-right">Edit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {filteredCatalog.map((m) => (
+                    <tr key={m.id} className="hover:bg-surface-muted/25">
+                      <td className="px-4 py-2.5 font-mono font-semibold text-primary">{m.code}</td>
+                      <td className="px-4 py-2.5 font-medium text-foreground">{m.name}</td>
+                      <td className="px-4 py-2.5 text-muted">{CATEGORY_LABELS[m.category] || m.category}</td>
+                      {TIERS.map((tier) => {
+                        const val = priceOfTier(m, tier);
+                        return (
+                          <td key={tier} className="px-3 py-2.5 text-right font-mono tabular-nums">
+                            {val != null ? (
+                              <span className="font-semibold text-foreground">{val}</span>
+                            ) : (
+                              <span className="text-muted/40">—</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="px-3 py-2.5 text-right">
+                        <Button size="sm" variant="ghost" onClick={() => openModalityModal(m)}>
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* MODAL 1: NEW PHYSIO OPD VISIT */}
+      <Modal
+        open={visitModalOpen}
+        onClose={() => !savingVisit && setVisitModalOpen(false)}
+        title="New Physiotherapy OPD Visit"
+        description="Register consultation check-in (default OPD charge NPR 600) with Senior Citizen 15% or Indigent 100% concession"
+        size="lg"
+        footer={
+          <div className="flex w-full items-center justify-between gap-3">
+            <div className="text-xs text-muted">
+              Net OPD Fee:{' '}
+              <strong className="font-mono text-base font-bold text-foreground tabular-nums">
+                {formatMoney(visitNetNum)}
+              </strong>
+              {visitDiscNum > 0 && (
+                <span className="ml-2 text-success">(Saved {formatMoney(visitDiscNum)})</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setVisitModalOpen(false)} disabled={savingVisit}>
+                Cancel
+              </Button>
+              <Button onClick={() => void handleCreateVisit()} disabled={savingVisit}>
+                {savingVisit ? 'Checking in...' : visitCollectNow ? `Check In & Collect ${formatMoney(visitNetNum)}` : 'Check In (Send to Billing)'}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {/* Patient Picker */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted">Patient *</label>
+            {pickedPatient ? (
+              <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+                <div>
+                  <span className="font-semibold text-foreground">{pickedPatient.fullName}</span>
+                  <span className="ml-2 font-mono text-muted">{pickedPatient.mrn}</span>
+                  {pickedPatient.phone && <span className="ml-2 text-muted">· {pickedPatient.phone}</span>}
+                </div>
+                <button
+                  type="button"
+                  onClick={resetPatientPicker}
+                  className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <Input
+                  placeholder="Search patient by name, MRN, or phone..."
+                  value={patientQuery}
+                  onChange={(e) => setPatientQuery(e.target.value)}
+                />
+                {patientResults.length > 0 && (
+                  <div className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg divide-y divide-border/60">
+                    {patientResults.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setPickedPatient(p);
+                          setPatientResults([]);
+                        }}
+                        className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-surface-muted cursor-pointer"
+                      >
+                        <span className="font-medium text-foreground">{p.fullName}</span>
+                        <span className="font-mono text-muted">{p.mrn} · {p.phone}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Physiotherapist / Doctor</label>
+              <Input value={visitDoctor} onChange={(e) => setVisitDoctor(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Visit Type</label>
+              <Select
+                value={visitType}
+                onChange={(e) => setVisitType(e.target.value)}
+                options={[
+                  { value: 'NEW_CONSULTATION', label: 'New OPD Consultation' },
+                  { value: 'FOLLOW_UP', label: 'Follow-Up Assessment' },
+                  { value: 'THERAPY_ONLY', label: 'Direct Therapy Check-In' },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Body Region / Area</label>
+              <Input
+                placeholder="e.g. Lumbar Spine, Right Shoulder, Left Knee"
+                value={visitRegion}
+                onChange={(e) => setVisitRegion(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">OPD Charge (NPR)</label>
+              <Input
+                type="number"
+                className="font-mono"
+                value={visitFee}
+                onChange={(e) => setVisitFee(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Chief Complaint</label>
+            <Input
+              placeholder="e.g. Lower back pain radiating to left leg for 2 weeks"
+              value={visitComplaint}
+              onChange={(e) => setVisitComplaint(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Concession / Citizen Charter Policy</label>
+              <Select
+                value={visitConcession}
+                onChange={(e) => setVisitConcession(e.target.value as PhysioConcessionType)}
+                options={CONCESSION_OPTIONS.map((c) => ({ value: c.value, label: c.label }))}
+              />
+            </div>
+            <div className="flex flex-col justify-end">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={visitCollectNow}
+                  onChange={(e) => setVisitCollectNow(e.target.checked)}
+                />
+                Collect payment at Physio Desk now (otherwise sends to Billing Counter)
+              </label>
+              {visitCollectNow && (
+                <div className="mt-2">
+                  <Select
+                    size="sm"
+                    value={visitPayMethod}
+                    onChange={(e) => setVisitPayMethod(e.target.value)}
+                    options={[
+                      { value: 'CASH', label: 'Cash' },
+                      { value: 'DIGITAL_WALLET', label: 'QR / Fonepay / eSewa' },
+                      { value: 'CARD', label: 'Card POS' },
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* MODAL 2: CLINICAL ASSESSMENT (VAS / ROM / MMT / HOME EXERCISE) */}
+      <Modal
+        open={Boolean(assessVisit)}
+        onClose={() => !savingAssess && setAssessVisit(null)}
+        title={`Physio Clinical Assessment · ${assessVisit?.patientName || ''}`}
+        description={assessVisit ? `${assessVisit.visitNumber} · ${assessVisit.patientMrn || ''}` : undefined}
+        size="lg"
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <Button variant="secondary" onClick={() => setAssessVisit(null)} disabled={savingAssess}>
+              Cancel
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => void handleSaveAssessment(true)} disabled={savingAssess}>
+                Save &amp; Create Rehab Plan
+              </Button>
+              <Button onClick={() => void handleSaveAssessment(false)} disabled={savingAssess}>
+                {savingAssess ? 'Saving...' : 'Save Assessment'}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        {assessVisit && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Visit Status</label>
+                <Select
+                  value={assessStatus}
+                  onChange={(e) => setAssessStatus(e.target.value)}
+                  options={[
+                    { value: 'WAITING', label: 'Waiting' },
+                    { value: 'IN_ASSESSMENT', label: 'In Assessment' },
+                    { value: 'COMPLETED', label: 'Completed' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Body Region</label>
+                <Input value={assessRegion} onChange={(e) => setAssessRegion(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">MMT Muscle Grade</label>
+                <Select
+                  value={assessMmt}
+                  onChange={(e) => setAssessMmt(e.target.value)}
+                  options={[
+                    { value: '5/5 (Normal)', label: '5/5 — Normal' },
+                    { value: '4/5 (Good)', label: '4/5 — Good' },
+                    { value: '3/5 (Fair)', label: '3/5 — Fair (Against Gravity)' },
+                    { value: '2/5 (Poor)', label: '2/5 — Poor' },
+                    { value: '1/5 (Trace)', label: '1/5 — Trace' },
+                    { value: '0/5 (Zero)', label: '0/5 — Zero' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            {/* VAS Pain Scale 0-10 */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <label className="font-medium text-muted">VAS Pain Score (0 = No Pain, 10 = Severe)</label>
+                <span className={`font-mono text-sm ${vasColor(assessVas)}`}>{assessVas} / 10</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={10}
+                value={assessVas}
+                onChange={(e) => setAssessVas(Number(e.target.value))}
+                className="w-full accent-primary cursor-pointer"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Diagnosis</label>
+                <Input
+                  placeholder="e.g. L4-L5 Disc Prolapse / Frozen Shoulder / OA Knee"
+                  value={assessDiagnosis}
+                  onChange={(e) => setAssessDiagnosis(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted">Range of Motion (ROM / Goniometry)</label>
+                <Input
+                  placeholder="e.g. Flexion 110°, Abduction 95°, SLR 45° (+)"
+                  value={assessRom}
+                  onChange={(e) => setAssessRom(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Home Exercise Prescription</label>
+              <textarea
+                rows={3}
+                className="w-full rounded-lg border border-input bg-surface px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                placeholder="e.g. 1. Cat-camel stretch 10 reps × 2 daily  2. Isometric quad sets 15 reps  3. Warm compress 15 min before bed"
+                value={assessHomeEx}
+                onChange={(e) => setAssessHomeEx(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* MODAL 3: NEW MULTI-SESSION REHAB PLAN */}
+      <Modal
+        open={planModalOpen}
+        onClose={() => !savingPlan && setPlanModalOpen(false)}
+        title="Create Multi-Session Rehab Plan"
+        size="lg"
+        footer={
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => setPlanModalOpen(false)} disabled={savingPlan}>
+              Cancel
+            </Button>
+            <Button onClick={() => void handleCreatePlan()} disabled={savingPlan}>
+              {savingPlan ? 'Creating...' : 'Create Rehab Plan'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted">Patient *</label>
+            {pickedPatient ? (
+              <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+                <span className="font-semibold text-foreground">{pickedPatient.fullName} ({pickedPatient.mrn})</span>
+                <button type="button" onClick={resetPatientPicker} className="text-primary hover:underline cursor-pointer">
+                  Change
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <Input
+                  placeholder="Search patient..."
+                  value={patientQuery}
+                  onChange={(e) => setPatientQuery(e.target.value)}
+                />
+                {patientResults.length > 0 && (
+                  <div className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg divide-y divide-border/60">
+                    {patientResults.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setPickedPatient(p);
+                          setPatientResults([]);
+                        }}
+                        className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-surface-muted cursor-pointer"
+                      >
+                        <span className="font-medium text-foreground">{p.fullName}</span>
+                        <span className="font-mono text-muted">{p.mrn}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Diagnosis *</label>
+              <Input
+                placeholder="e.g. Cervical Spondylosis / Post-ACL Rehab"
+                value={planDiagnosis}
+                onChange={(e) => setPlanDiagnosis(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Body Region</label>
+              <Input
+                placeholder="e.g. Cervical Spine / Left Knee"
+                value={planRegion}
+                onChange={(e) => setPlanRegion(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Planned Sessions</label>
+              <Input type="number" min="1" value={planSessionsCount} onChange={(e) => setPlanSessionsCount(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Frequency</label>
+              <Select
+                value={planFreq}
+                onChange={(e) => setPlanFreq(e.target.value)}
+                options={[
+                  { value: 'DAILY', label: 'Daily' },
+                  { value: 'ALTERNATE_DAYS', label: 'Alternate Days' },
+                  { value: 'THRICE_WEEKLY', label: '3× Weekly' },
+                  { value: 'WEEKLY', label: 'Weekly' },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Concession Policy</label>
+              <Select
+                value={planConcession}
+                onChange={(e) => setPlanConcession(e.target.value as PhysioConcessionType)}
+                options={CONCESSION_OPTIONS.map((c) => ({ value: c.value, label: c.label }))}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Baseline VAS Pain (0–10)</label>
+              <Input type="number" min="0" max="10" value={planBaselineVas} onChange={(e) => setPlanBaselineVas(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Recommended Modalities</label>
+            <Input
+              value={planModalities}
+              onChange={(e) => setPlanModalities(e.target.value)}
+              placeholder="e.g. UST (P2), IFT (P1), Therapeutic Exercise"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* MODAL 4: WIDE 2-COLUMN P1-P6 THERAPY SESSION PICKER */}
+      <Modal
+        open={sessionModalOpen}
+        onClose={() => !savingSession && setSessionModalOpen(false)}
+        title="Log Physiotherapy Session · P1–P6 Matrix Picker"
+        description="Tap any modality tier (P1–P6) to add to today's session — auto-applies Senior Citizen 15% or Indigent 100% concession"
+        size="2xl"
+        flush
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 text-xs text-muted">
+              <span>{sessionCart.length} modalities selected</span>
+              <span className="text-border">·</span>
+              <span>
+                Net Payable:{' '}
+                <strong className="font-mono text-base font-bold text-foreground tabular-nums">
+                  {formatMoney(sessionNetNum)}
+                </strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setSessionModalOpen(false)} disabled={savingSession}>
+                Cancel
+              </Button>
+              <Button onClick={() => void handleCreateSession()} disabled={savingSession} className="gap-1.5 px-5">
+                <CreditCard className="h-4 w-4" />
+                {savingSession
+                  ? 'Saving...'
+                  : sessionCollectNow
+                    ? `Log & Collect ${formatMoney(sessionNetNum)}`
+                    : 'Log & Send to Billing Counter'}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x lg:divide-border/60">
+          {/* LEFT: P1-P6 Modality Matrix Picker */}
+          <div className="lg:col-span-7 p-5 space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <Input
+                className="pl-9 h-9 text-xs"
+                placeholder="Filter modalities (UST, IFT, MHT, TENS, PM, HSM, Laser, Acupuncture...)"
+                value={sessionSearch}
+                onChange={(e) => setSessionSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="max-h-[56vh] overflow-y-auto divide-y divide-border/50 border-y border-border/60">
+              {sessionPickerCatalog.map((m) => (
+                <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-foreground">{m.name}</div>
+                    <div className="font-mono text-[10px] text-muted">{m.code} · {m.defaultDurationMin} min</div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {TIERS.map((tier) => {
+                      const price = priceOfTier(m, tier);
+                      if (price == null) return null;
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => addModalityToSession(m, tier, price)}
+                          className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-surface px-2 py-1 text-[11px] font-medium hover:border-primary hover:bg-primary/10 hover:text-primary transition cursor-pointer"
+                        >
+                          {m.hasTiers && <span className="font-mono text-[10px] text-muted">{tier}</span>}
+                          <span className="font-mono font-semibold tabular-nums">{price}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* RIGHT: Patient, Selected Modalities, VAS & Concession */}
+          <div className="lg:col-span-5 bg-surface-muted/20 p-5 space-y-4">
+            {/* Patient */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted">Patient *</label>
+              {pickedPatient ? (
+                <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
+                  <div>
+                    <span className="font-semibold text-foreground">{pickedPatient.fullName}</span>
+                    <span className="ml-2 font-mono text-muted">{pickedPatient.mrn}</span>
+                  </div>
+                  <button type="button" onClick={resetPatientPicker} className="text-primary hover:underline cursor-pointer">
+                    Change
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Input
+                    className="h-9 text-xs"
+                    placeholder="Search patient by name, MRN, phone..."
+                    value={patientQuery}
+                    onChange={(e) => setPatientQuery(e.target.value)}
+                  />
+                  {patientResults.length > 0 && (
+                    <div className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-border bg-surface shadow-lg divide-y divide-border/60">
+                      {patientResults.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setPickedPatient(p);
+                            setPatientResults([]);
+                          }}
+                          className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-surface-muted cursor-pointer"
+                        >
+                          <span className="font-medium text-foreground">{p.fullName}</span>
+                          <span className="font-mono text-muted">{p.mrn}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Selected Modalities Cart */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Selected Modalities ({sessionCart.length})
+              </div>
+              {sessionCart.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted">
+                  Tap any price button (P1–P6) on the left to add therapy modalities.
+                </div>
+              ) : (
+                <div className="max-h-40 divide-y divide-border/50 overflow-y-auto border-y border-border/60 text-xs">
+                  {sessionCart.map((c) => (
+                    <div key={c.uid} className="flex items-center justify-between gap-2 py-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-foreground truncate">
+                          {c.modalityCode} <span className="font-mono text-primary">({c.tierCode})</span>
+                          {c.quantity > 1 && <span className="ml-1 text-muted">×{c.quantity}</span>}
+                        </div>
+                        <div className="text-[10px] text-muted truncate">{c.modalityName}</div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-semibold tabular-nums">
+                          {formatMoney(c.unitPrice * c.quantity)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSessionCart((prev) => prev.filter((x) => x.uid !== c.uid))}
+                          className="text-danger hover:opacity-80 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Concession & VAS */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="col-span-2">
+                <label className="mb-1 block text-[11px] font-medium text-muted">Concession Policy</label>
+                <Select
+                  size="sm"
+                  value={sessionConcession}
+                  onChange={(e) => setSessionConcession(e.target.value as PhysioConcessionType)}
+                  options={CONCESSION_OPTIONS.map((c) => ({ value: c.value, label: c.label }))}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Pre-Session VAS (0–10)</label>
+                <Input type="number" min="0" max="10" className="h-8 text-xs font-mono" value={sessionPreVas} onChange={(e) => setSessionPreVas(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Post-Session VAS (0–10)</label>
+                <Input type="number" min="0" max="10" className="h-8 text-xs font-mono" value={sessionPostVas} onChange={(e) => setSessionPostVas(e.target.value)} />
+              </div>
+            </div>
+
+            {/* Totals + Payment Option */}
+            <div className="space-y-1.5 border-t border-border/60 pt-3 text-xs">
+              <div className="flex justify-between text-muted">
+                <span>Gross Total</span>
+                <span className="font-mono tabular-nums">{formatMoney(sessionGrossNum)}</span>
+              </div>
+              {sessionDiscNum > 0 && (
+                <div className="flex justify-between font-medium text-success">
+                  <span>Concession ({sessionConcessionPct}%)</span>
+                  <span className="font-mono tabular-nums">-{formatMoney(sessionDiscNum)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm font-bold text-foreground">
+                <span>Net Payable</span>
+                <span className="font-mono tabular-nums">{formatMoney(sessionNetNum)}</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sessionCollectNow}
+                  onChange={(e) => setSessionCollectNow(e.target.checked)}
+                />
+                Collect now at Physio Desk (uncheck to send to Billing Counter)
+              </label>
+              {sessionCollectNow && (
+                <Select
+                  size="sm"
+                  value={sessionPayMethod}
+                  onChange={(e) => setSessionPayMethod(e.target.value)}
+                  options={[
+                    { value: 'CASH', label: 'Cash' },
+                    { value: 'DIGITAL_WALLET', label: 'QR / Fonepay / eSewa' },
+                    { value: 'CARD', label: 'Card POS' },
+                  ]}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* MODAL 5: ADD / EDIT MODALITY RATE CARD */}
+      <Modal
+        open={modModalOpen}
+        onClose={() => !savingMod && setModModalOpen(false)}
+        title={editModality ? `Edit Modality · ${editModality.code}` : 'Add Physiotherapy Modality'}
+        size="md"
+        footer={
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => setModModalOpen(false)} disabled={savingMod}>
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSaveModality()} disabled={savingMod}>
+              {savingMod ? 'Saving...' : 'Save Modality'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Code *</label>
+              <Input value={modCode} onChange={(e) => setModCode(e.target.value)} placeholder="e.g. UST" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">Category</label>
+              <Select
+                value={modCategory}
+                onChange={(e) => setModCategory(e.target.value)}
+                options={Object.entries(CATEGORY_LABELS)
+                  .filter(([k]) => k !== 'ALL')
+                  .map(([k, v]) => ({ value: k, label: v }))}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted">Modality Name *</label>
+            <Input value={modName} onChange={(e) => setModName(e.target.value)} placeholder="e.g. UST (Ultrasound Therapy)" />
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+            <input type="checkbox" checked={modHasTiers} onChange={(e) => setModHasTiers(e.target.checked)} />
+            Supports P1–P6 multi-point tiered pricing
+          </label>
+          <div className="grid grid-cols-3 gap-2.5">
+            <div>
+              <label className="mb-1 block text-[11px] text-muted">{modHasTiers ? 'P1 (NPR)' : 'Rate (NPR)'}</label>
+              <Input type="number" className="font-mono" value={modP1} onChange={(e) => setModP1(e.target.value)} />
+            </div>
+            {modHasTiers && (
+              <>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">P2 (NPR)</label>
+                  <Input type="number" className="font-mono" value={modP2} onChange={(e) => setModP2(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">P3 (NPR)</label>
+                  <Input type="number" className="font-mono" value={modP3} onChange={(e) => setModP3(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">P4 (NPR)</label>
+                  <Input type="number" className="font-mono" value={modP4} onChange={(e) => setModP4(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">P5 (NPR)</label>
+                  <Input type="number" className="font-mono" value={modP5} onChange={(e) => setModP5(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-muted">P6 (NPR)</label>
+                  <Input type="number" className="font-mono" value={modP6} onChange={(e) => setModP6(e.target.value)} />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

@@ -155,6 +155,15 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    heading: 'Physiotherapy & Rehab',
+    items: [
+      { label: 'Physio Desk & Queue', to: '/app/physiotherapy', icon: FlatTokenTicketIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
+      { label: 'Rehab Plans & Attendance', to: '/app/physiotherapy/plans', icon: FlatFrontDeskAppointmentsIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
+      { label: 'Therapy Sessions', to: '/app/physiotherapy/sessions', icon: FlatDoctorDeskIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
+      { label: 'P1–P6 Rate Card', to: '/app/physiotherapy/catalog', icon: FlatFinSalesBookIcon, anyPermission: [PERMISSIONS.PHYSIO_READ] },
+    ],
+  },
+  {
     heading: 'Laboratory',
     items: [
       { label: 'Lab orders', to: '/app/orders', icon: FlatLabOrderIcon, anyPermission: [PERMISSIONS.LAB_ORDER_READ] },

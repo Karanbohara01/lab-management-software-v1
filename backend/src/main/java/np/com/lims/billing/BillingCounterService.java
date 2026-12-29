@@ -55,6 +55,12 @@ import np.com.lims.pharmacy.entity.PharmacySale;
 import np.com.lims.pharmacy.repository.PharmacyPrescriptionRepository;
 import np.com.lims.pharmacy.repository.PharmacySaleRepository;
 import np.com.lims.pharmacy.service.PharmacyDispenseService;
+import np.com.lims.physiotherapy.dto.PhysioDtos;
+import np.com.lims.physiotherapy.entity.PhysioSession;
+import np.com.lims.physiotherapy.entity.PhysioVisit;
+import np.com.lims.physiotherapy.repository.PhysioSessionRepository;
+import np.com.lims.physiotherapy.repository.PhysioVisitRepository;
+import np.com.lims.physiotherapy.service.PhysioService;
 import np.com.lims.sample.SampleRepository;
 import np.com.lims.sample.entity.Sample;
 import np.com.lims.sample.entity.SampleStatus;
@@ -140,6 +146,9 @@ public class BillingCounterService {
     private final PharmacyPrescriptionRepository pharmacyPrescriptionRepository;
     private final IpdAdmissionRepository ipdAdmissionRepository;
     private final IpdService ipdService;
+    private final PhysioVisitRepository physioVisitRepository;
+    private final PhysioSessionRepository physioSessionRepository;
+    private final PhysioService physioService;
     private final SampleRepository sampleRepository;
     private final LaboratoryProfileService laboratoryProfileService;
     private final SequenceService sequenceService;
@@ -175,6 +184,9 @@ public class BillingCounterService {
                                  PharmacyPrescriptionRepository pharmacyPrescriptionRepository,
                                  IpdAdmissionRepository ipdAdmissionRepository,
                                  IpdService ipdService,
+                                 PhysioVisitRepository physioVisitRepository,
+                                 PhysioSessionRepository physioSessionRepository,
+                                 PhysioService physioService,
                                  SampleRepository sampleRepository,
                                  LaboratoryProfileService laboratoryProfileService,
                                  SequenceService sequenceService,
@@ -209,6 +221,9 @@ public class BillingCounterService {
         this.pharmacyPrescriptionRepository = pharmacyPrescriptionRepository;
         this.ipdAdmissionRepository = ipdAdmissionRepository;
         this.ipdService = ipdService;
+        this.physioVisitRepository = physioVisitRepository;
+        this.physioSessionRepository = physioSessionRepository;
+        this.physioService = physioService;
         this.sampleRepository = sampleRepository;
         this.laboratoryProfileService = laboratoryProfileService;
         this.sequenceService = sequenceService;
@@ -960,6 +975,60 @@ public class BillingCounterService {
             ));
         }
 
+        // 6d. Unpaid Physiotherapy OPD Visits & Therapy Sessions
+        for (PhysioVisit pv : physioVisitRepository.findUnpaidForCounter(normalized, limit)) {
+            BigDecimal net = nvl(pv.getNetFee());
+            BigDecimal paid = nvl(pv.getPaidAmount());
+            BigDecimal bal = net.subtract(paid).max(BigDecimal.ZERO);
+            if (bal.signum() <= 0) continue;
+            all.add(new PendingDueItem(
+                    "PHYSIO_VISIT",
+                    pv.getId(),
+                    pv.getVisitNumber(),
+                    pv.getPatientId(),
+                    pv.getPatientName(),
+                    pv.getPatientMrn(),
+                    pv.getPatientPhone(),
+                    "PHYSIOTHERAPY",
+                    "Physiotherapy OPD Consultation" + (pv.getBodyRegion() != null && !pv.getBodyRegion().isBlank() ? " (" + pv.getBodyRegion() + ")" : ""),
+                    pv.getDoctorName(),
+                    pv.getStatus(),
+                    net,
+                    paid,
+                    bal,
+                    pv.getCreatedAt()
+            ));
+        }
+        for (PhysioSession ps : physioSessionRepository.findUnpaidForCounter(normalized, limit)) {
+            BigDecimal net = nvl(ps.getNetAmount());
+            BigDecimal paid = nvl(ps.getPaidAmount());
+            BigDecimal bal = net.subtract(paid).max(BigDecimal.ZERO);
+            if (bal.signum() <= 0) continue;
+            String modList = ps.getItems() == null || ps.getItems().isEmpty()
+                    ? "Physiotherapy Session"
+                    : ps.getItems().stream()
+                    .map(it -> it.getModalityCode() + " (" + it.getTierCode() + ")")
+                    .limit(4)
+                    .collect(Collectors.joining(", "));
+            all.add(new PendingDueItem(
+                    "PHYSIO_SESSION",
+                    ps.getId(),
+                    ps.getSessionNumber(),
+                    ps.getPatientId(),
+                    ps.getPatientName(),
+                    ps.getPatientMrn(),
+                    ps.getPatientPhone(),
+                    "PHYSIOTHERAPY",
+                    "Therapy Session: " + modList,
+                    ps.getTherapistName(),
+                    ps.getStatus(),
+                    net,
+                    paid,
+                    bal,
+                    ps.getCreatedAt()
+            ));
+        }
+
         // 7. Already-issued unpaid / partially paid Invoices
         for (Invoice i : invoiceRepository.findPendingDueInvoices(normalized, limit)) {
             all.add(new PendingDueItem(
@@ -1039,6 +1108,8 @@ public class BillingCounterService {
                 case "DERM_HAIR_TRANSPLANT" -> settleDermHairTransplant(item.id(), pool, percentDiscount, remainingFlatDiscount, req.buyerPan(), combinedNote);
                 case "PHARMACY_SALE" -> settlePharmacySale(item.id(), pool);
                 case "IPD_ADMISSION" -> settleIpdAdmission(item.id(), pool, combinedNote);
+                case "PHYSIO_VISIT" -> settlePhysioVisit(item.id(), pool, percentDiscount, remainingFlatDiscount);
+                case "PHYSIO_SESSION" -> settlePhysioSession(item.id(), pool, percentDiscount, remainingFlatDiscount);
                 default -> throw ApiException.badRequest("Unsupported billing item kind: " + kind);
             };
 
@@ -1581,6 +1652,108 @@ public class BillingCounterService {
         );
     }
 
+    private SettlementOutcome settlePhysioVisit(Long visitId, List<MutableTender> pool,
+                                                BigDecimal percentDiscount, BigDecimal[] remainingFlat) {
+        PhysioVisit v = TenantGuard.owned(physioVisitRepository.findById(visitId), PhysioVisit::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("PhysioVisit", visitId));
+        BigDecimal prevNet = nvl(v.getNetFee());
+        BigDecimal prevPaid = nvl(v.getPaidAmount());
+        BigDecimal prevDue = prevNet.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
+
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0 && v.getInvoiceId() == null) {
+            v.setDiscountAmount(nvl(v.getDiscountAmount()).add(itemDisc));
+            v.setNetFee(prevNet.subtract(itemDisc).max(BigDecimal.ZERO));
+            v = physioVisitRepository.save(v);
+        }
+        BigDecimal net = nvl(v.getNetFee());
+        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
+
+        if (v.getPatientId() != null && net.signum() > 0) {
+            BillingDtos.Detail invDetail = physioService.issueVisitInvoice(visitId);
+            List<AllocatedSlice> slices = allocate(invDetail.balance(), pool);
+            BigDecimal collected = slices.stream().map(AllocatedSlice::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (collected.signum() > 0) {
+                invDetail = applySlicesToInvoice(invDetail.id(), slices);
+                BigDecimal nextPaid = prevPaid.add(collected).min(net);
+                v = physioVisitRepository.findById(visitId).orElseThrow();
+                v.setPaidAmount(nextPaid);
+                v.setPaymentMethod(slices.get(0).method().name());
+                v.setPaymentStatus(nextPaid.compareTo(net) >= 0 ? "PAID" : "PARTIAL");
+                physioVisitRepository.save(v);
+            }
+            return new SettlementOutcome(
+                    new SettledItemResult("PHYSIO_VISIT", visitId, v.getVisitNumber(), "PHYSIOTHERAPY",
+                            "Physiotherapy OPD Consultation", itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
+                    invDetail, v.getPatientId(), v.getPatientName(), v.getPatientMrn()
+            );
+        }
+
+        List<AllocatedSlice> slices = allocate(due, pool);
+        BigDecimal collected = BigDecimal.ZERO;
+        for (AllocatedSlice s : slices) {
+            physioService.collectVisitPayment(visitId, new PhysioDtos.CollectPaymentRequest(s.amount(), s.method().name()));
+            collected = collected.add(s.amount());
+        }
+        return new SettlementOutcome(
+                new SettledItemResult("PHYSIO_VISIT", visitId, v.getVisitNumber(), "PHYSIOTHERAPY",
+                        "Physiotherapy OPD Consultation", itemDisc, collected, null, null),
+                null, v.getPatientId(), v.getPatientName(), v.getPatientMrn()
+        );
+    }
+
+    private SettlementOutcome settlePhysioSession(Long sessionId, List<MutableTender> pool,
+                                                  BigDecimal percentDiscount, BigDecimal[] remainingFlat) {
+        PhysioSession ps = TenantGuard.owned(physioSessionRepository.findById(sessionId), PhysioSession::getOrganizationId)
+                .orElseThrow(() -> ApiException.notFound("PhysioSession", sessionId));
+        BigDecimal prevNet = nvl(ps.getNetAmount());
+        BigDecimal prevPaid = nvl(ps.getPaidAmount());
+        BigDecimal prevDue = prevNet.subtract(prevPaid).max(BigDecimal.ZERO);
+        if (prevDue.signum() <= 0) return null;
+
+        BigDecimal itemDisc = computeItemDiscount(prevDue, percentDiscount, remainingFlat);
+        if (itemDisc.signum() > 0 && ps.getInvoiceId() == null) {
+            ps.setDiscountAmount(nvl(ps.getDiscountAmount()).add(itemDisc));
+            ps.setNetAmount(prevNet.subtract(itemDisc).max(BigDecimal.ZERO));
+            ps = physioSessionRepository.save(ps);
+        }
+        BigDecimal net = nvl(ps.getNetAmount());
+        BigDecimal due = net.subtract(prevPaid).max(BigDecimal.ZERO);
+
+        if (ps.getPatientId() != null && net.signum() > 0) {
+            BillingDtos.Detail invDetail = physioService.issueSessionInvoice(sessionId);
+            List<AllocatedSlice> slices = allocate(invDetail.balance(), pool);
+            BigDecimal collected = slices.stream().map(AllocatedSlice::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (collected.signum() > 0) {
+                invDetail = applySlicesToInvoice(invDetail.id(), slices);
+                BigDecimal nextPaid = prevPaid.add(collected).min(net);
+                ps = physioSessionRepository.findById(sessionId).orElseThrow();
+                ps.setPaidAmount(nextPaid);
+                ps.setPaymentMethod(slices.get(0).method().name());
+                ps.setPaymentStatus(nextPaid.compareTo(net) >= 0 ? "PAID" : "PARTIAL");
+                physioSessionRepository.save(ps);
+            }
+            return new SettlementOutcome(
+                    new SettledItemResult("PHYSIO_SESSION", sessionId, ps.getSessionNumber(), "PHYSIOTHERAPY",
+                            "Physiotherapy Therapy Session", itemDisc, collected, invDetail.id(), invDetail.invoiceNumber()),
+                    invDetail, ps.getPatientId(), ps.getPatientName(), ps.getPatientMrn()
+            );
+        }
+
+        List<AllocatedSlice> slices = allocate(due, pool);
+        BigDecimal collected = BigDecimal.ZERO;
+        for (AllocatedSlice s : slices) {
+            physioService.collectSessionPayment(sessionId, new PhysioDtos.CollectPaymentRequest(s.amount(), s.method().name()));
+            collected = collected.add(s.amount());
+        }
+        return new SettlementOutcome(
+                new SettledItemResult("PHYSIO_SESSION", sessionId, ps.getSessionNumber(), "PHYSIOTHERAPY",
+                        "Physiotherapy Therapy Session", itemDisc, collected, null, null),
+                null, ps.getPatientId(), ps.getPatientName(), ps.getPatientMrn()
+        );
+    }
+
     private SettlementOutcome settleDentalTreatment(Long txId, List<MutableTender> pool,
                                                     BigDecimal percentDiscount, BigDecimal[] remainingFlat,
                                                     String buyerPan, String notes) {
@@ -1979,6 +2152,24 @@ public class BillingCounterService {
                 }
                 rx.setStatus("CANCELLED");
                 pharmacyPrescriptionRepository.save(rx);
+            }
+            case "PHYSIO_VISIT" -> {
+                var pv = TenantGuard.owned(physioVisitRepository.findById(id), PhysioVisit::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("PhysioVisit", id));
+                if (pv.getInvoiceId() != null || nvl(pv.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced physiotherapy visit.");
+                }
+                pv.setStatus("CANCELLED");
+                physioVisitRepository.save(pv);
+            }
+            case "PHYSIO_SESSION" -> {
+                var ps = TenantGuard.owned(physioSessionRepository.findById(id), PhysioSession::getOrganizationId)
+                        .orElseThrow(() -> ApiException.notFound("PhysioSession", id));
+                if (ps.getInvoiceId() != null || nvl(ps.getPaidAmount()).signum() > 0) {
+                    throw ApiException.conflict("Cannot decline a paid or invoiced physiotherapy session.");
+                }
+                ps.setStatus("CANCELLED");
+                physioSessionRepository.save(ps);
             }
             default -> throw ApiException.badRequest("This item cannot be declined directly from the counter: " + kind);
         }

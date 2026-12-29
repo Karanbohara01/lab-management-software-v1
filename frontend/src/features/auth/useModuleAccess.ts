@@ -7,6 +7,7 @@ export interface ModuleAccess {
   hasIpd: boolean;
   hasDermatology: boolean;
   hasDental: boolean;
+  hasPhysio: boolean;
   hasRadiology: boolean;
   hasPharmacy: boolean;
   hasPathology: boolean;
@@ -35,6 +36,7 @@ export function useModuleAccess(): ModuleAccess {
     const hasIpd = hasPermission(PERMISSIONS.IPD_READ);
     const hasDermatology = hasPermission(PERMISSIONS.DERMATOLOGY_READ);
     const hasDental = hasPermission(PERMISSIONS.DENTAL_READ);
+    const hasPhysio = hasPermission(PERMISSIONS.PHYSIO_READ);
     const hasRadiology = hasAnyPermission([
       PERMISSIONS.RADIOLOGY_READ,
       PERMISSIONS.RADIOLOGY_ACQUIRE,
@@ -55,7 +57,7 @@ export function useModuleAccess(): ModuleAccess {
     const isDentalOnly =
       hasDental && !hasOpd && !hasIpd && !hasPathology && !hasRadiology && !hasDermatology;
     const hasAnyHospitalModule =
-      hasOpd || hasIpd || hasDermatology || hasDental || hasRadiology || hasPharmacy;
+      hasOpd || hasIpd || hasDermatology || hasDental || hasPhysio || hasRadiology || hasPharmacy;
 
     const isDepartmentEnabled = (code: string): boolean => {
       switch (code.toUpperCase()) {
@@ -67,6 +69,8 @@ export function useModuleAccess(): ModuleAccess {
           return hasDermatology;
         case 'DENTAL':
           return hasDental;
+        case 'PHYSIOTHERAPY':
+          return hasPhysio;
         case 'RADIOLOGY':
           return hasRadiology;
         case 'PHARMACY':
@@ -105,6 +109,7 @@ export function useModuleAccess(): ModuleAccess {
       hasIpd,
       hasDermatology,
       hasDental,
+      hasPhysio,
       hasRadiology,
       hasPharmacy,
       hasPathology,

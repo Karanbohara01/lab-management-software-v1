@@ -29,6 +29,7 @@ const DEFAULT_OPEN_HOSPITAL = new Set([
   'Inpatient (IPD)',
   'Dental & Oral Surgery',
   'Dermatology',
+  'Physiotherapy & Rehab',
   'Pharmacy',
   'Finance',
 ]);

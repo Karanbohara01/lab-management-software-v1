@@ -1,0 +1,249 @@
+package np.com.lims.physiotherapy.dto;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+public final class PhysioDtos {
+    private PhysioDtos() {}
+
+    public record DashboardStats(
+            long todayVisits,
+            long waitingVisits,
+            long activePlans,
+            long todaySessions,
+            BigDecimal todayRevenue,
+            long unpaidPendingCount
+    ) {}
+
+    public record ModalityDto(
+            Long id,
+            String code,
+            String name,
+            String category,
+            String description,
+            boolean hasTiers,
+            BigDecimal priceP1,
+            BigDecimal priceP2,
+            BigDecimal priceP3,
+            BigDecimal priceP4,
+            BigDecimal priceP5,
+            BigDecimal priceP6,
+            int defaultDurationMin,
+            int sortOrder,
+            boolean active
+    ) {}
+
+    public record ModalityUpsertRequest(
+            String code,
+            String name,
+            String category,
+            String description,
+            boolean hasTiers,
+            BigDecimal priceP1,
+            BigDecimal priceP2,
+            BigDecimal priceP3,
+            BigDecimal priceP4,
+            BigDecimal priceP5,
+            BigDecimal priceP6,
+            Integer defaultDurationMin,
+            Integer sortOrder,
+            Boolean active
+    ) {}
+
+    public record VisitDto(
+            Long id,
+            String visitNumber,
+            LocalDate visitDate,
+            Integer tokenNumber,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            String patientAgeGender,
+            Long doctorId,
+            String doctorName,
+            String status,
+            String visitType,
+            String concessionType,
+            BigDecimal concessionPercent,
+            String chiefComplaint,
+            String bodyRegion,
+            String diagnosis,
+            Integer vasPainScore,
+            String romNotes,
+            String mmtGrade,
+            String clinicalNotes,
+            String homeExercisePlan,
+            LocalDate followUpDate,
+            BigDecimal consultationFee,
+            BigDecimal discountAmount,
+            BigDecimal netFee,
+            BigDecimal paidAmount,
+            String paymentStatus,
+            String paymentMethod,
+            Long invoiceId,
+            String invoiceNumber,
+            Instant createdAt
+    ) {}
+
+    public record CreateVisitRequest(
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            String patientAgeGender,
+            Long doctorId,
+            String doctorName,
+            String visitType,
+            String concessionType,
+            BigDecimal concessionPercent,
+            String chiefComplaint,
+            String bodyRegion,
+            BigDecimal consultationFee,
+            BigDecimal paidAmount,
+            String paymentMethod
+    ) {}
+
+    public record UpdateVisitClinicalRequest(
+            String status,
+            String chiefComplaint,
+            String bodyRegion,
+            String diagnosis,
+            Integer vasPainScore,
+            String romNotes,
+            String mmtGrade,
+            String clinicalNotes,
+            String homeExercisePlan,
+            LocalDate followUpDate
+    ) {}
+
+    public record CollectPaymentRequest(
+            BigDecimal amount,
+            String paymentMethod
+    ) {}
+
+    public record TreatmentPlanDto(
+            Long id,
+            String planNumber,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            Long visitId,
+            Long therapistId,
+            String therapistName,
+            String diagnosis,
+            String bodyRegion,
+            String recommendedModalities,
+            int plannedSessions,
+            int completedSessions,
+            String frequency,
+            String concessionType,
+            BigDecimal concessionPercent,
+            Integer baselineVasPain,
+            Integer latestVasPain,
+            LocalDate startDate,
+            LocalDate endDate,
+            String status,
+            String notes,
+            Instant createdAt
+    ) {}
+
+    public record CreatePlanRequest(
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            Long visitId,
+            Long therapistId,
+            String therapistName,
+            String diagnosis,
+            String bodyRegion,
+            String recommendedModalities,
+            Integer plannedSessions,
+            String frequency,
+            String concessionType,
+            BigDecimal concessionPercent,
+            Integer baselineVasPain,
+            LocalDate startDate,
+            String notes
+    ) {}
+
+    public record SessionItemDto(
+            Long id,
+            Long modalityId,
+            String modalityCode,
+            String modalityName,
+            String tierCode,
+            String bodyArea,
+            int durationMin,
+            BigDecimal unitPrice,
+            int quantity,
+            BigDecimal lineTotal
+    ) {}
+
+    public record SessionItemRequest(
+            Long modalityId,
+            String modalityCode,
+            String modalityName,
+            String tierCode,
+            String bodyArea,
+            Integer durationMin,
+            BigDecimal unitPrice,
+            Integer quantity
+    ) {}
+
+    public record SessionDto(
+            Long id,
+            String sessionNumber,
+            LocalDate sessionDate,
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            Long planId,
+            Long visitId,
+            Integer sessionIndex,
+            Long therapistId,
+            String therapistName,
+            String status,
+            Integer preVasPain,
+            Integer postVasPain,
+            String romProgress,
+            String sessionNotes,
+            String concessionType,
+            BigDecimal concessionPercent,
+            BigDecimal grossAmount,
+            BigDecimal discountAmount,
+            BigDecimal netAmount,
+            BigDecimal paidAmount,
+            String paymentStatus,
+            String paymentMethod,
+            Long invoiceId,
+            String invoiceNumber,
+            List<SessionItemDto> items,
+            Instant createdAt
+    ) {}
+
+    public record CreateSessionRequest(
+            Long patientId,
+            String patientName,
+            String patientMrn,
+            String patientPhone,
+            Long planId,
+            Long visitId,
+            Long therapistId,
+            String therapistName,
+            Integer preVasPain,
+            Integer postVasPain,
+            String romProgress,
+            String sessionNotes,
+            String concessionType,
+            BigDecimal concessionPercent,
+            BigDecimal paidAmount,
+            String paymentMethod,
+            List<SessionItemRequest> items
+    ) {}
+}

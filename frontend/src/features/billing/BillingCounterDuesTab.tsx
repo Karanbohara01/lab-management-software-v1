@@ -72,7 +72,7 @@ const DEPT_FILTERS: { key: DeptFilter; label: string }[] = [
   { key: 'RADIOLOGY', label: 'Radiology' },
   { key: 'PROCEDURE', label: 'Minor Procedures' },
   { key: 'OPD', label: 'OPD Consults' },
-  { key: 'SPECIALTY', label: 'Dental & Derm' },
+  { key: 'SPECIALTY', label: 'Dental, Derm & Physio' },
   { key: 'PHARMACY', label: 'Pharmacy & Rx' },
   { key: 'IPD', label: 'IPD Dues' },
   { key: 'INVOICE', label: 'Unpaid Invoices' },
@@ -94,7 +94,9 @@ function matchesFilter(d: PendingDueItem, filter: DeptFilter): boolean {
       d.kind === 'DENTAL_TREATMENT' ||
       d.kind === 'DERM_VISIT' ||
       d.kind === 'DERM_SESSION' ||
-      d.kind === 'DERM_HAIR_TRANSPLANT'
+      d.kind === 'DERM_HAIR_TRANSPLANT' ||
+      d.kind === 'PHYSIO_VISIT' ||
+      d.kind === 'PHYSIO_SESSION'
     );
   if (filter === 'PHARMACY')
     return d.kind === 'PHARMACY_SALE' || d.kind === 'PHARMACY_RX' || d.department === 'PHARMACY';
@@ -120,6 +122,9 @@ function kindBadgeLabel(d: PendingDueItem): string {
     case 'DERM_SESSION':
     case 'DERM_HAIR_TRANSPLANT':
       return 'Dermatology';
+    case 'PHYSIO_VISIT':
+    case 'PHYSIO_SESSION':
+      return 'Physiotherapy';
     case 'PHARMACY_SALE':
       return 'Pharmacy Credit';
     case 'PHARMACY_RX':
@@ -148,6 +153,9 @@ function kindPillClasses(d: PendingDueItem): string {
     case 'DERM_SESSION':
     case 'DERM_HAIR_TRANSPLANT':
       return 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/50 dark:text-violet-300';
+    case 'PHYSIO_VISIT':
+    case 'PHYSIO_SESSION':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300';
     case 'PHARMACY_SALE':
     case 'PHARMACY_RX':
       return 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-300';

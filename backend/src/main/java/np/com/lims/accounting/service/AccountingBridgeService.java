@@ -1405,8 +1405,70 @@ public class AccountingBridgeService {
             case "RADIOLOGY" -> "4050";
             case "DERMATOLOGY" -> "4060";
             case "DENTAL" -> "4070";
+            case "PHYSIOTHERAPY" -> "4080";
             default -> "4010";
         };
+    }
+
+    /**
+     * Auto-posts direct Physiotherapy consultation or therapy session payment:
+     *   DR 1010/1020/1030 Cash / Bank / Digital Wallet
+     *   CR 4080 Physiotherapy & Rehabilitation Revenue
+     */
+    @Transactional
+    public Long onPhysioFeeCollected(
+            String refType, Long refId, String refNumber, String patientName, String summary,
+            BigDecimal amount, String paymentMethod) {
+        if (refId == null || amount == null || amount.signum() <= 0) return null;
+        try {
+            accountingService.ensureInitialized();
+            Optional<Account> asset = findAccount(assetCodeForB2bMethod(paymentMethod));
+            Account rev = accountingService.ensureSystemAccount(
+                    "4080", "Physiotherapy & Rehabilitation Revenue",
+                    AccountType.INCOME, "OPERATING_REVENUE", NormalBalance.CREDIT,
+                    "Physiotherapy consultations, electrotherapy, manual therapy & rehabilitation revenue");
+            if (asset.isEmpty()) return null;
+
+            String method = (paymentMethod != null && !paymentMethod.isBlank()) ? paymentMethod.toUpperCase() : "CASH";
+            String patient = (patientName != null && !patientName.isBlank()) ? patientName : "Physio Patient";
+            String desc = (summary != null && !summary.isBlank()) ? summary : "Physiotherapy";
+            var posted = accountingService.createSystemJournal(new JournalCreateRequest(
+                    VoucherType.RECEIPT,
+                    LocalDate.now(),
+                    desc + ": " + refNumber + " — " + patient + " via " + method,
+                    refType,
+                    refId,
+                    true,
+                    List.of(
+                            new JournalLineRequest(asset.get().getId(), amount, BigDecimal.ZERO,
+                                    "Physio receipt " + refNumber + " (" + method + ")", "PHYSIOTHERAPY"),
+                            new JournalLineRequest(rev.getId(), BigDecimal.ZERO, amount,
+                                    desc + " revenue: " + refNumber, "PHYSIOTHERAPY")
+                    )
+            ));
+            return posted.id();
+        } catch (Exception ex) {
+            recordFailure("PHYSIOTHERAPY", refType, refId, refNumber, amount, ex);
+            return null;
+        }
+    }
+
+    /** Reverses standalone PHYSIO_* receipt journals before an official IRD invoice is issued. */
+    @Transactional
+    public void reversePhysioFeeJournals(String refType, Long refId, String invoiceNumber) {
+        if (refId == null) return;
+        try {
+            int guard = 0;
+            while (guard++ < 10) {
+                var existing = journalEntryRepository.findFirstByReferenceTypeAndReferenceIdAndStatusOrderByIdDesc(
+                        refType, refId, JournalStatus.POSTED);
+                if (existing.isEmpty()) break;
+                accountingService.reverseJournal(existing.get().getId(),
+                        "Superseded by official IRD Physio invoice " + (invoiceNumber != null ? invoiceNumber : ""));
+            }
+        } catch (Exception ex) {
+            recordFailure("PHYSIOTHERAPY", refType + "_SUPERSEDE", refId, invoiceNumber, BigDecimal.ZERO, ex);
+        }
     }
 
     /**
