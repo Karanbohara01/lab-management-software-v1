@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   Banknote,
   Calculator,
   CheckSquare,
@@ -238,6 +239,14 @@ export function BillingCounterDuesTab({
   const [uncheckedKeys, setUncheckedKeys] = useState<Set<string>>(new Set());
   const [focusedGroupIdx, setFocusedGroupIdx] = useState<number>(0);
   const [decliningKey, setDecliningKey] = useState<string | null>(null);
+  const [confirmDeclineItem, setConfirmDeclineItem] = useState<PendingDueItem | null>(null);
+  const [declineReason, setDeclineReason] = useState('');
+  const [confirmRemoveTest, setConfirmRemoveTest] = useState<{
+    orderId: number;
+    orderRef: string;
+    lineItem: LabOrderLineItem;
+    totalInOrder: number;
+  } | null>(null);
   const [expandedLabOrders, setExpandedLabOrders] = useState<
     Record<number, { loading: boolean; items: LabOrderLineItem[] }>
   >({});
@@ -330,34 +339,32 @@ export function BillingCounterDuesTab({
     });
   }
 
-  const handleDeclineItem = useCallback(
-    async (item: PendingDueItem) => {
-      const label = `${kindBadgeLabel(item)} ${item.refNumber} (${item.description})`;
-      if (
-        !window.confirm(
-          `Decline / cancel ${label}?\n\nThis will cancel the unpaid order and remove it from the billing queue (no commission or invoice will be generated).`,
-        )
-      ) {
-        return;
-      }
-      const k = itemKey(item);
-      setDecliningKey(k);
-      try {
-        await billingCounterApi.declineItem({
-          kind: item.kind,
-          id: item.id,
-          reason: 'Declined by patient at billing counter',
-        });
-        toast.success(`Cancelled ${item.refNumber}`);
-        onRefresh();
-      } catch (err) {
-        toast.error(err instanceof ApiError ? err.message : 'Failed to cancel order');
-      } finally {
-        setDecliningKey(null);
-      }
-    },
-    [toast, onRefresh],
-  );
+  const openDeclineModal = useCallback((item: PendingDueItem) => {
+    setDeclineReason('');
+    setConfirmDeclineItem(item);
+  }, []);
+
+  const executeDeclineItem = useCallback(async () => {
+    if (!confirmDeclineItem) return;
+    const item = confirmDeclineItem;
+    const k = itemKey(item);
+    setDecliningKey(k);
+    try {
+      await billingCounterApi.declineItem({
+        kind: item.kind,
+        id: item.id,
+        reason: declineReason.trim() || 'Declined by patient at billing counter',
+      });
+      toast.success(`Cancelled ${item.refNumber}`);
+      setConfirmDeclineItem(null);
+      setDeclineReason('');
+      onRefresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to cancel order');
+    } finally {
+      setDecliningKey(null);
+    }
+  }, [confirmDeclineItem, declineReason, toast, onRefresh]);
 
   const toggleLabOrderItems = useCallback(
     async (orderId: number) => {
@@ -391,44 +398,46 @@ export function BillingCounterDuesTab({
     [expandedLabOrders, toast],
   );
 
-  const handleRemoveLabTest = useCallback(
-    async (orderId: number, lineItem: LabOrderLineItem, totalInOrder: number) => {
-      const msg =
-        totalInOrder <= 1
-          ? `Remove "${lineItem.testName}"? This is the last test in the order, so the entire lab order will be cancelled.`
-          : `Remove "${lineItem.testName}" (${formatMoney(lineItem.lineTotal)}) from this lab order?`;
-      if (!window.confirm(msg)) return;
-      const key = `${orderId}:${lineItem.id}`;
-      setRemovingLabItemKey(key);
-      try {
-        await billingCounterApi.removeLabOrderItem(orderId, lineItem.id);
-        toast.success(
-          totalInOrder <= 1
-            ? `Removed ${lineItem.testName} and cancelled empty lab order`
-            : `Removed ${lineItem.testName} from order`,
-        );
-        if (totalInOrder <= 1) {
-          setExpandedLabOrders((prev) => {
-            const next = { ...prev };
-            delete next[orderId];
-            return next;
-          });
-        } else {
-          const remaining = await billingCounterApi.getLabOrderItems(orderId);
-          setExpandedLabOrders((prev) => ({
-            ...prev,
-            [orderId]: { loading: false, items: remaining },
-          }));
-        }
-        onRefresh();
-      } catch (err) {
-        toast.error(err instanceof ApiError ? err.message : 'Failed to remove test from lab order');
-      } finally {
-        setRemovingLabItemKey(null);
-      }
+  const openRemoveLabTestModal = useCallback(
+    (orderId: number, orderRef: string, lineItem: LabOrderLineItem, totalInOrder: number) => {
+      setConfirmRemoveTest({ orderId, orderRef, lineItem, totalInOrder });
     },
-    [toast, onRefresh],
+    [],
   );
+
+  const executeRemoveLabTest = useCallback(async () => {
+    if (!confirmRemoveTest) return;
+    const { orderId, lineItem, totalInOrder } = confirmRemoveTest;
+    const key = `${orderId}:${lineItem.id}`;
+    setRemovingLabItemKey(key);
+    try {
+      await billingCounterApi.removeLabOrderItem(orderId, lineItem.id);
+      toast.success(
+        totalInOrder <= 1
+          ? `Removed ${lineItem.testName} and cancelled empty lab order`
+          : `Removed ${lineItem.testName} from order`,
+      );
+      setConfirmRemoveTest(null);
+      if (totalInOrder <= 1) {
+        setExpandedLabOrders((prev) => {
+          const next = { ...prev };
+          delete next[orderId];
+          return next;
+        });
+      } else {
+        const remaining = await billingCounterApi.getLabOrderItems(orderId);
+        setExpandedLabOrders((prev) => ({
+          ...prev,
+          [orderId]: { loading: false, items: remaining },
+        }));
+      }
+      onRefresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to remove test from lab order');
+    } finally {
+      setRemovingLabItemKey(null);
+    }
+  }, [confirmRemoveTest, toast, onRefresh]);
 
   const openSettleModal = useCallback(
     (items: PendingDueItem[], patientLabel: string) => {
@@ -582,6 +591,9 @@ export function BillingCounterDuesTab({
       const inInput =
         target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
 
+      // Skip queue shortcuts while any modal is open
+      if (confirmDeclineItem || confirmRemoveTest) return;
+
       // Inside Collect Payment Modal
       if (settlingItems) {
         if (e.key === 'F6' && modalDiscountEligibleTotal > 0) {
@@ -640,6 +652,8 @@ export function BillingCounterDuesTab({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     settlingItems,
+    confirmDeclineItem,
+    confirmRemoveTest,
     patientGroups,
     focusedGroupIdx,
     uncheckedKeys,
@@ -950,7 +964,7 @@ export function BillingCounterDuesTab({
                                 disabled={decliningKey === k}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  void handleDeclineItem(item);
+                                  openDeclineModal(item);
                                 }}
                                 className="gap-1 text-danger hover:bg-danger/10 hover:text-danger"
                                 title="Patient declined this order — cancel and remove from billing queue"
@@ -1007,8 +1021,9 @@ export function BillingCounterDuesTab({
                                           type="button"
                                           disabled={busy}
                                           onClick={() =>
-                                            void handleRemoveLabTest(
+                                            openRemoveLabTestModal(
                                               item.id,
+                                              item.refNumber,
                                               line,
                                               labExpanded.items.length,
                                             )
@@ -1385,6 +1400,152 @@ export function BillingCounterDuesTab({
                   {saving ? 'Issuing & Settling...' : `Collect ${formatMoney(totalTendered)} (F9)`}
                 </Button>
               </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Confirm Decline / Cancel Order Modal */}
+      <Modal
+        open={Boolean(confirmDeclineItem)}
+        onClose={() => !decliningKey && setConfirmDeclineItem(null)}
+        title="Decline & Cancel Order"
+        size="sm"
+      >
+        {confirmDeclineItem && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-lg border border-danger/25 bg-danger/5 p-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+              <div className="min-w-0 space-y-1 text-xs">
+                <div className="font-semibold text-foreground">
+                  Cancel this unpaid order and remove it from the billing queue?
+                </div>
+                <p className="text-muted">
+                  No IRD invoice or doctor/provider commission will be generated for cancelled items.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border bg-surface-muted/40 p-3 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${kindPillClasses(confirmDeclineItem)}`}
+                  >
+                    {kindBadgeLabel(confirmDeclineItem)}
+                  </span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {confirmDeclineItem.refNumber}
+                  </span>
+                </div>
+                {isCashCollectible(confirmDeclineItem) && (
+                  <span className="font-mono font-bold text-foreground tabular-nums">
+                    {formatMoney(confirmDeclineItem.balanceDue)}
+                  </span>
+                )}
+              </div>
+              <div className="font-medium text-foreground">{confirmDeclineItem.description}</div>
+              <div className="text-[11px] text-muted">
+                Patient: <span className="font-medium text-foreground">{confirmDeclineItem.patientName}</span>
+                {confirmDeclineItem.doctorName ? ` · Ordered by ${confirmDeclineItem.doctorName}` : ''}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">
+                Reason for declining (optional)
+              </label>
+              <Input
+                placeholder="e.g. Patient declined procedure / will do later"
+                value={declineReason}
+                onChange={(e) => setDeclineReason(e.target.value)}
+                disabled={Boolean(decliningKey)}
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmDeclineItem(null)}
+                disabled={Boolean(decliningKey)}
+              >
+                Keep Order
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => void executeDeclineItem()}
+                disabled={Boolean(decliningKey)}
+                className="gap-1.5"
+              >
+                <XCircle className="h-4 w-4" />
+                {decliningKey ? 'Cancelling...' : 'Confirm Decline'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Confirm Remove Single Test from Lab Order Modal */}
+      <Modal
+        open={Boolean(confirmRemoveTest)}
+        onClose={() => !removingLabItemKey && setConfirmRemoveTest(null)}
+        title="Remove Test from Lab Order"
+        size="sm"
+      >
+        {confirmRemoveTest && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-lg border border-danger/25 bg-danger/5 p-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+              <div className="min-w-0 space-y-1 text-xs">
+                <div className="font-semibold text-foreground">
+                  {confirmRemoveTest.totalInOrder <= 1
+                    ? 'This is the last test in the order — removing it will cancel the entire lab order.'
+                    : 'Remove this declined test from the lab order?'}
+                </div>
+                <p className="text-muted">
+                  The lab order total and uncollected sample barcode list will be updated automatically.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border bg-surface-muted/40 p-3 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted">
+                    {confirmRemoveTest.lineItem.testCode}
+                  </span>
+                  <span className="font-mono text-[11px] text-muted">{confirmRemoveTest.orderRef}</span>
+                </div>
+                <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                  {formatMoney(confirmRemoveTest.lineItem.lineTotal)}
+                </span>
+              </div>
+              <div className="text-sm font-semibold text-foreground">
+                {confirmRemoveTest.lineItem.testName}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmRemoveTest(null)}
+                disabled={Boolean(removingLabItemKey)}
+              >
+                Keep Test
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => void executeRemoveLabTest()}
+                disabled={Boolean(removingLabItemKey)}
+                className="gap-1.5"
+              >
+                <Trash2 className="h-4 w-4" />
+                {removingLabItemKey
+                  ? 'Removing...'
+                  : confirmRemoveTest.totalInOrder <= 1
+                    ? 'Remove & Cancel Order'
+                    : 'Remove Test'}
+              </Button>
             </div>
           </div>
         )}
