@@ -18,6 +18,11 @@ import type { Supplier, SupplierLedgerRow, SupplierStatement } from './types';
  * things the lab cannot do from the stock screen — record a payment, and carry in the balance a
  * supplier was already owed when the lab moved onto this system.
  */
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function SupplierLedgerModal({
   supplier,
   canWrite,
@@ -35,6 +40,7 @@ export function SupplierLedgerModal({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(todayIso());
   const [payRef, setPayRef] = useState('');
   const [openingAmount, setOpeningAmount] = useState('');
   const [openingAsOf, setOpeningAsOf] = useState('');
@@ -112,9 +118,14 @@ export function SupplierLedgerModal({
                 void run(
                   () =>
                     suppliersApi
-                      .pay(supplier.id, { amount, referenceNo: payRef || undefined })
+                      .pay(supplier.id, {
+                        amount,
+                        paidOn: payDate || undefined,
+                        referenceNo: payRef || undefined,
+                      })
                       .then((s) => {
                         setPayAmount('');
+                        setPayDate(todayIso());
                         setPayRef('');
                         return s;
                       }),
@@ -126,15 +137,23 @@ export function SupplierLedgerModal({
                 <Banknote className="h-4 w-4 text-muted" aria-hidden />
                 {t('Record a payment')}
               </div>
-              <Input
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-                placeholder={t('Amount')}
-                aria-label={t('Amount')}
-              />
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Input
+                  label={t('Amount')}
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  placeholder={t('Amount')}
+                />
+                <Input
+                  label={t('Payment date')}
+                  type="date"
+                  value={payDate}
+                  onChange={(e) => setPayDate(e.target.value)}
+                />
+              </div>
               <Input
                 value={payRef}
                 onChange={(e) => setPayRef(e.target.value)}

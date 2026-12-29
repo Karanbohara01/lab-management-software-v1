@@ -214,4 +214,27 @@ class SupplierLedgerIntegrationTest {
         assertThat(ledger.statement(supplierId, null, null).closingBalance())
                 .isEqualByComparingTo(afterFirst);
     }
+
+    @Test
+    void backdatedPaymentAndBillKeepChronologicalRunningBalancesExact() {
+        LocalDate d1 = LocalDate.now().minusDays(20);
+        LocalDate d2 = LocalDate.now().minusDays(15);
+        LocalDate d3 = LocalDate.now().minusDays(10);
+        LocalDate d4 = LocalDate.now().minusDays(5);
+
+        ledger.recordOpeningBalance(supplierId, new BigDecimal("71022.35"), d1, "Opening");
+        var supplier = suppliers.require(supplierId);
+        ledger.recordBill(supplier, new BigDecimal("12006.25"), d2, "GRN_TEST", 1001L, "GRN-1", "Bill 1");
+        // Record a newer payment first, then a backdated bill on d3
+        ledger.recordPayment(supplierId, new BigDecimal("12006.25"), d4, "fonepay", "Payment");
+        ledger.recordBill(suppliers.require(supplierId), new BigDecimal("18362.50"), d3, "GRN_TEST", 1002L, "GRN-2", "Bill 2");
+
+        SupplierStatementResponse stmt = ledger.statement(supplierId, null, null);
+        assertThat(stmt.openingBalance()).isEqualByComparingTo("71022.35");
+        assertThat(stmt.totalBilled()).isEqualByComparingTo("30368.75");
+        assertThat(stmt.totalPaid()).isEqualByComparingTo("12006.25");
+        assertThat(stmt.closingBalance()).isEqualByComparingTo("89384.85");
+        assertThat(stmt.entries()).extracting(e -> e.runningBalance().toPlainString())
+                .containsExactly("71022.35", "83028.60", "101391.10", "89384.85");
+    }
 }

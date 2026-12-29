@@ -161,29 +161,34 @@ public class SupplierLedgerService {
         LocalDate start = from != null ? from : LocalDate.of(1970, 1, 1);
         LocalDate end = to != null ? to : LocalDate.of(2999, 12, 31);
 
+        BigDecimal running = BigDecimal.ZERO;
         BigDecimal opening = BigDecimal.ZERO;
-        List<SupplierLedgerEntry> within = new java.util.ArrayList<>();
+        BigDecimal billed = BigDecimal.ZERO;
+        BigDecimal paid = BigDecimal.ZERO;
+        List<np.com.lims.inventory.dto.InventoryDtos.SupplierLedgerRow> rows = new java.util.ArrayList<>();
+
         for (SupplierLedgerEntry e : all) {
+            running = running.add(e.getAmount());
             if (e.getEntryDate().isBefore(start)) {
-                opening = e.getRunningBalance();
+                opening = running;
             } else if (!e.getEntryDate().isAfter(end)) {
-                within.add(e);
+                if (SupplierLedgerEntry.OPENING.equals(e.getEntryType())) {
+                    opening = opening.add(e.getAmount());
+                } else if (e.getAmount().signum() > 0) {
+                    billed = billed.add(e.getAmount());
+                } else if (e.getAmount().signum() < 0) {
+                    paid = paid.add(e.getAmount().abs());
+                }
+                rows.add(new np.com.lims.inventory.dto.InventoryDtos.SupplierLedgerRow(
+                        e.getId(), e.getEntryType(), e.getEntryDate(), e.getAmount(),
+                        running, e.getReferenceNo(), e.getDescription(), e.getPostedBy()));
             }
         }
 
-        BigDecimal billed = within.stream()
-                .filter(e -> e.getAmount().signum() > 0)
-                .map(SupplierLedgerEntry::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal paid = within.stream()
-                .filter(e -> e.getAmount().signum() < 0)
-                .map(e -> e.getAmount().abs())
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal closing = within.isEmpty() ? opening : within.get(within.size() - 1).getRunningBalance();
+        BigDecimal closing = rows.isEmpty() ? opening : rows.get(rows.size() - 1).runningBalance();
 
         return new np.com.lims.inventory.dto.InventoryDtos.SupplierStatementResponse(
-                supplier.getId(), supplier.getName(), from, to, opening, billed, paid, closing,
-                within.stream().map(np.com.lims.inventory.dto.InventoryDtos.SupplierLedgerRow::from).toList());
+                supplier.getId(), supplier.getName(), from, to, opening, billed, paid, closing, rows);
     }
 
     // ---- internals ---------------------------------------------------------------------------
@@ -192,21 +197,34 @@ public class SupplierLedgerService {
                                      String referenceType, Long referenceId, String referenceNo,
                                      String description) {
         BigDecimal signed = amount.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal balance = supplier.getCurrentBalance().add(signed);
-        supplier.setCurrentBalance(balance);
+        LocalDate entryDate = on != null ? on : LocalDate.now();
 
         SupplierLedgerEntry entry = new SupplierLedgerEntry();
         entry.setSupplier(supplier);
         entry.setEntryType(type);
-        entry.setEntryDate(on != null ? on : LocalDate.now());
+        entry.setEntryDate(entryDate);
         entry.setAmount(signed);
-        entry.setRunningBalance(balance);
+        entry.setRunningBalance(supplier.getCurrentBalance().add(signed));
         entry.setReferenceType(referenceType);
         entry.setReferenceId(referenceId);
         entry.setReferenceNo(truncate(referenceNo, 120));
         entry.setDescription(truncate(description, 500));
         entry.setPostedBy(CurrentUser.username());
-        return entryRepository.save(entry);
+        SupplierLedgerEntry saved = entryRepository.saveAndFlush(entry);
+
+        // Recompute chronological running balances whenever entries are posted so backdated
+        // bills or backdated payments never corrupt the running balance column or closing due.
+        BigDecimal running = BigDecimal.ZERO;
+        List<SupplierLedgerEntry> ordered =
+                entryRepository.findBySupplierIdOrderByEntryDateAscIdAsc(supplier.getId());
+        for (SupplierLedgerEntry row : ordered) {
+            running = running.add(row.getAmount());
+            if (row.getRunningBalance() == null || row.getRunningBalance().compareTo(running) != 0) {
+                row.setRunningBalance(running);
+            }
+        }
+        supplier.setCurrentBalance(running);
+        return saved;
     }
 
     private Supplier require(Long supplierId) {
