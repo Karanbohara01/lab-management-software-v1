@@ -85,6 +85,14 @@ public class AppointmentController {
         return service.checkIn(id);
     }
 
+    @PostMapping("/{id}/send-to-queue")
+    @PreAuthorize("hasAuthority('PERM_APPOINTMENT_WRITE')")
+    public java.util.Map<String, Object> sendToQueue(
+            @PathVariable Long id,
+            @RequestParam(required = false) String department) {
+        return service.sendToQueue(id, department);
+    }
+
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasAuthority('PERM_APPOINTMENT_WRITE')")
     public Detail cancel(@PathVariable Long id, @Valid @RequestBody(required = false) CancelRequest request) {

@@ -158,7 +158,15 @@ export function AppointmentsPage() {
   const navigate = useNavigateFrom();
   const toast = useToast();
   const { hasPermission, user } = useAuth();
-  const { hasPathology, hasDental, isDentalOnly, hasAnyHospitalModule } = useModuleAccess();
+  const { hasPathology, hasDental, hasPhysio, hasDermatology, hasOpd, isDentalOnly, hasAnyHospitalModule } = useModuleAccess();
+  const canSendToQueue = hasPhysio || hasDental || hasDermatology || hasOpd;
+  const primaryQueueLabel = hasPhysio && !hasOpd
+    ? 'Send to Physio Queue'
+    : hasDental && !hasOpd
+      ? 'Send to Dental Queue'
+      : hasDermatology && !hasOpd
+        ? 'Send to Dermatology Queue'
+        : 'Send to Clinical Queue';
   const canWrite = hasPermission(PERMISSIONS.APPOINTMENT_WRITE);
   const canReadDoctors = hasPermission(PERMISSIONS.DOCTOR_READ);
   const isHq = !user?.homeBranchId;
@@ -170,6 +178,7 @@ export function AppointmentsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [peekId, setPeekId] = useState<number | null>(null);
   const [checkingInId, setCheckingInId] = useState<number | null>(null);
+  const [sendingQueueId, setSendingQueueId] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -881,7 +890,11 @@ export function AppointmentsPage() {
                     onClick={async () => {
                       const id = peekDetailQ.data!.id;
                       await appointmentsApi.checkIn(id);
-                      toast.success(t('Patient checked in'));
+                      toast.success(
+                        canSendToQueue
+                          ? t('Patient checked in & added to clinical queue')
+                          : t('Patient checked in'),
+                      );
                       peekDetailQ.refetch();
                       refreshAll();
                     }}
@@ -890,7 +903,43 @@ export function AppointmentsPage() {
                     {t('Check in now')}
                   </Button>
                 )}
-                {hasDental && (
+                {canWrite &&
+                  canSendToQueue &&
+                  (peekDetailQ.data.status === 'CHECKED_IN' || peekDetailQ.data.status === 'SCHEDULED') && (
+                    <Button
+                      size="sm"
+                      variant={peekDetailQ.data.status === 'CHECKED_IN' ? 'primary' : 'secondary'}
+                      loading={sendingQueueId === peekDetailQ.data.id}
+                      onClick={async () => {
+                        const id = peekDetailQ.data!.id;
+                        setSendingQueueId(id);
+                        try {
+                          const res = await appointmentsApi.sendToQueue(id);
+                          toast.success(
+                            res.alreadyQueued
+                              ? t('Already in {dept} queue ({visit})', {
+                                  dept: res.department,
+                                  visit: res.visitNumber,
+                                })
+                              : t('Sent to {dept} queue ({visit})', {
+                                  dept: res.department,
+                                  visit: res.visitNumber,
+                                }),
+                          );
+                          setPeekId(null);
+                          navigate(res.route);
+                        } catch {
+                          toast.error(t('Could not send patient to queue'));
+                        } finally {
+                          setSendingQueueId(null);
+                        }
+                      }}
+                    >
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                      {t(primaryQueueLabel)}
+                    </Button>
+                  )}
+                {hasDental && !canSendToQueue && (
                   <Button size="sm" variant="secondary" onClick={() => navigate('/app/dental')}>
                     {t('Open Dental Desk')}
                   </Button>

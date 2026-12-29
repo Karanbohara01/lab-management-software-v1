@@ -18,24 +18,40 @@ import np.com.lims.common.sequence.SequenceService;
 import np.com.lims.common.tenant.TenantGuard;
 import np.com.lims.common.web.CurrentUser;
 import np.com.lims.communication.SmsAutomationTriggerService;
+import np.com.lims.dental.entity.DentalVisit;
+import np.com.lims.dental.repository.DentalVisitRepository;
+import np.com.lims.dermatology.entity.DermVisit;
+import np.com.lims.dermatology.repository.DermVisitRepository;
 import np.com.lims.doctor.DoctorRepository;
 import np.com.lims.doctor.entity.Doctor;
 import np.com.lims.notification.NotificationService;
 import np.com.lims.notification.entity.Notification;
+import np.com.lims.opd.dto.OpdDtos;
+import np.com.lims.opd.repository.OpdVisitRepository;
+import np.com.lims.opd.service.OpdService;
 import np.com.lims.order.LabOrderRepository;
 import np.com.lims.order.entity.LabOrder;
 import np.com.lims.patient.PatientRepository;
 import np.com.lims.patient.entity.Patient;
+import np.com.lims.physiotherapy.entity.PhysioVisit;
+import np.com.lims.physiotherapy.repository.PhysioVisitRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Period;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class AppointmentService {
@@ -56,6 +72,11 @@ public class AppointmentService {
     private final AuditService auditService;
     private final NotificationService notificationService;
     private final SmsAutomationTriggerService smsAutomationTriggerService;
+    private final PhysioVisitRepository physioVisitRepository;
+    private final DentalVisitRepository dentalVisitRepository;
+    private final DermVisitRepository dermVisitRepository;
+    private final OpdVisitRepository opdVisitRepository;
+    private final OpdService opdService;
 
     public AppointmentService(AppointmentRepository appointmentRepository,
                               PatientRepository patientRepository,
@@ -66,7 +87,12 @@ public class AppointmentService {
                               SequenceService sequenceService,
                               AuditService auditService,
                               NotificationService notificationService,
-                              SmsAutomationTriggerService smsAutomationTriggerService) {
+                              SmsAutomationTriggerService smsAutomationTriggerService,
+                              PhysioVisitRepository physioVisitRepository,
+                              DentalVisitRepository dentalVisitRepository,
+                              DermVisitRepository dermVisitRepository,
+                              OpdVisitRepository opdVisitRepository,
+                              OpdService opdService) {
         this.appointmentRepository = appointmentRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
@@ -77,6 +103,11 @@ public class AppointmentService {
         this.auditService = auditService;
         this.notificationService = notificationService;
         this.smsAutomationTriggerService = smsAutomationTriggerService;
+        this.physioVisitRepository = physioVisitRepository;
+        this.dentalVisitRepository = dentalVisitRepository;
+        this.dermVisitRepository = dermVisitRepository;
+        this.opdVisitRepository = opdVisitRepository;
+        this.opdService = opdService;
     }
 
     @Transactional(readOnly = true)
@@ -174,9 +205,216 @@ public class AppointmentService {
     public Detail checkIn(Long id) {
         Appointment appointment = load(id);
         appointment.checkIn();
+        dispatchToDepartmentQueue(appointment, null);
         auditService.record(MODULE, "CHECK_IN", "Appointment", id,
                 "Checked in " + appointment.getAppointmentNumber(), null, Detail.from(appointment));
         return Detail.from(appointment);
+    }
+
+    /**
+     * Dispatches a checked-in (or scheduled) appointment into the clinic's live department queue
+     * (Physio Desk & Queue, Dental Desk, Dermatology Queue, or OPD Queue). Idempotent per patient+date.
+     */
+    @Transactional
+    public Map<String, Object> sendToQueue(Long id, String requestedDepartment) {
+        Appointment appointment = load(id);
+        if (appointment.getStatus() == AppointmentStatus.SCHEDULED) {
+            appointment.checkIn();
+        }
+        Map<String, Object> result = dispatchToDepartmentQueue(appointment, requestedDepartment);
+        if (result == null) {
+            throw ApiException.badRequest("No clinical queue module (Physiotherapy, Dental, Dermatology, or OPD) is enabled for this account.");
+        }
+        auditService.record(MODULE, "SEND_TO_QUEUE", "Appointment", id,
+                "Dispatched " + appointment.getAppointmentNumber() + " to " + result.get("department") + " queue (" + result.get("visitNumber") + ")",
+                null, result);
+        return result;
+    }
+
+    private Map<String, Object> dispatchToDepartmentQueue(Appointment appointment, String requestedDepartment) {
+        String dept = resolveQueueDepartment(appointment, requestedDepartment);
+        if (dept == null) return null;
+
+        Patient p = appointment.getPatient();
+        Doctor d = appointment.getReferringDoctor();
+        LocalDate today = LocalDate.now();
+        Integer ageY = p.getDateOfBirth() != null ? Period.between(p.getDateOfBirth(), today).getYears() : null;
+        String ageGender = (ageY != null ? ageY + "Y" : "") + (p.getGender() != null ? " / " + p.getGender() : "");
+        String doctorName = d != null ? d.getFullName() : switch (dept) {
+            case "PHYSIOTHERAPY" -> "Physiotherapist";
+            case "DENTAL" -> "Dentist";
+            case "DERMATOLOGY" -> "Dermatologist";
+            default -> "OPD Doctor";
+        };
+        BigDecimal consultFee = (d != null && d.getConsultationFee() != null && d.getConsultationFee().signum() > 0)
+                ? d.getConsultationFee()
+                : switch (dept) {
+                    case "PHYSIOTHERAPY" -> new BigDecimal("600.00");
+                    case "DENTAL" -> new BigDecimal("500.00");
+                    case "DERMATOLOGY" -> new BigDecimal("800.00");
+                    default -> new BigDecimal("500.00");
+                };
+        String reason = appointment.getReason();
+
+        return switch (dept) {
+            case "PHYSIOTHERAPY" -> {
+                PhysioVisit existing = physioVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(p.getId())
+                        .stream()
+                        .filter(v -> today.equals(v.getVisitDate()) && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                        .findFirst().orElse(null);
+                if (existing != null) {
+                    yield Map.of("department", "PHYSIOTHERAPY", "visitNumber", existing.getVisitNumber(), "route", "/app/physio", "alreadyQueued", true);
+                }
+                PhysioVisit v = new PhysioVisit();
+                v.setVisitNumber("PHYS-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("PHYSIO_VISIT")));
+                v.setVisitDate(today);
+                Integer maxToken = physioVisitRepository.findMaxTokenForDate(today);
+                v.setTokenNumber((maxToken != null ? maxToken : 0) + 1);
+                v.setPatientId(p.getId());
+                v.setPatientName(p.getFullName());
+                v.setPatientMrn(p.getMrn());
+                v.setPatientPhone(p.getPhone());
+                v.setPatientAgeGender(ageGender);
+                v.setDoctorId(d != null ? d.getId() : null);
+                v.setDoctorName(doctorName);
+                v.setStatus("WAITING");
+                v.setVisitType("NEW_CONSULTATION");
+                v.setChiefComplaint(reason);
+                v.setConsultationFee(consultFee);
+                v.setDiscountAmount(BigDecimal.ZERO);
+                v.setNetFee(consultFee);
+                v.setPaidAmount(BigDecimal.ZERO);
+                v.setPaymentStatus("UNPAID");
+                physioVisitRepository.save(v);
+                yield Map.of("department", "PHYSIOTHERAPY", "visitNumber", v.getVisitNumber(), "route", "/app/physio", "alreadyQueued", false);
+            }
+            case "DENTAL" -> {
+                DentalVisit existing = dentalVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(p.getId())
+                        .stream()
+                        .filter(v -> today.equals(v.getVisitDate()) && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                        .findFirst().orElse(null);
+                if (existing != null) {
+                    yield Map.of("department", "DENTAL", "visitNumber", existing.getVisitNumber(), "route", "/app/dental", "alreadyQueued", true);
+                }
+                DentalVisit v = new DentalVisit();
+                v.setVisitNumber("DENT-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("DENTAL_VISIT")));
+                v.setVisitDate(today);
+                v.setPatientId(p.getId());
+                v.setPatientName(p.getFullName());
+                v.setPatientMrn(p.getMrn());
+                v.setPatientPhone(p.getPhone());
+                v.setPatientAgeGender(ageGender);
+                v.setDoctorId(d != null ? d.getId() : null);
+                v.setDoctorName(doctorName);
+                v.setStatus("CHECKED_IN");
+                v.setVisitType("CONSULTATION");
+                v.setChiefComplaint(reason);
+                v.setConsultationFee(consultFee);
+                v.setPaidAmount(BigDecimal.ZERO);
+                v.setPaymentStatus("UNPAID");
+                dentalVisitRepository.save(v);
+                yield Map.of("department", "DENTAL", "visitNumber", v.getVisitNumber(), "route", "/app/dental", "alreadyQueued", false);
+            }
+            case "DERMATOLOGY" -> {
+                DermVisit existing = dermVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(p.getId())
+                        .stream()
+                        .filter(v -> today.equals(v.getVisitDate()) && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                        .findFirst().orElse(null);
+                if (existing != null) {
+                    yield Map.of("department", "DERMATOLOGY", "visitNumber", existing.getVisitNumber(), "route", "/app/dermatology", "alreadyQueued", true);
+                }
+                DermVisit v = new DermVisit();
+                v.setVisitNumber("DERM-" + today.getYear() + "-" + String.format("%04d", sequenceService.nextOrCreate("DERM_VISIT")));
+                v.setVisitDate(today);
+                v.setPatientId(p.getId());
+                v.setPatientName(p.getFullName());
+                v.setPatientMrn(p.getMrn());
+                v.setPatientPhone(p.getPhone());
+                v.setPatientAgeGender(ageGender);
+                v.setDoctorId(d != null ? d.getId() : null);
+                v.setDoctorName(doctorName);
+                v.setStatus("CHECKED_IN");
+                v.setVisitType("CONSULTATION");
+                v.setChiefComplaint(reason);
+                v.setConsultationFee(consultFee);
+                v.setPaidAmount(BigDecimal.ZERO);
+                v.setPaymentStatus("UNPAID");
+                dermVisitRepository.save(v);
+                yield Map.of("department", "DERMATOLOGY", "visitNumber", v.getVisitNumber(), "route", "/app/dermatology", "alreadyQueued", false);
+            }
+            case "OPD" -> {
+                var existing = opdVisitRepository.findByPatientIdOrderByVisitDateDescIdDesc(p.getId())
+                        .stream()
+                        .filter(v -> today.equals(v.getVisitDate()) && !"CANCELLED".equalsIgnoreCase(v.getStatus()))
+                        .findFirst().orElse(null);
+                if (existing != null) {
+                    yield Map.of("department", "OPD", "visitNumber", existing.getVisitNumber(), "route", "/app/opd", "alreadyQueued", true);
+                }
+                OpdDtos.OpdVisitResponse created = opdService.createVisit(new OpdDtos.CreateVisitRequest(
+                        p.getId(),
+                        p.getFullName(),
+                        p.getMrn(),
+                        p.getPhone(),
+                        ageGender,
+                        d != null ? d.getId() : null,
+                        doctorName,
+                        d != null ? d.getNmcNumber() : null,
+                        d != null && StringUtils.hasText(d.getSpecialization()) ? d.getSpecialization() : "OPD",
+                        null,
+                        null,
+                        "NEW",
+                        "ROUTINE",
+                        reason,
+                        consultFee,
+                        BigDecimal.ZERO,
+                        false,
+                        null,
+                        "Checked in from " + appointment.getAppointmentNumber()
+                ));
+                yield Map.of("department", "OPD", "visitNumber", created.visitNumber(), "route", "/app/opd", "alreadyQueued", false);
+            }
+            default -> null;
+        };
+    }
+
+    private String resolveQueueDepartment(Appointment appointment, String requestedDepartment) {
+        if (StringUtils.hasText(requestedDepartment)) {
+            String req = requestedDepartment.trim().toUpperCase();
+            if (Set.of("PHYSIOTHERAPY", "DENTAL", "DERMATOLOGY", "OPD").contains(req)) {
+                return req;
+            }
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        Set<String> perms = auth == null ? Set.of() : auth.getAuthorities().stream()
+                .map(a -> a.getAuthority())
+                .collect(Collectors.toSet());
+        boolean hasPhysio = perms.contains("PERM_PHYSIO_READ");
+        boolean hasDental = perms.contains("PERM_DENTAL_READ");
+        boolean hasDerm = perms.contains("PERM_DERMATOLOGY_READ");
+        boolean hasOpd = perms.contains("PERM_OPD_READ");
+
+        String hints = ((appointment.getReferringDoctor() != null && appointment.getReferringDoctor().getSpecialization() != null
+                ? appointment.getReferringDoctor().getSpecialization() : "") + " "
+                + (appointment.getReason() != null ? appointment.getReason() : "")).toLowerCase();
+
+        if (hasPhysio && (hints.contains("physio") || hints.contains("rehab") || hints.contains("traction") || hints.contains("ift") || hints.contains("ust"))) {
+            return "PHYSIOTHERAPY";
+        }
+        if (hasDental && (hints.contains("dent") || hints.contains("tooth") || hints.contains("root canal") || hints.contains("ortho") || hints.contains("scaling"))) {
+            return "DENTAL";
+        }
+        if (hasDerm && (hints.contains("derm") || hints.contains("skin") || hints.contains("hair") || hints.contains("laser") || hints.contains("acne"))) {
+            return "DERMATOLOGY";
+        }
+
+        if (hasPhysio && !hasOpd && !hasDental && !hasDerm) return "PHYSIOTHERAPY";
+        if (hasDental && !hasOpd && !hasPhysio && !hasDerm) return "DENTAL";
+        if (hasDerm && !hasOpd && !hasPhysio && !hasDental) return "DERMATOLOGY";
+        if (hasOpd) return "OPD";
+        if (hasPhysio) return "PHYSIOTHERAPY";
+        if (hasDental) return "DENTAL";
+        if (hasDerm) return "DERMATOLOGY";
+        return null;
     }
 
     @Transactional

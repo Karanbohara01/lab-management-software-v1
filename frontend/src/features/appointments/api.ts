@@ -38,6 +38,15 @@ export const appointmentsApi = {
 
   checkIn: (id: number) => httpClient.post<AppointmentDetail>(`/appointments/${id}/check-in`).then((r) => r.data),
 
+  sendToQueue: (id: number, department?: string) =>
+    httpClient
+      .post<{ department: string; visitNumber: string; route: string; alreadyQueued: boolean }>(
+        `/appointments/${id}/send-to-queue`,
+        null,
+        { params: department ? { department } : undefined },
+      )
+      .then((r) => r.data),
+
   cancel: (id: number, reason: string) =>
     httpClient.post<AppointmentDetail>(`/appointments/${id}/cancel`, { reason }).then((r) => r.data),
 
